@@ -96,3 +96,36 @@ fetched: 2026-11-28
 
 **Ошибочный идентификатор модели на подписке молча уходит на K2.8 Preview без мышления** (`kimi-code-models.md:L61`) —
 каталог берётся только из `/models`.
+
+## 6. Проверено вживую
+
+Подписка Kimi Code, ключ консоли, экземпляр B, 2026-11-29: сырые запросы и наш `MoonshotClient`. Ключа платформы на
+экземпляре нет — путь `moonshot:` вживую не проверен.
+
+- **Допуск.** Оба адреса (`api.kimi.ai/coding/v1` и `api.kimi.com/coding/v1`) отвечают одинаково на один ключ;
+  `/models` пускает с `User-Agent: Mercurius/<версия>`, без него и с чужим. Неверный ключ — 401
+  `invalid_authentication_error`.
+- **Каталог `/models`** шире плана: в нём `kimi-for-coding` (K2.8 Preview, окно 1 048 576), `kimi-for-coding-highspeed`,
+  `k3`, `k3-256k`, `k3.1-pro`, `k3.1-pro-highspeed` (окно 1 048 576, «2x Usage Cost»). У `k3` и `k3.1-pro` на этом
+  плане окно 262 144. Модель вне плана в списке есть, а вызов — 403 `permission_denied_error` «Your current
+  subscription does not have access to kimi-for-coding-highspeed». В записях есть `think_efforts.valid_efforts`
+  (`low`/`high`/`max`) и `default_effort` (`max` у K2.8, `high` у K3).
+- **Квота** — `GET /usages` принимает ключ консоли: `usages.limit_5h`, `limit_month_total` (все услуги Kimi),
+  `limit_month_code`; недельного окна у этого плана нет. Рядом — `limits[]` с `window.duration` (300 минут) и
+  `detail.limit`/`remaining`/`resetTime`.
+- **Пути.** `/responses`, `/search`, `/fetch` — 404; `/coding/v1/messages` (Anthropic) отвечает, с блоками `thinking`
+  и подписью.
+- **Мышление.** Принимаются и `reasoning_effort`, и `thinking: {type, effort, keep}`, и оба сразу — 400 нет (вопреки
+  документации). `reasoning_effort: "none"` и `thinking: {type: "disabled"}` выключают рассуждение у K2.8 и K3; у
+  K3.1 Pro `disabled` — 400 «does not support disabled thinking mode». Рассуждение — `reasoning_content`, в потоке
+  всегда раньше `content`; без потока — в `message.reasoning_content`.
+- **`temperature`** не 1 — 400 «only 1 is allowed for this model» (у всех моделей подписки).
+- **Инструменты.** Петля из трёх и четырёх вызовов проходит на K2.8, K3, K3.1 Pro — и с возвратом
+  `reasoning_content`, и без него, и с пробелом вместо него (400 нет; без возврата модель на следующих ходах думает
+  меньше). Пустой `tool_calls: []` — 400 нет. Параллельные вызовы — три в одном ходе. `id` у вызова один на все
+  фрагменты потока. Невалидная схема — 400 «not a valid moonshot flavored json schema, details: <At path …>».
+- **Неизвестный идентификатор модели** (`no-such-model`, `kimi-k3.1-pro`) — 200, ответ какой-то моделью подписки, в
+  поле `model` — запрошенное имя.
+- **Картинки** (`image_url`, data URL) читают `kimi-for-coding` и `k3-256k`.
+- **Кеш** неявный: второй запрос с тем же началом — `cached_tokens` и наверху `usage`, и в `prompt_tokens_details`;
+  поля записи в кеш нет.
