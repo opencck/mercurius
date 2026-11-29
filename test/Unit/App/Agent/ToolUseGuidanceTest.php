@@ -21,6 +21,15 @@ final class ToolUseGuidanceTest extends TestCase {
         self::assertFalse($auto->applies('anthropic:claude-opus-5'));
     }
 
+    public function testKimiModelsGetTheRuleOnEveryProvider(): void {
+        $auto = new ToolUseGuidance('auto');
+
+        self::assertTrue($auto->applies('kimi:kimi-for-coding'));
+        self::assertTrue($auto->applies('kimi:k3'), 'a subscription model is named by its provider only');
+        self::assertTrue($auto->applies('moonshot:kimi-k3.1-pro'));
+        self::assertTrue($auto->applies('openrouter:moonshotai/kimi-k3'));
+    }
+
     public function testTheOwnerTurnsItOnOffOrNamesTheModels(): void {
         self::assertTrue((new ToolUseGuidance('on'))->applies('anthropic:claude-opus-5'));
         self::assertFalse((new ToolUseGuidance('off'))->applies('openrouter:z-ai/glm-5.3'));

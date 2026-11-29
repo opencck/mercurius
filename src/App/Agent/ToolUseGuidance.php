@@ -11,11 +11,14 @@ namespace OpenCCK\App\Agent;
  * spec: brief/agent-loop.md#инструменты — the rule to act through tools, by the model of the call
  * ref: references/hermes-agent/agent/prompt_builder.py@e96221fa:L344-L362 (TOOL_USE_ENFORCEMENT_GUIDANCE,
  *      TOOL_USE_ENFORCEMENT_MODELS) — the text and the families; nemotron is left out there by measurement, here too
+ * ref: references/hermes-agent/agent/prompt_builder.py@e96221fa:L376-L379 (EXECUTION_GUIDANCE_MODELS) — kimi is in
+ *      hermes' execution discipline for the same failure; here it joins this rule, as a Kimi model answered from stale
+ *      tool results of the history instead of calling the tools
  * ref: references/hermes-agent/agent/system_prompt.py@e96221fa:L42-L53 (_model_gate), L589-L594 — auto by the list,
  *      on/off, or the owner's list of parts of model names; here per request, as the model may change in a conversation
  */
 final class ToolUseGuidance {
-    public const FAMILIES = ['gpt', 'codex', 'gemini', 'gemma', 'grok', 'glm', 'qwen', 'deepseek', 'muse'];
+    public const FAMILIES = ['gpt', 'codex', 'gemini', 'gemma', 'grok', 'glm', 'qwen', 'deepseek', 'kimi', 'muse'];
 
     /** @var list<string>|bool true/false — on or off for every model; a list — parts of model names */
     private readonly array|bool $gate;
