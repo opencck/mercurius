@@ -21,19 +21,22 @@ final class KimiCommandsTest extends AsyncTestCase {
 
     public function testTheQuotaShowsTheWindowsTheWalletAndThePause(): void {
         // spec: brief/models.md#подписка-kimi-code-условия-и-лимиты
-        $http = (new QueuedHttp())->stream('{"usages":{"limit_5h":{"used_ratio":1,"reset_time":"2026-11-28T15:00:00Z"},"limit_month_total":{"used_ratio":0.4}},'
+        // the window reopens in an hour from now: a pause in the past is not shown
+        $reset = (intdiv(time(), 60) + 60) * 60;
+        $shown = gmdate('Y-m-d H:i', $reset) . ' UTC';
+        $http = (new QueuedHttp())->stream('{"usages":{"limit_5h":{"used_ratio":1,"reset_time":"' . gmdate('Y-m-d\TH:i:s\Z', $reset) . '"},"limit_month_total":{"used_ratio":0.4}},'
             . '"boosterWallet":{"balance":{"type":"BOOSTER","amount":"1000000000","amountLeft":"250000000"}}}');
         $pauses = new ProviderPauses();
-        $pauses->pause('kimi', (int) strtotime('2026-11-28T15:00:00Z'), ProviderPauses::LIMIT);
+        $pauses->pause('kimi', $reset, ProviderPauses::LIMIT);
         $kimi = new KimiCommands(new KimiCodeUsage($http->client(), 'sk-kimi', 'dev'), 'https://api.kimi.ai/coding/v1', $pauses);
 
         $text = $kimi->handle('');
 
         self::assertStringContainsString(sprintf(t('kimi.state'), 'https://api.kimi.ai/coding/v1'), $text);
-        self::assertStringContainsString('• ' . t('kimi.window.5h') . ': 100% (2026-11-28 15:00 UTC)', $text);
+        self::assertStringContainsString('• ' . t('kimi.window.5h') . ': 100% (' . $shown . ')', $text);
         self::assertStringContainsString('• ' . t('kimi.window.month') . ': 40%', $text);
         self::assertStringContainsString(sprintf(t('kimi.extra_usage'), 2.5, 10.0), $text);
-        self::assertStringContainsString(sprintf(t('kimi.paused_limit'), '2026-11-28 15:00 UTC'), $text);
+        self::assertStringContainsString(sprintf(t('kimi.paused_limit'), $shown), $text);
         self::assertStringNotContainsString('sk-kimi', $text);
 
         self::assertSame(t('kimi.resumed'), $kimi->handle('resume'));
