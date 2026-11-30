@@ -802,7 +802,8 @@ final class WorkerRunner {
                     max(10, $seconds),
                     $orchestrator->limits->toolTimeout,
                 );
-                $run = $this->runs->start($conversation, $parent->principal->id, $model, $limits, $orchestrator->id);
+                // spec: brief/orchestration.md#усилие-и-модель-воркера — the part's role and effort, in the orchestrator's context
+                $run = $this->runs->start($conversation, $parent->principal->id, $model, $limits, $orchestrator->id, null, $task->role, $task->reasoningEffort, $orchestrator->effortScope);
                 if ($run === null) {
                     return new WorkerReport($index, null, 'failed', $model, 0, 0, '', t('delegation.worker_runner.ne_udalos_nachat_zapusk_vorkera'), StopReason::InternalError);
                 }

@@ -68,6 +68,8 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
                             'output' => ['type' => 'string', 'description' => t('delegation.delegate_task_tool.kakoy_nuzhen_otvet')],
                             'tools' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => t('delegation.delegate_task_tool.instrumenty_vorkera')],
                             'role' => ['type' => 'string', 'enum' => ['cheap', 'main', 'strong']],
+                            // spec: brief/orchestration.md#усилие-и-модель-воркера — the orchestrator sets how hard a part thinks
+                            'reasoning_effort' => ['type' => 'string', 'enum' => \OpenCCK\App\Agent\Model\ReasoningEfforts::LEVELS, 'description' => t('delegation.delegate_task_tool.reasoning_effort')],
                             'profile' => [
                                 'type' => 'object',
                                 'description' => t('delegation.delegate_task_tool.vmesto_role_otsenki_1_10'),
@@ -166,6 +168,7 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
                     $schema,
                     $todo === '' ? null : $todo,
                     $after,
+                    \OpenCCK\App\Agent\Model\ReasoningEfforts::level(self::field($item, 'reasoning_effort')),
                 );
             }
         }

@@ -444,6 +444,36 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertSame('profile', $this->stores->decisions[0]->method);
     }
 
+    public function testThePartsEffortGoesWithItsRunAndItsRetry(): void {
+        // spec: brief/orchestration.md#усилие-и-модель-воркера
+        $llm = new ScriptedLlm([
+            self::delegate([['goal' => 'раз', 'role' => 'cheap', 'reasoning_effort' => 'high']]),
+            new LlmException(ErrorKind::Server, 'down'),
+            ScriptedLlm::text('со второй попытки'),
+            ScriptedLlm::text('итог'),
+        ]);
+        $stack = $this->stack($llm);
+        $stack->loop->useEfforts(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static fn(string $key): ?string => $key === 'LLM_REASONING_EFFORT' ? 'low' : null, new \OpenCCK\Test\Support\InMemoryReasoningEffortRepository()));
+
+        $stack->say('задача');
+        $stack->scheduler->awaitIdle();
+
+        $worker = $stack->runs->find(2);
+        self::assertSame(['cheap', 'high', $stack->runs->find(1)?->effortScope], [$worker?->role, $worker?->reasoningEffort, $worker?->effortScope], 'the orchestrator\'s context');
+        self::assertSame('high', $llm->requests[1]->reasoningEffort);
+        self::assertSame('high', $llm->requests[2]->reasoningEffort, 'the retry on a stronger model keeps it');
+        self::assertSame('low', $llm->requests[0]->reasoningEffort, 'the orchestrator keeps its own');
+    }
+
+    public function testTheEffortOfAPartIsOneOfTheLevels(): void {
+        $this->stack(new ScriptedLlm([]));
+        $schema = (new DelegateTaskTool($this->runner))->definition()->parameters;
+        self::assertSame(\OpenCCK\App\Agent\Model\ReasoningEfforts::LEVELS, $schema['properties']['tasks']['items']['properties']['reasoning_effort']['enum'] ?? null);
+        $task = new \OpenCCK\App\Agent\Delegation\WorkerTask('g', '', '', [], 'main', reasoningEffort: 'xhigh');
+        self::assertSame('xhigh', \OpenCCK\App\Agent\Delegation\WorkerTask::fromArray($task->toArray())->reasoningEffort, 'a background delegation keeps it');
+        self::assertNull(\OpenCCK\App\Agent\Delegation\WorkerTask::fromArray(['goal' => 'g', 'reasoning_effort' => 'extreme'])->reasoningEffort);
+    }
+
     public function testFailedWorkerIsRetriedOnAStrongerModel(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'раз', 'role' => 'cheap']]),

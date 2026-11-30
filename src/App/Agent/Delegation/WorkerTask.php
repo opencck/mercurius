@@ -44,19 +44,21 @@ final class WorkerTask {
         public readonly ?string $todo = null,
         /** @var list<int> parts of the same call (positions from 1) that must end first; their reports come with this part */
         public readonly array $after = [],
+        /** the effort of thinking the orchestrator gave the part; null — the effort of its role. spec: brief/orchestration.md#усилие-и-модель-воркера */
+        public readonly ?string $reasoningEffort = null,
     ) {
         $this->contextOf = array_values(array_unique(array_filter($contextOf, static fn(string $c): bool => in_array($c, self::CONTEXT_OF, true))));
     }
 
     /** @param list<string> $tools */
     public function withTools(array $tools): self {
-        return new self($this->goal, $this->context, $this->output, $tools, $this->role, $this->profile, $this->verify, $this->mode, $this->memory, $this->contextOf, $this->outputSchema, $this->todo, $this->after);
+        return new self($this->goal, $this->context, $this->output, $tools, $this->role, $this->profile, $this->verify, $this->mode, $this->memory, $this->contextOf, $this->outputSchema, $this->todo, $this->after, $this->reasoningEffort);
     }
 
     /** The same part with more background: the reports of the parts it waited for. */
     public function withMoreContext(string $more): self {
         $context = trim($this->context . "\n\n" . $more);
-        return new self($this->goal, $context, $this->output, $this->tools, $this->role, $this->profile, $this->verify, $this->mode, $this->memory, $this->contextOf, $this->outputSchema, $this->todo, $this->after);
+        return new self($this->goal, $context, $this->output, $this->tools, $this->role, $this->profile, $this->verify, $this->mode, $this->memory, $this->contextOf, $this->outputSchema, $this->todo, $this->after, $this->reasoningEffort);
     }
 
     /**
@@ -103,6 +105,7 @@ final class WorkerTask {
             'output_schema' => $this->outputSchema,
             'todo' => $this->todo,
             'after' => $this->after,
+            'reasoning_effort' => $this->reasoningEffort,
         ];
     }
 
@@ -131,6 +134,7 @@ final class WorkerTask {
             isset($data['output_schema']) && is_array($data['output_schema']) ? $data['output_schema'] : null,
             self::text($data, 'todo') === '' ? null : self::text($data, 'todo'),
             self::positions($data['after'] ?? null),
+            \OpenCCK\App\Agent\Model\ReasoningEfforts::level(self::text($data, 'reasoning_effort')),
         );
     }
 
