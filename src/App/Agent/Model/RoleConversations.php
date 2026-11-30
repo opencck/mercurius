@@ -11,6 +11,8 @@ use OpenCCK\Domain\Repository\RoutingDecisionRepository;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
+use function Mercurius\I18n\t;
+
 /**
  * Moves the open conversations of a role to its new model. A conversation is the role's when it still has the old
  * model of the role and it got this role when it opened (the router's decision, or an earlier move). Without such a
@@ -29,6 +31,8 @@ final class RoleConversations {
         private readonly ConversationRepository $conversations,
         private readonly RoutingDecisionRepository $decisions,
         private readonly LoggerInterface $logger,
+        /** where the moved conversation gets the note of its new model; null — no note */
+        private readonly ?\OpenCCK\Domain\Repository\TranscriptRepository $transcript = null,
     ) {}
 
     /**
@@ -64,6 +68,12 @@ final class RoleConversations {
                 continue;
             }
             $this->logger->notice('Conversation moved to the new model of its role', ['conversation' => $conversationId, 'role' => $role, 'from' => (string) $old, 'to' => (string) $new]);
+            // spec: brief/agent-loop.md#смена-модели-беседы
+            try {
+                $this->transcript?->appendUser($conversationId, null, ModelChangeNote::text($model, (string) $new, sprintf(t('agent.model_change.role'), $role)));
+            } catch (Throwable $e) {
+                $this->logger->warning('The note of a new model was not kept', ['conversation' => $conversationId, 'error' => $e::class]);
+            }
             $moved++;
         }
         return $moved;

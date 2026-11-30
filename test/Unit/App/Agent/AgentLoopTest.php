@@ -652,6 +652,9 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame('Ответ основной модели.', $this->observer->final);
         self::assertSame($main, $llm->requests[1]->model);
         self::assertSame('failure', $stores->decisions[0]->method);
+        // the next runs of the conversation learn that this answer came from another model
+        $later = implode("\n", array_map(static fn(\Mercurius\Llm\Message $m): string => $m->content, $this->transcript->history($this->conversationId, $run->id + 1, 50)));
+        self::assertStringContainsString(\OpenCCK\App\Agent\Model\ModelChangeNote::text('test/model', $main, \Mercurius\I18n\t('agent.model_change.failed')), $later);
     }
 
     public function testTheSwitchedModelIsKeptInTheRunAndUsedAfterAResume(): void {

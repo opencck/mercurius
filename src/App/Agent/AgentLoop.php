@@ -614,8 +614,15 @@ final class AgentLoop {
             return false;
         }
         $state->switched = true;
+        $from = $state->model ?? $state->run->model;
         $state->model = $next;
         $this->runs->switchModel($state->run->id, $next);
+        // spec: brief/agent-loop.md#смена-модели-беседы — later runs learn this answer came from another model
+        try {
+            $this->transcript->appendUser($state->run->conversationId, null, \OpenCCK\App\Agent\Model\ModelChangeNote::text($from, $next, \Mercurius\I18n\t('agent.model_change.failed')));
+        } catch (Throwable $e) {
+            $this->logger->warning('The note of a new model was not kept', ['run' => $state->run->id, 'error' => $e::class]);
+        }
         return true;
     }
 

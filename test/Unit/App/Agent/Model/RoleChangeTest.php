@@ -86,13 +86,20 @@ final class RoleChangeTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         self::assertSame(self::B, $stack->llm->requests[2]->model, 'the next run is routed anew');
+        // the model learns it is another one now: seen live, a model that had just replaced another named itself the old one
+        $note = \OpenCCK\App\Agent\Model\ModelChangeNote::text($first, self::B, \Mercurius\I18n\t('agent.model_change.lists'));
+        self::assertStringContainsString($note, self::requestText($stack->llm->requests[2]));
+    }
+
+    private static function requestText(\Mercurius\Llm\ChatRequest $request): string {
+        return implode("\n", array_map(static fn(\Mercurius\Llm\Message $m): string => $m->content, $request->messages));
     }
 
     public function testTheNextRunOfAConversationOfTheRoleGoesOnTheNewModel(): void {
         $classifier = new RequestClassifier(new ScriptedLlm(), fn(): string => (string) $this->roles->model(ModelRole::CHEAP), new NullLogger());
         $router = new ModelRouter($classifier, $this->roles, $this->stores, $this->stores, 131072, new NullLogger());
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('план'), ScriptedLlm::text('дальше')]), router: $router);
-        $roles = new ModelRoles($this->stores, $this->stores, conversations: new RoleConversations($stack->conversations, $this->stores, new NullLogger()));
+        $roles = new ModelRoles($this->stores, $this->stores, conversations: new RoleConversations($stack->conversations, $this->stores, new NullLogger(), $stack->transcript));
 
         $stack->say('Спроектируй архитектуру сервиса уведомлений');
         $stack->scheduler->awaitIdle();
@@ -105,6 +112,9 @@ final class RoleChangeTest extends AsyncTestCase {
         $last = end($this->stores->decisions);
         self::assertNotFalse($last);
         self::assertSame([RoleConversations::METHOD, ModelRole::STRONG, self::B, 'роль strong: ' . self::A . ' → ' . self::B], [$last->method, $last->role, $last->model, $last->reason]);
+        $note = \OpenCCK\App\Agent\Model\ModelChangeNote::text(self::A, self::B, sprintf(\Mercurius\I18n\t('agent.model_change.role'), ModelRole::STRONG));
+        self::assertStringContainsString($note, self::requestText($stack->llm->requests[1]));
+        self::assertStringNotContainsString($note, self::requestText($stack->llm->requests[0]));
     }
 
     public function testOnlyTheConversationsOfTheChangedRoleMoveWhenOneModelStandsInTwo(): void {

@@ -129,7 +129,7 @@ $routingDecisions = new PostgresRoutingDecisionRepository($db);
 // spec: brief/models.md#списки-моделей-по-категориям — the agent calls only the models the owner listed
 // spec: brief/models.md#списки-моделей-по-категориям — read live: a list changed in the dialog works at once
 $modelLists = \OpenCCK\App\Agent\Model\ModelLists::live(static fn(string $setting): ?string => $settingsService->current($setting), $llmSettings->model);
-$modelRoles = new ModelRoles(new PostgresModelRoleRepository($db), $modelCatalog, $modelProviders, new \OpenCCK\App\Agent\Model\RoleConversations(new PostgresConversationRepository($db), $routingDecisions, $logger), $modelLists);
+$modelRoles = new ModelRoles(new PostgresModelRoleRepository($db), $modelCatalog, $modelProviders, new \OpenCCK\App\Agent\Model\RoleConversations(new PostgresConversationRepository($db), $routingDecisions, $logger, new \OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository($db)), $modelLists);
 $modelRoles->useRegistry($providerRegistry);
 $modelListEditor = new \OpenCCK\App\Agent\Model\ModelListEditor($settingsService, $modelLists, $modelRoles, $providerPauses);
 // a model the owner names for a role joins its list through the editor

@@ -944,6 +944,8 @@ final class RunScheduler {
             if ($next !== $model) {
                 $this->conversations->switchModel($conversationId, $next);
                 $this->logger->notice('Conversation model left the lists; the conversation moves', ['conversation' => $conversationId, 'from' => $model, 'to' => $next]);
+                // spec: brief/agent-loop.md#смена-модели-беседы — the new model learns the answers above were another's
+                $this->transcript->appendUser($conversationId, null, \OpenCCK\App\Agent\Model\ModelChangeNote::text($model, $next, t('agent.model_change.lists')));
                 $model = $next;
             }
         }
