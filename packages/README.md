@@ -53,6 +53,11 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ## Журнал
 
+### 2026-11-30 — усилие мышления по ролям и в контексте
+
+- `i18n` `8508a99` → `1991042`: настройки усилия ролей, описание `reasoning_effort` в `delegate_task`, тексты
+  `/effort` и действия `effort` в `conversation_context`, усилие в `self.models`, `/effort` в приветствии.
+
 ### 2026-11-30 — модель вне плана подписки, Kimi в заданиях
 
 - `llm` `a9cc218` → `1dd318a`: `ErrorClassifier::modelOutsidePlan()` и `LlmException::modelOutsidePlan()` отличают

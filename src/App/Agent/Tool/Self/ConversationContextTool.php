@@ -28,14 +28,18 @@ final class ConversationContextTool implements Tool {
     public function __construct(
         private readonly ConversationPlaces $places,
         private readonly ConversationRepository $conversations,
+        private readonly ?\OpenCCK\App\Service\EffortCommands $effort = null,
     ) {}
 
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.conversation_context.about'), [
             'type' => 'object',
             'properties' => [
-                'action' => ['type' => 'string', 'enum' => ['show', 'switch']],
+                'action' => ['type' => 'string', 'enum' => $this->effort === null ? ['show', 'switch'] : ['show', 'switch', 'effort']],
                 'target' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.conversation_context.target')],
+                // spec: brief/models.md#усилие-мышления — the owner overrides the effort of a role in this context in words
+                'role' => ['type' => 'string', 'enum' => \OpenCCK\App\Agent\Model\ReasoningEfforts::ROLES, 'description' => t('tool.conversation_context.effort_role')],
+                'effort' => ['type' => 'string', 'enum' => [...\OpenCCK\App\Agent\Model\ReasoningEfforts::LEVELS, 'reset'], 'description' => t('tool.conversation_context.effort')],
             ],
             'required' => ['action'],
             'additionalProperties' => false,
@@ -43,7 +47,8 @@ final class ConversationContextTool implements Tool {
     }
 
     public function danger(array $args): DangerClass {
-        return Args::string($args, 'action') === 'switch' ? DangerClass::Write : DangerClass::Read;
+        $action = Args::string($args, 'action');
+        return $action === 'switch' || ($action === 'effort' && (Args::string($args, 'effort') ?? '') !== '') ? DangerClass::Write : DangerClass::Read;
     }
 
     public function untrusted(): bool {
@@ -56,6 +61,13 @@ final class ConversationContextTool implements Tool {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $meta = $this->conversations->meta($context->conversationId);
+        if ($meta !== null && $this->effort !== null && Args::string($args, 'action') === 'effort') {
+            $effort = Args::string($args, 'effort') ?? '';
+            $answer = $effort === ''
+                ? ($context->principal->isOwner() ? $this->effort->summary($context->principal, $meta) : t('effort.owner_only'))
+                : $this->effort->set($context->principal, $meta, Args::string($args, 'role') ?? '', $effort);
+            return new ToolResult($answer, $answer === t('effort.owner_only'));
+        }
         if ($meta === null || !ConversationPlaces::isPrivate($meta->chatId, $meta->threadId)) {
             return ToolResult::error(t('place.private_only'));
         }

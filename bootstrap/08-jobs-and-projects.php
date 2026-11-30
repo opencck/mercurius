@@ -29,6 +29,8 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
  * @var Mercurius\Messenger\RoutingChannel $channel
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
+ * @var OpenCCK\App\Agent\Model\ReasoningEfforts $reasoningEfforts
+ * @var OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository $reasoningEffortStore
  * @var OpenCCK\App\Agent\ContextMemory|null $contextMemory
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\Infrastructure\Config\MemorySettings $memorySettings
@@ -210,7 +212,9 @@ $conversationPlaces = new \OpenCCK\App\Service\ConversationPlaces($conversations
 $scheduler->useConversationPlaces($conversationPlaces);
 // spec: brief/models.md#усилие-мышления — a run answers in the role its conversation was opened in
 $scheduler->useRunRoles(static fn(int $conversation): ?string => $routingDecisions->openingRoles([$conversation])[$conversation] ?? null);
-$tools->register(new \OpenCCK\App\Agent\Tool\Self\ConversationContextTool($conversationPlaces, $conversations));
+// spec: brief/models.md#усилие-мышления — /effort, the effort action of conversation_context and self_info
+$effortCommands = new \OpenCCK\App\Service\EffortCommands($reasoningEfforts, $reasoningEffortStore, $conversationPlaces);
+$tools->register(new \OpenCCK\App\Agent\Tool\Self\ConversationContextTool($conversationPlaces, $conversations, $effortCommands));
 $jobScheduler->useProjectPolicies($projectPolicies);
 $projectTransfers->usePolicies($projectPolicies);
 $policies->onChange($projectPolicies->reconcileAll(...));

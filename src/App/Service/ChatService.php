@@ -235,6 +235,15 @@ final class ChatService implements MessageHandler {
         $this->sandboxLimits = $sandboxLimits;
     }
 
+    private ?EffortCommands $effort = null;
+    private ?\OpenCCK\Domain\Repository\ConversationRepository $effortConversations = null;
+
+    /** spec: brief/models.md#усилие-мышления — /effort */
+    public function useEffort(EffortCommands $effort, \OpenCCK\Domain\Repository\ConversationRepository $conversations): void {
+        $this->effort = $effort;
+        $this->effortConversations = $conversations;
+    }
+
     public function useBans(\OpenCCK\App\Agent\BanList $bans): void {
         $this->bans = $bans;
     }
@@ -625,6 +634,12 @@ final class ChatService implements MessageHandler {
                     ? $this->projects->list($message->channel, $message->chatId, MessageMeta::topicKey($message))
                     : $this->projects->project($message->channel, $message->chatId, substr($text, strlen($command)), MessageMeta::topicKey($message)));
             }
+            return;
+        }
+        if ($command === '/effort' && $this->effort !== null && $this->effortConversations !== null) {
+            // spec: brief/models.md#усилие-мышления — the effort of the roles in the context of this conversation
+            $meta = $this->effortConversations->meta($this->effortConversations->openConversation($principal->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)));
+            $this->reply($message, $meta === null ? t('effort.no_context') : $this->effort->handle($principal, $meta, substr($text, strlen($command))));
             return;
         }
         if ($command === '/context' && $this->contexts !== null) {

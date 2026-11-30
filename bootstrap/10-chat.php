@@ -61,6 +61,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\App\Agent\ContextMemory|null $contextMemory
  * @var OpenCCK\App\Agent\MemoryRulesNotice|null $rulesNotice
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
+ * @var OpenCCK\App\Service\EffortCommands $effortCommands
  * @var OpenCCK\App\Service\ConversationPlaces $conversationPlaces
  * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
  * @var Amp\Postgres\PostgresConnectionPool $db
@@ -458,6 +459,8 @@ if ($sandbox !== null) {
         $sandboxHolders,
     );
 }
+// spec: brief/models.md#усилие-мышления — /effort
+$chat->useEffort($effortCommands, $conversations);
 // spec: brief/participants.md#обзор-владельца
 $chat->useOverview(new \OpenCCK\App\Service\OwnerOverview($principals, $projectRepository, $jobRepository, $policies, $approvalStore, $jobScheduler, $vault, $mailboxNames, $placeStreams, $projectPolicies));
 $chat->useStreams(new \OpenCCK\App\Peer\StreamCommands($placeStreams, $principals, $logger, $projectRepository));

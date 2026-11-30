@@ -46,4 +46,25 @@ final class ConversationContextToolTest extends TestCase {
         $group = new ToolContext(1, $conversations->openConversation(1, 'telegram', '-100'), $owner, new NullCancellation());
         self::assertTrue($tool->execute(['action' => 'switch', 'target' => 'global'], $group)->isError);
     }
+
+    public function testTheAgentSetsTheEffortOfARoleInThisContextWhenTheOwnerAsks(): void {
+        // spec: brief/models.md#усилие-мышления — in words, through the tool
+        $conversations = new InMemoryConversationRepository();
+        $projects = new InMemoryProjectRepository();
+        $projects->useConversations($conversations);
+        $places = new ConversationPlaces($conversations, $projects);
+        $store = new \OpenCCK\Test\Support\InMemoryReasoningEffortRepository();
+        $effort = new \OpenCCK\App\Service\EffortCommands(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static fn(string $key): ?string => null, $store), $store, $places);
+        $tool = new ConversationContextTool($places, $conversations, $effort);
+        $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $context = new ToolContext(1, $conversations->openConversation(1, 'telegram', '42'), $owner, new NullCancellation());
+
+        self::assertSame(DangerClass::Write, $tool->danger(['action' => 'effort', 'role' => 'main', 'effort' => 'high']));
+        self::assertSame(DangerClass::Read, $tool->danger(['action' => 'effort']), 'without a level it only shows');
+        $result = $tool->execute(['action' => 'effort', 'role' => 'main', 'effort' => 'high'], $context);
+
+        self::assertFalse($result->isError, $result->content);
+        self::assertSame(['main' => 'high'], $store->get(\OpenCCK\Domain\Agent\EffortScope::principal(1)));
+        self::assertStringContainsString('main: high', $tool->execute(['action' => 'effort'], $context)->content);
+    }
 }
