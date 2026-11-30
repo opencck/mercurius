@@ -120,6 +120,10 @@ final class SettingsCatalog {
         'NOVITA_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         // spec: brief/models.md#github-copilot — a GitHub token instead of /copilot login; it wins over the sign-in
         'COPILOT_GITHUB_TOKEN' => ['models', self::SECRET, 'settings.about.copilot_github_token'],
+        // spec: brief/models.md#свой-адрес-владельца — the owner's own addresses of models and their keys
+        'LLM_OWN_PROVIDERS' => ['models', self::TEXT, 'settings.about.llm_own_providers'],
+        'LLM_OWN_PROVIDER_KEYS' => ['models', self::SECRET, 'settings.about.llm_own_provider_keys'],
+        'LLM_OWN_PROVIDER_LOCAL_HOSTS' => ['models', self::TEXT, 'settings.about.llm_own_provider_local_hosts'],
         'VLESS_URI' => ['models', self::SECRET, 'settings.about.vless_uri'],
         // spec: brief/models.md#вход-в-подписку-claude — the token wins over the sign-in; it reaches the module with each request
         'CLAUDE_CODE_OAUTH_TOKEN' => ['models', self::SECRET, 'settings.about.claude_code_oauth_token'],

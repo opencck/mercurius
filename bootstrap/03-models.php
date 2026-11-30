@@ -50,7 +50,8 @@ $toolReliableSources = $providerClients->toolReliable;
 // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — the owner's ChatGPT subscription: codex:<model>, signed in
 // by /codex login; its tokens live in the vault, so without the vault it is not offered
 $codexAccount = null;
-$modelProviders = $llmSettings->providers();
+// spec: brief/models.md#свой-адрес-владельца — the owner's own addresses are providers of the installation too
+$modelProviders = [...$llmSettings->providers(), ...$llmSettings->own->names()];
 if ($vault->enabled()) {
     $codexAccount = new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $ownerDirectory->principal());
     $clients[\OpenCCK\Domain\Agent\ModelRef::CODEX] = new \Mercurius\Llm\RetryingClient(new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexClient($modelHttp, $codexAccount, $version), onRetry: $onRetry);

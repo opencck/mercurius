@@ -59,6 +59,8 @@ final class LlmSettings {
         /** Address of the Kimi Code subscription: one of its two, outside China by default. */
         public readonly string $kimiCodeBaseUrl = MoonshotClient::KIMI_CODE_URLS[0],
         public readonly array $baseUrls = [],
+        /** The owner's own addresses of models. */
+        public readonly OwnProviders $own = new OwnProviders([]),
     ) {
         $this->keys = $keys;
         $this->routeUri = $routeUri;
@@ -78,7 +80,10 @@ final class LlmSettings {
             }
         }
         $providers = array_keys($keys);
-        if ($providers === []) {
+        // spec: brief/models.md#свой-адрес-владельца — the owner's own addresses are providers too: a local model alone is
+        // enough to start
+        $own = OwnProviders::fromEnv($env);
+        if ($providers === [] && $own->names() === []) {
             $names = array_values(array_unique(array_map(static fn(ProviderProfile $p): string => $p->keyEnv, ProviderProfile::all())));
             throw ConfigException::invalid($names[0], sprintf('set one of %s: the agent needs at least one model provider', implode(', ', $names)));
         }
@@ -127,14 +132,15 @@ final class LlmSettings {
             }
         }
         // spec: brief/models.md#запасные-модели — without LLM_MODEL the starting model is the first fallback one
-        $default = self::firstFallback($env, $providers) ?? ($first === null ? '' : self::bare($first->model));
+        $default = self::firstFallback($env, [...$providers, ...$own->names()]) ?? ($first === null ? '' : self::bare($first->model));
         if ($default === '') {
             $default = $first->model ?? Env::raw($env, 'LLM_MODEL') ?? '';
         }
         if ($default === '') {
-            throw ConfigException::invalid('LLM_MODEL', sprintf('a model of %s, like %s:<model>: this provider has no default model', $providers[0], $providers[0]));
+            $name = $providers[0] ?? $own->names()[0] ?? 'the provider';
+            throw ConfigException::invalid('LLM_MODEL', sprintf('a model of %s, like %s:<model>: this provider has no default model', $name, $name));
         }
-        $model = self::model($env, 'LLM_MODEL', $default, $providers);
+        $model = self::model($env, 'LLM_MODEL', $default, [...$providers, ...$own->names()]);
         $window = Env::positiveInt($env, 'LLM_CONTEXT_WINDOW', 131_072, 10_000_000);
         if ($window < 4096) {
             throw ConfigException::invalid('LLM_CONTEXT_WINDOW', 'at least 4096 tokens');
@@ -156,13 +162,14 @@ final class LlmSettings {
             historyLimit: Env::positiveInt($env, 'LLM_HISTORY_LIMIT', 40, 1000),
             contextWindow: $window,
             // spec: brief/models.md#списки-моделей-по-категориям — no model of its own by default: the starting model serves
-            cheapModel: self::model($env, 'LLM_CHEAP_MODEL', $model, $providers),
+            cheapModel: self::model($env, 'LLM_CHEAP_MODEL', $model, [...$providers, ...$own->names()]),
             bedrockRegion: $region,
             vertexProject: $vertexProject,
             vertexRegion: $vertexRegion,
             moonshotBaseUrl: $moonshotBaseUrl,
             kimiCodeBaseUrl: $kimiCodeBaseUrl,
             baseUrls: $baseUrls,
+            own: $own,
         );
     }
 

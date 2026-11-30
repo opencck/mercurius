@@ -129,6 +129,8 @@ $serviceModules->add(\OpenCCK\Infrastructure\Media\DocsService::MODULE, \OpenCCK
 // spec: brief/internet.md#модуль-whisper-без-настройки — speech recognition on this host: used while it answers
 $whisperToken = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WHISPER_TOKEN');
 $serviceModules->add(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER, \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WHISPER_URL') ?? 'http://whisper:8000', $whisperToken);
+// spec: brief/models.md#локальные-модели — local models of the owner: /health of llama-server is 200 once the model is loaded
+$serviceModules->add('llama', rtrim((string) preg_replace('~/v1/?$~', '', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'LLAMA_URL') ?? 'http://llama:8080'), '/'), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'LLAMA_TOKEN'));
 // spec: brief/models.md#claude-по-подписке — the module of the Claude subscription: its health is the health of the CLI
 $serviceModules->add(\OpenCCK\Infrastructure\Llm\Claude\ClaudeSubscription::MODULE, $claudeUrl, $claudeToken);
 // spec: brief/models.md#google-по-подписке — the module of the Google Antigravity plan: its health is the health of the CLI

@@ -110,7 +110,33 @@ final class ProviderClients {
                 $toolReliable[$name] = static fn(): array => (new OpenRouterCatalog($http, $key))->toolReliable(0.9);
             }
         }
+        // spec: brief/models.md#свой-адрес-владельца — the owner's own addresses, by their protocol
+        foreach ($settings->own->entries as $own) {
+            [$client, $catalog] = self::own($own, $http, $version, $reference);
+            $clients[$own['name']] = new RetryingClient($client, onRetry: $onRetry);
+            $catalogs[$own['name']] = $catalog;
+        }
         return new self($clients, $catalogs, $toolReliable);
+    }
+
+    /**
+     * A client and a catalog of an own address. A local server needs no key: a stand-in goes, as Hermes sends for LM
+     * Studio.
+     *
+     * ref: references/hermes-agent/hermes_cli/auth_constants.py@e96221fa:L114 — the stand-in key of a local server
+     *
+     * @param array{name: non-empty-string, url: non-empty-string, protocol: 'chat'|'responses'|'messages', key: string, local: bool} $own
+     * @return array{LlmClient, Closure(): list<ModelInfo>}
+     */
+    private static function own(array $own, HttpClient $http, string $version, OpenRouterCatalog $reference): array {
+        $key = $own['key'] !== '' ? $own['key'] : 'not-needed';
+        $preset = new Preset($own['name'], 'LLM_OWN_PROVIDER_KEYS', [$own['url']]);
+        $client = match ($own['protocol']) {
+            'responses' => new ResponsesClient($http, $key, $own['url'], name: $own['name'], headers: \Mercurius\Llm\ClientIdentity::headers($version)),
+            'messages' => AnthropicClient::compatible($http, $key, $version, $own['name'], [$own['url']]),
+            default => new CompatibleClient($http, $preset, $key, $version),
+        };
+        return [$client, (new CompatibleCatalog($http, $preset, $key, $version, $reference))->fetch(...)];
     }
 
     /**

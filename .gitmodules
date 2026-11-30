@@ -130,3 +130,6 @@
 [submodule "references/hermes-labs-plugins"]
 	path = references/hermes-labs-plugins
 	url = https://github.com/NousResearch/hermes-labs-plugins
+[submodule "services/llama"]
+	path = services/llama
+	url = https://github.com/opencck/mercurius-llama
