@@ -284,6 +284,14 @@ final class ServiceSettingsTest extends TestCase {
         LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k', 'LLM_REASONING_EFFORT' => 'extreme']);
     }
 
+    public function testTheEffortOfARoleIsAKnownLevelOrEmpty(): void {
+        // spec: brief/models.md#усилие-мышления
+        LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k', 'LLM_MAIN_REASONING_EFFORT' => 'high', 'LLM_CHEAP_REASONING_EFFORT' => '']);
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('LLM_STRONG_REASONING_EFFORT');
+        LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k', 'LLM_STRONG_REASONING_EFFORT' => 'extreme']);
+    }
+
     public function testCompactionSettings(): void {
         $settings = LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k']);
 

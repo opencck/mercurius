@@ -110,6 +110,13 @@ final class LlmSettings {
             throw ConfigException::invalid('LLM_CONTEXT_WINDOW', 'at least 4096 tokens');
         }
 
+        // spec: brief/models.md#усилие-мышления — the effort of a role is read live at every request; here it is only
+        //       checked, so that a wrong value is refused when the owner sets it
+        foreach (['LLM_CHEAP_REASONING_EFFORT', 'LLM_MAIN_REASONING_EFFORT', 'LLM_STRONG_REASONING_EFFORT'] as $name) {
+            if (Env::raw($env, $name) !== null) {
+                Env::oneOf($env, $name, self::EFFORTS, 'low');
+            }
+        }
         return new self(
             keys: $keys,
             routeUri: Env::raw($env, 'VLESS_URI'),

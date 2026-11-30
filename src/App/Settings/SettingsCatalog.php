@@ -99,6 +99,10 @@ final class SettingsCatalog {
         // spec: brief/models.md#запасные-модели — the models of an empty text category and of a failed run
         'LLM_FALLBACK_MODELS' => ['models', self::TEXT, 'settings.about.llm_fallback_models'],
         'LLM_REASONING_EFFORT' => ['models', self::TEXT, 'settings.about.llm_reasoning_effort'],
+        // spec: brief/models.md#усилие-мышления — the effort of a role over the common one; empty — the common one
+        'LLM_CHEAP_REASONING_EFFORT' => ['models', self::TEXT, 'settings.about.llm_cheap_reasoning_effort'],
+        'LLM_MAIN_REASONING_EFFORT' => ['models', self::TEXT, 'settings.about.llm_main_reasoning_effort'],
+        'LLM_STRONG_REASONING_EFFORT' => ['models', self::TEXT, 'settings.about.llm_strong_reasoning_effort'],
         'LLM_MAX_TOKENS' => ['models', self::INT, 'settings.about.llm_max_tokens'],
         'LLM_HISTORY_LIMIT' => ['models', self::INT, 'settings.about.llm_history_limit'],
         'LLM_CONTEXT_WINDOW' => ['models', self::INT, 'settings.about.llm_context_window'],
