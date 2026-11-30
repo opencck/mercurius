@@ -204,6 +204,8 @@ final class Tracer implements AgentEvents {
         return [
             'model' => $request->model,
             'max_tokens' => $request->maxTokens,
+            // spec: brief/models.md#усилие-мышления — the effort the request was sent with; a model without one drops it
+            'reasoning_effort' => $request->reasoningEffort,
             'from' => $from,
             'total' => count($request->messages),
             'tools' => array_map(static fn($tool): string => $tool->name, $request->tools),

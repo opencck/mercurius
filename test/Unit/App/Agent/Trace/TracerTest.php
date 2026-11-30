@@ -58,7 +58,7 @@ final class TracerTest extends AsyncTestCase {
         $conversations = new InMemoryConversationRepository();
         $conversations->openConversation(1, 'test', '1');
         $tracer = new Tracer($this->traces, $this->catalog, new NullLogger());
-        $loop = new AgentLoop($llm, $this->runs, $this->transcript, $conversations, new InMemoryLlmCallRepository(), $this->registry, new ToolExecutor(), 100, null, 10, events: $tracer);
+        $loop = new AgentLoop($llm, $this->runs, $this->transcript, $conversations, new InMemoryLlmCallRepository(), $this->registry, new ToolExecutor(), 100, 'high', 10, events: $tracer);
         if ($run === null) {
             $run = $this->runs->start(1, 1, 'openrouter:x/model', new RunLimits(30, 100_000, 900, 120));
             self::assertNotNull($run);
@@ -114,6 +114,8 @@ final class TracerTest extends AsyncTestCase {
         $first = $this->traces->payloadOf((int) $spans[1]->id)['request'] ?? [];
         $second = $this->traces->payloadOf((int) $spans[3]->id)['request'] ?? [];
         self::assertSame(0, $first['from'] ?? null);
+        // spec: brief/models.md#усилие-мышления — the trace says how hard the model was asked to think
+        self::assertSame('high', $first['reasoning_effort'] ?? null);
         $firstJson = json_encode($first, JSON_THROW_ON_ERROR);
         self::assertStringContainsString('"role":"system"', $firstJson);
         self::assertStringContainsString('"role":"user"', $firstJson);
