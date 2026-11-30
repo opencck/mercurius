@@ -729,6 +729,31 @@ Anthropic, Bedrock, Vertex и платформа Kimi.
 - **Запросы** — Messages API MiniMax (`AnthropicClient::minimaxPlan()`) с токеном входа, без потоковых аргументов
   инструментов. Каталог — статический список Hermes, описанный каталогом OpenRouter; цена 0 (`PaidAhead`).
 
+### GitHub Copilot
+
+Решения владельца 2026-11-30: GitHub Copilot — провайдер `copilot:`, как плагин `github-copilot` Hermes (он вынесен из
+ядра в `NousResearch/hermes-labs-plugins`); идентификаторы чужого клиента — те же, что у Hermes (приложение OAuth
+Copilot для VS Code `Iv1.b507a08c87ecfe98`, `Editor-Version: vscode/1.104.1`, `Copilot-Integration-Id: vscode-chat`,
+`User-Agent` обмена `GitHubCopilotChat/0.26.7`); у запросов к модели `User-Agent` — наш. Состояние: сделано и
+проверено на подставных ответах; у владельца бесплатный план Copilot Free — проверка вживую ждёт входа.
+
+- **Вход** — `/copilot login` в личном чате владельца: код устройства GitHub (`github.com/login/device`),
+  `slow_down` — опрашивать на 5 секунд реже; токен GitHub — в хранилище секретов (`copilot-oauth`). Или настройка
+  `COPILOT_GITHUB_TOKEN` (`gho_`, `ghu_`, fine-grained `github_pat_` с правом Copilot Requests; классический `ghp_`
+  API не принимает) — она важнее входа. `/copilot logout` — убрать вход.
+- **Токен Copilot** — обмен токена GitHub на `api.github.com/copilot_internal/v2/token` (fine-grained токен идёт как
+  есть), обмен снова за 2 минуты до конца. Адрес API — `endpoints.api` ответа или `proxy-ep` токена, только `https`
+  на `githubcopilot.com`; иначе адрес по умолчанию `api.githubcopilot.com`.
+- **Запросы** — GPT-5 и новее (кроме `gpt-5-mini`) и `mai-code` — Responses API, остальные — Chat Completions; заголовки
+  редактора, `X-GitHub-Api-Version: 2026-08-01`, `x-initiator: user` у первого запроса хода человека и `agent` у
+  продолжений после инструментов (как у Hermes: от этого зависит учёт премиальных запросов), `Copilot-Vision-Request`
+  при картинке. Усилие — `low`/`medium`/`high` только на Responses API.
+- **Каталог** — `GET {адрес}/models`: модели чата (`capabilities.type: chat`, есть конечная точка чата, не скрыты из
+  выбора), окно — `max_context_window_tokens`, картинки — `supports.vision`, инструменты — `supports.tool_calls`;
+  цена 0 (план). Каталог запрашивается после входа.
+- **Чего нет:** второй путь плагина — Copilot CLI по ACP — не нужен, пока работает вход; учёт квоты
+  (`copilot_internal/user`) — в «Что не сделано».
+
 ### Claude по подписке
 
 Решения владельца 2026-11-23. Модели Claude по подписке владельца (Pro, Max) — провайдер `claude:`; подписка такое

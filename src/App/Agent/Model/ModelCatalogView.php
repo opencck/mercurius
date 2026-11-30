@@ -28,7 +28,7 @@ final class ModelCatalogView {
     /** what a model may read besides text */
     public const INPUTS = ['image', 'audio', 'video', 'file'];
     /** the providers the application knows besides the ones by a key: the subscriptions with a sign-in or a module */
-    public const SIGNED_IN = [ModelRef::CODEX, ModelRef::GROK, ModelRef::MINIMAX_PLAN, ModelRef::CLAUDE, ModelRef::ANTIGRAVITY];
+    public const SIGNED_IN = [ModelRef::CODEX, ModelRef::GROK, ModelRef::MINIMAX_PLAN, ModelRef::COPILOT, ModelRef::CLAUDE, ModelRef::ANTIGRAVITY];
     /**
      * The providers checked live by the developers: a call, tools, the catalog. The others are made by the documentation
      * and the code of Hermes and say so.
@@ -37,7 +37,7 @@ final class ModelCatalogView {
      */
     public const LIVE = [ModelRef::OPENROUTER, ModelRef::OPENAI, ModelRef::GEMINI, ModelRef::KIMI, ModelRef::CODEX, ModelRef::CLAUDE];
     /** the owner's command of a subscription: its sign-in and its quota */
-    private const COMMANDS = [ModelRef::CODEX => '/codex', ModelRef::GROK => '/grok', ModelRef::MINIMAX_PLAN => '/minimax', ModelRef::CLAUDE => '/claude', ModelRef::ANTIGRAVITY => '/antigravity', ModelRef::KIMI => '/kimi'];
+    private const COMMANDS = [ModelRef::CODEX => '/codex', ModelRef::GROK => '/grok', ModelRef::MINIMAX_PLAN => '/minimax', ModelRef::COPILOT => '/copilot', ModelRef::CLAUDE => '/claude', ModelRef::ANTIGRAVITY => '/antigravity', ModelRef::KIMI => '/kimi'];
 
     /**
      * @param list<string>|(\Closure(): list<string>) $providers the providers of the installation that have a key or a module now

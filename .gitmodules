@@ -127,3 +127,6 @@
 	path = references/kimi-code
 	url = https://github.com/MoonshotAI/kimi-code
 	shallow = true
+[submodule "references/hermes-labs-plugins"]
+	path = references/hermes-labs-plugins
+	url = https://github.com/NousResearch/hermes-labs-plugins

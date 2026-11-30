@@ -19,6 +19,7 @@
 | [soyelmismo/hermes-antigravity-subscription](https://github.com/soyelmismo/hermes-antigravity-subscription) | [hermes-antigravity-subscription/](hermes-antigravity-subscription/) | `main` (тег `v1.0.35`) | `6e46b46` | 2026-11-26 | 2026-11-26 | [notes/hermes-antigravity-subscription.md](../docs/notes/hermes-antigravity-subscription.md) |
 | [Realtyxxx/hermes-plugin-antigravity-agy](https://github.com/Realtyxxx/hermes-plugin-antigravity-agy) | [hermes-plugin-antigravity-agy/](hermes-plugin-antigravity-agy/) | `main` (автором не поддерживается, `agy` 1.2) | `ec07f86` | 2026-09-28 | 2026-11-26 | [notes/hermes-antigravity-agy.md](../docs/notes/hermes-antigravity-agy.md) |
 | [MoonshotAI/kimi-code](https://github.com/MoonshotAI/kimi-code) | [kimi-code/](kimi-code/) | `main` | `a6ac07d` | 2026-11-28 | 2026-11-28 | [notes/kimi-code.md](../docs/notes/kimi-code.md) |
+| [NousResearch/hermes-labs-plugins](https://github.com/NousResearch/hermes-labs-plugins) | [hermes-labs-plugins/](hermes-labs-plugins/) | `main` | `9ab596a` | 2026-11-29 | 2026-11-30 | — (образец подписки GitHub Copilot: плагин `github-copilot`) |
 
 - **Коммит** — версия, на которую указывает сабмодуль; источник истины — `git submodule status`. Таблица должна с ним совпадать.
 - **Проверено** — дата, когда репозиторий последний раз сверяли с upstream (даже если обновлений не было).
@@ -70,6 +71,14 @@
 - Что это значит для проекта: <что перенять, что устарело в наших выводах или коде>
 - Что обновлено у нас: <конспект, BRIEF.md, код, ссылки> / «ничего не требуется»
 ```
+
+### 2026-11-30 — hermes-labs-plugins: добавлен (`9ab596a`)
+- Что это: лабораторные плагины Nous Research; плагин `github-copilot` вынесен сюда из ядра hermes-agent (вход в
+  GitHub Copilot кодом устройства, обмен токена, заголовки редактора, выбор API по модели, каталог).
+- Что это значит для проекта: образец провайдера `copilot:` ([GitHub Copilot](../brief/models.md#github-copilot)).
+  Взят shallow-клон: нужен один каталог.
+- Что обновлено у нас: `src/Infrastructure/Llm/Copilot/` со ссылками `ref:`; конспект не писался — плагин небольшой,
+  места названы в коде.
 
 ### 2026-11-28 — kimi-code: добавлен на `a6ac07d`
 

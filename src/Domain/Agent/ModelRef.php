@@ -42,6 +42,8 @@ final class ModelRef implements Stringable {
     public const GROK = 'grok';
     /** the owner's MiniMax Coding Plan (sign-in by /minimax login, not a key) */
     public const MINIMAX_PLAN = 'minimax-coding-plan';
+    /** the owner's GitHub Copilot (sign-in by /copilot login, or a GitHub token in COPILOT_GITHUB_TOKEN) */
+    public const COPILOT = 'copilot';
     /** MiniMax by a key, through the Messages API. */
     public const MINIMAX = 'minimax';
     /** The TokenPlan of Tencent by a key, through the Messages API: a plan. */
@@ -51,7 +53,7 @@ final class ModelRef implements Stringable {
      * key of the Hermes list are here too.
      */
     public const SUBSCRIPTIONS = [
-        self::CODEX, self::CLAUDE, self::ANTIGRAVITY, self::KIMI, self::GROK, self::MINIMAX_PLAN,
+        self::CODEX, self::CLAUDE, self::ANTIGRAVITY, self::KIMI, self::GROK, self::MINIMAX_PLAN, self::COPILOT,
         'zai-coding-plan', 'alibaba-coding-plan', 'alibaba-token-plan', 'stepfun-plan', self::TENCENT_TOKENPLAN,
     ];
 

@@ -627,6 +627,11 @@ GPT-OSS отвергает `reasoning_effort: default` (правило Hermes �
 `/minimax login` (код пользователя с PKCE, идентификатор клиента Hermes), одно обновление токена на всех ожидающих.
 Проверено на подставном портале; плана у владельца нет.
 
+2026-11-30 — [GitHub Copilot](models.md#github-copilot): провайдер `copilot:` по плагину `github-copilot` Hermes
+(сабмодуль `references/hermes-labs-plugins`): вход `/copilot login` кодом устройства GitHub или токен
+`COPILOT_GITHUB_TOKEN`, обмен на токен Copilot, Chat Completions или Responses по модели, заголовки редактора,
+каталог аккаунта. Проверено на подставных ответах.
+
 ### Оркестратор и воркеры
 
 2026-11-19 — права воркера задаёт оркестратор: поля `mode`, `memory`, `context_of` у части,
@@ -1346,3 +1351,4 @@ compose: проверка работы бота в образе и сторож 
 | Провайдеры по списку Hermes вживую | 2026-11-30, ROADMAP_MODELS | Ключи Z.AI (`ZAI_API_KEY`) и Kilo Code (`KILOCODE_API_KEY`) — в `.env` основного; по каждому — проверка по порядку «П0» (ответ, рассуждение, три инструмента подряд, картинка, кеш, ошибки, вопрос боту). Без ключей сделаны и не проверены: `deepseek`, `xai`, `minimax`, `vercel`, `nvidia`, `upstage`, `arcee`, `xiaomi`, `nebius`, `huggingface`, `ollama-cloud`, `tencent-tokenhub`, `deepinfra`, `fireworks`, `novita` и планы `zai-coding-plan`, `alibaba-coding-plan`, `alibaba-token-plan`, `stepfun-plan`, `tencent-tokenplan` — ждут ключей. Бесплатный доступ для проверки — [Работа без ключей и подписок](models.md#работа-без-ключей-и-подписок) |
 | Подписка SuperGrok вживую | 2026-11-30, ROADMAP_MODELS | Нужна подписка SuperGrok или X Premium+: `/grok login` в личном чате основного, затем по порядку «П5» (вход, обновление токена, выход и повторный вход, ответ с инструментами, исчерпание окна) и проверка, что xAI принимает наш `User-Agent` с идентификатором клиента Hermes |
 | MiniMax Coding Plan вживую | 2026-11-30, ROADMAP_MODELS | Нужен план MiniMax: `/minimax login` в личном чате основного, затем «П5» (вход, обновление одноразового токена, ответ с инструментами, история без подписанных блоков мышления — примет ли её MiniMax) |
+| GitHub Copilot вживую | 2026-11-30, ROADMAP_MODELS | У владельца активен Copilot Free: `/copilot login` в личном чате основного (код вводится на github.com/login/device), затем «П5»: каталог, ответ модели на Chat Completions и на Responses, инструменты, заголовок `x-initiator`, квота бесплатного плана |

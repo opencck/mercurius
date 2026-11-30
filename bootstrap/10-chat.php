@@ -43,6 +43,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount|null $codexAccount
  * @var OpenCCK\Infrastructure\Llm\Grok\GrokAccount|null $grokAccount
  * @var OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount|null $minimaxAccount
+ * @var OpenCCK\Infrastructure\Llm\Copilot\CopilotAccount|null $copilotAccount
  * @var OpenCCK\Infrastructure\Module\ModelCatalogModule $modelCatalogModule
  * @var OpenCCK\App\Export\AgentImport $agentImport
  * @var OpenCCK\App\Peer\AgentRequests $agentRequests
@@ -346,6 +347,10 @@ if ($codexAccount !== null) {
 // spec: brief/models.md#подписка-supergrok — /grok: sign in to the owner's SuperGrok subscription
 if ($grokAccount !== null) {
     $chat->useGrok(new \OpenCCK\App\Service\GrokCommands($grokAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::GROK)));
+}
+// spec: brief/models.md#github-copilot — /copilot: sign in to the owner's GitHub Copilot
+if ($copilotAccount !== null && $vault->enabled()) {
+    $chat->useCopilot(new \OpenCCK\App\Service\CopilotCommands($copilotAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::COPILOT)));
 }
 // spec: brief/models.md#minimax-coding-plan — /minimax: sign in to the owner's MiniMax Coding Plan
 if ($minimaxAccount !== null) {

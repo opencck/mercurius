@@ -127,6 +127,7 @@ final class ChatService implements MessageHandler {
     private ?CodexCommands $codex = null;
     private ?GrokCommands $grok = null;
     private ?MiniMaxCommands $minimax = null;
+    private ?CopilotCommands $copilot = null;
     private ?ClaudeCommands $claude = null;
 
     private ?AntigravityCommands $antigravity = null;
@@ -161,6 +162,11 @@ final class ChatService implements MessageHandler {
     /** spec: brief/models.md#minimax-coding-plan — /minimax: the owner's MiniMax Coding Plan */
     public function useMiniMax(MiniMaxCommands $minimax): void {
         $this->minimax = $minimax;
+    }
+
+    /** spec: brief/models.md#github-copilot — /copilot: the owner's GitHub Copilot */
+    public function useCopilot(CopilotCommands $copilot): void {
+        $this->copilot = $copilot;
     }
 
     /** /models — the roles and their latest changes; /models rollback <number> — a role back to that record. */
@@ -443,6 +449,16 @@ final class ChatService implements MessageHandler {
                 $this->reply($message, t(self::SECRET_PRIVATE));
             } else {
                 $this->reply($message, $this->codex->handle($message->chatId, substr($text, strlen($command))));
+            }
+            return;
+        }
+        if ($command === '/copilot' && $this->copilot !== null) {
+            if (!$principal->isOwner()) {
+                $this->reply($message, t(self::OWNER_ONLY));
+            } elseif (!$message->isPrivateChat) {
+                $this->reply($message, t(self::SECRET_PRIVATE));
+            } else {
+                $this->reply($message, $this->copilot->handle($message->chatId, substr($text, strlen($command))));
             }
             return;
         }

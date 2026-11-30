@@ -77,6 +77,21 @@ if ($vault->enabled()) {
     $catalogSources[\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN] = static fn(): array => \OpenCCK\Infrastructure\Llm\PaidAhead::catalog((new \Mercurius\Llm\ModelCatalog\CompatibleCatalog($modelHttp, $minimaxList, 'unused', $version, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp)))->fetch());
     $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN;
 }
+// spec: brief/models.md#github-copilot — the owner's GitHub Copilot: copilot:<model>, signed in by /copilot login or by a
+// GitHub token in COPILOT_GITHUB_TOKEN; the token is exchanged for a Copilot token at each of its ends
+$copilotAccount = null;
+if ($vault->enabled() || \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'COPILOT_GITHUB_TOKEN') !== null) {
+    $copilotAccount = new \OpenCCK\Infrastructure\Llm\Copilot\CopilotAccount(
+        $modelHttp,
+        $vault,
+        static fn(): ?\OpenCCK\Domain\Entity\Member => $vault->enabled() ? $ownerDirectory->principal() : null,
+        static fn(): ?string => \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'COPILOT_GITHUB_TOKEN'),
+    );
+    $copilotClient = new \OpenCCK\Infrastructure\Llm\Copilot\CopilotClient($modelHttp, $copilotAccount, $version);
+    $clients[\OpenCCK\Domain\Agent\ModelRef::COPILOT] = new \Mercurius\Llm\RetryingClient($copilotClient, onRetry: $onRetry);
+    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::COPILOT] = static fn(): array => $copilotClient->models();
+    $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::COPILOT;
+}
 // spec: brief/models.md#claude-по-подписке — the owner's Claude subscription: claude:<model>, served by the module
 // claude-code (the official Claude Code behind a relay). Without the token of the module there is no provider claude:.
 // The models go into work only when the owner puts them into the lists of the categories: no roles by default.
@@ -139,6 +154,7 @@ $modelCatalogModule = new \OpenCCK\Infrastructure\Module\ModelCatalogModule(
         ...($codexAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CODEX => $codexAccount->signedIn(...)]),
         ...($grokAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::GROK => $grokAccount->signedIn(...)]),
         ...($minimaxAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN => $minimaxAccount->signedIn(...)]),
+        ...($copilotAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::COPILOT => $copilotAccount->signedIn(...)]),
         ...($claudeSubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CLAUDE => $claudeSubscription->signedIn(...)]),
         ...($antigravitySubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::ANTIGRAVITY => $antigravitySubscription->signedIn(...)]),
     ],
