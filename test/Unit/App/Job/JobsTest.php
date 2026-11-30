@@ -567,6 +567,18 @@ description: Отчёт о диске таблицей
         self::assertSame('test/cheap', $this->stack->llm->requests[0]->model ?? null);
     }
 
+    public function testAJobWithoutARoleRunsOnTheModelOfTheMainRole(): void {
+        // spec: brief/models.md#подписка-kimi-code-условия-и-лимиты — a job takes the model of its role, a kimi: one too;
+        //       "main" was the starting LLM_MODEL, which the roles of the lists no longer are (found live)
+        $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('ok')]));
+        $scheduler->useModels(static fn(string $role): ?string => ['main' => 'kimi:kimi-for-coding', 'cheap' => 'test/cheap'][$role] ?? null);
+        $this->jobs->create($this->owner->id, 'telegram', '42', 'Диск', 'Проверь диск', 'every:60', $this->now->modify('-5 minutes'));
+
+        $scheduler->tick(true);
+
+        self::assertSame('kimi:kimi-for-coding', $this->stack->llm->requests[0]->model ?? null);
+    }
+
     public function testTheSelfReviewJobGetsOnlyTheToolsOfAReview(): void {
         // spec: brief/self-improvement.md#самоулучшение — the self-review reads and proposes, nothing else
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('ok')]));

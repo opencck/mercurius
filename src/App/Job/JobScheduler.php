@@ -472,7 +472,9 @@ final class JobScheduler implements JobRuns {
             $this->projects->activate(self::CHANNEL, $chat, $project->id);
             $block = (new \OpenCCK\App\Agent\ProjectContext($this->projects))->block($principal, self::CHANNEL, $chat);
         }
-        $model = $job->modelRole !== '' && $this->modelOf !== null ? (($this->modelOf)($job->modelRole) ?? $this->model) : $this->model;
+        // spec: brief/models.md#подписка-kimi-code-условия-и-лимиты — a job runs on the model of its role, main by default,
+        //       as the roles answer now; without roles — the starting model
+        $model = $this->modelOf !== null ? (($this->modelOf)($job->modelRole !== '' ? $job->modelRole : ModelRole::MAIN) ?? $this->model) : $this->model;
         [$rules, $notes] = $project !== null && $this->placeMemory !== null ? ($this->placeMemory)($principal, self::CHANNEL, $chat) : ['', ''];
         $core = $this->core === null ? '' : ($this->core)($principal, $job);
         $core = implode("\n\n", array_filter([$core, $notes], static fn(string $p): bool => $p !== ''));
