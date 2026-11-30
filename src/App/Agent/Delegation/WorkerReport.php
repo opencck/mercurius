@@ -26,16 +26,23 @@ final class WorkerReport {
         public readonly ?string $verdictNote = null,
         /** @var list<string>|null what is wrong with the answer by its schema, [] — it holds; null — no schema */
         public readonly ?array $schemaErrors = null,
+        /** the model the run started on when it switched to another; null — the model answered from the start */
+        public readonly ?string $startModel = null,
     ) {}
 
     /** @param list<string> $errors */
     public function withSchema(array $errors): self {
-        return new self($this->index, $this->runId, $this->status, $this->model, $this->turns, $this->tokens, $this->summary, $this->reason, $this->stopReason, $this->verdict, $this->verdictNote, $errors);
+        return new self($this->index, $this->runId, $this->status, $this->model, $this->turns, $this->tokens, $this->summary, $this->reason, $this->stopReason, $this->verdict, $this->verdictNote, $errors, $this->startModel);
     }
 
     /** The same report with the verifier's verdict and its spend added. */
     public function withVerdict(string $verdict, ?string $note, int $tokens = 0): self {
-        return new self($this->index, $this->runId, $this->status, $this->model, $this->turns, $this->tokens + $tokens, $this->summary, $this->reason, $this->stopReason, $verdict, $note, $this->schemaErrors);
+        return new self($this->index, $this->runId, $this->status, $this->model, $this->turns, $this->tokens + $tokens, $this->summary, $this->reason, $this->stopReason, $verdict, $note, $this->schemaErrors, $this->startModel);
+    }
+
+    /** The model as the orchestrator reads it: the one that answered, after the one the run started on if it switched. */
+    public function modelShown(): string {
+        return $this->startModel === null ? $this->model : $this->startModel . ' → ' . $this->model;
     }
 
     /** @return array<string, mixed> what a background delegation keeps in the database */
@@ -53,6 +60,7 @@ final class WorkerReport {
             'verdict' => $this->verdict,
             'verdict_note' => $this->verdictNote,
             'schema_errors' => $this->schemaErrors,
+            'start_model' => $this->startModel,
         ];
     }
 
@@ -76,6 +84,7 @@ final class WorkerReport {
             isset($data['schema_errors']) && is_array($data['schema_errors'])
                 ? array_values(array_filter($data['schema_errors'], 'is_string'))
                 : null,
+            $text('start_model'),
         );
     }
 }

@@ -599,6 +599,7 @@ final class WorkerRunner {
             $report->reason,
             $report->stopReason,
             schemaErrors: OutputContract::check($summary, $schema),
+            startModel: $report->startModel,
         );
     }
 
@@ -648,7 +649,7 @@ final class WorkerRunner {
                 $model,
                 $first->runId === null ? '' : t('delegation.worker_runner.zapusk') . $first->runId,
                 $first->reason ?? $first->status,
-                $stronger,
+                $second->model === '' ? $stronger : $second->model,
             ),
             $first->turns + $second->turns,
             $first->tokens + $second->tokens,
@@ -685,7 +686,8 @@ final class WorkerRunner {
         ));
         $check = new WorkerTask(self::verifyBrief($task, $report->summary), '', '', $reads, ModelRole::STRONG, $task->profile);
         // The model that wrote the answer: after a cascade the report's model is a description, the run knows.
-        $answered = $report->runId === null ? $report->model : ($this->runs->find($report->runId)->model ?? $report->model);
+        $wrote = $report->runId === null ? null : $this->runs->find($report->runId);
+        $answered = $wrote === null ? $report->model : self::answered($wrote)[0];
         if ($existing !== null) {
             $model = $this->runs->find($existing)->model ?? '';
         } else {
@@ -826,22 +828,36 @@ final class WorkerRunner {
             return new WorkerReport($index, $run->id ?? null, 'failed', $model, 0, $spent, '', t('delegation.worker_runner.vnutrennyaya_oshibka'), StopReason::InternalError);
         }
         $report = $this->report($index, $final);
-        $this->events?->workerFinished($orchestrator->id, $final->id, $final->model, $report->status, microtime(true) - $started);
+        $this->events?->workerFinished($orchestrator->id, $final->id, $report->model, $report->status, microtime(true) - $started);
         return $report;
     }
 
     private function report(int $index, Run $run): WorkerReport {
+        [$model, $start] = self::answered($run);
         return new WorkerReport(
             $index,
             $run->id,
             self::status($run->stopReason),
-            $run->model,
+            $model,
             $run->turns,
             $run->tokensUsed,
             $this->summary($run->id),
             $run->stopReason?->label(),
             $run->stopReason,
+            startModel: $start,
         );
+    }
+
+    /**
+     * The model that answered a run and the one it started on, when it switched: a model does not know which it is, the
+     * run keeps its last switch.
+     *
+     * spec: brief/orchestration.md#усилие-и-модель-воркера
+     *
+     * @return array{string, ?string}
+     */
+    public static function answered(Run $run): array {
+        return $run->fallbackModel === null ? [$run->model, null] : [$run->fallbackModel, $run->model];
     }
 
     /**

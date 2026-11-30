@@ -42,7 +42,7 @@ final class WorkerReports {
                 $report->status,
                 $report->reason !== null && $report->status !== 'done' ? ' (' . $report->reason . ')' : '',
             );
-            $lines[] = sprintf(t('delegation.worker_reports.model_hodov_tokenov'), $report->model, $report->turns, $report->tokens, $report->runId === null ? '' : t('delegation.worker_reports.zapusk') . $report->runId);
+            $lines[] = sprintf(t('delegation.worker_reports.model_hodov_tokenov'), $report->modelShown(), $report->turns, $report->tokens, $report->runId === null ? '' : t('delegation.worker_reports.zapusk') . $report->runId);
             // spec: brief/orchestration.md#схема-ответа-воркера — handed over either way, but marked
             if ($report->schemaErrors !== null) {
                 $lines[] = $report->schemaErrors === []

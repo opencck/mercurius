@@ -23,4 +23,17 @@ final class WorkerReportsTest extends TestCase {
         self::assertSame(2 * 500, substr_count($none, 'x'), 'never under 500: the orchestrator must see something');
         self::assertSame(substr_count(WorkerReports::text($reports), 'x'), 2 * 4000, 'unknown room — the old fixed share');
     }
+
+    public function testTheReportNamesTheModelThatAnsweredAndTheOneItStartedOn(): void {
+        // spec: brief/orchestration.md#усилие-и-модель-воркера — a model does not know itself; the run does
+        $switched = new \OpenCCK\Domain\Agent\Run(250, 1, 1, 249, 'kimi:kimi-for-coding-highspeed', \OpenCCK\Domain\Agent\RunStatus::Done, null, new \OpenCCK\Domain\Agent\RunLimits(5, 1000, 60, 30), fallbackModel: 'kimi:kimi-for-coding');
+        $plain = new \OpenCCK\Domain\Agent\Run(251, 1, 1, 249, 'kimi:k3', \OpenCCK\Domain\Agent\RunStatus::Done, null, new \OpenCCK\Domain\Agent\RunLimits(5, 1000, 60, 30));
+
+        self::assertSame(['kimi:kimi-for-coding', 'kimi:kimi-for-coding-highspeed'], \OpenCCK\App\Agent\Delegation\WorkerRunner::answered($switched));
+        self::assertSame(['kimi:k3', null], \OpenCCK\App\Agent\Delegation\WorkerRunner::answered($plain));
+
+        $report = new WorkerReport(1, 250, 'done', 'kimi:kimi-for-coding', 2, 10, 'The weather is nice today.', startModel: 'kimi:kimi-for-coding-highspeed');
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('delegation.worker_reports.model_hodov_tokenov'), 'kimi:kimi-for-coding-highspeed → kimi:kimi-for-coding', 2, 10, \Mercurius\I18n\t('delegation.worker_reports.zapusk') . '250'), WorkerReports::text([$report]));
+        self::assertSame('kimi:kimi-for-coding-highspeed', WorkerReport::fromArray($report->toArray())->startModel, 'a background delegation keeps it');
+    }
 }
