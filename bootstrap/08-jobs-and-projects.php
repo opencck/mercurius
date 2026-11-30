@@ -46,6 +46,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\App\Vault\Vault $vault
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
+ * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\App\Agent\RunScheduler $scheduler
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
@@ -207,6 +208,8 @@ $jobScheduler->useSandboxHolders($sandboxHolders);
 // spec: brief/participants.md#контекст-беседы-в-личном-чате — a private conversation works in its own, the shared or a project's context
 $conversationPlaces = new \OpenCCK\App\Service\ConversationPlaces($conversations, $projectRepository);
 $scheduler->useConversationPlaces($conversationPlaces);
+// spec: brief/models.md#усилие-мышления — a run answers in the role its conversation was opened in
+$scheduler->useRunRoles(static fn(int $conversation): ?string => $routingDecisions->openingRoles([$conversation])[$conversation] ?? null);
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\ConversationContextTool($conversationPlaces, $conversations));
 $jobScheduler->useProjectPolicies($projectPolicies);
 $projectTransfers->usePolicies($projectPolicies);

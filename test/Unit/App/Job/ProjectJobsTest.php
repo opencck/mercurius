@@ -96,6 +96,25 @@ final class ProjectJobsTest extends AsyncTestCase {
         self::assertSame([], $this->stack->channel->texts('send'), 'not into the chat of whoever set the job');
     }
 
+    public function testAJobRunsInItsRoleAndTheContextOfItsEffort(): void {
+        // spec: brief/models.md#усилие-мышления — the project of the job, else the personal context of its author
+        $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));
+        $project = $this->projects->create('Поиск', 'работа');
+        $inProject = $this->jobs->create($this->owner->id, 'telegram', '42', 'Отклики', 'Сделай отклики', 'every:60', $this->now->modify('-1 minute'));
+        $this->jobs->setProject($inProject->id, $project->id);
+        $this->jobs->setModelRole($inProject->id, 'cheap');
+        $own = $this->jobs->create($this->owner->id, 'telegram', '42', 'Сводка', 'Сделай сводку', 'every:60', $this->now->modify('-1 minute'));
+
+        $scheduler->tick(true);
+
+        $runs = [$this->stack->runs->find(1), $this->stack->runs->find(2)];
+        $byScope = [];
+        foreach ($runs as $run) {
+            $byScope[(string) $run?->effortScope] = $run?->role;
+        }
+        self::assertSame(['project:' . $project->id => 'cheap', 'principal:' . $this->owner->id => 'main'], $byScope);
+    }
+
     /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a job of a project gets its connections */
     public function testAJobOfAProjectGetsTheConnectionsOfTheProject(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Готово.')]));

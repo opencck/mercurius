@@ -45,4 +45,15 @@ final class PostgresReasoningEffortRepositoryTest extends AsyncTestCase {
         self::assertSame(['cheap' => 'low'], $efforts->get($project));
         $efforts->set(EffortScope::owners(), 'strong', null);
     }
+
+    public function testARunKeepsItsRoleEffortAndScope(): void {
+        [$principal, $conversation] = TestDatabase::conversation($this->db);
+        $runs = new \OpenCCK\Infrastructure\Repository\PostgresRunRepository($this->db);
+
+        $run = $runs->start($conversation, $principal, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), null, null, 'strong', 'max', 'project:12');
+
+        self::assertNotNull($run);
+        $found = $runs->find($run->id);
+        self::assertSame(['strong', 'max', 'project:12'], [$found?->role, $found?->reasoningEffort, $found?->effortScope]);
+    }
 }

@@ -31,5 +31,11 @@ final class Run {
         public readonly ?string $fallbackModel = null,
         /** @var list<string> the signatures the loop guard saw, oldest first */
         public readonly array $loopHistory = [],
+        /** the role the run answers in (cheap, main, strong); null — main. spec: brief/models.md#усилие-мышления */
+        public readonly ?string $role = null,
+        /** the effort the orchestrator gave the part of a worker; null — by the role */
+        public readonly ?string $reasoningEffort = null,
+        /** the context whose overrides of the effort apply ("owners", "project:12", "principal:7"); null — none */
+        public readonly ?string $effortScope = null,
     ) {}
 }

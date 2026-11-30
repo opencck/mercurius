@@ -187,6 +187,18 @@ final class RunScheduler {
         $this->places = $places;
     }
 
+    /** @var (Closure(int): ?string)|null the role a conversation was opened in */
+    private ?Closure $roleOf = null;
+
+    /**
+     * spec: brief/models.md#усилие-мышления — a run answers in the role its conversation was opened in
+     *
+     * @param Closure(int): ?string $roleOf
+     */
+    public function useRunRoles(Closure $roleOf): void {
+        $this->roleOf = $roleOf;
+    }
+
     /** The place of a conversation for this member; a context they lost is taken off and its notice kept for the answer. */
     private function placeOf(?ConversationMeta $meta, Member $principal): \OpenCCK\App\Service\ConversationPlace {
         if ($meta === null || $this->places === null) {
@@ -957,7 +969,10 @@ final class RunScheduler {
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the mark is set at the start, before the model reads anything
         $sources = array_values(array_unique([...($this->othersSpoke($meta, $principal) ? ['group chat'] : []), ...$outside, ...($this->tainted[$conversationId] ?? [])]));
         unset($this->tainted[$conversationId]);
-        $run = $this->runs->start($conversationId, $principal->id, $model, $policy->run, null, $sources === [] ? null : implode(', ', $sources));
+        // spec: brief/models.md#усилие-мышления — the run keeps its role and the context of its effort, read at every request
+        $role = $this->roleOf === null ? null : ($this->roleOf)($conversationId);
+        $scope = $this->places?->effortScope($meta, $principal)?->toString();
+        $run = $this->runs->start($conversationId, $principal->id, $model, $policy->run, null, $sources === [] ? null : implode(', ', $sources), $role, null, $scope);
         if ($run === null) {
             // Lost a race with another start: the text joins the run that won.
             $active = $this->runs->active($conversationId);

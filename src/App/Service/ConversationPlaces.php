@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use OpenCCK\Domain\Agent\ConversationMeta;
+use OpenCCK\Domain\Agent\EffortScope;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Project\Project;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -79,6 +80,25 @@ final class ConversationPlaces {
         }
         $this->conversations->setContext($meta->id, null);
         return [ConversationPlace::personal(), $meta->context === ConversationPlace::OWNERS ? t('place.lost_owners') : t('place.lost_project')];
+    }
+
+    /**
+     * The context whose overrides of the thinking effort a run of this conversation takes: the project of a group, the
+     * shared context of the owners, a project, or the member's own personal context; a group without a project — none.
+     *
+     * spec: brief/models.md#усилие-мышления
+     */
+    public function effortScope(ConversationMeta $meta, Member $who): ?EffortScope {
+        if (!self::isPrivate($meta->chatId, $meta->threadId)) {
+            $project = $this->projects->active($meta->channel, $meta->chatId, $meta->threadId);
+            return $project === null ? null : EffortScope::project($project->id);
+        }
+        $place = $this->current($meta, $who)[0];
+        return match ($place->kind) {
+            ConversationPlace::OWNERS => EffortScope::owners(),
+            ConversationPlace::PROJECT => $place->project === null ? null : EffortScope::project($place->project->id),
+            default => EffortScope::principal($who->id),
+        };
     }
 
     /** The place of the open conversation of a chat, for /context, /ls and the tool. */

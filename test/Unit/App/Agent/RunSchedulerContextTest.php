@@ -54,6 +54,52 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         self::assertSame($owner->id, $stack->scheduler->policyFor($id, $owner)->holder);
     }
 
+    public function testARunKeepsItsRoleAndTheContextOfItsEffortAndTheRequestCarriesIt(): void {
+        // spec: brief/models.md#усилие-мышления — the context overrides the role, the role the common setting
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));
+        $projects = new InMemoryProjectRepository();
+        $projects->useConversations($stack->conversations);
+        $places = new ConversationPlaces($stack->conversations, $projects);
+        $stack->scheduler->useConversationPlaces($places);
+        $overrides = new \OpenCCK\Test\Support\InMemoryReasoningEffortRepository();
+        $settings = ['LLM_REASONING_EFFORT' => 'low', 'LLM_STRONG_REASONING_EFFORT' => 'high'];
+        $stack->loop->useEfforts(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static function (string $key) use (&$settings): ?string {
+            return $settings[$key] ?? null;
+        }, $overrides));
+        $stack->scheduler->useRunRoles(static fn(int $conversation): ?string => 'strong');
+        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $shop = $projects->create('Shop', 'goal');
+
+        $stack->say('привет');
+        $stack->scheduler->awaitIdle();
+        $first = $stack->runs->find(1);
+        self::assertSame(['strong', 'principal:' . $owner->id], [$first?->role, $first?->effortScope]);
+        self::assertSame('high', $stack->llm->requests[0]->reasoningEffort, 'the setting of the role');
+
+        $overrides->set(\OpenCCK\Domain\Agent\EffortScope::project($shop->id), 'strong', 'max');
+        $places->switchTo($owner, 'telegram', '42', 'Shop');
+        $stack->say('ещё');
+        $stack->scheduler->awaitIdle();
+        self::assertSame('project:' . $shop->id, $stack->runs->find(2)?->effortScope);
+        self::assertSame('max', $stack->llm->requests[1]->reasoningEffort, 'the override of the project');
+    }
+
+    public function testARunInAGroupWithoutAProjectHasNoContextOfEffort(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok')]));
+        $projects = new InMemoryProjectRepository();
+        $projects->useConversations($stack->conversations);
+        $places = new ConversationPlaces($stack->conversations, $projects);
+        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $id = $stack->conversations->openConversation($owner->id, 'telegram', '-100500');
+        $meta = $stack->conversations->meta($id);
+
+        self::assertNotNull($meta);
+        self::assertNull($places->effortScope($meta, $owner));
+        $shop = $projects->create('Shop', 'goal');
+        $projects->activate('telegram', '-100500', $shop->id);
+        self::assertSame('project:' . $shop->id, $places->effortScope($meta, $owner)?->toString());
+    }
+
     public function testALostContextIsSaidInTheAnswer(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Привет!')]));
         $projects = new InMemoryProjectRepository();

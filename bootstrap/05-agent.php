@@ -396,6 +396,17 @@ $loop = new AgentLoop(
 );
 // spec: brief/agent-loop.md#инструменты — models that answer in prose are told to act through tools
 $loop->useToolUseGuidance(new \OpenCCK\App\Agent\ToolUseGuidance(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_TOOL_USE_GUIDANCE') ?? 'auto'));
+// spec: brief/models.md#усилие-мышления — the effort of a request by its run: the settings are read live, kept five seconds
+$reasoningEffortStore = new \OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository($db);
+$reasoningEfforts = new \OpenCCK\App\Agent\Model\ReasoningEfforts(static function (string $key) use ($settingsService): ?string {
+    static $read = [];
+    $now = microtime(true);
+    if (!isset($read[$key]) || $now - $read[$key][0] > 5.0) {
+        $read[$key] = [$now, $settingsService->current($key)];
+    }
+    return $read[$key][1];
+}, $reasoningEffortStore);
+$loop->useEfforts($reasoningEfforts);
 // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — over 5% of the window the tools of MCP servers go behind tool_search
 $tools->register(new \OpenCCK\App\Agent\Tool\ToolSearchTool(\OpenCCK\App\Agent\Tool\ToolSearchTool::SEARCH, $tools));
 $tools->register(new \OpenCCK\App\Agent\Tool\ToolSearchTool(\OpenCCK\App\Agent\Tool\ToolSearchTool::DESCRIBE, $tools));

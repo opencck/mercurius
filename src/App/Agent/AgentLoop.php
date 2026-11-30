@@ -30,7 +30,9 @@ use OpenCCK\App\Agent\Trace\AgentEvents;
 use OpenCCK\App\Agent\Trace\NullEvents;
 use OpenCCK\App\Service\SystemPrompt;
 use OpenCCK\Domain\Agent\DangerClass;
+use OpenCCK\Domain\Agent\EffortScope;
 use OpenCCK\Domain\Agent\ModelRef;
+use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Domain\Agent\PromptCache;
 use OpenCCK\Domain\Agent\ProviderProfile;
 use OpenCCK\Domain\Agent\ParticipantPolicy;
@@ -231,6 +233,13 @@ final class AgentLoop {
     /** spec: brief/agent-loop.md#инструменты — AGENT_TOOL_USE_GUIDANCE */
     public function useToolUseGuidance(ToolUseGuidance $guidance): void {
         $this->toolUse = $guidance;
+    }
+
+    private ?\OpenCCK\App\Agent\Model\ReasoningEfforts $efforts = null;
+
+    /** spec: brief/models.md#усилие-мышления — the effort of a request by the run, not one for all */
+    public function useEfforts(\OpenCCK\App\Agent\Model\ReasoningEfforts $efforts): void {
+        $this->efforts = $efforts;
     }
 
     /**
@@ -553,7 +562,12 @@ final class AgentLoop {
         if ($closingPrompt !== null) {
             $messages[] = Message::user($closingPrompt);
         }
-        $effort = $state->lessReasoning ? 'low' : $this->reasoningEffort;
+        // spec: brief/models.md#усилие-мышления — the part's effort, then the role's in the context of the run, then the
+        //       role's setting, then the common one; a retry of an empty answer thinks less
+        $run = $state->run;
+        $effort = $state->lessReasoning ? 'low' : ($this->efforts === null
+            ? $this->reasoningEffort
+            : $this->efforts->effective($run->reasoningEffort, $run->role ?? ModelRole::MAIN, EffortScope::parse($run->effortScope)));
         return new ChatRequest($model, $messages, $tools, $maxTokens, reasoningEffort: $effort, extra: self::cacheKey($model, $state->run->conversationId));
     }
 

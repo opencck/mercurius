@@ -14,8 +14,12 @@ use OpenCCK\Domain\Agent\StopReason;
  */
 interface RunRepository {
     /** A new running run; null when the conversation already has an active one. */
-    /** @param ?string $outside outside data the run starts with (a group chat); null — none */
-    public function start(int $conversationId, int $principalId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null): ?Run;
+    /**
+     * @param ?string $outside outside data the run starts with (a group chat); null — none
+     * @param ?string $role the role the run answers in, $reasoningEffort the effort of a worker's part, $effortScope the
+     *        context whose overrides of the effort apply (spec: brief/models.md#усилие-мышления)
+     */
+    public function start(int $conversationId, int $principalId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run;
 
     /** Notes that outside data came into the run from $source; each source is kept once. */
     public function markOutside(int $runId, string $source): void;
