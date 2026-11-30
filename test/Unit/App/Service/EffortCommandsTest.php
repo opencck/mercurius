@@ -94,6 +94,16 @@ final class EffortCommandsTest extends AsyncTestCase {
         self::assertStringContainsString('strong: max (' . t('effort.source.context') . ')', (string) end($sent));
     }
 
+    public function testAGroupOfAProjectSaysItIsTheProjectsEffort(): void {
+        $shop = $this->projects->create('Shop', 'goal');
+        $this->projects->activate('telegram', '-100500', $shop->id);
+
+        $text = $this->effort->handle($this->owner, $this->meta('-100500'), 'main high');
+
+        self::assertSame(['main' => 'high'], $this->store->get(EffortScope::project($shop->id)));
+        self::assertStringContainsString('Shop', $text, 'the heading names the project, not the personal context');
+    }
+
     public function testAGroupWithoutAProjectHasNoContextToSetIn(): void {
         self::assertSame(t('effort.no_context'), $this->effort->handle($this->owner, $this->meta('-100500'), 'main max'));
     }

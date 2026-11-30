@@ -467,8 +467,9 @@ final class DelegateTaskToolTest extends AsyncTestCase {
 
     public function testTheEffortOfAPartIsOneOfTheLevels(): void {
         $this->stack(new ScriptedLlm([]));
-        $schema = (new DelegateTaskTool($this->runner))->definition()->parameters;
-        self::assertSame(\OpenCCK\App\Agent\Model\ReasoningEfforts::LEVELS, $schema['properties']['tasks']['items']['properties']['reasoning_effort']['enum'] ?? null);
+        $schema = json_decode((string) json_encode((new DelegateTaskTool($this->runner))->definition()->parameters), true);
+        self::assertIsArray($schema);
+        self::assertStringContainsString('"reasoning_effort":{"type":"string","enum":' . (string) json_encode(\OpenCCK\App\Agent\Model\ReasoningEfforts::LEVELS), (string) json_encode($schema));
         $task = new \OpenCCK\App\Agent\Delegation\WorkerTask('g', '', '', [], 'main', reasoningEffort: 'xhigh');
         self::assertSame('xhigh', \OpenCCK\App\Agent\Delegation\WorkerTask::fromArray($task->toArray())->reasoningEffort, 'a background delegation keeps it');
         self::assertNull(\OpenCCK\App\Agent\Delegation\WorkerTask::fromArray(['goal' => 'g', 'reasoning_effort' => 'extreme'])->reasoningEffort);
@@ -508,6 +509,8 @@ final class DelegateTaskToolTest extends AsyncTestCase {
 
         $verifier = $llm->requests[2];
         self::assertSame((string) $this->roles->model(ModelRole::STRONG), $verifier->model, 'not the model that answered');
+        // spec: brief/models.md#усилие-мышления — the verifier thinks with the role of the part it checks
+        self::assertSame('cheap', $stack->runs->find(3)?->role);
         self::assertStringContainsString('проверяющий', $verifier->messages[0]->content);
         $brief = $verifier->messages[1]->content;
         self::assertStringContainsString('сколько будет 2+5', $brief);

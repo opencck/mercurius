@@ -155,6 +155,16 @@ final class ProviderPauses {
         return $models;
     }
 
+    /** The command that signs the owner in to a subscription again. */
+    public static function signIn(string $provider): string {
+        return match ($provider) {
+            ModelRef::CLAUDE => '/claude login',
+            ModelRef::ANTIGRAVITY => '/antigravity login',
+            ModelRef::KIMI => '/set KIMI_CODE_API_KEY',
+            default => '/codex login',
+        };
+    }
+
     /** The warning for a model put into a role or a list while its plan does not include it; null — nothing to warn of. */
     public function planWarning(string $model): ?string {
         try {
@@ -185,11 +195,7 @@ final class ProviderPauses {
             self::LIMIT => sprintf(t('models.provider_limit'), $provider, $at),
             self::ACCOUNT => sprintf(t('models.provider_account'), $provider),
             self::PLAN => sprintf(t('models.provider_plan'), $provider, $at),
-            default => sprintf(t('models.provider_sign_in'), $provider, match ($provider) {
-                ModelRef::CLAUDE => '/claude login',
-                ModelRef::ANTIGRAVITY => '/antigravity login',
-                default => '/codex login',
-            }),
+            default => sprintf(t('models.provider_sign_in'), $provider, self::signIn($provider)),
         };
         // the words of the provider tell the owner what to do; without them the notice only guesses
         $said = trim(mb_substr((string) $said, 0, 400));

@@ -70,6 +70,21 @@ final class ReasoningEffortsTest extends TestCase {
         self::assertNull($this->efforts->effective(null, 'main', null), 'nothing set — no field, as before');
     }
 
+    public function testTheEffortSettingsWorkWithoutARestart(): void {
+        // read at every request: /set must not ask for a restart
+        foreach ([ReasoningEfforts::COMMON, 'LLM_CHEAP_REASONING_EFFORT', 'LLM_MAIN_REASONING_EFFORT', 'LLM_STRONG_REASONING_EFFORT'] as $key) {
+            self::assertContains($key, \OpenCCK\App\Settings\SettingsCatalog::LIVE, $key);
+        }
+    }
+
+    public function testACommonNoneSendsNothingAsBeforeAndARolesNoneTurnsThinkingOff(): void {
+        // the common LLM_REASONING_EFFORT=none of an upgraded instance keeps meaning "no field"
+        $this->settings = ['LLM_REASONING_EFFORT' => 'none', 'LLM_CHEAP_REASONING_EFFORT' => 'none'];
+
+        self::assertNull($this->efforts->effective(null, 'main', null));
+        self::assertSame('none', $this->efforts->effective(null, 'cheap', null));
+    }
+
     public function testAScopeIsWrittenAndReadBack(): void {
         foreach ([EffortScope::owners(), EffortScope::project(12), EffortScope::principal(7)] as $scope) {
             self::assertEquals($scope, EffortScope::parse($scope->toString()));

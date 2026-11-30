@@ -60,7 +60,9 @@ final class ReasoningEfforts {
         if ($own !== null) {
             return ['effort' => $own, 'source' => 'role'];
         }
-        return ['effort' => self::level(($this->setting)(self::COMMON)), 'source' => 'default'];
+        // the common none of an instance from before meant "no field": it keeps meaning that, a role's none turns thinking off
+        $common = self::level(($this->setting)(self::COMMON));
+        return ['effort' => $common === 'none' ? null : $common, 'source' => 'default'];
     }
 
     /** A known level, or null for empty and unknown text. */

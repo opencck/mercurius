@@ -398,13 +398,15 @@ $loop = new AgentLoop(
 $loop->useToolUseGuidance(new \OpenCCK\App\Agent\ToolUseGuidance(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_TOOL_USE_GUIDANCE') ?? 'auto'));
 // spec: brief/models.md#усилие-мышления — the effort of a request by its run: the settings are read live, kept five seconds
 $reasoningEffortStore = new \OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository($db);
-$reasoningEfforts = new \OpenCCK\App\Agent\Model\ReasoningEfforts(static function (string $key) use ($settingsService): ?string {
-    static $read = [];
+/** @var array<string, array{float, ?string}> $effortSettingsRead */
+$effortSettingsRead = [];
+$reasoningEfforts = new \OpenCCK\App\Agent\Model\ReasoningEfforts(static function (string $key) use ($settingsService, &$effortSettingsRead): ?string {
     $now = microtime(true);
-    if (!isset($read[$key]) || $now - $read[$key][0] > 5.0) {
-        $read[$key] = [$now, $settingsService->current($key)];
+    $read = $effortSettingsRead[$key] ?? null;
+    if ($read === null || $now - $read[0] > 5.0) {
+        $read = $effortSettingsRead[$key] = [$now, $settingsService->current($key)];
     }
-    return $read[$key][1];
+    return $read[1];
 }, $reasoningEffortStore);
 $loop->useEfforts($reasoningEfforts);
 // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — over 5% of the window the tools of MCP servers go behind tool_search

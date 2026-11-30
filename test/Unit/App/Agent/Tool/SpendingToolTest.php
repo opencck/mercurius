@@ -52,7 +52,7 @@ final class SpendingToolTest extends AsyncTestCase {
         $tool->useQuotas(new \OpenCCK\App\Agent\Model\AccountQuotas(['openrouter' => static fn(\Amp\Cancellation $c): array => ['баланс $12.50']], ['openai']));
         $context = new ToolContext(1, 1, $owner, new NullCancellation());
 
-        self::assertContains('quota', $tool->definition()->parameters['properties']['action']['enum'] ?? []);
+        self::assertStringContainsString('"quota"', (string) json_encode($tool->definition()->parameters));
         $all = $tool->execute(['action' => 'quota'], $context);
         self::assertStringContainsString('• openrouter: баланс $12.50', $all->content);
         self::assertStringContainsString('• openai: ' . \Mercurius\I18n\t('quota.not_reported'), $all->content);

@@ -29,7 +29,12 @@ final class AccountQuotasTest extends AsyncTestCase {
                 delay(5, cancellation: $c);
                 return ['never'];
             },
-            'claude' => static fn(Cancellation $c): array => throw new \RuntimeException('the module is down'),
+            'claude' => static function (Cancellation $c): array {
+                if (!$c->isRequested()) {
+                    throw new \RuntimeException('the module is down');
+                }
+                return [];
+            },
         ], ['openai'], $pauses, fn(): float => $this->now, 0.2);
     }
 
@@ -49,15 +54,42 @@ final class AccountQuotasTest extends AsyncTestCase {
     }
 
     public function testAnAnswerIsKeptAMinute(): void {
-        $quotas = $this->quotas();
+        $calls = [];
+        $quotas = new AccountQuotas(['openrouter' => static function (Cancellation $c) use (&$calls): array {
+            $calls[] = 'asked';
+            return ['balance $12.50'];
+        }], [], null, fn(): float => $this->now, 0.2);
         $quotas->of('openrouter');
         $quotas->of('openrouter');
-        self::assertSame(1, $this->asked);
+        self::assertCount(1, $calls);
 
-        $this->now += 61;
+        $this->now += 61.0;
         $quotas->of('openrouter');
-        self::assertSame(2, $this->asked);
+        self::assertCount(2, $calls);
         self::assertNull($quotas->of('nobody'));
+    }
+
+    public function testAFailureIsNotKeptAndAskedAgain(): void {
+        $failed = 0;
+        $quotas = new AccountQuotas(['claude' => static function (Cancellation $c) use (&$failed): array {
+            $failed++;
+            throw new \RuntimeException('down');
+        }], [], null, fn(): float => $this->now, 0.2);
+
+        $quotas->of('claude');
+        $quotas->of('claude');
+
+        self::assertSame(2, $failed, 'a failure or a timeout is asked again at the next question');
+    }
+
+    public function testALostSignInNamesTheCommandOfTheSubscription(): void {
+        $pauses = new ProviderPauses(null, static fn(): int => 1000);
+        $pauses->pause('chatgpt', 4600, ProviderPauses::SIGN_IN);
+
+        $text = AccountQuotas::render([(new AccountQuotas([], ['chatgpt'], $pauses))->of('chatgpt')]);
+
+        self::assertStringContainsString('/codex login', $text);
+        self::assertStringNotContainsString('/chatgpt login', $text);
     }
 
     public function testThePauseOfAProviderComesWithItsQuota(): void {

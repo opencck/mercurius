@@ -684,7 +684,8 @@ final class WorkerRunner {
             $this->tools($parent, $task),
             fn(string $name): bool => $this->registry->get($name, $parent->policy)?->danger([]) === DangerClass::Read,
         ));
-        $check = new WorkerTask(self::verifyBrief($task, $report->summary), '', '', $reads, ModelRole::STRONG, $task->profile);
+        // spec: brief/models.md#усилие-мышления — the verifier thinks with the role of the part it checks; its model is chosen below
+        $check = new WorkerTask(self::verifyBrief($task, $report->summary), '', '', $reads, $task->role, $task->profile, reasoningEffort: $task->reasoningEffort);
         // The model that wrote the answer: after a cascade the report's model is a description, the run knows.
         $wrote = $report->runId === null ? null : $this->runs->find($report->runId);
         $answered = $wrote === null ? $report->model : self::answered($wrote)[0];

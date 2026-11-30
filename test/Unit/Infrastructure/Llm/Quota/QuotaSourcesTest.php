@@ -19,21 +19,28 @@ use function Mercurius\I18n\t;
 final class QuotaSourcesTest extends AsyncTestCase {
     public function testOpenRouterTellsTheBalanceAndTheLimitOfTheKey(): void {
         $http = (new QueuedHttp())
-            ->stream('{"data":{"total_credits":20,"total_usage":7.5}}')
-            ->stream('{"data":{"limit":10,"limit_remaining":4,"limit_reset":"monthly","usage":6}}');
+            ->stream('{"data":{"limit":10,"limit_remaining":4,"limit_reset":"monthly","usage":6}}')
+            ->stream('{"data":{"total_credits":20,"total_usage":7.5}}');
 
         $lines = (new OpenRouterQuota($http->client(), 'sk-or-secret'))->lines(new NullCancellation());
 
-        self::assertSame([sprintf(t('quota.balance'), 12.5), sprintf(t('quota.key_limit'), 4.0, 10.0, 60, ' (monthly)')], $lines);
-        self::assertSame('https://openrouter.ai/api/v1/credits', (string) $http->requests[0]->getUri());
-        self::assertSame('https://openrouter.ai/api/v1/key', (string) $http->requests[1]->getUri());
+        self::assertSame([sprintf(t('quota.key_limit'), 4.0, 10.0, 60, ' (monthly)'), sprintf(t('quota.balance'), 12.5)], $lines);
+        self::assertSame('https://openrouter.ai/api/v1/key', (string) $http->requests[0]->getUri(), 'the key answers to an ordinary key');
+        self::assertSame('https://openrouter.ai/api/v1/credits', (string) $http->requests[1]->getUri());
         self::assertSame('Bearer sk-or-secret', $http->requests[0]->getHeader('authorization'));
     }
 
-    public function testAKeyWithoutALimitTellsOnlyTheBalance(): void {
-        $http = (new QueuedHttp())->stream('{"data":{"total_credits":5,"total_usage":5}}')->stream('{"data":{"limit":null,"usage":5}}');
+    public function testWithoutTheBalanceOfAManagementKeyTheLimitOfTheKeyStays(): void {
+        // OpenRouter gives /credits to a management key only: an ordinary key still tells its own limit
+        $http = (new QueuedHttp())->stream('{"data":{"limit":10,"limit_remaining":4,"usage":6}}')->stream('{"error":{"code":403,"message":"Only management keys can perform this operation"}}');
 
-        self::assertSame([sprintf(t('quota.balance'), 0.0)], (new OpenRouterQuota($http->client(), 'k'))->lines(new NullCancellation()));
+        self::assertSame([sprintf(t('quota.key_limit'), 4.0, 10.0, 60, '')], (new OpenRouterQuota($http->client(), 'k'))->lines(new NullCancellation()));
+    }
+
+    public function testAKeyWithoutALimitTellsItsUsage(): void {
+        $http = (new QueuedHttp())->stream('{"data":{"limit":null,"usage":5.25}}')->stream('{"error":{"code":403}}');
+
+        self::assertSame([sprintf(t('quota.key_usage'), 5.25)], (new OpenRouterQuota($http->client(), 'k'))->lines(new NullCancellation()));
     }
 
     public function testOnlyTheConnectedProvidersAreAskedAndTheSilentOnesNamed(): void {

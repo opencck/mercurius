@@ -87,6 +87,8 @@ final class ConversationPlaces {
      * shared context of the owners, a project, or the member's own personal context; a group without a project — none.
      *
      * spec: brief/models.md#усилие-мышления
+     *
+     * @phpstan-impure reads the binding of the chat and the context of the conversation, which change
      */
     public function effortScope(ConversationMeta $meta, Member $who): ?EffortScope {
         if (!self::isPrivate($meta->chatId, $meta->threadId)) {

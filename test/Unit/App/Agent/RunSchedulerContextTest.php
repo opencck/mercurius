@@ -62,11 +62,10 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $places = new ConversationPlaces($stack->conversations, $projects);
         $stack->scheduler->useConversationPlaces($places);
         $overrides = new \OpenCCK\Test\Support\InMemoryReasoningEffortRepository();
+        /** @var array<string, string|null> $settings */
         $settings = ['LLM_REASONING_EFFORT' => 'low', 'LLM_STRONG_REASONING_EFFORT' => 'high'];
-        $stack->loop->useEfforts(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static function (string $key) use (&$settings): ?string {
-            return $settings[$key] ?? null;
-        }, $overrides));
-        $stack->scheduler->useRunRoles(static fn(int $conversation): ?string => 'strong');
+        $stack->loop->useEfforts(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static fn(string $key): ?string => $settings[$key] ?? null, $overrides));
+        $stack->scheduler->useRunRoles(static fn(int $conversation): string => 'strong');
         $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
         $shop = $projects->create('Shop', 'goal');
 

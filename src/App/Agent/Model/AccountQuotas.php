@@ -76,7 +76,12 @@ final class AccountQuotas {
         $now = ($this->clock)();
         $kept = $this->kept[$provider] ?? null;
         if ($kept === null || $now - $kept[0] > self::KEEP) {
-            $kept = $this->kept[$provider] = [$now, $this->ask($provider)];
+            $quota = $this->ask($provider);
+            // a failure or a timeout is asked again at the next question: only an answer is kept
+            if ($quota->lines !== [] || $quota->note === t('quota.not_reported')) {
+                $this->kept[$provider] = [$now, $quota];
+            }
+            $kept = [$now, $quota];
         }
         return $kept[1]->withPauses($this->pausesOf($provider));
     }
@@ -126,7 +131,7 @@ final class AccountQuotas {
             $at = gmdate('Y-m-d H:i', $pause['until']) . ' UTC';
             $lines[] = match ($pause['why']) {
                 ProviderPauses::LIMIT => sprintf(t('model.catalog.paused_limit'), $at),
-                ProviderPauses::SIGN_IN => sprintf(t('model.catalog.paused_sign_in'), '/' . $provider . ' login'),
+                ProviderPauses::SIGN_IN => sprintf(t('model.catalog.paused_sign_in'), ProviderPauses::signIn($provider)),
                 default => t('model.catalog.paused_account'),
             };
         }
