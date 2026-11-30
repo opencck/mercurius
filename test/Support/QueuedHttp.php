@@ -33,7 +33,11 @@ final class QueuedHttp implements DelegateHttpClient {
         return $this;
     }
 
+    /** @var list<Request> the requests, in order */
+    public array $requests = [];
+
     public function request(Request $request, Cancellation $cancellation): Response {
+        $this->requests[] = $request;
         $this->bodies[] = \Amp\ByteStream\buffer($request->getBody()->getContent());
         $body = array_shift($this->queue) ?? throw new \LogicException('No response queued');
         return new Response('1.1', 200, null, ['content-type' => 'text/event-stream'], is_string($body) ? $body : new ReadableIterableStream($body), $request);

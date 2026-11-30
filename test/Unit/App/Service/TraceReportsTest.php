@@ -80,6 +80,32 @@ final class TraceReportsTest extends AsyncTestCase {
         self::assertSame([], $this->stack->llm->requests);
     }
 
+    public function testUsageStartsWithWhatIsLeftAndNamesOneProvider(): void {
+        // spec: brief/models.md#остатки-подписок-и-ключей — /usage: all the providers, then the spend; /usage <provider>
+        $this->stack->chat->useQuotas(new \OpenCCK\App\Agent\Model\AccountQuotas([
+            'openrouter' => static fn(\Amp\Cancellation $c): array => ['баланс $12.50'],
+            'kimi' => static fn(\Amp\Cancellation $c): array => ['окно 5h: 12%'],
+        ]));
+
+        $this->stack->say('/usage 3');
+        $all = self::last($this->stack->channel->texts('send'));
+        self::assertStringStartsWith(\Mercurius\I18n\t('quota.head'), $all);
+        self::assertStringContainsString('• openrouter: баланс $12.50', $all);
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('service.trace_reports.rashod_za_dn'), 3), $all, 'the spend follows');
+
+        $this->stack->say('/usage kimi');
+        $one = self::last($this->stack->channel->texts('send'));
+        self::assertStringContainsString('• kimi: окно 5h: 12%', $one);
+        self::assertStringNotContainsString('openrouter', $one);
+        $this->stack->say('/usage gemini');
+        self::assertStringContainsString('openrouter, kimi', self::last($this->stack->channel->texts('send')));
+    }
+
+    /** @param list<string> $texts */
+    private static function last(array $texts): string {
+        return $texts === [] ? '' : $texts[count($texts) - 1];
+    }
+
     public function testDelegationShowsHowTheAgentSplitsWork(): void {
         $this->figures->delegation = ['top' => 20, 'delegating' => 5, 'workers' => 12, 'cascades' => 2, 'verifiers' => 3, 'rejected' => 1, 'background' => 4];
         $this->figures->workerModels = [['model' => 'openrouter:openai/gpt-5.6-luna', 'runs' => 10, 'answered' => 9, 'failed' => 1, 'tokens' => 15000, 'cost' => 0.0123, 'active_ms' => 4200]];

@@ -85,7 +85,7 @@ final class ClaudeCommands {
     }
 
     /** @param array{limits: array<array-key, mixed>, using: bool, resetsAt: ?int} $usage */
-    private static function usage(array $usage): string {
+    public static function usage(array $usage): string {
         $parts = [];
         /** @var mixed $entries */
         $entries = $usage['limits']['limits'] ?? null;

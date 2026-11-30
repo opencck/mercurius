@@ -84,7 +84,7 @@ final class AntigravityCommands {
     }
 
     /** @param array{groups: list<array{name: string, buckets: list<array{window: string, remaining: float, resets_at: ?int}>}>, stale: bool} $quota */
-    private static function quota(array $quota): string {
+    public static function quota(array $quota): string {
         $lines = [];
         foreach ($quota['groups'] as $group) {
             $parts = [];

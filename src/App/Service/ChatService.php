@@ -235,6 +235,28 @@ final class ChatService implements MessageHandler {
         $this->sandboxLimits = $sandboxLimits;
     }
 
+    private ?\OpenCCK\App\Agent\Model\AccountQuotas $quotas = null;
+
+    /** spec: brief/models.md#остатки-подписок-и-ключей — /usage starts with what is left */
+    public function useQuotas(\OpenCCK\App\Agent\Model\AccountQuotas $quotas): void {
+        $this->quotas = $quotas;
+    }
+
+    /** /usage [days]: what is left, then the spend; /usage <provider>: what is left of one. */
+    private function usage(string $argument): string {
+        $argument = trim($argument);
+        $reports = $this->reports;
+        $spend = $reports === null ? '' : $reports->usage(ctype_digit($argument) ? (int) $argument : 7);
+        if ($this->quotas === null) {
+            return $spend;
+        }
+        if ($argument !== '' && !ctype_digit($argument)) {
+            $one = \OpenCCK\App\Agent\Tool\Self\SpendingTool::quota($this->quotas, $argument);
+            return $one->content;
+        }
+        return \OpenCCK\App\Agent\Model\AccountQuotas::render($this->quotas->all()) . "\n\n" . $spend;
+    }
+
     private ?EffortCommands $effort = null;
     private ?\OpenCCK\Domain\Repository\ConversationRepository $effortConversations = null;
 
@@ -779,7 +801,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         $text = match ($command) {
-            '/usage' => $this->reports->usage(ctype_digit($argument) ? (int) $argument : 7),
+            '/usage' => $this->usage($argument),
             '/runs' => $this->reports->runs(
                 isset($words[0]) && ctype_digit($words[0]) ? (int) $words[0] : 10,
                 isset($words[0]) && !ctype_digit($words[0]) ? $words[0] : ($words[1] ?? null),

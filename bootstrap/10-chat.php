@@ -267,7 +267,13 @@ $chat = new ChatService(
     new \OpenCCK\App\Service\PromptCommands($promptNotes, $evalScores),
 );
 // spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods of the owner's days
-$tools->register(new \OpenCCK\App\Agent\Tool\Self\SpendingTool(new TraceReports(new PostgresTraceReportRepository($db), $traces), $runs, $runMessages, $conversations, $principals, $ownerZone->getName()));
+$spendingTool = new \OpenCCK\App\Agent\Tool\Self\SpendingTool(new TraceReports(new PostgresTraceReportRepository($db), $traces), $runs, $runMessages, $conversations, $principals, $ownerZone->getName());
+// spec: brief/models.md#остатки-подписок-и-ключей — what is left on the connected subscriptions and keys: /usage and spending quota
+[$quotaSources, $quietProviders] = \OpenCCK\Infrastructure\Llm\Quota\QuotaSources::build($modelHttp, $llmSettings, $modelRoles->providers(), $version, $claudeSubscription, $antigravitySubscription, $codexAccount);
+$accountQuotas = new \OpenCCK\App\Agent\Model\AccountQuotas($quotaSources, $quietProviders, $providerPauses);
+$spendingTool->useQuotas($accountQuotas);
+$chat->useQuotas($accountQuotas);
+$tools->register($spendingTool);
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\SettingsTool($settingsService, $restarter));
 $apiOwner = $principals->ensureOwner(TelegramChannel::NAME, $telegram->ownerId, null);
 $evalJudge = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'EVAL_JUDGE_MODEL') ?? '';

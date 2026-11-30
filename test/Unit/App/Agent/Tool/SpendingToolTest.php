@@ -44,6 +44,22 @@ final class SpendingToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['message_id' => 296], $context)->isError, 'an unknown message is not guessed');
     }
 
+    public function testTheAgentAsksWhatIsLeftOnTheSubscriptionsAndKeys(): void {
+        // spec: brief/models.md#остатки-подписок-и-ключей
+        $principals = new InMemoryMemberRepository();
+        $owner = $principals->ensureOwner('telegram', '42', 'Owner');
+        $tool = new SpendingTool(new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository()), new InMemoryRunRepository());
+        $tool->useQuotas(new \OpenCCK\App\Agent\Model\AccountQuotas(['openrouter' => static fn(\Amp\Cancellation $c): array => ['баланс $12.50']], ['openai']));
+        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+
+        self::assertContains('quota', $tool->definition()->parameters['properties']['action']['enum'] ?? []);
+        $all = $tool->execute(['action' => 'quota'], $context);
+        self::assertStringContainsString('• openrouter: баланс $12.50', $all->content);
+        self::assertStringContainsString('• openai: ' . \Mercurius\I18n\t('quota.not_reported'), $all->content);
+        self::assertStringNotContainsString('openrouter', $tool->execute(['action' => 'quota', 'provider' => 'openai'], $context)->content);
+        self::assertTrue($tool->execute(['action' => 'quota', 'provider' => 'gemini'], $context)->isError);
+    }
+
     public function testTheSpendOfATaskIsTheSumOfItsRuns(): void {
         // spec: brief/operations.md#расход-что-знает-агент — the spend of a task is counted from its runs, never estimated
         $principals = new InMemoryMemberRepository();

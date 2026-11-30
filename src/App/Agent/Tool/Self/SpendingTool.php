@@ -41,10 +41,13 @@ final class SpendingTool implements Tool {
             . t('tool.spending.recent_poslednie_zapuski_days_rashod')
             . t('tool.spending.breakdown_about')
             . t('tool.spending.runs_about')
-            . t('tool.spending.chisla_beri_tolko_otsyuda_i'), [
+            . t('tool.spending.chisla_beri_tolko_otsyuda_i')
+            . ($this->quotas === null ? '' : ' ' . t('tool.spending.quota')), [
             'type' => 'object',
             'properties' => [
-                'action' => ['type' => 'string', 'enum' => ['run', 'recent', 'runs', 'days', 'breakdown']],
+                'action' => ['type' => 'string', 'enum' => $this->quotas === null ? ['run', 'recent', 'runs', 'days', 'breakdown'] : ['run', 'recent', 'runs', 'days', 'breakdown', 'quota']],
+                // spec: brief/models.md#остатки-подписок-и-ключей — one provider, or all of them
+                'provider' => ['type' => 'string', 'maxLength' => 40, 'description' => t('tool.spending.provider')],
                 'run_ids' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1], 'maxItems' => 50],
                 'by' => ['type' => 'string', 'enum' => \OpenCCK\Domain\Agent\SpendQuery::BY, 'description' => t('tool.spending.by')],
                 'from' => ['type' => 'string', 'description' => t('tool.spending.from')],
@@ -146,6 +149,24 @@ final class SpendingTool implements Tool {
         $found = array_values(array_filter($people, static fn(\OpenCCK\Domain\Entity\Member $p): bool => $key !== '' && str_contains(mb_strtolower($p->displayName ?? ''), $key)));
         return count($found) === 1 ? $found[0] : null;
     }
+    private ?\OpenCCK\App\Agent\Model\AccountQuotas $quotas = null;
+
+    /** spec: brief/models.md#остатки-подписок-и-ключей — what is left on the subscriptions and keys */
+    public function useQuotas(\OpenCCK\App\Agent\Model\AccountQuotas $quotas): void {
+        $this->quotas = $quotas;
+    }
+
+    /** All the providers, or one; an unknown one is refused with the ones there are. */
+    public static function quota(\OpenCCK\App\Agent\Model\AccountQuotas $quotas, ?string $provider): ToolResult {
+        if ($provider === null || trim($provider) === '') {
+            return ToolResult::ok(\OpenCCK\App\Agent\Model\AccountQuotas::render($quotas->all()));
+        }
+        $one = $quotas->of($provider);
+        return $one === null
+            ? ToolResult::error(sprintf(t('quota.unknown_provider'), implode(', ', $quotas->providers())))
+            : ToolResult::ok(\OpenCCK\App\Agent\Model\AccountQuotas::render([$one]));
+    }
+
     public function execute(array $args, ToolContext $context): ToolResult {
         $action = Args::string($args, 'action') ?? 'run';
         if ($action === 'breakdown') {
@@ -154,6 +175,9 @@ final class SpendingTool implements Tool {
         $owner = $context->principal->isOwner();
         if ($action !== 'run' && !$owner) {
             return ToolResult::error(t('tool.spending.obschiy_rashod_vidit_tolko_vladelets'));
+        }
+        if ($action === 'quota' && $this->quotas !== null) {
+            return self::quota($this->quotas, Args::string($args, 'provider'));
         }
         if ($action === 'runs') {
             /** @var mixed $raw */

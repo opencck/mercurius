@@ -52,7 +52,7 @@ final class KimiCommands {
     }
 
     /** @param array{windows: array<string, array{used: float, resetsAt: ?int}>, extraUsageCents: ?array{left: int, total: int}} $quota */
-    private static function quota(array $quota): string {
+    public static function quota(array $quota): string {
         $lines = [];
         foreach (self::WINDOWS as $name) {
             $window = $quota['windows'][$name] ?? null;
