@@ -7,6 +7,9 @@ namespace OpenCCK\Infrastructure\Llm;
 use Amp\Http\Client\HttpClient;
 use Closure;
 use Mercurius\Llm\Anthropic\AnthropicClient;
+use Mercurius\Llm\Compatible\CompatibleClient;
+use Mercurius\Llm\Compatible\Preset;
+use Mercurius\Llm\Compatible\Presets;
 use Mercurius\Llm\Gemini\GeminiClient;
 use Mercurius\Llm\Gemini\VertexAccount;
 use Mercurius\Llm\Gemini\VertexClient;
@@ -14,6 +17,7 @@ use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\LlmException;
 use Mercurius\Llm\ModelCatalog\AnthropicCatalog;
 use Mercurius\Llm\ModelCatalog\BedrockCatalog;
+use Mercurius\Llm\ModelCatalog\CompatibleCatalog;
 use Mercurius\Llm\ModelCatalog\GeminiCatalog;
 use Mercurius\Llm\ModelCatalog\KimiCodeCatalog;
 use Mercurius\Llm\ModelCatalog\ModelInfo;
@@ -22,7 +26,6 @@ use Mercurius\Llm\Moonshot\MoonshotClient;
 use Mercurius\Llm\ModelCatalog\OpenAICatalog;
 use Mercurius\Llm\ModelCatalog\OpenRouterCatalog;
 use Mercurius\Llm\ModelCatalog\VertexCatalog;
-use Mercurius\Llm\OpenAI\OpenAIClient;
 use Mercurius\Llm\OpenAI\ResponsesClient;
 use Mercurius\Llm\OpenRouter\OpenRouterClient;
 use Mercurius\Llm\RetryingClient;
@@ -67,9 +70,19 @@ final class ProviderClients {
                     new OpenRouterClient($http, $key, appName: 'Mercurius', appUrl: $appUrl),
                     (new OpenRouterCatalog($http, $key))->fetch(...),
                 ],
-                ModelRef::OPENAI => [new OpenAIClient($http, $key), (new OpenAICatalog($http, $key, $reference))->fetch(...)],
-                // the same key through the Responses API: the codex models and the tools of models that always reason
-                ModelRef::CODEX => [new ResponsesClient($http, $key), (new OpenAICatalog($http, $key, $reference, responses: true))->fetch(...)],
+                // spec: brief/models.md#имена-провайдеров — the OpenAI key speaks the Responses API, as in Hermes: every
+                // text model, the codex ones, and the tools of the models that always reason
+                ModelRef::OPENAI => [new ResponsesClient($http, $key), (new OpenAICatalog($http, $key, $reference, responses: true))->fetch(...)],
+                // spec: brief/models.md#провайдеры-по-списку-hermes
+                ModelRef::XAI => [ResponsesClient::xai($http, $key, $version), (new CompatibleCatalog($http, self::listed(ModelRef::XAI, 'XAI_API_KEY', [ResponsesClient::XAI_URL], '/models', [], 'x-ai'), $key, $version, $reference))->fetch(...)],
+                ModelRef::MINIMAX => [
+                    AnthropicClient::compatible($http, $key, $version, 'MiniMax', AnthropicClient::MINIMAX_URLS, $settings->baseUrls[ModelRef::MINIMAX] ?? null, bearer: true),
+                    (new CompatibleCatalog($http, self::listed(ModelRef::MINIMAX, 'MINIMAX_API_KEY', AnthropicClient::MINIMAX_URLS, null, AnthropicClient::MINIMAX_MODELS, 'minimax'), $key, $version, $reference))->fetch(...),
+                ],
+                ModelRef::TENCENT_TOKENPLAN => [
+                    AnthropicClient::compatible($http, $key, $version, 'Tencent TokenPlan', AnthropicClient::TOKENPLAN_URLS),
+                    (new CompatibleCatalog($http, self::listed(ModelRef::TENCENT_TOKENPLAN, 'TOKENPLAN_API_KEY', AnthropicClient::TOKENPLAN_URLS, null, AnthropicClient::TOKENPLAN_MODELS, 'tencent'), $key, $version, $reference))->fetch(...),
+                ],
                 ModelRef::ANTHROPIC => [new AnthropicClient($http, $key), (new AnthropicCatalog($http, $key, $reference))->fetch(...)],
                 ModelRef::BEDROCK => [AnthropicClient::bedrock($http, $key, $settings->bedrockRegion), (new BedrockCatalog($reference))->fetch(...)],
                 // spec: brief/models.md#провайдеры-gemini-и-vertex
@@ -88,7 +101,7 @@ final class ProviderClients {
                     MoonshotClient::kimiCode($http, $key, $version, $settings->kimiCodeBaseUrl),
                     (new KimiCodeCatalog($http, $key, $version, $settings->kimiCodeBaseUrl))->fetch(...),
                 ],
-                default => throw new \LogicException('No client for the provider profile ' . $name),
+                default => self::compatible($name, $http, $key, $version, $settings, $reference),
             };
             $clients[$name] = new RetryingClient($client, onRetry: $onRetry);
             $catalogs[$name] = $catalog;
@@ -98,5 +111,35 @@ final class ProviderClients {
             }
         }
         return new self($clients, $catalogs, $toolReliable);
+    }
+
+    /**
+     * A provider of the Hermes list that speaks OpenAI-compatible Chat Completions: its preset gives the address, the
+     * body and the list of models.
+     *
+     * @return array{LlmClient, Closure(): list<ModelInfo>}
+     */
+    private static function compatible(string $name, HttpClient $http, string $key, string $version, LlmSettings $settings, OpenRouterCatalog $reference): array {
+        $preset = Presets::of($name) ?? throw new \LogicException('No client for the provider profile ' . $name);
+        $baseUrl = $settings->baseUrls[$name] ?? null;
+        return [
+            new CompatibleClient($http, $preset, $key, $version, $baseUrl),
+            (new CompatibleCatalog($http, $preset, $key, $version, $reference, $baseUrl))->fetch(...),
+        ];
+    }
+
+    /**
+     * A description of the list of models of a provider that is not a compatible one (xAI, the Messages API): the
+     * catalog reads it the same way.
+     *
+     * @param non-empty-string $name
+     * @param non-empty-string $keyEnv
+     * @param list<non-empty-string> $urls
+     * @param ?non-empty-string $path
+     * @param list<non-empty-string> $static
+     * @param non-empty-string $author
+     */
+    private static function listed(string $name, string $keyEnv, array $urls, ?string $path, array $static, string $author): Preset {
+        return new Preset($name, $keyEnv, $urls, modelsPath: $path, staticModels: $static, referenceAuthor: $author);
     }
 }

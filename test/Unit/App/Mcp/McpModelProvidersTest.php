@@ -74,7 +74,8 @@ final class McpModelProvidersTest extends AsyncTestCase {
     }
 
     /** @param list<string> $reserved */
-    private function manager(bool $declares, array $reserved = ModelCatalogView::KNOWN): void {
+    private function manager(bool $declares, ?array $reserved = null): void {
+        $reserved ??= ModelCatalogView::known();
         $this->servers = new InMemoryMcpServerRepository();
         $this->registry = new ProviderRegistry($reserved);
         $this->catalog = new InMemoryModelStores();
@@ -129,7 +130,7 @@ final class McpModelProvidersTest extends AsyncTestCase {
     }
 
     public function testATakenNameKeepsTheServerOffAndAServerThatWentOffLeavesItsProviderUnavailable(): void {
-        $this->manager(true, [...ModelCatalogView::KNOWN, 'mcp-pics']);
+        $this->manager(true, [...ModelCatalogView::known(), 'mcp-pics']);
         $this->servers->add('owners', 'pics', 'https://pics.example/mcp', null);
 
         $this->manager->approve('owners', 'pics', new NullCancellation());

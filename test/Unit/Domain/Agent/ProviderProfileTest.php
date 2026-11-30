@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\Domain\Agent;
 
+use Mercurius\Llm\Provider\Billing;
+use Mercurius\Llm\Provider\Providers;
 use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Domain\Agent\PromptCache;
@@ -18,16 +20,31 @@ final class ProviderProfileTest extends TestCase {
             $names[] = $name;
             self::assertSame($name, $profile->name);
             self::assertMatchesRegularExpression('/^[A-Z][A-Z0-9_]+$/', $profile->keyEnv);
+            self::assertSame($name, Providers::canonical($name), 'every provider is in the table of names: ' . $name);
+            if (!$profile->hasDefaults()) {
+                // spec: brief/models.md#провайдеры-по-списку-hermes — a provider of the Hermes list has no models of its own
+                self::assertSame([], $profile->roles);
+                self::assertSame('', $profile->cheapModel);
+                continue;
+            }
             foreach ([$profile->model, $profile->cheapModel, ...array_values($profile->roles)] as $model) {
                 self::assertSame($name, ModelRef::parse($model)->provider, $model . ' is a model of ' . $name);
             }
             self::assertSame([ModelRole::CHEAP, ModelRole::MAIN, ModelRole::STRONG, ModelRole::MEDIA], array_keys($profile->roles));
         }
-        self::assertSame(['openrouter', 'openai', 'codex', 'anthropic', 'bedrock', 'gemini', 'vertex', 'moonshot', 'kimi'], $names, 'OpenRouter first: the order of the defaults');
+        self::assertSame(['openrouter', 'openai', 'anthropic', 'bedrock', 'gemini', 'vertex', 'moonshot', 'kimi'], array_slice($names, 0, 8), 'OpenRouter first: the order of the defaults');
+        self::assertContains('deepseek', $names);
+        self::assertContains('xai', $names);
+        self::assertSame(ProviderProfile::API_RESPONSES, ProviderProfile::of('openai')?->api, 'the OpenAI key speaks the Responses API, as in Hermes');
+        self::assertNull(ProviderProfile::of('codex'), 'codex is the subscription: a sign-in, not a key');
+        self::assertSame(Billing::Metered, ProviderProfile::of('groq')?->billing());
+        self::assertSame(Billing::Subscription, ProviderProfile::of('zai-coding-plan')?->billing());
+        foreach (ProviderProfile::all() as $name => $profile) {
+            self::assertSame($profile->billing() === Billing::Subscription, in_array($name, ModelRef::SUBSCRIPTIONS, true), 'the subscriptions of ModelRef follow the table: ' . $name);
+        }
         // spec: brief/models.md#kimi-ключ-api-и-подписка
         self::assertSame('MOONSHOT_API_KEY', ProviderProfile::of('moonshot')?->keyEnv);
         self::assertSame('KIMI_CODE_API_KEY', ProviderProfile::of('kimi')?->keyEnv, 'the subscription has a key of its console');
-        self::assertSame('OPENAI_API_KEY', ProviderProfile::of('codex')?->keyEnv, 'one key, two APIs');
         // spec: brief/models.md#провайдеры-gemini-и-vertex
         self::assertSame('GEMINI_API_KEY', ProviderProfile::of('gemini')?->keyEnv);
         $vertex = ProviderProfile::of('vertex');
@@ -43,7 +60,11 @@ final class ProviderProfileTest extends TestCase {
         self::assertSame(PromptCache::Marks, ProviderProfile::cacheFor(ModelRef::parse('bedrock:anthropic.claude-opus-5-5')));
         self::assertSame(PromptCache::Key, ProviderProfile::cacheFor(ModelRef::parse('openai:gpt-6-luna')));
         self::assertSame(PromptCache::Provider, ProviderProfile::cacheFor(ModelRef::parse('gemini:gemini-3.8-flash')), 'Gemini caches on its own');
-        self::assertSame(PromptCache::Key, ProviderProfile::cacheFor(ModelRef::parse('codex:gpt-6.1-codex')));
+        self::assertSame(PromptCache::Provider, ProviderProfile::cacheFor(ModelRef::parse('codex:gpt-6.1-codex')), 'the subscription caches on its side');
+        self::assertSame(PromptCache::Key, ProviderProfile::cacheFor(ModelRef::parse('xai:grok-4.6')));
+        self::assertSame('codex', ModelRef::parse('chatgpt:gpt-5.5')->provider, 'the name of Hermes becomes ours');
+        self::assertSame('vercel', ModelRef::parse('AI_GATEWAY:openai/gpt-5')->provider);
+        self::assertSame('openrouter', ModelRef::parse('openai/gpt-5:free')->provider);
         self::assertSame(PromptCache::Provider, ProviderProfile::cacheFor(ModelRef::parse('z-ai/glm-5.3-flash')));
         self::assertSame(PromptCache::Provider, ProviderProfile::cacheFor(ModelRef::parse('jev:jev-latest')), 'an unknown provider caches on its own');
         self::assertSame(PromptCache::Marks, ProviderProfile::cacheFor(ModelRef::parse('moonshotai/kimi-k3')), 'Kimi through OpenRouter caches by marks, as Claude');

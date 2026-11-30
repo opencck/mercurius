@@ -100,13 +100,13 @@ final class ServiceSettingsTest extends TestCase {
         $openAi = LlmSettings::fromEnv(['OPENAI_API_KEY' => 'sk-proj-secret']);
         $both = LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'sk-or', 'OPENAI_API_KEY' => 'sk-proj']);
 
-        self::assertSame(['openai', 'codex'], $openAi->providers(), 'one key, two APIs: Chat Completions and Responses');
+        self::assertSame(['openai'], $openAi->providers(), 'one key, the Responses API');
         self::assertNull($openAi->openRouterKey());
         self::assertSame('sk-proj-secret', $openAi->openAiKey());
         self::assertSame('openai:gpt-6.1-terra', $openAi->model, 'no OpenRouter: an OpenAI model by default');
         self::assertSame('openai:gpt-6.1-terra', $openAi->cheapModel, 'no cheap model of its own: the starting model serves');
         self::assertStringNotContainsString('sk-proj-secret', print_r($openAi, true));
-        self::assertSame(['openrouter', 'openai', 'codex'], $both->providers());
+        self::assertSame(['openrouter', 'openai'], $both->providers());
         self::assertSame('z-ai/glm-5.3-flash', $both->model);
     }
 
@@ -120,7 +120,7 @@ final class ServiceSettingsTest extends TestCase {
         self::assertSame('anthropic:claude-sonnet-5-5', $anthropic->model, 'only Anthropic: a Claude model by default');
         self::assertSame('anthropic:claude-sonnet-5-5', $anthropic->cheapModel, 'no cheap model of its own: the starting model serves');
         self::assertStringNotContainsString('sk-ant-secret', print_r($anthropic, true));
-        self::assertSame(['openrouter', 'openai', 'codex', 'anthropic'], $all->providers());
+        self::assertSame(['openrouter', 'openai', 'anthropic'], $all->providers());
         self::assertSame('anthropic:claude-opus-5-5', $all->model);
     }
 
@@ -248,11 +248,33 @@ final class ServiceSettingsTest extends TestCase {
         LlmSettings::fromEnv(['OPENAI_API_KEY' => 'sk-proj', 'LLM_MODEL' => 'z-ai/glm-5.3-flash']);
     }
 
-    public function testACodexModelGoesWithTheOpenAiKey(): void {
-        // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai
-        $settings = LlmSettings::fromEnv(['OPENAI_API_KEY' => 'sk-proj', 'LLM_MODEL' => 'codex:gpt-6.1-codex']);
+    public function testACodexModelOfTheKeyIsAnOpenAiModelAndCodexIsTheSubscription(): void {
+        // spec: brief/models.md#имена-провайдеров — the codex models of the key go by openai:, codex: is the subscription
+        $settings = LlmSettings::fromEnv(['OPENAI_API_KEY' => 'sk-proj', 'LLM_MODEL' => 'openai:gpt-6.1-codex']);
+        self::assertSame('openai:gpt-6.1-codex', $settings->model);
 
-        self::assertSame('codex:gpt-6.1-codex', $settings->model);
+        $this->expectException(ConfigException::class);
+        LlmSettings::fromEnv(['OPENAI_API_KEY' => 'sk-proj', 'LLM_MODEL' => 'codex:gpt-6.1-codex']);
+    }
+
+    public function testAProviderOfTheHermesListWantsAModelAndKnowsItsAddresses(): void {
+        // spec: brief/models.md#провайдеры-по-списку-hermes
+        $groq = LlmSettings::fromEnv(['GROQ_API_KEY' => 'gsk', 'LLM_MODEL' => 'groq:qwen/qwen3.8-27b']);
+        self::assertSame(['groq'], $groq->providers());
+        self::assertSame('groq:qwen/qwen3.8-27b', $groq->model);
+
+        $alibaba = LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k', 'DASHSCOPE_API_KEY' => 'sk-ws', 'DASHSCOPE_BASE_URL' => 'https://ws-abcdef123456.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1']);
+        self::assertSame('https://ws-abcdef123456.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1', $alibaba->baseUrls['alibaba']);
+        self::assertSame('z-ai/glm-5.3-flash', $alibaba->model, 'the first provider with models of its own gives the default');
+
+        try {
+            LlmSettings::fromEnv(['GROQ_API_KEY' => 'gsk']);
+            self::fail('no model');
+        } catch (ConfigException $e) {
+            self::assertStringContainsString('LLM_MODEL', $e->getMessage());
+        }
+        $this->expectException(ConfigException::class);
+        LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k', 'DASHSCOPE_API_KEY' => 'sk', 'DASHSCOPE_BASE_URL' => 'https://evil.test/compatible-mode/v1']);
     }
 
     public function testOpenAiModelIsAccepted(): void {

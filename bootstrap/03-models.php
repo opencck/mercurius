@@ -47,15 +47,15 @@ $providerClients = ProviderClients::build($llmSettings, $modelHttp, $config->app
 $clients = $providerClients->clients;
 $catalogSources = $providerClients->catalogs;
 $toolReliableSources = $providerClients->toolReliable;
-// spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — the owner's ChatGPT subscription: chatgpt:<model>, signed in
+// spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — the owner's ChatGPT subscription: codex:<model>, signed in
 // by /codex login; its tokens live in the vault, so without the vault it is not offered
 $codexAccount = null;
 $modelProviders = $llmSettings->providers();
 if ($vault->enabled()) {
     $codexAccount = new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $ownerDirectory->principal());
-    $clients[\OpenCCK\Domain\Agent\ModelRef::CHATGPT] = new \Mercurius\Llm\RetryingClient(new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexClient($modelHttp, $codexAccount, $version), onRetry: $onRetry);
-    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::CHATGPT] = (new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexCatalog($modelHttp, $codexAccount))->fetch(...);
-    $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::CHATGPT;
+    $clients[\OpenCCK\Domain\Agent\ModelRef::CODEX] = new \Mercurius\Llm\RetryingClient(new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexClient($modelHttp, $codexAccount, $version), onRetry: $onRetry);
+    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::CODEX] = (new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexCatalog($modelHttp, $codexAccount))->fetch(...);
+    $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::CODEX;
 }
 // spec: brief/models.md#claude-по-подписке — the owner's Claude subscription: claude:<model>, served by the module
 // claude-code (the official Claude Code behind a relay). Without the token of the module there is no provider claude:.
@@ -116,13 +116,15 @@ $modelCatalogModule = new \OpenCCK\Infrastructure\Module\ModelCatalogModule(
     $logger,
     toolReliable: $toolReliableSources,
     connected: [
-        ...($codexAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CHATGPT => $codexAccount->signedIn(...)]),
+        ...($codexAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CODEX => $codexAccount->signedIn(...)]),
         ...($claudeSubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CLAUDE => $claudeSubscription->signedIn(...)]),
         ...($antigravitySubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::ANTIGRAVITY => $antigravitySubscription->signedIn(...)]),
     ],
 );
 // spec: brief/models.md#реестр-провайдеров — providers that come and go (MCP); the names of the installation are reserved
-$providerRegistry = new \OpenCCK\App\Agent\Model\ProviderRegistry(array_values(array_unique([...\OpenCCK\App\Agent\Model\ModelCatalogView::KNOWN, ...array_keys($clients)])));
+// spec: brief/models.md#имена-провайдеров — every name of the table is taken, even of a provider not made yet, so an MCP or an
+// own address does not take one
+$providerRegistry = new \OpenCCK\App\Agent\Model\ProviderRegistry(array_values(array_unique([...\OpenCCK\App\Agent\Model\ModelCatalogView::known(), ...\Mercurius\Llm\Provider\Providers::takenWords(), ...array_keys($clients)])));
 $llm = new ProviderRouter($clients, $modelCatalog, $providerPauses, $providerRegistry);
 $routingDecisions = new PostgresRoutingDecisionRepository($db);
 // spec: brief/agent-loop.md#модели — a change of the model of a role reaches the open conversations of that role

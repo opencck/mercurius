@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Model;
 
 use DomainException;
+use Mercurius\Llm\Provider\Billing;
+use Mercurius\Llm\Provider\Providers;
+use OpenCCK\Domain\Agent\ProviderProfile;
 use Mercurius\Llm\ModelCatalog\ModelInfo;
 use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Repository\ModelCatalogRepository;
@@ -24,13 +27,17 @@ final class ModelCatalogView {
     public const MAX = 100;
     /** what a model may read besides text */
     public const INPUTS = ['image', 'audio', 'video', 'file'];
-    /** every provider the application knows, in the order they are told */
-    public const KNOWN = [
-        ModelRef::OPENROUTER, ModelRef::OPENAI, ModelRef::ANTHROPIC, ModelRef::BEDROCK, ModelRef::GEMINI, ModelRef::VERTEX,
-        ModelRef::MOONSHOT, ModelRef::CODEX, ModelRef::CHATGPT, ModelRef::CLAUDE, ModelRef::ANTIGRAVITY, ModelRef::KIMI,
-    ];
+    /** the providers the application knows besides the ones by a key: the subscriptions with a sign-in or a module */
+    public const SIGNED_IN = [ModelRef::CODEX, ModelRef::CLAUDE, ModelRef::ANTIGRAVITY];
+    /**
+     * The providers checked live by the developers: a call, tools, the catalog. The others are made by the documentation
+     * and the code of Hermes and say so.
+     *
+     * spec: brief/models.md#работа-без-ключей-и-подписок
+     */
+    public const LIVE = [ModelRef::OPENROUTER, ModelRef::OPENAI, ModelRef::GEMINI, ModelRef::KIMI, ModelRef::CODEX, ModelRef::CLAUDE];
     /** the owner's command of a subscription: its sign-in and its quota */
-    private const COMMANDS = [ModelRef::CHATGPT => '/codex', ModelRef::CLAUDE => '/claude', ModelRef::ANTIGRAVITY => '/antigravity', ModelRef::KIMI => '/kimi'];
+    private const COMMANDS = [ModelRef::CODEX => '/codex', ModelRef::CLAUDE => '/claude', ModelRef::ANTIGRAVITY => '/antigravity', ModelRef::KIMI => '/kimi'];
 
     /**
      * @param list<string>|(\Closure(): list<string>) $providers the providers of the installation that have a key or a module now
@@ -45,6 +52,26 @@ final class ModelCatalogView {
         private readonly ?ProviderRegistry $registry = null,
         private readonly ?\Closure $placed = null,
     ) {}
+
+    /**
+     * Every provider the application knows, in the order they are told: the profiles by a key, then the subscriptions.
+     *
+     * @return list<string>
+     */
+    public static function known(): array {
+        return array_values(array_unique([...array_keys(ProviderProfile::all()), ...self::SIGNED_IN]));
+    }
+
+    /**
+     * How the calls of a provider are paid, in words for the agent: a subscription is not free of limits, an unchecked
+     * provider says so.
+     *
+     * spec: brief/models.md#способ-оплаты-провайдера
+     */
+    public static function billing(string $provider): string {
+        $words = t('model.catalog.billing.' . Providers::billing($provider)->value);
+        return in_array($provider, self::LIVE, true) || Providers::billing($provider) === Billing::Owner ? $words : $words . '; ' . t('model.catalog.not_live');
+    }
 
     /** @return list<string> */
     private function builtin(): array {
@@ -64,7 +91,8 @@ final class ModelCatalogView {
         foreach ($this->builtin() as $provider) {
             $count = count($this->catalog->models($provider));
             $command = self::COMMANDS[$provider] ?? null;
-            $line = '- ' . $provider . ': ' . ($command === null ? sprintf(t('model.catalog.by_key'), $count) : sprintf(t('model.catalog.by_subscription'), $count, $command));
+            $line = '- ' . $provider . ': ' . ($command === null ? sprintf(t('model.catalog.by_key'), $count) : sprintf(t('model.catalog.by_subscription'), $count, $command))
+                . '; ' . self::billing($provider);
             $pause = $this->pauses?->anyOf($provider);
             // spec: brief/models.md#модель-вне-плана-подписки — one model off its plan leaves the provider available
             if ($pause === null || $pause['why'] === ProviderPauses::PLAN) {
@@ -101,7 +129,7 @@ final class ModelCatalogView {
                 }
             }
         }
-        $missing = array_values(array_diff(self::KNOWN, $this->builtin()));
+        $missing = array_values(array_diff(self::known(), $this->builtin()));
         if ($missing !== []) {
             $lines[] = sprintf(t('model.catalog.missing'), implode(', ', $missing));
         }

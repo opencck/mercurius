@@ -135,7 +135,8 @@ final class ModelRoles {
             }
         }
         foreach (ProviderProfile::all() as $name => $profile) {
-            if (in_array($name, $this->providers(), true)) {
+            // a provider of the Hermes list has no models of its own for the roles: the next one with them seeds
+            if ($profile->roles !== [] && in_array($name, $this->providers(), true)) {
                 return $profile->roles;
             }
         }

@@ -18,7 +18,7 @@ use Mercurius\Llm\OpenAI\ResponsesClient;
 use Mercurius\Llm\StreamEnd;
 
 /**
- * Models of the owner's ChatGPT subscription (prefix chatgpt:): the Responses API at chatgpt.com/backend-api/codex with
+ * Models of the owner's ChatGPT subscription (prefix codex:): the Responses API at chatgpt.com/backend-api/codex with
  * the access token of CodexAccount and its account headers. The backend answers only as a stream and refuses
  * max_output_tokens and temperature, so they are left out and a whole answer is collected from the stream.
  *

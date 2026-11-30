@@ -18,7 +18,12 @@ final class ProviderClientsTest extends TestCase {
         ]), $http, null);
         $claude = ProviderClients::build(LlmSettings::fromEnv(['ANTHROPIC_API_KEY' => 'an']), $http, null);
 
-        self::assertSame(['openrouter', 'openai', 'codex', 'anthropic', 'bedrock'], array_keys($all->clients));
+        self::assertSame(['openrouter', 'openai', 'anthropic', 'bedrock'], array_keys($all->clients));
+        $hermes = ProviderClients::build(LlmSettings::fromEnv([
+            'OPENROUTER_API_KEY' => 'or', 'GROQ_API_KEY' => 'g', 'DEEPSEEK_API_KEY' => 'd', 'XAI_API_KEY' => 'x', 'MINIMAX_API_KEY' => 'm', 'TOKENPLAN_API_KEY' => 't',
+        ]), $http, null);
+        self::assertSame(['openrouter', 'xai', 'minimax', 'tencent-tokenplan', 'groq', 'deepseek'], array_keys($hermes->clients), 'the providers of the Hermes list, by their profiles');
+        self::assertSame(array_keys($hermes->clients), array_keys($hermes->catalogs));
         self::assertSame(array_keys($all->clients), array_keys($all->catalogs));
         self::assertSame(['openrouter'], array_keys($all->toolReliable), 'only OpenRouter reports how models call tools');
         self::assertSame(['anthropic'], array_keys($claude->clients));

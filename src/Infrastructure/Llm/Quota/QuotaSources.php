@@ -25,7 +25,7 @@ use OpenCCK\Infrastructure\Llm\Claude\ClaudeSubscription;
  */
 final class QuotaSources {
     /** the providers by a key or a plan that have no request of what is left */
-    private const SILENT = [ModelRef::OPENAI, ModelRef::CODEX, ModelRef::ANTHROPIC, ModelRef::BEDROCK, ModelRef::GEMINI, ModelRef::VERTEX];
+    private const SILENT = [ModelRef::OPENAI, ModelRef::ANTHROPIC, ModelRef::BEDROCK, ModelRef::GEMINI, ModelRef::VERTEX];
 
     /**
      * @param list<string> $providers the connected ones
@@ -69,7 +69,7 @@ final class QuotaSources {
                 // the first line of the command is its heading
                 return $quota === null ? [] : array_slice(self::split(AntigravityCommands::quota($quota)), 1);
             },
-            $provider === ModelRef::CHATGPT && $chatgpt !== null => static fn(Cancellation $c): array => (new ChatGptUsage($http, $chatgpt->accessToken(...)))->lines($c),
+            $provider === ModelRef::CODEX && $chatgpt !== null => static fn(Cancellation $c): array => (new ChatGptUsage($http, $chatgpt->accessToken(...)))->lines($c),
             default => null,
         };
     }

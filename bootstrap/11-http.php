@@ -161,7 +161,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         // spec: brief/models.md#усилие-мышления — the effort of the roles in the context of this conversation, and where it is from
         $meta = $conversations->meta($c->conversationId);
         $effort = $meta === null ? '' : "\n\n" . $effortCommands->summary($c->principal, $meta);
-        return \Mercurius\I18n\t('self.models') . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
+        // spec: brief/models.md#провайдеры-по-списку-hermes — the names, the billing, what is not connectable yet
+        return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.now'), "\n- " . implode("\n- ", $parts)) . $effort;
     },
     // spec: brief/skills-mcp.md#ящики-участников-и-проектов — how a mailbox is connected and who confirms sending; whether

@@ -82,7 +82,7 @@ final class ModelCatalogModuleTest extends AsyncTestCase {
 
     public function testAProviderNotConnectedIsSkippedQuietly(): void {
         $logger = new RecordingLogger();
-        $module = new ModelCatalogModule(['chatgpt' => $this->fetch(...)], $this->stores, $logger, connected: ['chatgpt' => static fn(): bool => false]);
+        $module = new ModelCatalogModule(['codex' => $this->fetch(...)], $this->stores, $logger, connected: ['codex' => static fn(): bool => false]);
 
         $module->start();
         $module->idle();
@@ -94,19 +94,19 @@ final class ModelCatalogModuleTest extends AsyncTestCase {
 
     public function testReloadLoadsTheCatalogOnceTheProviderIsConnected(): void {
         $connected = false;
-        $module = new ModelCatalogModule(['chatgpt' => $this->fetch(...)], $this->stores, new NullLogger(), connected: ['chatgpt' => static function () use (&$connected): bool {
+        $module = new ModelCatalogModule(['codex' => $this->fetch(...)], $this->stores, new NullLogger(), connected: ['codex' => static function () use (&$connected): bool {
             return $connected;
         }]);
         $module->start();
         $module->idle();
 
         $connected = true;
-        $module->reload('chatgpt');
+        $module->reload('codex');
         $module->idle();
         $module->stop();
 
         self::assertSame(1, $this->fetches);
-        self::assertNotNull($this->stores->find(ModelRef::parse('chatgpt:a/model-1')));
+        self::assertNotNull($this->stores->find(ModelRef::parse('codex:a/model-1')));
     }
 
     public function testReloadOfAnUnknownProviderDoesNothing(): void {
@@ -114,7 +114,7 @@ final class ModelCatalogModuleTest extends AsyncTestCase {
         $this->stores->replace('openrouter', [new ModelInfo('a/old', 'old', 1000, null, null)]);
         $module->start();
 
-        $module->reload('chatgpt');
+        $module->reload('codex');
         $module->idle();
         $module->stop();
 

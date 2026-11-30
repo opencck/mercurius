@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace OpenCCK\Infrastructure\Config;
 
 use InvalidArgumentException;
+use Mercurius\Llm\Anthropic\AnthropicClient;
+use Mercurius\Llm\Compatible\Presets;
 use Mercurius\Llm\Gemini\VertexClient;
 use Mercurius\Llm\Moonshot\MoonshotClient;
 use OpenCCK\Domain\Agent\ModelRef;
@@ -35,6 +37,7 @@ final class LlmSettings {
      * @param positive-int $contextWindow tokens of the model's window; the model catalog will replace it
      * @param non-empty-string $cheapModel model of auxiliary calls (compaction); the model roles will replace it
      * @param array<string, string> $keys provider => key
+     * @param array<string, string> $baseUrls provider => its address, for the providers of the Hermes list that have a key
      */
     private function __construct(
         #[SensitiveParameter] array $keys,
@@ -55,6 +58,7 @@ final class LlmSettings {
         public readonly string $moonshotBaseUrl = MoonshotClient::PLATFORM_URLS[0],
         /** Address of the Kimi Code subscription: one of its two, outside China by default. */
         public readonly string $kimiCodeBaseUrl = MoonshotClient::KIMI_CODE_URLS[0],
+        public readonly array $baseUrls = [],
     ) {
         $this->keys = $keys;
         $this->routeUri = $routeUri;
@@ -99,12 +103,38 @@ final class LlmSettings {
             }
         }
         // spec: brief/models.md#kimi-ключ-api-и-подписка — the key goes only to an address of Kimi itself
-        $moonshotBaseUrl = self::kimiAddress($env, 'MOONSHOT_BASE_URL', MoonshotClient::PLATFORM_URLS);
-        $kimiCodeBaseUrl = self::kimiAddress($env, 'KIMI_CODE_BASE_URL', MoonshotClient::KIMI_CODE_URLS);
-        $first = ProviderProfile::all()[$providers[0]];
+        $moonshotBaseUrl = self::knownAddress($env, 'MOONSHOT_BASE_URL', MoonshotClient::PLATFORM_URLS);
+        $kimiCodeBaseUrl = self::knownAddress($env, 'KIMI_CODE_BASE_URL', MoonshotClient::KIMI_CODE_URLS);
+        // spec: brief/models.md#провайдеры-по-списку-hermes — the address of each provider is one it knows
+        $baseUrls = [];
+        foreach (Presets::all() as $name => $preset) {
+            if ($preset->baseUrlEnv !== null && isset($keys[$name])) {
+                $value = Env::raw($env, $preset->baseUrlEnv);
+                try {
+                    $baseUrls[$name] = $preset->address($value);
+                } catch (\InvalidArgumentException) {
+                    throw ConfigException::invalid($preset->baseUrlEnv, implode(' or ', $preset->urls) . ($preset->hostPattern === null ? '' : ', or the address of a workspace'));
+                }
+            }
+        }
+        $baseUrls[ModelRef::MINIMAX] = self::knownAddress($env, 'MINIMAX_BASE_URL', AnthropicClient::MINIMAX_URLS);
+        // the first provider that has models of its own gives the default; one of the Hermes list has none
+        $first = null;
+        foreach ($providers as $name) {
+            if (ProviderProfile::all()[$name]->hasDefaults()) {
+                $first = ProviderProfile::all()[$name];
+                break;
+            }
+        }
         // spec: brief/models.md#запасные-модели — without LLM_MODEL the starting model is the first fallback one
-        $default = self::firstFallback($env, $providers) ?? self::bare($first->model);
-        $model = self::model($env, 'LLM_MODEL', $default === '' ? $first->model : $default, $providers);
+        $default = self::firstFallback($env, $providers) ?? ($first === null ? '' : self::bare($first->model));
+        if ($default === '') {
+            $default = $first->model ?? Env::raw($env, 'LLM_MODEL') ?? '';
+        }
+        if ($default === '') {
+            throw ConfigException::invalid('LLM_MODEL', sprintf('a model of %s, like %s:<model>: this provider has no default model', $providers[0], $providers[0]));
+        }
+        $model = self::model($env, 'LLM_MODEL', $default, $providers);
         $window = Env::positiveInt($env, 'LLM_CONTEXT_WINDOW', 131_072, 10_000_000);
         if ($window < 4096) {
             throw ConfigException::invalid('LLM_CONTEXT_WINDOW', 'at least 4096 tokens');
@@ -132,6 +162,7 @@ final class LlmSettings {
             vertexRegion: $vertexRegion,
             moonshotBaseUrl: $moonshotBaseUrl,
             kimiCodeBaseUrl: $kimiCodeBaseUrl,
+            baseUrls: $baseUrls,
         );
     }
 
@@ -140,7 +171,7 @@ final class LlmSettings {
      * @param list<string> $known
      * @throws ConfigException
      */
-    private static function kimiAddress(array $env, string $name, array $known): string {
+    private static function knownAddress(array $env, string $name, array $known): string {
         $value = Env::raw($env, $name);
         if ($value === null) {
             return $known[0];
@@ -295,6 +326,7 @@ final class LlmSettings {
             'vertexRegion' => $this->vertexRegion,
             'moonshotBaseUrl' => $this->moonshotBaseUrl,
             'kimiCodeBaseUrl' => $this->kimiCodeBaseUrl,
+            'baseUrls' => implode(', ', $this->baseUrls),
             'route' => $this->routeUri === null ? 'direct' : 'vless',
             'model' => $this->model,
             'reasoningEffort' => $this->reasoningEffort,

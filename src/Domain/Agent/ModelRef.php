@@ -5,20 +5,21 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Agent;
 
 use InvalidArgumentException;
+use Mercurius\Llm\Provider\Providers;
 use Stringable;
 
 /**
- * A model of some provider: "openrouter:z-ai/glm-5.3-flash", "anthropic:claude-opus-5". Models are not only from
- * OpenRouter: direct APIs of other providers come later. An id without a provider prefix is an OpenRouter id, as
- * everything stored before providers were introduced.
+ * A model of some provider: "openrouter:z-ai/glm-5.3-flash", "anthropic:claude-opus-5". An id without a provider prefix
+ * is an OpenRouter id, as everything stored before providers were introduced. The name of a provider other agents use
+ * (Hermes, models.dev) becomes ours: "chatgpt:gpt-5.5" is "codex:gpt-5.5".
  *
  * spec: brief/agent-loop.md#модели — a model is a pair of provider and id
+ * spec: brief/models.md#имена-провайдеров — the names, the aliases
  */
 final class ModelRef implements Stringable {
     public const OPENROUTER = 'openrouter';
+    /** The OpenAI API by a key, through the Responses API. */
     public const OPENAI = 'openai';
-    /** The OpenAI Responses API with the OpenAI key: the codex models and the models that always reason. */
-    public const CODEX = 'codex';
     public const ANTHROPIC = 'anthropic';
     public const BEDROCK = 'bedrock';
     /** The Gemini API by a key of Google AI Studio. */
@@ -30,21 +31,37 @@ final class ModelRef implements Stringable {
     /** the owner's Kimi Code subscription by a key of its console: paid by the plan, not by the token */
     public const KIMI = 'kimi';
     /** the owner's ChatGPT subscription through the Codex backend (sign-in by /codex login, not a key) */
-    public const CHATGPT = 'chatgpt';
+    public const CODEX = 'codex';
     /** the owner's Claude subscription through the module claude-code (sign-in by /claude login, not a key) */
     public const CLAUDE = 'claude';
     /** the owner's Google Antigravity plan through the module antigravity (sign-in by /antigravity login, not a key) */
     public const ANTIGRAVITY = 'antigravity';
-    /** providers of a subscription: a sign-in of the owner (Kimi Code — a key of its console), no price per token */
-    public const SUBSCRIPTIONS = [self::CHATGPT, self::CLAUDE, self::ANTIGRAVITY, self::KIMI];
+    /** Grok of xAI by a key, through the Responses API. */
+    public const XAI = 'xai';
+    /** MiniMax by a key, through the Messages API. */
+    public const MINIMAX = 'minimax';
+    /** The TokenPlan of Tencent by a key, through the Messages API: a plan. */
+    public const TENCENT_TOKENPLAN = 'tencent-tokenplan';
+    /**
+     * providers of a subscription or a plan: paid ahead, no price per token; windows and quotas instead. The plans by a
+     * key of the Hermes list are here too.
+     */
+    public const SUBSCRIPTIONS = [
+        self::CODEX, self::CLAUDE, self::ANTIGRAVITY, self::KIMI,
+        'zai-coding-plan', 'alibaba-coding-plan', 'alibaba-token-plan', 'stepfun-plan', self::TENCENT_TOKENPLAN,
+    ];
+
+    public readonly string $provider;
 
     public function __construct(
-        public readonly string $provider,
+        string $provider,
         public readonly string $model,
     ) {
+        $provider = Providers::canonical($provider) ?? $provider;
         if (preg_match('/^[a-z0-9_-]+$/', $provider) !== 1 || $model === '') {
             throw new InvalidArgumentException('A model needs a provider of [a-z0-9_-] and a non-empty id');
         }
+        $this->provider = $provider;
     }
 
     /** "provider:id", or an OpenRouter id ("author/slug", "author/slug:free") — its part before ":" has a slash. */

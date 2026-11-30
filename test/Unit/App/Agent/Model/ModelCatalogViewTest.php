@@ -49,7 +49,7 @@ final class ModelCatalogViewTest extends TestCase {
     public function testTheListSaysWhichProvidersAreAvailableAndWhereAnUnavailableOneStands(): void {
         // spec: brief/models.md#каталог-провайдеров-для-агента — the owner: a model of an MCP that is off is not erased
         //       from its category, but the list of providers makes plain which providers can be called
-        $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry(ModelCatalogView::KNOWN);
+        $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry(ModelCatalogView::known());
         $model = new \Mercurius\Mcp\Models\McpModel('tts-1', 'voice', 'speech', null, ['text'], true, '', null);
         $registry->add('mcp-voices', \OpenCCK\App\Agent\Model\ProviderRegistry::MCP, 'owners|voices', 'MCP voices', [$model]);
         $registry->add('mcp-chat', \OpenCCK\App\Agent\Model\ProviderRegistry::MCP, 'owners|chat', 'MCP chat', [new \Mercurius\Mcp\Models\McpModel('c', 'chat', 'chat', null, ['text'], true, '', null)]);
@@ -76,6 +76,26 @@ final class ModelCatalogViewTest extends TestCase {
         } catch (DomainException $e) {
             self::assertStringContainsString('выключен владельцем', $e->getMessage());
         }
+    }
+
+    public function testEveryProviderSaysHowItIsPaidAndWhetherItWasCheckedLive(): void {
+        // spec: brief/models.md#способ-оплаты-провайдера
+        $text = (new ModelCatalogView($this->catalog, ['openrouter', 'groq', 'zai-coding-plan', 'codex']))->providers();
+        $line = static function (string $provider) use ($text): string {
+            foreach (explode("\n", $text) as $row) {
+                if (str_starts_with($row, '- ' . $provider . ':')) {
+                    return $row;
+                }
+            }
+            self::fail('no line of ' . $provider);
+        };
+        self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.billing.metered'), $line('openrouter'));
+        self::assertStringNotContainsString(\Mercurius\I18n\t('model.catalog.not_live'), $line('openrouter'));
+        self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.billing.metered'), $line('groq'));
+        self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.not_live'), $line('groq'), 'made without a check by a key');
+        self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.billing.subscription'), $line('zai-coding-plan'), 'a plan by a key is paid ahead');
+        self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.billing.subscription'), $line('codex'));
+        self::assertStringContainsString('deepseek', $text, 'the providers not connected are named');
     }
 
     public function testAProviderTakenOffTheChoiceSaysSo(): void {

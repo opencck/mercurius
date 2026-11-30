@@ -17,7 +17,7 @@ use function Mercurius\I18n\t;
 /**
  * /codex — the owner's ChatGPT subscription as a model provider: /codex login gives a page and a code to type there
  * (the agent waits up to 15 minutes and says how it went), /codex — whether it is signed in, /codex logout — the tokens
- * leave the vault. The models then go by chatgpt:<model>, for example in /models or the roles.
+ * leave the vault. The models then go by codex:<model>, for example in /models or the roles.
  *
  * spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — Codex through the owner's ChatGPT subscription
  */

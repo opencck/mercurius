@@ -122,6 +122,21 @@ final class Doctor {
         return implode("\n", $lines) . "\n\n" . ($failed + $warned === 0 ? t('service.doctor.vse_v_poryadke') : sprintf(t('service.doctor.oshibok_preduprezhdeniy'), $failed, $warned));
     }
 
+    /**
+     * The first provider of the profiles whose key is set, as a line of the check.
+     *
+     * @param \Closure(string): ?string $raw
+     * @return ?array{string, string, string}
+     */
+    private static function anyKey(\Closure $raw): ?array {
+        foreach (\OpenCCK\Domain\Agent\ProviderProfile::all() as $profile) {
+            if ($raw($profile->keyEnv) !== null) {
+                return [self::OK, t('service.doctor.modeli'), sprintf(t('service.doctor.klyuch_provaydera_zadan'), $profile->label, $profile->keyEnv)];
+            }
+        }
+        return null;
+    }
+
     /** @return list<array{string, string, string}> */
     private function settings(): array {
         $raw = fn(string $name): ?string => Env::raw($this->env, $name);
@@ -141,7 +156,8 @@ final class Doctor {
             $raw('VERTEX_CREDENTIALS') !== null => [self::OK, t('service.doctor.modeli'), t('service.doctor.klyuch_vertex_zadan')],
             $raw('MOONSHOT_API_KEY') !== null => [self::OK, t('service.doctor.modeli'), t('service.doctor.klyuch_moonshot_zadan')],
             $raw('KIMI_CODE_API_KEY') !== null => [self::OK, t('service.doctor.modeli'), t('service.doctor.klyuch_kimi_zadan')],
-            default => [self::FAIL, t('service.doctor.modeli'), t('service.doctor.nuzhen_openrouter_api_key_ili')],
+            // spec: brief/models.md#провайдеры-по-списку-hermes — a key of another provider of the profiles is enough too
+            default => self::anyKey($raw) ?? [self::FAIL, t('service.doctor.modeli'), t('service.doctor.nuzhen_openrouter_api_key_ili')],
         };
         // spec: brief/models.md#kimi-ключ-api-и-подписка — a key of the subscription starts with sk-kimi- and answers 401 on
         // the platform

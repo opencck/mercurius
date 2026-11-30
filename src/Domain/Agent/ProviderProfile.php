@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace OpenCCK\Domain\Agent;
 
+use Mercurius\Llm\Compatible\Preset;
+use Mercurius\Llm\Compatible\Presets;
+use Mercurius\Llm\Provider\Billing;
+use Mercurius\Llm\Provider\Providers;
+
 /**
  * A model provider as data: the API it speaks, the key it needs, how it caches prompts and which of its models play
  * the roles by default. A new provider is a new profile here and a client in the provider factory; the rest of the
@@ -25,8 +30,8 @@ final class ProviderProfile {
 
     /**
      * @param self::API_* $api
-     * @param non-empty-string $model default model of the agent when this is the first provider with a key
-     * @param non-empty-string $cheapModel default model of auxiliary calls
+     * @param string $model default model of the agent when this is the first provider with a key; empty — none
+     * @param string $cheapModel default model of auxiliary calls; empty — none
      * @param array<string, non-empty-string> $roles seed models of the roles when this is the first provider with a key
      */
     public function __construct(
@@ -92,8 +97,9 @@ final class ProviderProfile {
                 ModelRole::STRONG => 'openrouter:anthropic/claude-opus-5',
                 ModelRole::MEDIA => 'openrouter:google/gemini-3.8-flash',
             ]),
-            new self(ModelRef::OPENAI, 'OpenAI', self::API_CHAT_COMPLETIONS, 'OPENAI_API_KEY', PromptCache::Key, 'openai:gpt-6.1-terra', 'openai:gpt-6-luna', $openAi('openai:')),
-            new self(ModelRef::CODEX, 'OpenAI Responses', self::API_RESPONSES, 'OPENAI_API_KEY', PromptCache::Key, 'codex:gpt-6.1-terra', 'codex:gpt-6-luna', $openAi('codex:')),
+            // ref: references/hermes-agent/hermes_cli/providers.py@e96221fa:L34-L35 (openai-api) — the OpenAI key speaks the
+            //      Responses API: api.openai.com refuses tools with reasoning in Chat Completions
+            new self(ModelRef::OPENAI, 'OpenAI', self::API_RESPONSES, 'OPENAI_API_KEY', PromptCache::Key, 'openai:gpt-6.1-terra', 'openai:gpt-6-luna', $openAi('openai:')),
             new self(ModelRef::ANTHROPIC, 'Anthropic', self::API_MESSAGES, 'ANTHROPIC_API_KEY', PromptCache::Marks, 'anthropic:claude-sonnet-5-5', 'anthropic:claude-haiku-5-5', $claude('anthropic:')),
             new self(ModelRef::BEDROCK, 'Amazon Bedrock', self::API_MESSAGES, 'AWS_BEARER_TOKEN_BEDROCK', PromptCache::Marks, 'bedrock:anthropic.claude-sonnet-5-5', 'bedrock:anthropic.claude-haiku-5-5', $claude('bedrock:anthropic.')),
             new self(ModelRef::GEMINI, 'Google Gemini', self::API_CHAT_COMPLETIONS, 'GEMINI_API_KEY', PromptCache::Provider, 'gemini:gemini-4-hydrogen', 'gemini:gemini-3.8-flash', $gemini('gemini:')),
@@ -102,10 +108,29 @@ final class ProviderProfile {
             new self(ModelRef::MOONSHOT, 'Kimi Platform', self::API_CHAT_COMPLETIONS, 'MOONSHOT_API_KEY', PromptCache::Provider, 'moonshot:kimi-k3.1-pro', 'moonshot:kimi-k3', $moonshot),
             // the subscription: a key of the Kimi Code console, paid by the plan
             new self(ModelRef::KIMI, 'Kimi Code', self::API_CHAT_COMPLETIONS, 'KIMI_CODE_API_KEY', PromptCache::Provider, 'kimi:kimi-for-coding', 'kimi:k3', $kimi),
+            // spec: brief/models.md#провайдеры-по-списку-hermes — no models of their own by default: a model goes to work
+            // when the owner puts it in a list of a category
+            new self(ModelRef::XAI, 'xAI', self::API_RESPONSES, 'XAI_API_KEY', PromptCache::Key, '', '', []),
+            new self(ModelRef::MINIMAX, 'MiniMax', self::API_MESSAGES, 'MINIMAX_API_KEY', PromptCache::Provider, '', '', []),
+            new self(ModelRef::TENCENT_TOKENPLAN, 'Tencent TokenPlan', self::API_MESSAGES, 'TOKENPLAN_API_KEY', PromptCache::Provider, '', '', []),
+            ...array_map(
+                static fn(Preset $p): self => new self($p->name, Providers::label($p->name) ?? $p->name, self::API_CHAT_COMPLETIONS, $p->keyEnv, PromptCache::Provider, '', '', []),
+                array_values(Presets::all()),
+            ),
         ] as $profile) {
             $all[$profile->name] = $profile;
         }
         return self::$all = $all;
+    }
+
+    /** How the calls of this provider are paid: by the token, by a plan paid ahead, on the owner's own hardware. */
+    public function billing(): Billing {
+        return Providers::billing($this->name);
+    }
+
+    /** Whether the provider has models of its own for the roles; one without them needs LLM_MODEL. */
+    public function hasDefaults(): bool {
+        return $this->model !== '';
     }
 
     public static function of(string $provider): ?self {

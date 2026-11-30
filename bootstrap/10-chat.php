@@ -339,7 +339,7 @@ $exportAgent = static function (string $password, \Amp\Cancellation $cancellatio
 };
 // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — /codex: sign in to the owner's ChatGPT subscription
 if ($codexAccount !== null) {
-    $chat->useCodex(new \OpenCCK\App\Service\CodexCommands($codexAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::CHATGPT)));
+    $chat->useCodex(new \OpenCCK\App\Service\CodexCommands($codexAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::CODEX)));
 }
 // spec: brief/models.md#вход-в-подписку-claude — /claude: sign in to the owner's Claude subscription
 if ($claudeSubscription !== null) {
