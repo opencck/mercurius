@@ -229,7 +229,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\ModelListTool($modelListEditor
         $placed[$category] = $modelLists->other($category);
     }
     return $placed;
-})));
+}), new \OpenCCK\App\Agent\Model\ModelChainCheck($modelLists, $modelRoles->providers(...), $modelCatalog, $clients, $providerPauses)));
 // Sandbox: commands and files of the agent; off without SANDBOX_TOKEN.
 $sandboxToken = $sandboxSettings->token();
 $sandbox = $sandboxToken === null ? null : new HttpSandboxClient(HttpClients::create(), $sandboxSettings->url, $sandboxToken);

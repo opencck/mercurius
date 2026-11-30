@@ -29,9 +29,14 @@ use function Mercurius\I18n\t;
 final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant {
     public const NAME = 'model_list';
     /** the actions that only read */
-    private const READS = ['list', 'providers', 'catalog'];
+    private const READS = ['list', 'providers', 'catalog', 'check'];
 
-    public function __construct(private readonly ModelListEditor $editor, private readonly ?ModelCatalogView $view = null) {}
+    public function __construct(
+        private readonly ModelListEditor $editor,
+        private readonly ?ModelCatalogView $view = null,
+        /** spec: brief/models.md#проверка-цепочки-моделей */
+        private readonly ?\OpenCCK\App\Agent\Model\ModelChainCheck $check = null,
+    ) {}
 
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.model_list.about'), [
@@ -43,6 +48,7 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
                 'query' => ['type' => 'string', 'maxLength' => 100],
                 'input' => ['type' => 'string', 'enum' => ModelCatalogView::INPUTS],
                 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => ModelCatalogView::MAX],
+                'live' => ['type' => 'boolean'],
                 'models' => ['type' => 'array', 'items' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 200], 'maxItems' => ModelListEditor::MAX],
             ],
             'required' => ['action'],
@@ -87,7 +93,8 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
     }
 
     public function timeout(): int {
-        return 15;
+        // a live check asks every model at once, each for up to 30 seconds
+        return 60;
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
@@ -97,6 +104,12 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
         $action = Args::string($args, 'action') ?? 'list';
         if ($action === 'list') {
             return ToolResult::ok($this->editor->show());
+        }
+        if ($action === 'check') {
+            if ($this->check === null) {
+                return ToolResult::error(sprintf(t('model.lists.no_action'), $action));
+            }
+            return ToolResult::ok($this->check->run(($args['live'] ?? false) === true));
         }
         if ($action === 'providers' || $action === 'catalog') {
             if ($this->view === null) {
