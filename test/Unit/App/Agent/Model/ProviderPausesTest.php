@@ -122,6 +122,71 @@ final class ProviderPausesTest extends AsyncTestCase {
         self::assertFalse($pauses->paused('claude'));
     }
 
+    public function testAModelOutsideThePlanIsPausedAloneForSixHours(): void {
+        // spec: brief/models.md#модель-вне-плана-подписки
+        $pauses = $this->pauses();
+        $outside = new LlmException(ErrorKind::BadRequest, 'Kimi Code (403): Your current subscription does not have access to kimi-for-coding-highspeed.', 403);
+        $kimi = new ScriptedLlm([$outside, ScriptedLlm::text('k3 answers')]);
+        $router = new ProviderRouter(['kimi' => $kimi], null, $pauses);
+
+        try {
+            $router->complete(new ChatRequest('kimi:kimi-for-coding-highspeed', [Message::user('hi')]));
+            self::fail('a model outside the plan answered');
+        } catch (LlmException) {
+        }
+        self::assertSame(['until' => $this->now + 6 * 3600, 'why' => ProviderPauses::PLAN], $pauses->blocking(ModelRef::parse('kimi:kimi-for-coding-highspeed')));
+        self::assertNull($pauses->blocking(ModelRef::parse('kimi:k3')), 'the other models of the plan go on');
+        self::assertSame('k3 answers', $router->complete(new ChatRequest('kimi:k3', [Message::user('hi')]))->text);
+        try {
+            $router->complete(new ChatRequest('kimi:kimi-for-coding-highspeed', [Message::user('hi')]));
+            self::fail('a paused model was called');
+        } catch (LlmException $e) {
+            self::assertSame([ErrorKind::BadRequest, 403], [$e->kind, $e->status]);
+        }
+        self::assertCount(2, $kimi->requests, 'the paused model sent nothing');
+        self::assertSame([['kimi:kimi-for-coding-highspeed', ProviderPauses::PLAN, $this->now + 6 * 3600]], $this->told);
+    }
+
+    public function testAWindowOutsideThePlanPausesNothing(): void {
+        $pauses = $this->pauses();
+        $window = new LlmException(ErrorKind::BadRequest, 'Kimi Code (403): Your current plan supports only k3 up to 256K context.', 403);
+        $router = new ProviderRouter(['kimi' => new ScriptedLlm([$window])], null, $pauses);
+
+        try {
+            $router->complete(new ChatRequest('kimi:k3', [Message::user('hi')]));
+        } catch (LlmException) {
+        }
+        self::assertNull($pauses->anyOf('kimi'));
+    }
+
+    public function testTheOwnerHearsWhichModelThePlanLacksAndUntilWhen(): void {
+        $text = ProviderPauses::notice('kimi:kimi-for-coding-highspeed', ProviderPauses::PLAN, self::RESET, 'Your current subscription does not have access to kimi-for-coding-highspeed.');
+
+        self::assertSame(sprintf(\Mercurius\I18n\t('models.provider_plan'), 'kimi:kimi-for-coding-highspeed', gmdate('Y-m-d H:i', self::RESET) . ' UTC'), explode("\n", $text)[0]);
+        self::assertStringContainsString('does not have access to', $text, 'the words of the provider come with the notice');
+        self::assertSame(sprintf(\Mercurius\I18n\t('models.provider_limit'), 'claude', gmdate('Y-m-d H:i', self::RESET) . ' UTC'), ProviderPauses::notice('claude', ProviderPauses::LIMIT, self::RESET));
+    }
+
+    public function testAModelOutsideThePlanIsNotAPauseOfItsProvider(): void {
+        $pauses = $this->pauses();
+        $pauses->pauseFor('kimi:kimi-for-coding-highspeed', 3600, ProviderPauses::PLAN);
+
+        self::assertNull($pauses->anyOf('kimi'), 'the subscription serves its other models');
+        self::assertSame(['kimi:kimi-for-coding-highspeed' => $this->now + 3600], $pauses->outsidePlan('kimi'));
+        self::assertSame([], $pauses->outsidePlan('claude'));
+    }
+
+    public function testResumeLiftsThePlanPausesOfTheProviderModels(): void {
+        $pauses = $this->pauses();
+        $pauses->pauseFor('kimi:kimi-for-coding-highspeed', 6 * 3600, ProviderPauses::PLAN);
+        $pauses->pauseFor('claude:claude-opus-5', 3600, ProviderPauses::PLAN);
+
+        $pauses->resume('kimi');
+
+        self::assertSame([], $pauses->outsidePlan('kimi'));
+        self::assertNotSame([], $pauses->outsidePlan('claude'), 'another provider keeps its pauses');
+    }
+
     public function testAWindowPausesItsModelAndAWordThatAllowsMoreLiftsIt(): void {
         $word = 'stop|';
         $pauses = new ProviderPauses(null, fn(): int => $this->now, static function (string $provider) use (&$word): string {
@@ -165,5 +230,23 @@ final class ProviderPausesTest extends AsyncTestCase {
             ModelRole::STRONG => [new ModelRef('openrouter', 'anthropic/claude-opus-5')],
         ])), $stores, $stores, new NullLogger(), $pauses);
         self::assertNull($only->next('claude:claude-sonnet-5-5', 1), 'no other model in its list: no switch to another category');
+    }
+
+    public function testAModelOutsideThePlanMovesTheRunToTheNextModelOfItsList(): void {
+        // spec: brief/models.md#модель-вне-плана-подписки — passed over like a model of a used-up subscription
+        $stores = new InMemoryModelStores();
+        $stores->replace('kimi', [new ModelInfo('kimi-for-coding-highspeed', 'K2.7 Code Highspeed', 262_144, 0.0, 0.0), new ModelInfo('kimi-for-coding', 'K2.8', 1_048_576, 0.0, 0.0)]);
+        $stores->replace('openrouter', [new ModelInfo('nvidia/nemotron-3.5-lightning:free', 'Nemotron', 131_072, 0.0, 0.0)]);
+        $roles = new ModelRoles($stores, $stores, ['openrouter', 'kimi'], null, new ModelLists([
+            ModelRole::CHEAP => [new ModelRef('kimi', 'kimi-for-coding-highspeed'), new ModelRef('openrouter', 'nvidia/nemotron-3.5-lightning:free')],
+            ModelRole::MAIN => [new ModelRef('kimi', 'kimi-for-coding')],
+            ModelRole::STRONG => [new ModelRef('kimi', 'kimi-for-coding')],
+        ]));
+        $pauses = $this->pauses();
+        $pauses->pauseFor('kimi:kimi-for-coding-highspeed', 6 * 3600, ProviderPauses::PLAN);
+
+        $next = (new FallbackModels($roles, $stores, $stores, new NullLogger(), $pauses))->next('kimi:kimi-for-coding-highspeed', 1);
+
+        self::assertSame('openrouter:nvidia/nemotron-3.5-lightning:free', $next);
     }
 }

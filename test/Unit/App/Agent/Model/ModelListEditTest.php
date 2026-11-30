@@ -11,6 +11,7 @@ use Mercurius\Llm\ModelCatalog\ModelInfo;
 use OpenCCK\App\Agent\Model\ModelListEditor;
 use OpenCCK\App\Agent\Model\ModelLists;
 use OpenCCK\App\Agent\Model\ModelRoles;
+use OpenCCK\App\Agent\Model\ProviderPauses;
 use OpenCCK\App\Agent\Tool\Self\ModelListTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Settings\SettingsService;
@@ -68,6 +69,20 @@ final class ModelListEditTest extends AsyncTestCase {
 
     private function later(): void {
         $this->now += ModelLists::REREAD + 1.0;
+    }
+
+    public function testAModelOutsideThePlanIsAddedWithAWarning(): void {
+        // spec: brief/models.md#модель-вне-плана-подписки — kept on the list, but the answer says it is unavailable now
+        $this->catalog->replace('kimi', [self::info('kimi-for-coding-highspeed')]);
+        $roles = new ModelRoles($this->catalog, $this->catalog, ['openrouter', 'kimi'], null, $this->lists);
+        $pauses = new ProviderPauses(null, static fn(): int => 1000);
+        $pauses->pause('kimi:kimi-for-coding-highspeed', 4600, ProviderPauses::PLAN);
+        $editor = new ModelListEditor($this->settings, $this->lists, $roles, $pauses);
+
+        $said = $editor->change($this->owner, ModelRole::CHEAP, 'add', ['kimi:kimi-for-coding-highspeed']);
+
+        self::assertStringContainsString(sprintf(t('settings.saved_live'), 'LLM_CHEAP_MODELS'), $said);
+        self::assertStringContainsString(sprintf(t('model.lists.paused_plan'), 'kimi:kimi-for-coding-highspeed', gmdate('Y-m-d H:i', 4600) . ' UTC'), $said);
     }
 
     public function testAPaidModelIsAddedWithAWordAboutTheSameOneByTheSubscription(): void {

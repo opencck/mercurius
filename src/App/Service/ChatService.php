@@ -103,8 +103,11 @@ final class ChatService implements MessageHandler {
     private ?\OpenCCK\App\Agent\Model\ModelRoles $modelRoles = null;
 
     /** spec: brief/self-improvement.md#самоулучшение — /models: roles, their history and a rollback */
-    public function useModelRoles(\OpenCCK\App\Agent\Model\ModelRoles $roles): void {
+    private ?\OpenCCK\App\Agent\Model\ProviderPauses $pauses = null;
+
+    public function useModelRoles(\OpenCCK\App\Agent\Model\ModelRoles $roles, ?\OpenCCK\App\Agent\Model\ProviderPauses $pauses = null): void {
         $this->modelRoles = $roles;
+        $this->pauses = $pauses;
     }
 
     private ?\OpenCCK\App\Export\ExportCommands $export = null;
@@ -156,7 +159,9 @@ final class ChatService implements MessageHandler {
         }
         $lines = [];
         foreach ($roles->current() as $role) {
-            $lines[] = sprintf('%s: %s (%s)', $role->role, $role->model, $role->setBy === \OpenCCK\Domain\Agent\ModelRole::SET_BY_LIST ? $role->reason : $role->setBy);
+            $lines[] = sprintf('%s: %s (%s)', $role->role, $role->model, $role->setBy === \OpenCCK\Domain\Agent\ModelRole::SET_BY_LIST ? $role->reason : $role->setBy)
+                // spec: brief/models.md#модель-вне-плана-подписки — a role whose model the plan lacks now says so
+                . (($warning = $this->pauses?->planWarning((string) $role->model)) === null ? '' : ' — ' . $warning);
         }
         $history = $roles->history(10);
         $lines[] = '';

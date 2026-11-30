@@ -84,6 +84,15 @@ final class ModelCatalogViewTest extends TestCase {
         self::assertMatchesRegularExpression('~antigravity[^\n]*/antigravity login~', $this->view->providers());
     }
 
+    public function testAModelOutsideThePlanIsMarkedAndItsProviderStaysAvailable(): void {
+        // spec: brief/models.md#модель-вне-плана-подписки
+        $this->pauses->pause('antigravity:gemini-3.8-flash', 4600, ProviderPauses::PLAN);
+        $mark = sprintf(\Mercurius\I18n\t('model.catalog.paused_plan'), gmdate('Y-m-d H:i', 4600) . ' UTC');
+
+        self::assertStringContainsString('antigravity:gemini-3.8-flash; ctx 60000; in: text; $0/$0; tools; ' . $mark, $this->view->catalog('antigravity', null, null, 10));
+        self::assertStringNotContainsString(\Mercurius\I18n\t('model.catalog.unavailable_head'), $this->view->providers(), 'one model off its plan does not take the provider off');
+    }
+
     public function testTheCatalogOfAProviderIsReadWithFullNames(): void {
         $text = $this->view->catalog('openrouter', null, null, 40);
 

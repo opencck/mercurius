@@ -131,8 +131,8 @@ final class ModelLists {
     }
 
     /**
-     * Whether a model may answer only a living conversation: the Kimi Code subscription forbids non-interactive
-     * automation, so the sleep of memory never calls it.
+     * Whether the sleep of memory must not call a model: the Kimi Code subscription forbids non-interactive automation.
+     * Conversations, scheduled jobs and workers take its models like any other.
      *
      * spec: brief/models.md#подписка-kimi-code-условия-и-лимиты
      */

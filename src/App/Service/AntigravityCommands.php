@@ -79,6 +79,7 @@ final class AntigravityCommands {
                 default => sprintf(t('antigravity.paused_sign_in'), $until),
             };
         }
+        array_push($lines, ...$this->pauses->planLines(ModelRef::ANTIGRAVITY));
         return implode("\n", $lines);
     }
 

@@ -64,6 +64,8 @@ final class ProviderRouter implements LlmClient {
 
     /** seconds a plan whose provider asks the owner to act stays off the choice: until the owner lifts it */
     private const ACCOUNT_PAUSE = 30 * 86400;
+    /** seconds a model outside the plan stays off the choice: a plan changes rarely, and after a change it comes back */
+    private const PLAN_PAUSE = 6 * 3600;
 
     /**
      * A used-up window of a plan takes the provider off the choice until it reopens; a subscription that lost its
@@ -85,6 +87,10 @@ final class ProviderRouter implements LlmClient {
             $this->pauses->pauseFor($ref->provider, self::ACCOUNT_PAUSE, ProviderPauses::ACCOUNT, $e->getMessage());
         } elseif ($e->kind === ErrorKind::Auth && in_array($ref->provider, ModelRef::SUBSCRIPTIONS, true)) {
             $this->pauses->pauseFor($ref->provider, 600, ProviderPauses::SIGN_IN);
+        } elseif ($e->modelOutsidePlan()) {
+            // spec: brief/models.md#модель-вне-плана-подписки — the catalog of the subscription lists the model, the
+            //       plan does not include it: the model alone is off for a while, the others of the plan go on
+            $this->pauses->pauseFor((string) $ref, self::PLAN_PAUSE, ProviderPauses::PLAN, $e->getMessage());
         }
         return $e;
     }
@@ -118,6 +124,7 @@ final class ProviderRouter implements LlmClient {
             throw match ($pause['why']) {
                 ProviderPauses::LIMIT => new LlmException(ErrorKind::RateLimited, sprintf('%s: the limit of the plan is used up until %s', $ref->provider, gmdate('Y-m-d H:i', $pause['until']) . ' UTC'), 429, null, null, $pause['until']),
                 ProviderPauses::ACCOUNT => new LlmException(ErrorKind::Auth, sprintf('%s: the provider of the plan asks the owner of the account to act', $ref->provider), 403),
+                ProviderPauses::PLAN => new LlmException(ErrorKind::BadRequest, sprintf('%s: the plan of the subscription does not include the model until %s', $ref, gmdate('Y-m-d H:i', $pause['until']) . ' UTC'), 403),
                 default => new LlmException(ErrorKind::Auth, sprintf('%s: the owner is not signed in to the subscription', $ref->provider), 401),
             };
         }

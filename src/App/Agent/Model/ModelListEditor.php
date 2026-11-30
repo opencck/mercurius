@@ -34,6 +34,7 @@ final class ModelListEditor {
         private readonly SettingsService $settings,
         private readonly ModelLists $lists,
         private readonly ModelRoles $roles,
+        private readonly ?ProviderPauses $pauses = null,
     ) {}
 
     /** @return list<string> the categories: the text roles, the fallback one, then the others */
@@ -140,6 +141,13 @@ final class ModelListEditor {
             //      the answer says which one the role takes now, so nobody tells the owner a guess
             $said .= "
 " . sprintf(t('model.lists.role_now'), $category, (string) $this->roles->model($category));
+        }
+        if ($action !== 'remove') {
+            // spec: brief/models.md#модель-вне-плана-подписки — kept on the list, but unavailable now
+            foreach ($asked as $model) {
+                $warning = $this->pauses?->planWarning($model);
+                $said .= $warning === null ? '' : "\n" . $warning;
+            }
         }
         if ($text && $action !== 'remove') {
             // a name without a provider is a model paid by the token; the agent is told when the subscription has the same

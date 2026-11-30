@@ -26,7 +26,10 @@ use function Mercurius\I18n\t;
 final class SetModelRoleTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant {
     public const NAME = 'set_model_role';
 
-    public function __construct(private readonly ModelRoles $roles) {}
+    public function __construct(
+        private readonly ModelRoles $roles,
+        private readonly ?\OpenCCK\App\Agent\Model\ProviderPauses $pauses = null,
+    ) {}
 
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.set_model_role.naznachaet_model_roli_cheap_vspomogateln')
@@ -100,6 +103,8 @@ final class SetModelRoleTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Too
         foreach ($this->roles->current() as $role) {
             $lines[] = sprintf('%s: %s (%s; %s)', $role->role, $role->model, $role->setBy, $role->reason);
         }
-        return ToolResult::ok(t('tool.set_model_role.roli_modeley') . implode("\n", $lines) . "\n" . sprintf(t('tool.set_model_role.moved'), $change->moved));
+        // spec: brief/models.md#модель-вне-плана-подписки — the role keeps the model, but it is unavailable now
+        $warning = $this->pauses?->planWarning(Args::string($args, 'model') ?? '');
+        return ToolResult::ok(t('tool.set_model_role.roli_modeley') . implode("\n", $lines) . "\n" . sprintf(t('tool.set_model_role.moved'), $change->moved) . ($warning === null ? '' : "\n" . $warning));
     }
 }

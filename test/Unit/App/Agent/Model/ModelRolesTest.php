@@ -154,6 +154,17 @@ final class ModelRolesTest extends AsyncTestCase {
         self::assertSame(DangerClass::Irreversible, $tool->danger(['role' => 'main', 'model' => 'x/tools', 'reason' => 'закрепить', 'fix' => true]));
     }
 
+    public function testARoleSetToAModelOutsideThePlanWarnsOfIt(): void {
+        // spec: brief/models.md#модель-вне-плана-подписки
+        $pauses = new \OpenCCK\App\Agent\Model\ProviderPauses(null, static fn(): int => 1000);
+        $pauses->pause('openrouter:x/other', 4600, \OpenCCK\App\Agent\Model\ProviderPauses::PLAN);
+
+        $result = (new SetModelRoleTool($this->roles, $pauses))->execute(['role' => 'cheap', 'model' => 'openrouter:x/other', 'reason' => 'проверяем другую модель'], new ToolContext(1, 1, $this->owner, new NullCancellation()));
+
+        self::assertFalse($result->isError);
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('model.lists.paused_plan'), 'openrouter:x/other', gmdate('Y-m-d H:i', 4600) . ' UTC'), $result->content);
+    }
+
     public function testShortReasonIsRefused(): void {
         self::assertTrue($this->call($this->owner, ['role' => 'main', 'model' => 'x/tools', 'reason' => 'надо'])->isError);
     }

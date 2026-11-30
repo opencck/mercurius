@@ -42,4 +42,20 @@ final class KimiCommandsTest extends AsyncTestCase {
         self::assertSame(t('kimi.resumed'), $kimi->handle('resume'));
         self::assertFalse($pauses->paused('kimi'));
     }
+
+    public function testAModelOutsideThePlanIsNamedAndResumeTriesItAgain(): void {
+        // spec: brief/models.md#модель-вне-плана-подписки
+        $http = (new QueuedHttp())->stream('{"usages":{"limit_5h":{"used_ratio":0.1}}}');
+        $pauses = new ProviderPauses();
+        $until = (intdiv(time(), 60) + 360) * 60;
+        $pauses->pause('kimi:kimi-for-coding-highspeed', $until, ProviderPauses::PLAN);
+        $kimi = new KimiCommands(new KimiCodeUsage($http->client(), 'sk-kimi', 'dev'), 'https://api.kimi.ai/coding/v1', $pauses);
+
+        $text = $kimi->handle('');
+
+        self::assertStringContainsString('kimi:kimi-for-coding-highspeed — ' . sprintf(t('model.catalog.paused_plan'), gmdate('Y-m-d H:i', $until) . ' UTC'), $text);
+        self::assertStringNotContainsString(sprintf(t('kimi.paused_key'), gmdate('Y-m-d H:i', $until) . ' UTC'), $text, 'not a refused key');
+        $kimi->handle('resume');
+        self::assertSame([], $pauses->outsidePlan('kimi'));
+    }
 }

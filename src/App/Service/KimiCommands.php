@@ -47,6 +47,7 @@ final class KimiCommands {
             $until = gmdate('Y-m-d H:i', $pause['until']) . ' UTC';
             $lines[] = $pause['why'] === ProviderPauses::LIMIT ? sprintf(t('kimi.paused_limit'), $until) : sprintf(t('kimi.paused_key'), $until);
         }
+        array_push($lines, ...$this->pauses->planLines(ModelRef::KIMI));
         return implode("\n", $lines);
     }
 

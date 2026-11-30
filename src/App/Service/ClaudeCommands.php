@@ -80,6 +80,7 @@ final class ClaudeCommands {
         if ($pause !== null) {
             $lines[] = sprintf(t($pause['why'] === ProviderPauses::LIMIT ? 'claude.paused_limit' : 'claude.paused_sign_in'), gmdate('Y-m-d H:i', $pause['until']) . ' UTC');
         }
+        array_push($lines, ...$this->pauses->planLines(ModelRef::CLAUDE));
         return implode("\n", $lines);
     }
 

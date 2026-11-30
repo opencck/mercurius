@@ -8,6 +8,8 @@ use Closure;
 use OpenCCK\Domain\Agent\ModelRef;
 use Throwable;
 
+use function Mercurius\I18n\t;
+
 /**
  * Providers taken off the choice for a while: a subscription whose window of the plan is used up until it reopens, a
  * subscription without a sign-in until the owner signs in again. A call to such a provider fails at once, without a
@@ -22,6 +24,12 @@ final class ProviderPauses {
     public const SIGN_IN = 'sign_in';
     /** the provider of the plan asks the owner of the account to act: nothing is sent until the owner says so */
     public const ACCOUNT = 'account';
+    /**
+     * the plan of the subscription does not include the model: the model alone is off for a while, the catalog keeps it
+     *
+     * spec: brief/models.md#модель-вне-плана-подписки
+     */
+    public const PLAN = 'plan';
 
     /** @var array<string, array{until: int, why: string, word: string}> by provider or by model */
     private array $paused = [];
@@ -62,7 +70,7 @@ final class ProviderPauses {
             return;
         }
         $this->paused[$provider] = ['until' => $until, 'why' => $why, 'word' => $this->wordOf($provider)];
-        $key = $provider . '|' . $why . '|' . ($why === self::LIMIT ? (string) $until : '');
+        $key = $provider . '|' . $why . '|' . ($why === self::LIMIT || $why === self::PLAN ? (string) $until : '');
         if (isset($this->told[$key]) || $this->notify === null) {
             return;
         }
@@ -82,9 +90,14 @@ final class ProviderPauses {
         $this->pause($provider, ($this->clock)() + $seconds, $why, $said);
     }
 
-    /** The provider serves again: the owner signed in. */
+    /** The provider serves again: the owner signed in, or lifted the pause; a model outside the plan is tried again too. */
     public function resume(string $provider): void {
         unset($this->paused[$provider]);
+        foreach ($this->paused as $key => $pause) {
+            if ($pause['why'] === self::PLAN && str_starts_with($key, $provider . ':')) {
+                unset($this->paused[$key]);
+            }
+        }
         foreach (array_keys($this->told) as $key) {
             if (str_starts_with($key, $provider . '|' . self::SIGN_IN . '|') || str_starts_with($key, $provider . '|' . self::ACCOUNT . '|')) {
                 unset($this->told[$key]);
@@ -114,15 +127,76 @@ final class ProviderPauses {
         return $this->of((string) $model) ?? $this->of($model->provider);
     }
 
-    /** @return ?array{until: int, why: string} the pause of a model of the provider, if any: what /claude shows */
+    /**
+     * @return ?array{until: int, why: string} the pause of the provider or of a model of it, if any: what /claude shows; a
+     *         model outside the plan is not a pause of the provider (see outsidePlan())
+     */
     public function anyOf(string $provider): ?array {
         $found = $this->of($provider);
-        foreach (array_keys($this->paused) as $key) {
-            if ($found === null && str_starts_with($key, $provider . ':')) {
+        foreach ($this->paused as $key => $pause) {
+            if ($found === null && $pause['why'] !== self::PLAN && str_starts_with($key, $provider . ':')) {
                 $found = $this->of($key);
             }
         }
         return $found;
+    }
+
+    /**
+     * @return array<string, int> the models of the provider its plan does not include now, with the time each is tried
+     *         again
+     */
+    public function outsidePlan(string $provider): array {
+        $models = [];
+        foreach ($this->paused as $key => $pause) {
+            if ($pause['why'] === self::PLAN && str_starts_with($key, $provider . ':') && $this->of($key) !== null) {
+                $models[$key] = $pause['until'];
+            }
+        }
+        return $models;
+    }
+
+    /** The warning for a model put into a role or a list while its plan does not include it; null — nothing to warn of. */
+    public function planWarning(string $model): ?string {
+        try {
+            $model = (string) ModelRef::parse($model);
+        } catch (Throwable) {
+            return null;
+        }
+        $pause = $this->of($model);
+        return $pause === null || $pause['why'] !== self::PLAN ? null : sprintf(t('model.lists.paused_plan'), $model, gmdate('Y-m-d H:i', $pause['until']) . ' UTC');
+    }
+
+    /** @return list<string> a line per model of the provider outside its plan: what the command of a subscription shows */
+    public function planLines(string $provider): array {
+        $lines = [];
+        foreach ($this->outsidePlan($provider) as $model => $until) {
+            $lines[] = '• ' . $model . ' — ' . sprintf(t('model.catalog.paused_plan'), gmdate('Y-m-d H:i', $until) . ' UTC');
+        }
+        return $lines;
+    }
+
+    /**
+     * What the owner hears of a pause: which provider or model, why, until when, and the words of the provider where they
+     * tell the owner what to do.
+     */
+    public static function notice(string $provider, string $why, int $until, ?string $said = null): string {
+        $at = gmdate('Y-m-d H:i', $until) . ' UTC';
+        $text = match ($why) {
+            self::LIMIT => sprintf(t('models.provider_limit'), $provider, $at),
+            self::ACCOUNT => sprintf(t('models.provider_account'), $provider),
+            self::PLAN => sprintf(t('models.provider_plan'), $provider, $at),
+            default => sprintf(t('models.provider_sign_in'), $provider, match ($provider) {
+                ModelRef::CLAUDE => '/claude login',
+                ModelRef::ANTIGRAVITY => '/antigravity login',
+                default => '/codex login',
+            }),
+        };
+        // the words of the provider tell the owner what to do; without them the notice only guesses
+        $said = trim(mb_substr((string) $said, 0, 400));
+        if (($why === self::ACCOUNT || $why === self::PLAN) && $said !== '') {
+            $text .= "\n" . sprintf(t('models.provider_said'), $said);
+        }
+        return $text;
     }
 
     private function wordOf(string $key): string {

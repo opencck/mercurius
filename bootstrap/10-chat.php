@@ -314,7 +314,7 @@ $improvements = new \OpenCCK\App\Improve\Improvements(
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\ImprovementProposeTool($improvements));
 $chat->useImprovements($improvements);
 // spec: brief/self-improvement.md#самоулучшение — /models: the roles, their history and a rollback
-$chat->useModelRoles($modelRoles);
+$chat->useModelRoles($modelRoles, $providerPauses);
 // spec: brief/operations.md#экспорт-и-импорт-агента — /export: the archive of the agent sealed by the owner's password
 $exportAgent = static function (string $password, \Amp\Cancellation $cancellation) use ($postgresAccess, $sandbox, $version): string {
         $example = @file_get_contents(PATH_ROOT . '/.env.example');
@@ -365,20 +365,7 @@ unset($kimiKey);
 // spec: brief/models.md#лимиты-подписки-и-переход-на-модель-категории — one message to the owner per window of a plan,
 // and one when a subscription lost its sign-in
 $providerPauses->tellWith(static function (string $provider, string $why, int $until, ?string $said = null) use ($channel, $logger): void {
-    $text = match ($why) {
-        \OpenCCK\App\Agent\Model\ProviderPauses::LIMIT => sprintf(\Mercurius\I18n\t('models.provider_limit'), $provider, gmdate('Y-m-d H:i', $until) . ' UTC'),
-        \OpenCCK\App\Agent\Model\ProviderPauses::ACCOUNT => sprintf(\Mercurius\I18n\t('models.provider_account'), $provider),
-        default => sprintf(\Mercurius\I18n\t('models.provider_sign_in'), $provider, match ($provider) {
-            \OpenCCK\Domain\Agent\ModelRef::CLAUDE => '/claude login',
-            \OpenCCK\Domain\Agent\ModelRef::ANTIGRAVITY => '/antigravity login',
-            default => '/codex login',
-        }),
-    };
-    // the words of the provider tell the owner what to do; without them the notice only guesses
-    $said = trim(mb_substr((string) $said, 0, 400));
-    if ($why === \OpenCCK\App\Agent\Model\ProviderPauses::ACCOUNT && $said !== '') {
-        $text .= "\n" . sprintf(\Mercurius\I18n\t('models.provider_said'), $said);
-    }
+    $text = \OpenCCK\App\Agent\Model\ProviderPauses::notice($provider, $why, $until, $said);
     \Amp\async(static function () use ($channel, $logger, $text): void {
         try {
             $channel->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\OwnersChannel::OWNERS, $text));

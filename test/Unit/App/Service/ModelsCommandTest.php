@@ -43,4 +43,23 @@ final class ModelsCommandTest extends AsyncTestCase {
         $stack->say('/models', '77');
         self::assertSame($before, $lists(), 'someone else does not get the list');
     }
+
+    public function testARoleWhoseModelThePlanLacksSaysSo(): void {
+        // spec: brief/models.md#модель-вне-плана-подписки
+        $stack = new AgentStack(new ScriptedLlm([]));
+        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $stores = new InMemoryModelStores();
+        $stores->replace('openrouter', [new ModelInfo('x/tools', 'tools', 100_000, 0.0000001, 0.0000004, ['text'], ['text'], ['tools'])]);
+        $roles = new ModelRoles($stores, $stores);
+        $roles->seed();
+        $roles->set('cheap', 'openrouter:x/tools', 'первая модель для простого', $owner, false);
+        $until = time() + 3600;
+        $pauses = new \OpenCCK\App\Agent\Model\ProviderPauses();
+        $pauses->pause('openrouter:x/tools', $until, \OpenCCK\App\Agent\Model\ProviderPauses::PLAN);
+        $stack->chat->useModelRoles($roles, $pauses);
+
+        $stack->say('/models');
+
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('model.lists.paused_plan'), 'openrouter:x/tools', gmdate('Y-m-d H:i', $until) . ' UTC'), implode("\n", $stack->channel->texts('send')));
+    }
 }

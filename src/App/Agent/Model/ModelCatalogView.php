@@ -66,7 +66,8 @@ final class ModelCatalogView {
             $command = self::COMMANDS[$provider] ?? null;
             $line = '- ' . $provider . ': ' . ($command === null ? sprintf(t('model.catalog.by_key'), $count) : sprintf(t('model.catalog.by_subscription'), $count, $command));
             $pause = $this->pauses?->anyOf($provider);
-            if ($pause === null) {
+            // spec: brief/models.md#модель-вне-плана-подписки — one model off its plan leaves the provider available
+            if ($pause === null || $pause['why'] === ProviderPauses::PLAN) {
                 $available[] = $line;
                 continue;
             }
@@ -150,7 +151,8 @@ final class ModelCatalogView {
         $shown = array_slice($fit, 0, $limit);
         $lines = [sprintf(t('model.catalog.head'), $provider, count($fit), count($shown))];
         foreach ($shown as $model) {
-            $lines[] = '- ' . self::line($provider, $model);
+            $pause = $this->pauses?->of($provider . ':' . $model->id);
+            $lines[] = '- ' . self::line($provider, $model) . ($pause !== null && $pause['why'] === ProviderPauses::PLAN ? '; ' . sprintf(t('model.catalog.paused_plan'), gmdate('Y-m-d H:i', $pause['until']) . ' UTC') : '');
         }
         if (count($shown) < count($fit)) {
             $lines[] = sprintf(t('model.catalog.more'), self::MAX);

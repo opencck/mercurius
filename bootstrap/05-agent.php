@@ -216,7 +216,7 @@ $peerRepository = null;
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\ParticipantsTool($principals, $policies, static function () use (&$peerRepository): array {
     return $peerRepository?->keys() ?? [];
 }, $ownerPrivateChat));
-$tools->register(new SetModelRoleTool($modelRoles));
+$tools->register(new SetModelRoleTool($modelRoles, $providerPauses));
 // spec: brief/models.md#списки-моделей-по-категориям — the agent changes the lists of models at the owner's word
 // spec: brief/models.md#каталог-провайдеров-для-агента — and reads what they are chosen from
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\ModelListTool($modelListEditor, new \OpenCCK\App\Agent\Model\ModelCatalogView($modelCatalog, $modelRoles->builtin(...), $providerPauses, $providerRegistry, static function () use ($modelLists): array {
