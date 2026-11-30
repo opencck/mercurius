@@ -35,7 +35,7 @@ final class ModelCatalogView {
      *
      * spec: brief/models.md#работа-без-ключей-и-подписок
      */
-    public const LIVE = [ModelRef::OPENROUTER, ModelRef::OPENAI, ModelRef::GEMINI, ModelRef::KIMI, ModelRef::CODEX, ModelRef::CLAUDE];
+    public const LIVE = [ModelRef::OPENROUTER, ModelRef::OPENAI, ModelRef::GEMINI, ModelRef::KIMI, ModelRef::CODEX, ModelRef::CLAUDE, 'groq', 'alibaba'];
     /** the owner's command of a subscription: its sign-in and its quota */
     private const COMMANDS = [ModelRef::CODEX => '/codex', ModelRef::GROK => '/grok', ModelRef::MINIMAX_PLAN => '/minimax', ModelRef::COPILOT => '/copilot', ModelRef::CLAUDE => '/claude', ModelRef::ANTIGRAVITY => '/antigravity', ModelRef::KIMI => '/kimi'];
 

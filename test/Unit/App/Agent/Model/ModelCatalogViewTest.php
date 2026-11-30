@@ -80,7 +80,7 @@ final class ModelCatalogViewTest extends TestCase {
 
     public function testEveryProviderSaysHowItIsPaidAndWhetherItWasCheckedLive(): void {
         // spec: brief/models.md#способ-оплаты-провайдера
-        $text = (new ModelCatalogView($this->catalog, ['openrouter', 'groq', 'zai-coding-plan', 'codex']))->providers();
+        $text = (new ModelCatalogView($this->catalog, ['openrouter', 'gmi', 'zai-coding-plan', 'codex']))->providers();
         $line = static function (string $provider) use ($text): string {
             foreach (explode("\n", $text) as $row) {
                 if (str_starts_with($row, '- ' . $provider . ':')) {
@@ -91,8 +91,8 @@ final class ModelCatalogViewTest extends TestCase {
         };
         self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.billing.metered'), $line('openrouter'));
         self::assertStringNotContainsString(\Mercurius\I18n\t('model.catalog.not_live'), $line('openrouter'));
-        self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.billing.metered'), $line('groq'));
-        self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.not_live'), $line('groq'), 'made without a check by a key');
+        self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.billing.metered'), $line('gmi'));
+        self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.not_live'), $line('gmi'), 'made without a check by a key');
         self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.billing.subscription'), $line('zai-coding-plan'), 'a plan by a key is paid ahead');
         self::assertStringContainsString(\Mercurius\I18n\t('model.catalog.billing.subscription'), $line('codex'));
         self::assertStringContainsString('deepseek', $text, 'the providers not connected are named');
