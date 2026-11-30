@@ -8,7 +8,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Пакет | Каталог | Коммит | Проверено | Назначение |
 |-------|---------|--------|-----------|------------|
-| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `2aeda40` | 2026-11-30 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
+| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `5f83bd8` | 2026-11-30 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `0b2faa8` | 2026-11-21 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `68c1d0c` | 2026-11-26 | Канал связи: адаптеры Telegram и WebSocket |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
@@ -58,6 +58,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 - `llm` → `2aeda40`: таблица имён провайдеров и способов оплаты (`Provider\Providers`, `Billing`), совместимые с
   Chat Completions провайдеры по профилям Hermes (`Compatible\Presets`, `CompatibleClient`, `CompatibleCatalog`),
   `ResponsesClient::xai()`, `AnthropicClient::compatible()` (MiniMax, Tencent TokenPlan), `ClientIdentity`, `Effort`.
+  Затем `→ 5f83bd8`: усилие GPT-OSS на Groq — `low`/`medium`/`high` (найдено проверкой вживую).
 - `i18n` → `296b001`: слова оплаты в `model_list`, настройки новых ключей, `self.models.hermes`, `codex:` вместо
   `chatgpt:` в текстах.
 
