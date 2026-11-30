@@ -42,6 +42,7 @@ use Mercurius\Memory\App\Proposals;
  *
  * @var OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount|null $codexAccount
  * @var OpenCCK\Infrastructure\Llm\Grok\GrokAccount|null $grokAccount
+ * @var OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount|null $minimaxAccount
  * @var OpenCCK\Infrastructure\Module\ModelCatalogModule $modelCatalogModule
  * @var OpenCCK\App\Export\AgentImport $agentImport
  * @var OpenCCK\App\Peer\AgentRequests $agentRequests
@@ -345,6 +346,10 @@ if ($codexAccount !== null) {
 // spec: brief/models.md#подписка-supergrok — /grok: sign in to the owner's SuperGrok subscription
 if ($grokAccount !== null) {
     $chat->useGrok(new \OpenCCK\App\Service\GrokCommands($grokAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::GROK)));
+}
+// spec: brief/models.md#minimax-coding-plan — /minimax: sign in to the owner's MiniMax Coding Plan
+if ($minimaxAccount !== null) {
+    $chat->useMiniMax(new \OpenCCK\App\Service\MiniMaxCommands($minimaxAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN)));
 }
 // spec: brief/models.md#вход-в-подписку-claude — /claude: sign in to the owner's Claude subscription
 if ($claudeSubscription !== null) {

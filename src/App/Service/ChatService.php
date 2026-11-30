@@ -126,6 +126,7 @@ final class ChatService implements MessageHandler {
 
     private ?CodexCommands $codex = null;
     private ?GrokCommands $grok = null;
+    private ?MiniMaxCommands $minimax = null;
     private ?ClaudeCommands $claude = null;
 
     private ?AntigravityCommands $antigravity = null;
@@ -155,6 +156,11 @@ final class ChatService implements MessageHandler {
     /** spec: brief/models.md#подписка-supergrok — /grok: the owner's SuperGrok subscription */
     public function useGrok(GrokCommands $grok): void {
         $this->grok = $grok;
+    }
+
+    /** spec: brief/models.md#minimax-coding-plan — /minimax: the owner's MiniMax Coding Plan */
+    public function useMiniMax(MiniMaxCommands $minimax): void {
+        $this->minimax = $minimax;
     }
 
     /** /models — the roles and their latest changes; /models rollback <number> — a role back to that record. */
@@ -437,6 +443,16 @@ final class ChatService implements MessageHandler {
                 $this->reply($message, t(self::SECRET_PRIVATE));
             } else {
                 $this->reply($message, $this->codex->handle($message->chatId, substr($text, strlen($command))));
+            }
+            return;
+        }
+        if ($command === '/minimax' && $this->minimax !== null) {
+            if (!$principal->isOwner()) {
+                $this->reply($message, t(self::OWNER_ONLY));
+            } elseif (!$message->isPrivateChat) {
+                $this->reply($message, t(self::SECRET_PRIVATE));
+            } else {
+                $this->reply($message, $this->minimax->handle($message->chatId, substr($text, strlen($command))));
             }
             return;
         }

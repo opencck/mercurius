@@ -64,8 +64,18 @@ if ($vault->enabled()) {
     $grokAccount = new \OpenCCK\Infrastructure\Llm\Grok\GrokAccount($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $ownerDirectory->principal());
     $clients[\OpenCCK\Domain\Agent\ModelRef::GROK] = new \Mercurius\Llm\RetryingClient(\Mercurius\Llm\OpenAI\ResponsesClient::grok($modelHttp, $grokAccount->accessToken(...), $version), onRetry: $onRetry);
     $grokList = new \Mercurius\Llm\Compatible\Preset(\OpenCCK\Domain\Agent\ModelRef::GROK, 'XAI_API_KEY', [\Mercurius\Llm\OpenAI\ResponsesClient::XAI_URL], referenceAuthor: 'x-ai');
-    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::GROK] = static fn(): array => (new \Mercurius\Llm\ModelCatalog\CompatibleCatalog($modelHttp, $grokList, $grokAccount->accessToken(), $version, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp)))->fetch();
+    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::GROK] = static fn(): array => \OpenCCK\Infrastructure\Llm\PaidAhead::catalog((new \Mercurius\Llm\ModelCatalog\CompatibleCatalog($modelHttp, $grokList, $grokAccount->accessToken(), $version, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp)))->fetch());
     $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::GROK;
+}
+// spec: brief/models.md#minimax-coding-plan — the owner's MiniMax Coding Plan: minimax-coding-plan:<model>, signed in by
+// /minimax login; the Messages API of MiniMax with the token of the sign-in, the static list of Hermes as the catalog
+$minimaxAccount = null;
+if ($vault->enabled()) {
+    $minimaxAccount = new \OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $ownerDirectory->principal());
+    $clients[\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN] = new \Mercurius\Llm\RetryingClient(\Mercurius\Llm\Anthropic\AnthropicClient::minimaxPlan($modelHttp, $minimaxAccount->accessToken(...), $version), onRetry: $onRetry);
+    $minimaxList = new \Mercurius\Llm\Compatible\Preset(\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN, 'MINIMAX_API_KEY', \Mercurius\Llm\Anthropic\AnthropicClient::MINIMAX_URLS, modelsPath: null, staticModels: \Mercurius\Llm\Anthropic\AnthropicClient::MINIMAX_MODELS, referenceAuthor: 'minimax');
+    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN] = static fn(): array => \OpenCCK\Infrastructure\Llm\PaidAhead::catalog((new \Mercurius\Llm\ModelCatalog\CompatibleCatalog($modelHttp, $minimaxList, 'unused', $version, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp)))->fetch());
+    $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN;
 }
 // spec: brief/models.md#claude-по-подписке — the owner's Claude subscription: claude:<model>, served by the module
 // claude-code (the official Claude Code behind a relay). Without the token of the module there is no provider claude:.
@@ -128,6 +138,7 @@ $modelCatalogModule = new \OpenCCK\Infrastructure\Module\ModelCatalogModule(
     connected: [
         ...($codexAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CODEX => $codexAccount->signedIn(...)]),
         ...($grokAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::GROK => $grokAccount->signedIn(...)]),
+        ...($minimaxAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN => $minimaxAccount->signedIn(...)]),
         ...($claudeSubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CLAUDE => $claudeSubscription->signedIn(...)]),
         ...($antigravitySubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::ANTIGRAVITY => $antigravitySubscription->signedIn(...)]),
     ],
