@@ -38,6 +38,8 @@ final class ModelRef implements Stringable {
     public const ANTIGRAVITY = 'antigravity';
     /** Grok of xAI by a key, through the Responses API. */
     public const XAI = 'xai';
+    /** the owner's SuperGrok subscription (sign-in by /grok login, not a key) */
+    public const GROK = 'grok';
     /** MiniMax by a key, through the Messages API. */
     public const MINIMAX = 'minimax';
     /** The TokenPlan of Tencent by a key, through the Messages API: a plan. */
@@ -47,7 +49,7 @@ final class ModelRef implements Stringable {
      * key of the Hermes list are here too.
      */
     public const SUBSCRIPTIONS = [
-        self::CODEX, self::CLAUDE, self::ANTIGRAVITY, self::KIMI,
+        self::CODEX, self::CLAUDE, self::ANTIGRAVITY, self::KIMI, self::GROK,
         'zai-coding-plan', 'alibaba-coding-plan', 'alibaba-token-plan', 'stepfun-plan', self::TENCENT_TOKENPLAN,
     ];
 

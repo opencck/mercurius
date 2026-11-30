@@ -41,6 +41,7 @@ use Mercurius\Memory\App\Proposals;
  * Made by the parts before this one:
  *
  * @var OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount|null $codexAccount
+ * @var OpenCCK\Infrastructure\Llm\Grok\GrokAccount|null $grokAccount
  * @var OpenCCK\Infrastructure\Module\ModelCatalogModule $modelCatalogModule
  * @var OpenCCK\App\Export\AgentImport $agentImport
  * @var OpenCCK\App\Peer\AgentRequests $agentRequests
@@ -340,6 +341,10 @@ $exportAgent = static function (string $password, \Amp\Cancellation $cancellatio
 // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — /codex: sign in to the owner's ChatGPT subscription
 if ($codexAccount !== null) {
     $chat->useCodex(new \OpenCCK\App\Service\CodexCommands($codexAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::CODEX)));
+}
+// spec: brief/models.md#подписка-supergrok — /grok: sign in to the owner's SuperGrok subscription
+if ($grokAccount !== null) {
+    $chat->useGrok(new \OpenCCK\App\Service\GrokCommands($grokAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::GROK)));
 }
 // spec: brief/models.md#вход-в-подписку-claude — /claude: sign in to the owner's Claude subscription
 if ($claudeSubscription !== null) {

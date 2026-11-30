@@ -125,6 +125,7 @@ final class ChatService implements MessageHandler {
     }
 
     private ?CodexCommands $codex = null;
+    private ?GrokCommands $grok = null;
     private ?ClaudeCommands $claude = null;
 
     private ?AntigravityCommands $antigravity = null;
@@ -149,6 +150,11 @@ final class ChatService implements MessageHandler {
     /** spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — /codex: the owner's ChatGPT subscription */
     public function useCodex(CodexCommands $codex): void {
         $this->codex = $codex;
+    }
+
+    /** spec: brief/models.md#подписка-supergrok — /grok: the owner's SuperGrok subscription */
+    public function useGrok(GrokCommands $grok): void {
+        $this->grok = $grok;
     }
 
     /** /models — the roles and their latest changes; /models rollback <number> — a role back to that record. */
@@ -431,6 +437,16 @@ final class ChatService implements MessageHandler {
                 $this->reply($message, t(self::SECRET_PRIVATE));
             } else {
                 $this->reply($message, $this->codex->handle($message->chatId, substr($text, strlen($command))));
+            }
+            return;
+        }
+        if ($command === '/grok' && $this->grok !== null) {
+            if (!$principal->isOwner()) {
+                $this->reply($message, t(self::OWNER_ONLY));
+            } elseif (!$message->isPrivateChat) {
+                $this->reply($message, t(self::SECRET_PRIVATE));
+            } else {
+                $this->reply($message, $this->grok->handle($message->chatId, substr($text, strlen($command))));
             }
             return;
         }
