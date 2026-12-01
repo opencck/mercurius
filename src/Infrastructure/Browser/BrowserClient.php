@@ -59,8 +59,8 @@ final class BrowserClient {
         return $data;
     }
 
-    /** a file the browser gave, at most this big: a video of a minute fits */
-    public const DOWNLOAD_MAX = 100_000_000;
+    /** a file the browser gave, at most this big: a video of a minute fits, and the sandbox reads it back whole to send */
+    public const DOWNLOAD_MAX = \OpenCCK\Sandbox\Files::FETCH_MAX;
 
     /**
      * A file the page downloaded, as bytes: the last one of the profile, or the one at an address fetched with the

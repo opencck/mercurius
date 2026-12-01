@@ -17,7 +17,14 @@ use function Mercurius\I18n\t;
  */
 final class Files implements FileStore {
     private const LIST_LIMIT = 500;
-    // Below the read window (4 MB head + 4 MB tail), so a file read for replace always comes back whole.
+    /** the largest file a read gives (send_file, a download sent on): its base64 must fit the read window whole */
+    public const FETCH_MAX = 25_000_000;
+    /**
+     * Head and tail of the output a read keeps: together they hold the base64 of FETCH_MAX. A window of 4 MB + 4 MB
+     * cut the middle out of a 7.8 MB video and the base64 came back broken (found on F).
+     */
+    public const READ_WINDOW = 16_700_000;
+    // Below the read window, so a file read for replace always comes back whole.
     private const REPLACE_MAX = 4_000_000;
     private const TIMEOUT = 60;
 
@@ -26,7 +33,7 @@ final class Files implements FileStore {
     public function __construct(
         private readonly Workspace $workspace,
         private readonly Users $users,
-        private readonly Proc $proc = new Proc(windowBytes: 4_000_000),
+        private readonly Proc $proc = new Proc(windowBytes: self::READ_WINDOW),
     ) {}
 
     /** The runner and the file store need each other: the runner asks for usage, files run as the participant. */
