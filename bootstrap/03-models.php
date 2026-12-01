@@ -43,7 +43,8 @@ $onRetry = static fn(LlmException $e, int $attempt, float $delay): null => $logg
     'Retrying model call',
     ['kind' => $e->kind->value, 'attempt' => $attempt, 'delay' => $delay],
 );
-$providerClients = ProviderClients::build($llmSettings, $modelHttp, $config->appUrl, $onRetry, $version);
+// spec: brief/models.md#свой-адрес-владельца — an own address inside the network goes directly: VLESS does not see it
+$providerClients = ProviderClients::build($llmSettings, $modelHttp, $config->appUrl, $onRetry, $version, HttpClients::create(null, $logger));
 $clients = $providerClients->clients;
 $catalogSources = $providerClients->catalogs;
 $toolReliableSources = $providerClients->toolReliable;
@@ -92,6 +93,16 @@ if ($vault->enabled() || \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'COPILOT
     $clients[\OpenCCK\Domain\Agent\ModelRef::COPILOT] = new \Mercurius\Llm\RetryingClient($copilotClient, onRetry: $onRetry);
     $catalogSources[\OpenCCK\Domain\Agent\ModelRef::COPILOT] = static fn(): array => $copilotClient->models();
     $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::COPILOT;
+}
+// spec: brief/models.md#вход-в-kilo-code — Kilo Code without a key: kilocode:<model> by the token of /kilo login; a key in
+// KILOCODE_API_KEY wins and the sign-in is not used
+$kiloAccount = null;
+if ($vault->enabled() && $llmSettings->key(\OpenCCK\Domain\Agent\ModelRef::KILOCODE) === null) {
+    $kiloAccount = new \OpenCCK\Infrastructure\Llm\Kilo\KiloAccount($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $ownerDirectory->principal());
+    $kiloClient = new \OpenCCK\Infrastructure\Llm\Kilo\KiloClient($modelHttp, $kiloAccount, $version);
+    $clients[\OpenCCK\Domain\Agent\ModelRef::KILOCODE] = new \Mercurius\Llm\RetryingClient($kiloClient, onRetry: $onRetry);
+    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::KILOCODE] = $kiloClient->models(...);
+    $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::KILOCODE;
 }
 // spec: brief/models.md#claude-по-подписке — the owner's Claude subscription: claude:<model>, served by the module
 // claude-code (the official Claude Code behind a relay). Without the token of the module there is no provider claude:.
@@ -156,6 +167,7 @@ $modelCatalogModule = new \OpenCCK\Infrastructure\Module\ModelCatalogModule(
         ...($grokAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::GROK => $grokAccount->signedIn(...)]),
         ...($minimaxAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN => $minimaxAccount->signedIn(...)]),
         ...($copilotAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::COPILOT => $copilotAccount->signedIn(...)]),
+        ...($kiloAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::KILOCODE => $kiloAccount->signedIn(...)]),
         ...($claudeSubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CLAUDE => $claudeSubscription->signedIn(...)]),
         ...($antigravitySubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::ANTIGRAVITY => $antigravitySubscription->signedIn(...)]),
     ],

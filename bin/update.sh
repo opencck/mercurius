@@ -30,8 +30,9 @@ git submodule update --init --depth 1 $MODULES
 after="$(git rev-parse --short HEAD)"
 echo "update: $before → $after"
 
-# Модели модуля whisper пишет пользователь его контейнера (uid 10050), как профили браузера — каталог с правами 1777
-chmod 1777 storage/whisper 2>/dev/null || true
+# Модели модулей whisper и llama пишут пользователи их контейнеров (uid 10050 и 10070), как профили браузера — каталоги
+# с правами 1777
+chmod 1777 storage/whisper storage/llama 2>/dev/null || true
 # --wait: до здоровья сервисов с проверкой здоровья; ошибка запуска — ненулевой выход
 docker compose up -d --build --remove-orphans --wait
 docker compose ps

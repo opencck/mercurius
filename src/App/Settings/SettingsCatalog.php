@@ -105,6 +105,7 @@ final class SettingsCatalog {
         'TOKENHUB_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         'TOKENHUB_BASE_URL' => ['models', self::TEXT, 'settings.about.hermes_base_url'],
         'GROQ_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
+        'NOUS_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         'GMI_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         'KILOCODE_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         'AI_GATEWAY_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],

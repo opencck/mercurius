@@ -145,6 +145,20 @@ final class CopilotTest extends AsyncTestCase {
         self::assertSame(0.0, $models[0]->inputPricePerToken, 'the plan pays');
         self::assertSame(272_000, $models[1]->contextLength);
     }
+
+    public function testAnAccountThatHidesEveryModelFromThePickerStillHasItsEnabledModels(): void {
+        // spec: packages/llm/BRIEF.md#github-copilot — GitHub may say model_picker_enabled false of every model
+        $list = ['data' => [
+            ['id' => 'gpt-6-luna', 'model_picker_enabled' => false, 'policy' => ['state' => 'enabled'], 'supported_endpoints' => ['/responses', 'ws:/responses'], 'capabilities' => ['type' => 'chat']],
+            ['id' => 'claude-opus-5.5', 'model_picker_enabled' => false, 'policy' => ['state' => 'disabled'], 'capabilities' => ['type' => 'chat']],
+            ['id' => 'gpt-4.1', 'model_picker_enabled' => false, 'capabilities' => ['type' => 'chat']],
+            ['id' => 'gpt-6-luna-decisions', 'model_picker_enabled' => false, 'supported_endpoints' => ['/v1/decisions'], 'capabilities' => ['type' => 'decisions']],
+        ]];
+
+        $ids = array_map(static fn($m): string => $m->id, \Mercurius\Llm\ModelCatalog\CopilotCatalog::parse($list));
+
+        self::assertSame(['gpt-6-luna', 'gpt-4.1'], $ids, 'the flag of the picker is a hint; a model the account has not enabled is not offered');
+    }
 }
 
 /**

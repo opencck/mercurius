@@ -79,6 +79,13 @@ compose, по умолчанию выключен ([Модули: сервисы
 - `llm` → `3b7e147`: `ResponsesClient::grok()` с токеном входа, 403 лимита расходов xAI — оплата.
 - `i18n` → `cc85e6a`: тексты `/grok`.
 
+### 2026-12-01 — вход в Kilo Code, Nous по ключу, Copilot Free
+
+- `llm` `c4c6ddd` → `99fe923`: каталог Copilot читается без `model_picker_enabled`, если скрыты все модели (так
+  отвечает Copilot Free), модели с `policy.state: disabled` не предлагаются. Затем `→ c289228`: пресет `nous` по
+  `NOUS_API_KEY`, `nous` в таблице имён — оплата за токен.
+- `i18n` `2d30b83` → `1122deb`: тексты `/kilo`, `/kilo login` в приветствии, `nous:` по ключу в `self.models.hermes`.
+
 ### 2026-11-30 — провайдеры по списку Hermes, имена провайдеров
 
 - `llm` → `2aeda40`: таблица имён провайдеров и способов оплаты (`Provider\Providers`, `Billing`), совместимые с

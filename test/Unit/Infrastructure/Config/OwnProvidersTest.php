@@ -34,6 +34,20 @@ final class OwnProvidersTest extends TestCase {
         self::assertArrayHasKey('home', $clients->catalogs);
     }
 
+    public function testALocalAddressGoesDirectlyAndNotThroughTheRouteOfTheModels(): void {
+        // spec: brief/models.md#свой-адрес-владельца — VLESS does not see the services of the delivery
+        $routed = new OwnHttpRecorder();
+        $direct = new OwnHttpRecorder();
+        $settings = LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k', 'LLM_OWN_PROVIDERS' => 'home|http://llama:8080/v1;gw|https://gw.example.com/v1']);
+        $clients = ProviderClients::build($settings, new \Amp\Http\Client\HttpClient($routed, []), null, direct: new \Amp\Http\Client\HttpClient($direct, []));
+
+        ($clients->catalogs['home'])();
+        ($clients->catalogs['gw'])();
+
+        self::assertSame(['http://llama:8080/v1/models'], $direct->uris);
+        self::assertSame(['https://gw.example.com/v1/models'], $routed->uris);
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function refused(): iterable {
         yield 'a name of a provider' => ['deepseek|https://x.example.com/v1', 'taken'];
@@ -74,5 +88,19 @@ final class OwnProvidersTest extends TestCase {
         $own = OwnProviders::fromEnv(['LLM_OWN_PROVIDERS' => 'lan|http://192.168.1.20:11434/v1', 'LLM_OWN_PROVIDER_LOCAL_HOSTS' => '192.168.1.20']);
         self::assertSame(['lan'], $own->names());
         self::assertSame([], OwnProviders::fromEnv([])->names());
+    }
+}
+
+/** Records the addresses it is asked and answers a list of one model. */
+final class OwnHttpRecorder implements \Amp\Http\Client\DelegateHttpClient {
+    /** @var list<string> */
+    public array $uris = [];
+
+    public function request(\Amp\Http\Client\Request $request, \Amp\Cancellation $cancellation): \Amp\Http\Client\Response {
+        $uri = (string) $request->getUri();
+        if (!str_contains($uri, 'openrouter.ai')) {
+            $this->uris[] = $uri;
+        }
+        return new \Amp\Http\Client\Response('1.1', 200, null, ['content-type' => 'application/json'], '{"data":[{"id":"m"}]}', $request);
     }
 }

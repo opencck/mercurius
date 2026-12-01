@@ -128,6 +128,7 @@ final class ChatService implements MessageHandler {
     private ?GrokCommands $grok = null;
     private ?MiniMaxCommands $minimax = null;
     private ?CopilotCommands $copilot = null;
+    private ?KiloCommands $kilo = null;
     private ?ClaudeCommands $claude = null;
 
     private ?AntigravityCommands $antigravity = null;
@@ -167,6 +168,11 @@ final class ChatService implements MessageHandler {
     /** spec: brief/models.md#github-copilot — /copilot: the owner's GitHub Copilot */
     public function useCopilot(CopilotCommands $copilot): void {
         $this->copilot = $copilot;
+    }
+
+    /** spec: brief/models.md#вход-в-kilo-code — /kilo: the owner's Kilo Code account without a key */
+    public function useKilo(KiloCommands $kilo): void {
+        $this->kilo = $kilo;
     }
 
     /** /models — the roles and their latest changes; /models rollback <number> — a role back to that record. */
@@ -459,6 +465,16 @@ final class ChatService implements MessageHandler {
                 $this->reply($message, t(self::SECRET_PRIVATE));
             } else {
                 $this->reply($message, $this->copilot->handle($message->chatId, substr($text, strlen($command))));
+            }
+            return;
+        }
+        if ($command === '/kilo' && $this->kilo !== null) {
+            if (!$principal->isOwner()) {
+                $this->reply($message, t(self::OWNER_ONLY));
+            } elseif (!$message->isPrivateChat) {
+                $this->reply($message, t(self::SECRET_PRIVATE));
+            } else {
+                $this->reply($message, $this->kilo->handle($message->chatId, substr($text, strlen($command))));
             }
             return;
         }

@@ -54,8 +54,10 @@ final class ProviderClients {
     /**
      * @param (Closure(LlmException, int, float): void)|null $onRetry
      * @param string $version of the agent: Kimi is told which client calls it
+     * @param ?HttpClient $direct a client without the route of the models: an own address inside the network (the
+     *                            module llama) is not seen through VLESS
      */
-    public static function build(LlmSettings $settings, HttpClient $http, ?string $appUrl, ?Closure $onRetry = null, string $version = 'dev'): self {
+    public static function build(LlmSettings $settings, HttpClient $http, ?string $appUrl, ?Closure $onRetry = null, string $version = 'dev', ?HttpClient $direct = null): self {
         $clients = [];
         $catalogs = [];
         $toolReliable = [];
@@ -112,7 +114,7 @@ final class ProviderClients {
         }
         // spec: brief/models.md#свой-адрес-владельца — the owner's own addresses, by their protocol
         foreach ($settings->own->entries as $own) {
-            [$client, $catalog] = self::own($own, $http, $version, $reference);
+            [$client, $catalog] = self::own($own, $own['local'] ? ($direct ?? $http) : $http, $version, $reference);
             $clients[$own['name']] = new RetryingClient($client, onRetry: $onRetry);
             $catalogs[$own['name']] = $catalog;
         }

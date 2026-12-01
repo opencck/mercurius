@@ -624,8 +624,11 @@ Code делаем, несмотря на оговорку Kimi «designed specif
 - **Qwen Portal (`qwen:`)** — бесплатный вход OAuth Qwen Code закрыт в апреле 2026, README Qwen Code теперь предлагает
   «Qwen Account with Subscription» (планы Plus и Pro). Путь Hermes (файл входа CLI и `portal.qwen.ai`) устарел;
   новый вход требует разбора исходников Qwen Code и подписки. Имя `qwen` занято.
-- **Nous Portal (`nous:`)** — у Hermes идентификатор клиента свой (`hermes-cli`); для Меркурия его может выдать только
-  Nous.
+- **Подписка Nous Portal** — вход Hermes идёт с его собственным идентификатором клиента (`hermes-cli`); для Меркурия
+  его может выдать только Nous. Сделан `nous:` по ключу (2026-12-01, после входа владельца в портал): портал даёт
+  OpenAI-совместимый API `inference-api.nousresearch.com/v1` по ключу со страницы API Keys, и ключ, по словам самого
+  портала, всегда платит кредитами (pay-as-you-go), а не подпиской — поэтому `nous` в таблице имён — оплата за токен.
+  Теги портала Hermes (`product=hermes-agent`) — его собственное имя, их не шлём.
 - **OpenCode Zen и Go** — протокол выбирается по модели (Responses, Messages или Chat Completions); бесплатные модели Zen
   работают только внутри OpenCode, Go — платная подписка.
 - **Meta Model API, Ramp Router, Azure Foundry, CommandCode, Bedrock с SigV4 и моделями не Claude** — по просьбе.
@@ -672,7 +675,7 @@ Code делаем, несмотря на оговорку Kimi «designed specif
 
 | Группа | Провайдеры | Как сделано |
 |---|---|---|
-| По ключу, Chat Completions | `vercel`, `kilocode`, `nvidia`, `gmi`, `upstage`, `arcee`, `xiaomi`, `nebius`, `huggingface`, `ollama-cloud`, `tencent-tokenhub`, `deepinfra`, `fireworks`, `novita`, `groq`, `deepseek`, `zai`, `alibaba` | Пресеты пакета `llm` ([Совместимые провайдеры](../packages/llm/BRIEF.md#совместимые-провайдеры)) |
+| По ключу, Chat Completions | `vercel`, `kilocode`, `nvidia`, `gmi`, `upstage`, `arcee`, `xiaomi`, `nebius`, `huggingface`, `ollama-cloud`, `tencent-tokenhub`, `deepinfra`, `fireworks`, `novita`, `groq`, `deepseek`, `zai`, `alibaba`, `nous` | Пресеты пакета `llm` ([Совместимые провайдеры](../packages/llm/BRIEF.md#совместимые-провайдеры)) |
 | По ключу, Responses | `xai` | `ResponsesClient::xai()` |
 | По ключу, Messages | `minimax` | `AnthropicClient::compatible()`, ключ как `Bearer` |
 | Планы по ключу | `zai-coding-plan`, `alibaba-coding-plan`, `alibaba-token-plan`, `stepfun-plan`, `tencent-tokenplan` | Пресеты и Messages; в `ModelRef::SUBSCRIPTIONS` |
@@ -727,7 +730,8 @@ Anthropic, Bedrock, Vertex и платформа Kimi.
 - **Адрес** — только `https`, без пользователя, запроса и фрагмента; `http` и адреса внутри сети (частные и
   петлевые IP, имя без точки, `.local`, `.internal`) — только для хостов `LLM_OWN_PROVIDER_LOCAL_HOSTS` (по умолчанию
   `llama` — сервис локальных моделей). Иначе строка в чате могла бы направить запросы сервера в его собственную сеть.
-  Ключ уходит только на свой адрес.
+  Ключ уходит только на свой адрес. Адрес хоста из этого списка запрашивается напрямую, а не маршрутом моделей
+  (VLESS): прокси не видит сервисов поставки.
 - **Каталог** — `GET {адрес}/models`, описанный каталогом OpenRouter, если там есть та же модель; оплата — «как
   скажет владелец» (`owner`), кроме модуля `llama` (`local`).
 - **Не берём:** `key_cmd` Hermes (команда, печатающая ключ) — исполнение команды ради ключа.
@@ -744,8 +748,11 @@ Anthropic, Bedrock, Vertex и платформа Kimi.
   `LLAMA_MODEL_URL` и `LLAMA_MODEL_SHA256`. Память — `LLAMA_MEMORY` (по умолчанию 5 ГБ).
 - **Хватит одного модуля:** экземпляр только с `LLAMA_TOKEN` стартует, если задана `LLM_MODEL` (`llamacpp:<модель>`).
 - **Оплата** — своё железо (`local`): 0 $ за вызов. Здоровье — `/health` сервиса в теме `modules` и `Doctor`.
-- **Ресурсы сервера разработки** — памяти мало, поэтому модуль на экземплярах не включается без
-  решения владельца; проверка вживую — в [«Ждёт владельца»](history.md#ждёт-владельца).
+- **Ресурсы сервера разработки** — памяти мало, поэтому модуль на экземплярах не включается без решения владельца.
+  Решение владельца 2026-12-01: на основном включён для проверки связки с самой простой моделью, которая вызывает
+  инструменты, — Qwen3-0.6B Q8_0 (0,6 ГБ файл), `LLAMA_MEMORY=2g`.
+- **Каталог модели** пишет пользователь контейнера (uid 10070): `bin/update.sh` ставит `storage/llama` права 1777,
+  как у whisper.
 
 ### Codex по подписке ChatGPT
 
@@ -819,9 +826,33 @@ Copilot для VS Code `Iv1.b507a08c87ecfe98`, `Editor-Version: vscode/1.104.1`,
   при картинке. Усилие — `low`/`medium`/`high` только на Responses API.
 - **Каталог** — `GET {адрес}/models`: модели чата (`capabilities.type: chat`, есть конечная точка чата, не скрыты из
   выбора), окно — `max_context_window_tokens`, картинки — `supports.vision`, инструменты — `supports.tool_calls`;
-  цена 0 (план). Каталог запрашивается после входа.
+  цена 0 (план). Каталог запрашивается после входа. Copilot Free отдаёт `model_picker_enabled: false` у всех моделей
+  — тогда список читается без этого флага, как у Hermes; модели с `policy.state: disabled` аккаунт не включил, их нет
+  ([GitHub Copilot](../packages/llm/BRIEF.md#github-copilot)).
 - **Чего нет:** второй путь плагина — Copilot CLI по ACP — не нужен, пока работает вход; учёт квоты
   (`copilot_internal/user`) — в «Что не сделано».
+
+### Вход в Kilo Code
+
+Просьба владельца 2026-12-01: команды входа там, где ключа нет. У Hermes Kilo Code — только по ключу
+(`KILOCODE_API_KEY`); вход сделан по официальному Kilo CLI (пакет `kilo-gateway` репозитория `Kilo-Org/kilocode`,
+`auth/device.ts`, `auth/polling.ts`). Провайдер тот же — `kilocode:`, оплата та же — с баланса Kilo за вызов.
+
+- **Вход** — `/kilo login` в личном чате владельца: `POST api.kilo.ai/api/device-auth/codes` даёт код, страницу и срок
+  в секундах; владелец открывает страницу Kilo и подтверждает код (пароль агенту не нужен и не виден). Агент
+  спрашивает `GET …/codes/<код>` раз в 3 секунды, как CLI: 202 — ждать, 403 — владелец отказал, 410 — код истёк,
+  200 — токен. Идентификатора клиента у Kilo нет. Страница принимается только `https` на `kilo.ai` и его поддоменах,
+  код — только буквы, цифры и дефис: ответ сервера не направит владельца на чужую страницу.
+- **Токен** — в хранилище секретов (`kilocode-oauth`), уходит в шлюз как ключ (`Authorization: Bearer`), читается при
+  каждом запросе. Обновления у Kilo нет: когда токен перестанет действовать, нужен новый вход. `/kilo` — подключён
+  ли, `/kilo logout` — убрать вход.
+- **Ключ важнее входа:** с `KILOCODE_API_KEY` провайдер работает по ключу, вход не предлагается. Без хранилища секретов
+  входа нет.
+- **Адрес и тело** — те же, что по ключу (пресет Hermes `api.kilo.ai/api/gateway`); у Kilo CLI шлюз по умолчанию —
+  `ai-gateway.kilo.ai/api/v1`, его не берём, пока работает адрес Hermes. Организация Kilo (заголовок
+  `X-KILOCODE-ORGANIZATIONID`) не выбирается — личный счёт.
+- **Z.AI входа не получил:** у Z.AI официальный путь — только ключ (документация Z.AI для OpenCode и Pi); вход есть
+  лишь в неофициальном разборе приложения ZCode — его не берём.
 
 ### Claude по подписке
 

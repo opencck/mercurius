@@ -44,6 +44,8 @@ final class ModelRef implements Stringable {
     public const MINIMAX_PLAN = 'minimax-coding-plan';
     /** the owner's GitHub Copilot (sign-in by /copilot login, or a GitHub token in COPILOT_GITHUB_TOKEN) */
     public const COPILOT = 'copilot';
+    /** Kilo Code: by a key in KILOCODE_API_KEY or, without it, by /kilo login */
+    public const KILOCODE = 'kilocode';
     /** MiniMax by a key, through the Messages API. */
     public const MINIMAX = 'minimax';
     /** The TokenPlan of Tencent by a key, through the Messages API: a plan. */
