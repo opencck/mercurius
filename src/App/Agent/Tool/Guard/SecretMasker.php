@@ -53,8 +53,8 @@ final class SecretMasker {
     }
 
     /** Names whose values are secrets: password, token, api_key, X-Api-Key, Authorization, client_secret, session_id…; an author is not an auth,
-     *  a session middleware is not a session key, a cookieAttributes argument is not a cookie */
-    private const SECRET_NAME = '(?:[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?!or(?!i[sz]))|cookies?(?![a-z])|session[_-]?(?:id|key|token|secret))[\w-]*)';
+     *  a session middleware is not a session key, a cookieAttributes argument is not a cookie, max_tokens is a count */
+    private const SECRET_NAME = '(?:[\w-]*(?:password|passwd|pwd|secret|token(?!s)|api[_-]?key|access[_-]?key|private[_-]?key|auth(?!or(?!i[sz]))|cookies?(?![a-z])|session[_-]?(?:id|key|token|secret))[\w-]*)';
     /**
      * A docs placeholder in place of a value names the field, it is not a secret: <password>, ${DB_PASSWORD}, $TOKEN, %KEY%,
      * «...», true/false/null; nor is an address without credentials and without a token-like run in it (auth_uri,
@@ -64,7 +64,7 @@ final class SecretMasker {
      * ref: references/hermes-agent/agent/redact.py@e96221fa:L1085-L1087 (_CONFIG_PLACEHOLDER_VALUE_RE) — true, false,
      *      null, none, default are not credentials
      */
-    private const PLACEHOLDER = '(?!["\']?(?:<[A-Za-z][A-Za-z_ -]*>|\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{[^}\n]{1,80}\}|%[A-Z_][A-Z0-9_]*%|\.\.\.|…|true|false|null|none)["\']?(?:[\s&),;}\\\\]|$))'
+    private const PLACEHOLDER = '(?!["\']?(?:<[A-Za-z][A-Za-z_ -]*>|<[^<>\n]*\s[^<>\n]*>|\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{[^}\n]{1,80}\}|%[A-Z_][A-Z0-9_]*%|\.\.\.|…|true|false|null|none)["\'`]?(?:[\s&),;}\\\\`]|$))'
         . '(?!["\']?https?:\/\/(?![^\s"\']*[A-Za-z0-9_-]{20})[^\s@"\']+["\']?(?:[\s&),;}]|$))'
         . '(?!(?:Bearer|Basic|Token)\s)'
         // code that reads the value from elsewhere is not the value: os.path.expanduser(…), os.environ["…"], getenv(…);
@@ -127,7 +127,9 @@ final class SecretMasker {
             // command-line passwords: mysql -phunter2, --password secret (a port like -p22 or -p 22 stays)
             // not an option word that starts with p: find -print0 -prune -path -perm, docker -publish (found on D)
             '/(\s-p)(?!(?:rint0?|rune|ath|erm|arents|ublish|ort|rofile|refix|rogress|rivileged|ull|lain|retty|ython)(?![A-Za-z]))(?=[^\s]*[A-Za-z])[^\s]{4,}/' => '$1***',
-            '/(--password[\s=]+)\S+/i' => '$1***',
+            // --password: after «=» any value but a placeholder; after a space only a value with a digit or a sign — «--key
+            // and --password are valid» is prose (found in the owner's skill for a VPS)
+            '/(--password(?:=(?!\.\.\.|…|<[A-Za-z])|\s+(?=[^\s]*[^\sA-Za-z])(?!-)))\S+/i' => '$1***',
             // JSON: "password": "…", "X-Api-Key":"…"
             '/("' . $name . '"\s*:\s*)' . self::PLACEHOLDER . '"(?:[^"\\\\]|\\\\.)*"/i' => '$1"***"',
             // ref: references/hermes-agent/agent/redact.py@e96221fa:L606-L608, L1774-L1781 (_AUTH_HEADER_RE,
@@ -137,13 +139,15 @@ final class SecretMasker {
             '/(Bearer|Basic|Token)\s+(?=[A-Za-z0-9._~+\/=-]*\d|[A-Za-z0-9._~+\/=-]{20})[A-Za-z0-9._~+\/=-]{6,}/i' => '$1 ***',
             // key=value, key: value, ?access_key=…; not a comparison (==) or a scope operator (Auth::user); the value is on
             // the same line: «secrets:» of a compose file has a list below, not a value
-            '/(\b' . $name . '[ \t]*(?:=(?!=)|:(?!:))[ \t]*)' . self::PLACEHOLDER . '("[^"]*"|\'[^\']*\'|[^\s&"\']+)/i' => '$1***',
+            // after «name: » (a colon and a space, as in prose) the value needs a digit, a sign or 16 characters, and a flag
+            // is no value: «the secret: exactly 32 hex characters», «password auth: `--password`» (found in a skill for a VPS)
+            '/(\b' . $name . '[ \t]*(?:=(?!=)|:(?!:)(?![ \t]+(?:`?-{1,2}[A-Za-z]|[A-Za-z]{1,15}(?![\w\d]))))[ \t]*)' . self::PLACEHOLDER . '("[^"]*"|\'[^\']*\'|[^\s&"\']+)/i' => '$1***',
             // In Russian: «пароль от роутера: …», «токен …»: the value after a colon, or a word of letters and digits
             // within a few words — the eval caught a password said in Russian landing in a memory fact.
             // «токенов: 18318» is a count, not a secret; the word itself ends before a colon, so the value masked is the
             // one after the nearest colon, not after a later one («токенов: 18318, время: 61 с»).
             // «pin» is a word of its own: «Skipping file: only two» names no secret.
-            '/((?:парол|(?<![A-Za-z])pin(?![A-Za-z])|пин-?код)[^\s:=`]*[^\n:=`]{0,40}?[:=][ \t]*)("[^"]*"|\S+)/iu' => '$1***',
+            '/((?:парол|(?<![A-Za-z])pin(?![A-Za-z])|пин-?код)[^\s:=`]*[^\n:=`«»,.!?]{0,40}?[:=][ \t]*)("[^"]*"|\S+)/iu' => '$1***',
             // a token or a key has digits in it and no code punctuation: «токен протух: удалите файл» is advice,
             // «токен `--text-hero: clamp(2rem, 5vw)`» is a design token of CSS
             '/((?:токен(?!ов(?![\p{L}\d]))|ключ\s+api|секретн\S*\s+ключ)[^\s:=]*[^\n:=]{0,40}?[:=]\s*)("[^"]*\d[^"]*"|(?=\S*\d)(?![^\s]*[(),;])\S{5,})/iu' => '$1***',

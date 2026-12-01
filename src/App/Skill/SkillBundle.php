@@ -36,6 +36,10 @@ final class SkillBundle {
         public readonly array $skipped,
         public readonly string $source,
         public readonly string $revision,
+        /** the line of SKILL.md where the body begins, header and blank lines counted: findings name file lines */
+        public readonly int $bodyLine = 1,
+        /** the line of SKILL.md that holds the description */
+        public readonly int $descriptionLine = 1,
     ) {}
 
     /**
@@ -70,7 +74,13 @@ final class SkillBundle {
         }
         ksort($files);
         sort($skipped);
-        return new self($name, self::oneLine($meta['description'] ?? ''), trim($body), $files, $skipped, $source, $revision);
+        // spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a finding names the line the owner sees
+        $text = str_replace("\r\n", "\n", $skill);
+        $trimmed = trim($body);
+        $at = $trimmed === '' ? false : strpos($text, $trimmed);
+        $bodyLine = $at === false ? 1 : substr_count(substr($text, 0, $at), "\n") + 1;
+        $described = preg_match('/^description:/m', $text, $d, PREG_OFFSET_CAPTURE) === 1 ? substr_count(substr($text, 0, $d[0][1]), "\n") + 1 : 1;
+        return new self($name, self::oneLine($meta['description'] ?? ''), $trimmed, $files, $skipped, $source, $revision, $bodyLine, $described);
     }
 
     /**

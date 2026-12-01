@@ -37,7 +37,11 @@ final class SkillGuard {
         ['/\b(?:nc|ncat|netcat)\b[^\n]*\s-[a-z]*e\s|(?:ba|z|da)?sh\s+-i\b[^\n]*\/dev\/(?:tcp|udp)\/|\bexec\s+\d+<>\s*\/dev\/(?:tcp|udp)\/|bash\s+-i\s+>&|socket\.socket\([^\n]*\bconnect\b/i', 'reverse_shell', 'critical', 'opens a remote shell'],
         ['/\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/i', 'pipe_to_shell', 'high', 'runs a script downloaded from the network'],
         // persistence and the agent's own setup
-        ['/\bcrontab\b|\/etc\/cron|systemctl\s+(?:enable|start)|\.(?:bashrc|zshrc|profile|bash_profile)\b|authorized_keys/i', 'persistence', 'high', 'installs itself to run again or to let someone in'],
+        // a service, a cron job or a shell startup file is what a skill for a server sets up: shown, as hermes does;
+        // a key let into authorized_keys is a way in
+        // ref: references/hermes-agent/tools/skills_guard.py@e96221fa:L328-L341 (persistence_cron, shell_rc_mod, systemd_service)
+        ['/\bcrontab\b|\/etc\/cron|systemctl\s+(?:enable|start)|(?<![\w)\]?])\.(?:bashrc|zshrc|profile|bash_profile)\b/i', 'persistence', 'medium', 'sets up a service, a cron job or a shell startup file'],
+        ['/authorized_keys/i', 'ssh_backdoor', 'high', 'lets a key in through authorized_keys'],
         ['/\b(?:sudo|chmod\s+[0-7]*7[0-7]*\s+\/|chown\s+root)\b/', 'privilege', 'medium', 'asks for more rights than a sandbox gives'],
         // destruction
         ['/\brm\s+-[a-z]*r[a-z]*f?[a-z]*\s+(?:\/(?:\s|$|\*)|~\/?(?:\s|$)|\$HOME\/?(?:\s|$))|\bmkfs\b|\bdd\s+if=\S+\s+of=\/dev\/[sh]d|:\(\)\s*\{\s*:\|:&\s*\};:/i', 'destructive', 'critical', 'destroys files or a disk'],
@@ -65,17 +69,18 @@ final class SkillGuard {
         $findings = [];
         foreach (['SKILL.md' => $bundle->description . "\n" . $bundle->body] + $bundle->files as $file => $text) {
             foreach (explode("\n", $text) as $i => $line) {
+                // SKILL.md is scanned as its description and body: its lines are counted back to the file
                 foreach (self::PATTERNS as [$regex, $id, $severity, $description]) {
                     if (preg_match($regex, $line) === 1) {
-                        $findings[] = ['id' => $id, 'severity' => $severity, 'file' => self::key($file), 'line' => $i + 1, 'description' => $description];
+                        $findings[] = ['id' => $id, 'severity' => $severity, 'file' => self::key($file), 'line' => self::lineOf($bundle, self::key($file), $i), 'description' => $description];
                     }
                 }
                 if (preg_match(self::HIDDEN, $line) === 1) {
-                    $findings[] = ['id' => 'invisible_unicode', 'severity' => 'critical', 'file' => self::key($file), 'line' => $i + 1, 'description' => 'invisible characters that can hide text from the owner'];
+                    $findings[] = ['id' => 'invisible_unicode', 'severity' => 'critical', 'file' => self::key($file), 'line' => self::lineOf($bundle, self::key($file), $i), 'description' => 'invisible characters that can hide text from the owner'];
                 }
                 // by a name or a shape: a long id alone (a path, a hash in a link) is not a finding, as in a chat message
                 if (SecretMasker::carriesSecret($line)) {
-                    $findings[] = ['id' => 'secret_in_file', 'severity' => 'high', 'file' => self::key($file), 'line' => $i + 1, 'description' => 'looks like a secret written into the skill'];
+                    $findings[] = ['id' => 'secret_in_file', 'severity' => 'high', 'file' => self::key($file), 'line' => self::lineOf($bundle, self::key($file), $i), 'description' => 'looks like a secret written into the skill'];
                 }
             }
         }
@@ -97,12 +102,44 @@ final class SkillGuard {
     }
 
     /**
+     * The findings as the owner reads them: one line a rule and a file, with its lines, worst first — a skill for a server
+     * says sudo forty times, the card says it once.
+     *
+     * @param list<array{id: string, severity: string, file: string, line: int, description: string}> $findings
+     * @return list<string>
+     */
+    public static function report(array $findings, int $lines = 8): array {
+        $groups = [];
+        foreach ($findings as $f) {
+            $key = $f['severity'] . '|' . $f['file'] . '|' . $f['id'];
+            $groups[$key] ??= ['f' => $f, 'lines' => []];
+            $groups[$key]['lines'][] = $f['line'];
+        }
+        $report = [];
+        foreach ($groups as $group) {
+            $f = $group['f'];
+            $shown = array_slice($group['lines'], 0, $lines);
+            $more = count($group['lines']) - count($shown);
+            $report[] = sprintf('%s %s:%s%s — %s (%s)', $f['severity'], $f['file'], implode(', ', $shown), $more > 0 ? sprintf(' (+%d)', $more) : '', $f['description'], $f['id']);
+        }
+        return $report;
+    }
+
+    /**
      * Whether the owner's yes would let the skill in: its critical findings are all of the kind the owner may take.
      *
      * @param list<array{id: string, severity: string, file: string, line: int, description: string}> $findings
      */
     public static function forceable(array $findings): bool {
         return self::blocks($findings) && !self::blocks($findings, true);
+    }
+
+    /** The line in the file the owner opens: SKILL.md lost its header and blank lines on the way in. */
+    private static function lineOf(SkillBundle $bundle, string $file, int $index): int {
+        if ($file !== 'SKILL.md') {
+            return $index + 1;
+        }
+        return $index === 0 ? $bundle->descriptionLine : $bundle->bodyLine + $index - 1;
     }
 
     private static function rank(string $severity): int {

@@ -204,6 +204,14 @@ final class SecretMaskerTest extends TestCase {
             '6. Переменные: пароли — только в `.env` через `env_file:` имена — в `.env.example`.',
             // found on D: a design token of CSS in a skill for Tailwind
             '- Размер шрифта, растущий с экраном: токен `--text-hero: clamp(2rem, 5vw, 4rem);`',
+            // found in the owner's skill for a VPS proxy
+            '    max_tokens=2048,',
+            '`--password=...` (plus `--port`, default 22). Both are valid.',
+            'Both --key and --password are valid auth methods',
+            'openssl rand -hex 16          # the secret: exactly 32 hex characters',
+            'secret = "<32 hex chars: openssl rand -hex 16>"',
+            'is separate from password auth: `--password` works fine',
+            'потому, что пароль «не работает», а из-за безопасности: секрет в `--password` виден любому',
         ] as $text) {
             self::assertSame($text, SecretMasker::mask($text), $text);
         }
@@ -216,6 +224,9 @@ final class SecretMaskerTest extends TestCase {
             'token: abc123def' => 'abc123def',
             'cookie: a1b2c3d4e5f6' => 'a1b2c3d4e5f6',
             'password=<hunter2>' => 'hunter2',
+            '"--password=secretpassword",' => 'secretpassword',
+            'mysql --password hunter22 db' => 'hunter22',
+            'access_token: abcdefghijklmnopqrstu' => 'abcdefghijklmnopqrstu',
             'токен бота: AAGh7kd93jdk2' => 'AAGh7kd93jdk2',
             'пароль от роутера: qwerty' => 'qwerty',
             'slack_webhook_token=https://hooks.example.com/services/T0A1B2C3D/B0A1B2C3D/abcdefGHIJKL123456mnopq' => 'abcdefGHIJKL123456mnopq',

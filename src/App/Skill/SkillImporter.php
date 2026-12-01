@@ -71,10 +71,8 @@ final class SkillImporter {
      */
     private static function check(SkillBundle $bundle, bool $ownerSaidYes = false): array {
         $findings = SkillGuard::scan($bundle);
-        $lines = array_map(
-            static fn(array $f): string => sprintf('%s %s:%d — %s (%s)', $f['severity'], $f['file'], $f['line'], $f['description'], $f['id']),
-            $findings,
-        );
+        // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — one line a rule and a file, with its lines
+        $lines = SkillGuard::report($findings);
         if (SkillGuard::blocks($findings, $ownerSaidYes)) {
             // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a refusal the owner may lift says how to ask
             throw new InvalidArgumentException(sprintf(t('skill.import.blocked'), $bundle->name, implode("\n", $lines))
