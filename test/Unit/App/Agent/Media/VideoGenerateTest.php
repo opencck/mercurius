@@ -73,6 +73,8 @@ final class VideoGenerateTest extends AsyncTestCase {
         self::assertStringContainsString('data:image/png;base64,' . base64_encode('PNG'), str_replace('\/', '/', $submit), 'the picture of the sandbox is the first frame');
         self::assertSame(['openrouter:alibaba/wan-3.0', 'media-film', 0.25], [$spend->calls[0]->model ?? null, $spend->calls[0]->purpose ?? null, $spend->calls[0]->costUsd ?? null]);
         self::assertSame(DangerClass::Irreversible, $film->danger([]), 'a video costs money: the owner confirms it');
+        self::assertInstanceOf(\OpenCCK\App\Agent\Tool\LongRunning::class, $film, 'a video takes minutes: not the limit of one command');
+        self::assertSame(900, $film->timeout());
         self::assertStringContainsString('"duration"', json_encode($film->definition()->parameters, JSON_THROW_ON_ERROR));
     }
 

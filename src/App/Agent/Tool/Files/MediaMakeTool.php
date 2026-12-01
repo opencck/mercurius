@@ -28,7 +28,7 @@ use function Mercurius\I18n\t;
  * spec: brief/models.md#категории-моделей — generation of sound and of video
  * spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
  */
-final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool\Available {
+final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool\Available, \OpenCCK\App\Agent\Tool\LongRunning {
     public const VOICE = 'voice_generate';
     public const FILM = 'video_generate';
     /**
