@@ -55,12 +55,21 @@ final class TelegramSettings {
             throw ConfigException::invalid('TELEGRAM_ADMIN_ID', 'a numeric Telegram user id');
         }
 
-        // TELEGRAM_MODE: webhook (by default with APP_URL) or polling — APP_URL stays for the agent network either way
-        $mode = Env::oneOf($env, 'TELEGRAM_MODE', ['webhook', 'polling'], $appUrl === null ? 'polling' : 'webhook');
-        if ($mode === 'webhook' && $appUrl === null) {
-            throw ConfigException::invalid('TELEGRAM_MODE', 'polling, or webhook with APP_URL set');
+        $apiUrl = Env::raw($env, 'TELEGRAM_API_URL');
+        // spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api — where Telegram calls the webhook: the
+        //       public APP_URL, or TELEGRAM_WEBHOOK_URL — with a local server an address of the installation's network
+        //       (http://app:8080), so an instance without a domain has a webhook too; the cloud calls only https
+        $hookBase = Env::raw($env, 'TELEGRAM_WEBHOOK_URL');
+        if ($hookBase !== null && preg_match($apiUrl === null ? '#^https://[^\s/]+/?$#' : '#^https?://[^\s/]+/?$#', $hookBase) !== 1) {
+            throw ConfigException::invalid('TELEGRAM_WEBHOOK_URL', $apiUrl === null ? 'an https address the cloud Bot API reaches' : 'an address the local Bot API server reaches, like http://app:8080');
         }
-        $webhook = $mode === 'webhook' ? $appUrl : null;
+        $hookBase = $hookBase === null ? $appUrl : rtrim($hookBase, '/');
+        // TELEGRAM_MODE: webhook (by default with an address for it) or polling — APP_URL stays for the agent network either way
+        $mode = Env::oneOf($env, 'TELEGRAM_MODE', ['webhook', 'polling'], $hookBase === null ? 'polling' : 'webhook');
+        if ($mode === 'webhook' && $hookBase === null) {
+            throw ConfigException::invalid('TELEGRAM_MODE', 'polling, or webhook with APP_URL or TELEGRAM_WEBHOOK_URL set');
+        }
+        $webhook = $mode === 'webhook' ? $hookBase : null;
         $secret = null;
         if ($webhook !== null) {
             $secret = Env::required($env, 'TELEGRAM_WEBHOOK_SECRET');
@@ -69,7 +78,6 @@ final class TelegramSettings {
             }
         }
 
-        $apiUrl = Env::raw($env, 'TELEGRAM_API_URL');
         if ($apiUrl !== null && preg_match('#^https?://[^\s/]+/?$#', $apiUrl) !== 1) {
             throw ConfigException::invalid('TELEGRAM_API_URL', 'the address of a local telegram-bot-api, like http://telegram-api:8081');
         }

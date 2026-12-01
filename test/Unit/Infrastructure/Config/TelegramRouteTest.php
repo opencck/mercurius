@@ -40,6 +40,25 @@ final class TelegramRouteTest extends TestCase {
         self::assertSame('vless://id@vpn.example:443?security=tls', self::settings($vless)->apiRoute(), 'without a local server the API is the cloud');
     }
 
+    /**
+     * spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api — a local server calls the webhook at an address
+     *       of the installation's network: an instance without a domain gets one (decision of the owner for F)
+     */
+    public function testALocalServerCallsTheWebhookAtAnInternalAddress(): void {
+        $local = ['TELEGRAM_API_URL' => 'http://telegram-api:8081', 'TELEGRAM_WEBHOOK_SECRET' => str_repeat('s', 32)];
+
+        $telegram = self::settings($local + ['TELEGRAM_WEBHOOK_URL' => 'http://app:8080']);
+        self::assertSame('http://app:8080/telegram/webhook', $telegram->webhookUrl, 'no APP_URL is needed');
+
+        try {
+            self::settings(['TELEGRAM_WEBHOOK_SECRET' => str_repeat('s', 32), 'TELEGRAM_WEBHOOK_URL' => 'http://app:8080']);
+            self::fail('the cloud Bot API calls only https');
+        } catch (ConfigException $e) {
+            self::assertStringContainsString('TELEGRAM_WEBHOOK_URL', $e->getMessage());
+        }
+        self::assertNull(self::settings($local + ['TELEGRAM_WEBHOOK_URL' => 'http://app:8080', 'TELEGRAM_MODE' => 'polling'])->webhookUrl, 'polling when asked');
+    }
+
     public function testTheDefaultProxyWhenTelegramHasNoneOfItsOwn(): void {
         $default = ['DEFAULT_PROXY' => 'http://all.example:3128'];
 

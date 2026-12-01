@@ -185,7 +185,8 @@ final class Doctor {
             strlen((string) base64_decode($key, true)) === 32 => [self::OK, t('service.doctor.hranilische_sekretov'), t('service.doctor.klyuch_32_bayta')],
             default => [self::FAIL, t('service.doctor.hranilische_sekretov'), t('service.doctor.secrets_key_32_bayta_v')],
         };
-        $appUrl = $raw('APP_URL');
+        // the webhook goes to TELEGRAM_WEBHOOK_URL when it is set (a local server, an address of the installation), else APP_URL
+        $appUrl = $raw('TELEGRAM_MODE') === 'polling' ? null : ($raw('TELEGRAM_WEBHOOK_URL') ?? $raw('APP_URL'));
         $out[] = $appUrl !== null
             ? ($raw('TELEGRAM_WEBHOOK_SECRET') !== null ? [self::OK, 'Telegram', t('service.doctor.webhook_na') . $appUrl] : [self::FAIL, 'Telegram', t('service.doctor.app_url_zadan_a_telegram')])
             : [self::OK, 'Telegram', t('service.doctor.long_polling_app_url_pust')];
