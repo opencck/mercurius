@@ -419,6 +419,12 @@ final class AgentLoop {
         $state->emptyRetries = 0;
         $state->emptyStreak = [];
         $state->lessReasoning = false;
+        // a reminder (a denial without self_info, an action in text, silence after actions) is for the next call only:
+        // the model acted on it, so it is not carried into every later call of the run (seen on D: «my answer was wrong»
+        // after each step)
+        $state->selfCheck = null;
+        $state->textAction = null;
+        $state->silenceAfterActions = false;
 
         $outcome = $this->validator->validate($response->toolCalls, $state->policy, $this->transcript->callIds($state->run->id));
         if ($outcome->truncated) {

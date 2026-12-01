@@ -56,11 +56,17 @@ final class SecretMasker {
      *  a session middleware is not a session key, a cookieAttributes argument is not a cookie */
     private const SECRET_NAME = '(?:[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?!or(?!i[sz]))|cookies?(?![a-z])|session[_-]?(?:id|key|token|secret))[\w-]*)';
     /**
-     * A docs placeholder in place of a value names the field, it is not a secret: <password>, ${DB_PASSWORD}, $TOKEN, %KEY%.
+     * A docs placeholder in place of a value names the field, it is not a secret: <password>, ${DB_PASSWORD}, $TOKEN, %KEY%,
+     * «...», true/false/null; nor is an address without credentials and without a token-like run in it (auth_uri,
+     * token_uri), nor the scheme word of an Authorization header (the credential after it has rules of its own).
      * ref: references/hermes-agent/agent/redact_db_url.py@e96221fa:L13 (_DSN_PW_PLACEHOLDER_RE) — a bracket of letters only:
      *      <hunter2> is still masked
+     * ref: references/hermes-agent/agent/redact.py@e96221fa:L1085-L1087 (_CONFIG_PLACEHOLDER_VALUE_RE) — true, false,
+     *      null, none, default are not credentials
      */
-    private const PLACEHOLDER = '(?!["\']?(?:<[A-Za-z][A-Za-z_ -]*>|\$\{?[A-Z_][A-Z0-9_]*\}?|%[A-Z_][A-Z0-9_]*%)["\']?(?:[\s&),;]|$))'
+    private const PLACEHOLDER = '(?!["\']?(?:<[A-Za-z][A-Za-z_ -]*>|\$\{?[A-Z_][A-Z0-9_]*\}?|%[A-Z_][A-Z0-9_]*%|\.\.\.|…|true|false|null|none)["\']?(?:[\s&),;}\\\\]|$))'
+        . '(?!["\']?https?:\/\/(?![^\s"\']*[A-Za-z0-9_-]{20})[^\s@"\']+["\']?(?:[\s&),;}]|$))'
+        . '(?!(?:Bearer|Basic|Token)\s)'
         // code that reads the value from elsewhere is not the value: os.path.expanduser(…), os.environ["…"], getenv(…);
         // only these readers — decrypt("hunter2") still carries a value
         . '(?!(?:os\.(?:environ|getenv|path\.\w+)|getenv|process\.env|Deno\.env|ENV|env|config|settings)\s*[(\[.])';
@@ -122,7 +128,7 @@ final class SecretMasker {
             '/(\s-p)(?=[^\s]*[A-Za-z])[^\s]{4,}/' => '$1***',
             '/(--password[\s=]+)\S+/i' => '$1***',
             // JSON: "password": "…", "X-Api-Key":"…"
-            '/("' . $name . '"\s*:\s*)"(?:[^"\\\\]|\\\\.)*"/i' => '$1"***"',
+            '/("' . $name . '"\s*:\s*)' . self::PLACEHOLDER . '"(?:[^"\\\\]|\\\\.)*"/i' => '$1"***"',
             // ref: references/hermes-agent/agent/redact.py@e96221fa:L606-L608, L1774-L1781 (_AUTH_HEADER_RE,
             //      _BEARER_RESIDUE_RE) — after the Authorization header any credential; a scheme word alone takes only a
             //      token-shaped value (a digit in it, or 20 characters): «basic get/set/delete» is prose

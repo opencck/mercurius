@@ -146,7 +146,9 @@ final class SkillLibrary {
             return null;
         }
         try {
-            $entries = $this->sandbox->list($owner, $limits, $dir, 6, $cancellation);
+            // the executor lists at most three levels down (ExecutorServer: depth 1–3); a deeper request is refused
+            // whole, and a skill folder would read as empty
+            $entries = $this->sandbox->list($owner, $limits, $dir, 3, $cancellation);
         } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure) {
             return null;
         }

@@ -187,6 +187,13 @@ final class SecretMaskerTest extends TestCase {
             '- 401 invalid_grant → токен протух: удалите `~/.youtube_token.json` и снова запустите `python3 auth.py`.',
             'TOKEN = os.path.expanduser("~/.youtube_token.json")',
             'api_key = os.environ["YT_KEY"]',
+            // found on F: a skill for YouTube Shorts was refused five times for these lines
+            'YT_CLIENT_ID=... YT_CLIENT_SECRET=... YT_REFRESH_TOKEN=... \\',
+            'curl -i -X POST "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status" -H "Authorization: Bearer $ACCESS_TOKEN"',
+            '    "auth_uri": "https://accounts.google.com/o/oauth2/auth",',
+            'AUTH = "https://accounts.google.com/o/oauth2/v2/auth"',
+            'creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"], token_uri="https://oauth2.googleapis.com/token")',
+            'meta: { auth: true }',
         ] as $text) {
             self::assertSame($text, SecretMasker::mask($text), $text);
         }
@@ -200,7 +207,9 @@ final class SecretMaskerTest extends TestCase {
             'cookie: a1b2c3d4e5f6' => 'a1b2c3d4e5f6',
             'password=<hunter2>' => 'hunter2',
             'токен бота: AAGh7kd93jdk2' => 'AAGh7kd93jdk2',
-            'пароль от роутера: qwerty' => 'qwerty',            'blob dGhpcyBpcyBhIHNlY3JldCB2YWx1ZSBvZiBmb3J0eSBjaGFycw==' => 'dGhpcyBpcyBhIHNlY3JldCB2YWx1ZSBvZiBmb3J0eSBjaGFycw',
+            'пароль от роутера: qwerty' => 'qwerty',
+            'slack_webhook_token=https://hooks.example.com/services/T0A1B2C3D/B0A1B2C3D/abcdefGHIJKL123456mnopq' => 'abcdefGHIJKL123456mnopq',
+            '"auth_url": "https://user:hunter2@example.com/"' => 'hunter2',            'blob dGhpcyBpcyBhIHNlY3JldCB2YWx1ZSBvZiBmb3J0eSBjaGFycw==' => 'dGhpcyBpcyBhIHNlY3JldCB2YWx1ZSBvZiBmb3J0eSBjaGFycw',
         ] as $text => $secret) {
             self::assertStringNotContainsString($secret, SecretMasker::mask($text), $text);
         }

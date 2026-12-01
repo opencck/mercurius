@@ -69,6 +69,10 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
 
     public function list(int $principalId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {
         $this->record(sprintf('list %d %s %d', $principalId, $path, $depth));
+        // as the executor: a depth out of 1–3 is refused (src/Sandbox/ExecutorServer.php, operation list)
+        if ($depth < 1 || $depth > 3) {
+            throw new SandboxFailure(sprintf('depth %d is out of 1-3', $depth));
+        }
         // paths relative to the listed directory, as the executor's find -printf %P gives them
         $prefix = trim($path, '/') === '.' || trim($path, '/') === '' ? '' : trim($path, '/') . '/';
         $entries = [];

@@ -149,11 +149,15 @@ if ($sandbox !== null) {
 }
 // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — a project named by the agent (a private chat about it), else the conversation's active one
 $skillProjectOf = static function (int $conversationId, ?string $name, \OpenCCK\Domain\Entity\Member $who) use ($conversations, $skillProjects): ?\OpenCCK\Domain\Project\Project {
-    if ($name !== null && trim($name) !== '') {
-        return $skillProjects->byName(trim($name), \OpenCCK\Domain\Project\Project::scopeOf($who));
-    }
     $meta = $conversations->meta($conversationId);
-    return $meta === null ? null : $skillProjects->active($meta->channel, $meta->chatId, $meta->threadId);
+    $here = $meta === null ? null : $skillProjects->active($meta->channel, $meta->chatId, $meta->threadId);
+    if ($name !== null && trim($name) !== '') {
+        // the project of this chat counts when named, whoever writes: the library then says the writer has no right in
+        // it, instead of "no project here" (found on F: a participant without a level named the topic's project)
+        return $skillProjects->byName(trim($name), \OpenCCK\Domain\Project\Project::scopeOf($who))
+            ?? ($here !== null && mb_strtolower($here->name) === mb_strtolower(trim($name)) ? $here : null);
+    }
+    return $here;
 };
 $skillUsage = new \OpenCCK\Infrastructure\Repository\PostgresSkillUsageRepository($db);
 $skillLibrary->useUsage($skillUsage);

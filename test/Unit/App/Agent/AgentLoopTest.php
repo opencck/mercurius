@@ -286,6 +286,9 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame('Да: /owner <номер участника>.', $this->observer->final);
         $nudged = array_filter($llm->requests[1]->messages, static fn(Message $m): bool => str_contains($m->content, 'self_info'));
         self::assertNotEmpty($nudged, 'the second call carries the reminder');
+        // found on D: the reminder rode on every later call of the run, and the model wrote «my answer was wrong» after
+        // each step; once the model acts on it, it is not shown again
+        self::assertNotContains(\Mercurius\I18n\t('agent.agent_loop.self_check'), array_map(static fn(Message $m): string => $m->content, $llm->requests[2]->messages));
     }
 
     public function testADenialIsNotSentToSelfInfoWhenTheParticipantHasNoSuchTool(): void {
