@@ -83,7 +83,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 - `llm` `d4d709d` → `4b963b7`: `VideoRequest`, `VideoResult`, `OpenRouter\VideoClient` (API видео OpenRouter),
   `Alibaba\VideoClient` (задачи Wan в Model Studio).
-- `i18n` `1122deb` → `b0c7934`: параметры `video_generate`, настройка моделей видео, видео в `self.models`.
+- `i18n` `1122deb` → `b0c7934`: параметры `video_generate`, настройка моделей видео, видео в `self.models`. Затем `→ a698008`: у каждой категории в описании `model_list` сказано, для чего она (`video` — чтение, `film` — генерация).
 
 ### 2026-12-01 — вход в Kilo Code, Nous по ключу, Copilot Free
 
