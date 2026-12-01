@@ -102,8 +102,16 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         }
         $description = trim(Args::string($args, 'description') ?? '');
         $body = trim(Args::string($args, 'body') ?? '');
-        if (preg_match(Skill::NAME_PATTERN, $name) !== 1 || $description === '' || str_contains($description, "\n") || $body === '') {
-            return ToolResult::error(t('skill.skill_catalog.imya_skilla_strochnye_latinskie_bukvy'));
+        // spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — each refusal names what to fix: one
+        //       answer for four causes sent a model renaming the skill when its description was missing
+        $wrong = match (true) {
+            preg_match(Skill::NAME_PATTERN, $name) !== 1 => sprintf(t('skill.bundle.bad_name'), trim(Args::string($args, 'name') ?? '')),
+            $description === '' || str_contains($description, "\n") => t('tool.skill_save.no_description'),
+            $body === '' => t('tool.skill_save.no_body'),
+            default => null,
+        };
+        if ($wrong !== null) {
+            return ToolResult::error($wrong);
         }
         $given = isset($args['files']) && is_array($args['files']) ? $args['files'] : [];
         // spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — every refusal names what to fix: the model does not guess by halves
@@ -175,6 +183,10 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             if (mb_strlen($text) > self::FILE_CHARS) {
                 return ToolResult::error(sprintf(t('tool.skill_save.too_long'), $file, mb_strlen($text), self::FILE_CHARS));
             }
+        }
+        if (!str_starts_with(ltrim($files['SKILL.md']), '---')) {
+            // a draft written as a bare text: the header it lacks is shown, not an empty name
+            return ToolResult::error(sprintf(t('tool.skill_save.no_header'), $path, $name));
         }
         try {
             $named = SkillBundle::fromFiles(['SKILL.md' => $files['SKILL.md']], 'agent', '')->name;

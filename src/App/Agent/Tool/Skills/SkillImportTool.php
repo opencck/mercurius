@@ -51,6 +51,7 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
                 'path' => ['type' => 'string', 'maxLength' => 1024, 'description' => t('tool.skill_import.path')],
                 'where' => ['type' => 'string', 'enum' => ['mine', 'project', 'global'], 'description' => t('tool.skill_save.where')],
                 'project' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.skill.project')],
+                'force' => ['type' => 'boolean', 'description' => t('tool.skill_import.force')],
             ],
             'additionalProperties' => false,
         ]);
@@ -58,15 +59,31 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
 
     public function danger(array $args): DangerClass {
         // spec: brief/agent-loop.md#раскладка-каталогов — a change of the owners' area waits for an owner's card
-        return Args::string($args, 'where') === 'global' ? DangerClass::Irreversible : DangerClass::Write;
+        // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — force is a skill taken despite a finding: the owner's card
+        return Args::string($args, 'where') === 'global' || self::forced($args) ? DangerClass::Irreversible : DangerClass::Write;
+    }
+
+    /** @param array<string, mixed> $args */
+    private static function forced(array $args): bool {
+        return ($args['force'] ?? false) === true;
     }
 
     /** A global skill is granted only as such: no grant of the tool, a job or a project reaches the owners' area. */
     public function grantKey(array $args): ?string {
+        if (self::forced($args)) {
+            // a grant for good is for this source only: another repository or archive asks again
+            $url = Args::string($args, 'url');
+            return 'skill-import-force:' . ($url !== null && trim($url) !== ''
+                ? rtrim(strtolower(preg_replace('~^https?://~i', '', trim($url)) ?? ''), '/')
+                : 'file:' . trim(Args::string($args, 'path') ?? ''));
+        }
         return Args::string($args, 'where') === 'global' ? \OpenCCK\App\Agent\GrantKeys::OWNERS_AREA . 'skill_import' : null;
     }
 
     public function describe(array $args): string {
+        if (self::forced($args)) {
+            return sprintf(t('tool.skill_import.force_card'), Args::string($args, 'url') ?? Args::string($args, 'path') ?? '');
+        }
         return Args::string($args, 'where') === 'global'
             ? sprintf(t('tool.skill_save.global_card'), Args::string($args, 'name') ?? Args::string($args, 'url') ?? Args::string($args, 'path') ?? '')
             : 'skill_import';
@@ -95,6 +112,8 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
         }
         $path = Args::string($args, 'path');
         $url = Args::string($args, 'url') ?? '';
+        // only the owner's yes on the card of this very call lifts a finding; force alone is nothing
+        $yes = self::forced($args) && $context->approved;
         try {
             if ($path !== null && $path !== '') {
                 // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a skill sent to the chat as an archive lies in the sandbox (inbox/)
@@ -102,9 +121,9 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
                 if ($this->sandbox === null || $limits === null) {
                     return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));
                 }
-                [$bundle, $findings] = $this->importer->archive($this->sandbox->fetch(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, 5 * 1024 * 1024, $context->cancellation), $path);
+                [$bundle, $findings] = $this->importer->archive($this->sandbox->fetch(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, 5 * 1024 * 1024, $context->cancellation), $path, $yes);
             } elseif ($url !== '') {
-                [$bundle, $findings] = $this->importer->fetch($url, new CompositeCancellation($context->cancellation, new TimeoutCancellation(80)));
+                [$bundle, $findings] = $this->importer->fetch($url, new CompositeCancellation($context->cancellation, new TimeoutCancellation(80)), $yes);
             } else {
                 return ToolResult::error(t('tool.skill_import.need'));
             }

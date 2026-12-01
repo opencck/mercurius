@@ -29,7 +29,7 @@ final class SkillImporter {
      * @return array{SkillBundle, list<string>} the skill and what the check found
      * @throws InvalidArgumentException with a reason the owner or the agent can read
      */
-    public function fetch(string $url, Cancellation $cancellation): array {
+    public function fetch(string $url, Cancellation $cancellation, bool $ownerSaidYes = false): array {
         $source = null;
         foreach ($this->sources as $candidate) {
             if ($candidate->supports($url)) {
@@ -48,7 +48,7 @@ final class SkillImporter {
             // the network, a body over the limit, a broken answer: the reason goes back to whoever asked
             throw new InvalidArgumentException(sprintf(t('skill.import.fetch_failed'), $e->getMessage()));
         }
-        return [$bundle, self::check($bundle)];
+        return [$bundle, self::check($bundle, $ownerSaidYes)];
     }
 
     /**
@@ -57,26 +57,28 @@ final class SkillImporter {
      * @return array{SkillBundle, list<string>}
      * @throws InvalidArgumentException
      */
-    public function archive(string $bytes, string $fileName): array {
+    public function archive(string $bytes, string $fileName, bool $ownerSaidYes = false): array {
         if (!ArchiveSkillSource::supportsName($fileName)) {
             throw new InvalidArgumentException(t('skill.import.unknown_source'));
         }
         $bundle = ArchiveSkillSource::bundle($bytes, $fileName, 'file:' . basename($fileName), $this->maxFiles);
-        return [$bundle, self::check($bundle)];
+        return [$bundle, self::check($bundle, $ownerSaidYes)];
     }
 
     /**
      * @return list<string> the findings, worst first
      * @throws InvalidArgumentException when a finding refuses the skill
      */
-    private static function check(SkillBundle $bundle): array {
+    private static function check(SkillBundle $bundle, bool $ownerSaidYes = false): array {
         $findings = SkillGuard::scan($bundle);
         $lines = array_map(
             static fn(array $f): string => sprintf('%s %s:%d — %s (%s)', $f['severity'], $f['file'], $f['line'], $f['description'], $f['id']),
             $findings,
         );
-        if (SkillGuard::blocks($findings)) {
-            throw new InvalidArgumentException(sprintf(t('skill.import.blocked'), $bundle->name, implode("\n", $lines)));
+        if (SkillGuard::blocks($findings, $ownerSaidYes)) {
+            // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a refusal the owner may lift says how to ask
+            throw new InvalidArgumentException(sprintf(t('skill.import.blocked'), $bundle->name, implode("\n", $lines))
+                . (!$ownerSaidYes && SkillGuard::forceable($findings) ? "\n" . t('skill.import.forceable') : ''));
         }
         return $lines;
     }

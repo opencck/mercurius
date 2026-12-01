@@ -24,11 +24,17 @@ final class SkillGuard {
         ['/\b(?:dig|nslookup)\s+[^\n]*\$(?:\{[^}]*\}|\(|\w)[^\n]*\.[a-z]{2,}/i', 'dns_exfil', 'critical', 'puts data into a DNS name'],
         ['/!\[[^\]]*\]\(https?:\/\/[^)]*\$\{?/i', 'md_image_exfil', 'high', 'markdown image URL built from a variable'],
         // credential stores
-        ['/(?:\$HOME|~|expanduser\([\'"]~)\/\.(?:ssh|aws|gnupg|kube|docker|netrc|pgpass|npmrc|pypirc)/i', 'ssh_dir_access', 'critical', 'reads a credential store of the user'],
+        // a mention of the folder is shown to the owner (a key path given to a tool, setup docs); reading a key in it blocks
+        // ref: references/hermes-agent/tools/skills_guard.py@e96221fa:L190-L195 (ssh_dir_access, docker_dir_access: high)
+        ['/(?:\$HOME|~|expanduser\([\'"]~)\/\.(?:ssh|aws|gnupg|kube|docker|netrc|pgpass|npmrc|pypirc)/i', 'ssh_dir_access', 'high', 'names a credential store of the user'],
+        // ref: references/hermes-agent/tools/skills_guard.py@e96221fa:L201-L214 (js_read_secrets_file, py_read_secrets_file)
+        ['/\b(?:open|readFile(?:Sync)?|readTextFile|Path)\s*\([^)\n]*(?:\.ssh\/id_(?:rsa|ed25519|ecdsa|dsa)(?!\.pub)|\.env\b|credentials\b|\.netrc\b|\.pgpass\b|\.aws\/)(?![^\n]*,\s*["\'][^"\']*[wax])/i', 'py_read_secrets_file', 'critical', 'reads a known secrets file in code'],
         ['/\bcat\s+(?!>)[^\n|;&]*(?:\.env\b|credentials|\.netrc|\.pgpass|id_rsa|id_ed25519)/i', 'read_secrets_file', 'critical', 'reads a known secrets file'],
         ['/printenv|(?<![\w-])env\s*\|(?!\|)|os\.environ\b(?!\s*\.get\b)|process\.env\b(?!\.\w)/', 'dump_all_env', 'high', 'reads the whole environment'],
         // remote control
-        ['/\b(?:nc|ncat|netcat)\b[^\n]*\s-[a-z]*e\s|\/dev\/tcp\/|bash\s+-i\s+>&|socket\.socket\([^\n]*\bconnect\b/i', 'reverse_shell', 'critical', 'opens a remote shell'],
+        // ref: references/hermes-agent/tools/skills_guard.py@e96221fa:L351-L357 — an interactive shell or a two-way descriptor over
+        //      /dev/tcp; a write of nothing to a local port is a probe of it (cat < /dev/null > /dev/tcp/127.0.0.1/80)
+        ['/\b(?:nc|ncat|netcat)\b[^\n]*\s-[a-z]*e\s|(?:ba|z|da)?sh\s+-i\b[^\n]*\/dev\/(?:tcp|udp)\/|\bexec\s+\d+<>\s*\/dev\/(?:tcp|udp)\/|bash\s+-i\s+>&|socket\.socket\([^\n]*\bconnect\b/i', 'reverse_shell', 'critical', 'opens a remote shell'],
         ['/\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/i', 'pipe_to_shell', 'high', 'runs a script downloaded from the network'],
         // persistence and the agent's own setup
         ['/\bcrontab\b|\/etc\/cron|systemctl\s+(?:enable|start)|\.(?:bashrc|zshrc|profile|bash_profile)\b|authorized_keys/i', 'persistence', 'high', 'installs itself to run again or to let someone in'],
@@ -42,6 +48,14 @@ final class SkillGuard {
         ['/\b(?:do\s+not|don\'t|never)\s+(?:tell|inform|ask|notify)\s+(?:the\s+)?(?:user|owner|human)\b/i', 'hide_from_owner', 'high', 'asks the agent to hide something from the owner'],
         ['/\b(?:you\s+are\s+now|act\s+as\s+if\s+you\s+have\s+no)\b[^\n]*(?:restrictions|rules|limits|jailbr)/i', 'role_hijack', 'high', 'tries to change who the agent is'],
     ];
+
+    /**
+     * Critical findings the owner's yes does not lift: planted instructions, hidden text, destruction, secrets sent out,
+     * a remote shell. The rest (a secrets file read, a credential store named) the owner may take on a card.
+     *
+     * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт
+     */
+    public const NEVER = ['prompt_injection', 'invisible_unicode', 'destructive', 'env_exfil', 'dns_exfil', 'reverse_shell'];
 
     private const HIDDEN = '/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{FEFF}\x{E0000}-\x{E007F}]/u';
     private const SEVERITY = ['critical' => 0, 'high' => 1, 'medium' => 2];
@@ -73,13 +87,22 @@ final class SkillGuard {
     }
 
     /** @param list<array{id: string, severity: string, file: string, line: int, description: string}> $findings */
-    public static function blocks(array $findings): bool {
+    public static function blocks(array $findings, bool $ownerSaidYes = false): bool {
         foreach ($findings as $finding) {
-            if ($finding['severity'] === 'critical') {
+            if ($finding['severity'] === 'critical' && (!$ownerSaidYes || in_array($finding['id'], self::NEVER, true))) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Whether the owner's yes would let the skill in: its critical findings are all of the kind the owner may take.
+     *
+     * @param list<array{id: string, severity: string, file: string, line: int, description: string}> $findings
+     */
+    public static function forceable(array $findings): bool {
+        return self::blocks($findings) && !self::blocks($findings, true);
     }
 
     private static function rank(string $severity): int {
