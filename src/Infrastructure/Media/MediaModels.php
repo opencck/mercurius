@@ -66,6 +66,10 @@ final class MediaModels {
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly array $clients = [],
         private readonly ?HttpClient $localHttp = null,
+        /** @var (Closure(): ?array{key: string, url: string})|null the key of Alibaba Model Studio and its address, for its video models */
+        private readonly ?Closure $alibaba = null,
+        /** seconds between the questions about a video job; null — what each provider advises */
+        private readonly ?float $videoPollEvery = null,
     ) {}
 
     private ?\OpenCCK\Domain\Repository\RunRepository $runs = null;
@@ -129,16 +133,53 @@ final class MediaModels {
     }
 
     /**
-     * A video from a description by a model of the film category; only a model of a provider of an MCP makes it.
+     * A video from a description by a model of the film category: a model of an MCP, of OpenRouter (its video API) or
+     * of Alibaba Model Studio (its tasks of Wan); the cost the provider reports is recorded like any call.
+     *
+     * spec: brief/models.md#генерация-видео
      *
      * @return array{?array{name: string, type: string, bytes: string}, ?string} the file, why not
      */
-    public function film(string $ref, string $prompt, ?string $aspectRatio, MediaCall $call): array {
-        if (!McpMedia::owns($ref)) {
-            return [null, sprintf(t('media.mcp.only_mcp'), $ref)];
+    public function film(string $ref, string $prompt, ?string $aspectRatio, MediaCall $call, ?int $duration = null, ?string $resolution = null, ?MediaPart $firstFrame = null, ?bool $audio = null): array {
+        if (McpMedia::owns($ref)) {
+            [, $files, $error] = $this->viaMcp($ref, 'film', 'media-film', ['prompt' => $prompt] + ($aspectRatio === null ? [] : ['aspect_ratio' => $aspectRatio]), $call);
+            return [$files[0] ?? null, $error ?? ($files === [] ? t('media.mcp.no_file') : null)];
         }
-        [, $files, $error] = $this->viaMcp($ref, 'film', 'media-film', ['prompt' => $prompt] + ($aspectRatio === null ? [] : ['aspect_ratio' => $aspectRatio]), $call);
-        return [$files[0] ?? null, $error ?? ($files === [] ? t('media.mcp.no_file') : null)];
+        $alibaba = str_starts_with($ref, 'alibaba:');
+        $model = $alibaba ? substr($ref, 8) : (str_starts_with($ref, ModelRef::OPENROUTER . ':') ? substr($ref, strlen(ModelRef::OPENROUTER) + 1) : $ref);
+        $every = $this->videoPollEvery;
+        if ($alibaba) {
+            $account = $this->alibaba === null ? null : ($this->alibaba)();
+            if ($account === null) {
+                return [null, sprintf(t('media.models.no_key'), 'DASHSCOPE_API_KEY')];
+            }
+            $maker = static fn(HttpClient $http): \Mercurius\Llm\Alibaba\VideoClient => new \Mercurius\Llm\Alibaba\VideoClient($http, $account['key'], $account['url'], pollEvery: $every ?? 15.0);
+        } elseif ($this->openRouterKey === null) {
+            return [null, sprintf(t('media.models.no_key'), 'OPENROUTER_API_KEY')];
+        } else {
+            $key = $this->openRouterKey;
+            $maker = static fn(HttpClient $http): \Mercurius\Llm\OpenRouter\VideoClient => new \Mercurius\Llm\OpenRouter\VideoClient($http, $key, appName: 'Mercurius', pollEvery: $every ?? 10.0);
+        }
+        $started = microtime(true);
+        $result = null;
+        $error = null;
+        try {
+            $result = $maker($this->http)->generate(new \Mercurius\Llm\VideoRequest($model, $prompt, $duration, $aspectRatio, $resolution, $firstFrame, $audio), $call->cancellation);
+        } catch (CancelledException $e) {
+            throw $e;
+        } catch (LlmException $e) {
+            $error = $e->getMessage();
+        } catch (\InvalidArgumentException $e) {
+            $error = $e->getMessage();
+        } catch (Throwable $e) {
+            $error = t('media.models.no_answer') . (new \ReflectionClass($e))->getShortName();
+        }
+        $this->record($ref, 'media-film', ['usage' => ['cost' => $result?->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
+        if ($result === null) {
+            $this->logger->notice('Video model did not make a video', ['model' => $ref, 'error' => mb_substr((string) $error, 0, 200)]);
+            return [null, $error];
+        }
+        return [['name' => 'video.mp4', 'type' => $result->mime, 'bytes' => $result->bytes], null];
     }
 
     /**

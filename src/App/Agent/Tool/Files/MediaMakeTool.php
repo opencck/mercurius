@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Agent\Tool\Files;
 
+use Mercurius\Llm\MediaPart;
 use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Tool\Args;
@@ -39,6 +40,10 @@ final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
         return self::EXT[$type] ?? (preg_match('~^[a-z0-9]{1,5}\z~', $ext) === 1 ? $ext : 'bin');
     }
 
+    /** the picture to start a video from: a file of the sandbox by its extension, up to 20 MB as the providers take */
+    private const IMAGES = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp'];
+    private const IMAGE_MAX = 20 * 1024 * 1024;
+
     private const EXT = ['audio/wav' => 'wav', 'audio/x-wav' => 'wav', 'audio/mpeg' => 'mp3', 'audio/ogg' => 'ogg', 'video/mp4' => 'mp4', 'video/webm' => 'webm', 'video/quicktime' => 'mov'];
 
     public function __construct(
@@ -60,7 +65,13 @@ final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
         $properties = $voice
             ? ['text' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 5000, 'description' => t('tool.media_make.text')]]
             : ['prompt' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 4000, 'description' => t('tool.media_make.prompt')],
-                'aspect_ratio' => ['type' => 'string', 'pattern' => '^[0-9]{1,2}:[0-9]{1,2}$']];
+                'aspect_ratio' => ['type' => 'string', 'pattern' => '^[0-9]{1,2}:[0-9]{1,2}$', 'description' => t('tool.media_make.aspect')],
+                // ref: references/hermes-agent/tools/video_generation_tool.py@e96221fa:L27-L69 (VIDEO_GENERATE_SCHEMA),
+                //      L324-L355 — the duration, the resolution and a picture to animate; the model is the owner's list
+                'duration' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 30, 'description' => t('tool.media_make.duration')],
+                'resolution' => ['type' => 'string', 'enum' => ['480p', '720p', '1080p'], 'description' => t('tool.media_make.resolution')],
+                'image' => ['type' => 'string', 'maxLength' => 500, 'description' => t('tool.media_make.image')],
+                'audio' => ['type' => 'boolean', 'description' => t('tool.media_make.audio')]];
         $properties['model'] = ['type' => 'string', 'maxLength' => 200, 'description' => t('tool.media_make.model')];
         $properties['name'] = ['type' => 'string', 'maxLength' => 80, 'description' => t('tool.media_make.name')];
         return new ToolDefinition(
@@ -91,9 +102,28 @@ final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
             return ToolResult::error(sprintf(t('tool.image_generate.not_in_list'), implode(', ', $list)));
         }
         $call = new MediaCall($context->conversationId, $context->runId, $context->cancellation);
+        $frame = null;
+        $image = $voice ? null : Args::string($args, 'image');
+        if ($image !== null && $image !== '') {
+            $mime = self::IMAGES[strtolower(pathinfo($image, PATHINFO_EXTENSION))] ?? null;
+            if ($mime === null) {
+                return ToolResult::error(t('tool.media_make.image_kind'));
+            }
+            $frame = MediaPart::image($mime, $this->sandbox->fetch(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $image, self::IMAGE_MAX, $context->cancellation));
+        }
+        $aspect = Args::string($args, 'aspect_ratio');
+        $duration = Args::int($args, 'duration');
+        $resolution = Args::string($args, 'resolution');
+        $audio = isset($args['audio']) && is_bool($args['audio']) ? $args['audio'] : null;
         $errors = [];
         foreach (array_values(array_unique(array_filter([$asked, ...$list], static fn(?string $m): bool => $m !== null && $m !== ''))) as $ref) {
-            [$file, $error] = $voice ? $this->models->voice($ref, $input, $call) : $this->models->film($ref, $input, Args::string($args, 'aspect_ratio'), $call);
+            [$file, $error] = $voice
+                ? $this->models->voice($ref, $input, $call)
+                : $this->models->film($ref, $input, $aspect !== null && preg_match('~^\d{1,2}:\d{1,2}$~', $aspect) === 1 ? $aspect : null, $call,
+                    $duration !== null ? max(1, min(30, $duration)) : null,
+                    in_array($resolution, ['480p', '720p', '1080p'], true) ? $resolution : null,
+                    $frame,
+                    $audio);
             if ($file !== null) {
                 $base = preg_replace('~[^a-z0-9-]+~', '-', strtolower(Args::string($args, 'name') ?? '')) ?? '';
                 $base = trim($base, '-') === '' ? ($voice ? 'speech' : 'video') . '-' . gmdate('Ymd-His') : trim($base, '-');

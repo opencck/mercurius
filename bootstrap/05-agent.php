@@ -290,6 +290,13 @@ $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
     $clients,
     // an own endpoint inside the host's network (the whisper module) is reached directly, not by the models' route
     HttpClients::create(null, $logger),
+    // spec: brief/models.md#генерация-видео — the Wan models of Alibaba Model Studio by the key and the address of the
+    // provider alibaba
+    static function () use ($llmSettings): ?array {
+        $key = $llmSettings->key('alibaba');
+        $url = $llmSettings->baseUrls['alibaba'] ?? \Mercurius\Llm\Compatible\Presets::of('alibaba')?->urls[0];
+        return $key === null || $url === null ? null : ['key' => $key, 'url' => $url];
+    },
 );
 // spec: brief/operations.md#расход-что-знает-агент — a picture a run looked at counts in the tokens of that run
 $mediaModels->useRuns($runs);
