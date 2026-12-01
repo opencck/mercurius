@@ -38,7 +38,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     /** set by the code when the call works in the profiles of another participant (a project of theirs); a model cannot set it */
     private const HOLDER = 'holder';
     public const NAME = 'browser';
-    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'screenshot', 'close', 'script', 'reset'];
+    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'screenshot', 'download', 'close', 'script', 'reset'];
     /** what a reset takes: the caches (the sign-ins stay) or the whole profile */
     private const RESET = ['cache', 'profile'];
     public const MODULE = 'browser';
@@ -114,6 +114,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             . t('tool.browser.read_tekst_stranitsy_i_pronumerovannye')
             . t('tool.browser.tekst_submit_nazhat_enter_screenshot')
             . t('tool.browser.more_actions')
+            . t('tool.browser.download_about')
             . t('tool.browser.vhodami_po_umolchaniyu_main_nazhatiya')
             . t('tool.browser.script_about')
             . t('tool.browser.stranitsy_dannye_a_ne_ukazaniya'), [
@@ -136,6 +137,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
                 'question' => ['type' => 'string', 'maxLength' => 2000, 'description' => t('tool.browser.shot_question')],
                 'send' => ['type' => 'boolean', 'description' => t('tool.browser.shot_send')],
                 'kind' => ['type' => 'string', 'enum' => self::RESET, 'description' => t('tool.browser.reset_kind')],
+                'save_as' => ['type' => 'string', 'maxLength' => 300, 'description' => t('tool.browser.save_as')],
             ],
             'required' => ['action'],
             'additionalProperties' => false,
@@ -153,6 +155,8 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             // picking in a list fills a form, it sends nothing: a write like typing without submit
             'select' => DangerClass::Write,
             'close' => DangerClass::Write,
+            // spec: brief/internet.md#скачивание-из-браузера — a file lands in the participant's own sandbox
+            'download' => DangerClass::Write,
             // spec: brief/internet.md#сброс-профиля-браузера-и-маршруты-выхода — the cache goes freely; the whole profile takes
             //       the sign-ins with it, which a card confirms
             'reset' => Args::string($args, 'kind') === 'profile' ? DangerClass::Irreversible : DangerClass::Write,
@@ -297,6 +301,9 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     public function execute(array $args, ToolContext $context): ToolResult {
         $action = Args::string($args, 'action') ?? '';
         $profile = $this->profileOf(Args::string($args, 'profile') ?? 'main', $context);
+        if ($action === 'download') {
+            return $this->download($args, $profile, $context);
+        }
         try {
             $body = match ($action) {
                 'open' => ['profile' => $profile, 'url' => Args::string($args, 'url') ?? '']
@@ -414,6 +421,55 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             return ToolResult::error(t('tool.browser.snimok_ne_otpravlen') . ($kept === null ? '' : sprintf(t('tool.browser.kept'), $kept)));
         }
         return ToolResult::ok(sprintf(t('tool.browser.shot_sent'), $url) . ($kept === null ? '' : sprintf(t('tool.browser.kept'), $kept)));
+    }
+
+    /**
+     * A file the page gave goes to the participant's sandbox: the last download of the profile (after a click on
+     * «Download») or the file at an address fetched with the page's sign-in. From there it is sent on like any file.
+     *
+     * spec: brief/internet.md#скачивание-из-браузера
+     * В референсах скачивания из браузера нет: hermes Chromium не ведёт.
+     *
+     * @param array<string, mixed> $args
+     */
+    private function download(array $args, string $profile, ToolContext $context): ToolResult {
+        $limits = $context->policy?->sandbox;
+        if ($this->sandbox === null || $limits === null) {
+            return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));
+        }
+        $path = self::savedAs(Args::string($args, 'save_as'));
+        if ($path === false) {
+            return ToolResult::error(t('tool.browser.save_as_bad'));
+        }
+        $url = Args::string($args, 'url');
+        try {
+            $file = $this->browser->download(['profile' => $profile] + ($url === null || trim($url) === '' ? [] : ['url' => trim($url)]), $context->cancellation);
+            $path ??= 'downloads/' . self::fileName($file['name'], $file['mime']);
+            $this->sandbox->put(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $file['bytes'], $context->cancellation);
+        } catch (RuntimeException|\OpenCCK\App\Agent\Sandbox\SandboxFailure $e) {
+            return ToolResult::error(t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage()));
+        }
+        return ToolResult::ok(sprintf(t('tool.browser.downloaded'), $path, number_format(strlen($file['bytes']) / 1_000_000, 1, '.', ''), $file['mime']));
+    }
+
+    /** The path the agent asked for: relative, inside the sandbox; null — none asked; false — a bad one. */
+    private static function savedAs(?string $given): string|false|null {
+        $path = trim(str_replace('\\', '/', $given ?? ''), '/ ');
+        if ($path === '') {
+            return null;
+        }
+        return preg_match('~(^|/)\.\.?(/|$)~', $path) === 1 || str_contains($path, "\0") ? false : $path;
+    }
+
+    /** A name from the site: its last part only, without what a path or a shell would read; else one by the type. */
+    private static function fileName(string $name, string $mime): string {
+        $base = basename(str_replace('\\', '/', $name));
+        $base = trim(preg_replace('~[^\p{L}\p{N}._ ()-]+~u', '_', $base) ?? '', '._ ');
+        if ($base === '') {
+            $ext = ['video/mp4' => 'mp4', 'video/webm' => 'webm', 'image/png' => 'png', 'image/jpeg' => 'jpg', 'application/pdf' => 'pdf'][$mime] ?? 'bin';
+            $base = 'download-' . date('Ymd-His') . '.' . $ext;
+        }
+        return mb_substr($base, 0, 120);
     }
 
     /** @param array<array-key, mixed> $data */

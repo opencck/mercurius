@@ -46,6 +46,34 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'reset', 'kind' => 'everything'], self::context())->isError);
     }
 
+    /**
+     * spec: brief/internet.md#скачивание-из-браузера — a file the page gave (a video made on a site the agent signed in to)
+     *       lands in the sandbox, to be sent on (found on F: «Download» pressed, the file stayed in the browser's profile)
+     */
+    public function testADownloadOfThePageLandsInTheSandbox(): void {
+        $http = new FakeHttpClient([
+            'http://browser:3000/download' => [200, ['content-type' => 'video/mp4', 'x-file-name' => rawurlencode('Видео 9x16.mp4')], 'MP4BYTES'],
+        ]);
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), new FakeChannel(), '42', null, null, $sandbox);
+        $context = new ToolContext(1, 1, new Member(1, MemberKind::Human, Role::admin(), null), new NullCancellation(), new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+
+        self::assertSame(DangerClass::Write, $tool->danger(['action' => 'download']));
+        $saved = $tool->execute(['action' => 'download', 'url' => 'https://cdn.example.com/v/1.mp4'], $context);
+
+        self::assertFalse($saved->isError, $saved->content);
+        self::assertSame('MP4BYTES', $sandbox->files[1]['downloads/Видео 9x16.mp4'] ?? null);
+        self::assertStringContainsString('downloads/Видео 9x16.mp4', $saved->content);
+        self::assertStringContainsString('"url":"https:\/\/cdn.example.com\/v\/1.mp4"', $http->bodies[0]);
+
+        $http2 = new FakeHttpClient(['http://browser:3000/download' => [200, ['content-type' => 'application/octet-stream', 'x-file-name' => '..%2F..%2Fetc%2Fpasswd'], 'x']]);
+        $tool2 = new BrowserTool(new BrowserClient(new HttpClient($http2, []), 'http://browser:3000', 'token-token-token'), new FakeChannel(), '42', null, null, $sandbox);
+        $tool2->execute(['action' => 'download', 'save_as' => 'video/out.mp4'], $context);
+        self::assertSame('x', $sandbox->files[1]['video/out.mp4'] ?? null, 'the name the agent asked for; a name from the site never leaves downloads/');
+        $tool2->execute(['action' => 'download'], $context);
+        self::assertArrayHasKey('downloads/passwd', $sandbox->files[1]);
+    }
+
     public function testAnInternalPageOpensOnlyWithTheOwnersPermission(): void {
         $http = new FakeHttpClient(['http://browser:3000/navigate' => [200, ['content-type' => 'application/json'], '{"url":"http://nas.home.lan/","title":"NAS","text":"ok","elements":[]}']]);
         $tool = $this->tool($http);
