@@ -131,6 +131,18 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
         } catch (InvalidArgumentException | SandboxFailure $e) {
             return ToolResult::error($e->getMessage());
         }
-        return ToolResult::ok(sprintf(t('tool.skill_import.done'), $bundle->name, $dir, $bundle->files === [] ? '—' : implode(', ', array_keys($bundle->files)), $findings === [] ? t('skill.import.clean') : implode("\n", array_slice($findings, 0, 10))));
+        return ToolResult::ok(sprintf(t('tool.skill_import.done'), $bundle->name, $dir, $bundle->files === [] ? '—' : implode(', ', array_keys($bundle->files)), $findings === [] ? t('skill.import.clean') : self::listed($findings)));
+    }
+
+    /**
+     * The whole report, one line a rule and a file, up to forty lines; the lines are those of the source, not of the
+     * copy written (its header is rewritten).
+     *
+     * @param list<string> $findings
+     */
+    private static function listed(array $findings): string {
+        $shown = array_slice($findings, 0, 40);
+        $more = count($findings) - count($shown);
+        return t('skill.import.lines_of_source') . "\n" . implode("\n", $shown) . ($more > 0 ? "\n" . sprintf(t('skill.import.more'), $more) : '');
     }
 }

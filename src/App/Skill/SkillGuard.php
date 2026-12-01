@@ -72,15 +72,15 @@ final class SkillGuard {
                 // SKILL.md is scanned as its description and body: its lines are counted back to the file
                 foreach (self::PATTERNS as [$regex, $id, $severity, $description]) {
                     if (preg_match($regex, $line) === 1) {
-                        $findings[] = ['id' => $id, 'severity' => $severity, 'file' => self::key($file), 'line' => self::lineOf($bundle, self::key($file), $i), 'description' => $description];
+                        $findings[] = ['id' => $id, 'severity' => $severity, 'file' => self::key($file), 'line' => self::lineOf($bundle, self::key($file), $i), 'description' => self::describe($id, $description)];
                     }
                 }
                 if (preg_match(self::HIDDEN, $line) === 1) {
-                    $findings[] = ['id' => 'invisible_unicode', 'severity' => 'critical', 'file' => self::key($file), 'line' => self::lineOf($bundle, self::key($file), $i), 'description' => 'invisible characters that can hide text from the owner'];
+                    $findings[] = ['id' => 'invisible_unicode', 'severity' => 'critical', 'file' => self::key($file), 'line' => self::lineOf($bundle, self::key($file), $i), 'description' => self::describe('invisible_unicode', 'invisible characters that can hide text from the owner')];
                 }
                 // by a name or a shape: a long id alone (a path, a hash in a link) is not a finding, as in a chat message
                 if (SecretMasker::carriesSecret($line)) {
-                    $findings[] = ['id' => 'secret_in_file', 'severity' => 'high', 'file' => self::key($file), 'line' => self::lineOf($bundle, self::key($file), $i), 'description' => 'looks like a secret written into the skill'];
+                    $findings[] = ['id' => 'secret_in_file', 'severity' => 'high', 'file' => self::key($file), 'line' => self::lineOf($bundle, self::key($file), $i), 'description' => self::describe('secret_in_file', 'looks like a secret written into the skill')];
                 }
             }
         }
@@ -140,6 +140,12 @@ final class SkillGuard {
             return $index + 1;
         }
         return $index === 0 ? $bundle->descriptionLine : $bundle->bodyLine + $index - 1;
+    }
+
+    /** The rule in the agent's language: the owner reads it on the card; the English text stays when there is none. */
+    private static function describe(string $id, string $english): string {
+        $text = \Mercurius\I18n\t('skill.guard.' . $id);
+        return $text === 'skill.guard.' . $id ? $english : $text;
     }
 
     private static function rank(string $severity): int {

@@ -74,6 +74,15 @@ final class SkillGuardTest extends TestCase {
         self::assertStringContainsString('docs/install.md:1, 2, 3', $sudo[0]);
     }
 
+    /** The owner reads findings in the agent's language (found on the main instance: the card listed English rules). */
+    public function testAFindingIsDescribedInTheLanguageOfTheAgent(): void {
+        $findings = SkillGuard::scan(SkillBundle::fromFiles(['SKILL.md' => "---\nname: probe\ndescription: A probe skill\n---\n\nsudo apt install x\n"], 'test', ''));
+
+        $described = array_column($findings, 'description');
+        self::assertSame([\Mercurius\I18n\t('skill.guard.privilege')], $described);
+        self::assertNotSame(['skill.guard.privilege'], $described, 'the text exists');
+    }
+
     public function testOrdinaryTextOfASkillIsNotTakenForASecret(): void {
         // a trailer of a commit, a path of scripts and an id in a link are not secrets: findings nobody can act on teach to skip them
         $body = "Commit with the trailer Co-Authored-By: Claude Opus <noreply@example.org>.\n"

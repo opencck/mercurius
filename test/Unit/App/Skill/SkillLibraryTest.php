@@ -298,6 +298,7 @@ final class SkillLibraryTest extends AsyncTestCase {
         $approved = new ToolContext(1, 1, $this->owner, new NullCancellation(), $this->context($this->owner)->policy, approved: true);
         $taken = $import->execute(['path' => 'inbox/vps.zip', 'force' => true], $approved);
         self::assertFalse($taken->isError, $taken->content);
+        self::assertStringContainsString(\Mercurius\I18n\t('skill.import.lines_of_source'), $taken->content, 'the lines are those of the source');
         self::assertArrayHasKey('.mercurius/skills/vps-proxy/SKILL.md', $this->sandbox->files[1]);
 
         $evil = $import->execute(['path' => 'inbox/evil.zip', 'force' => true], $approved);
