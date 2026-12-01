@@ -83,7 +83,8 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 - `llm` `c4c6ddd` → `99fe923`: каталог Copilot читается без `model_picker_enabled`, если скрыты все модели (так
   отвечает Copilot Free), модели с `policy.state: disabled` не предлагаются. Затем `→ c289228`: пресет `nous` по
-  `NOUS_API_KEY`, `nous` в таблице имён — оплата за токен.
+  `NOUS_API_KEY`, `nous` в таблице имён — оплата за токен. Затем `→ d4d709d`: ответ Copilot 400 «The requested
+  model is not supported» — модель вне плана (`LlmException::modelOutsidePlan()`).
 - `i18n` `2d30b83` → `1122deb`: тексты `/kilo`, `/kilo login` в приветствии, `nous:` по ключу в `self.models.hermes`.
 
 ### 2026-11-30 — провайдеры по списку Hermes, имена провайдеров

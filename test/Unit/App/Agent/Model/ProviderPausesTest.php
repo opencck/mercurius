@@ -122,6 +122,21 @@ final class ProviderPausesTest extends AsyncTestCase {
         self::assertFalse($pauses->paused('claude'));
     }
 
+    public function testACopilotModelThePlanRefusesIsPausedAlone(): void {
+        // spec: brief/models.md#github-copilot — Copilot Free lists models it answers with a 400 "not supported"
+        $pauses = $this->pauses();
+        $copilot = new ScriptedLlm([new LlmException(ErrorKind::BadRequest, 'GitHub Copilot (400): The requested model is not supported.', 400)]);
+        $router = new ProviderRouter(['copilot' => $copilot], null, $pauses);
+
+        try {
+            $router->complete(new ChatRequest('copilot:gpt-6-luna', [Message::user('hi')]));
+            self::fail('a model outside the plan answered');
+        } catch (LlmException) {
+        }
+        self::assertSame(ProviderPauses::PLAN, $pauses->blocking(ModelRef::parse('copilot:gpt-6-luna'))['why'] ?? null);
+        self::assertNull($pauses->blocking(ModelRef::parse('copilot:gpt-4.1')), 'the other models of the plan go on');
+    }
+
     public function testAModelOutsideThePlanIsPausedAloneForSixHours(): void {
         // spec: brief/models.md#модель-вне-плана-подписки
         $pauses = $this->pauses();
