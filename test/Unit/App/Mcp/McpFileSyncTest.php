@@ -275,6 +275,23 @@ final class McpFileSyncTest extends AsyncTestCase {
     }
 
     /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a refused login is not tried again */
+    /**
+     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the entry is the same, its tools changed: /mcp on approves
+     *       the new set (found on the main instance: «already approved, nothing changes», and the server stayed off)
+     */
+    public function testAServerWhoseToolsChangedIsApprovedAgainThoughItsEntryIsTheSame(): void {
+        $this->file(1, '.mcp.json', '{"mcpServers": {"hub": {"url": "https://hub.example/mcp"}}}');
+        $this->files->sync('member:1');
+        $this->files->approve('member:1', 'hub', $this->owner);
+        self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'hub')?->status);
+        $this->servers->update('member:1', 'hub', McpServer::CHANGED, null, 'набор инструментов изменился');
+
+        $answer = $this->files->approve('member:1', 'hub', $this->owner);
+
+        self::assertStringNotContainsString(sprintf(\Mercurius\I18n\t('mcp.files.already_approved'), 'hub'), $answer);
+        self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'hub')?->status, 'the new set is taken');
+    }
+
     public function testAnErrorThatWillNotPassIsNotTriedAgain(): void {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://refused.example/mcp"}}}');
         $this->files->sync('member:1');

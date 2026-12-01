@@ -350,8 +350,10 @@ final class McpFiles {
         if ($problem !== null) {
             return $problem;
         }
-        $approved = $this->servers->find($context, $name)?->approvedHash;
-        if (!$entry->disabled && $approved !== null && hash_equals($approved, $entry->hash())) {
+        $known = $this->servers->find($context, $name);
+        // a server off because its tools changed has the same entry: /mcp on is the owner's yes to the new set, and it
+        // goes on to the approval below (found on the main instance: «already approved», the server stayed off)
+        if ($known !== null && !$entry->disabled && $known->approvedHash !== null && hash_equals($known->approvedHash, $entry->hash()) && $known->status !== McpServer::CHANGED) {
             // approved already as it is: another press (a card read twice, an old card) changes nothing
             return sprintf(t('mcp.files.already_approved'), $name);
         }
