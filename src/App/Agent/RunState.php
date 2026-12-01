@@ -20,7 +20,10 @@ final class RunState {
     /** turns in a row whose calls were all invalid */
     public int $invalidTurns = 0;
     /** the last answer was cut off and the request was already repeated once */
-    public bool $truncatedRetried = false;
+    /** @var int<0, max> how many times the ceiling was raised for a cut answer; spec: brief/agent-loop.md#обрыв-ответа-по-пределу */
+    public int $ceilingBoosts = 0;
+    /** @var positive-int|null the raised ceiling of the next call; null — the usual one */
+    public ?int $ceiling = null;
     /** run messages already sent with the last model call */
     public int $messagesAtCall = 0;
     /** an irreversible call is waiting for the owner: the loop stops without finishing the run */

@@ -27,7 +27,7 @@ final class SettingsCatalog {
     public const DEFAULTS = [
         'CLAUDE_CODE_EXTRA_USAGE' => 'stop',
         'LLM_REASONING_EFFORT' => 'low',
-        'LLM_MAX_TOKENS' => '4096',
+        'LLM_MAX_TOKENS' => '16384',
         'LLM_HISTORY_LIMIT' => '40',
         'LLM_CONTEXT_WINDOW' => '131072',
         'AGENT_MAX_TURNS' => '750',

@@ -453,17 +453,49 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame([], $tool->calls);
     }
 
-    public function testTruncatedArgumentsRetryOnceThenStop(): void {
+    public function testTruncatedArgumentsAreAskedAgainWithAHigherCeiling(): void {
+        // ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L396-L428 — seen live: a skill written in one
+        //      skill_save was cut at the ceiling four times over, each retry with the same ceiling
         $tool = new FakeTool('t');
         $this->registry->register($tool);
         $cut = ScriptedLlm::truncated(new ToolCall('c1', 't', '{"q": "ab'));
-        $llm = new ScriptedLlm([$cut, $cut]);
+        $llm = new ScriptedLlm([$cut, $cut, ScriptedLlm::calls(new ToolCall('c2', 't', '{"q":"abc"}')), ScriptedLlm::text('готово'), ScriptedLlm::text('лишний')]);
+
+        $run = $this->execute($llm, $this->start());
+
+        self::assertSame(StopReason::Answered, $run->stopReason);
+        self::assertSame([100, 200, 400, 100], array_map(static fn(\Mercurius\Llm\ChatRequest $r): ?int => $r->maxTokens, $llm->requests), 'doubled while cut, back after');
+        self::assertCount(1, $tool->calls);
+    }
+
+    public function testTruncatedArgumentsStopAfterFourHigherCeilings(): void {
+        $tool = new FakeTool('t');
+        $this->registry->register($tool);
+        $cut = ScriptedLlm::truncated(new ToolCall('c1', 't', '{"q": "ab'));
+        $llm = new ScriptedLlm([$cut, $cut, $cut, $cut, $cut, $cut]);
 
         $run = $this->execute($llm, $this->start());
 
         self::assertSame(StopReason::Truncated, $run->stopReason);
-        self::assertCount(2, $llm->requests);
+        self::assertCount(5, $llm->requests);
         self::assertSame([], $tool->calls);
+    }
+
+    public function testAnAnswerCutWithoutTextIsAskedAgainWithAHigherCeiling(): void {
+        // the cut tool call is dropped by the stream: what is left is a cut answer with no text and little reasoning
+        $cut = new \Mercurius\Llm\ChatResponse('', [], \Mercurius\Llm\FinishReason::Length, new \Mercurius\Llm\Usage(100, 100, reasoningTokens: 10), 'test/model', 'gen');
+        $llm = new ScriptedLlm([$cut, ScriptedLlm::text('Ответ.'), ScriptedLlm::text('лишний')]);
+
+        $this->execute($llm, $this->start());
+
+        self::assertSame(200, $llm->requests[1]->maxTokens);
+        self::assertNotSame('low', $llm->requests[1]->reasoningEffort, 'not the reasoning: the output was cut');
+    }
+
+    public function testTheHigherCeilingStaysWithinItsBounds(): void {
+        self::assertSame(8192, AgentLoop::boostedCeiling(4096, 4096, 1));
+        self::assertSame(32768, AgentLoop::boostedCeiling(4096, 16384, 3), 'never above max(32768, 2 x the cap)');
+        self::assertSame(65536, AgentLoop::boostedCeiling(32768, 32768, 1));
     }
 
     public function testTurnLimitGivesFinalSummaryAndReport(): void {
@@ -549,16 +581,19 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame(\Mercurius\I18n\t(AgentLoop::EMPTY_NOTE), $last->content);
     }
 
-    public function testCutAnswerWithoutTextIsAnEmptyOneNotAContinuation(): void {
+    public function testCutAnswerWithoutTextIsNotAContinuation(): void {
+        // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — nothing to stitch: the output was a tool call the stream
+        //       dropped, so it is asked again with a higher ceiling, not continued and not called empty
         $llm = new ScriptedLlm([ScriptedLlm::cut(''), ScriptedLlm::text('Ответ.')]);
 
         $this->execute($llm, $this->start());
 
         self::assertCount(2, $llm->requests);
+        self::assertSame(200, $llm->requests[1]->maxTokens);
         $messages = $llm->requests[1]->messages;
         $last = end($messages);
         self::assertNotFalse($last);
-        self::assertSame(\Mercurius\I18n\t(AgentLoop::EMPTY_NOTE), $last->content);
+        self::assertNotSame(\Mercurius\I18n\t(AgentLoop::EMPTY_NOTE), $last->content);
     }
 
     public function testToolStepClearsAFragmentInProgress(): void {

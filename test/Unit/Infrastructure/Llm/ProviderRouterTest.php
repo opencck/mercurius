@@ -129,4 +129,17 @@ final class ProviderRouterTest extends AsyncTestCase {
             self::assertSame(ErrorKind::BadRequest, $e->kind);
         }
     }
+
+    public function testARaisedCeilingStaysWithinTheLimitOfTheModel(): void {
+        // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — a ceiling past the model's own limit only buys a 400
+        $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $stores->replace('openrouter', [new \Mercurius\Llm\ModelCatalog\ModelInfo('x/small', 'small', 100_000, 0.0, 0.0, maxCompletionTokens: 8192)]);
+        $openRouter = new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]);
+        $router = new ProviderRouter(['openrouter' => $openRouter], $stores);
+
+        $router->complete(new ChatRequest('openrouter:x/small', [Message::user('hi')], maxTokens: 32768));
+        $router->complete(new ChatRequest('openrouter:x/unknown', [Message::user('hi')], maxTokens: 32768));
+
+        self::assertSame([8192, 32768], [$openRouter->requests[0]->maxTokens, $openRouter->requests[1]->maxTokens], 'an unknown model keeps the ceiling');
+    }
 }

@@ -158,7 +158,7 @@ final class LlmSettings {
             routeUri: Env::raw($env, 'VLESS_URI'),
             model: $model,
             reasoningEffort: self::effort(Env::oneOf($env, 'LLM_REASONING_EFFORT', self::EFFORTS, 'low')),
-            maxTokens: Env::positiveInt($env, 'LLM_MAX_TOKENS', 4096, 200_000),
+            maxTokens: Env::positiveInt($env, 'LLM_MAX_TOKENS', 16384, 200_000),
             historyLimit: Env::positiveInt($env, 'LLM_HISTORY_LIMIT', 40, 1000),
             contextWindow: $window,
             // spec: brief/models.md#списки-моделей-по-категориям — no model of its own by default: the starting model serves

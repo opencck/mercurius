@@ -310,7 +310,7 @@ final class AgentLoop {
         if ($this->toolSearch !== null) {
             $tools = $this->toolSearch->assemble($tools, $state->model ?? $state->run->model);
         }
-        $response = $this->callModel($state, $this->request($state, $tools, $this->maxTokens, null, $this->tail($state)), $reserved, max(1.0, $left));
+        $response = $this->callModel($state, $this->request($state, $tools, $state->ceiling ?? $this->maxTokens, null, $this->tail($state)), $reserved, max(1.0, $left));
         if ($response === null) {
             if ($this->elapsedMs($state) >= $state->run->limits->runTimeout * 1000) {
                 // The deadline cut the call off: a limit, with a summary, not a failure of the model.
@@ -347,6 +347,12 @@ final class AgentLoop {
     private function answerPhase(RunState $state, ChatResponse $response): Step {
         // ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L313-L379 (_continue_text) — an answer
         //      cut off by the output limit is continued and stitched, up to 4 times
+        // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — a cut answer with no text whose output did not go to reasoning
+        //       was a tool call the stream dropped unfinished: it is asked again with a higher ceiling
+        if ($response->finishReason === FinishReason::Length && trim($response->text) === '' && $state->partial === ''
+            && $response->usage->reasoningTokens * 2 < $response->usage->outputTokens && $this->raiseCeiling($state)) {
+            return Step::next();
+        }
         // A cut answer with no text is an empty one: the output went to reasoning, a continuation would repeat it.
         if ($response->finishReason === FinishReason::Length && trim($response->text) !== '' && $state->continuations < self::MAX_CONTINUATIONS) {
             $state->continuations++;
@@ -416,14 +422,11 @@ final class AgentLoop {
 
         $outcome = $this->validator->validate($response->toolCalls, $state->policy, $this->transcript->callIds($state->run->id));
         if ($outcome->truncated) {
-            // hermes refuses cut-off arguments at once (turn_tool_validation.py L216-L237); we repeat the request once.
-            if ($state->truncatedRetried) {
-                return Step::stop(StopReason::Truncated);
-            }
-            $state->truncatedRetried = true;
-            return Step::next();
+            // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — cut-off arguments are asked again with a higher ceiling
+            return $this->raiseCeiling($state) ? Step::next() : Step::stop(StopReason::Truncated);
         }
-        $state->truncatedRetried = false;
+        $state->ceiling = null;
+        $state->ceilingBoosts = 0;
 
         $calls = $this->round->prepare($state, $outcome->calls);
         if (!$this->round->persist($state, $response->text, $calls, $response->reasoning)) {
@@ -492,7 +495,7 @@ final class AgentLoop {
      * @return int|null tokens reserved, null when the budget is exhausted
      */
     private function reserve(RunState $state): ?int {
-        $reserved = $this->estimate($state) + intdiv(mb_strlen($state->partial), 4) + $this->maxTokens;
+        $reserved = $this->estimate($state) + intdiv(mb_strlen($state->partial), 4) + ($state->ceiling ?? $this->maxTokens);
         return $this->runs->reserve($state->run->id, $reserved) ? $reserved : null;
     }
 
@@ -602,6 +605,41 @@ final class AgentLoop {
         }
         $state->emptyRetries++;
         return true;
+    }
+
+    /** times a cut answer is asked again with a higher ceiling */
+    private const CEILING_BOOSTS = 4;
+
+    /**
+     * The next call of a cut answer gets a higher ceiling; false when it was raised enough times already.
+     *
+     * spec: brief/agent-loop.md#обрыв-ответа-по-пределу
+     * ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L396-L428 (_retry_truncated_tool_call) — up to 4 times
+     */
+    private function raiseCeiling(RunState $state): bool {
+        if ($state->ceilingBoosts >= self::CEILING_BOOSTS) {
+            return false;
+        }
+        $boost = $state->ceilingBoosts + 1;
+        $state->ceilingBoosts = $boost;
+        $state->ceiling = self::boostedCeiling($this->maxTokens, $state->ceiling ?? $this->maxTokens, $boost);
+        $this->logger->notice('The answer was cut at its ceiling; asked again with a higher one', ['run' => $state->run->id, 'ceiling' => $state->ceiling, 'try' => $state->ceilingBoosts]);
+        return true;
+    }
+
+    /**
+     * The ceiling of try n of a cut answer: base * 2^n, never below the one that was cut, at most max(32768, 2 x it). The
+     * model's own limit is kept by the router.
+     *
+     * ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L390-L405 (boosted_output_cap)
+     *
+     * @param positive-int $base
+     * @param positive-int $cut
+     * @param positive-int $n
+     * @return positive-int
+     */
+    public static function boostedCeiling(int $base, int $cut, int $n): int {
+        return max(1, min(max($base * (2 ** $n), $cut), max(32768, $cut * 2)));
     }
 
     /** One switch per run to another model; false when there is none. */

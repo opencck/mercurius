@@ -145,11 +145,15 @@ final class ProviderRouter implements LlmClient {
         // ref: references/hermes-agent/agent/reasoning_params.py@e96221fa:L91-L122 (_supports_reasoning_extra_body) —
         //      the catalog's supported_parameters decide; the OpenAI API answers 400 to reasoning_effort for models
         //      without reasoning, where OpenRouter only ignored it. An unknown model keeps the effort.
-        if ($bare->reasoningEffort !== null && $this->prices !== null) {
-            $info = $this->prices->find($ref);
-            if ($info !== null && array_intersect(['reasoning', 'reasoning_effort'], $info->supportedParameters) === []) {
-                $bare = $bare->withReasoningEffort(null);
-            }
+        $info = $this->prices?->find($ref);
+        if ($bare->reasoningEffort !== null && $info !== null && array_intersect(['reasoning', 'reasoning_effort'], $info->supportedParameters) === []) {
+            $bare = $bare->withReasoningEffort(null);
+        }
+        // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — a raised ceiling stays within the model's own limit
+        // ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L390-L405 (boosted_output_cap) — a ceiling past
+        //      the model limit only buys a provider 400
+        if ($info !== null && $info->maxCompletionTokens !== null && $info->maxCompletionTokens > 0 && $bare->maxTokens !== null && $bare->maxTokens > $info->maxCompletionTokens) {
+            $bare = $bare->withMaxTokens($info->maxCompletionTokens);
         }
         return [$client, $bare, $ref];
     }
