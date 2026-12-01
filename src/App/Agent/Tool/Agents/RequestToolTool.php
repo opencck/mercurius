@@ -34,6 +34,15 @@ final class RequestToolTool implements Tool, GrantKeyed, RequestsAccess {
         private readonly PolicyService $policies,
     ) {}
 
+    private ?\OpenCCK\App\Service\ProjectPolicies $projectRights = null;
+    private ?\OpenCCK\Domain\Repository\ProjectRepository $projects = null;
+
+    /** spec: brief/network.md#участник-просит-инструмент — a run in a project works with the project's rights */
+    public function useProjects(\OpenCCK\App\Service\ProjectPolicies $rights, \OpenCCK\Domain\Repository\ProjectRepository $projects): void {
+        $this->projectRights = $rights;
+        $this->projects = $projects;
+    }
+
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.request_tool.about'), [
             'type' => 'object',
@@ -77,12 +86,40 @@ final class RequestToolTool implements Tool, GrantKeyed, RequestsAccess {
         if (!in_array($name, $this->others(), true)) {
             return ToolResult::error(sprintf(t('tool.request_tool.unknown'), $name));
         }
+        // "available already" only when this very run has it: a tool the stored rights hold but the run lacks (narrowed
+        // in a group, or kept in rights the run does not read) is added to the run, and the answer says so
+        if ($context->policy?->allowsTool($name) === true) {
+            return ToolResult::ok(sprintf(t('tool.request_tool.already'), $name));
+        }
+        $project = $this->projectOf($context);
+        if ($project !== null && $this->projectRights !== null) {
+            // spec: brief/network.md#участник-просит-инструмент — in a project the run reads the project's rights, not
+            //       the participant's: the tool is given to the project, under the rights of its owner
+            if ($this->projectRights->of($project)->allowsTool($name)) {
+                return ToolResult::ok(sprintf(t('tool.request_tool.in_run'), $name));
+            }
+            try {
+                $this->projectRights->grant($project, $name);
+            } catch (\InvalidArgumentException $e) {
+                return ToolResult::error($e->getMessage());
+            }
+            return ToolResult::ok(sprintf(t('tool.request_tool.granted_project'), $name, $project->name));
+        }
         $current = $this->policies->forPrincipal($context->principal);
         if ($current->allowsTool($name)) {
-            return ToolResult::ok(sprintf(t('tool.request_tool.already'), $name));
+            return ToolResult::ok(sprintf(t('tool.request_tool.in_run'), $name));
         }
         $this->policies->update($context->principal, ['tools' => array_values(array_unique([...($current->tools ?? []), $name]))]);
         return ToolResult::ok(sprintf(t('tool.request_tool.granted'), $name));
+    }
+
+    /** The project the run works in: its rights carry the context "project:<id>". */
+    private function projectOf(ToolContext $context): ?\OpenCCK\Domain\Project\Project {
+        $area = $context->policy?->mcpContext;
+        if ($this->projects === null || $area === null || preg_match('/^project:(\d+)$/', $area, $m) !== 1) {
+            return null;
+        }
+        return $this->projects->find((int) $m[1]);
     }
 
     /** @return list<string> every registered tool but this one */

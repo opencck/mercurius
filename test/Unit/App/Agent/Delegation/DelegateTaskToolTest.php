@@ -299,6 +299,31 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertSame(['read'], array_map(static fn($t): string => $t->name, $llm->requests[1]->tools));
     }
 
+    /**
+     * spec: brief/orchestration.md#белый-список-инструментов-воркера — a part that names a tool no worker gets is refused
+     *       at once: the orchestrator does it itself instead of a worker answering "I have no such tool"
+     */
+    public function testAPartNamingAToolNoWorkerGetsIsRefusedAtOnce(): void {
+        $llm = new ScriptedLlm([
+            self::delegate([['goal' => 'Сохрани скиллы через skill_save с where=project', 'tools' => ['read']]]),
+            ScriptedLlm::text('сохраню сам'),
+        ]);
+        $stack = $this->stack($llm);
+        $stack->registry->register(new FakeTool('skill_save'));
+        $this->runner->allowOnly(['read']);
+
+        $stack->say('задача');
+        $stack->scheduler->awaitIdle();
+
+        self::assertCount(2, $llm->requests, 'no worker was started');
+        $result = '';
+        foreach ($llm->requests[1]->messages as $message) {
+            $result = $message->role === Role::Tool ? $message->content : $result;
+        }
+        self::assertStringContainsString('skill_save', $result);
+        self::assertStringContainsString(\Mercurius\I18n\t('delegation.delegate_task_tool.out_of_reach_tail'), $result);
+    }
+
     public function testAWorkerGivenNoToolsGetsTheReadingToolsOfTheWhiteList(): void {
         // spec: brief/orchestration.md#права-воркера-задаёт-оркестратор — named none: the reading ones, as a hermes child inherits
         $llm = new ScriptedLlm([

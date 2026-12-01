@@ -92,7 +92,7 @@ final class RunScheduler {
     private ?\OpenCCK\App\Improve\PromptNotes $notes = null;
     private string $instance = '';
     private ?SkillLibrary $skills = null;
-    /** @var array<int, string> conversation => the index of skills its prompt or last note had */
+    /** @var array<string, string> "conversation:participant" => the index of skills its prompt or last note had */
     private array $skillSnapshots = [];
     private ?ConversationAudience $audience = null;
     /** @var array<int, Future<void>> deliveries waiting for the conversation's run to end */
@@ -880,17 +880,25 @@ final class RunScheduler {
         if ($this->skills === null || !$principal->role->may(Permission::Skills)) {
             return $text;
         }
+        // the index depends on who writes (a project's skills only for its members): one snapshot per participant
+        $key = $conversationId . ':' . $principal->id;
         try {
-            $before = $this->skillSnapshots[$conversationId] ?? null;
+            $before = $this->skillSnapshots[$key] ?? null;
             $now = $this->skills->index($principal, $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId));
-            $this->skillSnapshots[$conversationId] = $now;
+            $this->skillSnapshots[$key] = $now;
         } catch (Throwable) {
             return $text;
+        }
+        if ($before === null) {
+            // nothing in memory (a restart, another participant): the prompt holds the index the model was given; a
+            // conversation opened before a skill was saved would otherwise never hear of it
+            $prompt = $meta->systemPrompt ?? '';
+            $before = $prompt === '' || $now === '' || str_contains($prompt, $now) ? $now : '';
         }
         if (count($this->skillSnapshots) > 500) {
             $this->skillSnapshots = array_slice($this->skillSnapshots, -250, null, true);
         }
-        return $before === null || $before === $now ? $text : $text . "\n\n" . t('skill.library.changed') . "\n" . ($now === '' ? '—' : $now);
+        return $before === $now ? $text : $text . "\n\n" . t('skill.library.changed') . "\n" . ($now === '' ? '—' : $now);
     }
 
     /** @param string $own the participant's own words: facts are looked up by them, they come after the whole text */
@@ -957,7 +965,7 @@ final class RunScheduler {
             if ($this->skills !== null && $principal->role->may(Permission::Skills)) {
                 try {
                     $skills = $this->skills->index($principal, $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId));
-                    $this->skillSnapshots[$conversationId] = $skills;
+                    $this->skillSnapshots[$conversationId . ':' . $principal->id] = $skills;
                 } catch (Throwable $e) {
                     $this->logger->warning('Skills index is not available', ['error' => $e::class]);
                 }

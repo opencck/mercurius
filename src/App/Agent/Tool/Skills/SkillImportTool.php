@@ -88,13 +88,10 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
     public function execute(array $args, ToolContext $context): ToolResult {
         // a project named without a place means the project: a skill does not silently land in the participant's own folder
         $where = Args::string($args, 'where') ?? (trim(Args::string($args, 'project') ?? '') !== '' ? 'project' : 'mine');
-        $target = $this->library->target($context->principal, ($this->projectOf)($context->conversationId, Args::string($args, 'project'), $context->principal), $where);
+        $project = ($this->projectOf)($context->conversationId, Args::string($args, 'project'), $context->principal);
+        $target = $this->library->target($context->principal, $project, $where);
         if ($target === null) {
-            return ToolResult::error(match ($where) {
-                'project' => t('tool.skill_save.no_project'),
-                'global' => t('tool.skill_save.no_global'),
-                default => t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'),
-            });
+            return ToolResult::error($this->library->refusal($context->principal, $project, $where));
         }
         $path = Args::string($args, 'path');
         $url = Args::string($args, 'url') ?? '';

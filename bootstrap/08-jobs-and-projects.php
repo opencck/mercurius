@@ -46,6 +46,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\App\Service\RoleCatalog $roleCatalog
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
+ * @var OpenCCK\App\Agent\Tool\Agents\RequestToolTool $requestTool
  * @var OpenCCK\App\Vault\Vault $vault
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
@@ -203,6 +204,8 @@ $projectEditTool->useSleep($projectSleep);
 // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the owner of a project sets the limits of its context
 $projectEditTool->useLimits($contextLimitRepository);
 $scheduler->useProjectPolicies($projectPolicies);
+// spec: brief/network.md#участник-просит-инструмент — a tool asked for in a project goes to the project's rights
+$requestTool->useProjects($projectPolicies, $projectRepository);
 // spec: brief/agent-loop.md#папка-контекста — a project works in its folder by its own user
 $sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $ownerDirectory->principal()?->id);
 $scheduler->useSandboxHolders($sandboxHolders);

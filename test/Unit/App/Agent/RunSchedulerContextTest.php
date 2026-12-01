@@ -32,6 +32,40 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         self::assertSame("🌐 global\n\nПривет!", end($edits));
     }
 
+    /**
+     * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — the prompt keeps the index it was opened
+     *       with; a skill saved later is told by a note even after a restart emptied the memory of what was told
+     *       (found on F: eleven skills saved a day after the topic's conversation opened were never seen in it)
+     */
+    public function testASkillSavedLaterIsToldAfterARestartToo(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));
+        $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $limits = new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 0, 4);
+        $stack->scheduler->useSkills(new \OpenCCK\App\Skill\SkillLibrary([], $sandbox, static fn(int $id): \OpenCCK\Domain\Agent\SandboxLimits => $limits, static fn(): int => 1));
+
+        $stack->say('привет');
+        $stack->scheduler->awaitIdle();
+        $sandbox->files[1]['.mercurius/skills/yt-audit/SKILL.md'] = "---\nname: yt-audit\ndescription: Аудит канала\n---\n\nШаги.";
+        // a restart: what each conversation was told lives in memory only
+        (new \ReflectionProperty(\OpenCCK\App\Agent\RunScheduler::class, 'skillSnapshots'))->setValue($stack->scheduler, []);
+        $stack->say('что умеешь?');
+        $stack->scheduler->awaitIdle();
+        $stack->say('а ещё?');
+        $stack->scheduler->awaitIdle();
+
+        $last = static function (\Mercurius\Llm\ChatRequest $request): string {
+            $text = '';
+            foreach ($request->messages as $message) {
+                $text = $message->role === \Mercurius\Llm\Role::User ? $message->content : $text;
+            }
+            return $text;
+        };
+        self::assertStringNotContainsString('yt-audit', $stack->llm->requests[1]->messages[0]->content, 'the prompt stays as it was');
+        self::assertStringContainsString('yt-audit: Аудит канала', $last($stack->llm->requests[1]));
+        self::assertStringNotContainsString('yt-audit', $last($stack->llm->requests[2]), 'told once');
+    }
+
     public function testARunInAProjectWorksInTheFolderOfTheProjectAndTheOwnersContextInTheRoot(): void {
         // spec: brief/agent-loop.md#папка-контекста — the folder of a run follows its context
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));

@@ -36,6 +36,8 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
     public const NAME = 'skill_save';
     public const FILES_MAX = 10;
     public const FILE_CHARS = 50_000;
+    /** files of a draft folder: they are not in the arguments, so more of them than FILES_MAX */
+    public const FOLDER_FILES_MAX = 40;
 
     /** @param Closure(int, ?string, \OpenCCK\Domain\Entity\Member): ?Project $projectOf the project of a conversation: one named, else the active one */
     public function __construct(
@@ -53,8 +55,9 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
                 'files' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'maxLength' => self::FILE_CHARS], 'description' => t('tool.skill_propose.files')],
                 'where' => ['type' => 'string', 'enum' => ['mine', 'project', 'global'], 'description' => t('tool.skill_save.where')],
                 'project' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.skill.project')],
+                'path' => ['type' => 'string', 'maxLength' => 4096, 'description' => t('tool.skill_save.path')],
             ],
-            'required' => ['name', 'description', 'body'],
+            'required' => ['name'],
             'additionalProperties' => false,
         ]);
     }
@@ -86,15 +89,17 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
     public function execute(array $args, ToolContext $context): ToolResult {
         // a project named without a place means the project: a skill does not silently land in the participant's own folder
         $where = Args::string($args, 'where') ?? (trim(Args::string($args, 'project') ?? '') !== '' ? 'project' : 'mine');
-        $target = $this->library->target($context->principal, ($this->projectOf)($context->conversationId, Args::string($args, 'project'), $context->principal), $where);
+        $project = ($this->projectOf)($context->conversationId, Args::string($args, 'project'), $context->principal);
+        $target = $this->library->target($context->principal, $project, $where);
         if ($target === null) {
-            return ToolResult::error(match ($where) {
-                'project' => t('tool.skill_save.no_project'),
-                'global' => t('tool.skill_save.no_global'),
-                default => t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'),
-            });
+            return ToolResult::error($this->library->refusal($context->principal, $project, $where));
         }
         $name = strtolower(trim(Args::string($args, 'name') ?? ''));
+        $path = trim(Args::string($args, 'path') ?? '');
+        if ($path !== '') {
+            $raw = $this->fromFolder($path, $name, $args, $context);
+            return $raw instanceof ToolResult ? $raw : $this->save($raw, $target, $context);
+        }
         $description = trim(Args::string($args, 'description') ?? '');
         $body = trim(Args::string($args, 'body') ?? '');
         if (preg_match(Skill::NAME_PATTERN, $name) !== 1 || $description === '' || str_contains($description, "\n") || $body === '') {
@@ -115,6 +120,14 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             }
             $raw[$path] = $text;
         }
+        return $this->save($raw, $target, $context);
+    }
+
+    /**
+     * @param array<string, string> $raw path inside the skill => text, SKILL.md with its header
+     * @param array{owner: int, dir: string, limits: \OpenCCK\Domain\Agent\SandboxLimits} $target
+     */
+    private function save(array $raw, array $target, ToolContext $context): ToolResult {
         try {
             $bundle = SkillBundle::fromFiles($raw, 'agent', '');
         } catch (InvalidArgumentException $e) {
@@ -132,6 +145,46 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         }
         $dir = $this->library->write($bundle, $target, $context->cancellation, 'skill_save');
         return ToolResult::ok(sprintf(t('tool.skill_save.done'), $bundle->name, $dir));
+    }
+
+    /**
+     * The files of a draft folder of the working folder: the skill as the agent wrote it with write_file, not sent again
+     * in the arguments. The text of the call goes with a folder or without one, not both.
+     *
+     * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — saving from a draft folder
+     *
+     * @param array<string, mixed> $args
+     * @return array<string, string>|ToolResult the files, or the refusal
+     */
+    private function fromFolder(string $path, string $name, array $args, ToolContext $context): array|ToolResult {
+        if (isset($args['body']) || isset($args['description']) || isset($args['files'])) {
+            return ToolResult::error(t('tool.skill_save.path_or_text'));
+        }
+        $limits = $context->policy?->sandbox;
+        if ($limits === null) {
+            return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));
+        }
+        $files = $this->library->draft(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $context->cancellation);
+        if ($files === null || !isset($files['SKILL.md'])) {
+            return ToolResult::error(sprintf(t('tool.skill_save.no_draft'), $path));
+        }
+        if (count($files) > self::FOLDER_FILES_MAX) {
+            return ToolResult::error(sprintf(t('tool.skill_save.too_many'), count($files), self::FOLDER_FILES_MAX));
+        }
+        foreach ($files as $file => $text) {
+            if (mb_strlen($text) > self::FILE_CHARS) {
+                return ToolResult::error(sprintf(t('tool.skill_save.too_long'), $file, mb_strlen($text), self::FILE_CHARS));
+            }
+        }
+        try {
+            $named = SkillBundle::fromFiles(['SKILL.md' => $files['SKILL.md']], 'agent', '')->name;
+        } catch (InvalidArgumentException $e) {
+            return ToolResult::error($e->getMessage());
+        }
+        if ($named !== $name) {
+            return ToolResult::error(sprintf(t('tool.skill_save.path_name'), $named, $name));
+        }
+        return $files;
     }
 
     /**

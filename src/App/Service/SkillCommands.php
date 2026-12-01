@@ -55,7 +55,7 @@ final class SkillCommands {
             $where = ($parts[2] ?? '') === 'project' ? 'project' : 'mine';
             $target = $this->library->target($who, $project, $where);
             if ($target === null) {
-                return t('tool.skill_save.no_project');
+                return $this->library->refusal($who, $project, $where);
             }
             try {
                 [$bundle, $findings] = $this->importer->fetch($parts[1] ?? '', new TimeoutCancellation(60));

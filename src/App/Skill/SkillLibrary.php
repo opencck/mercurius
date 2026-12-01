@@ -167,6 +167,19 @@ final class SkillLibrary {
         return $files === [] ? null : $files;
     }
 
+    /**
+     * The text files of a draft folder in the working folder of a run, path => text: skill_save takes a skill from there
+     * instead of the files sent again in its arguments. null — no such folder or nothing readable in it.
+     *
+     * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта
+     *
+     * @return array<string, string>|null
+     */
+    public function draft(int $holder, SandboxLimits $limits, string $dir, Cancellation $cancellation): ?array {
+        $dir = trim(str_replace('\\', '/', $dir), '/');
+        return $dir === '' || $dir === '.' ? null : $this->folder($holder, $limits, $dir, $cancellation);
+    }
+
     /** spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — a skill turned off is left out of the index */
     public function useUsage(\OpenCCK\Domain\Repository\SkillUsageRepository $usage): void {
         $this->usage = $usage;
@@ -503,6 +516,22 @@ final class SkillLibrary {
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Why target() gave no place, for the model: no project here, the project is here but the participant may not write
+     * in it, no global area for them, or no sandbox. Each says what to do instead.
+     *
+     * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта
+     */
+    public function refusal(Member $who, ?Project $project, string $where): string {
+        return match (true) {
+            $where === 'global' => t('tool.skill_save.no_global'),
+            $where === 'project' && $project === null => t('tool.skill_save.no_project'),
+            $where === 'project' && $this->levelOf($project, $who)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true
+                => sprintf(t('tool.skill_save.no_project_write'), $project->name, $who->displayName ?? (string) $who->id),
+            default => t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'),
+        };
     }
 
     /**

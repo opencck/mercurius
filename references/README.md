@@ -31,7 +31,7 @@
 
 | Репозиторий | Путь | Ветка | Коммит | Дата коммита | Проверено | Назначение |
 |-------------|------|-------|--------|--------------|-----------|------------|
-| [opencck/skill-amphp](https://github.com/opencck/skill-amphp) | [.claude/skills/skill-amphp/](../.claude/skills/skill-amphp/) | `master` | `5553260` | 2026-03-11 | 2026-11-16 | Проектный скилл Claude Code `amphp`: правила и шаблоны асинхронного PHP на AMPHP v3 / Revolt |
+| [opencck/skill-amphp](https://github.com/opencck/skill-amphp) | [.claude/skills/skill-amphp/](../.claude/skills/skill-amphp/) | `master` | `6172ef9` | 2026-12-01 | 2026-12-01 | Проектный скилл Claude Code `amphp`: правила и шаблоны асинхронного PHP на AMPHP v3 / Revolt |
 | [rekryt/skill-compliance](https://github.com/rekryt/skill-compliance) | [.claude/skills/skill-compliance/](../.claude/skills/skill-compliance/) | `master` | `b5570c2` | 2026-07-22 | 2026-11-16 | Скилл `legal-compliance-engine`: документы о персональных данных и оферты |
 
 Пакеты Меркурия — тоже сабмодули, но это наш код, а не референсы: их версии и журнал ведутся в
@@ -71,6 +71,12 @@
 - Что это значит для проекта: <что перенять, что устарело в наших выводах или коде>
 - Что обновлено у нас: <конспект, BRIEF.md, код, ссылки> / «ничего не требуется»
 ```
+
+### 2026-12-01 — skill-amphp: `5553260` → `6172ef9`
+
+- Наша правка в upstream: в примерах строк подключения `password=secret` и `password=s3cr3t` заменены заглушкой
+  `password=<password>` — импорт скилла в Меркурий отклонялся проверкой строк, похожих на секреты.
+- Для проекта: ничего больше не требуется; ссылок `ref:` на скилл нет.
 
 ### 2026-11-30 — hermes-labs-plugins: добавлен (`9ab596a`)
 - Что это: лабораторные плагины Nous Research; плагин `github-copilot` вынесен сюда из ядра hermes-agent (вход в

@@ -18,7 +18,7 @@ namespace OpenCCK\App\Agent;
  *      on/off, or the owner's list of parts of model names; here per request, as the model may change in a conversation
  */
 final class ToolUseGuidance {
-    public const FAMILIES = ['gpt', 'codex', 'gemini', 'gemma', 'grok', 'glm', 'qwen', 'deepseek', 'kimi', 'muse'];
+    public const FAMILIES = ['gpt', 'codex', 'gemini', 'gemma', 'grok', 'glm', 'qwen', 'deepseek', 'kimi', 'muse', 'ernie'];
 
     /** @var list<string>|bool true/false — on or off for every model; a list — parts of model names */
     private readonly array|bool $gate;

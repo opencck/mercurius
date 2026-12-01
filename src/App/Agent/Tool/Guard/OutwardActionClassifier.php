@@ -42,6 +42,7 @@ final class OutwardActionClassifier {
      * second action, or a local step could change where the first one goes (a remote URL, insteadOf, a proxy).
      */
     public function classify(string $command): Classification {
+        $command = self::inertPatterns($command);
         foreach (self::OPAQUE as $pattern) {
             if (preg_match($pattern, $command) === 1) {
                 // spec: brief/agent-loop.md#команды-в-песочнице — code inside a command is the same code as in a file, and a
@@ -75,6 +76,22 @@ final class OutwardActionClassifier {
             return $findings[0];
         }
         return new Classification(DangerClass::Irreversible, null, implode('; ', array_map(static fn(Classification $c): string => $c->label, $findings)));
+    }
+
+    /**
+     * The quoted pattern of grep is data, not a command: it is blanked before the names of outward programs are looked
+     * for, so `grep -E "curl|ssh|rm -rf"` acts nowhere. Only a pattern right after plain options, in single quotes or in
+     * double quotes without an unescaped `$` or backtick: anything less certain stays as it is (fail closed).
+     *
+     * ref: references/hermes-agent/tools/approval_grep_spans.py@e96221fa:L9-L83 (_quoted_grep_pattern_spans) — quoted grep
+     *      operands are inert data for the detectors; hermes parses the options fully, here only the plain shape is taken
+     */
+    private static function inertPatterns(string $command): string {
+        return preg_replace_callback(
+            '/(?<![\w.\/-])((?:e|f)?grep|rg)((?:\s+-[A-Za-z]+)*)\s+("(?:[^"\\\\$`]|\\\\.)*"|\'[^\']*\')/',
+            static fn(array $m): string => $m[1] . $m[2] . " ''",
+            $command,
+        ) ?? $command;
     }
 
     /** @param list<string> $tokens */

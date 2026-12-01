@@ -151,6 +151,27 @@ final class WorkerRunner {
         }));
     }
 
+    /**
+     * Tools named in the text of a part that no worker gets: off the white list or forbidden. Only names with an
+     * underscore count (skill_save, project_edit): a short one (git, media) is a common word as well.
+     *
+     * spec: brief/orchestration.md#белый-список-инструментов-воркера — such a part is refused before a worker starts
+     *
+     * @return list<string>
+     */
+    public function outOfReach(string $text): array {
+        $found = [];
+        foreach ($this->registry->all() as $name) {
+            if (!str_contains($name, '_') || preg_match('/(?<![\w-])' . preg_quote($name, '/') . '(?![\w-])/u', $text) !== 1) {
+                continue;
+            }
+            if (in_array($name, self::FORBIDDEN, true) || $this->onTheList([$name]) === []) {
+                $found[] = $name;
+            }
+        }
+        return $found;
+    }
+
     /** @var (\Closure(ToolContext, list<string>): string)|null the conversation's context a worker may be given */
     private ?\Closure $context = null;
 

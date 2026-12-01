@@ -30,6 +30,11 @@ final class ToolUseGuidanceTest extends TestCase {
         self::assertTrue($auto->applies('openrouter:moonshotai/kimi-k3'));
     }
 
+    /** found on the main instance: ernie answered «the skill is saved» without a single call */
+    public function testErnieModelsGetTheRule(): void {
+        self::assertTrue((new ToolUseGuidance('auto'))->applies('openrouter:baidu/ernie-5.5-flash-preview:free'));
+    }
+
     public function testTheOwnerTurnsItOnOffOrNamesTheModels(): void {
         self::assertTrue((new ToolUseGuidance('on'))->applies('anthropic:claude-opus-5'));
         self::assertFalse((new ToolUseGuidance('off'))->applies('openrouter:z-ai/glm-5.3'));

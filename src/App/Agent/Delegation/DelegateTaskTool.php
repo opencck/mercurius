@@ -153,6 +153,12 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
                         return ToolResult::error(sprintf(t('delegation.delegate_task_tool.after_bad'), $position));
                     }
                 }
+                // spec: brief/orchestration.md#белый-список-инструментов-воркера — a part that needs a tool no worker gets
+                //       is the orchestrator's own work: refused before a worker spends a start on "I have no such tool"
+                $missing = $this->workers->outOfReach(self::field($item, 'goal') ?? '');
+                if ($missing !== []) {
+                    return ToolResult::error(sprintf(t('delegation.delegate_task_tool.out_of_reach'), $position, implode(', ', $missing)) . ' ' . t('delegation.delegate_task_tool.out_of_reach_tail'));
+                }
                 $todo = trim(self::field($item, 'todo') ?? '');
                 $tasks[] = new WorkerTask(
                     self::field($item, 'goal') ?? '',

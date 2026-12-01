@@ -205,7 +205,8 @@ $ownerPrivateChat = static function (int $conversationId) use ($conversations): 
 };
 $tools->register(new SetParticipantPolicyTool($principals, $policies, $ownerPrivateChat));
 // spec: brief/network.md#участник-просит-инструмент — a participant without a tool asks the owner for it
-$tools->register(new \OpenCCK\App\Agent\Tool\Agents\RequestToolTool($tools, $policies));
+$requestTool = new \OpenCCK\App\Agent\Tool\Agents\RequestToolTool($tools, $policies);
+$tools->register($requestTool);
 // spec: brief/internet.md#как-влияют-пользователи — the owner's media models and principles, each participant's own way with files
 $mediaSettings = \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv($_ENV);
 $mediaSettings->useLocal(static fn(): bool => $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER));

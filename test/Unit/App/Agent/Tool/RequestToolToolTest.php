@@ -17,7 +17,12 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberKind;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeTool;
+use OpenCCK\App\Service\ProjectPolicies;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemoryPolicyRepository;
+use OpenCCK\Test\Support\InMemoryProjectPolicyRepository;
+use OpenCCK\Test\Support\InMemoryProjectRepository;
+use Psr\Log\NullLogger;
 
 /**
  * A participant without a tool asks the owner for it: a card, and the tool is theirs for good once the owner agrees.
@@ -71,6 +76,41 @@ final class RequestToolToolTest extends AsyncTestCase {
         self::assertTrue($this->tool->execute(['tool' => 'rm_rf', 'reason' => 'x'], $this->context())->isError);
         $this->policies->update($this->agent, ['tools' => ['read_file']]);
         self::assertStringContainsString('read_file', $this->tool->execute(['tool' => 'read_file', 'reason' => 'x'], $this->context())->content);
+    }
+
+    /**
+     * spec: brief/network.md#участник-просит-инструмент — in a project a run works with the project's rights: the tool
+     *       goes there, not to the participant's own rights the run does not read
+     */
+    public function testInAProjectTheToolGoesToTheProjectsRights(): void {
+        $projects = new InMemoryProjectRepository();
+        $project = $projects->create('Сайты', '');
+        $rights = new ProjectPolicies(new InMemoryProjectPolicyRepository(), $projects, new InMemoryMemberRepository(), $this->policies, $this->registry->names(...), new NullLogger());
+        $rights->revoke($project, 'peer_links');
+        $this->tool->useProjects($rights, $projects);
+        // the participant has the tool for themselves; the project does not
+        $this->policies->update($this->agent, ['tools' => ['peer_links', 'read_file']]);
+        $run = $rights->of($project)->withMcpContext('project:' . $project->id);
+        self::assertFalse($run->allowsTool('peer_links'));
+        $context = new ToolContext(1, 1, $this->agent, new NullCancellation(), $run, approved: true);
+
+        $result = $this->tool->execute(['tool' => 'peer_links', 'reason' => 'нужно'], $context);
+
+        self::assertFalse($result->isError);
+        self::assertStringContainsString('Сайты', $result->content, 'the answer names where the tool went');
+        self::assertTrue($rights->of($project)->allowsTool('peer_links'), 'the next run of the project has it too');
+    }
+
+    /** A tool the participant has but this run lacks is not "available already": the answer says it is added now. */
+    public function testAToolHiddenFromTheRunIsAddedNotAvailableAlready(): void {
+        $this->policies->update($this->agent, ['tools' => ['peer_links']]);
+        $run = new ParticipantPolicy([], new RunLimits(30, 1000, 900, 120), null, false);
+        $hidden = $this->tool->execute(['tool' => 'peer_links', 'reason' => 'x'], new ToolContext(1, 1, $this->agent, new NullCancellation(), $run, approved: true));
+        $there = $this->tool->execute(['tool' => 'peer_links', 'reason' => 'x'], $this->context());
+
+        self::assertNotSame($there->content, $hidden->content);
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.request_tool.in_run'), 'peer_links'), $hidden->content);
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.request_tool.already'), 'peer_links'), $there->content);
     }
 
     public function testEveryParticipantSeesItButTheOwner(): void {

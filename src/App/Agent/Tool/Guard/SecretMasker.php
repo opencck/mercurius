@@ -52,8 +52,18 @@ final class SecretMasker {
         return preg_replace('~(?<![\w+.])(?:\+7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)~u', '[phone]', $text) ?? $text;
     }
 
-    /** Names whose values are secrets: password, token, api_key, X-Api-Key, Authorization, client_secret…; an author is not an auth */
-    private const SECRET_NAME = '(?:[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?!or(?!i[sz]))|cookie|session)[\w-]*)';
+    /** Names whose values are secrets: password, token, api_key, X-Api-Key, Authorization, client_secret, session_id…; an author is not an auth,
+     *  a session middleware is not a session key, a cookieAttributes argument is not a cookie */
+    private const SECRET_NAME = '(?:[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?!or(?!i[sz]))|cookies?(?![a-z])|session[_-]?(?:id|key|token|secret))[\w-]*)';
+    /**
+     * A docs placeholder in place of a value names the field, it is not a secret: <password>, ${DB_PASSWORD}, $TOKEN, %KEY%.
+     * ref: references/hermes-agent/agent/redact_db_url.py@e96221fa:L13 (_DSN_PW_PLACEHOLDER_RE) — a bracket of letters only:
+     *      <hunter2> is still masked
+     */
+    private const PLACEHOLDER = '(?!["\']?(?:<[A-Za-z][A-Za-z_ -]*>|\$\{?[A-Z_][A-Z0-9_]*\}?|%[A-Z_][A-Z0-9_]*%)["\']?(?:[\s&),;]|$))'
+        // code that reads the value from elsewhere is not the value: os.path.expanduser(…), os.environ["…"], getenv(…);
+        // only these readers — decrypt("hunter2") still carries a value
+        . '(?!(?:os\.(?:environ|getenv|path\.\w+)|getenv|process\.env|Deno\.env|ENV|env|config|settings)\s*[(\[.])';
 
     /**
      * A payment card: 16 to 19 digits starting 2–6 or American Express's 15, whole or in groups, passing the checksum.
@@ -113,15 +123,21 @@ final class SecretMasker {
             '/(--password[\s=]+)\S+/i' => '$1***',
             // JSON: "password": "…", "X-Api-Key":"…"
             '/("' . $name . '"\s*:\s*)"(?:[^"\\\\]|\\\\.)*"/i' => '$1"***"',
-            '/(Bearer|Basic|Token)\s+[A-Za-z0-9._~+\/=-]{6,}/i' => '$1 ***',
-            // key=value, key: value, ?access_key=…
-            '/(\b' . $name . '\s*[=:]\s*)("[^"]*"|\'[^\']*\'|[^\s&"\']+)/i' => '$1***',
+            // ref: references/hermes-agent/agent/redact.py@e96221fa:L606-L608, L1774-L1781 (_AUTH_HEADER_RE,
+            //      _BEARER_RESIDUE_RE) — after the Authorization header any credential; a scheme word alone takes only a
+            //      token-shaped value (a digit in it, or 20 characters): «basic get/set/delete» is prose
+            '/((?:Proxy-)?Authorization\s*[:=]?\s*["\']?(?:Bearer|Basic|Token)\s+)[A-Za-z0-9._~+\/=-]{6,}/i' => '$1***',
+            '/(Bearer|Basic|Token)\s+(?=[A-Za-z0-9._~+\/=-]*\d|[A-Za-z0-9._~+\/=-]{20})[A-Za-z0-9._~+\/=-]{6,}/i' => '$1 ***',
+            // key=value, key: value, ?access_key=…; not a comparison (==) or a scope operator (Auth::user)
+            '/(\b' . $name . '\s*(?:=(?!=)|:(?!:))\s*)' . self::PLACEHOLDER . '("[^"]*"|\'[^\']*\'|[^\s&"\']+)/i' => '$1***',
             // In Russian: «пароль от роутера: …», «токен …»: the value after a colon, or a word of letters and digits
             // within a few words — the eval caught a password said in Russian landing in a memory fact.
             // «токенов: 18318» is a count, not a secret; the word itself ends before a colon, so the value masked is the
             // one after the nearest colon, not after a later one («токенов: 18318, время: 61 с»).
             // «pin» is a word of its own: «Skipping file: only two» names no secret.
-            '/((?:парол|токен(?!ов(?![\p{L}\d]))|ключ\s+api|секретн\S*\s+ключ|(?<![A-Za-z])pin(?![A-Za-z])|пин-?код)[^\s:=]*[^\n:=]{0,40}?[:=]\s*)("[^"]*"|\S+)/iu' => '$1***',
+            '/((?:парол|(?<![A-Za-z])pin(?![A-Za-z])|пин-?код)[^\s:=]*[^\n:=]{0,40}?[:=]\s*)("[^"]*"|\S+)/iu' => '$1***',
+            // a token or a key has digits in it: «токен протух: удалите файл» is advice, not a value
+            '/((?:токен(?!ов(?![\p{L}\d]))|ключ\s+api|секретн\S*\s+ключ)[^\s:=]*[^\n:=]{0,40}?[:=]\s*)("[^"]*\d[^"]*"|(?=\S*\d)\S{5,})/iu' => '$1***',
             '/((?:парол|пин-?код)\S*(?:\s+[^\s]+){0,4}?\s+)(?=\S*\d)(?=\S*[A-Za-z])[^\s,;]{6,}/iu' => '$1***',
             // ref: references/hermes-plugin-holographic/screen.py@9b49943:L814-L815, L831-L832 (_holds_a_secret,
             //      _RE_MODEL_NAME) — the tokens a model counts are no secret: «токены GPT-4o по тарифу»
@@ -152,7 +168,8 @@ final class SecretMasker {
             '/\bAKIA[0-9A-Z]{16}\b/' => 'AKIA***',
         ] + ($bare ? [
             '/\b[0-9a-f]{32,}\b/i' => '***',
-            '/\b[A-Za-z0-9+\/]{40,}={0,2}/' => '***',
+            // a digit in it: forty letters and slashes are a path of words (read/write/exists/…), not base64
+            '/\b(?=[A-Za-z+\/]*\d)[A-Za-z0-9+\/]{40,}={0,2}/' => '***',
         ] : []);
     }
 

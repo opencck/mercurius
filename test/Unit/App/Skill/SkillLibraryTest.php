@@ -207,7 +207,11 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertSame(1, $usage->stats()['1:projects/12/.mercurius/skills']['seo']['views'] ?? null, 'counted by place and name');
         self::assertStringContainsString('Создание скиллов', $view->execute(['name' => 'skill-creator'], $this->context($this->owner))->content, 'a built-in skill is read from the code');
 
-        self::assertTrue($save->execute(['name' => 'x', 'description' => 'x', 'body' => 'x', 'where' => 'project', 'project' => 'Сайт'], $this->context($this->user))->isError, 'only the project\'s owner writes its skills');
+        $refused = $save->execute(['name' => 'x', 'description' => 'x', 'body' => 'x', 'where' => 'project', 'project' => 'Сайт'], $this->context($this->user));
+        self::assertTrue($refused->isError, 'only the project\'s owner writes its skills');
+        // found on F: the refusal said "no project here, or you are not its owner" and the agent could not tell which
+        self::assertStringContainsString('«Сайт»', $refused->content, 'the project is there: the refusal is about the right to write');
+        self::assertStringContainsString('where=mine', $refused->content);
         self::assertFalse($save->execute(['name' => 'mine', 'description' => 'Своё', 'body' => 'Текст'], $this->context($this->user))->isError);
         self::assertArrayHasKey('.mercurius/skills/mine/SKILL.md', $this->sandbox->files[5] ?? []);
         self::assertTrue($save->execute(['name' => 'leak', 'description' => 'x', 'body' => 'token=ghp_abcdefghijklmnopqrstuvwxyz0123'], $this->context($this->user))->isError, 'no secrets in a skill');
@@ -221,6 +225,35 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertFalse($imported->isError, $imported->content);
         self::assertContains('| проект |', $this->sandbox->files[1], 'the same format as a built-in skill');
         self::assertContains('.mercurius/skills/weekly-report/templates/table.md', array_keys($this->sandbox->files[1]));
+    }
+
+    /**
+     * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — a draft written in the working folder is
+     *       saved from there: its files are not sent again in the arguments of the call
+     */
+    public function testASkillIsSavedFromADraftFolderOfTheWorkingFolder(): void {
+        $save = new SkillSaveTool($this->library(), $this->projectOf());
+        $this->sandbox->files[1] = [
+            'skills/vite/SKILL.md' => self::skill('vite', 'Vite: каркас и сборка'),
+            'skills/vite/references/build.md' => '# Сборка',
+            'skills/leak/SKILL.md' => self::skill('leak', 'Утечка') . "\ntoken=ghp_abcdefghijklmnopqrstuvwxyz0123",
+        ];
+
+        $saved = $save->execute(['name' => 'vite', 'path' => 'skills/vite'], $this->context($this->owner));
+
+        self::assertFalse($saved->isError, $saved->content);
+        self::assertSame('# Сборка', $this->stored('.mercurius/skills/vite/references/build.md'));
+        self::assertStringContainsString('Vite: каркас и сборка', $this->stored('.mercurius/skills/vite/SKILL.md') ?? '');
+
+        self::assertStringContainsString('vite', $save->execute(['name' => 'react', 'path' => 'skills/vite'], $this->context($this->owner))->content, 'the name in SKILL.md and the name asked agree');
+        self::assertTrue($save->execute(['name' => 'react', 'path' => 'skills/vite'], $this->context($this->owner))->isError);
+        self::assertTrue($save->execute(['name' => 'none', 'path' => 'skills/none'], $this->context($this->owner))->isError, 'no such folder');
+        self::assertTrue($save->execute(['name' => 'vite', 'path' => 'skills/vite', 'body' => 'x'], $this->context($this->owner))->isError, 'a folder or the text, not both');
+        self::assertTrue($save->execute(['name' => 'leak', 'path' => 'skills/leak'], $this->context($this->owner))->isError, 'the same checks as the text');
+    }
+
+    private function stored(string $path): ?string {
+        return $this->sandbox->files[1][$path] ?? null;
     }
 
     public function testASkillFileThatIsNotASkillIsLeftOutAndBreaksNothing(): void {

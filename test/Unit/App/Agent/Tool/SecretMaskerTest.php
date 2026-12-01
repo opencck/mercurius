@@ -163,6 +163,49 @@ final class SecretMaskerTest extends TestCase {
         }
     }
 
+    /**
+     * Code of a skill is not a secret: a session middleware, a scope operator, «basic get/set» (found on D: the skill
+     * amphp was refused for ten such lines).
+     * ref: references/hermes-agent/agent/redact.py@e96221fa:L1774-L1781 (_BEARER_RESIDUE_RE) — a scheme word takes only a
+     *      token-shaped value; L360, L370 — session counts only as session_key or session_token
+     */
+    public function testCodeAboutSessionsAndSchemesIsNotASecret(): void {
+        foreach ([
+            '$sessionMiddleware = new SessionMiddleware(',
+            '$session = $request->getAttribute(Session::class);',
+            'composer require amphp/http-server-session  # sessions: SessionMiddleware, LocalSessionStorage',
+            '## Redis — basic get/set/delete',
+            '// Basic key/value',
+            '$user = Auth::user();',
+            'if ($token == $expected) {',
+            '    cookieAttributes: CookieAttributes::default()',
+            "MysqlConfig::fromString('host=127.0.0.1 user=root password=<password> db=myapp')",
+            'DB_PASSWORD=${DB_PASSWORD}',
+            'token: $API_TOKEN',
+            '`File\read/write/exists/getSize/openFile/listFiles/deleteDirectory/createDirectoryRecursively`',
+            // found on the main instance: a skill for YouTube was refused three times for these lines
+            '- 401 invalid_grant → токен протух: удалите `~/.youtube_token.json` и снова запустите `python3 auth.py`.',
+            'TOKEN = os.path.expanduser("~/.youtube_token.json")',
+            'api_key = os.environ["YT_KEY"]',
+        ] as $text) {
+            self::assertSame($text, SecretMasker::mask($text), $text);
+        }
+        foreach ([
+            'Authorization: Basic dXNlcjpw' => 'dXNlcjpw',
+            'curl -H "Authorization: Bearer abcdefgh" x' => 'abcdefgh',
+            'Bearer eyJhbGciOiJIUzI1NiJ9xyz' => 'eyJhbGciOiJIUzI1NiJ9xyz',
+            'session_token=a1b2c3d4e5' => 'a1b2c3d4e5',
+            'sessionid: k8s9d7f6g5' => 'k8s9d7f6g5',
+            'token: abc123def' => 'abc123def',
+            'cookie: a1b2c3d4e5f6' => 'a1b2c3d4e5f6',
+            'password=<hunter2>' => 'hunter2',
+            'токен бота: AAGh7kd93jdk2' => 'AAGh7kd93jdk2',
+            'пароль от роутера: qwerty' => 'qwerty',            'blob dGhpcyBpcyBhIHNlY3JldCB2YWx1ZSBvZiBmb3J0eSBjaGFycw==' => 'dGhpcyBpcyBhIHNlY3JldCB2YWx1ZSBvZiBmb3J0eSBjaGFycw',
+        ] as $text => $secret) {
+            self::assertStringNotContainsString($secret, SecretMasker::mask($text), $text);
+        }
+    }
+
     public function testEverydayWordsAreNotSecrets(): void {
         foreach ([
             'Считаем токены GPT-4o по тарифу',
