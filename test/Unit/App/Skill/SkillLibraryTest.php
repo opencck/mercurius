@@ -282,6 +282,11 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertStringContainsString('паролем: ***', $refused->content, 'the line is shown masked');
         self::assertStringNotContainsString('POST', $refused->content);
 
+        // a secret no single line shows (it spans lines) still names its file, not the limits of files
+        $spread = $save->execute(['name' => 'panels', 'description' => 'Панели', 'body' => 'См. файл', 'files' => ['notes.md' => "-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----"]], $this->context($this->owner));
+        self::assertTrue($spread->isError);
+        self::assertStringContainsString('notes.md', $spread->content);
+
         $long = $save->execute(['name' => 'panels', 'description' => 'Панели', 'body' => 'См. файл', 'files' => ['references/big.md' => str_repeat('а', 50_001)]], $this->context($this->owner));
         self::assertStringContainsString('references/big.md', $long->content, 'the long file is named');
     }

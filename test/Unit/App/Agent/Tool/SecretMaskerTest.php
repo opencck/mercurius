@@ -202,6 +202,8 @@ final class SecretMaskerTest extends TestCase {
             '      DATABASE_PASSWORD: ${DB_PASSWORD в .env}',
             "    secrets:\n      - db_password",
             '6. Переменные: пароли — только в `.env` через `env_file:` имена — в `.env.example`.',
+            // found on D: a design token of CSS in a skill for Tailwind
+            '- Размер шрифта, растущий с экраном: токен `--text-hero: clamp(2rem, 5vw, 4rem);`',
         ] as $text) {
             self::assertSame($text, SecretMasker::mask($text), $text);
         }

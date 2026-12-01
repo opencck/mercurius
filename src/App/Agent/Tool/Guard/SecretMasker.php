@@ -144,12 +144,14 @@ final class SecretMasker {
             // one after the nearest colon, not after a later one («токенов: 18318, время: 61 с»).
             // «pin» is a word of its own: «Skipping file: only two» names no secret.
             '/((?:парол|(?<![A-Za-z])pin(?![A-Za-z])|пин-?код)[^\s:=`]*[^\n:=`]{0,40}?[:=][ \t]*)("[^"]*"|\S+)/iu' => '$1***',
-            // a token or a key has digits in it: «токен протух: удалите файл» is advice, not a value
-            '/((?:токен(?!ов(?![\p{L}\d]))|ключ\s+api|секретн\S*\s+ключ)[^\s:=]*[^\n:=]{0,40}?[:=]\s*)("[^"]*\d[^"]*"|(?=\S*\d)\S{5,})/iu' => '$1***',
+            // a token or a key has digits in it and no code punctuation: «токен протух: удалите файл» is advice,
+            // «токен `--text-hero: clamp(2rem, 5vw)`» is a design token of CSS
+            '/((?:токен(?!ов(?![\p{L}\d]))|ключ\s+api|секретн\S*\s+ключ)[^\s:=]*[^\n:=]{0,40}?[:=]\s*)("[^"]*\d[^"]*"|(?=\S*\d)(?![^\s]*[(),;])\S{5,})/iu' => '$1***',
             '/((?:парол|пин-?код)\S*(?:\s+[^\s]+){0,4}?\s+)(?=\S*\d)(?=\S*[A-Za-z])[^\s,;]{6,}/iu' => '$1***',
             // ref: references/hermes-plugin-holographic/screen.py@9b49943:L814-L815, L831-L832 (_holds_a_secret,
-            //      _RE_MODEL_NAME) — the tokens a model counts are no secret: «токены GPT-4o по тарифу»
-            '/((?:токен(?!ов(?![\p{L}\d])))\S*(?:\s+[^\s]+){0,4}?\s+)(?!' . self::MODEL_NAME . '(?![^\s,;]))(?=\S*\d)(?=\S*[A-Za-z])[^\s,;]{6,}/iu' => '$1***',
+            //      _RE_MODEL_NAME) — the tokens a model counts are no secret: «токены GPT-4o по тарифу»; nor is code with a
+            //      bracket: a design token of CSS, clamp(2rem, 5vw)
+            '/((?:токен(?!ов(?![\p{L}\d])))\S*(?:\s+[^\s]+){0,4}?\s+)(?!' . self::MODEL_NAME . '(?![^\s,;]))(?![^\s,;]*[()])(?=\S*\d)(?=\S*[A-Za-z])[^\s,;]{6,}/iu' => '$1***',
             // ref: references/hermes-plugin-holographic/screen.py@9b49943:L298-L300 (_CREDENTIAL_LATIN) — «pass» and «pw»
             //      only before a separator («boarding pass» is a word) and with a value of letters and digits («pass: true»
             //      of a test report is no secret), and the seed of one-time codes

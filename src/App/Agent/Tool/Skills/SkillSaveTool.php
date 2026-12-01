@@ -136,7 +136,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         // what lands in a skill is read in later conversations: no secrets, no hidden text, no dangerous patterns
         foreach ([$bundle->body, ...array_values($bundle->files)] as $text) {
             if (SecretMasker::mask($text) !== $text) {
-                return ToolResult::error(self::secretLine($raw) ?? sprintf(t('tool.skill_propose.files_bad'), self::FILES_MAX));
+                return ToolResult::error(self::secretLine($raw) ?? self::secretFile($raw) ?? sprintf(t('tool.skill_propose.files_bad'), self::FILES_MAX));
             }
         }
         $findings = SkillGuard::scan($bundle);
@@ -185,6 +185,21 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             return ToolResult::error(sprintf(t('tool.skill_save.path_name'), $named, $name));
         }
         return $files;
+    }
+
+    /**
+     * The file whose whole text looks like a secret when no single line does (a key over several lines): the model is
+     * pointed at that file, not at the limits of files.
+     *
+     * @param array<string, string> $files
+     */
+    private static function secretFile(array $files): ?string {
+        foreach ($files as $path => $text) {
+            if (SecretMasker::mask($text) !== $text) {
+                return sprintf(t('tool.skill_save.secret_file'), $path);
+            }
+        }
+        return null;
     }
 
     /**
