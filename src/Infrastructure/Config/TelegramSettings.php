@@ -123,6 +123,16 @@ final class TelegramSettings {
         return $this->route;
     }
 
+    /**
+     * The route of the Bot API calls: a local server is a neighbour in the network of the installation and is reached
+     * directly (it goes to Telegram by itself); the cloud Bot API goes through the route.
+     *
+     * spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api
+     */
+    public function apiRoute(): ?string {
+        return $this->apiUrl === null ? $this->route : null;
+    }
+
     public function token(): string {
         return $this->token;
     }

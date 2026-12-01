@@ -24,7 +24,9 @@ use OpenCCK\Infrastructure\Http\HttpClients;
 
 // Channel: Telegram — directly, through a proxy or VLESS (TELEGRAM_PROXY); the cloud Bot API or a local server.
 // spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api
-$telegramHttp = HttpClients::create($telegram->route(), $logger);
+// a local server is reached directly, the cloud through the route (its logOut too)
+$telegramHttp = HttpClients::create($telegram->apiRoute(), $logger);
+$telegramCloudHttp = $telegram->apiUrl === null ? $telegramHttp : HttpClients::create($telegram->route(), $logger);
 $telegramFiles = rtrim($telegram->filesRoot, '/') . '/';
 // a local server keeps files on its disk; they are read only inside its folder, up to the limit
 $telegramLocalFile = static function (string $path, int $maxBytes) use ($telegramFiles): ?string {
@@ -43,7 +45,7 @@ $telegramApi = new TelegramApi($telegram->token(), $telegramHttp, $telegram->api
 $cloudLoggedOut = PATH_ROOT . '/storage/telegram-cloud-logged-out';
 if ($telegram->apiUrl !== null && !is_file($cloudLoggedOut)) {
     try {
-        (new TelegramApi($telegram->token(), $telegramHttp))->call('logOut');
+        (new TelegramApi($telegram->token(), $telegramCloudHttp))->call('logOut');
         $logger->notice('The bot left the cloud Bot API for the local server');
     } catch (\Mercurius\Messenger\Telegram\TelegramException $e) {
         $logger->notice('Cloud logOut', ['result' => mb_substr($e->getMessage(), 0, 200)]);

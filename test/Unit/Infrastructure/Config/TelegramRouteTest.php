@@ -27,6 +27,19 @@ final class TelegramRouteTest extends TestCase {
         self::assertSame(20_000_000, $telegram->fileLimit, 'the cloud gives a bot files up to 20 MB');
     }
 
+    /**
+     * spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api — a local server is a neighbour in the network
+     *       of the installation: the app reaches it directly; the proxy is for the cloud only (found on F: through VLESS
+     *       the name telegram-api was out of reach, and the bot stopped answering)
+     */
+    public function testALocalServerIsReachedDirectlyAndTheCloudThroughTheRoute(): void {
+        $vless = ['TELEGRAM_PROXY' => 'vless', 'VLESS_URI' => 'vless://id@vpn.example:443?security=tls'];
+
+        self::assertNull(self::settings($vless + ['TELEGRAM_API_URL' => 'http://telegram-api:8081'])->apiRoute(), 'the local server directly');
+        self::assertSame('vless://id@vpn.example:443?security=tls', self::settings($vless + ['TELEGRAM_API_URL' => 'http://telegram-api:8081'])->route(), 'the cloud (its logOut) still through the route');
+        self::assertSame('vless://id@vpn.example:443?security=tls', self::settings($vless)->apiRoute(), 'without a local server the API is the cloud');
+    }
+
     public function testTheDefaultProxyWhenTelegramHasNoneOfItsOwn(): void {
         $default = ['DEFAULT_PROXY' => 'http://all.example:3128'];
 
