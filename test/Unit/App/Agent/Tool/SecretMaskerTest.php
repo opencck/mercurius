@@ -198,6 +198,10 @@ final class SecretMaskerTest extends TestCase {
             "- Синтаксис всех файлов: `find src -name '*.php' -print0 | xargs -0 -n1 php -l`",
             'find . -path ./vendor -prune -o -perm -u+x -print',
             'mkdir -parents x; docker run -publish 80:80 nginx',
+            // found on D: a skill for Docker Compose was refused three times
+            '      DATABASE_PASSWORD: ${DB_PASSWORD в .env}',
+            "    secrets:\n      - db_password",
+            '6. Переменные: пароли — только в `.env` через `env_file:` имена — в `.env.example`.',
         ] as $text) {
             self::assertSame($text, SecretMasker::mask($text), $text);
         }

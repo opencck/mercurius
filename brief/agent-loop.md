@@ -561,6 +561,9 @@ Telegram VLESS включается словом `vless` в `TELEGRAM_PROXY`. З
   основном: скилл YouTube трижды отклонён). Не значения и заглушки `...`, `true`/`false`/`null`, адрес без учётных
   данных и без длинного куска, похожего на токен (`auth_uri`, `token_uri`), слово схемы `Bearer` перед переменной
   (по живой проверке на F: скилл для YouTube Shorts отклонён пять раз, на D — `meta: { auth: true }` в примере Vue).
+  Подстановка `${…}` — ссылка, а не значение; значение «имя: значение» — на той же строке (`secrets:` в compose со
+  списком ниже — не секрет); русское правило о пароле не тянется через код в обратных кавычках до чужого двоеточия
+  (живая проверка на D: скилл Docker Compose отклонён трижды).
   ref: references/hermes-agent/agent/redact.py@e96221fa:L1774-L1781 (_BEARER_RESIDUE_RE),
   references/hermes-agent/agent/redact_db_url.py@e96221fa:L13 (_DSN_PW_PLACEHOLDER_RE).
 - Вызов с секретом — всегда карточка с парой «секрет + адрес»: `git` с `secret`, `sql_query` с `secret` (ключ —

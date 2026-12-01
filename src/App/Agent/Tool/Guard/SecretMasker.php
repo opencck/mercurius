@@ -64,7 +64,7 @@ final class SecretMasker {
      * ref: references/hermes-agent/agent/redact.py@e96221fa:L1085-L1087 (_CONFIG_PLACEHOLDER_VALUE_RE) — true, false,
      *      null, none, default are not credentials
      */
-    private const PLACEHOLDER = '(?!["\']?(?:<[A-Za-z][A-Za-z_ -]*>|\$\{?[A-Z_][A-Z0-9_]*\}?|%[A-Z_][A-Z0-9_]*%|\.\.\.|…|true|false|null|none)["\']?(?:[\s&),;}\\\\]|$))'
+    private const PLACEHOLDER = '(?!["\']?(?:<[A-Za-z][A-Za-z_ -]*>|\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{[^}\n]{1,80}\}|%[A-Z_][A-Z0-9_]*%|\.\.\.|…|true|false|null|none)["\']?(?:[\s&),;}\\\\]|$))'
         . '(?!["\']?https?:\/\/(?![^\s"\']*[A-Za-z0-9_-]{20})[^\s@"\']+["\']?(?:[\s&),;}]|$))'
         . '(?!(?:Bearer|Basic|Token)\s)'
         // code that reads the value from elsewhere is not the value: os.path.expanduser(…), os.environ["…"], getenv(…);
@@ -135,14 +135,15 @@ final class SecretMasker {
             //      token-shaped value (a digit in it, or 20 characters): «basic get/set/delete» is prose
             '/((?:Proxy-)?Authorization\s*[:=]?\s*["\']?(?:Bearer|Basic|Token)\s+)[A-Za-z0-9._~+\/=-]{6,}/i' => '$1***',
             '/(Bearer|Basic|Token)\s+(?=[A-Za-z0-9._~+\/=-]*\d|[A-Za-z0-9._~+\/=-]{20})[A-Za-z0-9._~+\/=-]{6,}/i' => '$1 ***',
-            // key=value, key: value, ?access_key=…; not a comparison (==) or a scope operator (Auth::user)
-            '/(\b' . $name . '\s*(?:=(?!=)|:(?!:))\s*)' . self::PLACEHOLDER . '("[^"]*"|\'[^\']*\'|[^\s&"\']+)/i' => '$1***',
+            // key=value, key: value, ?access_key=…; not a comparison (==) or a scope operator (Auth::user); the value is on
+            // the same line: «secrets:» of a compose file has a list below, not a value
+            '/(\b' . $name . '[ \t]*(?:=(?!=)|:(?!:))[ \t]*)' . self::PLACEHOLDER . '("[^"]*"|\'[^\']*\'|[^\s&"\']+)/i' => '$1***',
             // In Russian: «пароль от роутера: …», «токен …»: the value after a colon, or a word of letters and digits
             // within a few words — the eval caught a password said in Russian landing in a memory fact.
             // «токенов: 18318» is a count, not a secret; the word itself ends before a colon, so the value masked is the
             // one after the nearest colon, not after a later one («токенов: 18318, время: 61 с»).
             // «pin» is a word of its own: «Skipping file: only two» names no secret.
-            '/((?:парол|(?<![A-Za-z])pin(?![A-Za-z])|пин-?код)[^\s:=]*[^\n:=]{0,40}?[:=]\s*)("[^"]*"|\S+)/iu' => '$1***',
+            '/((?:парол|(?<![A-Za-z])pin(?![A-Za-z])|пин-?код)[^\s:=`]*[^\n:=`]{0,40}?[:=][ \t]*)("[^"]*"|\S+)/iu' => '$1***',
             // a token or a key has digits in it: «токен протух: удалите файл» is advice, not a value
             '/((?:токен(?!ов(?![\p{L}\d]))|ключ\s+api|секретн\S*\s+ключ)[^\s:=]*[^\n:=]{0,40}?[:=]\s*)("[^"]*\d[^"]*"|(?=\S*\d)\S{5,})/iu' => '$1***',
             '/((?:парол|пин-?код)\S*(?:\s+[^\s]+){0,4}?\s+)(?=\S*\d)(?=\S*[A-Za-z])[^\s,;]{6,}/iu' => '$1***',
