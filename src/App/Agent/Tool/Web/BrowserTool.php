@@ -225,8 +225,12 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         if ($this->sandbox === null || $limits === null) {
             return t('tool.browser.script_no_sandbox');
         }
+        // the folder of the run, where the agent wrote the script: a project's run works in the project's folder (found on
+        // F: «not a file» for a script just written); the root of the owners only for an owner, as SandboxTool::holderOf
+        $holder = $policy->holder ?? $principal->id;
+        $holder = $holder === \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::OWNERS_AREA && !$principal->isOwner() ? $principal->id : $holder;
         try {
-            $source = $this->sandbox->fetch($principal->id, $limits, $path, self::SCRIPT_MAX, $cancellation);
+            $source = $this->sandbox->fetch($holder, $limits, $path, self::SCRIPT_MAX, $cancellation);
         } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure $e) {
             return $e->getMessage();
         }
@@ -315,7 +319,9 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
                     : ['profile' => $profile, 'ref' => Args::int($args, 'ref') ?? 0],
                 // a model that writes the text as `value` (the parameter of select) means the text: typing an empty string
                 // instead left the page as it was, and the unchanged page looked like a tool that does not work
-                'type' => ['profile' => $profile, 'ref' => Args::int($args, 'ref') ?? 0, 'text' => $this->secretFor($args, $profile, $context) ?? self::given($args, 'text') ?? self::given($args, 'value') ?? throw new RuntimeException(t('tool.browser.type_no_text')), 'submit' => ($args['submit'] ?? false) === true],
+                // spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — without ref the text goes to the field the
+                //       cursor stands in (a click on a point of the screenshot first)
+                'type' => ['profile' => $profile] + (Args::int($args, 'ref') === null ? [] : ['ref' => Args::int($args, 'ref')]) + ['text' => $this->secretFor($args, $profile, $context) ?? self::given($args, 'text') ?? self::given($args, 'value') ?? throw new RuntimeException(t('tool.browser.type_no_text')), 'submit' => ($args['submit'] ?? false) === true],
                 'select' => ['profile' => $profile, 'ref' => Args::int($args, 'ref') ?? 0, 'value' => self::given($args, 'value') ?? throw new RuntimeException(t('tool.browser.select_no_value'))],
                 'scroll' => ['profile' => $profile, 'direction' => Args::string($args, 'direction') ?? 'down'],
                 'script' => [

@@ -260,6 +260,10 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertStringContainsString('text', $none->content);
         self::assertTrue($tool->execute(['action' => 'select', 'ref' => 1], self::context())->isError);
         self::assertCount(2, $http->bodies, 'nothing was sent to the page without its text');
+
+        // a field with no number (found on F: the prompt of a site): the text goes to where the cursor stands
+        self::assertFalse($tool->execute(['action' => 'type', 'text' => 'промпт'], self::context())->isError);
+        self::assertStringNotContainsString('"ref"', $http->bodies[2]);
     }
 
     public function testARefusalAndAScreenshot(): void {
@@ -343,6 +347,25 @@ final class BrowserToolTest extends AsyncTestCase {
 
     private static function policy(): \OpenCCK\Domain\Agent\ParticipantPolicy {
         return new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true);
+    }
+
+    /**
+     * spec: brief/internet.md#скрипты-браузера — a run in a project works in the project's folder: its script is read
+     *       there, where the agent wrote it (found on F: «not a file» for a script the agent had just written)
+     */
+    public function testAScriptOfAProjectRunIsReadFromTheFolderOfTheRun(): void {
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $holder = \OpenCCK\Sandbox\Workspace::projectHolder(1, 1);
+        $sandbox->files[$holder]['browser-scripts/act/syntx.ai/set_prompt.js'] = 'document.querySelector("textarea").value = args.text;';
+        $tool = $this->scripted(new FakeHttpClient([]), $sandbox);
+        $policy = self::policy()->withMcpContext('project:1', holder: $holder);
+
+        $prepared = $tool->prepare(['action' => 'script', 'path' => 'browser-scripts/act/syntx.ai/set_prompt.js', 'site' => 'syntx.ai'], self::context()->principal, $policy, new NullCancellation());
+
+        self::assertIsArray($prepared, is_string($prepared) ? $prepared : '');
+        $source = $prepared['source'] ?? null;
+        self::assertIsString($source);
+        self::assertStringContainsString('args.text', $source);
     }
 
     public function testAReadScriptRunsFromTheSandboxWithoutACard(): void {
