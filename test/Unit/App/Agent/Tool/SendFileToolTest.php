@@ -53,6 +53,27 @@ final class SendFileToolTest extends AsyncTestCase {
         self::assertSame(DangerClass::Write, $this->tool->danger(['path' => 'x']), 'like an answer in the same chat: no card');
     }
 
+    /**
+     * spec: brief/channels.md#личные-сообщения-участникам — a file goes from the sandbox to the channel as a stream, up to
+     *       the limit of the channel's server (50 MB of the cloud Bot API, 2000 MB of a local one), never whole in memory
+     *       (found on F: a video of 7.8 MB was refused, the agent compressed it believing in a limit of 5 MB)
+     */
+    public function testAFileGoesAsAStreamUpToTheLimitOfTheChannel(): void {
+        $this->sandbox->files[7]['video/clip.mp4'] = str_repeat('v', 120);
+        $topic = $this->conversations->openConversation(7, 'telegram', '-100500', '119');
+        $this->channel->uploadLimit = 200;
+
+        $sent = $this->tool->execute(['path' => 'video/clip.mp4'], $this->context($topic));
+        self::assertFalse($sent->isError, $sent->content);
+        self::assertSame(['clip.mp4'], $this->channel->streamed, 'from the disk, not from a string');
+        self::assertSame(str_repeat('v', 120), $this->channel->content[0][2]['bytes'] ?? null);
+
+        $this->channel->uploadLimit = 100;
+        $refused = $this->tool->execute(['path' => 'video/clip.mp4'], $this->context($topic));
+        self::assertTrue($refused->isError);
+        self::assertStringContainsString('100', $refused->content, 'the limit of the channel is named');
+    }
+
     public function testInATaskOfAnotherAgentTheFileGoesWithTheAnswer(): void {
         $this->sandbox->files[7]['out/report.pdf'] = 'PDF';
         $task = $this->conversations->openConversation(7, 'a2a', 'a2a-7-ctx-1');

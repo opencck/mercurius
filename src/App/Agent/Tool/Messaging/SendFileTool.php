@@ -6,6 +6,9 @@ namespace OpenCCK\App\Agent\Tool\Messaging;
 
 use Mercurius\Llm\ToolDefinition;
 use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\FileUploads;
+use OpenCCK\App\Agent\Sandbox\SandboxFailure;
+use OpenCCK\App\Agent\Sandbox\StreamsFiles;
 use Mercurius\Messenger\MediaKind;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Tool\Args;
@@ -30,7 +33,7 @@ use function Mercurius\I18n\t;
  */
 final class SendFileTool extends SandboxTool implements GrantKeyed {
     public const NAME = 'send_file';
-    /** The sandbox gives a file whole up to this; Telegram takes documents up to 50 MB from a bot. */
+    /** a file read whole into memory, for a channel without uploads from the disk; otherwise the channel's limit */
     public const MAX_BYTES = 20_000_000;
     private const KINDS = [
         'jpg' => 'photo', 'jpeg' => 'photo', 'png' => 'photo', 'webp' => 'photo',
@@ -113,17 +116,36 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
         }
         [$chat, $thread] = $where;
         $path = Args::string($args, 'path') ?? '';
-        $bytes = $this->sandbox->fetch($this->holder($args, $context), $limits, $path, self::MAX_BYTES, $context->cancellation);
         $name = basename(str_replace('\\', '/', $path));
         $name = $name === '' ? 'file' : $name;
         $caption = trim(Args::string($args, 'caption') ?? '');
+        $caption = $caption === '' ? null : mb_substr($caption, 0, 1000);
         $kind = self::kind($name, Args::string($args, 'as'));
-        $sent = $this->channel->sendMedia($chat, $kind, $name, $bytes, $caption === '' ? null : mb_substr($caption, 0, 1000), $thread);
+        if ($this->channel instanceof FileUploads && $this->sandbox instanceof StreamsFiles) {
+            // spec: brief/channels.md#личные-сообщения-участникам — a file of any size goes as a stream; the only limit is
+            //       the messenger's (50 MB of the cloud Bot API, 2000 MB of a local one)
+            $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'send-' . bin2hex(random_bytes(8));
+            try {
+                $limit = $this->channel->uploadLimit();
+                try {
+                    $size = $this->sandbox->fetchTo($this->holder($args, $context), $limits, $path, $limit, $local, $context->cancellation);
+                } catch (SandboxFailure $e) {
+                    return ToolResult::error(str_contains($e->getMessage(), (string) $limit) ? sprintf(t('tool.send_file.over_limit'), $name, $limit) : $e->getMessage());
+                }
+                $sent = $this->channel->sendMediaFrom($chat, $kind, $name, $local, $caption, $thread);
+            } finally {
+                @unlink($local);
+            }
+        } else {
+            $bytes = $this->sandbox->fetch($this->holder($args, $context), $limits, $path, self::MAX_BYTES, $context->cancellation);
+            $size = strlen($bytes);
+            $sent = $this->channel->sendMedia($chat, $kind, $name, $bytes, $caption, $thread);
+        }
         if (!$sent->success) {
             return ToolResult::error(sprintf(t('tool.send_file.not_sent'), $name, $sent->error ?? ''));
         }
-        $this->recipients?->sent($to, sprintf(t('tool.send_message.with_files'), $name) . ($caption === '' ? '' : ' — ' . $caption), $context->principal);
-        return ToolResult::ok(sprintf(t('tool.send_file.sent_as'), $name, strlen($bytes), $kind->value));
+        $this->recipients?->sent($to, sprintf(t('tool.send_message.with_files'), $name) . ($caption === null ? '' : ' — ' . $caption), $context->principal);
+        return ToolResult::ok(sprintf(t('tool.send_file.sent_as'), $name, $size, $kind->value));
     }
 
     public function grantKey(array $args): ?string {

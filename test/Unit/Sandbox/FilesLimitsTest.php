@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\Sandbox;
 
 use OpenCCK\App\Agent\Tool\Messaging\SendFileTool;
-use OpenCCK\Infrastructure\Browser\BrowserClient;
 use OpenCCK\Sandbox\Files;
 use PHPUnit\Framework\TestCase;
 
@@ -18,8 +17,7 @@ final class FilesLimitsTest extends TestCase {
         self::assertGreaterThanOrEqual((int) ceil(Files::FETCH_MAX / 3) * 4, 2 * Files::READ_WINDOW, 'head and tail together hold the whole base64');
     }
 
-    public function testWhatTheAgentSendsAndDownloadsFitsWhatTheSandboxReadsAndWrites(): void {
+    public function testWhatIsReadWholeIntoMemoryFitsWhatTheSandboxReads(): void {
         self::assertLessThanOrEqual(Files::FETCH_MAX, SendFileTool::MAX_BYTES);
-        self::assertLessThanOrEqual(Files::FETCH_MAX, BrowserClient::DOWNLOAD_MAX, 'a download is read back to be sent');
     }
 }

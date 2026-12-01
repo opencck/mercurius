@@ -146,6 +146,76 @@ final class Files implements FileStore {
     }
 
     /** @throws SandboxError */
+    /**
+     * A file of the folder as a stream: its size is checked first, then `cat` runs as the participant and its stdout is
+     * the file. Nothing is held in memory: a video of hundreds of megabytes goes through as it is read.
+     *
+     * spec: brief/channels.md#личные-сообщения-участникам — files of any size, the limit is the messenger's
+     *
+     * @return array{\Amp\Process\Process, int} the process and the size of the file
+     * @throws SandboxError
+     */
+    public function openRead(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): array {
+        $file = $this->workspace->resolve($principalId, $path);
+        $checked = $this->asUser($principalId, $limits, sprintf(
+            'test -f %1$s || { echo "not a file" >&2; exit 2; }; s=$(stat -c %%s -- %1$s); [ "$s" -le %2$d ] || { echo "bigger than %2$d bytes" >&2; exit 3; }; echo "$s"',
+            escapeshellarg($file),
+            $maxBytes,
+        ));
+        if ($checked->exitCode !== 0) {
+            throw new SandboxError(sprintf(t('sandbox.files.ne_udalos_prochitat'), $path, self::reason($checked)), $checked->exitCode === 3 ? 413 : 404);
+        }
+        $process = $this->started($principalId, $limits, 'cat -- ' . escapeshellarg($file));
+        $process->getStdin()->end();
+        return [$process, (int) trim($checked->stdout)];
+    }
+
+    /**
+     * Writes a stream of $size bytes into the folder as the participant; the quota is checked first, and a stream that
+     * brings more than it said is cut.
+     *
+     * @throws SandboxError
+     */
+    public function writeFrom(int $principalId, SandboxLimits $limits, string $path, \Amp\ByteStream\ReadableStream $body, int $size): void {
+        $file = $this->workspace->resolve($principalId, $path);
+        $this->checkRoom($principalId, $limits, $size);
+        $process = $this->started($principalId, $limits, sprintf('mkdir -p -- %s && cat > %s', escapeshellarg(dirname($file)), escapeshellarg($file)));
+        $stderr = \Amp\async(static fn(): string => \Amp\ByteStream\buffer($process->getStderr()));
+        $written = 0;
+        try {
+            while (($chunk = $body->read()) !== null) {
+                $written += strlen($chunk);
+                if ($written > $size) {
+                    throw new SandboxError(t('sandbox.files.stream_longer'), 400);
+                }
+                $process->getStdin()->write($chunk);
+            }
+            $process->getStdin()->end();
+        } catch (SandboxError $e) {
+            $process->kill();
+            throw $e;
+        } catch (\Amp\ByteStream\StreamException) {
+            // the shell stopped reading: its exit code says why
+        }
+        $code = $process->join();
+        if ($code !== 0) {
+            /** @var string $error */
+            $error = $stderr->await();
+            throw new SandboxError(sprintf(t('sandbox.files.ne_udalos_zapisat'), $path, mb_substr(trim($error), 0, 300)), 500);
+        }
+    }
+
+    /** The participant's shell with the command already written to it; what follows on stdin is the command's input. */
+    private function started(int $principalId, SandboxLimits $limits, string $command): \Amp\Process\Process {
+        $this->users->ensure($principalId);
+        if ($this->runner === null) {
+            throw new SandboxError(t('sandbox.files.ispolnitel_ne_nastroen'), 500);
+        }
+        $process = \Amp\Process\Process::start($this->runner->argv($principalId, $limits, $this->workspace->home($principalId)), $this->workspace->home($principalId));
+        $process->getStdin()->write(CommandRunner::input($command));
+        return $process;
+    }
+
     private function checkRoom(int $principalId, SandboxLimits $limits, int $adding): void {
         $this->users->ensure($principalId);
         // the owners' area has no quota of its own: its files lie in the members' folders and in the root

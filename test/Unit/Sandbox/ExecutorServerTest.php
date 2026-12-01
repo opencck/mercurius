@@ -49,6 +49,13 @@ final class ExecutorServerTest extends AsyncTestCase {
                 return '';
             }
 
+            public function openRead(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): array {
+                throw new \OpenCCK\Sandbox\SandboxError('no streams here', 404);
+            }
+
+            public function writeFrom(int $principalId, SandboxLimits $limits, string $path, \Amp\ByteStream\ReadableStream $body, int $size): void {
+            }
+
             public function read(int $principalId, SandboxLimits $limits, string $path, int $startLine, int $maxLines): array {
                 throw new SandboxError('Не удалось прочитать x: нет файла', 404);
             }

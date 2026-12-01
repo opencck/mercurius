@@ -10,7 +10,7 @@ use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\ParseMode;
 use Mercurius\Messenger\SendResult;
 
-final class FakeChannel implements Channel, \Mercurius\Messenger\ForumChannel, \Mercurius\Messenger\PollChannel, \Mercurius\Messenger\ContactChannel, \Mercurius\Messenger\LocationChannel, \Mercurius\Messenger\RightsChannel {
+final class FakeChannel implements Channel, \Mercurius\Messenger\ForumChannel, \Mercurius\Messenger\PollChannel, \Mercurius\Messenger\ContactChannel, \Mercurius\Messenger\LocationChannel, \Mercurius\Messenger\RightsChannel, \Mercurius\Messenger\FileUploads {
     /** @var list<array{string, string, string}> [action, chatId or messageId, text] */
     public array $log = [];
     /** @var list<array{string, string, ParseMode}> [action, text, parse mode] */
@@ -179,6 +179,20 @@ final class FakeChannel implements Channel, \Mercurius\Messenger\ForumChannel, \
 
     /** @var list<array{string, string, array<string, mixed>, ?string}> sent content: chat, kind, details, topic */
     public array $content = [];
+
+    /** the largest file the fake server takes from the disk */
+    public int $uploadLimit = 50_000_000;
+    /** @var list<string> names of the files sent from the disk */
+    public array $streamed = [];
+
+    public function sendMediaFrom(string $chatId, \Mercurius\Messenger\MediaKind $kind, string $fileName, string $path, ?string $caption = null, ?string $threadId = null): SendResult {
+        $this->streamed[] = $fileName;
+        return $this->sendMedia($chatId, $kind, $fileName, (string) file_get_contents($path), $caption, $threadId);
+    }
+
+    public function uploadLimit(): int {
+        return $this->uploadLimit;
+    }
 
     public function sendMedia(string $chatId, \Mercurius\Messenger\MediaKind $kind, string $fileName, string $content, ?string $caption = null, ?string $threadId = null): SendResult {
         if ($kind === \Mercurius\Messenger\MediaKind::Document) {

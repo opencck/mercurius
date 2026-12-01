@@ -36,4 +36,19 @@ interface FileStore {
      * @throws SandboxError
      */
     public function fetch(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): string;
+
+    /**
+     * The file as a stream: the process whose stdout is its bytes, and its size; refused over $maxBytes.
+     *
+     * @return array{\Amp\Process\Process, int}
+     * @throws SandboxError
+     */
+    public function openRead(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): array;
+
+    /**
+     * Writes a stream of $size bytes into the folder; the quota is checked first.
+     *
+     * @throws SandboxError
+     */
+    public function writeFrom(int $principalId, SandboxLimits $limits, string $path, \Amp\ByteStream\ReadableStream $body, int $size): void;
 }

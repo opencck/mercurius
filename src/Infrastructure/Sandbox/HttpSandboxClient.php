@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/agent-loop.md#песочница — executor behind a token
  */
-final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage {
+final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles {
     private const FILE_TIMEOUT = 60;
     private const EXTRA_SECONDS = 10;
     /** the archive of all working folders: an hour, up to 8 GB */
@@ -219,6 +219,64 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         return is_string($error) && $error !== '' ? $error : t('sandbox.http_sandbox_client.pesochnitsa_nedostupna');
     }
 
+    /** a file of any size goes through a stream; an hour is enough for gigabytes inside the host */
+    private const STREAM_TIMEOUT = 3600;
+
+    public function fetchTo(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, string $localFile, Cancellation $cancellation): int {
+        $request = new Request($this->url . '/stream/fetch', 'POST', json_encode(self::payload($principalId, $limits, ['path' => $path, 'max_bytes' => $maxBytes]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $request->setHeader('authorization', 'Bearer ' . $this->token);
+        $request->setHeader('content-type', 'application/json');
+        $request->setTransferTimeout(self::STREAM_TIMEOUT);
+        $request->setInactivityTimeout(self::FILE_TIMEOUT);
+        $request->setBodySizeLimit($maxBytes);
+        $out = \Amp\File\openFile($localFile, 'w');
+        try {
+            $response = $this->http->request($request, $cancellation);
+            if ($response->getStatus() !== 200) {
+                throw new SandboxFailure(self::error(buffer($response->getBody())));
+            }
+            \Amp\ByteStream\pipe($response->getBody(), $out, $cancellation);
+        } catch (HttpException) {
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+        } finally {
+            $out->close();
+        }
+        $size = filesize($localFile);
+        return $size === false ? 0 : $size;
+    }
+
+    public function putFrom(int $principalId, SandboxLimits $limits, string $path, string $localFile, Cancellation $cancellation): void {
+        $request = new Request($this->url . '/stream/put', 'POST', \Amp\Http\Client\StreamedContent::fromFile($localFile));
+        $request->setHeader('authorization', 'Bearer ' . $this->token);
+        $request->setHeader('content-type', 'application/octet-stream');
+        $request->setHeader('x-sandbox-call', json_encode(self::payload($principalId, $limits, ['path' => $path]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $request->setTransferTimeout(self::STREAM_TIMEOUT);
+        $request->setInactivityTimeout(self::FILE_TIMEOUT);
+        try {
+            $response = $this->http->request($request, $cancellation);
+            $text = buffer($response->getBody());
+        } catch (HttpException) {
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+        }
+        if ($response->getStatus() !== 200) {
+            throw new SandboxFailure(self::error($text));
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     * @return array<string, mixed>
+     */
+    private static function payload(int $principalId, SandboxLimits $limits, array $fields, string $callId = ''): array {
+        return ['principal_id' => $principalId, 'call_id' => $callId, 'limits' => [
+            'disk_bytes' => $limits->diskBytes,
+            'processes' => $limits->processes,
+            'cpu_seconds' => $limits->cpuSeconds,
+            'memory_bytes' => $limits->memoryBytes,
+            'concurrent_commands' => $limits->concurrentCommands,
+        ]] + $fields;
+    }
+
     /**
      * @param array<string, mixed> $fields
      * @return array<string, mixed>
@@ -226,13 +284,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
      * @throws CancelledException when $cancellation is requested
      */
     private function call(string $operation, int $principalId, SandboxLimits $limits, array $fields, int $timeoutSeconds, Cancellation $cancellation, string $callId = ''): array {
-        $payload = ['principal_id' => $principalId, 'call_id' => $callId, 'limits' => [
-            'disk_bytes' => $limits->diskBytes,
-            'processes' => $limits->processes,
-            'cpu_seconds' => $limits->cpuSeconds,
-            'memory_bytes' => $limits->memoryBytes,
-            'concurrent_commands' => $limits->concurrentCommands,
-        ]] + $fields;
+        $payload = self::payload($principalId, $limits, $fields, $callId);
         $request = new Request($this->url . '/v1/' . $operation, 'POST', json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         $request->setHeader('authorization', 'Bearer ' . $this->token);
         $request->setHeader('content-type', 'application/json');

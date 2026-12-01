@@ -65,6 +65,19 @@ final class ExecutorServer implements RequestHandler {
             }
             return $path === '/archive' ? $this->archive() : $this->unarchive($request);
         }
+        if ($request->getMethod() === 'POST' && ($path === '/stream/fetch' || $path === '/stream/put')) {
+            if (!hash_equals('Bearer ' . $this->token, $request->getHeader('authorization') ?? '')) {
+                return self::json(HttpStatus::UNAUTHORIZED, ['ok' => false, 'error' => t('sandbox.executor_server.net_dostupa')]);
+            }
+            try {
+                return $path === '/stream/fetch' ? $this->streamFetch($request) : $this->streamPut($request);
+            } catch (SandboxError $e) {
+                return self::json($e->status, ['ok' => false, 'error' => $e->getMessage()]);
+            } catch (Throwable $e) {
+                $this->logger->error('Executor failed', ['error' => $e::class]);
+                return self::json(HttpStatus::INTERNAL_SERVER_ERROR, ['ok' => false, 'error' => t('sandbox.executor_server.vnutrennyaya_oshibka_pesochnitsy')]);
+            }
+        }
         if ($request->getMethod() !== 'POST' || !str_starts_with($path, '/v1/')) {
             return self::json(HttpStatus::NOT_FOUND, ['ok' => false, 'error' => t('sandbox.executor_server.net_takoy_operatsii')]);
         }
@@ -124,6 +137,37 @@ final class ExecutorServer implements RequestHandler {
         return $code === 0
             ? self::json(HttpStatus::OK, ['ok' => true])
             : self::json(HttpStatus::INTERNAL_SERVER_ERROR, ['ok' => false, 'error' => mb_substr(trim($error), 0, 500)]);
+    }
+
+    /**
+     * A file of a folder as the body of the answer, read as it is sent: the call is JSON as in /v1/fetch, the answer is
+     * the bytes with their length.
+     *
+     * spec: brief/channels.md#личные-сообщения-участникам — files of any size, the limit is the messenger's
+     */
+    private function streamFetch(HttpRequest $request): Response {
+        $call = Request::parse('fetch', $request->getBody()->buffer());
+        [$process, $size] = $this->files->openRead($call->principalId, $call->limits, $call->string('path'), $call->int('max_bytes', 1, 1, PHP_INT_MAX));
+        \Amp\async(static function () use ($process): void {
+            \Amp\ByteStream\buffer($process->getStderr());
+            $process->join();
+        })->ignore();
+        return new Response(HttpStatus::OK, ['content-type' => 'application/octet-stream', 'content-length' => (string) $size], $process->getStdout());
+    }
+
+    /**
+     * A file into a folder from the body of the call: what and where in the header x-sandbox-call (JSON as in
+     * /v1/write), the bytes in the body with their length.
+     */
+    private function streamPut(HttpRequest $request): Response {
+        $call = Request::parse('write', $request->getHeader('x-sandbox-call') ?? '');
+        $size = (int) ($request->getHeader('content-length') ?? '-1');
+        if ($size < 0) {
+            throw new SandboxError(t('sandbox.files.stream_no_length'), 400);
+        }
+        $request->getBody()->increaseSizeLimit($size);
+        $this->files->writeFrom($call->principalId, $call->limits, $call->string('path'), $request->getBody(), $size);
+        return self::json(HttpStatus::OK, ['ok' => true]);
     }
 
     /**

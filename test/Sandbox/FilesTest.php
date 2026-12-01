@@ -19,6 +19,26 @@ final class FilesTest extends SandboxTestCase {
         self::assertSame('20007', trim($this->sh(7, 'stat -c %u dir/a.txt')->stdout));
     }
 
+    /**
+     * spec: brief/channels.md#личные-сообщения-участникам — a file larger than any read window goes in and out whole as a
+     *       stream, as the participant, and a fetch over its limit is refused before reading (found on F: a video of 7.8 MB)
+     */
+    public function testALargeFileGoesInAndOutAsAStream(): void {
+        $bytes = random_bytes(30 * 1024 * 1024);
+        $in = new \Amp\ByteStream\ReadableBuffer($bytes);
+        $this->files->writeFrom(7, self::limits(100 * 1024 * 1024), 'video/big.bin', $in, strlen($bytes));
+        self::assertSame('20007', trim($this->sh(7, 'stat -c %u video/big.bin')->stdout));
+
+        [$process, $size] = $this->files->openRead(7, self::limits(100 * 1024 * 1024), 'video/big.bin', 40 * 1024 * 1024);
+        $out = \Amp\ByteStream\buffer($process->getStdout());
+        $process->join();
+        self::assertSame(strlen($bytes), $size);
+        self::assertSame(hash('sha256', $bytes), hash('sha256', $out), 'whole, not cut in the middle');
+
+        $this->expectException(SandboxError::class);
+        $this->files->openRead(7, self::limits(100 * 1024 * 1024), 'video/big.bin', 1024);
+    }
+
     public function testSymlinkEscapeIsRefusedByKernel(): void {
         $this->files->write(8, self::limits(), 'f', 'secret');
         $this->sh(7, 'ln -s ' . $this->workspace->home(8) . '/f link');

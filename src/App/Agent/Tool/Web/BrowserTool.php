@@ -448,14 +448,24 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             return ToolResult::error(t('tool.browser.save_as_bad'));
         }
         $url = Args::string($args, 'url');
+        // spec: brief/internet.md#скачивание-из-браузера — any size: the file streams browser → a local file → the sandbox,
+        //       never whole in memory; the quota of the folder and the messenger it goes to are the limits
+        $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'download-' . bin2hex(random_bytes(8));
         try {
-            $file = $this->browser->download(['profile' => $profile] + ($url === null || trim($url) === '' ? [] : ['url' => trim($url)]), $context->cancellation);
+            $file = $this->browser->downloadTo(['profile' => $profile] + ($url === null || trim($url) === '' ? [] : ['url' => trim($url)]), $local, $context->cancellation);
             $path ??= 'downloads/' . self::fileName($file['name'], $file['mime']);
-            $this->sandbox->put(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $file['bytes'], $context->cancellation);
+            $holder = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context);
+            if ($this->sandbox instanceof \OpenCCK\App\Agent\Sandbox\StreamsFiles) {
+                $this->sandbox->putFrom($holder, $limits, $path, $local, $context->cancellation);
+            } else {
+                $this->sandbox->put($holder, $limits, $path, (string) file_get_contents($local), $context->cancellation);
+            }
         } catch (RuntimeException|\OpenCCK\App\Agent\Sandbox\SandboxFailure $e) {
             return ToolResult::error(t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage()));
+        } finally {
+            @unlink($local);
         }
-        return ToolResult::ok(sprintf(t('tool.browser.downloaded'), $path, number_format(strlen($file['bytes']) / 1_000_000, 1, '.', ''), $file['mime']));
+        return ToolResult::ok(sprintf(t('tool.browser.downloaded'), $path, number_format($file['size'] / 1_000_000, 1, '.', ''), $file['mime']));
     }
 
     /** The path the agent asked for: relative, inside the sandbox; null — none asked; false — a bad one. */

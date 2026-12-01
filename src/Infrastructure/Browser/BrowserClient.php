@@ -59,39 +59,48 @@ final class BrowserClient {
         return $data;
     }
 
-    /** a file the browser gave, at most this big: a video of a minute fits, and the sandbox reads it back whole to send */
-    public const DOWNLOAD_MAX = \OpenCCK\Sandbox\Files::FETCH_MAX;
+    /** a file of any size streams through; an hour is enough for gigabytes inside the host */
+    private const DOWNLOAD_TIMEOUT = 3600;
 
     /**
-     * A file the page downloaded, as bytes: the last one of the profile, or the one at an address fetched with the
-     * page's sign-in. The service sends the file itself, its name in a header; an error comes as JSON.
+     * A file the page downloaded, written into $localFile as it comes: the last one of the profile, or the one at an
+     * address fetched with the page's sign-in. The service sends the file itself, its name in a header; an error comes
+     * as JSON. No limit of size: the messenger the file goes to has its own.
      *
      * spec: brief/internet.md#скачивание-из-браузера
      *
      * @param array<string, mixed> $body
-     * @return array{name: string, bytes: string, mime: string}
+     * @return array{name: string, mime: string, size: int}
      * @throws RuntimeException with a message for the model
      */
-    public function download(array $body, Cancellation $cancellation): array {
+    public function downloadTo(array $body, string $localFile, Cancellation $cancellation): array {
         $request = new Request(rtrim($this->baseUrl, '/') . '/download', 'POST', json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $request->setHeader('authorization', 'Bearer ' . $this->token);
         $request->setHeader('content-type', 'application/json');
-        $request->setTransferTimeout(115);
+        $request->setTransferTimeout(self::DOWNLOAD_TIMEOUT);
         $request->setInactivityTimeout(115);
-        $request->setBodySizeLimit(self::DOWNLOAD_MAX + 1);
+        $request->setBodySizeLimit(PHP_INT_MAX);
         try {
             $response = $this->http->request($request, $cancellation);
-            $bytes = $response->getBody()->buffer($cancellation);
+            $mime = strtolower(trim(explode(';', $response->getHeader('content-type') ?? '')[0]));
+            if ($response->getStatus() !== 200 || $mime === 'application/json') {
+                /** @var mixed $data */
+                $data = json_decode($response->getBody()->buffer($cancellation), true, 4);
+                $error = is_array($data) && isset($data['error']) && is_string($data['error']) ? (string) $data['error'] : '';
+                throw new RuntimeException($error !== '' ? $error : sprintf('HTTP %d', $response->getStatus()));
+            }
+            $out = \Amp\File\openFile($localFile, 'w');
+            try {
+                \Amp\ByteStream\pipe($response->getBody(), $out, $cancellation);
+            } finally {
+                $out->close();
+            }
+        } catch (RuntimeException $e) {
+            throw $e;
         } catch (Throwable $e) {
             throw new RuntimeException(t('browser.browser_client.brauzer_ne_otvetil') . (new \ReflectionClass($e))->getShortName());
         }
-        $mime = strtolower(trim(explode(';', $response->getHeader('content-type') ?? '')[0]));
-        if ($response->getStatus() !== 200 || $mime === 'application/json') {
-            /** @var mixed $data */
-            $data = json_decode($bytes, true, 4);
-            $error = is_array($data) && isset($data['error']) && is_string($data['error']) ? (string) $data['error'] : '';
-            throw new RuntimeException($error !== '' ? $error : sprintf('HTTP %d', $response->getStatus()));
-        }
-        return ['name' => rawurldecode($response->getHeader('x-file-name') ?? ''), 'bytes' => $bytes, 'mime' => $mime === '' ? 'application/octet-stream' : $mime];
+        $size = filesize($localFile);
+        return ['name' => rawurldecode($response->getHeader('x-file-name') ?? ''), 'mime' => $mime === '' ? 'application/octet-stream' : $mime, 'size' => $size === false ? 0 : $size];
     }
 }
