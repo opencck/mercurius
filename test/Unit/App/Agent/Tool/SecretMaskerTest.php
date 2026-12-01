@@ -194,6 +194,10 @@ final class SecretMaskerTest extends TestCase {
             'AUTH = "https://accounts.google.com/o/oauth2/v2/auth"',
             'creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"], token_uri="https://oauth2.googleapis.com/token")',
             'meta: { auth: true }',
+            // found on D: a skill for PHP was refused for a find command
+            "- Синтаксис всех файлов: `find src -name '*.php' -print0 | xargs -0 -n1 php -l`",
+            'find . -path ./vendor -prune -o -perm -u+x -print',
+            'mkdir -parents x; docker run -publish 80:80 nginx',
         ] as $text) {
             self::assertSame($text, SecretMasker::mask($text), $text);
         }

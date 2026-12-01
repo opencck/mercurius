@@ -43,8 +43,11 @@ final class OutwardActionClassifier {
      */
     public function classify(string $command): Classification {
         $command = self::inertPatterns($command);
+        // a single-quoted string is literal to the shell: a backtick or $( inside it runs nothing (sed -i 's/`.env`/…/').
+        // Code handed to an interpreter in quotes (bash -c '…') is still found: the interpreter stands outside them.
+        $probe = preg_replace("/'[^']*'/", "''", $command) ?? $command;
         foreach (self::OPAQUE as $pattern) {
-            if (preg_match($pattern, $command) === 1) {
+            if (preg_match($pattern, $probe) === 1) {
                 // spec: brief/agent-loop.md#команды-в-песочнице — code inside a command is the same code as in a file, and a
                 //       file runs without a card: the card stays only where the text names a program that acts outward
                 $named = array_values(array_filter(self::OUTWARD, static fn(string $program): bool => preg_match('/(?<![\w.-])' . $program . '(?![\w-])/', $command) === 1));

@@ -125,7 +125,8 @@ final class SecretMasker {
             '#(://[^/\s:@]+:)[^/\s@]+@#' => '$1***@',
             '#(://)[A-Za-z0-9._~%-]{16,}@#' => '$1***@',
             // command-line passwords: mysql -phunter2, --password secret (a port like -p22 or -p 22 stays)
-            '/(\s-p)(?=[^\s]*[A-Za-z])[^\s]{4,}/' => '$1***',
+            // not an option word that starts with p: find -print0 -prune -path -perm, docker -publish (found on D)
+            '/(\s-p)(?!(?:rint0?|rune|ath|erm|arents|ublish|ort|rofile|refix|rogress|rivileged|ull|lain|retty|ython)(?![A-Za-z]))(?=[^\s]*[A-Za-z])[^\s]{4,}/' => '$1***',
             '/(--password[\s=]+)\S+/i' => '$1***',
             // JSON: "password": "…", "X-Api-Key":"…"
             '/("' . $name . '"\s*:\s*)' . self::PLACEHOLDER . '"(?:[^"\\\\]|\\\\.)*"/i' => '$1"***"',
