@@ -126,6 +126,22 @@ final class ModelLedgerTest extends AsyncTestCase {
         self::assertSame(0.0, $this->store->usage[$this->north->id . '|1796169600']['reservedUsd']);
     }
 
+    public function testMediaReservesItsCallPrice(): void {
+        // spec: brief/network.md#предоставление-и-пределы — a model of media has no price per token: a call reserves the
+        //       most such a call may cost, so a dollar limit holds for pictures and videos too
+        $this->shares->limit($this->north->id, null, 1.0, null);
+        $this->ledger->reserve($this->north, self::model([], 'key', null, 'image'), 10, 1, 'c1');
+        self::assertSame(ModelLedger::MEDIA_RESERVE['image'], $this->store->usage[$this->north->id . '|1796169600']['reservedUsd']);
+        try {
+            $this->ledger->reserve($this->north, self::model([], 'key', null, 'film'), 10, 1, 'c2');
+            self::fail('a video may cost more than the limit holds');
+        } catch (ModelCallError $e) {
+            self::assertSame('limit', $e->reason);
+        }
+        $this->ledger->reserve($this->north, self::model([], 'none', null, 'film'), 10, 1, 'c3');
+        self::assertSame(ModelLedger::MEDIA_RESERVE['image'], $this->store->usage[$this->north->id . '|1796169600']['reservedUsd'], 'nobody pays for a subscription');
+    }
+
     public function testMissingMaxTokensReservesModelCeiling(): void {
         $this->shares->limit($this->north->id, null, null, 1_000_000);
         $this->ledger->reserve($this->north, self::model([], 'key', 4000), 100, null, 'c1');
@@ -175,7 +191,7 @@ final class ModelLedgerTest extends AsyncTestCase {
     }
 
     /** @param array<string, float> $price */
-    private static function model(array $price = [], string $paid = 'key', ?int $maxOutput = 8000): SharedModel {
-        return new SharedModel('opus', 'claude:claude-opus-5', 'chat', new PeerModel('opus', 'chat', 'Opus', ['text'], 200000, $maxOutput, true, [], [], $price, $paid));
+    private static function model(array $price = [], string $paid = 'key', ?int $maxOutput = 8000, string $kind = 'chat'): SharedModel {
+        return new SharedModel('opus', 'claude:claude-opus-5', $kind, new PeerModel('opus', $kind, 'Opus', ['text'], 200000, $maxOutput, true, [], [], $price, $paid));
     }
 }
