@@ -217,6 +217,87 @@ final class PeerChatClientTest extends AsyncTestCase {
         self::assertSame($this->now + 6 * 3600, $pause['until']);
     }
 
+    public function testNoAccessAtTheNeighbourBenchesTheModel(): void {
+        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — the neighbour lost its sign-in, its key or its
+        //       money: no repeat, the model is off with the reason, the owner hears once
+        foreach (['auth' => 'paused', 'insufficient_credits' => null] as $kind => $reason) {
+            $pauses = $this->pauses();
+            try {
+                self::refusing(new ModelCallError($kind, $reason, null, null, 'x'), $pauses)->complete(self::request());
+                self::fail('a refusal is an error');
+            } catch (LlmException $e) {
+                self::assertFalse($e->retryable(), $kind);
+            }
+            $pause = $pauses->blocking(ModelRef::parse('peer-north:openrouter:a/opus'));
+            self::assertNotNull($pause, $kind);
+            self::assertSame(ProviderPauses::PLAN, $pause['why']);
+            self::assertSame($this->now + PeerChatClient::ACCESS_PAUSE, $pause['until']);
+        }
+    }
+
+    public function testPausedWithoutResetWaitsWhatItWasTold(): void {
+        $pauses = $this->pauses();
+        try {
+            self::refusing(new ModelCallError('rate_limited', 'paused', 120.0, null, 'x'), $pauses)->complete(self::request());
+            self::fail('a paused model is an error');
+        } catch (LlmException $e) {
+            self::assertSame(120.0, $e->retryAfter);
+        }
+        $pause = $pauses->blocking(ModelRef::parse('peer-north:openrouter:a/opus'));
+        self::assertNotNull($pause);
+        self::assertSame($this->now + 120, $pause['until']);
+    }
+
+    public function testModelOutsidePlanAtTheNeighbourIsBenched(): void {
+        $pauses = $this->pauses();
+        try {
+            self::refusing(new ModelCallError('bad_request', 'plan', null, null, 'x'), $pauses)->complete(self::request());
+            self::fail('a refusal is an error');
+        } catch (LlmException $e) {
+            self::assertFalse($e->retryable());
+        }
+        $pause = $pauses->blocking(ModelRef::parse('peer-north:openrouter:a/opus'));
+        self::assertNotNull($pause);
+        self::assertSame(ProviderPauses::PLAN, $pause['why']);
+        self::assertSame($this->now + 6 * 3600, $pause['until']);
+    }
+
+    public function testThrottleIsRepeatedAsUsual(): void {
+        $pauses = $this->pauses();
+        try {
+            self::refusing(new ModelCallError('rate_limited', null, 5.0, null, 'x'), $pauses)->complete(self::request());
+            self::fail('a refusal is an error');
+        } catch (LlmException $e) {
+            self::assertTrue($e->retryable());
+            self::assertSame(5.0, $e->retryAfter);
+            self::assertSame(429, $e->status);
+        }
+        self::assertNull($pauses->blocking(ModelRef::parse('peer-north:openrouter:a/opus')), 'a throttle is not a pause');
+    }
+
+    public function testTooLongRequestIsContextLength(): void {
+        try {
+            self::refusing(new ModelCallError('context_length', null, null, null, 'x'), null)->complete(self::request());
+            self::fail('a refusal is an error');
+        } catch (LlmException $e) {
+            self::assertSame(ErrorKind::ContextLength, $e->kind, 'the run compacts its context, as with any provider');
+        }
+    }
+
+    public function testServedCallPausesNothing(): void {
+        // a call served for another agent carries its path: a forged loop must not take the model off this agent's choice
+        $pauses = $this->pauses();
+        \OpenCCK\App\Peer\Models\ModelChain::within(['SHA256:' . str_repeat('b', 64)], function () use ($pauses): void {
+            try {
+                self::refusing(new ModelCallError('bad_request', 'loop', null, null, 'loop', \Mercurius\Peer\A2a::ERR_LOOP), $pauses)->complete(self::request());
+                self::fail('a loop is an error');
+            } catch (LlmException $e) {
+                self::assertSame(508, $e->status);
+            }
+        });
+        self::assertNull($pauses->blocking(ModelRef::parse('peer-north:openrouter:a/opus')));
+    }
+
     public function testNoGrantRefreshes(): void {
         $refreshed = 0;
         $refresh = static function () use (&$refreshed): void {

@@ -268,6 +268,30 @@ final class PeerModelServerTest extends AsyncTestCase {
         self::assertSame('failed', $this->store->callOf($this->north->id, 'k1'));
     }
 
+    public function testLostSignInIsPausedOfItsKind(): void {
+        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — the giver pauses its subscription by its own
+        //       rules; the neighbour hears a pause of the kind Auth, not a throttle to repeat
+        $this->shares->give($this->north->id, null, 'claude', 1);
+        $this->llm->error = new LlmException(ErrorKind::Auth, 'token expired', 401);
+        $e = $this->refused('paused', fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1', 'claude:claude-opus-5')));
+        self::assertSame('auth', $e->kind);
+        self::assertGreaterThan(time(), $e->resetsAt);
+    }
+
+    public function testThrottleIsNotAPause(): void {
+        $this->shares->give($this->north->id, null, 'openrouter', 1);
+        $this->llm->error = new LlmException(ErrorKind::RateLimited, 'slow down', 429, 5.0);
+        $e = $this->refused(null, fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
+        self::assertSame(['rate_limited', 5.0, null], [$e->kind, $e->retryAfter, $e->resetsAt]);
+    }
+
+    public function testTooLongRequestKeepsItsKind(): void {
+        $this->shares->give($this->north->id, null, 'openrouter', 1);
+        $this->llm->error = new LlmException(ErrorKind::ContextLength, 'too long', 400);
+        $e = $this->refused(null, fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
+        self::assertSame('context_length', $e->kind);
+    }
+
     public function testCancelStopsProvider(): void {
         $this->shares->give($this->north->id, null, 'openrouter', 1);
         $this->llm->hold();

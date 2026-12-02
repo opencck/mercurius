@@ -31,9 +31,14 @@ use function Mercurius\I18n\t;
  * is an error of a provider with its kind, retryAfter and resetsAt, so the repeats, the pauses and the next model of a
  * category work as with any provider. Which refusal stops what:
  * - `limit` — the limit of this agent at the neighbour is used up: the whole provider waits for the next period;
- * - `paused` — the model is used up at the neighbour: that model waits;
- * - `loop` — the call came back to an agent it passed: the model is off the choice for six hours;
+ * - `paused` — the model is used up at the neighbour: that model waits until the reset, or as long as it was told;
+ * - a neighbour without access to its provider (`auth`, `insufficient_credits`) — the model is off for an hour, no
+ *   repeat, the owner hears once;
+ * - `plan`, `loop` — the model is off the choice for six hours;
  * - `no_grant`, `gone` — the list of the neighbour is read anew.
+ *
+ * A call served for another agent (a path in the chain) pauses nothing: the path is the word of that agent, and a
+ * forged one must not take a model off the choice of this agent (spec: brief/network.md#цепочки-моделей).
  *
  * The references have no client of a neighbour's model; the pauses are those of a provider on a key
  * (ref: src/Infrastructure/Llm/ProviderRouter.php — noted()).
@@ -43,6 +48,10 @@ use function Mercurius\I18n\t;
 final class PeerChatClient implements LlmClient {
     /** how long a model that made a loop stays off the choice */
     public const LOOP_PAUSE = 6 * 3600;
+    /** how long a model whose neighbour lost access to its provider stays off the choice */
+    public const ACCESS_PAUSE = 3600;
+    /** the longest wait a neighbour may name: a pause past it is a mistake or a lie */
+    private const WAIT_MAX = 31 * 86400;
     /** the provider waits this long for the next period when the neighbour did not name it */
     private const LIMIT_PAUSE = 3600;
 
@@ -121,19 +130,48 @@ final class PeerChatClient implements LlmClient {
             },
         };
         $kind = ErrorKind::tryFrom($e->kind) ?? ErrorKind::Unknown;
-        if ($e->reason === 'loop' || $e->reason === 'no_grant' || $e->reason === 'revoked' || $e->reason === 'gone') {
+        if (in_array($e->reason, ['loop', 'no_grant', 'revoked', 'gone', 'plan'], true)) {
             // the same call fails the same way: the next model of the category is taken, not this one again
             $kind = ErrorKind::BadRequest;
         }
-        $ref = $this->provider . ':' . $model;
-        match ($e->reason) {
-            'limit' => $this->pauses?->pause($this->provider, $e->resetsAt ?? time() + self::LIMIT_PAUSE, ProviderPauses::LIMIT, $e->getMessage()),
-            'paused' => $e->resetsAt === null ? null : $this->pauses?->pause($ref, $e->resetsAt, ProviderPauses::LIMIT, $e->getMessage()),
-            'loop' => $this->pauses?->pauseFor($ref, self::LOOP_PAUSE, ProviderPauses::PLAN, t('peer.models.loop_pause')),
-            'no_grant', 'gone', 'revoked' => $this->refresh(),
-            default => null,
-        };
-        return new LlmException($kind, $this->provider . ': ' . $e->getMessage(), $status, $e->retryAfter, $e, $e->resetsAt);
+        self::pauseOn($e, $this->pauses, $this->provider, $this->provider . ':' . $model);
+        if (in_array($e->reason, ['no_grant', 'gone', 'revoked'], true)) {
+            $this->refresh();
+        }
+        $resetsAt = $e->resetsAt !== null && $e->resetsAt <= time() + self::WAIT_MAX ? $e->resetsAt : null;
+        $retryAfter = $e->retryAfter !== null && $e->retryAfter <= self::WAIT_MAX ? $e->retryAfter : null;
+        return new LlmException($kind, $this->provider . ': ' . ChatWire::clean(mb_substr($e->getMessage(), 0, 300)), $status, $retryAfter, $e, $resetsAt);
+    }
+
+    /**
+     * The pause a refusal of a neighbour calls for, for its text models and its models of media alike.
+     *
+     * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
+     */
+    public static function pauseOn(ModelCallError $e, ?ProviderPauses $pauses, string $provider, string $ref): void {
+        if ($pauses === null || \OpenCCK\App\Peer\Models\ModelChain::path() !== []) {
+            return;
+        }
+        $until = $e->resetsAt !== null && $e->resetsAt <= time() + self::WAIT_MAX ? $e->resetsAt : null;
+        $wait = $e->retryAfter !== null && $e->retryAfter > 0.0 ? (int) ceil(min($e->retryAfter, self::WAIT_MAX)) : null;
+        try {
+            // a used-up limit at the neighbour is told as InsufficientCredits too: the limit decides
+            if ($e->reason !== 'limit' && ($e->kind === 'auth' || $e->kind === 'insufficient_credits')) {
+                $pauses->pauseFor($ref, self::ACCESS_PAUSE, ProviderPauses::PLAN, t('peer.models.no_access_pause'));
+                return;
+            }
+            match ($e->reason) {
+                'limit' => $until === null ? $pauses->pauseFor($provider, self::LIMIT_PAUSE, ProviderPauses::LIMIT, $e->getMessage()) : $pauses->pause($provider, $until, ProviderPauses::LIMIT, $e->getMessage()),
+                'paused' => $until !== null
+                    ? $pauses->pause($ref, $until, ProviderPauses::LIMIT, $e->getMessage())
+                    : ($wait === null ? null : $pauses->pauseFor($ref, $wait, ProviderPauses::LIMIT, $e->getMessage())),
+                'plan' => $pauses->pauseFor($ref, self::LOOP_PAUSE, ProviderPauses::PLAN, t('peer.models.plan_pause')),
+                'loop' => $pauses->pauseFor($ref, self::LOOP_PAUSE, ProviderPauses::PLAN, t('peer.models.loop_pause')),
+                default => null,
+            };
+        } catch (Throwable) {
+            // the pause is a courtesy: the call failed either way
+        }
     }
 
     private function refresh(): void {

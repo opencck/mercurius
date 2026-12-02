@@ -33,8 +33,6 @@ use function Mercurius\I18n\t;
  *      here the neighbour polls its provider and this side waits for its outcome
  */
 final class PeerMedia implements RegistryMedia {
-    private const LIMIT_PAUSE = 3600;
-
     /** @var array<string, DeferredFuture<null>> the calls waited for, by their keys */
     private array $waiters = [];
 
@@ -220,16 +218,7 @@ final class PeerMedia implements RegistryMedia {
 
     /** A refusal of the neighbour stops what it names, as for its text models. */
     private function refused(ModelCallError $e, string $provider, string $ref): void {
-        try {
-            match ($e->reason) {
-                'limit' => $this->pauses?->pause($provider, $e->resetsAt ?? time() + self::LIMIT_PAUSE, ProviderPauses::LIMIT, $e->getMessage()),
-                'paused' => $e->resetsAt === null ? null : $this->pauses?->pause($ref, $e->resetsAt, ProviderPauses::LIMIT, $e->getMessage()),
-                'loop' => $this->pauses?->pauseFor($ref, PeerChatClient::LOOP_PAUSE, ProviderPauses::PLAN, t('peer.models.loop_pause')),
-                default => null,
-            };
-        } catch (Throwable) {
-            // the pause is a courtesy: the call failed either way
-        }
+        PeerChatClient::pauseOn($e, $this->pauses, $provider, $ref);
     }
 
     /** @param array<array-key, mixed> $data */

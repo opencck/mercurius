@@ -330,7 +330,7 @@ final class PeerModelServer {
             }
         } catch (LlmException $e) {
             $this->record($model, null, $e->kind->value, $started);
-            throw self::refusal($e);
+            throw $this->refusal($e, ModelRef::parse($model->ref));
         } catch (CancelledException) {
             $why = $this->calls->whyStopped($agent->id, $callKey);
             $this->record($model, null, 'cancelled', $started);
@@ -502,17 +502,24 @@ final class PeerModelServer {
     /**
      * A failure of the provider as a refusal for the neighbour: its kind and times, not its words — they may name a
      * model hidden by an alias or a link above in a chain. A loop found above stays a loop; a window used up above is a
-     * pause of the model below until the same time.
+     * pause of the model below until the same time. A pause this agent put on the provider or the model by its own
+     * rules (a lost sign-in, a window without a named time) goes as `paused` of its kind until it ends.
      *
      * spec: brief/network.md#цепочки-моделей
+     * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
      */
-    private static function refusal(LlmException $e): ModelCallError {
+    private function refusal(LlmException $e, ModelRef $ref): ModelCallError {
         $above = $e->getPrevious();
         if ($above instanceof ModelCallError && $above->reason === 'loop') {
             return new ModelCallError('bad_request', 'loop', null, null, t('peer.models.loop'), A2a::ERR_LOOP);
         }
-        $reason = $e->modelOutsidePlan() ? 'plan' : ($e->kind === ErrorKind::RateLimited && $e->resetsAt !== null ? 'paused' : null);
-        return new ModelCallError($e->kind->value, $reason, $e->retryAfter, $e->resetsAt, t('peer.models.error.' . $e->kind->value));
+        if ($e->modelOutsidePlan()) {
+            return new ModelCallError($e->kind->value, 'plan', null, null, t('peer.models.error.' . $e->kind->value));
+        }
+        $pause = $this->pauses?->blocking($ref);
+        $resetsAt = $e->resetsAt ?? ($pause === null || $pause['why'] === ProviderPauses::PLAN ? null : $pause['until']);
+        $reason = $resetsAt !== null && in_array($e->kind, [ErrorKind::RateLimited, ErrorKind::Auth, ErrorKind::InsufficientCredits], true) ? 'paused' : null;
+        return new ModelCallError($e->kind->value, $reason, $e->retryAfter, $reason === null ? $e->resetsAt : $resetsAt, t('peer.models.error.' . $e->kind->value));
     }
 
     /**
