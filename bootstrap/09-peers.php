@@ -349,19 +349,16 @@ if ($a2aServer !== null) {
     });
     // spec: brief/network.md#цепочки-моделей — what this agent holds changed (a neighbour or an MCP gave or took a
     //       model): the agents it gives to read their lists again
-    // a provider held here dropped out or came back: the calls through it end by themselves, none is stopped
-    $providerRegistry->onChange(static function () use ($peerModels): void {
+    // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a provider held here dropped out or came back, a
+    //       model left a catalog, a participant got another role: the neighbours read their lists again; running calls
+    //       are carried through
+    $reread = static function () use ($peerModels): void {
         $peerModels->changed(null, null, stop: false);
-    });
-    // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a model left a catalog, a participant got another
-    //       role: the neighbours read their lists again; running calls are carried through
+    };
+    $providerRegistry->onChange($reread);
     /** @var \OpenCCK\Infrastructure\Module\ModelCatalogModule $modelCatalogModule made with the models */
-    $modelCatalogModule->onChanged(static function () use ($peerModels): void {
-        $peerModels->changed(null, null, stop: false);
-    });
-    $policies->onChange(static function () use ($peerModels): void {
-        $peerModels->changed(null, null, stop: false);
-    });
+    $modelCatalogModule->onChanged($reread);
+    $policies->onChange($reread);
     // the files of the calls lie on the disk an hour, then go
     $callFiles = new \OpenCCK\App\Peer\Models\CallFiles(PATH_ROOT . '/storage/app/a2a-model-files', $modelFilesMax);
     $peerModels->useFiles($callFiles);

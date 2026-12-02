@@ -336,14 +336,10 @@ final class PeerNetwork {
     /** Revokes the key of an agent and closes the connections it has open with this one. */
     public function revoke(string $name): bool {
         $fingerprints = [];
-        foreach ($this->peers->keys() as $key) {
-            if ($key['name'] === $name && !$key['revoked']) {
-                $fingerprints[] = $key['fingerprint'];
-            }
-        }
         $principals = [];
         foreach ($this->peers->keys() as $key) {
             if ($key['name'] === $name && !$key['revoked']) {
+                $fingerprints[] = $key['fingerprint'];
                 $principals[$key['principal']] = true;
             }
         }

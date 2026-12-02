@@ -63,7 +63,7 @@ final class ModelLedger {
         $input = max(0, $inputTokens);
         $limit = $this->shares->limitOf($agent);
         [$start, $next] = self::bounds($limit['period'] ?? 'day', $this->now());
-        $usd = $model->about->paid === 'none' ? 0.0 : self::price($model->about->price, $input, $output);
+        $usd = self::costOf($model, $input, $output);
         $floor = $model->about->paid === 'none' ? 0.0 : (self::MEDIA_RESERVE[$model->kind] ?? 0.0);
         if ($floor > $usd) {
             // under a small limit a call of media goes ahead while some of it is left, and settles at what it cost

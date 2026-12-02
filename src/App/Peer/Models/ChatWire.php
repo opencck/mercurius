@@ -47,6 +47,8 @@ final class ChatWire {
     private const USD_SANE = 10_000.0;
     private const ROLES = ['system' => Role::System, 'user' => Role::User, 'assistant' => Role::Assistant, 'tool' => Role::Tool];
     private const TEXT_MAX = 28_000_000;
+    /** a rough token, where nobody counted: the same at the giver and at the receiver */
+    public const CHARS_PER_TOKEN = 4;
 
     /**
      * The request the receiver sent, for the model here.
@@ -220,6 +222,20 @@ final class ChatWire {
             $event instanceof ToolCallDelta => ['tool' => ['index' => $event->index, 'id' => $event->id, 'name' => $event->name, 'args' => $event->argumentsFragment]],
             default => null,
         };
+    }
+
+    /**
+     * Tokens of a text or of a request on the wire by its size, where no provider counted them: both sides of a call
+     * count the same way.
+     *
+     * @param string|array<array-key, mixed> $wire
+     */
+    public static function tokensOf(string|array $wire): int {
+        if (is_array($wire)) {
+            $json = json_encode($wire, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $wire = $json === false ? '' : $json;
+        }
+        return (int) ceil(strlen($wire) / self::CHARS_PER_TOKEN);
     }
 
     /** Text from another agent without invisible format characters and controls other than the line breaks. */

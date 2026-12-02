@@ -50,8 +50,6 @@ final class PeerChatClient implements LlmClient {
     public const LOOP_PAUSE = 6 * 3600;
     /** how long a model whose neighbour lost access to its provider stays off the choice */
     public const ACCESS_PAUSE = 3600;
-    /** characters of a request or an answer counted as one token, when the neighbour did not count */
-    private const CHARS_PER_TOKEN = 4;
     /** the longest wait a neighbour may name: a pause past it is a mistake or a lie */
     private const WAIT_MAX = 31 * 86400;
     /** the provider waits this long for the next period when the neighbour did not name it */
@@ -114,10 +112,9 @@ final class PeerChatClient implements LlmClient {
         if ($answer['usageUnreadable']) {
             // spec: brief/network.md#пограничные-случаи-связь-получатель-цепочка — the spend of the neighbour is not
             //       readable: the call is counted here by the size of the request and the answer, its cost unknown
-            $json = json_encode($wire, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $response = new ChatResponse($response->text, $response->toolCalls, $response->finishReason, new \Mercurius\Llm\Usage(
-                (int) ceil(strlen($json === false ? '' : $json) / self::CHARS_PER_TOKEN),
-                (int) ceil(strlen($response->text . $response->reasoning) / self::CHARS_PER_TOKEN),
+                ChatWire::tokensOf($wire),
+                ChatWire::tokensOf($response->text . $response->reasoning),
                 0,
                 0,
                 0,
@@ -156,9 +153,20 @@ final class PeerChatClient implements LlmClient {
         if (in_array($e->reason, ['no_grant', 'gone', 'revoked'], true)) {
             $this->refresh();
         }
-        $resetsAt = $e->resetsAt !== null && $e->resetsAt <= time() + self::WAIT_MAX ? $e->resetsAt : null;
-        $retryAfter = $e->retryAfter !== null && $e->retryAfter <= self::WAIT_MAX ? $e->retryAfter : null;
+        [$resetsAt, $retryAfter] = self::waits($e);
         return new LlmException($kind, $this->provider . ': ' . ChatWire::clean(mb_substr($e->getMessage(), 0, 300)), $status, $retryAfter, $e, $resetsAt);
+    }
+
+    /**
+     * The times a neighbour named, within reason: a time past WAIT_MAX or not ahead is not taken.
+     *
+     * @return array{?int, ?float} resetsAt, retryAfter
+     */
+    private static function waits(ModelCallError $e): array {
+        return [
+            $e->resetsAt !== null && $e->resetsAt <= time() + self::WAIT_MAX ? $e->resetsAt : null,
+            $e->retryAfter !== null && $e->retryAfter > 0.0 && $e->retryAfter <= self::WAIT_MAX ? $e->retryAfter : null,
+        ];
     }
 
     /**
@@ -170,8 +178,8 @@ final class PeerChatClient implements LlmClient {
         if ($pauses === null || \OpenCCK\App\Peer\Models\ModelChain::path() !== []) {
             return;
         }
-        $until = $e->resetsAt !== null && $e->resetsAt <= time() + self::WAIT_MAX ? $e->resetsAt : null;
-        $wait = $e->retryAfter !== null && $e->retryAfter > 0.0 ? (int) ceil(min($e->retryAfter, self::WAIT_MAX)) : null;
+        [$until, $retryAfter] = self::waits($e);
+        $wait = $retryAfter === null ? null : (int) ceil($retryAfter);
         try {
             // a used-up limit at the neighbour is told as InsufficientCredits too: the limit decides
             if ($e->reason !== 'limit' && ($e->kind === 'auth' || $e->kind === 'insufficient_credits')) {

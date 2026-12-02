@@ -54,8 +54,6 @@ final class PeerModelServer {
     private const CALL_KEY = '~^[A-Za-z0-9._:-]{1,100}$~D';
     /** a fingerprint in a path, at most */
     private const PATH_ITEM_MAX = 100;
-    /** characters per token, to reserve the input of a request by its size */
-    private const CHARS_PER_TOKEN = 4;
     /** the arguments each kind of media takes, in this order; the first one of image, voice and film is required */
     private const MEDIA_ARGS = [
         'image' => ['prompt', 'aspect_ratio'],
@@ -306,7 +304,7 @@ final class PeerModelServer {
                 $runner = $this->mediaRunner ?? throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'kind'));
                 $files = $this->files ?? throw self::noFiles();
                 $args = self::mediaArgs($kind, $request, $files, $agent);
-                $this->ledger->reserve($agent, $model, self::inputTokens($request), 1, $callKey);
+                $this->ledger->reserve($agent, $model, ChatWire::tokensOf($request), 1, $callKey);
                 $reserved = true;
                 $pause = $this->pauses?->blocking(ModelRef::parse($model->ref));
                 if ($pause !== null) {
@@ -321,14 +319,15 @@ final class PeerModelServer {
                 return $result;
             }
             $chat = self::cached(ChatWire::request($request, $model->ref, $this->media($agent)), $agent, $request);
-            $this->ledger->reserve($agent, $model, self::inputTokens($request), $chat->maxTokens, $callKey);
+            $input = ChatWire::tokensOf($request);
+            $this->ledger->reserve($agent, $model, $input, $chat->maxTokens, $callKey);
             $reserved = true;
             $pause = $this->pauses?->blocking(ModelRef::parse($model->ref));
             if ($pause !== null) {
                 throw new ModelCallError('rate_limited', 'paused', null, $pause['until'], t('peer.models.paused'));
             }
             // spec: brief/network.md#цепочки-моделей — a model of a neighbour called for this call takes its path further
-            $result = ModelChain::within($path, fn(): array => $this->run($agent, $model, $chat, $callKey, ($params['stream'] ?? false) === true ? $notify : null, $notify, $gone, self::inputTokens($request)));
+            $result = ModelChain::within($path, fn(): array => $this->run($agent, $model, $chat, $callKey, ($params['stream'] ?? false) === true ? $notify : null, $notify, $gone, $input));
             $this->calls->finish($agent->id, $callKey, $result);
             return $result;
         } catch (ModelCallError $e) {
@@ -356,7 +355,7 @@ final class PeerModelServer {
      * @param (Closure(string, array<string, mixed>): void)|null $notify
      * @return array<string, mixed>
      */
-    private function run(Member $agent, SharedModel $model, ChatRequest $chat, string $callKey, ?Closure $pieces, ?Closure $notify, ?Cancellation $gone, int $inputTokens = 0): array {
+    private function run(Member $agent, SharedModel $model, ChatRequest $chat, string $callKey, ?Closure $pieces, ?Closure $notify, ?Cancellation $gone, int $inputTokens): array {
         $cancellation = new CompositeCancellation(
             $this->calls->cancellation($agent->id, $callKey),
             $gone ?? new NullCancellation(),
@@ -416,7 +415,7 @@ final class PeerModelServer {
         if ($chars === 0) {
             return;
         }
-        $output = (int) ceil($chars / self::CHARS_PER_TOKEN);
+        $output = (int) ceil($chars / ChatWire::CHARS_PER_TOKEN);
         try {
             $this->ledger->settle($agent, $callKey, $inputTokens, $output, ModelLedger::costOf($model, $inputTokens, $output), $model->about->paid, 'failed', $why);
         } catch (Throwable $e) {
@@ -594,10 +593,13 @@ final class PeerModelServer {
         if ($e->modelOutsidePlan()) {
             return new ModelCallError($e->kind->value, 'plan', null, null, t('peer.models.error.' . $e->kind->value));
         }
-        $pause = $this->pauses?->blocking($ref);
-        $resetsAt = $e->resetsAt ?? ($pause === null || $pause['why'] === ProviderPauses::PLAN ? null : $pause['until']);
-        $reason = $resetsAt !== null && in_array($e->kind, [ErrorKind::RateLimited, ErrorKind::Auth, ErrorKind::InsufficientCredits], true) ? 'paused' : null;
-        return new ModelCallError($e->kind->value, $reason, $e->retryAfter, $reason === null ? $e->resetsAt : $resetsAt, t('peer.models.error.' . $e->kind->value));
+        $resetsAt = $e->resetsAt;
+        $waits = in_array($e->kind, [ErrorKind::RateLimited, ErrorKind::Auth, ErrorKind::InsufficientCredits], true);
+        if ($waits && $resetsAt === null) {
+            $pause = $this->pauses?->blocking($ref);
+            $resetsAt = $pause === null || $pause['why'] === ProviderPauses::PLAN ? null : $pause['until'];
+        }
+        return new ModelCallError($e->kind->value, $waits && $resetsAt !== null ? 'paused' : null, $e->retryAfter, $resetsAt, t('peer.models.error.' . $e->kind->value));
     }
 
     /**
@@ -666,11 +668,6 @@ final class PeerModelServer {
         return $chat->withExtra(['prompt_cache_key' => substr(hash('sha256', $agent->id . '|' . $session), 0, 32)]);
     }
 
-    /** @param array<array-key, mixed> $request */
-    private static function inputTokens(array $request): int {
-        $json = json_encode($request, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        return (int) ceil(strlen($json === false ? '' : $json) / self::CHARS_PER_TOKEN);
-    }
 
     /** @param array<array-key, mixed> $params */
     private static function callKey(array $params): string {
