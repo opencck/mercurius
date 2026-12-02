@@ -74,4 +74,22 @@ final class ProviderRegistryTest extends TestCase {
         self::assertNull($registry->client('peer-north'));
         self::assertSame([], $registry->available());
     }
+
+    /** spec: brief/network.md#цепочки-моделей — a change is told, a put again that changes nothing is not */
+    public function testChangesAreToldOnce(): void {
+        $registry = new ProviderRegistry();
+        $told = [];
+        $registry->onChange(static function () use (&$told): void {
+            $told[] = 1;
+        });
+        $registry->add('peer-a', ProviderRegistry::PEER, 'peer:a', 'A', [self::model('m1')]);
+        $registry->add('peer-a', ProviderRegistry::PEER, 'peer:a', 'A', [self::model('m1')]);
+        self::assertCount(1, $told, 'the same list again is no change');
+        $registry->add('peer-a', ProviderRegistry::PEER, 'peer:a', 'A', [self::model('m1'), self::model('m2')]);
+        $registry->suspend('peer:a', 'gone');
+        $registry->suspend('peer:a', 'gone');
+        $registry->remove('peer:a');
+        $registry->remove('peer:a');
+        self::assertCount(4, $told);
+    }
 }

@@ -40,8 +40,9 @@ final class PeerMedia implements RegistryMedia {
 
     /**
      * @param Closure(string): ?string $fingerprintOf the fingerprint of the neighbour of a provider; null — not a neighbour
-     * @param Closure(string, string, string, string, array<string, mixed>, Cancellation): array<array-key, mixed> $call
-     *        CallModel: the fingerprint, the key of the call, the model, the kind, the request; its result
+     * @param Closure(string, string, string, string, array<string, mixed>, Cancellation, list<string>): array<array-key, mixed> $call
+     *        CallModel: the fingerprint, the key of the call, the model, the kind, the request, the path of the call this
+     *        one serves; its result
      * @param Closure(string, string, Cancellation): array<array-key, mixed> $state GetModelCall
      * @param Closure(string, string, string, string): string $put gives a file ahead: its path, name and type; its number
      * @param Closure(string, string, string): void $get takes a file of the result by its number to a path
@@ -83,7 +84,7 @@ final class PeerMedia implements RegistryMedia {
         $key = bin2hex(random_bytes(16));
         try {
             $request = $this->request($fingerprint, $args);
-            $result = ($this->call)($fingerprint, $key, $model, $kind, $request, $cancellation);
+            $result = ($this->call)($fingerprint, $key, $model, $kind, $request, $cancellation, \OpenCCK\App\Peer\Models\ModelChain::path());
             if (($result['state'] ?? null) === 'working') {
                 $result = $this->await($fingerprint, $key, $cancellation);
             }

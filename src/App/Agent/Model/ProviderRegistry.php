@@ -6,6 +6,7 @@ namespace OpenCCK\App\Agent\Model;
 
 use DomainException;
 use Mercurius\Llm\LlmClient;
+use Closure;
 
 use function Mercurius\I18n\t;
 
@@ -26,8 +27,22 @@ final class ProviderRegistry {
     /** @var array<string, array{source: string, owner: string, about: string, available: bool, reason: string, client: ?LlmClient, models: list<OfferedModel>}> */
     private array $providers = [];
 
+    /** @var list<Closure(): void> */
+    private array $listeners = [];
+
     /** @param list<string> $reserved the names of the providers the installation knows, whether or not they have a key */
     public function __construct(private readonly array $reserved = []) {}
+
+    /**
+     * Hears every change of what the registry holds: a provider came, went, stopped or its models changed. A put
+     * again that changes nothing is not told, so two agents that give each other models do not ask each other forever.
+     *
+     * spec: brief/network.md#цепочки-моделей
+     * @param Closure(): void $listener
+     */
+    public function onChange(Closure $listener): void {
+        $this->listeners[] = $listener;
+    }
 
     /**
      * Who holds a name now; null — it is free for this owner.
@@ -51,7 +66,9 @@ final class ProviderRegistry {
         if ($by !== null) {
             throw new DomainException(sprintf(t('model.registry.taken'), $name, $by));
         }
-        $this->providers[$name] = ['source' => $source, 'owner' => $owner, 'about' => $about, 'available' => true, 'reason' => '', 'client' => $client, 'models' => $models];
+        $this->changing(function () use ($name, $source, $owner, $about, $client, $models): void {
+            $this->providers[$name] = ['source' => $source, 'owner' => $owner, 'about' => $about, 'available' => true, 'reason' => '', 'client' => $client, 'models' => $models];
+        });
     }
 
     /**
@@ -63,8 +80,13 @@ final class ProviderRegistry {
      * @throws DomainException the name is taken
      */
     public function known(string $name, string $source, string $owner, string $about, array $models, string $reason): void {
-        $this->add($name, $source, $owner, $about, $models);
-        $this->providers[$name] = ['available' => false, 'reason' => $reason] + $this->providers[$name];
+        $by = $this->takenBy($name, $owner);
+        if ($by !== null) {
+            throw new DomainException(sprintf(t('model.registry.taken'), $name, $by));
+        }
+        $this->changing(function () use ($name, $source, $owner, $about, $models, $reason): void {
+            $this->providers[$name] = ['source' => $source, 'owner' => $owner, 'about' => $about, 'available' => false, 'reason' => $reason, 'client' => null, 'models' => $models];
+        });
     }
 
     /** The source of a provider of the registry (MCP, PEER); null — not one of the registry. */
@@ -74,20 +96,45 @@ final class ProviderRegistry {
 
     /** The provider stays known but is not called; the reason is told in the list of providers. */
     public function suspend(string $owner, string $reason): void {
-        foreach ($this->providers as $name => $provider) {
-            if ($provider['owner'] === $owner) {
-                $this->providers[$name] = ['available' => false, 'reason' => $reason] + $provider;
+        $this->changing(function () use ($owner, $reason): void {
+            foreach ($this->providers as $name => $provider) {
+                if ($provider['owner'] === $owner) {
+                    $this->providers[$name] = ['available' => false, 'reason' => $reason] + $provider;
+                }
             }
-        }
+        });
     }
 
     /** The provider is gone altogether. */
     public function remove(string $owner): void {
-        foreach ($this->providers as $name => $provider) {
-            if ($provider['owner'] === $owner) {
-                unset($this->providers[$name]);
+        $this->changing(function () use ($owner): void {
+            foreach ($this->providers as $name => $provider) {
+                if ($provider['owner'] === $owner) {
+                    unset($this->providers[$name]);
+                }
+            }
+        });
+    }
+
+    /** @param Closure(): void $change */
+    private function changing(Closure $change): void {
+        $before = $this->state();
+        $change();
+        if ($this->listeners === [] || $this->state() === $before) {
+            return;
+        }
+        foreach ($this->listeners as $listener) {
+            try {
+                $listener();
+            } catch (\Throwable) {
+                // a listener that fails does not undo the change
             }
         }
+    }
+
+    /** What a change is measured by: the providers, whether each can be called, and their models. */
+    private function state(): string {
+        return serialize(array_map(static fn(array $p): array => [$p['available'], $p['models']], $this->providers));
     }
 
     /** @return list<string> the providers that can be called now */

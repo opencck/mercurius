@@ -47,8 +47,9 @@ final class PeerChatClient implements LlmClient {
     private const LIMIT_PAUSE = 3600;
 
     /**
-     * @param Closure(string, string, array<string, mixed>, bool, ?Cancellation): ModelCallStream $call calls the model
-     *        of the neighbour: the key of the call, the model, the request, whether to stream
+     * @param Closure(string, string, array<string, mixed>, bool, ?Cancellation, list<string>): ModelCallStream $call
+     *        calls the model of the neighbour: the key of the call, the model, the request, whether to stream, the path
+     *        of the call this one serves (spec: brief/network.md#цепочки-моделей)
      * @param ?Closure(): void $refresh reads the list of the neighbour anew
      * @param ?Closure(string, string, string): string $put gives a file to the neighbour ahead of the call: its path,
      *        name and type; the number the neighbour gave it
@@ -76,7 +77,7 @@ final class PeerChatClient implements LlmClient {
         $offered = array_map(static fn(\Mercurius\Llm\ToolDefinition $t): string => $t->name, $request->tools);
         try {
             $wire = ChatWire::fromRequest($request, self::session($request), $this->media(...));
-            $stream = ($this->call)(bin2hex(random_bytes(16)), $request->model, $wire, $pieces, $cancellation);
+            $stream = ($this->call)(bin2hex(random_bytes(16)), $request->model, $wire, $pieces, $cancellation, \OpenCCK\App\Peer\Models\ModelChain::path());
             foreach ($stream as $event) {
                 $text = isset($event['text']) && is_string($event['text']) ? ChatWire::clean($event['text']) : '';
                 $reasoning = isset($event['reasoning']) && is_string($event['reasoning']) ? ChatWire::clean($event['reasoning']) : '';

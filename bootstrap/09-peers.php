@@ -128,7 +128,8 @@ if ($vault->enabled()) {
         static function (string $provider, string $fingerprint) use ($peerNetwork, $providerPauses, $modelFilesMax, &$peerModelProviders): \OpenCCK\Infrastructure\Llm\PeerChatClient {
             return new \OpenCCK\Infrastructure\Llm\PeerChatClient(
                 $provider,
-                static fn(string $call, string $model, array $request, bool $stream, ?\Amp\Cancellation $cancellation): \Mercurius\Peer\Models\ModelCallStream => $peerNetwork->callModel($fingerprint, $call, $model, 'chat', $request, [], $stream, $cancellation),
+                // spec: brief/network.md#цепочки-моделей — the path of the call this one serves goes up with it
+                static fn(string $call, string $model, array $request, bool $stream, ?\Amp\Cancellation $cancellation, array $path = []): \Mercurius\Peer\Models\ModelCallStream => $peerNetwork->callModel($fingerprint, $call, $model, 'chat', $request, $path, $stream, $cancellation),
                 $providerPauses,
                 static function () use (&$peerModelProviders, $fingerprint): void {
                     /** @var \OpenCCK\App\Peer\Models\PeerModelProviders|null $peerModelProviders */
@@ -146,7 +147,7 @@ if ($vault->enabled()) {
     //       media; their files go ahead and come back by references
     $peerMedia = new \OpenCCK\Infrastructure\Media\PeerMedia(
         $peerModelProviders->fingerprintOf(...),
-        static fn(string $fingerprint, string $call, string $model, string $kind, array $request, \Amp\Cancellation $cancellation): array => $peerNetwork->callModel($fingerprint, $call, $model, $kind, $request, [], false, $cancellation)->result(),
+        static fn(string $fingerprint, string $call, string $model, string $kind, array $request, \Amp\Cancellation $cancellation, array $path = []): array => $peerNetwork->callModel($fingerprint, $call, $model, $kind, $request, $path, false, $cancellation)->result(),
         static fn(string $fingerprint, string $call, \Amp\Cancellation $cancellation): array => $peerNetwork->modelCallState($fingerprint, $call, $cancellation),
         static fn(string $fingerprint, string $path, string $name, string $mime): string => $peerNetwork->putFile($fingerprint, $path, $name, $mime, $modelFilesMax()),
         static function (string $fingerprint, string $id, string $toPath) use ($peerNetwork, $modelFilesMax): void {
@@ -333,6 +334,9 @@ if ($a2aServer !== null) {
         logger: $logger,
     );
     $a2aServer->useModels($peerModels);
+    // spec: brief/network.md#цепочки-моделей — what this agent holds changed (a neighbour or an MCP gave or took a
+    //       model): the agents it gives to read their lists again
+    $providerRegistry->onChange(static fn() => $peerModels->changed(null, null));
     // the files of the calls lie on the disk an hour, then go
     $callFiles = new \OpenCCK\App\Peer\Models\CallFiles(PATH_ROOT . '/storage/app/a2a-model-files', $modelFilesMax);
     $peerModels->useFiles($callFiles);

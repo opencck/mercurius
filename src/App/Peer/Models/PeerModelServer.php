@@ -31,6 +31,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Revolt\EventLoop;
 use Throwable;
+use Mercurius\Llm\ErrorKind;
 
 use function Mercurius\I18n\t;
 
@@ -206,6 +207,7 @@ final class PeerModelServer {
             || array_filter($path, static fn(mixed $p): bool => !is_string($p) || strlen($p) > self::PATH_ITEM_MAX) !== []) {
             throw new ModelCallError('bad_request', 'loop', null, null, t('peer.models.loop'), A2a::ERR_LOOP);
         }
+        /** @var list<string> $path checked above */
         // spec: brief/network.md#виды-моделей-и-файлы-соседа — one video for one key: a repeat of a running one
         //       hears that it still runs
         if ($kind === 'film' && $this->calls->running($agent->id, $callKey)) {
@@ -233,10 +235,10 @@ final class PeerModelServer {
                     throw new ModelCallError('rate_limited', 'paused', null, $pause['until'], t('peer.models.paused'));
                 }
                 if ($kind === 'film') {
-                    $this->film($agent, $model, $args, $callKey, $runner, $files);
+                    $this->film($agent, $model, $args, $callKey, $runner, $files, $path);
                     return ['state' => 'working', 'call' => $callKey];
                 }
-                $result = $this->runMedia($agent, $model, $args, $callKey, $runner, $files, $gone);
+                $result = ModelChain::within($path, fn(): array => $this->runMedia($agent, $model, $args, $callKey, $runner, $files, $gone));
                 $this->calls->finish($agent->id, $callKey, $result);
                 return $result;
             }
@@ -247,7 +249,8 @@ final class PeerModelServer {
             if ($pause !== null) {
                 throw new ModelCallError('rate_limited', 'paused', null, $pause['until'], t('peer.models.paused'));
             }
-            $result = $this->run($agent, $model, $chat, $callKey, ($params['stream'] ?? false) === true ? $notify : null, $notify, $gone);
+            // spec: brief/network.md#цепочки-моделей — a model of a neighbour called for this call takes its path further
+            $result = ModelChain::within($path, fn(): array => $this->run($agent, $model, $chat, $callKey, ($params['stream'] ?? false) === true ? $notify : null, $notify, $gone));
             $this->calls->finish($agent->id, $callKey, $result);
             return $result;
         } catch (ModelCallError $e) {
@@ -300,8 +303,7 @@ final class PeerModelServer {
             }
         } catch (LlmException $e) {
             $this->record($model, null, $e->kind->value, $started);
-            // the words of the provider do not go on the wire: they may name a model hidden by an alias
-            throw new ModelCallError($e->kind->value, $e->modelOutsidePlan() ? 'plan' : null, $e->retryAfter, $e->resetsAt, t('peer.models.error.' . $e->kind->value));
+            throw self::refusal($e);
         } catch (CancelledException) {
             $why = $this->calls->whyStopped($agent->id, $callKey);
             $this->record($model, null, 'cancelled', $started);
@@ -363,11 +365,12 @@ final class PeerModelServer {
      * ref: references/hermes-agent/agent/video_gen_provider.py@e96221fa:L165 (_create_and_poll) — start, poll, a deadline;
      *      here the giver polls its provider, the receiver waits for its outcome
      * @param array<string, mixed> $args
+     * @param list<string> $path
      */
-    private function film(Member $agent, SharedModel $model, array $args, string $callKey, MediaRunner $runner, CallFiles $files): void {
-        \Amp\async(function () use ($agent, $model, $args, $callKey, $runner, $files): void {
+    private function film(Member $agent, SharedModel $model, array $args, string $callKey, MediaRunner $runner, CallFiles $files, array $path): void {
+        \Amp\async(function () use ($agent, $model, $args, $callKey, $runner, $files, $path): void {
             try {
-                $result = $this->runMedia($agent, $model, $args, $callKey, $runner, $files, null);
+                $result = ModelChain::within($path, fn(): array => $this->runMedia($agent, $model, $args, $callKey, $runner, $files, null));
                 $this->calls->finish($agent->id, $callKey, $result);
                 $this->tellCall($agent, ['call' => $callKey, 'state' => 'done']);
             } catch (Throwable $e) {
@@ -464,8 +467,25 @@ final class PeerModelServer {
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа
      */
     private static function cost(SharedModel $model, ChatResponse $response): float {
-        $usd = $model->about->paid === 'none' ? 0.0 : ($response->usage->costUsd ?? 0.0);
+        // a model of a neighbour costs 0 here: what the chain above paid is its cost
+        $usd = $model->about->paid === 'none' ? 0.0 : ($response->usage->costUsd ?? 0.0) + ($response->usage->remoteUsd ?? 0.0);
         return is_finite($usd) && $usd > 0.0 ? $usd : 0.0;
+    }
+
+    /**
+     * A failure of the provider as a refusal for the neighbour: its kind and times, not its words — they may name a
+     * model hidden by an alias or a link above in a chain. A loop found above stays a loop; a window used up above is a
+     * pause of the model below until the same time.
+     *
+     * spec: brief/network.md#цепочки-моделей
+     */
+    private static function refusal(LlmException $e): ModelCallError {
+        $above = $e->getPrevious();
+        if ($above instanceof ModelCallError && $above->reason === 'loop') {
+            return new ModelCallError('bad_request', 'loop', null, null, t('peer.models.loop'), A2a::ERR_LOOP);
+        }
+        $reason = $e->modelOutsidePlan() ? 'plan' : ($e->kind === ErrorKind::RateLimited && $e->resetsAt !== null ? 'paused' : null);
+        return new ModelCallError($e->kind->value, $reason, $e->retryAfter, $e->resetsAt, t('peer.models.error.' . $e->kind->value));
     }
 
     /**

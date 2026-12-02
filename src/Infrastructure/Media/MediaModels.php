@@ -605,7 +605,8 @@ final class MediaModels {
         $remote = $usage['remote'] ?? null;
         $remote = is_float($remote) ? $remote : null;
         if ($call->spent !== null && $error === null) {
-            ($call->spent)(is_int($cost) || is_float($cost) ? (float) $cost : null);
+            $own = is_int($cost) || is_float($cost) ? (float) $cost : null;
+            ($call->spent)($remote === null ? $own : ($own ?? 0.0) + $remote);
         }
         try {
             $this->calls->record(new LlmCallRecord(

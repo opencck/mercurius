@@ -258,7 +258,8 @@ final class PeerModelServerTest extends AsyncTestCase {
     public function testProviderErrorKeepsKindNotWords(): void {
         $this->shares->give($this->north->id, null, 'openrouter', 1);
         $this->llm->error = new LlmException(ErrorKind::RateLimited, 'secret-model-name is busy', 429, 30.0, null, time() + 600);
-        $e = $this->refused(null, fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
+        // a window used up with its time: the receiver pauses the model until then
+        $e = $this->refused('paused', fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
         self::assertSame(['rate_limited', 30.0], [$e->kind, $e->retryAfter]);
         self::assertGreaterThan(time(), $e->resetsAt);
         self::assertStringNotContainsString('secret-model-name', $e->getMessage() . json_encode($e->data(), JSON_THROW_ON_ERROR));

@@ -18,6 +18,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\MemberRepository;
 use OpenCCK\Domain\Repository\ModelCatalogRepository;
 use OpenCCK\Domain\Repository\PeerModelShareRepository;
+use OpenCCK\Domain\Entity\MemberKind;
 
 use function Mercurius\I18n\t;
 
@@ -177,7 +178,8 @@ final class ModelShares {
         }
         $ids = [];
         foreach ($this->members->all() as $member) {
-            if ($role !== null && $member->role->value === $role) {
+            // no participant and no role: what this agent holds changed, every agent may have been given it
+            if ($role !== null ? $member->role->value === $role : $member->kind === MemberKind::Agent) {
                 $ids[] = $member->id;
             }
         }
