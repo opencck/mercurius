@@ -298,6 +298,23 @@ final class PeerChatClientTest extends AsyncTestCase {
         self::assertNull($pauses->blocking(ModelRef::parse('peer-north:openrouter:a/opus')));
     }
 
+    public function testUnreadableUsageIsCountedHere(): void {
+        // spec: brief/network.md#пограничные-случаи-связь-получатель-цепочка — the spend of the neighbour did not come or
+        //       is not readable: the call counts by this agent's own count, its cost unknown ("?"), the answer unchanged
+        $client = new PeerChatClient('peer-north', static function (): ModelCallStream {
+            $stream = new ModelCallStream();
+            $stream->complete(['text' => str_repeat('y', 40), 'usage' => ['input' => -1, 'output' => 'lots'], 'usd' => 0.01]);
+            return $stream;
+        });
+        $response = $client->complete(self::request());
+
+        self::assertSame(str_repeat('y', 40), $response->text);
+        self::assertSame(10, $response->usage->outputTokens, '40 characters of the answer');
+        self::assertGreaterThan(0, $response->usage->inputTokens, 'the request by its size');
+        self::assertNull($response->usage->remoteUsd, 'the cost is not known');
+        self::assertSame(0.0, $response->usage->costUsd);
+    }
+
     public function testNoGrantRefreshes(): void {
         $refreshed = 0;
         $refresh = static function () use (&$refreshed): void {
