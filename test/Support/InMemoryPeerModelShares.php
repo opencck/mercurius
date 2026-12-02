@@ -108,6 +108,10 @@ final class InMemoryPeerModelShares implements PeerModelShareRepository {
         return $closed;
     }
 
+    public function callOf(int $principalId, string $callKey): ?string {
+        return $this->calls[$principalId . '|' . $callKey]['state'] ?? null;
+    }
+
     public function callUsage(int $principalId, int $since): array {
         $by = [];
         foreach ($this->calls as $call) {

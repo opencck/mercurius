@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Peer;
+
+use Amp\PHPUnit\AsyncTestCase;
+use Mercurius\Llm\ModelCatalog\ModelInfo;
+use Mercurius\Peer\A2a;
+use Mercurius\Peer\A2aSocket;
+use Mercurius\Peer\AgentIdentity;
+use Mercurius\Peer\Models\ModelCallError;
+use OpenCCK\App\Agent\Model\ProviderRegistry;
+use OpenCCK\App\Peer\A2aServer;
+use OpenCCK\App\Peer\Models\ModelCalls;
+use OpenCCK\App\Peer\Models\ModelLedger;
+use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\PeerModelServer;
+use OpenCCK\App\Peer\PeerNetwork;
+use OpenCCK\App\Vault\Vault;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Infrastructure\Llm\ProviderRouter;
+use OpenCCK\Test\Support\AgentStack;
+use OpenCCK\Test\Support\GatedLlm;
+use OpenCCK\Test\Support\InMemoryModelStores;
+use OpenCCK\Test\Support\InMemoryPeerModelShares;
+use OpenCCK\Test\Support\InMemoryPeerRepository;
+use OpenCCK\Test\Support\InMemorySecretRepository;
+use OpenCCK\Test\Support\InProcessA2aChannel;
+use OpenCCK\Test\Support\ScriptedLlm;
+use Psr\Log\NullLogger;
+
+use function Amp\async;
+use function Amp\delay;
+
+/**
+ * The models of this agent, asked by a neighbour over its connection: the list, a call with its pieces, a refusal
+ * with its kind, and a closed connection stopping the call.
+ *
+ * spec: brief/network.md#отдающая-сторона
+ */
+final class A2aModelsTest extends AsyncTestCase {
+    private const FOLLOWER = 'https://follower.example';
+    private A2aServer $server;
+    private AgentIdentity $leaderKey;
+    private AgentIdentity $followerKey;
+    private GatedLlm $llm;
+    private ModelShares $shares;
+    private Member $leader;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->setTimeout(10);
+        $this->leaderKey = AgentIdentity::generate();
+        $this->followerKey = AgentIdentity::generate();
+        $follower = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok')]));
+        $follower->principals->ensureOwner('telegram', '42', 'Owner');
+        $peers = new InMemoryPeerRepository();
+        $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
+        $this->server = new A2aServer($peers, $follower->principals, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', self::FOLLOWER, 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance');
+        $network = new PeerNetwork($peers, $follower->principals, new Vault(new InMemorySecretRepository(), random_bytes(32)), new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->channel, self::FOLLOWER, new NullLogger(), $this->followerKey, static fn(): ?Member => null);
+        $network->allow('leader', $this->leaderKey->fingerprint(), Role::user());
+        $id = $peers->principalByFingerprint($this->leaderKey->fingerprint());
+        $leader = $id === null ? null : $follower->principals->find($id);
+        self::assertNotNull($leader);
+        $this->leader = $leader;
+
+        $store = new InMemoryPeerModelShares();
+        $catalog = new InMemoryModelStores();
+        $catalog->replace('openrouter', [new ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
+        $this->shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->principals);
+        $this->llm = new GatedLlm();
+        $models = new PeerModelServer($this->shares, new ModelLedger($store, $this->shares), new ModelCalls(), new ProviderRouter(['openrouter' => $this->llm]), $store, $this->followerKey->fingerprint());
+        $this->server->useModels($models);
+    }
+
+    private function socket(): A2aSocket {
+        [$leaderEnd, $followerEnd] = InProcessA2aChannel::pair();
+        async(fn() => $this->server->serveSocket($followerEnd, 5.0))->ignore();
+        return A2aSocket::open($leaderEnd, $this->leaderKey, $this->followerKey->publicKey, audience: self::FOLLOWER);
+    }
+
+    /** @return array<string, mixed> */
+    private static function call(string $key): array {
+        return ['call' => $key, 'model' => 'openrouter:a/opus', 'kind' => 'chat', 'stream' => true, 'path' => [], 'request' => ['messages' => [['role' => 'user', 'content' => 'hi']]]];
+    }
+
+    /**
+     * A signed POST /a2a of the leader, as the handler gets it.
+     *
+     * @param array<non-empty-string, string> $extra
+     */
+    private function post(string $body, array $extra = [], ?AgentIdentity $key = null, string $nonce = ''): \Amp\Http\Server\Request {
+        $key ??= $this->leaderKey;
+        $nonce = $nonce !== '' ? $nonce : bin2hex(random_bytes(12));
+        $time = (string) time();
+        $headers = [
+            'authorization' => 'Bearer entrance',
+            'content-type' => 'application/json',
+            'x-a2a-key' => base64_encode($key->publicKey),
+            'x-a2a-timestamp' => $time,
+            'x-a2a-nonce' => $nonce,
+            'x-a2a-signature' => $key->sign(AgentIdentity::requestData('POST', '/a2a', $time, $nonce, $body, self::FOLLOWER)),
+        ] + $extra;
+        return new \Amp\Http\Server\Request($this->createMock(\Amp\Http\Server\Driver\Client::class), 'POST', \League\Uri\Http::new(self::FOLLOWER . '/a2a'), $headers, new \Amp\ByteStream\ReadableIterableStream(str_split($body, 65_536)));
+    }
+
+    /** @param array<string, mixed> $params */
+    private static function rpc(string $method, array $params): string {
+        return json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params], JSON_THROW_ON_ERROR);
+    }
+
+    public function testHttpStreamSendsPiecesThenASignedResult(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $handler = new \OpenCCK\Infrastructure\API\Handler\A2aHandler($this->server);
+
+        $response = $handler->handleRequest($this->post(self::rpc(A2a::CALL_MODEL, self::call('k1')), ['accept' => 'text/event-stream'], nonce: 'nonce-of-the-call-1'));
+
+        self::assertSame('text/event-stream', $response->getHeader('content-type'));
+        $text = \Amp\ByteStream\buffer($response->getBody());
+        self::assertStringContainsString("event: delta\ndata: ", $text);
+        self::assertSame(1, preg_match('~event: result\ndata: (.+)\n\nevent: signature\ndata: (.+)\n\n$~', $text, $m), $text);
+        $result = $m[1] ?? '';
+        self::assertTrue(AgentIdentity::verify($this->followerKey->publicKey, AgentIdentity::responseData('nonce-of-the-call-1', $result), $m[2] ?? ''));
+        /** @var mixed $answer */
+        $answer = json_decode($result, true, 32, JSON_THROW_ON_ERROR);
+        self::assertSame('Hello', is_array($answer) && is_array($answer['result'] ?? null) ? ($answer['result']['text'] ?? null) : null);
+        self::assertSame(2, substr_count($text, 'event: delta'));
+    }
+
+    public function testAKnownAgentMaySendALargeCall(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $handler = new \OpenCCK\Infrastructure\API\Handler\A2aHandler($this->server);
+        $call = self::call('k1');
+        $call['request'] = ['messages' => [['role' => 'user', 'content' => str_repeat('a', 400_000)]]];
+        $call['stream'] = false;
+
+        $known = $handler->handleRequest($this->post(self::rpc(A2a::CALL_MODEL, $call)));
+        self::assertSame(200, $known->getStatus());
+        $stranger = $handler->handleRequest($this->post(self::rpc(A2a::CALL_MODEL, $call), key: AgentIdentity::generate()));
+        self::assertSame(413, $stranger->getStatus(), 'a key nobody let in gets the limit of tasks');
+    }
+
+    public function testAClientThatLeavesStopsTheCall(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $this->llm->hold();
+        $handler = new \OpenCCK\Infrastructure\API\Handler\A2aHandler($this->server);
+
+        $response = $handler->handleRequest($this->post(self::rpc(A2a::CALL_MODEL, self::call('k1')), ['accept' => 'text/event-stream']));
+        $body = $response->getBody();
+        self::assertStringContainsString('event: delta', (string) $body->read());
+        $body->close();
+        delay(0.1);
+
+        self::assertSame(1, $this->llm->cancelled);
+    }
+
+    public function testListAndCallOverTheConnection(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $socket = $this->socket();
+
+        $list = $socket->request(A2a::LIST_MODELS, []);
+        $models = $list['models'] ?? [];
+        self::assertIsArray($models);
+        self::assertSame('openrouter:a/opus', is_array($models[0] ?? null) ? ($models[0]['id'] ?? null) : null);
+
+        $pieces = [];
+        $stream = $socket->callStream(A2a::CALL_MODEL, self::call('k1'), 'k1');
+        foreach ($stream as $event) {
+            if (isset($event['text']) && is_string($event['text'])) {
+                $pieces[] = $event['text'];
+            }
+        }
+        self::assertSame(['Hel', 'lo'], $pieces);
+        self::assertSame('Hello', $stream->result()['text'] ?? null);
+        $socket->close();
+    }
+
+    public function testARefusalKeepsItsKindAndCode(): void {
+        $socket = $this->socket();
+        try {
+            $socket->request(A2a::CALL_MODEL, self::call('k1'), modelErrors: true);
+            self::fail('a model not given is refused');
+        } catch (ModelCallError $e) {
+            self::assertSame(['bad_request', 'no_grant', A2a::ERR_NO_GRANT], [$e->kind, $e->reason, $e->rpcCode]);
+        }
+        $socket->close();
+    }
+
+    public function testModelCallsDoNotSpendTheLimitOfTasks(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $socket = $this->socket();
+        for ($i = 0; $i < 40; $i++) {
+            $socket->request(A2a::LIST_MODELS, []);
+        }
+        $card = $socket->request('GetExtendedAgentCard', []);
+        self::assertArrayHasKey('name', $card, 'forty lists of models leave room for the tasks');
+        $socket->close();
+    }
+
+    public function testAClosedConnectionStopsTheCall(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $this->llm->hold();
+        $socket = $this->socket();
+        $stream = $socket->callStream(A2a::CALL_MODEL, self::call('k1'), 'k1');
+        foreach ($stream as $event) {
+            if (($event['text'] ?? null) === 'lo') {
+                break;
+            }
+        }
+        $socket->close();
+        delay(0.1);
+        self::assertSame(1, $this->llm->cancelled);
+    }
+}

@@ -56,6 +56,9 @@ interface PeerModelShareRepository {
      */
     public function sweep(int $before): int;
 
+    /** The state of a call by its key; null — no such call. */
+    public function callOf(int $principalId, string $callKey): ?string;
+
     /** @return list<array{model: string, calls: int, tokens: int, usd: float}> by the name the model was called by */
     public function callUsage(int $principalId, int $since): array;
 }

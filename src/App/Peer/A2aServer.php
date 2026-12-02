@@ -93,6 +93,21 @@ final class A2aServer implements JobRuns {
     ];
 
     private ?PeerDirectory $directory = null;
+    private ?\OpenCCK\App\Peer\Models\PeerModelServer $models = null;
+
+    /**
+     * The models this agent gives to neighbours. Their calls have their own limits (calls a minute, at once, money):
+     * the limit of tasks does not count them.
+     *
+     * spec: brief/network.md#отдающая-сторона
+     */
+    public function useModels(\OpenCCK\App\Peer\Models\PeerModelServer $models): void {
+        $this->models = $models;
+    }
+
+    public function models(): ?\OpenCCK\App\Peer\Models\PeerModelServer {
+        return $this->models;
+    }
 
     public function useDirectory(PeerDirectory $directory): void {
         $this->directory = $directory;
@@ -261,10 +276,10 @@ final class A2aServer implements JobRuns {
      * ref: references/hermes-agent/plugins/platforms/a2a/security.py@e96221fa:L121-L129 — hermes keeps whom it calls and
      *      whom it serves apart (trusted_peers); here too, and the owner adds to the second list with a card
      *
-     * @return \Closure(array<array-key, mixed>): array<string, mixed>
+     * @return \Closure(array<array-key, mixed>, A2aSocket): array<string, mixed>
      */
     public function handlerFor(string $fingerprint, string $name = '', string $url = ''): \Closure {
-        return function (array $request) use ($fingerprint, $name, $url): array {
+        return function (array $request, A2aSocket $socket) use ($fingerprint, $name, $url): array {
             $id = $this->peers->principalByFingerprint($fingerprint);
             $agent = $id === null ? null : $this->principals->find($id);
             if ($agent === null || $agent->kind !== MemberKind::Agent) {
@@ -272,13 +287,23 @@ final class A2aServer implements JobRuns {
                 $requestId = $request['id'] ?? null;
                 return self::error($requestId, self::ERR_UNAUTHORIZED, $this->unknown($fingerprint, $name, $url, 'out'));
             }
-            return $this->handle($agent, $request, 'out')[1];
+            return $this->handle($agent, $request, 'out', $socket->notify(...), $socket->gone())[1];
         };
     }
 
     /** The entrance token of this instance, as the Authorization header carries it. */
     public function entrance(string $authorization): bool {
         return hash_equals('Bearer ' . $this->token, trim($authorization));
+    }
+
+    /**
+     * The key in the header is of an agent the owner let in. Only says how much of the body to read: the signature is
+     * checked after.
+     */
+    public function knows(string $keyHeader): bool {
+        $key = base64_decode($keyHeader, true);
+        $fingerprint = $key === false || $key === '' ? null : AgentIdentity::fingerprintOf($key);
+        return $fingerprint !== null && $this->peers->principalByFingerprint($fingerprint) !== null;
     }
 
     public function identity(): AgentIdentity {
@@ -336,12 +361,12 @@ final class A2aServer implements JobRuns {
             // spec: brief/network.md#подключения-агентов — the connection goes both ways and is listed
             // spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — the key is checked on every request, not only at the
             //       handshake: a key revoked while the connection is open stops working on it at once
-            $socket = A2aSocket::accepted($channel, function (array $request) use ($agent, $fingerprint, $channel): array {
+            $socket = A2aSocket::accepted($channel, function (array $request, A2aSocket $socket) use ($agent, $fingerprint, $channel): array {
                 if ($this->peers->principalByFingerprint($fingerprint) !== $agent->id) {
                     $channel->close();
                     return ['jsonrpc' => '2.0', 'id' => $request['id'] ?? null, 'error' => ['code' => -32001, 'message' => 'the key of this agent was revoked']];
                 }
-                return $this->handle($agent, $request, 'ws')[1];
+                return $this->handle($agent, $request, 'ws', $socket->notify(...), $socket->gone())[1];
             });
             $this->links?->add(A2aLinks::IN, $agent->displayName ?? ('#' . $agent->id), $fingerprint, $socket);
             $socket->join();
@@ -506,15 +531,24 @@ final class A2aServer implements JobRuns {
      * A JSON-RPC request of an authenticated agent.
      *
      * @param array<array-key, mixed> $request
+     * @param (\Closure(string, array<string, mixed>): void)|null $notify a notice on the connection the request came by
+     * @param ?\Amp\Cancellation $gone fires when that connection or the HTTP client is gone
      * @return array{int, array<string, mixed>} HTTP status and the JSON-RPC answer
      */
-    public function handle(Member $agent, array $request, string $via = 'http'): array {
+    public function handle(Member $agent, array $request, string $via = 'http', ?\Closure $notify = null, ?\Amp\Cancellation $gone = null): array {
         /** @var mixed $id */
         $id = $request['id'] ?? null;
         $method = isset($request['method']) && is_string($request['method']) ? $request['method'] : '';
         $params = $request['params'] ?? [];
         if (!is_array($params)) {
             return [200, self::error($id, self::ERR_INVALID_PARAMS, 'params must be an object')];
+        }
+        if ($this->models !== null && in_array($method, \OpenCCK\App\Peer\Models\PeerModelServer::METHODS, true)) {
+            try {
+                return [200, ['jsonrpc' => '2.0', 'id' => $id, 'result' => $this->models->handle($agent, $method, $params, $notify, $gone)]];
+            } catch (\Mercurius\Peer\Models\ModelCallError $e) {
+                return [200, A2a::error($id, $e->rpcCode, $e->getMessage(), $e->data())];
+            }
         }
         if (!$this->allow($agent->id)) {
             return [429, self::error($id, self::ERR_RATE_LIMITED, 'rate limit exceeded')];

@@ -192,6 +192,11 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
         }
     }
 
+    public function callOf(int $principalId, string $callKey): ?string {
+        $state = $this->db->execute('SELECT state FROM peer_model_calls WHERE principal_id = ? AND call_key = ?', [$principalId, $callKey])->fetchRow()['state'] ?? null;
+        return is_string($state) ? $state : null;
+    }
+
     public function callUsage(int $principalId, int $since): array {
         $rows = [];
         foreach ($this->db->execute(

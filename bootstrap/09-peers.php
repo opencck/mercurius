@@ -40,6 +40,12 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Service\ProjectPolicies $projectPolicies
  * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
+ * @var OpenCCK\Infrastructure\Llm\ProviderRouter $llm
+ * @var array<string, Mercurius\Llm\LlmClient> $clients
+ * @var OpenCCK\App\Agent\Model\ProviderPauses $providerPauses
+ * @var OpenCCK\App\Agent\Model\ProviderRegistry $providerRegistry
+ * @var OpenCCK\Infrastructure\Repository\PostgresModelCatalogRepository $modelCatalog
+ * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  */
 
 // spec: brief/network.md#подключения-агентов — A2A v1.0: neighbours connect with their own tokens; the agent gives tasks to its own
@@ -54,10 +60,11 @@ $agentIdentity = $vault->enabled()
 // transport of a neighbour from its card: a WebSocket opened with the entrance token, or HTTP
 $agentKeys = new \OpenCCK\App\Peer\AgentKeys($vault, static fn(): ?Member => $ownerDirectory->principal(), $agentIdentity);
 // native WebSocket pings from this side too: every 10 s; three unanswered — the connection is dead and is closed
-// spec: brief/internet.md#между-агентами — files go ahead by POST /a2a/files (http, by default) or as bytes over a WebSocket (ws):
-// then a message after the handshake may reach 28 MB
+// spec: brief/internet.md#между-агентами — files go ahead by POST /a2a/files (http, by default) or as bytes over a WebSocket (ws)
+// spec: brief/network.md#запрос-к-текстовой-модели — a frame after the handshake may reach 28 MB: a call of a model of a
+//       neighbour the owner let in; the handshake itself stays at 256 KB
 $a2aFileTransport = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_FILE_TRANSPORT') === 'ws' ? 'ws' : 'http';
-$a2aFrameMax = $a2aFileTransport === 'ws' ? \OpenCCK\Infrastructure\Peer\WebsocketA2aChannel::FILES_MAX : \OpenCCK\Infrastructure\Peer\WebsocketA2aChannel::FRAME_MAX;
+$a2aFrameMax = \OpenCCK\Infrastructure\Peer\WebsocketA2aChannel::FILES_MAX;
 $a2aParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: max($a2aFrameMax, 10_485_760));
 $a2aFiles = new \OpenCCK\App\Peer\A2aFiles(new \OpenCCK\Infrastructure\Repository\PostgresA2aFileRepository($db));
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, static function () use ($a2aFiles): void {
@@ -223,4 +230,37 @@ if ($a2aServer !== null) {
         }
         return $skills;
     });
+    // spec: brief/network.md#отдающая-сторона — the models of this agent given to neighbours: grants, limits, calls
+    $peerModelStore = new \OpenCCK\Infrastructure\Repository\PostgresPeerModelShareRepository($db);
+    $modelShares = new \OpenCCK\App\Peer\Models\ModelShares($peerModelStore, $modelCatalog, static fn(): array => array_keys($clients), $providerRegistry, $principals);
+    $modelLedger = new \OpenCCK\App\Peer\Models\ModelLedger($peerModelStore, $modelShares);
+    // a call left open by a stop of the agent is lost: its reserve goes back at once
+    $modelLedger->sweep(0);
+    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, static function () use ($modelLedger, $logger): void {
+        try {
+            $modelLedger->sweep();
+        } catch (\Throwable $e) {
+            $logger->warning('Sweep of model calls failed', ['error' => $e::class]);
+        }
+    }));
+    $peerModels = new \OpenCCK\App\Peer\Models\PeerModelServer(
+        $modelShares,
+        $modelLedger,
+        new \OpenCCK\App\Peer\Models\ModelCalls(),
+        $llm,
+        $peerModelStore,
+        $agentIdentity->fingerprint(),
+        $providerPauses,
+        $llmCalls,
+        // a notice to every live connection of the participant: the list of its models changed
+        static function (int $principal, string $method, array $params) use ($peerRepository, $a2aLinks): void {
+            foreach ($peerRepository->keys() as $key) {
+                if ($key['principal'] === $principal && !$key['revoked']) {
+                    $a2aLinks->to($key['fingerprint'])?->notify($method, $params);
+                }
+            }
+        },
+        logger: $logger,
+    );
+    $a2aServer->useModels($peerModels);
 }
