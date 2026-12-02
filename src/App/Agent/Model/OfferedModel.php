@@ -26,5 +26,7 @@ final class OfferedModel {
         public readonly bool $default = false,
         public readonly bool $tools = true,
         public readonly ?int $maxOutput = null,
+        /** who pays for a call as the source said it: key — the one who gives, none — nobody; null — not said, the price tells */
+        public readonly ?string $paid = null,
     ) {}
 }

@@ -35,4 +35,6 @@ enum Permission: string {
     case Reports = 'reports';
     /** sees the network of agents: the neighbours, the live connections, how to reach them — not tokens, not keys */
     case Peers = 'peers';
+    /** asks the owner to give models to the participants of A2A, take them back, set aliases, limits and names; each change is the owner's card */
+    case Share = 'share';
 }
