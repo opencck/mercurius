@@ -104,7 +104,7 @@ $scheduler->useInstance(\Mercurius\I18n\t('agent.prompt_builder.self_info'));
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/network.md#события-проекта-для-агентов — the agents of a project learn what is said in its chats
     // spec: brief/network.md#потоки-мест-для-агентов — and the streams of places the owner gives to agents
-    'network' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => $networkText . "\n\n" . \Mercurius\I18n\t('self.project_events') . \Mercurius\I18n\t('self.streams') . \Mercurius\I18n\t('self.peer_directory'),
+    'network' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => $networkText . "\n\n" . \Mercurius\I18n\t('self.project_events') . \Mercurius\I18n\t('self.streams') . \Mercurius\I18n\t('self.peer_directory') . \Mercurius\I18n\t('self.peer_models'),
     'channels' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($config, $recipients): string {
         $host = $config->appUrl === null ? null : parse_url($config->appUrl, PHP_URL_HOST);
         $places = $recipients->places();
@@ -168,7 +168,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         $effort = $meta === null ? '' : "\n\n" . $effortCommands->summary($c->principal, $meta);
         // spec: brief/models.md#провайдеры-по-списку-hermes — the names, the billing, what is not connectable yet
         return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
-            . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.now'), "\n- " . implode("\n- ", $parts)) . $effort;
+            . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.now'), "\n- " . implode("\n- ", $parts)) . $effort . \Mercurius\I18n\t('self.models.peers');
     },
     // spec: brief/skills-mcp.md#ящики-участников-и-проектов — how a mailbox is connected and who confirms sending; whether
     // the tools are there and whether the one who asks may use them is counted at the call

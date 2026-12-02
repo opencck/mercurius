@@ -244,6 +244,7 @@ $apiKeys = new \OpenCCK\App\Api\ApiKeys(new \OpenCCK\Infrastructure\Repository\P
 /**
  * @var (\Closure(\DateTimeImmutable): list<array{peer: string, model: string, calls: int, tokens: int, usd: float}>)|null $givenUsage
  * @var \OpenCCK\App\Peer\Models\PeerModelProviders|null $peerModelProviders
+ * @var \OpenCCK\App\Peer\Models\PeerModelAdmin|null $peerModelAdmin
  */
 $ownerReports = new TraceReports(new PostgresTraceReportRepository($db), $traces, $peerRepository, static fn(int $runId): bool => $ownerDirectory->isFormerOwner($runs->find($runId)?->principalId));
 if ($givenUsage !== null) {
@@ -266,7 +267,7 @@ $chat = new ChatService(
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
     new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...)),
     new \OpenCCK\App\Service\SettingsCommands($settingsService, $restarter),
-    new \OpenCCK\App\Service\PeerCommands($peerNetwork, $peerRepository),
+    new \OpenCCK\App\Service\PeerCommands($peerNetwork, $peerRepository, $peerModelAdmin),
     $groupGate,
     explode(':', $telegram->token(), 2)[0],
     $runMessages,

@@ -107,8 +107,9 @@ $peerNetwork = new \OpenCCK\App\Peer\PeerNetwork(
 //       known from the base at start, available while its connection is open, its list read again when it changes
 // spec: brief/network.md#виды-моделей-и-файлы-соседа — the largest file of a model call, given and taken alike
 $modelFilesMax = static fn(): ?int => \OpenCCK\App\Peer\Models\CallFiles::modelFilesMax($settingsService->current('A2A_MODEL_FILES_MAX'));
+$peerModelProviders = null;
+$peerRename = null;
 if ($vault->enabled()) {
-    $peerModelProviders = null;
     // the name of a neighbour's provider is the one the renaming knows: an admission name cleaned, two equal names told apart
     $peerRename = new \OpenCCK\App\Peer\Models\PeerRename($peerRepository, $settingsService, $providerPauses, static function (string $fingerprint) use (&$peerModelProviders): void {
         /** @var \OpenCCK\App\Peer\Models\PeerModelProviders|null $peerModelProviders made just below */
@@ -288,6 +289,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerDirectoryTool($peerDirec
 // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what this agent gave to neighbours, for /usage and the metrics
 $givenUsage = null;
 $givenMetrics = null;
+$peerModelAdmin = null;
 if ($a2aServer !== null) {
     $a2aServer->useDirectory($peerDirectory);
     $scheduler->useJobRuns($a2aServer);
@@ -356,6 +358,43 @@ if ($a2aServer !== null) {
         return $rows;
     };
     $givenMetrics = static fn(): array => ['calls' => $peerModelStore->callCounts(), 'refusals' => $peerModels->refusals()];
+    // spec: brief/network.md#предоставление-и-пределы — the owner's commands and the agent's tool give, take and limit
+    //       the models of neighbours through one place
+    // the server of A2A is made only with the vault on, and so are the renaming and the providers of neighbours
+    /**
+     * @var \OpenCCK\App\Peer\Models\PeerRename $peerRename
+     * @var \OpenCCK\App\Peer\Models\PeerModelProviders $peerModelProviders
+     */
+    $peerModelAdmin = new \OpenCCK\App\Peer\Models\PeerModelAdmin(
+        $modelShares,
+        $modelLedger,
+        $principals,
+        $providerRegistry,
+        static fn(): array => array_keys($clients),
+        static function (string $name) use ($peerRepository): ?string {
+            $peer = $peerRepository->peer($name);
+            return $peer === null ? null : \Mercurius\Peer\AgentIdentity::fingerprintOf($peer->publicKey);
+        },
+        $peerModels->changed(...),
+        $peerRename->rename(...),
+        $peerModelProviders->usageAt(...),
+        // this agent's count of the calls of a neighbour's provider: what the neighbour said they cost
+        static function (string $provider, int $since) use ($db): array {
+            $calls = 0;
+            $tokens = 0;
+            $usd = 0.0;
+            foreach ((new \OpenCCK\Infrastructure\Repository\PostgresTraceReportRepository($db))->usageByModel(new \DateTimeImmutable('@' . $since)) as $row) {
+                if (!str_starts_with($row['model'], $provider . ':')) {
+                    continue;
+                }
+                $calls += $row['calls'];
+                $tokens += $row['remoteTokens'] ?? ($row['input'] + $row['output']);
+                $usd = $usd === null || !array_key_exists('remote', $row) || $row['remote'] === null ? null : $usd + $row['remote'];
+            }
+            return ['calls' => $calls, 'tokens' => $tokens, 'usd' => $usd];
+        },
+    );
+    $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerModelsTool($peerModelAdmin));
     \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, static function () use ($callFiles, $logger): void {
         try {
             $callFiles->sweep();

@@ -61,6 +61,8 @@ final class PolicyService {
         'mcp_mail_mail_send' => Permission::Mail,
         // spec: brief/network.md#справочник-сети — the directory of the network comes with its permission
         'peer_directory' => Permission::Peers,
+        // spec: brief/network.md#предоставление-и-пределы — the models of neighbours are read by peers; a change needs share
+        'peer_models' => Permission::Peers,
     ];
 
     /** permissions whose tools a role gets with the permission itself, whatever its list of tools says */
