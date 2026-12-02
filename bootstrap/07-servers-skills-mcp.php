@@ -216,16 +216,16 @@ $mcpManager = new McpManager(
 );
 // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — a server of the owners' file may offer models: a provider of them
 // the text models of such a server answer through its tool, called the way the core calls a tool of an approved entry
-$mcpModelProviders = new \OpenCCK\App\Mcp\McpModelProviders($providerRegistry, $modelCatalog, $logger, static function (\OpenCCK\Domain\Mcp\McpServer $server) use ($providerRegistry, &$mcpManager): \Mercurius\Llm\LlmClient {
+$mcpModelProviders = new \OpenCCK\App\Mcp\McpModelProviders($providerRegistry, $modelCatalog, $logger, static function (\OpenCCK\Domain\Mcp\McpServer $server, \OpenCCK\App\Mcp\McpModelProviders $providers) use (&$mcpManager): \Mercurius\Llm\LlmClient {
     $name = \OpenCCK\App\Mcp\McpModelProviders::providerName($server->name);
     $entry = $server->name;
     return new \OpenCCK\Infrastructure\Llm\McpChatClient(
-        static fn(string $id): ?\Mercurius\Mcp\Models\McpModel => $providerRegistry->model($name, $id, 'chat'),
+        static fn(string $id): ?\Mercurius\Mcp\Models\McpModel => $providers->model($name, $id, 'chat'),
         static fn(string $tool, array $args, \Amp\Cancellation $c): array => $mcpManager->call(\OpenCCK\App\Mcp\McpModelProviders::CONTEXT, $entry, $tool, $args, $c),
     );
 });
 $mcpManager->useModelProviders($mcpModelProviders);
-$mediaModels->useMcp(new \OpenCCK\Infrastructure\Media\McpMedia($mcpModelProviders, $providerPauses));
+$mediaModels->useMedia(new \OpenCCK\Infrastructure\Media\McpMedia($mcpModelProviders, $providerPauses));
 // spec: brief/skills-mcp.md#подстановка-секретов — an approved entry gets the secrets it names from the layers of its
 //       context; the wider layers only where they are turned on
 $secretInheritance = new \OpenCCK\Infrastructure\Repository\PostgresSecretInheritanceRepository($db);

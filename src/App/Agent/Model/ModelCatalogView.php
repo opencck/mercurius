@@ -109,7 +109,7 @@ final class ModelCatalogView {
             $off[] = $provider;
         }
         foreach ($this->registry?->all() ?? [] as $name => $provider) {
-            $kinds = array_values(array_unique(array_map(static fn(\Mercurius\Mcp\Models\McpModel $m): string => $m->kind, $provider['models'])));
+            $kinds = array_values(array_unique(array_map(static fn(OfferedModel $m): string => $m->kind, $provider['models'])));
             $line = '- ' . $name . ': ' . sprintf(t('model.catalog.by_mcp'), $provider['about'], count($provider['models']), implode(', ', $kinds) ?: '—');
             if ($provider['available']) {
                 $available[] = $line . (in_array('chat', $kinds, true) ? ' ' . t('model.catalog.chat_risk') : '');

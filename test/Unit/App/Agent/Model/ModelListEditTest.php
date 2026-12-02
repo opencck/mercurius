@@ -119,8 +119,8 @@ final class ModelListEditTest extends AsyncTestCase {
         // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
         $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();
         $registry->add('mcp-pics', \OpenCCK\App\Agent\Model\ProviderRegistry::MCP, 'owners|pics', 'MCP pics', [
-            new \Mercurius\Mcp\Models\McpModel('pic-1', 'image', 'image', null, ['text'], true, '', null),
-            new \Mercurius\Mcp\Models\McpModel('talk', 'chat', 'chat', null, ['text'], false, '', null),
+            new \OpenCCK\App\Agent\Model\OfferedModel('pic-1', 'image', '', ['text'], null, [], true),
+            new \OpenCCK\App\Agent\Model\OfferedModel('talk', 'chat', '', ['text'], null, []),
         ]);
         $this->catalog->replace('mcp-pics', [self::info('talk')]);
         $this->roles->useRegistry($registry);
@@ -139,6 +139,27 @@ final class ModelListEditTest extends AsyncTestCase {
         $tool = new ModelListTool($this->editor);
         self::assertStringContainsString(t('model.catalog.chat_risk'), $tool->describe(['action' => 'add', 'category' => 'main', 'models' => ['mcp-pics:talk']]), 'the card says it too');
         self::assertStringNotContainsString(t('model.catalog.chat_risk'), $tool->describe(['action' => 'add', 'category' => 'image', 'models' => ['mcp-pics:pic-1']]));
+    }
+
+    /** spec: brief/network.md#принимающая-сторона — a model of a neighbour stands like a model of an MCP: by its kind */
+    public function testPeerModelOnlyIntoItsKind(): void {
+        $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();
+        $registry->add('peer-north', \OpenCCK\App\Agent\Model\ProviderRegistry::PEER, 'peer|SHA256:aa', 'north', [
+            new \OpenCCK\App\Agent\Model\OfferedModel('pic', 'image', '', ['text'], null, []),
+            new \OpenCCK\App\Agent\Model\OfferedModel('claude:opus', 'chat', '', ['text'], 200_000, []),
+        ]);
+        $this->catalog->replace('peer-north', [self::info('claude:opus')]);
+        $this->roles->useRegistry($registry);
+
+        try {
+            $this->editor->change($this->owner, ModelRole::MAIN, 'set', ['peer-north:pic']);
+            self::fail('a picture model is not a text one');
+        } catch (DomainException $e) {
+            self::assertNotSame('', $e->getMessage());
+        }
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_IMAGE_MODELS'), $this->editor->change($this->owner, 'image', 'set', ['peer-north:pic']));
+        $said = $this->editor->change($this->owner, ModelRole::MAIN, 'add', ['peer-north:claude:opus']);
+        self::assertStringContainsString(t('model.catalog.chat_risk'), $said, 'the neighbour sees the conversation too');
     }
 
     public function testTheFallbackCategoryIsEditedLikeATextOne(): void {

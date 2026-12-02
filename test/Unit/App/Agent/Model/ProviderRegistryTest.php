@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Agent\Model;
 
 use DomainException;
-use Mercurius\Mcp\Models\McpModel;
+use OpenCCK\App\Agent\Model\OfferedModel;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
 use PHPUnit\Framework\TestCase;
 
@@ -16,8 +16,8 @@ use PHPUnit\Framework\TestCase;
  * spec: brief/models.md#реестр-провайдеров
  */
 final class ProviderRegistryTest extends TestCase {
-    private static function model(string $id, string $kind = 'image'): McpModel {
-        return new McpModel($id, $kind, $kind, null, ['text'], false, '', null);
+    private static function model(string $id, string $kind = 'image'): OfferedModel {
+        return new OfferedModel($id, $kind, '', ['text'], null, []);
     }
 
     public function testANameIsHeldByOneOwnerAndTheNamesOfTheInstallationByNone(): void {
@@ -51,5 +51,27 @@ final class ProviderRegistryTest extends TestCase {
 
         $registry->remove('owners|a');
         self::assertSame([], $registry->all());
+    }
+
+    public function testSourceOfProvider(): void {
+        $registry = new ProviderRegistry();
+        $registry->add('peer-north', ProviderRegistry::PEER, 'peer|SHA256:aa', 'north', [self::model('opus', 'chat')]);
+        $registry->add('mcp-a', ProviderRegistry::MCP, 'owners|a', 'MCP a', [self::model('m')]);
+
+        self::assertSame(ProviderRegistry::PEER, $registry->source('peer-north'));
+        self::assertSame(ProviderRegistry::MCP, $registry->source('mcp-a'));
+        self::assertNull($registry->source('openrouter'), 'a provider of the installation is not in the registry');
+    }
+
+    /** spec: brief/network.md#принимающая-сторона — after a restart a neighbour is known by its list kept in the base */
+    public function testKnownIsNotCalled(): void {
+        $registry = new ProviderRegistry();
+        $registry->known('peer-north', ProviderRegistry::PEER, 'peer|SHA256:aa', 'north', [self::model('opus', 'chat')], 'no connection');
+
+        self::assertFalse($registry->isAvailable('peer-north'));
+        self::assertSame('no connection', $registry->reason('peer-north'));
+        self::assertNotNull($registry->model('peer-north', 'opus'));
+        self::assertNull($registry->client('peer-north'));
+        self::assertSame([], $registry->available());
     }
 }

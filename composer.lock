@@ -3239,10 +3239,11 @@
             "dist": {
                 "type": "path",
                 "url": "packages/peer",
-                "reference": "641812b8722fab0e689466571e63e194fb551d5c"
+                "reference": "4a8e6aa1eb7f9564a82f7fc6e1164665e37b2263"
             },
             "require": {
                 "amphp/amp": "^3",
+                "amphp/file": "^3",
                 "amphp/http-client": "^5",
                 "ext-json": "*",
                 "ext-mbstring": "*",

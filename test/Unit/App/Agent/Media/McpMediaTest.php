@@ -117,7 +117,7 @@ final class McpMediaTest extends AsyncTestCase {
         $this->spend = new InMemoryLlmCallRepository();
         $this->media = new MediaModels(new HttpClient(new FakeHttpClient([]), []), null, null, $this->settings, static fn(string $n): ?string => null, $this->spend);
         $this->pauses = new ProviderPauses(null, static fn(): int => 1000);
-        $this->media->useMcp(new McpMedia($providers, $this->pauses));
+        $this->media->useMedia(new McpMedia($providers, $this->pauses));
     }
 
     private static function context(): ToolContext {

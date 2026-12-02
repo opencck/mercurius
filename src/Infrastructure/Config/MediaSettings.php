@@ -135,6 +135,9 @@ final class MediaSettings {
      * @param array<string, string> $endpoints
      */
     private static function usable(string $kind, string $ref, array $endpoints): bool {
+        if (self::peerRef($ref)) {
+            return true;
+        }
         // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — a model of a provider of an MCP; its kind is checked when it is put in
         if (str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX)) {
             return preg_match(self::REF, $ref) === 1 && str_contains($ref, ':');
@@ -189,9 +192,19 @@ final class MediaSettings {
         return $named;
     }
 
-    /** Whether a model of the voice category can be called: of an MCP or of OpenRouter. */
+    /**
+     * A model of a neighbour: `peer-<name>:<its model>`. It is taken by the shape of its name — the neighbour may be
+     * offline at start; its kind is checked when it is put in a list.
+     *
+     * spec: brief/network.md#имена-моделей-соседа-и-псевдонимы
+     */
+    public static function peerRef(string $ref): bool {
+        return preg_match('~^peer-[a-z0-9][a-z0-9_-]{0,39}:(.+)$~D', $ref, $match) === 1 && \Mercurius\Peer\Models\ModelId::valid($match[1]);
+    }
+
+    /** Whether a model of the voice category can be called: of an MCP, of a neighbour or of OpenRouter. */
     public static function voiceMaker(string $ref): bool {
-        return str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || self::openRouter($ref);
+        return str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || self::peerRef($ref) || self::openRouter($ref);
     }
 
     /** A model of OpenRouter: openrouter:author/slug or a bare author/slug, a variant (:free) after the slug. */
@@ -202,7 +215,7 @@ final class MediaSettings {
 
     /** Whether a model of the film category can be called: of an MCP, of OpenRouter or of Alibaba. */
     public static function filmMaker(string $ref): bool {
-        return str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX)
+        return str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || self::peerRef($ref)
             || str_starts_with($ref, 'openrouter:') || str_starts_with($ref, 'alibaba:')
             || (!str_contains($ref, ':') && preg_match('~^[a-z0-9._-]+/[A-Za-z0-9._:-]+$~', $ref) === 1);
     }

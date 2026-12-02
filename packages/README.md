@@ -16,7 +16,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `ad78a39` | 2026-11-27 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `2c8e999` | 2026-11-21 | План беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
-| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `e1cbe9a` | 2026-12-02 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения |
+| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `def2cce` | 2026-12-02 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями) |
 
 Репозиторий `mercurius-command-policy` заведён, код пока в основном репозитории (`src/CommandPolicy/`) — так и сказано в его README (2026-11-20); срока выноса нет. `mercurius-browser-service` не используется: сервис браузера — модуль `mercurius-browser`.
 
@@ -53,6 +53,15 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-02 — peer: модели соседа в клиенте
+
+- `peer` `e1cbe9a` → `949ca1b` → `def2cce`: типы моделей соседа (`ModelId`, `PeerModel`, `PeerModelList`,
+  `ModelCallError` с видом и причиной), коды ошибок `-32060…-32065`, пределы вызова (28 МБ, путь 64, 2000 моделей);
+  `A2aSocket::callStream` — куски по ключу вызова, срок по тишине и общий срок, отмена; `A2aClient` — `models`,
+  `callModel` (WebSocket или подписанный `text/event-stream`), `modelCall`, `cancelModelCall`, `modelUsage`,
+  `putFile`/`getFile` частями по 180 000 байт и потоком по HTTP; отказ второму соединению — `A2aAlreadyLinked`;
+  зависимость `amphp/file`; README на трёх языках — «Модели соседа».
 
 ### 2026-12-02 — peer: проект моделей соседа
 

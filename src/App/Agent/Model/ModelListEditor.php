@@ -169,8 +169,16 @@ final class ModelListEditor {
 " . t('model.catalog.chat_risk') : $said;
     }
 
+    /** A model of a provider of the registry: of an MCP server or of a neighbour, by the prefix of its name. */
+    public static function ofRegistry(string $name): bool {
+        return str_starts_with($name, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || str_starts_with($name, ProviderRegistry::PEER . '-');
+    }
+
     /**
-     * A model of a provider of an MCP stands only in a category its kind fits, and only while its provider is known.
+     * A model of a provider of the registry (an MCP, a neighbour) stands only in a category its kind fits, and only
+     * while its provider is known. A text model of either sees the whole conversation.
+     *
+     * spec: brief/network.md#принимающая-сторона
      *
      * spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
      *
@@ -182,7 +190,7 @@ final class ModelListEditor {
         $chat = false;
         $registry = $this->roles->registry();
         foreach ($models as $name) {
-            if (!str_starts_with($name, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || $action === 'remove') {
+            if (!self::ofRegistry($name) || $action === 'remove') {
                 continue;
             }
             [$provider, $id] = explode(':', $name, 2) + [1 => ''];

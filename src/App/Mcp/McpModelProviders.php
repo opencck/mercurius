@@ -10,6 +10,7 @@ use DomainException;
 use Mercurius\Llm\ModelCatalog\ModelInfo;
 use Mercurius\Mcp\Models\McpModel;
 use Mercurius\Mcp\Models\ModelsContract;
+use OpenCCK\App\Agent\Model\OfferedModel;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\Domain\Mcp\McpServer;
 use OpenCCK\Domain\Repository\ModelCatalogRepository;
@@ -33,12 +34,14 @@ final class McpModelProviders {
     public const PREFIX = 'mcp-';
 
     private ?McpManager $manager = null;
+    /** @var array<string, list<McpModel>> the models of each provider as its server declared them: by which tool each is called */
+    private array $offered = [];
 
     public function __construct(
         private readonly ProviderRegistry $registry,
         private readonly ModelCatalogRepository $catalog,
         private readonly LoggerInterface $logger = new NullLogger(),
-        /** @var ?Closure(McpServer): ?\Mercurius\Llm\LlmClient makes the client of the chat models of a server */
+        /** @var ?Closure(McpServer, self): ?\Mercurius\Llm\LlmClient makes the client of the chat models of a server */
         private readonly ?Closure $chatClient = null,
     ) {}
 
@@ -113,8 +116,9 @@ final class McpModelProviders {
             $models = [];
         }
         $chat = array_filter($models, static fn(McpModel $m): bool => $m->kind === 'chat') !== [];
-        $client = $this->chatClient === null || !$chat ? null : ($this->chatClient)($server);
-        $this->registry->add($name, ProviderRegistry::MCP, $server->key(), sprintf(t('mcp.providers.about'), $server->name), $models, $client);
+        $client = $this->chatClient === null || !$chat ? null : ($this->chatClient)($server, $this);
+        $this->registry->add($name, ProviderRegistry::MCP, $server->key(), sprintf(t('mcp.providers.about'), $server->name), array_map(self::offeredOf(...), $models), $client);
+        $this->offered[$name] = $models;
         if ($models === []) {
             // the server declared the contract but its catalog gave nothing to call: known, with why
             $this->registry->suspend($server->key(), t('mcp.providers.no_models'));
@@ -154,8 +158,31 @@ final class McpModelProviders {
         return $this->manager->callWithFiles(self::CONTEXT, self::entryOf($owner), $tool, $args, $cancellation);
     }
 
+    /** The model of a provider with the tool that calls it; null — no such model of a provider known now. */
     public function model(string $provider, string $id, ?string $kind = null): ?McpModel {
-        return $this->registry->model($provider, $id, $kind);
+        if ($this->registry->source($provider) !== ProviderRegistry::MCP) {
+            return null;
+        }
+        foreach ($this->offered[$provider] ?? [] as $model) {
+            if ($model->id === $id && ($kind === null || $model->kind === $kind)) {
+                return $model;
+            }
+        }
+        return null;
+    }
+
+    /** A model of the contract as the registry knows it. */
+    private static function offeredOf(McpModel $model): OfferedModel {
+        return new OfferedModel(
+            $model->id,
+            $model->kind,
+            $model->title,
+            $model->input,
+            $model->context,
+            $model->price === null ? [] : [$model->price['unit'] => $model->price['usd']],
+            $model->default,
+            $model->kind === 'chat',
+        );
     }
 
     /** A model of the contract as a row of the catalog of models. */

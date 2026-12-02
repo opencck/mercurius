@@ -6,13 +6,12 @@ namespace OpenCCK\App\Agent\Model;
 
 use DomainException;
 use Mercurius\Llm\LlmClient;
-use Mercurius\Mcp\Models\McpModel;
 
 use function Mercurius\I18n\t;
 
 /**
- * The providers of models that come and go while the application runs — now the ones MCP servers offer, later the ones
- * of neighbour agents. The providers built into the installation (by a key, a subscription, a module) stay where they
+ * The providers of models that come and go while the application runs — the ones MCP servers offer and the ones
+ * neighbour agents give. The providers built into the installation (by a key, a subscription, a module) stay where they
  * are made at start; their names are reserved here, so nothing that comes later takes one.
  *
  * A provider is available, or known but unavailable with a reason (its MCP is off, did not start, waits for approval).
@@ -22,8 +21,9 @@ use function Mercurius\I18n\t;
  */
 final class ProviderRegistry {
     public const MCP = 'mcp';
+    public const PEER = 'peer';
 
-    /** @var array<string, array{source: string, owner: string, about: string, available: bool, reason: string, client: ?LlmClient, models: list<McpModel>}> */
+    /** @var array<string, array{source: string, owner: string, about: string, available: bool, reason: string, client: ?LlmClient, models: list<OfferedModel>}> */
     private array $providers = [];
 
     /** @param list<string> $reserved the names of the providers the installation knows, whether or not they have a key */
@@ -43,7 +43,7 @@ final class ProviderRegistry {
     /**
      * Puts a provider in, available; its owner may put it in again with new models.
      *
-     * @param list<McpModel> $models
+     * @param list<OfferedModel> $models
      * @throws DomainException the name is taken
      */
     public function add(string $name, string $source, string $owner, string $about, array $models, ?LlmClient $client = null): void {
@@ -52,6 +52,24 @@ final class ProviderRegistry {
             throw new DomainException(sprintf(t('model.registry.taken'), $name, $by));
         }
         $this->providers[$name] = ['source' => $source, 'owner' => $owner, 'about' => $about, 'available' => true, 'reason' => '', 'client' => $client, 'models' => $models];
+    }
+
+    /**
+     * Puts a provider in known but unavailable: its models are seen, not called. A neighbour after a restart is known
+     * by the list kept in the base until its connection is back.
+     *
+     * spec: brief/network.md#принимающая-сторона
+     * @param list<OfferedModel> $models
+     * @throws DomainException the name is taken
+     */
+    public function known(string $name, string $source, string $owner, string $about, array $models, string $reason): void {
+        $this->add($name, $source, $owner, $about, $models);
+        $this->providers[$name] = ['available' => false, 'reason' => $reason] + $this->providers[$name];
+    }
+
+    /** The source of a provider of the registry (MCP, PEER); null — not one of the registry. */
+    public function source(string $provider): ?string {
+        return $this->providers[$provider]['source'] ?? null;
     }
 
     /** The provider stays known but is not called; the reason is told in the list of providers. */
@@ -77,7 +95,7 @@ final class ProviderRegistry {
         return array_keys(array_filter($this->providers, static fn(array $p): bool => $p['available']));
     }
 
-    /** @return array<string, array{source: string, owner: string, about: string, available: bool, reason: string, client: ?LlmClient, models: list<McpModel>}> */
+    /** @return array<string, array{source: string, owner: string, about: string, available: bool, reason: string, client: ?LlmClient, models: list<OfferedModel>}> */
     public function all(): array {
         return $this->providers;
     }
@@ -88,7 +106,7 @@ final class ProviderRegistry {
     }
 
     /** The model of a provider, of a kind when one is named; null — not a model of a provider here. */
-    public function model(string $provider, string $id, ?string $kind = null): ?McpModel {
+    public function model(string $provider, string $id, ?string $kind = null): ?OfferedModel {
         foreach ($this->providers[$provider]['models'] ?? [] as $model) {
             if ($model->id === $id && ($kind === null || $model->kind === $kind)) {
                 return $model;

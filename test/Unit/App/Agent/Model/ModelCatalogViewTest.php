@@ -50,9 +50,9 @@ final class ModelCatalogViewTest extends TestCase {
         // spec: brief/models.md#каталог-провайдеров-для-агента — the owner: a model of an MCP that is off is not erased
         //       from its category, but the list of providers makes plain which providers can be called
         $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry(ModelCatalogView::known());
-        $model = new \Mercurius\Mcp\Models\McpModel('tts-1', 'voice', 'speech', null, ['text'], true, '', null);
+        $model = new \OpenCCK\App\Agent\Model\OfferedModel('tts-1', 'voice', '', ['text'], null, [], true);
         $registry->add('mcp-voices', \OpenCCK\App\Agent\Model\ProviderRegistry::MCP, 'owners|voices', 'MCP voices', [$model]);
-        $registry->add('mcp-chat', \OpenCCK\App\Agent\Model\ProviderRegistry::MCP, 'owners|chat', 'MCP chat', [new \Mercurius\Mcp\Models\McpModel('c', 'chat', 'chat', null, ['text'], true, '', null)]);
+        $registry->add('mcp-chat', \OpenCCK\App\Agent\Model\ProviderRegistry::MCP, 'owners|chat', 'MCP chat', [new \OpenCCK\App\Agent\Model\OfferedModel('c', 'chat', '', ['text'], null, [], true)]);
         $registry->suspend('owners|voices', 'выключен владельцем');
         $view = new ModelCatalogView($this->catalog, ['openrouter'], $this->pauses, $registry, static fn(): array => ['voice' => ['mcp-voices:tts-1'], 'image' => ['author/img']]);
 

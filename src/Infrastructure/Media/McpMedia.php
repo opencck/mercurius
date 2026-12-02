@@ -22,7 +22,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
  */
-final class McpMedia {
+final class McpMedia implements RegistryMedia {
     /** a video is made in minutes: its result is read this long, then the agent is told to ask again later */
     private const FILM_SECONDS = 600.0;
     private const FILM_STEP = 15.0;
@@ -34,8 +34,12 @@ final class McpMedia {
         private readonly ?ProviderPauses $pauses = null,
     ) {}
 
-    public static function owns(string $ref): bool {
+    public static function ownsRef(string $ref): bool {
         return str_starts_with($ref, McpModelProviders::PREFIX);
+    }
+
+    public function owns(string $ref): bool {
+        return self::ownsRef($ref);
     }
 
     /**
