@@ -207,6 +207,8 @@ final class PeerModelServer {
 
     /**
      * The files a participant sent ahead of a text request, by their references: an image or a video for the model.
+     * A request takes at most FILES_MAX of them and MEDIA_MAX bytes in all, a file named twice counted twice: they are
+     * read into memory, before the limit and the provider.
      *
      * spec: brief/network.md#запрос-к-текстовой-модели
      * @return ?Closure(string, string, string): ?\Mercurius\Llm\MediaPart
@@ -216,10 +218,16 @@ final class PeerModelServer {
         if ($files === null) {
             return null;
         }
-        return static function (string $ref, string $kind, string $mime) use ($files, $agent): ?\Mercurius\Llm\MediaPart {
+        $taken = new \ArrayObject(['count' => 0, 'bytes' => 0]);
+        return static function (string $ref, string $kind, string $mime) use ($files, $agent, $taken): ?\Mercurius\Llm\MediaPart {
             $file = str_starts_with($ref, A2a::SCHEME) ? $files->file($agent->id, substr($ref, strlen(A2a::SCHEME))) : null;
-            if ($file === null || $file['size'] > self::MEDIA_MAX) {
+            if ($file === null) {
                 return null;
+            }
+            $taken['count'] += 1;
+            $taken['bytes'] += $file['size'];
+            if ($taken['count'] > self::FILES_MAX || $taken['bytes'] > self::MEDIA_MAX) {
+                throw new ModelCallError('bad_request', 'too_large', null, null, t('peer.models.too_large'));
             }
             $bytes = \Amp\File\read($file['path']);
             $mime = $mime !== '' ? $mime : $file['mime'];
@@ -494,6 +502,7 @@ final class PeerModelServer {
             throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'files'));
         }
         $out = [];
+        $bytes = 0;
         /** @var mixed $item */
         foreach ($list as $item) {
             /** @var mixed $ref */
@@ -502,7 +511,8 @@ final class PeerModelServer {
             if ($file === null) {
                 throw new ModelCallError('bad_request', 'gone', null, null, t('peer.models.file_not_given'));
             }
-            if ($file['size'] > self::MEDIA_MAX) {
+            $bytes += $file['size'];
+            if ($bytes > self::MEDIA_MAX) {
                 throw new ModelCallError('bad_request', 'too_large', null, null, t('peer.models.too_large'));
             }
             /** @var mixed $mime */

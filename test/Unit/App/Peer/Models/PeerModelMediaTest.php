@@ -175,6 +175,18 @@ final class PeerModelMediaTest extends AsyncTestCase {
         self::fail('expected ' . ($reason ?? 'an error'));
     }
 
+    public function testTextCallTakesAFewFilesOnly(): void {
+        // one file named many times must not be read into memory many times: the files of a request are bounded by
+        // their number and their sum, before the limit and the provider
+        $id = $this->files->keep($this->north->id, 'a.png', 'image/png', 'IMG');
+        $part = ['kind' => 'image', 'mime' => 'image/png', 'file' => A2a::SCHEME . $id];
+        $many = ['messages' => [['role' => 'user', 'content' => 'look', 'media' => array_fill(0, 17, $part)]], 'session' => 's1'];
+        $this->refused('too_large', fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1', 'openrouter:a/opus', 'chat', $many)));
+
+        $spread = ['messages' => array_fill(0, 17, ['role' => 'user', 'content' => 'look', 'media' => [$part]]), 'session' => 's1'];
+        $this->refused('too_large', fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k2', 'openrouter:a/opus', 'chat', $spread)));
+    }
+
     public function testImageGivesAFileByReference(): void {
         $result = $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1', 'openrouter:g/imagen', 'image', ['prompt' => 'a cat', 'aspect_ratio' => '16:9']));
 
