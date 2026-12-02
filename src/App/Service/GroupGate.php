@@ -157,6 +157,9 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             $this->visitors->admit($message, $group->title, $message->chatId);
             return null;
         }
+        if ($this->commandToAnother(ltrim($message->text))) {
+            return null;
+        }
         $addressed = $this->addressed($message);
         $exchange = $message->chatId . "\0" . MessageMeta::topicKey($message);
         if (!$message->fromBot) {
@@ -368,8 +371,20 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $this->logger->notice('Group daily limit set', ['chat' => $chatId, 'tokens' => $tokens]);
     }
 
-    /** A mention of the bot, a reply to its message, or a command addressed to it. */
+    /**
+     * A command to another bot ("/cmd@otherbot"): Telegram gives it to every bot of the group, it is not ours.
+     * A bare "/cmd" is a command to the bots of the group and counts as addressed.
+     */
+    private function commandToAnother(string $text): bool {
+        return preg_match('~^/\w+@(\w+)~u', $text, $match) === 1
+            && ($this->botUsername === null || strcasecmp($match[1], $this->botUsername) !== 0);
+    }
+
+    /** A mention of the bot, a reply to its message, or a command addressed to it (bare or /cmd@bot). */
     public function addressed(IncomingMessage $message): bool {
+        if (preg_match('~^/\w+(@\w+)?(\s|$)~u', ltrim($message->text)) === 1 && !$this->commandToAnother(ltrim($message->text))) {
+            return true;
+        }
         /** @var mixed $reply */
         $reply = $message->raw['reply_to_message'] ?? null;
         /** @var mixed $sender */

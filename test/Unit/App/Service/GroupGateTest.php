@@ -386,6 +386,37 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertStringEndsWith("\n\nсколько за свет?", $prompt, 'the mention is dropped');
     }
 
+    public function testACommandInAGroupIsACommandAndNotWordsToTheModel(): void {
+        $this->stack(new ScriptedLlm([ScriptedLlm::text('Не знаю такой команды.')]));
+        $this->say('x');
+        $this->press('gr:' . self::GROUP . ':f');
+        $nothing = \Mercurius\I18n\t(\OpenCCK\App\Service\ChatService::NOTHING_TO_STOP);
+
+        $this->say('/stop', thread: '17');
+        $this->say('/stop@mrcuribot', thread: '17');
+        self::assertCount(0, $this->stack->llm->requests, 'a command is not a run of the model');
+        self::assertCount(2, array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => $t === $nothing));
+
+        $this->say('/stop@otherbot', thread: '17');
+        self::assertCount(0, $this->stack->llm->requests, 'a command to another bot is not ours');
+        self::assertCount(2, array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => $t === $nothing));
+
+        $this->say('/nosuch', thread: '17');
+        self::assertCount(1, $this->stack->llm->requests, 'an unknown command reaches the agent as before');
+        self::assertStringContainsString('[Группа «Дом»', array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '');
+    }
+
+    public function testABareCommandIsHeardInAGroupThatAnswersMentions(): void {
+        $this->stack(new ScriptedLlm([]));
+        $this->say('x');
+        $this->press('gr:' . self::GROUP . ':m');
+
+        $this->say('/stop');
+
+        self::assertCount(0, $this->stack->llm->requests);
+        self::assertContains(\Mercurius\I18n\t(\OpenCCK\App\Service\ChatService::NOTHING_TO_STOP), $this->stack->channel->texts('send'));
+    }
+
     public function testTheBotNameLearnedAfterStartMakesMentionsHeard(): void {
         // spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api — Telegram was out of reach at start
         $this->stack(new ScriptedLlm([ScriptedLlm::text('Да.')]), botName: null);

@@ -350,14 +350,25 @@ final class ChatService implements MessageHandler {
 
     /** @param string|null $own the participant's own words in the message, when they are not its whole text (a group) */
     private function proceed(Member $principal, IncomingMessage $message, bool $silenceAllowed = false, ?string $own = null): void {
-
+        // spec: brief/channels.md#как-сделано-группы — a command in a group is a command: it is read from the participant's
+        //       own words, not from the message the group wraps them in; one no command knows goes to the agent wrapped
+        $wrapped = null;
+        if ($own !== null && str_starts_with(ltrim($own), '/')) {
+            $wrapped = $message;
+            $message = self::withText($message, ltrim($own));
+        }
         $text = trim($message->text);
         if ($message->attachments === [] && $message->repliedAttachments === []) {
             // spec: brief/operations.md#команды-в-одном-сообщении — every command line is its own command
             $pieces = CommandBatch::split($text);
             if (count($pieces) > 1) {
                 foreach ($pieces as $piece) {
-                    $this->proceed($principal, self::withText($message, $piece), $silenceAllowed, $own);
+                    // in a group each command line is the participant's own words of its own
+                    if ($wrapped === null) {
+                        $this->proceed($principal, self::withText($message, $piece), $silenceAllowed, $own);
+                    } else {
+                        $this->proceed($principal, $wrapped, $silenceAllowed, $piece);
+                    }
                 }
                 return;
             }
@@ -753,7 +764,7 @@ final class ChatService implements MessageHandler {
             return;
         }
 
-        $message = $this->withoutSecrets($principal, $message);
+        $message = $this->withoutSecrets($principal, $wrapped ?? $message);
         // spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by what the participant wrote: not by what
         //      their files said, not by the message they answer (the header below quotes it), not by a forwarded text
         $own = $own !== null ? SecretMasker::mask($own) : (MessageMeta::forwarded($message) ? '' : $message->text);
