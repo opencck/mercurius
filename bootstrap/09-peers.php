@@ -352,6 +352,15 @@ if ($a2aServer !== null) {
     $providerRegistry->onChange(static function () use ($peerModels): void {
         $peerModels->changed(null, null);
     });
+    // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a model left a catalog, a participant got another
+    //       role: the neighbours read their lists again; running calls are carried through
+    /** @var \OpenCCK\Infrastructure\Module\ModelCatalogModule $modelCatalogModule made with the models */
+    $modelCatalogModule->onChanged(static function () use ($peerModels): void {
+        $peerModels->changed(null, null, stop: false);
+    });
+    $policies->onChange(static function () use ($peerModels): void {
+        $peerModels->changed(null, null, stop: false);
+    });
     // the files of the calls lie on the disk an hour, then go
     $callFiles = new \OpenCCK\App\Peer\Models\CallFiles(PATH_ROOT . '/storage/app/a2a-model-files', $modelFilesMax);
     $peerModels->useFiles($callFiles);

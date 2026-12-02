@@ -42,6 +42,26 @@ final class ModelCatalogModuleTest extends AsyncTestCase {
         self::assertNotNull($this->stores->find(ModelRef::parse('a/model-1')));
     }
 
+    public function testChangedSetOfModelsIsTold(): void {
+        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a model left the catalog of a provider given
+        //       whole: the neighbours read their lists again; the same set tells nobody
+        $told = new \ArrayObject();
+        $same = static fn(): array => [new ModelInfo('a/model', 'model', 1000, null, null)];
+        $module = new ModelCatalogModule(['openrouter' => $same, 'other' => $this->fetch(...)], $this->stores, new NullLogger());
+        $module->onChanged(static function (string $provider) use ($told): void {
+            $told->append($provider);
+        });
+        $module->start();
+        $module->idle();
+        self::assertSame(['openrouter', 'other'], $told->getArrayCopy(), 'an empty catalog filled');
+        $module->reload('openrouter');
+        $module->reload('other');
+        $module->idle();
+        $module->stop();
+
+        self::assertSame(['openrouter', 'other', 'other'], $told->getArrayCopy(), 'only the provider whose models changed');
+    }
+
     public function testFreshCatalogIsNotReloadedAtStart(): void {
         $this->stores->replace('openrouter', [new ModelInfo('a/old', 'old', 1000, null, null)]);
         $module = new ModelCatalogModule(['openrouter' => $this->fetch(...)], $this->stores, new NullLogger());

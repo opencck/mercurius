@@ -373,6 +373,21 @@ final class PeerModelServerTest extends AsyncTestCase {
         self::assertSame(1, $this->llm->cancelled);
     }
 
+    public function testRoleOrCatalogChangeTellsButLetsCallsFinish(): void {
+        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a new role or a model gone from a catalog: the
+        //       list is read again, a running call of the former model is carried through
+        $this->shares->give($this->north->id, null, 'openrouter', 1);
+        $this->llm->hold();
+        $call = async(fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
+        delay(0.01);
+        $this->shares->take($this->north->id, null, 'openrouter');
+
+        self::assertSame(0, $this->server->changed(null, null, stop: false));
+        self::assertContains([$this->north->id, A2a::MODELS_CHANGED], $this->told);
+        $this->llm->release();
+        self::assertSame('Hello', self::arr($call->await())['text'] ?? null);
+    }
+
     public function testAliasSetMidCallLetsItFinish(): void {
         $this->shares->give($this->north->id, null, 'openrouter', 1);
         $this->llm->hold();

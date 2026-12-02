@@ -166,17 +166,19 @@ final class PeerModelServer {
     }
 
     /**
-     * A grant, a limit, an alias or a catalog changed: the participants it touches read the list again, and their
-     * running calls of a model no longer given to them stop. A model under a new alias is the same model: its calls go on.
+     * A grant, a limit, an alias or a catalog changed: the participants it touches read the list again, and — when a
+     * grant was taken ($stop) — their running calls of a model no longer given to them stop. A model under a new alias is
+     * the same model: its calls go on. A new role or a model gone from a catalog stops nothing: the calls are carried
+     * through.
      *
      * spec: brief/network.md#отдающая-сторона
      * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
      * @return int how many running calls stopped
      */
-    public function changed(?int $principalId, ?string $role): int {
+    public function changed(?int $principalId, ?string $role, bool $stop = true): int {
         $stopped = 0;
         foreach ($this->shares->affected($principalId, $role) as $id) {
-            $stopped += $this->stopTaken($id);
+            $stopped += $stop ? $this->stopTaken($id) : 0;
             if ($this->tell !== null) {
                 ($this->tell)($id, A2a::MODELS_CHANGED, []);
             }

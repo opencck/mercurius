@@ -30,6 +30,8 @@ final class ModelCatalogModule implements AppModuleInterface {
     private const DAY = 86_400;
 
     private ?string $timer = null;
+    /** @var list<Closure(string): void> told when the set of models of a provider changed */
+    private array $changed = [];
     /** @var list<Future<void>> */
     private array $loads = [];
 
@@ -60,6 +62,16 @@ final class ModelCatalogModule implements AppModuleInterface {
                 $this->loads[] = async($this->load(...), $provider, $fetch);
             }
         });
+    }
+
+    /**
+     * Who hears that the set of models of a provider changed after a load: the neighbours given the provider whole.
+     *
+     * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
+     * @param Closure(string): void $listener
+     */
+    public function onChanged(Closure $listener): void {
+        $this->changed[] = $listener;
     }
 
     public function stop(): void {
@@ -103,7 +115,20 @@ final class ModelCatalogModule implements AppModuleInterface {
                 $this->retry($provider, $fetch);
                 return;
             }
+            $before = array_map(static fn(ModelInfo $m): string => $m->id, $this->catalog->models($provider));
             $this->catalog->replace($provider, $models);
+            $after = array_map(static fn(ModelInfo $m): string => $m->id, $models);
+            sort($before);
+            sort($after);
+            if ($before !== $after) {
+                foreach ($this->changed as $listener) {
+                    try {
+                        $listener($provider);
+                    } catch (Throwable $e) {
+                        $this->logger->warning('A listener of the model catalog failed', ['provider' => $provider, 'error' => $e::class]);
+                    }
+                }
+            }
             $this->logger->info('Model catalog loaded', ['provider' => $provider, 'models' => count($models)]);
             $this->markToolReliable($provider);
         } catch (Throwable $e) {
