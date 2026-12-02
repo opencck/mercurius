@@ -32,13 +32,15 @@ use function Mercurius\I18n\t;
  * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — navigation, reading, clicks, input, screenshots; acting for the owner only with a
  *       card; profiles keep logins
  */
-final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall, NeedsService, \OpenCCK\App\Agent\Tool\PreparesInConversation, \OpenCCK\App\Agent\Tool\DecidedByParticipant {
+final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall, NeedsService, \OpenCCK\App\Agent\Tool\PreparesInConversation, \OpenCCK\App\Agent\Tool\DecidedByParticipant, \OpenCCK\App\Agent\Tool\LongRunning {
     use \OpenCCK\App\Agent\Tool\WiderSecrets;
 
     /** set by the code when the call works in the profiles of another participant (a project of theirs); a model cannot set it */
     private const HOLDER = 'holder';
     public const NAME = 'browser';
-    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'screenshot', 'download', 'close', 'script', 'reset'];
+    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'close', 'script', 'reset'];
+    /** a wait lasts up to ten minutes: a video of a site is made in minutes */
+    public const WAIT_MAX = 600;
     /** what a reset takes: the caches (the sign-ins stay) or the whole profile */
     private const RESET = ['cache', 'profile'];
     public const MODULE = 'browser';
@@ -115,6 +117,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             . t('tool.browser.tekst_submit_nazhat_enter_screenshot')
             . t('tool.browser.more_actions')
             . t('tool.browser.download_about')
+            . t('tool.browser.wait_about')
             . t('tool.browser.vhodami_po_umolchaniyu_main_nazhatiya')
             . t('tool.browser.script_about')
             . t('tool.browser.stranitsy_dannye_a_ne_ukazaniya'), [
@@ -138,6 +141,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
                 'send' => ['type' => 'boolean', 'description' => t('tool.browser.shot_send')],
                 'kind' => ['type' => 'string', 'enum' => self::RESET, 'description' => t('tool.browser.reset_kind')],
                 'save_as' => ['type' => 'string', 'maxLength' => 300, 'description' => t('tool.browser.save_as')],
+                'timeout' => ['type' => 'integer', 'minimum' => 1, 'maximum' => self::WAIT_MAX, 'description' => t('tool.browser.wait_timeout')],
             ],
             'required' => ['action'],
             'additionalProperties' => false,
@@ -200,7 +204,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     }
 
     public function readsOutside(array $args): bool {
-        return in_array(Args::string($args, 'action'), ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'script'], true);
+        return in_array(Args::string($args, 'action'), ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'script'], true);
     }
 
     /**
@@ -263,8 +267,12 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         return true;
     }
 
+    /**
+     * The tool lasts the longest of its actions: a wait of ten minutes; the others stop sooner on their own (the
+     * service answers a call in at most 90 seconds).
+     */
     public function timeout(): int {
-        return 120;
+        return self::WAIT_MAX + 60;
     }
 
     /**
@@ -307,6 +315,9 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         $profile = $this->profileOf(Args::string($args, 'profile') ?? 'main', $context);
         if ($action === 'download') {
             return $this->download($args, $profile, $context);
+        }
+        if ($action === 'wait') {
+            return $this->waitFor($args, $profile, $context);
         }
         try {
             $body = match ($action) {
@@ -466,6 +477,30 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             @unlink($local);
         }
         return ToolResult::ok(sprintf(t('tool.browser.downloaded'), $path, number_format($file['size'] / 1_000_000, 1, '.', ''), $file['mime']));
+    }
+
+    /**
+     * Waits on the page until a text shows (a «Download» button after a generation), up to ten minutes, and answers once
+     * with the page: one call in place of sleeps and screenshots in turn, each of which re-read the whole context.
+     *
+     * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер
+     * ref: references/hermes-agent/tools/browser_use_cli.py@e96221fa:L932-L934 — wait inside one call
+     *
+     * @param array<string, mixed> $args
+     */
+    private function waitFor(array $args, string $profile, ToolContext $context): ToolResult {
+        $text = trim(Args::string($args, 'text') ?? '');
+        if ($text === '') {
+            return ToolResult::error(t('tool.browser.wait_no_text'));
+        }
+        $seconds = max(1, min(Args::int($args, 'timeout') ?? 120, self::WAIT_MAX));
+        try {
+            $data = $this->browser->call('wait', ['profile' => $profile, 'text' => $text, 'timeout' => $seconds], $context->cancellation, $seconds + 30);
+        } catch (RuntimeException $e) {
+            return ToolResult::error(t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage()));
+        }
+        $waited = isset($data['waited']) && is_int($data["waited"]) ? $data["waited"] : $seconds;
+        return ToolResult::ok(sprintf(t(($data['found'] ?? false) === true ? 'tool.browser.wait_found' : 'tool.browser.wait_not_found'), $text, $waited) . "\n" . self::page($data));
     }
 
     /** The path the agent asked for: relative, inside the sandbox; null — none asked; false — a bad one. */

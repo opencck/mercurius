@@ -35,12 +35,12 @@ final class BrowserClient {
      * @return array<array-key, mixed>
      * @throws RuntimeException with a message for the model
      */
-    public function call(string $action, array $body, Cancellation $cancellation): array {
+    public function call(string $action, array $body, Cancellation $cancellation, int $timeout = 90): array {
         $request = new Request(rtrim($this->baseUrl, '/') . '/' . $action, 'POST', json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $request->setHeader('authorization', 'Bearer ' . $this->token);
         $request->setHeader('content-type', 'application/json');
-        $request->setTransferTimeout(90);
-        $request->setInactivityTimeout(90);
+        $request->setTransferTimeout($timeout);
+        $request->setInactivityTimeout($timeout);
         $request->setBodySizeLimit(20_000_000);
         try {
             $response = $this->http->request($request, $cancellation);

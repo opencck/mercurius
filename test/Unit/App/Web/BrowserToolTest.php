@@ -74,6 +74,28 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertArrayHasKey('downloads/passwd', $sandbox->files[1]);
     }
 
+    /**
+     * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — one call waits for a long job of a site (a video in
+     *       minutes) instead of sleeps and screenshots in turn; the tool may last the wait, not the limit of a command
+     */
+    public function testAWaitForATextIsOneLongCall(): void {
+        $page = json_encode(['url' => 'https://syntx.ai/ru/video', 'title' => 'Video', 'text' => 'Готово', 'elements' => ['[3] button Скачать'], 'found' => true, 'waited' => 174], JSON_THROW_ON_ERROR);
+        $http = new FakeHttpClient(['http://browser:3000/wait' => [200, ['content-type' => 'application/json'], $page]]);
+        $tool = $this->tool($http);
+
+        self::assertInstanceOf(\OpenCCK\App\Agent\Tool\LongRunning::class, $tool);
+        self::assertGreaterThanOrEqual(600, $tool->timeout());
+        self::assertSame(DangerClass::Read, $tool->danger(['action' => 'wait', 'text' => 'Скачать']));
+        $result = $tool->execute(['action' => 'wait', 'text' => 'Скачать', 'timeout' => 300], self::context());
+
+        self::assertFalse($result->isError, $result->content);
+        self::assertStringContainsString('"text":"Скачать"', $http->bodies[0]);
+        self::assertStringContainsString('"timeout":300', $http->bodies[0]);
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('tool.browser.wait_found'), 'Скачать', 174), $result->content);
+        self::assertStringContainsString('[3] button Скачать', $result->content, 'the page comes with it');
+        self::assertTrue($tool->execute(['action' => 'wait'], self::context())->isError, 'a wait needs its text');
+    }
+
     public function testAnInternalPageOpensOnlyWithTheOwnersPermission(): void {
         $http = new FakeHttpClient(['http://browser:3000/navigate' => [200, ['content-type' => 'application/json'], '{"url":"http://nas.home.lan/","title":"NAS","text":"ok","elements":[]}']]);
         $tool = $this->tool($http);
