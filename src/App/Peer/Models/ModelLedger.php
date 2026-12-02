@@ -156,6 +156,15 @@ final class ModelLedger {
         };
     }
 
+    /**
+     * What a call cost by this agent's count, when the provider did not say: a call broken off mid-answer.
+     *
+     * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
+     */
+    public static function costOf(SharedModel $model, int $input, int $output): float {
+        return $model->about->paid === 'none' ? 0.0 : self::price($model->about->price, max(0, $input), max(0, $output));
+    }
+
     /** @param array<string, float> $price */
     private static function price(array $price, int $input, int $output): float {
         $usd = ($price['mtok_in'] ?? 0.0) * (float) $input / 1_000_000.0 + ($price['mtok_out'] ?? 0.0) * (float) $output / 1_000_000.0 + ($price['call'] ?? 0.0);

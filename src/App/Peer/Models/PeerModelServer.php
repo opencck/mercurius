@@ -320,7 +320,7 @@ final class PeerModelServer {
                 throw new ModelCallError('rate_limited', 'paused', null, $pause['until'], t('peer.models.paused'));
             }
             // spec: brief/network.md#цепочки-моделей — a model of a neighbour called for this call takes its path further
-            $result = ModelChain::within($path, fn(): array => $this->run($agent, $model, $chat, $callKey, ($params['stream'] ?? false) === true ? $notify : null, $notify, $gone));
+            $result = ModelChain::within($path, fn(): array => $this->run($agent, $model, $chat, $callKey, ($params['stream'] ?? false) === true ? $notify : null, $notify, $gone, self::inputTokens($request)));
             $this->calls->finish($agent->id, $callKey, $result);
             return $result;
         } catch (ModelCallError $e) {
@@ -348,7 +348,7 @@ final class PeerModelServer {
      * @param (Closure(string, array<string, mixed>): void)|null $notify
      * @return array<string, mixed>
      */
-    private function run(Member $agent, SharedModel $model, ChatRequest $chat, string $callKey, ?Closure $pieces, ?Closure $notify, ?Cancellation $gone): array {
+    private function run(Member $agent, SharedModel $model, ChatRequest $chat, string $callKey, ?Closure $pieces, ?Closure $notify, ?Cancellation $gone, int $inputTokens = 0): array {
         $cancellation = new CompositeCancellation(
             $this->calls->cancellation($agent->id, $callKey),
             $gone ?? new NullCancellation(),
@@ -360,11 +360,15 @@ final class PeerModelServer {
         $started = microtime(true);
         $response = null;
         $n = 0;
+        $chars = 0;
         try {
             foreach ($this->models->stream($chat, $cancellation) as $event) {
                 if ($event instanceof StreamEnd) {
                     $response = $event->response;
                     continue;
+                }
+                if ($event instanceof \Mercurius\Llm\TextDelta || $event instanceof \Mercurius\Llm\ReasoningDelta) {
+                    $chars += strlen($event->text);
                 }
                 $piece = $pieces === null ? null : ChatWire::delta($event);
                 if ($pieces !== null && $piece !== null) {
@@ -373,10 +377,12 @@ final class PeerModelServer {
             }
         } catch (LlmException $e) {
             $this->record($model, null, $e->kind->value, $started);
+            $this->chargeCounted($agent, $model, $callKey, $inputTokens, $chars, $e->kind->value);
             throw $this->refusal($e, ModelRef::parse($model->ref));
         } catch (CancelledException) {
             $why = $this->calls->whyStopped($agent->id, $callKey);
             $this->record($model, null, 'cancelled', $started);
+            $this->chargeCounted($agent, $model, $callKey, $inputTokens, $chars, $why ?? 'cancelled');
             throw new ModelCallError($why === null ? 'timeout' : 'unknown', $why, null, null, t($why === 'revoked' ? 'peer.models.revoked' : 'peer.models.cancelled'));
         } finally {
             if ($ticker !== null) {
@@ -390,6 +396,20 @@ final class PeerModelServer {
         $this->ledger->settle($agent, $callKey, $response->usage->inputTokens, $response->usage->outputTokens, $usd, $model->about->paid, 'done');
         $this->record($model, $response, null, $started);
         return ChatWire::response($response, $model->name, $usd, $model->about->paid);
+    }
+
+    /**
+     * A call broken off after pieces went out: the provider did not count it, so this agent charges its own count — the
+     * request and the answer so far, by the price of the model. A call that failed before any piece charges nothing.
+     *
+     * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
+     */
+    private function chargeCounted(Member $agent, SharedModel $model, string $callKey, int $inputTokens, int $chars, string $why): void {
+        if ($chars === 0) {
+            return;
+        }
+        $output = (int) ceil($chars / self::CHARS_PER_TOKEN);
+        $this->ledger->settle($agent, $callKey, $inputTokens, $output, ModelLedger::costOf($model, $inputTokens, $output), $model->about->paid, 'failed', $why);
     }
 
     /**

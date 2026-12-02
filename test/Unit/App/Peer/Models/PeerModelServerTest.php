@@ -292,6 +292,39 @@ final class PeerModelServerTest extends AsyncTestCase {
         self::assertSame('context_length', $e->kind);
     }
 
+    public function testBrokenStreamChargesWhatWasCounted(): void {
+        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — the provider broke off mid-answer: the pieces
+        //       that went out are charged by this agent's count, not dropped
+        $this->shares->give($this->north->id, null, 'openrouter', 1);
+        $this->llm->chunks = [str_repeat('x', 400)];
+        $this->llm->error = new LlmException(ErrorKind::Network, 'reset', null);
+        $e = $this->refused(null, fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
+        self::assertSame('network', $e->kind);
+        $state = $this->ledger->state($this->north);
+        self::assertGreaterThanOrEqual(100, $state['usedTokens'], 'the answer so far: 400 characters');
+        self::assertGreaterThan(0.0, $state['usedUsd']);
+        self::assertSame('failed', $this->store->callOf($this->north->id, 'k1'));
+    }
+
+    public function testFailureBeforeAnyPieceChargesNothing(): void {
+        $this->shares->give($this->north->id, null, 'openrouter', 1);
+        $this->llm->chunks = [];
+        $this->llm->error = new LlmException(ErrorKind::RateLimited, 'slow down', 429, 5.0);
+        $this->refused(null, fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
+        self::assertSame(0, $this->ledger->state($this->north)['usedTokens']);
+    }
+
+    public function testRevokedMidStreamChargesWhatWasCounted(): void {
+        $this->shares->give($this->north->id, null, 'openrouter', 1);
+        $this->llm->chunks = [str_repeat('x', 400)];
+        $this->llm->hold();
+        $call = async(fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
+        delay(0.01);
+        $this->server->revoked($this->north->id);
+        $this->refused('revoked', static fn() => $call->await());
+        self::assertGreaterThanOrEqual(100, $this->ledger->state($this->north)['usedTokens']);
+    }
+
     public function testCancelStopsProvider(): void {
         $this->shares->give($this->north->id, null, 'openrouter', 1);
         $this->llm->hold();
