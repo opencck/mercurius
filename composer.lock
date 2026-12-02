@@ -2896,7 +2896,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/i18n",
-                "reference": "8a577dd0ed099b11c75eeab4fba9f284ce8fb11c"
+                "reference": "b233b469347f1956f825a1977aa1d55dca212e3f"
             },
             "require": {
                 "ext-mbstring": "*",

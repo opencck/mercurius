@@ -193,6 +193,43 @@ final class InMemoryPeerRepository implements PeerRepository {
         return $found;
     }
 
+    public function renameNeighbour(string $old, string $new, bool $admission): int {
+        $rows = 0;
+        if ($admission) {
+            foreach ($this->keys as $id => $k) {
+                if ($k['name'] === $old) {
+                    $this->keys[$id]['name'] = $new;
+                    $rows++;
+                }
+            }
+        } elseif (isset($this->peers[$old])) {
+            $p = $this->peers[$old];
+            unset($this->peers[$old]);
+            $this->peers[$new] = new Peer($new, $p->url, $p->secret, $p->publicKey, $p->card, $p->identity, $p->keep);
+            $rows++;
+        }
+        if (isset($this->hiddenNames[$old])) {
+            unset($this->hiddenNames[$old]);
+            $this->hiddenNames[$new] = true;
+            $rows++;
+        }
+        foreach ($this->outgoing as $id => $o) {
+            if ($o->peer === $old) {
+                $this->outgoing[$id] = new OutgoingTask($o->id, $new, $o->remoteId, $o->principalId, $o->channel, $o->chatId, $o->task, $o->state, $o->result, $o->leaderRun, $o->contextId);
+                $rows++;
+            }
+        }
+        return $rows;
+    }
+
+    /** @var list<array{string, string}> the providers renamed, in order */
+    public array $renamedProviders = [];
+
+    public function renameProvider(string $from, string $to): int {
+        $this->renamedProviders[] = [$from, $to];
+        return 0;
+    }
+
     /** @var array<string, true> */
     private array $hiddenNames = [];
 

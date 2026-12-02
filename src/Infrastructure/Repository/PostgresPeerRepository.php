@@ -179,6 +179,40 @@ final class PostgresPeerRepository implements PeerRepository {
         return $this->db->execute('DELETE FROM peers WHERE name = ? RETURNING name', [$name])->fetchRow() !== null;
     }
 
+    public function renameNeighbour(string $old, string $new, bool $admission): int {
+        $tx = $this->db->beginTransaction();
+        try {
+            $rows = $admission
+                ? $tx->execute('UPDATE agent_keys SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0
+                : $tx->execute('UPDATE peers SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0;
+            $rows += $tx->execute('UPDATE peer_hidden SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0;
+            $rows += $tx->execute('UPDATE a2a_outgoing SET peer = ? WHERE peer = ?', [$new, $old])->getRowCount() ?? 0;
+            $tx->commit();
+            return $rows;
+        } finally {
+            if ($tx->isActive()) {
+                $tx->rollback();
+            }
+        }
+    }
+
+    public function renameProvider(string $from, string $to): int {
+        // the provider name is followed by a colon, so "peer-north" does not catch "peer-northern"
+        $list = '(^|[,;[:space:]])' . preg_quote($from) . ':';
+        $tx = $this->db->beginTransaction();
+        try {
+            $rows = $tx->execute('UPDATE model_roles SET provider = ? WHERE provider = ?', [$to, $from])->getRowCount() ?? 0;
+            $rows += $tx->execute("UPDATE conversations SET model = regexp_replace(model, ?, ?, 'g') WHERE model ~ ?", [$list, '\\1' . $to . ':', $list])->getRowCount() ?? 0;
+            $rows += $tx->execute('UPDATE media_prefs SET model = ? || substr(model, ?) WHERE starts_with(model, ?)', [$to . ':', strlen($from) + 2, $from . ':'])->getRowCount() ?? 0;
+            $tx->commit();
+            return $rows;
+        } finally {
+            if ($tx->isActive()) {
+                $tx->rollback();
+            }
+        }
+    }
+
     public function hidden(): array {
         $names = [];
         foreach ($this->db->query('SELECT name FROM peer_hidden ORDER BY name') as $row) {

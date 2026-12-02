@@ -83,6 +83,22 @@ interface PeerRepository {
     public function removePeer(string $name): bool;
 
     /**
+     * Renames a neighbour, its hidden mark and its outgoing tasks; with $admission — the admission of an agent that is
+     * only admitted. One transaction.
+     *
+     * @return int how many rows changed
+     */
+    public function renameNeighbour(string $old, string $new, bool $admission): int;
+
+    /**
+     * Names the provider $from as $to where the current choice of models is kept: roles, conversations, media
+     * preferences. The history keeps the old name.
+     *
+     * @return int how many rows changed
+     */
+    public function renameProvider(string $from, string $to): int;
+
+    /**
      * The agents the owner hid from the directory of the network, by name.
      *
      * spec: brief/network.md#справочник-сети

@@ -105,6 +105,23 @@ final class ProviderPauses {
         }
     }
 
+    /**
+     * A renamed provider keeps its pauses: the provider itself and its models "provider:model".
+     *
+     * @return int how many pauses moved
+     */
+    public function rekey(string $from, string $to): int {
+        $moved = 0;
+        foreach ($this->paused as $key => $pause) {
+            if ($key === $from || str_starts_with($key, $from . ':')) {
+                unset($this->paused[$key]);
+                $this->paused[$to . substr($key, strlen($from))] = $pause;
+                $moved++;
+            }
+        }
+        return $moved;
+    }
+
     /** @return ?array{until: int, why: string} the pause that stands now for a provider or a model */
     public function of(string $provider): ?array {
         $pause = $this->paused[$provider] ?? null;
