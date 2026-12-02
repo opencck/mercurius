@@ -130,7 +130,8 @@ final class PeerModelServer {
             A2a::CANCEL_MODEL_CALL => ['cancelled' => $this->calls->cancel($agent->id, self::callKey($params))],
             A2a::MODEL_USAGE => $this->usage($agent, $params),
             // spec: brief/network.md#виды-моделей-и-файлы-соседа — the files of a call, in parts over a connection
-            A2a::PUT_FILE_PART => $this->mayPut($agent)
+            // the first part opens a file: a participant given nothing opens none, the next parts go to an open one
+            A2a::PUT_FILE_PART => ($params['n'] ?? null) !== 0 || $this->mayPut($agent)
                 ? ($this->files ?? throw self::noFiles())->part($agent->id, $params, $gone)
                 : throw new ModelCallError('bad_request', 'no_grant', null, null, t('peer.models.no_grant'), A2a::ERR_NO_GRANT),
             A2a::GET_FILE_PART => ($this->files ?? throw self::noFiles())->getPart($agent->id, $params),
@@ -178,9 +179,14 @@ final class PeerModelServer {
     public function changed(?int $principalId, ?string $role, bool $stop = true): int {
         $stopped = 0;
         foreach ($this->shares->affected($principalId, $role) as $id) {
-            $stopped += $stop ? $this->stopTaken($id) : 0;
-            if ($this->tell !== null) {
-                ($this->tell)($id, A2a::MODELS_CHANGED, []);
+            try {
+                $stopped += $stop ? $this->stopTaken($id) : 0;
+                if ($this->tell !== null) {
+                    ($this->tell)($id, A2a::MODELS_CHANGED, []);
+                }
+            } catch (Throwable $e) {
+                // the others are told all the same; this one reads its list at its next poll or connection
+                $this->logger->warning('A participant was not told that its models changed', ['principal' => $id, 'error' => $e::class]);
             }
         }
         return $stopped;
@@ -411,7 +417,12 @@ final class PeerModelServer {
             return;
         }
         $output = (int) ceil($chars / self::CHARS_PER_TOKEN);
-        $this->ledger->settle($agent, $callKey, $inputTokens, $output, ModelLedger::costOf($model, $inputTokens, $output), $model->about->paid, 'failed', $why);
+        try {
+            $this->ledger->settle($agent, $callKey, $inputTokens, $output, ModelLedger::costOf($model, $inputTokens, $output), $model->about->paid, 'failed', $why);
+        } catch (Throwable $e) {
+            // the refusal of the provider goes to the neighbour as it was; the reserve is released by the sweep
+            $this->logger->warning('A broken-off call of a neighbour was not charged', ['error' => $e::class]);
+        }
     }
 
     /**

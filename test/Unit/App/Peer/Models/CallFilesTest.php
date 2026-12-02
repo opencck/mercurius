@@ -119,10 +119,42 @@ final class CallFilesTest extends AsyncTestCase {
         self::assertSame([], self::listed($this->root . '/1'));
     }
 
+    /** the bytes of the files of a folder, by the disk */
+    private static function written(string $dir): int {
+        clearstatcache();
+        $sum = 0;
+        foreach (self::listed($dir) as $name) {
+            $sum += (int) filesize($dir . '/' . $name);
+        }
+        return $sum;
+    }
+
     /** @return list<string> */
     private static function listed(string $dir): array {
         $items = is_dir($dir) ? scandir($dir) : false;
         return $items === false ? [] : array_values(array_diff($items, ['.', '..']));
+    }
+
+    public function testHttpBodyStillComingIsNotSwept(): void {
+        // a slow body over HTTP is held by the timeouts of the server, not by the sweep: a file swept under it would be
+        // answered as taken
+        $files = $this->files();
+        $body = new \Amp\ByteStream\Pipe(1024);
+        $sink = $body->getSink();
+        $receiving = \Amp\async(fn(): array => $files->receive(1, $body->getSource(), 'a.txt', 'text/plain', 6));
+        $sink->write('abc');
+        for ($i = 0; $i < 200 && self::written($this->root . '/1') < 3; $i++) {
+            \Amp\delay(0.02);
+        }
+        self::assertSame(3, self::written($this->root . '/1'), 'the first bytes are on the disk');
+        $this->now += CallFiles::OPEN_IDLE + 1;
+        self::assertSame(0, $files->sweep());
+        $sink->write('def');
+        $sink->close();
+        /** @var array{0: string, 1: string} $answer */
+        $answer = $receiving->await();
+        $id = $answer[0];
+        self::assertSame('abcdef', file_get_contents($files->file(1, $id)['path'] ?? ''));
     }
 
     public function testWrongOrderIsRefused(): void {

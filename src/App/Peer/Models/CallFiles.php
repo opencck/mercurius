@@ -46,7 +46,7 @@ final class CallFiles {
     public const OPEN_IDLE = 300;
     private const ID = '~^m-[0-9a-f]{24}$~D';
 
-    /** @var array<string, array{next: int, got: int, size: int, gone: ?string, cancellation: ?Cancellation, name: string, mime: string, at: int}> files being received: owner|id */
+    /** @var array<string, array{next: int, got: int, size: int, gone: ?string, cancellation: ?Cancellation, name: string, mime: string, at: int, http?: true}> files being received: owner|id */
     private array $open = [];
     /** @var Closure(): int */
     private readonly Closure $clock;
@@ -186,6 +186,8 @@ final class CallFiles {
             throw self::bad('size');
         }
         $id = $this->start($owner, self::name(['name' => $name]), $mime, $size, null);
+        // a body over HTTP is held by the timeouts of the server: the sweep leaves it
+        $this->open[$owner . '|' . $id]['http'] = true;
         $hash = hash_init('sha256');
         $got = 0;
         $max = ($this->max)();
@@ -199,9 +201,6 @@ final class CallFiles {
                     }
                     hash_update($hash, $chunk);
                     $file->write($chunk);
-                    if (isset($this->open[$owner . '|' . $id])) {
-                        $this->open[$owner . '|' . $id]['at'] = ($this->clock)();
-                    }
                 }
             } finally {
                 $file->close();
@@ -209,6 +208,10 @@ final class CallFiles {
         } catch (Throwable $e) {
             $this->drop($owner, $id);
             throw $e instanceof ModelCallError ? $e : new ModelCallError('network', null, null, null, t('peer.models.file_not_given'));
+        }
+        if (!isset($this->open[$owner . '|' . $id])) {
+            $this->drop($owner, $id);
+            throw new ModelCallError('network', null, null, null, t('peer.models.file_not_given'));
         }
         $this->finish($owner, $id);
         return [$id, hash_final($hash)];
@@ -274,7 +277,7 @@ final class CallFiles {
         $dropped = 0;
         $now = ($this->clock)();
         foreach ($this->open as $key => $open) {
-            if ($open['at'] <= $now - self::OPEN_IDLE) {
+            if (!isset($open['http']) && $open['at'] <= $now - self::OPEN_IDLE) {
                 $at = strpos($key, '|');
                 $this->drop((int) substr($key, 0, (int) $at), substr($key, (int) $at + 1));
                 ++$dropped;

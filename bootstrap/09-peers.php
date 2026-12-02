@@ -349,8 +349,9 @@ if ($a2aServer !== null) {
     });
     // spec: brief/network.md#цепочки-моделей — what this agent holds changed (a neighbour or an MCP gave or took a
     //       model): the agents it gives to read their lists again
+    // a provider held here dropped out or came back: the calls through it end by themselves, none is stopped
     $providerRegistry->onChange(static function () use ($peerModels): void {
-        $peerModels->changed(null, null);
+        $peerModels->changed(null, null, stop: false);
     });
     // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a model left a catalog, a participant got another
     //       role: the neighbours read their lists again; running calls are carried through
@@ -413,7 +414,7 @@ if ($a2aServer !== null) {
         },
     );
     $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerModelsTool($peerModelAdmin));
-    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, static function () use ($callFiles, $logger): void {
+    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(\OpenCCK\App\Peer\Models\CallFiles::OPEN_IDLE, static function () use ($callFiles, $logger): void {
         try {
             $callFiles->sweep();
         } catch (\Throwable $e) {

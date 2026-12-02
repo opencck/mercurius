@@ -79,7 +79,9 @@ final class ModelChainTest extends AsyncTestCase {
                 $this->told($name, $principal, $method);
             });
         // spec: brief/network.md#цепочки-моделей — what this agent was given changed: the ones it gives it to hear it
-        $registry->onChange(static fn() => $server->changed(null, null));
+        $registry->onChange(static function () use ($server): void {
+            $server->changed(null, null, stop: false);
+        });
         $providers = new PeerModelProviders(
             $registry,
             $catalog,

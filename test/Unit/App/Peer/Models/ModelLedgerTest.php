@@ -132,14 +132,32 @@ final class ModelLedgerTest extends AsyncTestCase {
         $this->shares->limit($this->north->id, null, 1.0, null);
         $this->ledger->reserve($this->north, self::model([], 'key', null, 'image'), 10, 1, 'c1');
         self::assertSame(ModelLedger::MEDIA_RESERVE['image'], $this->store->usage[$this->north->id . '|1796169600']['reservedUsd']);
+        $this->ledger->reserve($this->north, self::model([], 'none', null, 'film'), 10, 1, 'c2');
+        self::assertSame(ModelLedger::MEDIA_RESERVE['image'], $this->store->usage[$this->north->id . '|1796169600']['reservedUsd'], 'nobody pays for a subscription');
+        $this->ledger->reserve($this->north, self::model([], 'key', null, 'film'), 10, 1, 'c3');
+        self::assertEqualsWithDelta(1.0, $this->store->usage[$this->north->id . '|1796169600']['reservedUsd'], 1e-9, 'a video takes what is left');
         try {
-            $this->ledger->reserve($this->north, self::model([], 'key', null, 'film'), 10, 1, 'c2');
-            self::fail('a video may cost more than the limit holds');
+            $this->ledger->reserve($this->north, self::model([], 'key', null, 'image'), 10, 1, 'c4');
+            self::fail('nothing is left');
         } catch (ModelCallError $e) {
             self::assertSame('limit', $e->reason);
         }
-        $this->ledger->reserve($this->north, self::model([], 'none', null, 'film'), 10, 1, 'c3');
-        self::assertSame(ModelLedger::MEDIA_RESERVE['image'], $this->store->usage[$this->north->id . '|1796169600']['reservedUsd'], 'nobody pays for a subscription');
+    }
+
+    public function testMediaUnderASmallLimitReservesWhatIsLeft(): void {
+        // a picture of 0.04 $ under a limit of 0.30 $ a day goes ahead: the reserve of media is no more than what is left
+        $this->shares->limit($this->north->id, null, 0.3, null);
+        $this->ledger->reserve($this->north, self::model([], 'key', null, 'image'), 10, 1, 'c1');
+        self::assertEqualsWithDelta(0.3, $this->store->usage[$this->north->id . '|1796169600']['reservedUsd'], 1e-9);
+        try {
+            $this->ledger->reserve($this->north, self::model([], 'key', null, 'image'), 10, 1, 'c2');
+            self::fail('nothing is left while the first is reserved');
+        } catch (ModelCallError $e) {
+            self::assertSame('limit', $e->reason);
+        }
+        $this->ledger->settle($this->north, 'c1', 0, 0, 0.04, 'key', 'done');
+        $this->ledger->reserve($this->north, self::model([], 'key', null, 'image'), 10, 1, 'c3');
+        self::assertEqualsWithDelta(0.3, $this->store->usage[$this->north->id . '|1796169600']['reservedUsd'] + 0.04, 1e-9, 'the rest of the limit');
     }
 
     public function testMissingMaxTokensReservesModelCeiling(): void {

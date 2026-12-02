@@ -53,7 +53,7 @@ final class ModelLedger {
     /**
      * Reserves the worst case of a call: the input and the answer at most ($maxTokens, else the ceiling of the model);
      * the sum by the price of the model, 0 when nobody pays or the price is unknown; a call of media reserves at least
-     * MEDIA_RESERVE of its kind.
+     * MEDIA_RESERVE of its kind, but no more than what is left of a dollar limit.
      *
      * @throws ModelCallError reason limit, resetsAt — the start of the next period
      */
@@ -61,9 +61,19 @@ final class ModelLedger {
         $ceiling = $model->about->maxOutput !== null && $model->about->maxOutput > 0 ? $model->about->maxOutput : self::OUTPUT_DEFAULT;
         $output = $maxTokens !== null && $maxTokens >= 1 ? min($maxTokens, $ceiling) : $ceiling;
         $input = max(0, $inputTokens);
-        $usd = $model->about->paid === 'none' ? 0.0 : max(self::price($model->about->price, $input, $output), self::MEDIA_RESERVE[$model->kind] ?? 0.0);
         $limit = $this->shares->limitOf($agent);
         [$start, $next] = self::bounds($limit['period'] ?? 'day', $this->now());
+        $usd = $model->about->paid === 'none' ? 0.0 : self::price($model->about->price, $input, $output);
+        $floor = $model->about->paid === 'none' ? 0.0 : (self::MEDIA_RESERVE[$model->kind] ?? 0.0);
+        if ($floor > $usd) {
+            // under a small limit a call of media goes ahead while some of it is left, and settles at what it cost
+            $cap = $limit['usd'] ?? null;
+            if ($cap !== null) {
+                $used = $this->store->usageOf($agent->id, $start);
+                $floor = min($floor, max(1e-6, $cap - $used['usd'] - $used['reservedUsd']));
+            }
+            $usd = $floor;
+        }
         $reserved = $this->store->reserve($agent->id, $start, $callKey, $model->ref, $model->name, $model->kind, $model->about->paid, $input + $output, $usd, $limit['tokens'] ?? null, $limit['usd'] ?? null);
         if (!$reserved) {
             if ($this->told !== null && $this->store->markTold($agent->id, $start)) {
