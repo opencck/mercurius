@@ -8,6 +8,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Llm\ModelCatalog\ModelInfo;
 use OpenCCK\App\Agent\Model\ModelRoles;
 use OpenCCK\App\Agent\Model\ModelSelector;
+use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Agent\Model\TaskProfile;
 use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Test\Support\InMemoryModelStores;
@@ -200,6 +201,24 @@ final class ModelSelectorTest extends AsyncTestCase {
 
         self::assertSame('openai:gpt-cheaper', (string) $model);
         self::assertStringStartsWith('openrouter:', (string) $without, 'no key, no OpenAI models');
+    }
+
+    /**
+     * spec: brief/network.md#принимающая-сторона — a model of a neighbour takes part in the choice; its name always has a
+     *       colon, its price is the one of the neighbour's catalog
+     */
+    public function testModelOfANeighbourMayBeChosen(): void {
+        $this->catalog(self::model('a/pricey', 3.0, 15.0, [30.0, 76.0, 52.0]));
+        $this->stores->replace('peer-north', [self::model('openrouter:a/cheap', 0.1, 0.2, [30.0, 76.0, 52.0])]);
+        $registry = new ProviderRegistry();
+        $registry->add('peer-north', ProviderRegistry::PEER, 'peer:fp', 'north', []);
+        $roles = new ModelRoles($this->stores, $this->stores);
+        $roles->seed();
+        $roles->useRegistry($registry);
+
+        [$model] = (new ModelSelector($this->stores, $roles, $this->stores, new NullLogger()))->choose(TaskProfile::fromArray(['text' => 5]), true, null);
+
+        self::assertSame('peer-north:openrouter:a/cheap', (string) $model);
     }
 
     public function testPriceTieGoesToTheDirectProvider(): void {

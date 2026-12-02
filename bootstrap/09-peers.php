@@ -46,6 +46,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Agent\Model\ProviderRegistry $providerRegistry
  * @var OpenCCK\Infrastructure\Repository\PostgresModelCatalogRepository $modelCatalog
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
+ * @var OpenCCK\App\Settings\SettingsService $settingsService
  */
 
 // spec: brief/network.md#подключения-агентов — A2A v1.0: neighbours connect with their own tokens; the agent gives tasks to its own
@@ -101,6 +102,55 @@ $peerNetwork = new \OpenCCK\App\Peer\PeerNetwork(
     $sandbox,
     static fn(int $principalId): ?\OpenCCK\Domain\Agent\SandboxLimits => ($p = $principals->find($principalId)) === null ? null : $policies->forPrincipal($p)->sandbox,
 );
+// spec: brief/network.md#принимающая-сторона — a neighbour that gives this agent models is a provider of models here:
+//       known from the base at start, available while its connection is open, its list read again when it changes
+if ($vault->enabled()) {
+    $peerModelProviders = null;
+    // the name of a neighbour's provider is the one the renaming knows: an admission name cleaned, two equal names told apart
+    $peerRename = new \OpenCCK\App\Peer\Models\PeerRename($peerRepository, $settingsService, $providerPauses, static function (string $fingerprint) use (&$peerModelProviders): void {
+        /** @var \OpenCCK\App\Peer\Models\PeerModelProviders|null $peerModelProviders made just below */
+        $peerModelProviders?->renamed($fingerprint);
+    });
+    $peerModelProviders = new \OpenCCK\App\Peer\Models\PeerModelProviders(
+        $providerRegistry,
+        $modelCatalog,
+        new \OpenCCK\Infrastructure\Repository\PostgresPeerModelRepository($db),
+        // a neighbour is one added or admitted, reachable now or not; one not reachable is asked nothing anyway
+        static function (string $fingerprint) use ($peerNetwork, $peerRename): ?array {
+            $provider = $peerRename->providerOf($fingerprint);
+            return $provider === null ? null : ['name' => substr($provider, strlen(\OpenCCK\App\Peer\Models\PeerModelProviders::PREFIX)), 'declares' => $peerNetwork->reach($fingerprint)['declares'] ?? true];
+        },
+        $peerNetwork->modelList(...),
+        $peerNetwork->modelNeighbours(...),
+        static function (string $provider, string $fingerprint) use ($peerNetwork, $providerPauses, &$peerModelProviders): \OpenCCK\Infrastructure\Llm\PeerChatClient {
+            return new \OpenCCK\Infrastructure\Llm\PeerChatClient(
+                $provider,
+                static fn(string $call, string $model, array $request, bool $stream, ?\Amp\Cancellation $cancellation): \Mercurius\Peer\Models\ModelCallStream => $peerNetwork->callModel($fingerprint, $call, $model, 'chat', $request, [], $stream, $cancellation),
+                $providerPauses,
+                static function () use (&$peerModelProviders, $fingerprint): void {
+                    /** @var \OpenCCK\App\Peer\Models\PeerModelProviders|null $peerModelProviders */
+                    $peerModelProviders?->changed($fingerprint);
+                },
+            );
+        },
+        $peerNetwork->modelUsage(...),
+        $logger,
+    );
+    $peerModelProviders->atStart();
+    $peerNetwork->useModelProviders($peerModelProviders);
+    $a2aLinks->onChange(static function (string $fingerprint, string $name, bool $up) use ($peerModelProviders): void {
+        $up ? $peerModelProviders->linked($fingerprint) : $peerModelProviders->unlinked($fingerprint);
+    });
+    // a neighbour over HTTP sends no notices: its list is read by the clock
+    \Amp\async(static fn() => $peerModelProviders->pollHttp())->ignore();
+    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(\OpenCCK\App\Peer\Models\PeerModelProviders::REFRESH, static function () use ($peerModelProviders, $logger): void {
+        try {
+            $peerModelProviders->pollHttp();
+        } catch (\Throwable $e) {
+            $logger->warning('The lists of the neighbours over HTTP were not read', ['error' => $e::class]);
+        }
+    }));
+}
 // spec: brief/participants.md#доступ-к-проектам-и-передача — what the code tells a participant reaches an agent over the
 //       network of agents, as it reaches a person in their private chat
 $participantInbox->useAgents(static function (Member $agent, string $text) use ($peerNetwork, $ownerDirectory): bool {

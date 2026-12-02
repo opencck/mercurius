@@ -558,8 +558,24 @@ final class A2aServer implements JobRuns {
             // Requests and answers are signed by ECDSA P-256 keys; the leader pins this key when it adds the agent.
             'mercurius' => ['publicKey' => $this->identity->publicKey, 'fingerprint' => $this->identity->fingerprint(), 'signing' => 'x-a2a-signature'] + $proof
                 // spec: brief/network.md#вход-по-websocket-и-несколько-ключей — the transport this agent takes
-                + ($this->transport === 'ws' ? ['transport' => 'ws', 'ws' => $this->socketUrl()] : ['transport' => 'http']),
+                + ($this->transport === 'ws' ? ['transport' => 'ws', 'ws' => $this->socketUrl()] : ['transport' => 'http'])
+                // spec: brief/network.md#методы-моделей-в-протоколе — the models are asked only of an agent that declares them
+                + ($this->models === null ? [] : ['models' => ['version' => 1]]),
         ];
+    }
+
+    /**
+     * Whether a card declares the models of the agent: a neighbour without the declaration is not asked for them.
+     *
+     * spec: brief/network.md#методы-моделей-в-протоколе
+     * @param array<array-key, mixed>|null $card untrusted
+     */
+    public static function declaresModels(?array $card): bool {
+        /** @var mixed $meta */
+        $meta = $card['mercurius'] ?? null;
+        /** @var mixed $models */
+        $models = is_array($meta) ? ($meta['models'] ?? null) : null;
+        return is_array($models) && ($models['version'] ?? null) === 1;
     }
 
     /**

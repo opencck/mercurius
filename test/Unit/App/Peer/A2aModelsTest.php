@@ -111,6 +111,16 @@ final class A2aModelsTest extends AsyncTestCase {
         return json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params], JSON_THROW_ON_ERROR);
     }
 
+    /** spec: brief/network.md#методы-моделей-в-протоколе — a neighbour without the declaration is not asked for models */
+    public function testTheCardDeclaresTheModels(): void {
+        $meta = $this->server->card()['mercurius'] ?? null;
+        self::assertIsArray($meta);
+        self::assertSame(['version' => 1], $meta['models'] ?? null);
+        self::assertTrue(\OpenCCK\App\Peer\A2aServer::declaresModels($this->server->card()));
+        self::assertFalse(\OpenCCK\App\Peer\A2aServer::declaresModels(['mercurius' => []]));
+        self::assertFalse(\OpenCCK\App\Peer\A2aServer::declaresModels(null));
+    }
+
     public function testHttpStreamSendsPiecesThenASignedResult(): void {
         $this->shares->give($this->leader->id, null, 'openrouter', 1);
         $handler = new \OpenCCK\Infrastructure\API\Handler\A2aHandler($this->server);

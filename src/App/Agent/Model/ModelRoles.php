@@ -71,6 +71,17 @@ final class ModelRoles {
         return $this->registry === null ? $this->providers : array_values(array_unique([...$this->providers, ...$this->registry->available()]));
     }
 
+    /**
+     * The providers whose models may stand in a conversation: those that answer now and those of the registry known
+     * but unavailable — a call to one fails with why, and the category goes on.
+     *
+     * spec: brief/network.md#принимающая-сторона
+     * @return list<string>
+     */
+    public function known(): array {
+        return $this->registry === null ? $this->providers : array_values(array_unique([...$this->providers, ...array_keys($this->registry->all())]));
+    }
+
     /** @return list<string> the providers of the installation, whether they answer or not */
     public function builtin(): array {
         return $this->providers;

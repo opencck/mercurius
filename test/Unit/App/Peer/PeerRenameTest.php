@@ -76,6 +76,16 @@ final class PeerRenameTest extends AsyncTestCase {
         self::assertSame('peer-south', $this->rename->providerOf($this->north->fingerprint()));
     }
 
+    /** spec: brief/network.md#принимающая-сторона — the provider of the neighbour's models follows the rename */
+    public function testRenameTellsTheProviders(): void {
+        $told = [];
+        $rename = new PeerRename($this->peers, $this->settings, $this->pauses, static function (string $fingerprint) use (&$told): void {
+            $told[] = $fingerprint;
+        });
+        $rename->rename($this->owner, 'north', 'south');
+        self::assertSame([$this->north->fingerprint()], $told);
+    }
+
     public function testRenameOfAnAdmittedOnlyAgentRenamesItsAdmission(): void {
         $east = AgentIdentity::generate();
         $this->peers->allowKey(8, 'east', $east->fingerprint());

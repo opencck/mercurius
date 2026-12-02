@@ -32,6 +32,8 @@ final class PeerRename {
         private readonly PeerRepository $peers,
         private readonly SettingsService $settings,
         private readonly ProviderPauses $pauses,
+        /** @var ?\Closure(string): void the provider of the neighbour's models takes the new name: by fingerprint */
+        private readonly ?\Closure $renamed = null,
     ) {}
 
     /** The provider of the agent with this key; null for an agent this one does not know. */
@@ -78,7 +80,11 @@ final class PeerRename {
         if ($to !== $from) {
             $rows += $this->peers->renameProvider($from, $to);
         }
-        return $rows + $this->rewriteSettings($owner, $from, $to) + $this->pauses->rekey($from, $to);
+        $rows += $this->rewriteSettings($owner, $from, $to) + $this->pauses->rekey($from, $to);
+        if ($fingerprint !== null && $this->renamed !== null) {
+            ($this->renamed)($fingerprint);
+        }
+        return $rows;
     }
 
     /** Replaces the provider $from by $to in a list of "provider:model": the colon ends the name. */

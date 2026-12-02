@@ -405,6 +405,82 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame(A2aTask::COMPLETED, $b['peers']->outgoing[$task->id]->state ?? null);
     }
 
+    /**
+     * spec: brief/network.md#принимающая-сторона — the receiver reaches the neighbour that gives it models over the live
+     *       connection, whichever side opened it, and calls a model as one of its own providers
+     */
+    public function testModelsOfANeighbourOverTheConnectionItOpened(): void {
+        $this->addressless();
+        $n = $this->of('n');
+        $b = $this->of('b');
+        $idOfB = $n['peers']->principalByFingerprint($b['key']->fingerprint());
+        self::assertNotNull($idOfB);
+        $this->giveModels('n', $idOfB);
+        $n['network']->open('b');
+        $fpOfN = $n['key']->fingerprint();
+
+        $reach = $b['network']->reach($fpOfN);
+        self::assertNotNull($reach);
+        self::assertSame('agent-n', $reach['name']);
+        self::assertInstanceOf(\Mercurius\Peer\A2aSocket::class, $reach['to']);
+        self::assertTrue($reach['declares'], 'an agent known only by its connection is asked');
+        self::assertSame([], $b['network']->modelNeighbours(), 'nothing to poll: the neighbour tells over its connection');
+        self::assertNull($b['network']->reach(AgentIdentity::generate()->fingerprint()));
+
+        $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();
+        $network = $b['network'];
+        $providers = new \OpenCCK\App\Peer\Models\PeerModelProviders(
+            $registry,
+            new \OpenCCK\Test\Support\InMemoryModelStores(),
+            new \OpenCCK\Test\Support\InMemoryPeerModels(),
+            static fn(string $fp): ?array => ($r = $network->reach($fp)) === null ? null : ['name' => $r['name'], 'declares' => $r['declares']],
+            $network->modelList(...),
+            $network->modelNeighbours(...),
+            static fn(string $provider, string $fingerprint): \OpenCCK\Infrastructure\Llm\PeerChatClient => new \OpenCCK\Infrastructure\Llm\PeerChatClient(
+                $provider,
+                static fn(string $call, string $model, array $request, bool $stream, ?\Amp\Cancellation $c): \Mercurius\Peer\Models\ModelCallStream => $network->callModel($fingerprint, $call, $model, 'chat', $request, [], $stream, $c),
+            ),
+        );
+        $providers->linked($fpOfN);
+        $answer = (new \OpenCCK\Infrastructure\Llm\ProviderRouter([], null, null, $registry))
+            ->complete(new \Mercurius\Llm\ChatRequest('peer-agent-n:openrouter:a/opus', [\Mercurius\Llm\Message::user('hi')]));
+
+        self::assertSame('Hello', $answer->text);
+        self::assertSame(0.0, $answer->usage->costUsd);
+
+        // the neighbour took its models back and said so: the list is read anew
+        $network->useModelProviders($providers);
+        $this->giveModels('n', 0);
+        $network->noticed('agent-n', \Mercurius\Peer\A2a::MODELS_CHANGED, []);
+        delay(0.05);
+        self::assertNull($registry->model('peer-agent-n', 'openrouter:a/opus'));
+
+        // a revoked neighbour takes its provider with it
+        self::assertTrue($network->revoke('agent-n'));
+        self::assertNull($registry->source('peer-agent-n'));
+    }
+
+    public function testRemovedNeighbourTakesItsProvider(): void {
+        $b = $this->of('b');
+        $a = $this->of('a');
+        self::assertNotNull($a['peers']->peer('b'));
+        $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();
+        $registry->add('peer-b', \OpenCCK\App\Agent\Model\ProviderRegistry::PEER, 'peer:' . $b['key']->fingerprint(), 'b', []);
+        $a['network']->useModelProviders(new \OpenCCK\App\Peer\Models\PeerModelProviders(
+            $registry,
+            new \OpenCCK\Test\Support\InMemoryModelStores(),
+            new \OpenCCK\Test\Support\InMemoryPeerModels(),
+            static fn(): ?array => null,
+            static fn(): \Mercurius\Peer\Models\PeerModelList => \Mercurius\Peer\Models\PeerModelList::parse([]),
+            static fn(): array => [],
+        ));
+
+        self::assertTrue($a['network']->removePeer('b'));
+        self::assertNull($a['peers']->peer('b'));
+        self::assertNull($registry->source('peer-b'));
+        self::assertFalse($a['network']->removePeer('b'));
+    }
+
     public function testPathNamesAddresslessByFingerprint(): void {
         $this->addressless();
         $n = $this->of('n');

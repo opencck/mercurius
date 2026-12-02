@@ -8,15 +8,15 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Пакет | Каталог | Коммит | Проверено | Назначение |
 |-------|---------|--------|-----------|------------|
-| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `2168dfc` | 2026-12-02 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
+| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `ee14ad5` | 2026-12-02 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `0b2faa8` | 2026-11-21 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `72c1746` | 2026-12-01 | Канал связи: адаптеры Telegram и WebSocket |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `b5eff08` | 2026-12-02 | Тексты агента на русском и английском: `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `8b0d9a0` | 2026-12-02 | Тексты агента на русском и английском: `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `ad78a39` | 2026-11-27 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `2c8e999` | 2026-11-21 | План беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
-| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `f3ee607` | 2026-12-02 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями) |
+| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `efa2e91` | 2026-12-02 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями) |
 
 Репозиторий `mercurius-command-policy` заведён, код пока в основном репозитории (`src/CommandPolicy/`) — так и сказано в его README (2026-11-20); срока выноса нет. `mercurius-browser-service` не используется: сервис браузера — модуль `mercurius-browser`.
 
@@ -54,19 +54,23 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ## Журнал
 
+### 2026-12-02 — llm: стоимость у соседа
+
+- `llm` `2168dfc` → `ee14ad5`: `Usage::remoteUsd` — стоимость вызова у агента, который его обслужил; получатель сам платит 0.
+
 ### 2026-12-02 — i18n: смена имени соседа, предоставления моделей
 
-- `i18n` `4ff44ba` → `b233b46` → `f736940` → `693f30e` → `fd85725` → `78adc0a` → `b5eff08`: текст `peer.peer_rename.taken` на трёх языках — новое имя соседа занято
-  другим агентом; тексты `peer.model_shares.*` — отказы предоставления, псевдонима и предела; текст `peer.model_ledger.limit` — предел исчерпан; тексты вызова модели соседом: отказы и ошибки провайдера по видам; тексты стороны клиента: вызов слишком велик, ответ без подписи, тишина, общий срок, второе соединение; текст `agent.prompt_builder.instance_dial_only` — агент без входа подключается сам.
+- `i18n` `4ff44ba` → `b233b46` → `f736940` → `693f30e` → `fd85725` → `78adc0a` → `b5eff08` → `8b0d9a0`: текст `peer.peer_rename.taken` на трёх языках — новое имя соседа занято
+  другим агентом; тексты `peer.model_shares.*` — отказы предоставления, псевдонима и предела; текст `peer.model_ledger.limit` — предел исчерпан; тексты вызова модели соседом: отказы и ошибки провайдера по видам; тексты стороны клиента: вызов слишком велик, ответ без подписи, тишина, общий срок, второе соединение; текст `agent.prompt_builder.instance_dial_only` — агент без входа подключается сам; тексты провайдера соседа (`peer.models.provider_about`, `no_link`, `none_given`, `loop_pause`).
 
 ### 2026-12-02 — peer: модели соседа в клиенте
 
-- `peer` `e1cbe9a` → `949ca1b` → `def2cce` → `616c8cc` → `f3ee607`: типы моделей соседа (`ModelId`, `PeerModel`, `PeerModelList`,
+- `peer` `e1cbe9a` → `949ca1b` → `def2cce` → `616c8cc` → `f3ee607` → `efa2e91`: типы моделей соседа (`ModelId`, `PeerModel`, `PeerModelList`,
   `ModelCallError` с видом и причиной), коды ошибок `-32060…-32065`, пределы вызова (28 МБ, путь 64, 2000 моделей);
   `A2aSocket::callStream` — куски по ключу вызова, срок по тишине и общий срок, отмена; `A2aClient` — `models`,
   `callModel` (WebSocket или подписанный `text/event-stream`), `modelCall`, `cancelModelCall`, `modelUsage`,
   `putFile`/`getFile` частями по 180 000 байт и потоком по HTTP; отказ второму соединению — `A2aAlreadyLinked`;
-  зависимость `amphp/file`; README на трёх языках — «Модели соседа»; отвечающий на запрос получает и само соединение, `A2aSocket::gone()` срабатывает при его закрытии; одно соединение на пару: отказ «соединение уже есть» после доказательства ключей, `A2aSocket::probe`, при двух рукопожатиях разом остаётся соединение стороны с меньшим отпечатком.
+  зависимость `amphp/file`; README на трёх языках — «Модели соседа»; отвечающий на запрос получает и само соединение, `A2aSocket::gone()` срабатывает при его закрытии; одно соединение на пару: отказ «соединение уже есть» после доказательства ключей, `A2aSocket::probe`, при двух рукопожатиях разом остаётся соединение стороны с меньшим отпечатком; `A2aLinks::onChange` — сосед стал доступен по соединению или перестал.
 
 ### 2026-12-02 — peer: проект моделей соседа
 

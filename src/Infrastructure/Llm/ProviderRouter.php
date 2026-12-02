@@ -105,7 +105,7 @@ final class ProviderRouter implements LlmClient {
         if ($usage->costUsd === null && $this->prices !== null) {
             $estimate = $this->prices->find($ref)?->estimateCost($usage);
             if ($estimate !== null) {
-                $usage = new Usage($usage->inputTokens, $usage->outputTokens, $usage->cacheReadTokens, $usage->cacheWriteTokens, $usage->reasoningTokens, $estimate);
+                $usage = new Usage($usage->inputTokens, $usage->outputTokens, $usage->cacheReadTokens, $usage->cacheWriteTokens, $usage->reasoningTokens, $estimate, $usage->remoteUsd);
             }
         }
         if ($model === $response->model && $usage === $response->usage) {
@@ -114,10 +114,24 @@ final class ProviderRouter implements LlmClient {
         return new ChatResponse($response->text, $response->toolCalls, $response->finishReason, $usage, $model, $response->id, $response->reasoning, $response->requestId, $response->refusalCategory, $response->refusalExplanation);
     }
 
+    /**
+     * A provider of the registry known but unavailable says why: the run tells the owner that the model of a neighbour
+     * or of an MCP is not reachable, and the category goes on with its next model.
+     *
+     * spec: brief/network.md#принимающая-сторона
+     */
+    private function noClient(ModelRef $ref): LlmException {
+        $registry = $this->registry;
+        $reason = $registry === null || $registry->source($ref->provider) === null ? '' : $registry->reason($ref->provider);
+        return new LlmException(ErrorKind::BadRequest, $reason === ''
+            ? sprintf('No client for the provider "%s"', $ref->provider)
+            : sprintf('The provider "%s" is not available: %s', $ref->provider, $reason));
+    }
+
     /** @return array{LlmClient, ChatRequest, ModelRef} */
     private function route(ChatRequest $request): array {
         $ref = ModelRef::parse($request->model);
-        $client = $this->clients[$ref->provider] ?? $this->registry?->client($ref->provider) ?? throw new LlmException(ErrorKind::BadRequest, sprintf('No client for the provider "%s"', $ref->provider));
+        $client = $this->clients[$ref->provider] ?? $this->registry?->client($ref->provider) ?? throw $this->noClient($ref);
         $pause = $this->pauses?->blocking($ref);
         if ($pause !== null) {
             // no request: the provider would refuse the same way, and a subscription might bill it beyond the plan

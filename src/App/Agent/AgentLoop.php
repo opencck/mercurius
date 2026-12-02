@@ -954,6 +954,9 @@ final class AgentLoop {
                 reasoningTokens: max(0, $usage->reasoningTokens),
                 costUsd: $usage->costUsd,
                 durationMs: max(0, (int) round((($this->clock)() - $started) * 1000.0)),
+                // spec: brief/network.md#принимающая-сторона — the spend of a neighbour's model is the neighbour's
+                remoteUsd: $usage->remoteUsd,
+                remoteTokens: str_starts_with($model, 'peer-') ? $usage->totalTokens() : null,
             ));
         } catch (Throwable $e) {
             $this->logger->error('Could not record model usage', ['error' => $e::class]);

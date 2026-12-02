@@ -30,6 +30,8 @@ final class TraceSpan {
     public const COST_ACTUAL = 'actual';
     public const COST_ESTIMATED = 'estimated';
     public const COST_UNKNOWN = 'unknown';
+    /** a model of a neighbour: this agent pays nothing, what the call cost the neighbour is kept apart */
+    public const COST_PEER = 'peer';
 
     /** @param array<string, scalar|null> $attrs */
     public function __construct(
@@ -59,6 +61,8 @@ final class TraceSpan {
      */
     public static function costStatusOf(string $model, ?float $costUsd): string {
         return match (true) {
+            // spec: brief/network.md#принимающая-сторона
+            str_starts_with($model, 'peer-') => self::COST_PEER,
             $costUsd === null => self::COST_UNKNOWN,
             ModelRef::parse($model)->provider === ModelRef::OPENROUTER => self::COST_ACTUAL,
             default => self::COST_ESTIMATED,

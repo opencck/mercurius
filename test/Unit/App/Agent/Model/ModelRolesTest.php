@@ -100,6 +100,20 @@ final class ModelRolesTest extends AsyncTestCase {
         self::assertSame('openai:gpt-6.1-terra', (string) $roles->model(ModelRole::MAIN));
     }
 
+    /**
+     * spec: brief/network.md#принимающая-сторона — a conversation on a model of a neighbour that is not reachable keeps
+     *       it: the provider is known, so the run goes along the category and says why
+     */
+    public function testKnownProvidersHoldTheUnavailableOnes(): void {
+        $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();
+        $registry->known('peer-north', \OpenCCK\App\Agent\Model\ProviderRegistry::PEER, 'peer:fp', 'north', [], 'no connection');
+        $roles = new ModelRoles($this->stores, $this->stores, ['openrouter']);
+        $roles->useRegistry($registry);
+
+        self::assertSame(['openrouter'], $roles->providers());
+        self::assertSame(['openrouter', 'peer-north'], $roles->known());
+    }
+
     public function testModelOfAProviderWithoutAKeyIsRefused(): void {
         $result = $this->call($this->user, ['role' => 'main', 'model' => 'openai:gpt-6-luna', 'reason' => 'прямой доступ к OpenAI дешевле']);
 

@@ -85,7 +85,7 @@ final class ModelSelector {
         foreach ($this->roles->providers() as $provider) {
             foreach ($this->catalog->models($provider) as $m) {
                 // spec: brief/models.md#списки-моделей-по-категориям — the choice by the profile of a task is among the allowed models
-                if ($this->roles->allowedText(new ModelRef($provider, $m->id)) && $this->eligible($m, $needsTools, $profile, $window, $ceiling)) {
+                if ($this->roles->allowedText(new ModelRef($provider, $m->id)) && $this->eligible($m, $needsTools, $profile, $window, $ceiling, $provider)) {
                     $providerOf[count($eligible)] = $provider;
                     $eligible[] = $m;
                 }
@@ -227,8 +227,11 @@ final class ModelSelector {
      * Hard needs: a plain entry (a :batch variant is served only by the Batch API, :free has its own limits), a price above
      * zero, not above the strong role's; tools, images, audio, window.
      */
-    private function eligible(ModelInfo $model, bool $needsTools, TaskProfile $profile, int $window, ?float $ceiling): bool {
-        if ($model->inputPricePerToken === null || $model->outputPricePerToken === null || self::price($model) <= 0.0 || str_contains($model->id, ':')) {
+    private function eligible(ModelInfo $model, bool $needsTools, TaskProfile $profile, int $window, ?float $ceiling, string $provider = ''): bool {
+        // a variant of a model (`:free`, `:nitro`) is not chosen by itself; the name of a neighbour's model always has a
+        // colon — the provider at the neighbour (spec: brief/network.md#принимающая-сторона)
+        $variant = str_contains($model->id, ':') && !str_starts_with($provider, \OpenCCK\App\Peer\Models\PeerModelProviders::PREFIX);
+        if ($model->inputPricePerToken === null || $model->outputPricePerToken === null || self::price($model) <= 0.0 || $variant) {
             return false;
         }
         if ($ceiling !== null && self::price($model) > $ceiling) {

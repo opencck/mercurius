@@ -37,7 +37,7 @@ final class PeerCommands {
                 'open' => $this->network->open($parts[1] ?? ''),
                 'close' => $this->network->closeLink((int) ltrim($parts[1] ?? '0', '#')) ? t('tool.peer_links.closed') : t('tool.peer_links.no_link'),
                 'key' => $this->network->useKey($parts[1] ?? '', $parts[2] ?? ''),
-                'remove' => $this->peers->removePeer($parts[1] ?? '') ? t('service.peer_commands.sosed_udalen') : t('service.peer_commands.takogo_soseda_net'),
+                'remove' => $this->network->removePeer($parts[1] ?? '') ? t('service.peer_commands.sosed_udalen') : t('service.peer_commands.takogo_soseda_net'),
                 // spec: brief/network.md#справочник-сети — an agent hidden from the directory is counted, not shown
                 'hide' => $this->visibility($parts[1] ?? '', true),
                 'show' => $this->visibility($parts[1] ?? '', false),

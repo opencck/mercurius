@@ -235,6 +235,14 @@ final class LlmSettings {
         if ($ref->provider === ModelRef::OPENROUTER && preg_match('#^[a-z0-9._-]+/[a-z0-9._:-]+$#i', $ref->model) !== 1) {
             throw ConfigException::invalid($name, 'an OpenRouter model id like author/slug, or provider:id such as openai:gpt-6-luna');
         }
+        // spec: brief/network.md#принимающая-сторона — a model of a neighbour may be the starting one: the neighbour is
+        //       known from the base at start, and while it is not reachable the choice goes on along the category
+        if (str_starts_with($ref->provider, \OpenCCK\App\Peer\Models\PeerModelProviders::PREFIX)) {
+            if (!MediaSettings::peerRef($model)) {
+                throw ConfigException::invalid($name, 'a model of a neighbour like peer-<name>:<model>');
+            }
+            return $model;
+        }
         if (!in_array($ref->provider, $providers, true)) {
             throw ConfigException::invalid($name, sprintf('a model of a provider with a key (%s), not %s', implode(', ', $providers), $ref->provider));
         }

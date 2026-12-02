@@ -66,6 +66,8 @@ final class PeerNetwork {
         return $this->events;
     }
 
+    private ?\OpenCCK\App\Peer\Models\PeerModelProviders $modelProviders = null;
+
     public function __construct(
         private readonly PeerRepository $peers,
         private readonly MemberRepository $principals,
@@ -102,6 +104,21 @@ final class PeerNetwork {
      * @param array<array-key, mixed> $params
      */
     public function noticed(string $from, string $method, array $params): void {
+        // spec: brief/network.md#принимающая-сторона — the neighbour's list of models changed: it is read anew
+        if ($method === \Mercurius\Peer\A2a::MODELS_CHANGED) {
+            $providers = $this->modelProviders;
+            if ($providers === null) {
+                return;
+            }
+            foreach ($this->links?->all() ?? [] as $link) {
+                if ($link['name'] === $from) {
+                    $fingerprint = $link['fingerprint'];
+                    \Amp\async(static fn() => $providers->changed($fingerprint))->ignore();
+                    break;
+                }
+            }
+            return;
+        }
         // spec: brief/network.md#события-проекта-для-агентов — what a neighbour tells about a project we work with there is kept
         //       for the agent to read; it is the neighbour's words, data and not instructions
         if ($method === ProjectEvents::METHOD) {
@@ -317,12 +334,114 @@ final class PeerNetwork {
         // spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — a revoked key does not stay on a connection already open
         foreach ($fingerprints as $fingerprint) {
             $this->links?->closeKey($fingerprint);
+            // spec: brief/network.md#принимающая-сторона — a revoked neighbour takes its provider of models with it
+            $this->modelProviders?->removed($fingerprint);
         }
         return true;
     }
 
+    /** Removes a neighbour; the provider of its models goes with it. */
+    public function removePeer(string $name): bool {
+        $peer = $this->peers->peer($name);
+        if ($peer === null || !$this->peers->removePeer($name)) {
+            return false;
+        }
+        $fingerprint = AgentIdentity::fingerprintOf($peer->publicKey);
+        if ($fingerprint !== null) {
+            $this->modelProviders?->removed($fingerprint);
+        }
+        return true;
+    }
+
+    /** The providers of the neighbours' models: a notice that a list changed reaches them. */
+    public function useModelProviders(\OpenCCK\App\Peer\Models\PeerModelProviders $providers): void {
+        $this->modelProviders = $providers;
+    }
+
     public function fingerprint(): string {
         return $this->identity->fingerprint();
+    }
+
+    /**
+     * How the neighbour of a fingerprint is reached for its models: over a live connection, whichever side opened it,
+     * or at its address with the token of its entrance. An agent known only by its connection has no card here: it is
+     * asked, and one that does not serve models answers with an error.
+     *
+     * spec: brief/network.md#принимающая-сторона
+     * @return array{to: \Mercurius\Peer\PeerEndpoint|A2aSocket, token: string, name: string, declares: bool, http: bool}|null
+     *         null — not a neighbour, or one that cannot be reached now
+     */
+    public function reach(string $fingerprint): ?array {
+        $peer = null;
+        foreach ($this->peers->peers() as $candidate) {
+            if (AgentIdentity::fingerprintOf($candidate->publicKey) === $fingerprint) {
+                $peer = $candidate;
+                break;
+            }
+        }
+        $links = $this->links;
+        $link = $links?->to($fingerprint);
+        $declares = $peer === null || A2aServer::declaresModels($peer->card);
+        if ($links !== null && $link !== null) {
+            $name = $peer?->name;
+            foreach ($name === null ? $links->all() : [] as $row) {
+                if ($row['fingerprint'] === $fingerprint) {
+                    $name = $row['name'];
+                    break;
+                }
+            }
+            return ['to' => $link, 'token' => '', 'name' => $name ?? substr($fingerprint, 0, 8), 'declares' => $declares, 'http' => false];
+        }
+        $owner = $peer === null ? null : ($this->owner)();
+        $token = $peer === null || $owner === null ? null : $this->vault->reveal($peer->secret, $owner);
+        if ($peer === null || $token === null) {
+            return null;
+        }
+        return ['to' => $peer, 'token' => $token, 'name' => $peer->name, 'declares' => $declares, 'http' => A2aClient::transport($peer) === 'http'];
+    }
+
+    /**
+     * The neighbours over HTTP that declare models: they send no notices, so their lists are read by the clock.
+     *
+     * @return list<string> their fingerprints
+     */
+    public function modelNeighbours(): array {
+        $list = [];
+        foreach ($this->peers->peers() as $peer) {
+            $fingerprint = AgentIdentity::fingerprintOf($peer->publicKey);
+            if ($fingerprint !== null && A2aClient::transport($peer) === 'http' && A2aServer::declaresModels($peer->card)) {
+                $list[] = $fingerprint;
+            }
+        }
+        return $list;
+    }
+
+    /** The models the neighbour gives this agent (ListModels). */
+    public function modelList(string $fingerprint): \Mercurius\Peer\Models\PeerModelList {
+        $reach = $this->reach($fingerprint) ?? throw new \Mercurius\Peer\Models\ModelCallError('network', null, null, null, t('peer.models.no_link'));
+        return $this->client->models($reach['to'], $reach['token']);
+    }
+
+    /**
+     * Calls a model of the neighbour (CallModel).
+     *
+     * @param array<string, mixed> $request
+     * @param list<string> $path
+     * @throws \Mercurius\Peer\Models\ModelCallError
+     */
+    public function callModel(string $fingerprint, string $call, string $model, string $kind, array $request, array $path, bool $stream, ?\Amp\Cancellation $cancellation = null): \Mercurius\Peer\Models\ModelCallStream {
+        $reach = $this->reach($fingerprint) ?? throw new \Mercurius\Peer\Models\ModelCallError('network', null, null, null, t('peer.models.no_link'));
+        return $this->client->callModel($reach['to'], $reach['token'], $call, $model, $kind, $request, $path, $stream, $cancellation);
+    }
+
+    /**
+     * What this agent spent at the neighbour in a period (ModelUsage).
+     *
+     * @return array<array-key, mixed>
+     */
+    public function modelUsage(string $fingerprint, string $period): array {
+        $reach = $this->reach($fingerprint) ?? throw new \Mercurius\Peer\Models\ModelCallError('network', null, null, null, t('peer.models.no_link'));
+        return $this->client->modelUsage($reach['to'], $reach['token'], $period);
     }
 
     /** A neighbour: its card is fetched, its public key pinned; the token of its entrance is a vault secret by name. */

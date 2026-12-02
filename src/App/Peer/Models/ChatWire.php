@@ -200,7 +200,7 @@ final class ChatWire {
             $calls,
             $finish,
             // the receiver does not pay: the cost of the neighbour is told apart
-            new Usage($counts['input'], $counts['output'], $counts['cacheRead'], $counts['cacheWrite'], $counts['reasoning'], 0.0),
+            new Usage($counts['input'], $counts['output'], $counts['cacheRead'], $counts['cacheWrite'], $counts['reasoning'], 0.0, $usd === null ? null : (float) $usd),
             mb_substr(self::clean(self::string($result, 'model')), 0, 200),
             '',
             self::clean(self::string($result, 'reasoning')),
