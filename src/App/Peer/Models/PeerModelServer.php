@@ -45,7 +45,9 @@ use function Mercurius\I18n\t;
  * spec: brief/network.md#отдающая-сторона
  */
 final class PeerModelServer {
-    public const METHODS = [A2a::LIST_MODELS, A2a::CALL_MODEL, A2a::GET_MODEL_CALL, A2a::CANCEL_MODEL_CALL, A2a::MODEL_USAGE];
+    public const METHODS = [A2a::LIST_MODELS, A2a::CALL_MODEL, A2a::GET_MODEL_CALL, A2a::CANCEL_MODEL_CALL, A2a::MODEL_USAGE, A2a::PUT_FILE_PART, A2a::GET_FILE_PART];
+    /** a file of a text request is read whole for the provider: no larger than a request itself */
+    private const MEDIA_MAX = A2a::MODEL_BODY_MAX;
     /** seconds of a whole call */
     public const DEADLINE = 900.0;
     private const CALL_KEY = '~^[A-Za-z0-9._:-]{1,100}$~D';
@@ -74,6 +76,17 @@ final class PeerModelServer {
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 
+    private ?CallFiles $files = null;
+
+    /** The files of the calls: without them a call takes no file. */
+    public function useFiles(CallFiles $files): void {
+        $this->files = $files;
+    }
+
+    public function files(): ?CallFiles {
+        return $this->files;
+    }
+
     /**
      * @param array<array-key, mixed> $params
      * @param (Closure(string, array<string, mixed>): void)|null $notify a notice on the connection the request came
@@ -92,6 +105,9 @@ final class PeerModelServer {
             A2a::GET_MODEL_CALL => $this->state($agent, self::callKey($params)),
             A2a::CANCEL_MODEL_CALL => ['cancelled' => $this->calls->cancel($agent->id, self::callKey($params))],
             A2a::MODEL_USAGE => $this->usage($agent, $params),
+            // spec: brief/network.md#виды-моделей-и-файлы-соседа — the files of a call, in parts over a connection
+            A2a::PUT_FILE_PART => ($this->files ?? throw self::noFiles())->part($agent->id, $params, $gone),
+            A2a::GET_FILE_PART => ($this->files ?? throw self::noFiles())->getPart($agent->id, $params),
             default => throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'method')),
         };
     }
@@ -108,6 +124,36 @@ final class PeerModelServer {
         foreach ($this->shares->affected($principalId, $role) as $id) {
             ($this->tell)($id, A2a::MODELS_CHANGED, []);
         }
+    }
+
+    private static function noFiles(): ModelCallError {
+        return new ModelCallError('bad_request', null, null, null, t('peer.models.file_not_given'));
+    }
+
+    /**
+     * The files a participant sent ahead of a text request, by their references: an image or a video for the model.
+     *
+     * spec: brief/network.md#запрос-к-текстовой-модели
+     * @return ?Closure(string, string, string): ?\Mercurius\Llm\MediaPart
+     */
+    private function media(Member $agent): ?Closure {
+        $files = $this->files;
+        if ($files === null) {
+            return null;
+        }
+        return static function (string $ref, string $kind, string $mime) use ($files, $agent): ?\Mercurius\Llm\MediaPart {
+            $file = str_starts_with($ref, A2a::SCHEME) ? $files->file($agent->id, substr($ref, strlen(A2a::SCHEME))) : null;
+            if ($file === null || $file['size'] > self::MEDIA_MAX) {
+                return null;
+            }
+            $bytes = \Amp\File\read($file['path']);
+            $mime = $mime !== '' ? $mime : $file['mime'];
+            return match ($kind) {
+                \Mercurius\Llm\MediaPart::IMAGE => \Mercurius\Llm\MediaPart::image($mime, $bytes),
+                \Mercurius\Llm\MediaPart::VIDEO => \Mercurius\Llm\MediaPart::video($mime, $bytes),
+                default => null,
+            };
+        };
     }
 
     /** The key, the admission or the grants of a participant were taken back: its calls stop at the provider. */
@@ -151,7 +197,7 @@ final class PeerModelServer {
             if ($kind !== 'chat') {
                 throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'kind'));
             }
-            $chat = self::cached(ChatWire::request($request, $model->ref), $agent, $request);
+            $chat = self::cached(ChatWire::request($request, $model->ref, $this->media($agent)), $agent, $request);
             $this->ledger->reserve($agent, $model, self::inputTokens($request), $chat->maxTokens, $callKey);
             $reserved = true;
             $pause = $this->pauses?->blocking(ModelRef::parse($model->ref));

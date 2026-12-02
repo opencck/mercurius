@@ -104,6 +104,8 @@ $peerNetwork = new \OpenCCK\App\Peer\PeerNetwork(
 );
 // spec: brief/network.md#принимающая-сторона — a neighbour that gives this agent models is a provider of models here:
 //       known from the base at start, available while its connection is open, its list read again when it changes
+// spec: brief/network.md#виды-моделей-и-файлы-соседа — the largest file of a model call, given and taken alike
+$modelFilesMax = static fn(): ?int => \OpenCCK\App\Peer\Models\CallFiles::modelFilesMax($settingsService->current('A2A_MODEL_FILES_MAX'));
 if ($vault->enabled()) {
     $peerModelProviders = null;
     // the name of a neighbour's provider is the one the renaming knows: an admission name cleaned, two equal names told apart
@@ -122,7 +124,7 @@ if ($vault->enabled()) {
         },
         $peerNetwork->modelList(...),
         $peerNetwork->modelNeighbours(...),
-        static function (string $provider, string $fingerprint) use ($peerNetwork, $providerPauses, &$peerModelProviders): \OpenCCK\Infrastructure\Llm\PeerChatClient {
+        static function (string $provider, string $fingerprint) use ($peerNetwork, $providerPauses, $modelFilesMax, &$peerModelProviders): \OpenCCK\Infrastructure\Llm\PeerChatClient {
             return new \OpenCCK\Infrastructure\Llm\PeerChatClient(
                 $provider,
                 static fn(string $call, string $model, array $request, bool $stream, ?\Amp\Cancellation $cancellation): \Mercurius\Peer\Models\ModelCallStream => $peerNetwork->callModel($fingerprint, $call, $model, 'chat', $request, [], $stream, $cancellation),
@@ -131,6 +133,7 @@ if ($vault->enabled()) {
                     /** @var \OpenCCK\App\Peer\Models\PeerModelProviders|null $peerModelProviders */
                     $peerModelProviders?->changed($fingerprint);
                 },
+                static fn(string $path, string $name, string $mime): string => $peerNetwork->putFile($fingerprint, $path, $name, $mime, $modelFilesMax()),
             );
         },
         $peerNetwork->modelUsage(...),
@@ -315,4 +318,14 @@ if ($a2aServer !== null) {
         logger: $logger,
     );
     $a2aServer->useModels($peerModels);
+    // the files of the calls lie on the disk an hour, then go
+    $callFiles = new \OpenCCK\App\Peer\Models\CallFiles(PATH_ROOT . '/storage/app/a2a-model-files', $modelFilesMax);
+    $peerModels->useFiles($callFiles);
+    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, static function () use ($callFiles, $logger): void {
+        try {
+            $callFiles->sweep();
+        } catch (\Throwable $e) {
+            $logger->warning('Sweep of the files of model calls failed', ['error' => $e::class]);
+        }
+    }));
 }

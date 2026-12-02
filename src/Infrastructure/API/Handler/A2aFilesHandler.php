@@ -51,7 +51,18 @@ final class A2aFilesHandler implements RequestHandler {
         /** @var mixed $given */
         $given = is_array($args) ? ($args['id'] ?? null) : null;
         $id = is_string($given) ? $given : '';
-        $file = $id !== '' ? $this->server->download($agent, $id) : null;
+        // spec: brief/network.md#виды-моделей-и-файлы-соседа — a file a model call made: streamed from the disk, the
+        //       signature by its hash
+        $callFile = str_starts_with($id, 'm-') ? $this->server->models()?->files()?->file($agent->id, $id) : null;
+        if ($callFile !== null) {
+            $hash = hash_file('sha256', $callFile['path']);
+            return new Response(200, [
+                'content-type' => $callFile['mime'],
+                'content-length' => (string) $callFile['size'],
+                'content-disposition' => 'attachment; filename*=UTF-8\'\'' . rawurlencode($callFile['name']),
+            ] + $this->server->signHash($nonce, $hash === false ? '' : $hash), \Amp\File\openFile($callFile['path'], 'r'));
+        }
+        $file = $id !== '' && !str_starts_with($id, 'm-') ? $this->server->download($agent, $id) : null;
         if ($file === null) {
             $json = '{"error":"file not found"}';
             return new Response(404, ['content-type' => 'application/json'] + $this->server->sign($nonce, $json), $json);

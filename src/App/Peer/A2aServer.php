@@ -339,6 +339,17 @@ final class A2aServer implements JobRuns {
      * @return array{Member|null, int, string} the agent (null — refused), the HTTP status, why
      */
     public function authenticate(array $headers, string $method, string $path, string $body): array {
+        return $this->authenticateHash($headers, $method, $path, hash('sha256', $body));
+    }
+
+    /**
+     * Who sends a request whose body was read as a stream: the signature covers the sha256 of the body.
+     *
+     * spec: brief/network.md#виды-моделей-и-файлы-соседа
+     * @param array<string, string> $headers names in lower case
+     * @return array{Member|null, int, string} the agent (null — refused), the HTTP status, why
+     */
+    public function authenticateHash(array $headers, string $method, string $path, string $bodyHash): array {
         if (!$this->entrance($headers['authorization'] ?? '')) {
             return [null, 401, 'unauthorized'];
         }
@@ -348,7 +359,7 @@ final class A2aServer implements JobRuns {
         $signature = $headers['x-a2a-signature'] ?? '';
         $fingerprint = $key === false ? null : AgentIdentity::fingerprintOf($key);
         if ($key === false || $fingerprint === null || preg_match('~^[A-Za-z0-9_-]{16,64}$~', $nonce) !== 1 || !ctype_digit($timestamp)
-            || !AgentIdentity::verify($key, AgentIdentity::requestData($method, $path, $timestamp, $nonce, $body, $this->self), $signature)) {
+            || !AgentIdentity::verify($key, AgentIdentity::requestDataOfHash($method, $path, $timestamp, $nonce, $bodyHash, $this->self), $signature)) {
             return [null, 401, 'the request is not signed by an agent key'];
         }
         if (abs(($this->now)()->getTimestamp() - (int) $timestamp) > self::CLOCK_SKEW) {
@@ -492,10 +503,31 @@ final class A2aServer implements JobRuns {
      * @return array<non-empty-string, string>
      */
     public function sign(string $nonce, string $body): array {
+        return $this->signHash($nonce, hash('sha256', $body));
+    }
+
+    /**
+     * The same signature by the hash of an answer streamed from the disk.
+     *
+     * @return array<non-empty-string, string>
+     */
+    public function signHash(string $nonce, string $bodyHash): array {
         return [
             'x-a2a-key' => base64_encode($this->identity->publicKey),
-            'x-a2a-signature' => $this->identity->sign(AgentIdentity::responseData($nonce, $body)),
+            'x-a2a-signature' => $this->identity->sign(AgentIdentity::responseDataOfHash($nonce, $bodyHash)),
         ];
+    }
+
+    /**
+     * The agent a key in a header names, before its signature is checked: a stream is written only for an agent this
+     * one knows; null — not a known agent.
+     */
+    public function agentOfKey(string $keyHeader): ?Member {
+        $key = base64_decode($keyHeader, true);
+        $fingerprint = $key === false ? null : AgentIdentity::fingerprintOf($key);
+        $id = $fingerprint === null ? null : $this->peers->principalByFingerprint($fingerprint);
+        $agent = $id === null ? null : $this->principals->find($id);
+        return $agent !== null && $agent->kind === MemberKind::Agent ? $agent : null;
     }
 
     /** wss://<this agent>/a2a/ws */

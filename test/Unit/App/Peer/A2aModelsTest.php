@@ -48,6 +48,21 @@ final class A2aModelsTest extends AsyncTestCase {
     private GatedLlm $llm;
     private ModelShares $shares;
     private Member $leader;
+    private string $root;
+    private \OpenCCK\App\Peer\Models\CallFiles $files;
+
+    protected function tearDown(): void {
+        foreach (self::glob($this->root . '/*/*') as $file) {
+            unlink($file);
+        }
+        foreach (self::glob($this->root . '/*') as $dir) {
+            rmdir($dir);
+        }
+        if (is_dir($this->root)) {
+            rmdir($this->root);
+        }
+        parent::tearDown();
+    }
 
     protected function setUp(): void {
         parent::setUp();
@@ -72,6 +87,9 @@ final class A2aModelsTest extends AsyncTestCase {
         $this->shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->principals);
         $this->llm = new GatedLlm();
         $models = new PeerModelServer($this->shares, new ModelLedger($store, $this->shares), new ModelCalls(), new ProviderRouter(['openrouter' => $this->llm]), $store, $this->followerKey->fingerprint());
+        $this->root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'a2a-models-' . bin2hex(random_bytes(6));
+        $this->files = new \OpenCCK\App\Peer\Models\CallFiles($this->root, static fn(): ?int => null);
+        $models->useFiles($this->files);
         $this->server->useModels($models);
     }
 
@@ -119,6 +137,113 @@ final class A2aModelsTest extends AsyncTestCase {
         self::assertTrue(\OpenCCK\App\Peer\A2aServer::declaresModels($this->server->card()));
         self::assertFalse(\OpenCCK\App\Peer\A2aServer::declaresModels(['mercurius' => []]));
         self::assertFalse(\OpenCCK\App\Peer\A2aServer::declaresModels(null));
+    }
+
+    /** spec: brief/network.md#виды-моделей-и-файлы-соседа — a file of a call goes in parts and comes back the same */
+    public function testFileGoesInPartsOverTheConnection(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $bytes = random_bytes(400_000);
+        $path = $this->root . '-in.bin';
+        file_put_contents($path, $bytes);
+        $client = new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->leaderKey);
+        $socket = $this->socket();
+        try {
+            $id = $client->putFile($socket, '', $path, 'big.bin', 'application/octet-stream', null);
+            $file = $this->files->file($this->leader->id, $id);
+            self::assertNotNull($file);
+            self::assertSame($bytes, file_get_contents($file['path']));
+
+            $client->getFile($socket, '', $id, $path . '.back', null);
+            self::assertSame($bytes, file_get_contents($path . '.back'));
+        } finally {
+            @unlink($path);
+            @unlink($path . '.back');
+        }
+    }
+
+    /** spec: brief/network.md#запрос-к-текстовой-модели — an image of a text request goes ahead as a file of the call */
+    public function testImageOfATextRequestReachesTheModel(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $client = new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->leaderKey);
+        $socket = $this->socket();
+        $peer = new \OpenCCK\Infrastructure\Llm\PeerChatClient(
+            'peer-north',
+            static fn(string $call, string $model, array $request, bool $stream, ?\Amp\Cancellation $c): \Mercurius\Peer\Models\ModelCallStream => $client->callModel($socket, '', $call, $model, 'chat', $request, [], $stream, $c),
+            put: static fn(string $path, string $name, string $mime): string => $client->putFile($socket, '', $path, $name, $mime, null),
+        );
+        $image = \Mercurius\Llm\MediaPart::image('image/png', 'PNG-bytes');
+
+        $peer->complete(new \Mercurius\Llm\ChatRequest('openrouter:a/opus', [new \Mercurius\Llm\Message(\Mercurius\Llm\Role::User, 'what is it', [], null, false, [$image])]));
+
+        $got = $this->llm->requests[0]->messages[0]->media[0] ?? null;
+        self::assertNotNull($got);
+        self::assertSame('PNG-bytes', $got->bytes);
+        self::assertSame('image/png', $got->mime);
+    }
+
+    /** spec: brief/network.md#виды-моделей-и-файлы-соседа — over HTTP the file is one stream, its hash signed */
+    public function testFileOverHttpIsCheckedBySignature(): void {
+        $handler = new \OpenCCK\Infrastructure\API\Handler\A2aModelFilesHandler($this->server);
+        $body = random_bytes(300_000);
+        $ok = $handler->handleRequest($this->upload($body, hash('sha256', $body)));
+        self::assertSame(200, $ok->getStatus());
+        /** @var mixed $answer */
+        $answer = json_decode(\Amp\ByteStream\buffer($ok->getBody()), true);
+        self::assertIsArray($answer);
+        $id = $answer['file'] ?? null;
+        self::assertIsString($id);
+        self::assertSame($body, file_get_contents($this->files->file($this->leader->id, $id)['path'] ?? ''));
+
+        $forged = $handler->handleRequest($this->upload($body, hash('sha256', 'something else')));
+        self::assertSame(401, $forged->getStatus());
+        self::assertCount(1, self::glob($this->root . '/' . $this->leader->id . '/m-*.meta'), 'a body the signature does not hold is dropped');
+        self::assertCount(2, self::glob($this->root . '/' . $this->leader->id . '/m-*'), 'the first file and its description, no more');
+
+        $stranger = $handler->handleRequest($this->upload($body, hash('sha256', $body), AgentIdentity::generate()));
+        self::assertSame(403, $stranger->getStatus());
+    }
+
+    /** spec: brief/network.md#виды-моделей-и-файлы-соседа — a file a call made is taken over HTTP, streamed and signed */
+    public function testResultFileOverHttp(): void {
+        $id = $this->files->keep($this->leader->id, 'pic.png', 'image/png', 'PNG-result');
+        $handler = new \OpenCCK\Infrastructure\API\Handler\A2aFilesHandler($this->server);
+        $nonce = bin2hex(random_bytes(12));
+        $time = (string) time();
+        $path = '/a2a/files/' . $id;
+        $request = new \Amp\Http\Server\Request($this->createMock(\Amp\Http\Server\Driver\Client::class), 'GET', \League\Uri\Http::new(self::FOLLOWER . $path), [
+            'authorization' => 'Bearer entrance',
+            'x-a2a-key' => base64_encode($this->leaderKey->publicKey),
+            'x-a2a-timestamp' => $time,
+            'x-a2a-nonce' => $nonce,
+            'x-a2a-signature' => $this->leaderKey->sign(AgentIdentity::requestData('GET', $path, $time, $nonce, '', self::FOLLOWER)),
+        ]);
+        $request->setAttribute(\Amp\Http\Server\Router::class, ['id' => $id]);
+
+        $response = $handler->handleRequest($request);
+
+        self::assertSame(200, $response->getStatus());
+        self::assertSame('image/png', $response->getHeader('content-type'));
+        $body = \Amp\ByteStream\buffer($response->getBody());
+        self::assertSame('PNG-result', $body);
+        self::assertTrue(AgentIdentity::verify($this->followerKey->publicKey, AgentIdentity::responseData($nonce, $body), $response->getHeader('x-a2a-signature') ?? ''));
+    }
+
+    /** A signed POST /a2a/model-files: the signature covers the hash of the body. */
+    private function upload(string $body, string $hash, ?AgentIdentity $key = null): \Amp\Http\Server\Request {
+        $key ??= $this->leaderKey;
+        $nonce = bin2hex(random_bytes(12));
+        $time = (string) time();
+        $headers = [
+            'authorization' => 'Bearer entrance',
+            'content-type' => 'application/octet-stream',
+            'x-a2a-key' => base64_encode($key->publicKey),
+            'x-a2a-timestamp' => $time,
+            'x-a2a-nonce' => $nonce,
+            'x-a2a-file-name' => 'big.bin',
+            'x-a2a-file-size' => (string) strlen($body),
+            'x-a2a-signature' => $key->sign(AgentIdentity::requestDataOfHash('POST', '/a2a/model-files', $time, $nonce, $hash, self::FOLLOWER)),
+        ];
+        return new \Amp\Http\Server\Request($this->createMock(\Amp\Http\Server\Driver\Client::class), 'POST', \League\Uri\Http::new(self::FOLLOWER . '/a2a/model-files'), $headers, new \Amp\ByteStream\ReadableIterableStream(str_split($body, 65_536)));
     }
 
     public function testHttpStreamSendsPiecesThenASignedResult(): void {
@@ -222,5 +347,11 @@ final class A2aModelsTest extends AsyncTestCase {
         $socket->close();
         delay(0.1);
         self::assertSame(1, $this->llm->cancelled);
+    }
+
+    /** @return list<string> */
+    private static function glob(string $pattern): array {
+        $found = glob($pattern);
+        return $found === false ? [] : $found;
     }
 }

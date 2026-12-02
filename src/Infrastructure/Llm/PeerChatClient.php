@@ -50,12 +50,15 @@ final class PeerChatClient implements LlmClient {
      * @param Closure(string, string, array<string, mixed>, bool, ?Cancellation): ModelCallStream $call calls the model
      *        of the neighbour: the key of the call, the model, the request, whether to stream
      * @param ?Closure(): void $refresh reads the list of the neighbour anew
+     * @param ?Closure(string, string, string): string $put gives a file to the neighbour ahead of the call: its path,
+     *        name and type; the number the neighbour gave it
      */
     public function __construct(
         private readonly string $provider,
         private readonly Closure $call,
         private readonly ?ProviderPauses $pauses = null,
         private readonly ?Closure $refresh = null,
+        private readonly ?Closure $put = null,
     ) {}
 
     public function complete(ChatRequest $request, ?Cancellation $cancellation = null): ChatResponse {
@@ -152,7 +155,27 @@ final class PeerChatClient implements LlmClient {
      * @return array{kind: string, mime: string, file: string}
      */
     private function media(MediaPart $part): array {
-        throw new LlmException(ErrorKind::BadRequest, sprintf('%s: a file (%s) is not sent to a model of a neighbour', $this->provider, $part->mime));
+        if ($this->put === null) {
+            throw new LlmException(ErrorKind::BadRequest, sprintf('%s: a file (%s) is not sent to a model of a neighbour', $this->provider, $part->mime));
+        }
+        // spec: brief/network.md#запрос-к-текстовой-модели — files go apart from the request, as references
+        $path = tempnam(sys_get_temp_dir(), 'peer-media-');
+        if ($path === false) {
+            throw new LlmException(ErrorKind::Unknown, $this->provider . ': no room for a file of the request');
+        }
+        $kind = $part->kind;
+        $mime = $part->mime;
+        try {
+            \Amp\File\write($path, $part->bytes);
+            $id = ($this->put)($path, $kind, $mime);
+        } finally {
+            try {
+                \Amp\File\deleteFile($path);
+            } catch (Throwable) {
+                // the temporary file goes with the next cleaning of the folder
+            }
+        }
+        return ['kind' => $kind, 'mime' => $mime, 'file' => \Mercurius\Peer\A2a::SCHEME . $id];
     }
 
     /** The label of the conversation for the cache of the prompt at the neighbour. */

@@ -210,6 +210,7 @@ final class SettingsCatalog {
         'METRICS_TOKEN' => ['traces', self::SECRET, 'settings.about.metrics_token'],
         'A2A_NAME' => ['network', self::TEXT, 'settings.about.a2a_name'],
         'A2A_DESCRIPTION' => ['network', self::TEXT, 'settings.about.a2a_description'],
+        'A2A_MODEL_FILES_MAX' => ['network', self::INT, 'settings.about.a2a_model_files_max'],
     ];
 
     public static function has(string $key): bool {

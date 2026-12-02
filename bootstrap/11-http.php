@@ -72,7 +72,9 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
     $routes[] = ['GET', '/.well-known/agent-card.json', new \OpenCCK\Infrastructure\API\Handler\A2aHandler($a2aServer)];
     // spec: brief/internet.md#между-агентами — the entrance for files is there with either transport
     $routes[] = ['POST', '/a2a/files', new \OpenCCK\Infrastructure\API\Handler\A2aFilesHandler($a2aServer)];
-    $routes[] = ['GET', '/a2a/files/{id:f-[0-9a-f]{24}}', new \OpenCCK\Infrastructure\API\Handler\A2aFilesHandler($a2aServer)];
+    $routes[] = ['GET', '/a2a/files/{id:(?:f|m)-[0-9a-f]{24}}', new \OpenCCK\Infrastructure\API\Handler\A2aFilesHandler($a2aServer)];
+    // spec: brief/network.md#виды-моделей-и-файлы-соседа — a file of a model call over HTTP, one stream to the disk
+    $routes[] = ['POST', '/a2a/model-files', new \OpenCCK\Infrastructure\API\Handler\A2aModelFilesHandler($a2aServer)];
     if ($a2aServer->transport === 'http') {
         $routes[] = ['POST', '/a2a', new \OpenCCK\Infrastructure\API\Handler\A2aHandler($a2aServer)];
     } else {

@@ -135,6 +135,34 @@ final class PeerChatClientTest extends AsyncTestCase {
         self::assertSame('a/opus', $this->llm->requests[0]->model ?? null, 'the neighbour calls the model it gave');
     }
 
+    public function testImageGoesAheadAsAReference(): void {
+        $given = [];
+        $sent = [];
+        $client = new PeerChatClient(
+            'peer-north',
+            static function (string $call, string $model, array $request) use (&$sent): ModelCallStream {
+                $sent = $request;
+                $stream = new ModelCallStream();
+                $stream->fail(new ModelCallError('network', null, null, null, 'stop'));
+                return $stream;
+            },
+            put: static function (string $path, string $name, string $mime) use (&$given): string {
+                $given[] = [\Amp\File\read($path), $mime];
+                return 'm-' . str_repeat('a', 24);
+            },
+        );
+        try {
+            $client->complete(new ChatRequest('openrouter:a/opus', [Message::user('look', [\Mercurius\Llm\MediaPart::image('image/png', 'PNG')])]));
+        } catch (LlmException) {
+            // only what was sent matters here
+        }
+
+        self::assertSame([['PNG', 'image/png']], $given, 'the bytes go to the neighbour apart from the request');
+        $json = json_encode($sent, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        self::assertStringContainsString('a2a-file:m-' . str_repeat('a', 24), $json);
+        self::assertStringNotContainsString(base64_encode('PNG'), $json, 'no bytes in the request itself');
+    }
+
     public function testStreamYieldsDeltasThenEnd(): void {
         $kinds = [];
         $text = '';

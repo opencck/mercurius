@@ -444,6 +444,29 @@ final class PeerNetwork {
         return $this->client->modelUsage($reach['to'], $reach['token'], $period);
     }
 
+    /**
+     * Gives a file of a call to the neighbour ahead of the call (PutFilePart over a connection, a stream over HTTP).
+     *
+     * spec: brief/network.md#виды-моделей-и-файлы-соседа
+     * @return string the number the neighbour gave the file
+     * @throws \Mercurius\Peer\Models\ModelCallError
+     */
+    public function putFile(string $fingerprint, string $path, string $name, string $mime, ?int $max, ?\Amp\Cancellation $cancellation = null): string {
+        $reach = $this->reach($fingerprint) ?? throw new \Mercurius\Peer\Models\ModelCallError('network', null, null, null, t('peer.models.no_link'));
+        return $this->client->putFile($reach['to'], $reach['token'], $path, $name, $mime, $max, $cancellation);
+    }
+
+    /**
+     * Takes a file a call of the neighbour made, written to $toPath as it comes.
+     *
+     * spec: brief/network.md#виды-моделей-и-файлы-соседа
+     * @throws \Mercurius\Peer\Models\ModelCallError
+     */
+    public function getFile(string $fingerprint, string $id, string $toPath, ?int $max, ?\Amp\Cancellation $cancellation = null): void {
+        $reach = $this->reach($fingerprint) ?? throw new \Mercurius\Peer\Models\ModelCallError('network', null, null, null, t('peer.models.no_link'));
+        $this->client->getFile($reach['to'], $reach['token'], $id, $toPath, $max, $cancellation);
+    }
+
     /** A neighbour: its card is fetched, its public key pinned; the token of its entrance is a vault secret by name. */
     public function add(Member $owner, string $name, string $url, string $secret, string $key = ''): string {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
