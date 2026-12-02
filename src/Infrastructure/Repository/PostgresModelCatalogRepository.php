@@ -38,8 +38,8 @@ final class PostgresModelCatalogRepository implements ModelCatalogRepository {
             $tx->execute('DELETE FROM model_catalog WHERE provider = ?', [$provider]);
             $insert = $tx->prepare(
                 'INSERT INTO model_catalog (provider, id, name, context_length, input_price, output_price, input_modalities, supported_parameters,
-                    max_completion_tokens, intelligence_index, coding_index, agentic_index)
-                 VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?) ON CONFLICT (provider, id) DO NOTHING',
+                    max_completion_tokens, intelligence_index, coding_index, agentic_index, output_modalities)
+                 VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?::jsonb) ON CONFLICT (provider, id) DO NOTHING',
             );
             foreach ($models as $model) {
                 $insert->execute([
@@ -55,6 +55,7 @@ final class PostgresModelCatalogRepository implements ModelCatalogRepository {
                     $model->intelligenceIndex,
                     $model->codingIndex,
                     $model->agenticIndex,
+                    json_encode($model->outputModalities, JSON_THROW_ON_ERROR),
                 ]);
             }
             $tx->commit();
@@ -66,7 +67,8 @@ final class PostgresModelCatalogRepository implements ModelCatalogRepository {
     }
 
     private const COLUMNS = 'id, name, context_length, input_price, output_price, input_modalities::text AS input_modalities,
-        supported_parameters::text AS supported_parameters, max_completion_tokens, intelligence_index, coding_index, agentic_index';
+        supported_parameters::text AS supported_parameters, max_completion_tokens, intelligence_index, coding_index, agentic_index,
+        output_modalities::text AS output_modalities';
 
     public function find(ModelRef $model): ?ModelInfo {
         $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM model_catalog WHERE provider = ? AND id = ?', [$model->provider, $model->model])->fetchRow();
@@ -91,7 +93,7 @@ final class PostgresModelCatalogRepository implements ModelCatalogRepository {
             self::score($row, 'input_price'),
             self::score($row, 'output_price'),
             self::strings($row['input_modalities'] ?? null),
-            [],
+            self::strings($row['output_modalities'] ?? null),
             self::strings($row['supported_parameters'] ?? null),
             isset($row['max_completion_tokens']) && is_int($row['max_completion_tokens']) ? $row['max_completion_tokens'] : null,
             null,

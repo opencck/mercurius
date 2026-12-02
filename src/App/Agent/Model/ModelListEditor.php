@@ -109,6 +109,12 @@ final class ModelListEditor {
             }
         }
         $chat = $this->checkMcp($category, $action, $asked);
+        // spec: brief/models.md#категории-моделей — a model of OpenRouter makes what its category takes
+        if ($action !== 'remove' && in_array($category, ['vision', 'image', 'speech', 'voice', 'video', 'film'], true)) {
+            foreach ($asked as $model) {
+                $this->roles->checkMedia($category, $model);
+            }
+        }
         // spec: brief/models.md#модели-поиска — a model of the search whose provider has no key would leave no search at all
         if ($category === 'search') {
             foreach ($asked as $model) {

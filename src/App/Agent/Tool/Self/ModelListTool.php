@@ -47,6 +47,7 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
                 'provider' => ['type' => 'string', 'maxLength' => 40],
                 'query' => ['type' => 'string', 'maxLength' => 100],
                 'input' => ['type' => 'string', 'enum' => ModelCatalogView::INPUTS],
+                'output' => ['type' => 'string', 'enum' => ModelCatalogView::OUTPUTS],
                 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => ModelCatalogView::MAX],
                 'live' => ['type' => 'boolean'],
                 'models' => ['type' => 'array', 'items' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 200], 'maxItems' => ModelListEditor::MAX],
@@ -120,7 +121,7 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
             }
             try {
                 $limit = isset($args['limit']) && is_int($args['limit']) ? $args['limit'] : ModelCatalogView::DEFAULT;
-                return ToolResult::ok($this->view->catalog(Args::string($args, 'provider') ?? '', Args::string($args, 'query'), Args::string($args, 'input'), $limit));
+                return ToolResult::ok($this->view->catalog(Args::string($args, 'provider') ?? '', Args::string($args, 'query'), Args::string($args, 'input'), $limit, Args::string($args, 'output')));
             } catch (DomainException $e) {
                 return ToolResult::error($e->getMessage());
             }

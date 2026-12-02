@@ -21,11 +21,12 @@ use function Mercurius\I18n\t;
 
 /**
  * Speech from a text (`voice_generate`, the category voice) or a video from a description (`video_generate`, the
- * category film), saved as a file of the participant's sandbox. The models of these categories are the models of the
- * providers MCP servers offer: the first of the list makes it, the next one when it fails. Offered only while the list
- * has a model.
+ * category film), saved as a file of the participant's sandbox. The models of these categories: of providers MCP
+ * servers offer, of OpenRouter, for a video of Alibaba too; the first of the list makes it, the next one when it fails.
+ * Offered only while the list has a model.
  *
- * spec: brief/models.md#категории-моделей — generation of sound and of video
+ * spec: brief/models.md#генерация-речи
+ * spec: brief/models.md#генерация-видео
  * spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
  */
 final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool\Available, \OpenCCK\App\Agent\Tool\LongRunning {
@@ -63,7 +64,11 @@ final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
     public function definition(): ToolDefinition {
         $voice = $this->kind === 'voice';
         $properties = $voice
-            ? ['text' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 5000, 'description' => t('tool.media_make.text')]]
+            ? ['text' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 5000, 'description' => t('tool.media_make.text')],
+                // ref: references/hermes-agent/tools/tts_tool_openai.py@e96221fa:L179-L186 — a voice and the delivery
+                //      instructions; the voice is one of the model's list, the first when not named
+                'voice' => ['type' => 'string', 'maxLength' => 60, 'description' => t('tool.media_make.voice')],
+                'instructions' => ['type' => 'string', 'maxLength' => 500, 'description' => t('tool.media_make.instructions')]]
             : ['prompt' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 4000, 'description' => t('tool.media_make.prompt')],
                 'aspect_ratio' => ['type' => 'string', 'pattern' => '^[0-9]{1,2}:[0-9]{1,2}$', 'description' => t('tool.media_make.aspect')],
                 // ref: references/hermes-agent/tools/video_generation_tool.py@e96221fa:L27-L69 (VIDEO_GENERATE_SCHEMA),
@@ -118,7 +123,7 @@ final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
         $errors = [];
         foreach (array_values(array_unique(array_filter([$asked, ...$list], static fn(?string $m): bool => $m !== null && $m !== ''))) as $ref) {
             [$file, $error] = $voice
-                ? $this->models->voice($ref, $input, $call)
+                ? $this->models->voice($ref, $input, $call, Args::string($args, 'voice'), Args::string($args, 'instructions'))
                 : $this->models->film($ref, $input, $aspect !== null && preg_match('~^\d{1,2}:\d{1,2}$~', $aspect) === 1 ? $aspect : null, $call,
                     $duration !== null ? max(1, min(30, $duration)) : null,
                     in_array($resolution, ['480p', '720p', '1080p'], true) ? $resolution : null,

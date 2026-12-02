@@ -70,7 +70,9 @@ final class ProviderClients {
             [$client, $catalog] = match ($name) {
                 ModelRef::OPENROUTER => [
                     new OpenRouterClient($http, $key, appName: 'Mercurius', appUrl: $appUrl),
-                    (new OpenRouterCatalog($http, $key))->fetch(...),
+                    // spec: brief/models.md#категории-моделей — the models of speech, pictures and video stand in the
+                    // catalog too, with what they output: the agent finds them for their categories
+                    static fn(?\Amp\Cancellation $c = null): array => (new OpenRouterCatalog($http, $key))->fetch($c, everyOutput: true),
                 ],
                 // spec: brief/models.md#имена-провайдеров — the OpenAI key speaks the Responses API, as in Hermes: every
                 // text model, the codex ones, and the tools of the models that always reason

@@ -154,4 +154,21 @@ final class ModelCatalogViewTest extends TestCase {
             self::assertStringContainsString('antigravity', $e->getMessage());
         }
     }
+
+    /** spec: brief/models.md#категории-моделей — the models of speech, pictures and video are found by what they make */
+    public function testTheCatalogIsSearchedByWhatAModelMakes(): void {
+        $this->catalog->replace('openrouter', [
+            ...$this->catalog->models('openrouter'),
+            new ModelInfo('heygen/heygen-voice-1-turbo:free', 'HeyGen Voice Turbo (free)', null, 0.0, 0.0, ['text'], ['speech']),
+            new ModelInfo('google/nano-image', 'Nano image', 32000, 0.0000003, 0.0000025, ['text', 'image'], ['image', 'text']),
+        ]);
+
+        $speech = $this->view->catalog('openrouter', null, null, 40, 'speech');
+        self::assertStringContainsString('heygen/heygen-voice-1-turbo:free', $speech);
+        self::assertStringContainsString('out: speech → voice', $speech, 'a model that writes no text says its category');
+        self::assertStringNotContainsString('glm', $speech);
+        $text = $this->view->catalog('openrouter', null, null, 40, 'text');
+        self::assertStringNotContainsString('heygen', $text);
+        self::assertStringContainsString('out: image,text → image', $text, 'a model of pictures that writes text too is one of text as well');
+    }
 }

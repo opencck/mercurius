@@ -170,9 +170,9 @@ final class MediaSettings {
      * @return list<string>
      */
     public function models(string $kind): array {
-        // spec: brief/models.md#категории-моделей — speech is made only by the models of providers of MCP
+        // spec: brief/models.md#генерация-речи — speech: a model of an MCP or of OpenRouter (openrouter: or a bare author/slug)
         if ($kind === 'voice') {
-            return $this->now === null ? [] : array_values(array_filter(($this->now)($kind), static fn(string $ref): bool => str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX)));
+            return $this->now === null ? [] : array_values(array_filter(($this->now)($kind), static fn(string $ref): bool => self::voiceMaker($ref)));
         }
         // spec: brief/models.md#генерация-видео — a video: a model of an MCP, of OpenRouter (openrouter: or a bare
         // author/slug) or of Alibaba Model Studio (alibaba:)
@@ -187,6 +187,17 @@ final class MediaSettings {
             return $local === null ? [] : [$local];
         }
         return $named;
+    }
+
+    /** Whether a model of the voice category can be called: of an MCP or of OpenRouter. */
+    public static function voiceMaker(string $ref): bool {
+        return str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || self::openRouter($ref);
+    }
+
+    /** A model of OpenRouter: openrouter:author/slug or a bare author/slug, a variant (:free) after the slug. */
+    public static function openRouter(string $ref): bool {
+        return (str_starts_with($ref, 'openrouter:') && str_contains($ref, '/'))
+            || (preg_match('~^[a-z0-9._-]+/[A-Za-z0-9._:-]+$~', $ref) === 1);
     }
 
     /** Whether a model of the film category can be called: of an MCP, of OpenRouter or of Alibaba. */

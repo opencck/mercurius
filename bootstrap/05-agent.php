@@ -301,6 +301,14 @@ $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
 );
 // spec: brief/operations.md#расход-что-знает-агент — a picture a run looked at counts in the tokens of that run
 $mediaModels->useRuns($runs);
+// spec: brief/models.md#генерация-речи — the cost of a speech by the price of its model in the catalog
+$mediaModels->useCatalog(static function (string $ref) use ($modelCatalog): ?\Mercurius\Llm\ModelCatalog\ModelInfo {
+    try {
+        return $modelCatalog->find(\OpenCCK\Domain\Agent\ModelRef::parse($ref));
+    } catch (\InvalidArgumentException) {
+        return null;
+    }
+});
 // spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — the browser module (profile browser), offered while its service answers
 $browserToken = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'BROWSER_TOKEN');
 $browserUrl = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'BROWSER_URL') ?? 'http://browser:3000';

@@ -42,11 +42,10 @@ final class VideoGenerateTest extends AsyncTestCase {
         return $settings;
     }
 
-    public function testTheCategoryTakesOpenRouterAndAlibabaButSpeechStaysWithMcp(): void {
+    public function testTheCategoryTakesOpenRouterAndAlibaba(): void {
         $settings = self::settings(['openrouter:alibaba/wan-3.0', 'alibaba:wan3.0-video', 'google/veo-3.1', 'groq:x', 'mcp-gem:omni']);
 
         self::assertSame(['openrouter:alibaba/wan-3.0', 'alibaba:wan3.0-video', 'google/veo-3.1', 'mcp-gem:omni'], $settings->models('film'));
-        self::assertSame([], $settings->models('voice'));
     }
 
     public function testAVideoOfOpenRouterIsSavedWithItsCost(): void {

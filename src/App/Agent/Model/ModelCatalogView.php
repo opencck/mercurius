@@ -27,6 +27,8 @@ final class ModelCatalogView {
     public const MAX = 100;
     /** what a model may read besides text */
     public const INPUTS = ['image', 'audio', 'video', 'file'];
+    /** what a model makes: text, or the kind of a category of media (image, speech — voice, video — film, transcription — speech) */
+    public const OUTPUTS = ['text', 'image', 'speech', 'video', 'transcription', 'embeddings'];
     /** the providers the application knows besides the ones by a key: the subscriptions with a sign-in or a module */
     public const SIGNED_IN = [ModelRef::CODEX, ModelRef::GROK, ModelRef::MINIMAX_PLAN, ModelRef::COPILOT, ModelRef::CLAUDE, ModelRef::ANTIGRAVITY];
     /**
@@ -142,9 +144,10 @@ final class ModelCatalogView {
      *
      * @param ?string $query words looked for in the id and the name; every word must be there
      * @param ?string $input what the model must read: one of INPUTS
+     * @param ?string $output what the model must make: one of OUTPUTS
      * @throws DomainException the agent has no such provider
      */
-    public function catalog(string $provider, ?string $query, ?string $input, int $limit): string {
+    public function catalog(string $provider, ?string $query, ?string $input, int $limit, ?string $output = null): string {
         $provider = strtolower(trim($provider));
         if ($this->registry !== null && array_key_exists($provider, $this->registry->all()) && !$this->registry->isAvailable($provider)) {
             throw new DomainException(sprintf(t('model.catalog.mcp_unavailable'), $provider, $this->registry->reason($provider) ?: '—'));
@@ -160,8 +163,12 @@ final class ModelCatalogView {
         $split = preg_split('~[\s,]+~u', mb_strtolower(trim($query ?? '')), -1, PREG_SPLIT_NO_EMPTY);
         $words = $split === false ? [] : $split;
         $input = $input === null || trim($input) === '' ? null : strtolower(trim($input));
-        $fit = array_values(array_filter($all, static function (ModelInfo $model) use ($words, $input): bool {
+        $output = $output === null || trim($output) === '' ? null : strtolower(trim($output));
+        $fit = array_values(array_filter($all, static function (ModelInfo $model) use ($words, $input, $output): bool {
             if ($input !== null && !in_array($input, $model->inputModalities, true)) {
+                return false;
+            }
+            if ($output !== null && !($output === 'text' ? $model->writesText() : $model->outputs($output))) {
                 return false;
             }
             $text = mb_strtolower($model->id . ' ' . $model->name);
@@ -194,6 +201,11 @@ final class ModelCatalogView {
             $parts[] = 'ctx ' . $model->contextLength;
         }
         $parts[] = 'in: ' . ($model->inputModalities === [] ? 'text' : implode(',', $model->inputModalities));
+        if (!$model->writesText() || count($model->outputModalities) > 1) {
+            // spec: brief/models.md#категории-моделей — a model of media says which category it is for
+            $category = OutputCategory::of($model);
+            $parts[] = 'out: ' . implode(',', $model->outputModalities) . ($category === null ? '' : ' → ' . $category);
+        }
         if ($model->inputPricePerToken !== null && $model->outputPricePerToken !== null) {
             $parts[] = '$' . self::perMillion($model->inputPricePerToken) . '/$' . self::perMillion($model->outputPricePerToken);
         }

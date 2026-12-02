@@ -155,7 +155,7 @@ final class McpMediaTest extends AsyncTestCase {
         $film = new MediaMakeTool($sandbox, $this->media, $this->settings, 'film');
 
         self::assertTrue($voice->available());
-        self::assertSame(['mcp-gem:tts'], $this->settings->models('voice'), 'only models of providers of MCP make speech');
+        self::assertSame(['mcp-gem:tts', 'openrouter:a/b'], $this->settings->models('voice'), 'speech: the models of an MCP and of OpenRouter, the first of the list first');
         $spoken = $voice->execute(['text' => 'привет', 'name' => 'hello'], self::context());
         $made = $film->execute(['prompt' => 'кот бежит', 'name' => 'cat'], self::context());
 

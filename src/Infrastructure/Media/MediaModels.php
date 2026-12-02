@@ -83,6 +83,20 @@ final class MediaModels {
         $this->runs = $runs;
     }
 
+    /** @var (Closure(string): ?\Mercurius\Llm\ModelCatalog\ModelInfo)|null a model of the catalog by its reference */
+    private ?Closure $catalog = null;
+
+    /**
+     * The catalog the price of a speech model is read from: the answer of the audio carries no cost.
+     *
+     * spec: brief/models.md#генерация-речи
+     *
+     * @param Closure(string): ?\Mercurius\Llm\ModelCatalog\ModelInfo $catalog
+     */
+    public function useCatalog(Closure $catalog): void {
+        $this->catalog = $catalog;
+    }
+
     private ?McpMedia $mcp = null;
 
     /**
@@ -118,18 +132,53 @@ final class MediaModels {
     }
 
     /**
-     * Speech from a text by a model of the voice category; only a model of a provider of an MCP makes it.
+     * Speech from a text by a model of the voice category: a model of an MCP, or of OpenRouter (its speech API). The
+     * cost is counted by the price of the catalog: a model priced by the character costs its characters, another one
+     * is recorded without a cost.
      *
-     * spec: brief/models.md#категории-моделей — generation of sound
+     * spec: brief/models.md#генерация-речи
      *
      * @return array{?array{name: string, type: string, bytes: string}, ?string} the file, why not
      */
-    public function voice(string $ref, string $text, MediaCall $call): array {
-        if (!McpMedia::owns($ref)) {
+    public function voice(string $ref, string $text, MediaCall $call, ?string $voice = null, ?string $instructions = null): array {
+        if (McpMedia::owns($ref)) {
+            [, $files, $error] = $this->viaMcp($ref, 'voice', 'media-voice', ['text' => $text], $call);
+            return [$files[0] ?? null, $error ?? ($files === [] ? t('media.mcp.no_file') : null)];
+        }
+        if (!MediaSettings::openRouter($ref)) {
             return [null, sprintf(t('media.mcp.only_mcp'), $ref)];
         }
-        [, $files, $error] = $this->viaMcp($ref, 'voice', 'media-voice', ['text' => $text], $call);
-        return [$files[0] ?? null, $error ?? ($files === [] ? t('media.mcp.no_file') : null)];
+        if ($this->openRouterKey === null) {
+            return [null, sprintf(t('media.models.no_key'), 'OPENROUTER_API_KEY')];
+        }
+        $model = str_starts_with($ref, ModelRef::OPENROUTER . ':') ? substr($ref, strlen(ModelRef::OPENROUTER) + 1) : $ref;
+        $started = microtime(true);
+        $result = null;
+        $error = null;
+        try {
+            $result = (new \Mercurius\Llm\OpenRouter\SpeechClient($this->http, $this->openRouterKey, appName: 'Mercurius'))
+                ->generate(new \Mercurius\Llm\SpeechRequest($model, $text, $voice, $instructions), $call->cancellation);
+        } catch (CancelledException $e) {
+            throw $e;
+        } catch (LlmException $e) {
+            $error = $e->status === null ? $e->getMessage() : sprintf('HTTP %d: %s', $e->status, mb_substr($e->getMessage(), 0, 300));
+        } catch (\InvalidArgumentException $e) {
+            $error = $e->getMessage();
+        } catch (Throwable $e) {
+            $error = t('media.models.no_answer') . (new \ReflectionClass($e))->getShortName();
+        }
+        $info = $this->catalog === null ? null : ($this->catalog)(ModelRef::OPENROUTER . ':' . $model);
+        // a speech model priced by the character: the price of its input is per character, nothing for the output
+        $cost = $result !== null && $info !== null && $info->inputPricePerToken !== null && ($info->outputPricePerToken ?? 0.0) <= 0.0
+            ? (float) mb_strlen($text) * $info->inputPricePerToken
+            : null;
+        $this->record($ref, 'media-voice', ['usage' => ['cost' => $cost]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
+        if ($result === null) {
+            $this->logger->notice('Speech model did not speak', ['model' => $ref, 'error' => mb_substr((string) $error, 0, 200)]);
+            return [null, $error];
+        }
+        $ext = ['audio/mpeg' => 'mp3', 'audio/ogg' => 'ogg', 'audio/wav' => 'wav', 'audio/aac' => 'aac', 'audio/flac' => 'flac'][$result->mime] ?? 'bin';
+        return [['name' => 'speech.' . $ext, 'type' => $result->mime, 'bytes' => $result->bytes], null];
     }
 
     /**
@@ -270,6 +319,9 @@ final class MediaModels {
             return new MediaAnswer(null, $target, $ref);
         }
         [$base, $model, $key] = $target;
+        if ($base === self::OPENROUTER && $key !== null) {
+            return $this->transcribeOpenRouter($ref, $model, $key, $bytes, $fileName, $call);
+        }
         $form = new Form();
         $form->addField('model', $model);
         $form->addStream('file', BufferedContent::fromString($bytes, 'application/octet-stream'), $fileName);
@@ -278,6 +330,35 @@ final class MediaModels {
         return $this->send($request, $key, $ref, 'media-speech', $call, static function (array $data): ?string {
             return isset($data['text']) && is_string($data['text']) ? $data['text'] : null;
         });
+    }
+
+    /**
+     * Speech heard by a speech-to-text model of OpenRouter: its endpoint takes the audio as base64 in JSON, not as the
+     * form of OpenAI, and reports the cost.
+     *
+     * spec: brief/internet.md#модели-вложений — models, calls, spend
+     */
+    private function transcribeOpenRouter(string $ref, string $model, string $key, string $bytes, string $fileName, MediaCall $call): MediaAnswer {
+        $started = microtime(true);
+        $text = null;
+        $error = null;
+        $usage = new Usage();
+        try {
+            $heard = (new \Mercurius\Llm\OpenRouter\TranscriptionClient($this->http, $key, appName: 'Mercurius'))->transcribe($model, $bytes, $fileName, cancellation: $call->cancellation);
+            $text = $heard->text;
+            $usage = $heard->usage;
+        } catch (CancelledException $e) {
+            throw $e;
+        } catch (LlmException $e) {
+            $error = $e->status === null ? $e->getMessage() : sprintf('HTTP %d: %s', $e->status, mb_substr($e->getMessage(), 0, 300));
+        } catch (Throwable $e) {
+            $error = t('media.models.no_answer') . (new \ReflectionClass($e))->getShortName();
+        }
+        $this->record($ref, 'media-speech', ['usage' => ['prompt_tokens' => $usage->promptTokens(), 'completion_tokens' => $usage->outputTokens, 'cost' => $usage->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
+        if ($error !== null) {
+            $this->logger->notice('Media model failed', ['model' => $ref, 'purpose' => 'media-speech', 'error' => mb_substr($error, 0, 200)]);
+        }
+        return new MediaAnswer($text, $error, $ref);
     }
 
     /**

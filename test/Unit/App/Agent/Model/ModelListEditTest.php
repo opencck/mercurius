@@ -261,6 +261,7 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => 'add', 'category' => 'main', 'models' => ['author/b']]));
         self::assertStringContainsString('LLM_MAIN_MODELS: openrouter:author/a', $tool->execute(['action' => 'list'], $owner)->content);
 
+        $this->catalog->replace('openrouter', [...$this->catalog->models('openrouter'), new ModelInfo('author/eyes', 'eyes', 100000, 0.000001, 0.000002, ['text', 'image'], ['text'])]);
         $vision = $tool->execute(['action' => 'set', 'category' => 'vision', 'models' => ['openrouter:author/eyes']], $owner);
         self::assertFalse($vision->isError, $vision->content);
         self::assertSame(sprintf(t('settings.saved_live'), 'MEDIA_VISION_MODELS'), $vision->content, 'a list of media works at once, like a text one');
@@ -269,5 +270,39 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertFalse($tool->execute(['action' => 'add', 'category' => 'strong', 'models' => ['author/c']], $owner)->isError);
         self::assertSame(['openrouter:author/a', 'openrouter:author/c'], array_map('strval', $this->lists->of(ModelRole::STRONG)), 'an unfilled list starts from the starting model');
         self::assertTrue($tool->execute(['action' => 'add', 'category' => 'main', 'models' => ['author/b']], new ToolContext(9, 2, $guest, new NullCancellation()))->isError);
+    }
+
+    /** spec: brief/models.md#категории-моделей — a model of OpenRouter stands where what it makes is taken */
+    public function testAModelOfMediaStandsOnlyInTheCategoryOfWhatItMakes(): void {
+        $this->catalog->replace('openrouter', [
+            self::info('author/a'),
+            new ModelInfo('heygen/heygen-voice-1-turbo:free', 'HeyGen', null, 0.0, 0.0, ['text'], ['speech']),
+            new ModelInfo('alibaba/wan-3.0', 'Wan', null, null, null, ['text', 'image'], ['video']),
+            new ModelInfo('openai/whisper-1', 'Whisper', null, 0.0001, 0.0, ['audio'], ['transcription']),
+        ]);
+
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_AUDIO_GEN_MODELS'), $this->editor->change($this->owner, 'voice', 'set', ['heygen/heygen-voice-1-turbo:free']));
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_SPEECH_MODELS'), $this->editor->change($this->owner, 'speech', 'set', ['openrouter:openai/whisper-1']));
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_VIDEO_GEN_MODELS'), $this->editor->change($this->owner, 'film', 'set', ['alibaba/wan-3.0', 'alibaba:wan3.0-video']), 'a model of Alibaba is checked where it is called');
+        foreach ([['video', 'alibaba/wan-3.0', 'film'], ['voice', 'openai/whisper-1', 'speech'], ['image', 'heygen/heygen-voice-1-turbo:free', 'voice']] as [$category, $model, $its]) {
+            try {
+                $this->editor->change($this->owner, $category, 'add', [$model]);
+                self::fail($model . ' in ' . $category);
+            } catch (DomainException $e) {
+                self::assertStringContainsString($its, $e->getMessage(), 'the refusal names the category of the model');
+            }
+        }
+        try {
+            $this->editor->change($this->owner, 'voice', 'add', ['heygen/heygen-voice-2']);
+            self::fail('a model the catalog has not');
+        } catch (DomainException $e) {
+            self::assertStringContainsString('heygen/heygen-voice-1-turbo:free', $e->getMessage(), 'a like one of the category is offered');
+        }
+        try {
+            $this->editor->change($this->owner, ModelRole::CHEAP, 'add', ['heygen/heygen-voice-1-turbo:free']);
+            self::fail('a speech model in a text role');
+        } catch (DomainException $e) {
+            self::assertStringContainsString('voice', $e->getMessage());
+        }
     }
 }

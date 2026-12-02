@@ -209,6 +209,40 @@ final class ModelRoles {
     }
 
     /**
+     * A model of OpenRouter put in a category of media: it must be in the catalog and output what the category makes —
+     * pictures, speech, video, a text heard in audio — or read what it understands. The models of the other providers,
+     * of MCP and of the owner's endpoints are checked where they are called.
+     *
+     * spec: brief/models.md#категории-моделей
+     *
+     * @throws DomainException with what fits instead
+     */
+    public function checkMedia(string $category, string $model): void {
+        $named = trim($model);
+        if (str_starts_with($named, ModelRef::OPENROUTER . ':')) {
+            $named = substr($named, strlen(ModelRef::OPENROUTER) + 1);
+        } elseif (str_contains($named, ':') && !preg_match('~^[a-z0-9._-]+/[^:]+:[a-z0-9_-]+$~', $named)) {
+            return; // another provider, an MCP, an own endpoint
+        }
+        if (!in_array(ModelRef::OPENROUTER, $this->providers, true) || $this->catalog->models(ModelRef::OPENROUTER) === []) {
+            return; // no catalog to check by: the call says what is wrong
+        }
+        $ref = new ModelRef(ModelRef::OPENROUTER, $named);
+        $info = $this->catalog->find($ref);
+        if ($info === null) {
+            $alike = array_values(array_filter($this->alike($ref), function (string $id) use ($category): bool {
+                $found = $this->catalog->find(new ModelRef(ModelRef::OPENROUTER, $id));
+                return $found !== null && OutputCategory::fits($category, $found);
+            }));
+            throw new DomainException(sprintf(t('model.model_roles.modeli_net_v_kataloge_provaydera'), $named, ModelRef::OPENROUTER)
+                . ($alike === [] ? '' : ' ' . sprintf(t('model.model_roles.alike'), implode(', ', $alike))));
+        }
+        if (!OutputCategory::fits($category, $info)) {
+            throw new DomainException(sprintf(t('model.lists.wrong_output'), $named, $category, implode(', ', $info->outputModalities ?: ['text']), implode(', ', $info->inputModalities ?: ['text']), OutputCategory::of($info) ?? '—'));
+        }
+    }
+
+    /**
      * The models of a connected subscription that are the same family as a model paid by the token: an owner who says
      * «claude sonnet» with a subscription of Claude signed in most likely means the subscription, while a name without
      * a provider goes to the paid one. Two words of the name must agree (`claude` and `sonnet`), so a subscription is
@@ -300,6 +334,10 @@ final class ModelRoles {
             $alike = $this->alike($ref);
             throw new DomainException(sprintf(t('model.model_roles.modeli_net_v_kataloge_provaydera'), $ref->model, $ref->provider)
                 . ($alike === [] ? '' : ' ' . sprintf(t('model.model_roles.alike'), implode(', ', $alike))));
+        }
+        // spec: brief/models.md#категории-моделей — a model of speech, pictures or video answers in no conversation
+        if (!$info->writesText()) {
+            throw new DomainException(sprintf(t('model.model_roles.not_text'), $ref, implode(', ', $info->outputModalities), OutputCategory::of($info) ?? '—'));
         }
         if ($role !== ModelRole::CHEAP && !$info->supportsTools()) {
             throw new DomainException(sprintf(t('model.model_roles.model_ne_vyzyvaet_instrumenty_a'), $ref, $role));
