@@ -99,6 +99,8 @@ final class ModelSharesTest extends AsyncTestCase {
         $found = $this->shares->find($this->north, 'opus');
         self::assertNotNull($found);
         self::assertSame('claude:claude-opus-5', $found->ref);
+        // spec: brief/network.md#имена-моделей-соседа-и-псевдонимы — the list does not name the real model
+        self::assertSame('opus', $found->about->title, 'the title of the catalog would name the real model');
         self::assertNull($this->shares->find($this->north, 'claude:claude-opus-5'), 'the ref is not called under an alias');
 
         $this->shares->alias('claude:claude-opus-5', null);

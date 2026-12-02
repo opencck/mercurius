@@ -142,7 +142,7 @@ final class ModelShares {
                 }
                 $ref = $grant['provider'] . ':' . $model;
                 $name = $aliases[$ref] ?? $ref;
-                $found[$kind . ' ' . $name] ??= new SharedModel($name, $ref, $kind, self::named($about, $name));
+                $found[$kind . ' ' . $name] ??= new SharedModel($name, $ref, $kind, self::named($about, $name, $name !== $ref));
             }
         }
         return array_values($found);
@@ -316,7 +316,13 @@ final class ModelShares {
         return $known === [] ? ['text'] : $known;
     }
 
-    private static function named(PeerModel $about, string $name): PeerModel {
-        return new PeerModel($name, $about->kind, $about->title, $about->input, $about->context, $about->maxOutput, $about->tools, $about->efforts, $about->voices, $about->price, $about->paid);
+    /**
+     * A model under the name the receiver calls it by; under an alias its title is the alias: the title of the catalog
+     * would name the real model.
+     *
+     * spec: brief/network.md#имена-моделей-соседа-и-псевдонимы
+     */
+    private static function named(PeerModel $about, string $name, bool $alias): PeerModel {
+        return new PeerModel($name, $about->kind, $alias ? $name : $about->title, $about->input, $about->context, $about->maxOutput, $about->tools, $about->efforts, $about->voices, $about->price, $about->paid);
     }
 }
