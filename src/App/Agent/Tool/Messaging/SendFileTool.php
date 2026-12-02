@@ -39,7 +39,7 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
         'jpg' => 'photo', 'jpeg' => 'photo', 'png' => 'photo', 'webp' => 'photo',
         'mp3' => 'audio', 'm4a' => 'audio', 'flac' => 'audio', 'wav' => 'audio',
         'mp4' => 'video', 'mov' => 'video', 'webm' => 'video',
-        'oga' => 'voice', 'opus' => 'voice',
+        'oga' => 'voice', 'opus' => 'voice', 'ogg' => 'voice',
         'gif' => 'animation',
     ];
 
@@ -84,9 +84,16 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
         return sprintf(t('tool.send_file.describe'), Args::string($args, 'path') ?? '', $this->recipients?->name(Args::string($args, 'to')) ?? '');
     }
 
+    /** what a voice message of Telegram plays: Ogg/Opus, MP3, M4A */
+    private const VOICE = ['ogg', 'oga', 'opus', 'mp3', 'm4a'];
+
     /** The kind by `as`, else by the extension; a document when nothing fits. */
     public static function kind(string $path, ?string $as): MediaKind {
         $named = $as === null ? null : MediaKind::tryFrom($as);
+        if ($named === MediaKind::Voice && !in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::VOICE, true)) {
+            // spec: brief/models.md#генерация-речи — a WAV sent as a voice message shows 0:00 and does not play
+            return MediaKind::Audio;
+        }
         if ($named !== null) {
             return $named;
         }

@@ -97,6 +97,22 @@ final class MediaModels {
         $this->catalog = $catalog;
     }
 
+    /** @var (Closure(string, \Amp\Cancellation): ?string)|null a WAV as Ogg/Opus; null — no converter now */
+    private ?Closure $toOpus = null;
+
+    /**
+     * The converter of a speech into Ogg/Opus — the voice message of Telegram; without it the WAV is kept.
+     *
+     * spec: brief/models.md#генерация-речи
+     * ref: references/hermes-agent/tools/tts_tool_delivery.py@e96221fa:L104-L106, L261-L274 — the Ogg/Opus encoding a
+     *      voice bubble takes; without ffmpeg the WAV is written as it is
+     *
+     * @param Closure(string, \Amp\Cancellation): ?string $toOpus
+     */
+    public function useOpus(Closure $toOpus): void {
+        $this->toOpus = $toOpus;
+    }
+
     private ?McpMedia $mcp = null;
 
     /**
@@ -177,8 +193,23 @@ final class MediaModels {
             $this->logger->notice('Speech model did not speak', ['model' => $ref, 'error' => mb_substr((string) $error, 0, 200)]);
             return [null, $error];
         }
-        $ext = ['audio/mpeg' => 'mp3', 'audio/ogg' => 'ogg', 'audio/wav' => 'wav', 'audio/aac' => 'aac', 'audio/flac' => 'flac'][$result->mime] ?? 'bin';
-        return [['name' => 'speech.' . $ext, 'type' => $result->mime, 'bytes' => $result->bytes], null];
+        [$bytes, $mime] = [$result->bytes, $result->mime];
+        if ($mime === 'audio/wav' && $this->toOpus !== null) {
+            // a voice message of Telegram is Ogg/Opus: a WAV sent as one shows 0:00 and is not played
+            try {
+                $opus = ($this->toOpus)($bytes, $call->cancellation);
+            } catch (CancelledException $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                $opus = null;
+                $this->logger->notice('Speech was not converted to Opus', ['error' => mb_substr($e->getMessage(), 0, 200)]);
+            }
+            if ($opus !== null && $opus !== '') {
+                [$bytes, $mime] = [$opus, 'audio/ogg'];
+            }
+        }
+        $ext = ['audio/mpeg' => 'mp3', 'audio/ogg' => 'ogg', 'audio/wav' => 'wav', 'audio/aac' => 'aac', 'audio/flac' => 'flac'][$mime] ?? 'bin';
+        return [['name' => 'speech.' . $ext, 'type' => $mime, 'bytes' => $bytes], null];
     }
 
     /**

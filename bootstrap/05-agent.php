@@ -358,7 +358,10 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
     ));
 }
 if ($sandbox !== null) {
-    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaTool($sandbox, $mediaModels, $mediaPrefs, new \OpenCCK\Infrastructure\Media\VideoService(HttpClients::create(), $serviceModules), $docsService));
+    $videoService = new \OpenCCK\Infrastructure\Media\VideoService(HttpClients::create(), $serviceModules);
+    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaTool($sandbox, $mediaModels, $mediaPrefs, $videoService, $docsService));
+    // spec: brief/models.md#генерация-речи — a speech in WAV becomes a voice message (Ogg/Opus) while media-video works
+    $mediaModels->useOpus(static fn(string $wav, \Amp\Cancellation $c): ?string => $videoService->up() ? $videoService->audio($wav, 'ogg', $c) : null);
     // spec: brief/models.md#категории-моделей — the image category: offered only while it has a model (asked at each request)
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\ImageGenerateTool($sandbox, $mediaModels, $mediaSettings));
     // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — speech and video by the models of providers of MCP, while their

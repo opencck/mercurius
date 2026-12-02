@@ -29,6 +29,35 @@ final class VideoService {
     }
 
     /**
+     * A sound in another format (mp3, wav, ogg — Opus, m4a), mono 16 kHz.
+     *
+     * @throws RuntimeException with a message for the model
+     */
+    public function audio(string $sound, string $format, Cancellation $cancellation): string {
+        $url = $this->modules->url(self::MODULE);
+        $token = $this->modules->token(self::MODULE);
+        if ($url === null || $token === null) {
+            throw new RuntimeException('media-video is not set up');
+        }
+        $request = new Request($url . '/audio?format=' . rawurlencode($format), 'POST', $sound);
+        $request->setHeader('authorization', 'Bearer ' . $token);
+        $request->setHeader('content-type', 'application/octet-stream');
+        $request->setTransferTimeout(120);
+        $request->setInactivityTimeout(120);
+        $request->setBodySizeLimit(60_000_000);
+        try {
+            $response = $this->http->request($request, $cancellation);
+            $bytes = $response->getBody()->buffer($cancellation);
+        } catch (Throwable $e) {
+            throw new RuntimeException('media-video did not answer: ' . (new \ReflectionClass($e))->getShortName());
+        }
+        if ($response->getStatus() !== 200 || $bytes === '') {
+            throw new RuntimeException(sprintf('media-video answered HTTP %d', $response->getStatus()));
+        }
+        return $bytes;
+    }
+
+    /**
      * @return array{seconds: float, frames: list<string>, audio: ?string} frames as JPEG bytes, sound as M4A
      * @throws RuntimeException with a message for the model
      */

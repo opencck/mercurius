@@ -70,6 +70,24 @@ final class SpeechGenerateTest extends AsyncTestCase {
         self::assertEqualsWithDelta(0.0011, $spend->calls[0]->costUsd ?? 0.0, 1e-9, 'eleven characters at the price of one');
     }
 
+    public function testAWavBecomesAVoiceMessageWhileTheConverterWorks(): void {
+        $http = new FakeHttpClient([
+            'https://openrouter.ai/api/v1/audio/speech/models/heygen/heygen-voice-1-turbo' => [200, [], self::CARD],
+            'https://openrouter.ai/api/v1/audio/speech' => [200, ['content-type' => 'audio/pcm;rate=44100;channels=1'], "\x00\x00"],
+        ]);
+        $settings = self::settings(['heygen/heygen-voice-1-turbo:free']);
+        $media = new MediaModels(new HttpClient($http, []), 'sk-or', null, $settings, static fn(string $n): ?string => null, new InMemoryLlmCallRepository());
+        $media->useOpus(static fn(string $wav, \Amp\Cancellation $c): ?string => str_starts_with($wav, 'RIFF') ? 'OggS-opus' : null);
+        $sandbox = new FakeSandbox();
+
+        $made = (new MediaMakeTool($sandbox, $media, $settings, 'voice'))->execute(['text' => 'Тест', 'name' => 'hello'], self::context());
+
+        self::assertFalse($made->isError, $made->content);
+        self::assertSame('OggS-opus', $sandbox->files[1]['audio/hello.ogg'] ?? null);
+        self::assertSame(\Mercurius\Messenger\MediaKind::Voice, \OpenCCK\App\Agent\Tool\Messaging\SendFileTool::kind('audio/hello.ogg', null));
+        self::assertSame(\Mercurius\Messenger\MediaKind::Audio, \OpenCCK\App\Agent\Tool\Messaging\SendFileTool::kind('audio/hello.wav', 'voice'), 'a WAV is not played as a voice message');
+    }
+
     public function testAModelOfAnotherProviderIsRefusedAndTheNextOneSpeaks(): void {
         $http = new FakeHttpClient([
             'https://openrouter.ai/api/v1/audio/speech/models/heygen/heygen-voice-1-turbo' => [200, [], self::CARD],
