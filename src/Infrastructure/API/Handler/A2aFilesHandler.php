@@ -55,12 +55,22 @@ final class A2aFilesHandler implements RequestHandler {
         //       signature by its hash
         $callFile = str_starts_with($id, 'm-') ? $this->server->models()?->files()?->file($agent->id, $id) : null;
         if ($callFile !== null) {
-            $hash = hash_file('sha256', $callFile['path']);
+            // a file of up to gigabytes: read in parts through the loop, not by one blocking call
+            $hash = hash_init('sha256');
+            $handle = \Amp\File\openFile($callFile['path'], 'r');
+            try {
+                while (($chunk = $handle->read(length: 1_048_576)) !== null) {
+                    hash_update($hash, $chunk);
+                }
+            } finally {
+                $handle->close();
+            }
+            $hash = hash_final($hash);
             return new Response(200, [
                 'content-type' => $callFile['mime'],
                 'content-length' => (string) $callFile['size'],
                 'content-disposition' => 'attachment; filename*=UTF-8\'\'' . rawurlencode($callFile['name']),
-            ] + $this->server->signHash($nonce, $hash === false ? '' : $hash), \Amp\File\openFile($callFile['path'], 'r'));
+            ] + $this->server->signHash($nonce, $hash), \Amp\File\openFile($callFile['path'], 'r'));
         }
         $file = $id !== '' && !str_starts_with($id, 'm-') ? $this->server->download($agent, $id) : null;
         if ($file === null) {

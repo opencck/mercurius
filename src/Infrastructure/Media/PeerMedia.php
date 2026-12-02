@@ -95,7 +95,8 @@ final class PeerMedia implements RegistryMedia {
             throw $e;
         } catch (ModelCallError $e) {
             $this->refused($e, $provider, $ref);
-            throw new DomainException($provider . ': ' . mb_substr($e->getMessage(), 0, 300));
+            // the words of a neighbour are untrusted: they reach the owner cleaned
+            throw new DomainException($provider . ': ' . \OpenCCK\App\Peer\Models\ChatWire::clean(mb_substr($e->getMessage(), 0, 300)));
         } catch (DomainException $e) {
             throw $e;
         } catch (Throwable $e) {
