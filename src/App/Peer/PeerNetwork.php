@@ -67,6 +67,8 @@ final class PeerNetwork {
     }
 
     private ?\OpenCCK\App\Peer\Models\PeerModelProviders $modelProviders = null;
+    /** @var (Closure(string): void)|null hears the key of a call of a model a neighbour said ended */
+    private ?Closure $modelCallUpdated = null;
 
     public function __construct(
         private readonly PeerRepository $peers,
@@ -105,6 +107,15 @@ final class PeerNetwork {
      */
     public function noticed(string $from, string $method, array $params): void {
         // spec: brief/network.md#принимающая-сторона — the neighbour's list of models changed: it is read anew
+        // spec: brief/network.md#виды-моделей-и-файлы-соседа — a long call ended at the neighbour: its waiter asks now
+        if ($method === \Mercurius\Peer\A2a::MODEL_CALL_UPDATE) {
+            /** @var mixed $call */
+            $call = $params['call'] ?? null;
+            if (is_string($call) && $this->modelCallUpdated !== null) {
+                ($this->modelCallUpdated)($call);
+            }
+            return;
+        }
         if ($method === \Mercurius\Peer\A2a::MODELS_CHANGED) {
             $providers = $this->modelProviders;
             if ($providers === null) {
@@ -442,6 +453,22 @@ final class PeerNetwork {
     public function modelUsage(string $fingerprint, string $period): array {
         $reach = $this->reach($fingerprint) ?? throw new \Mercurius\Peer\Models\ModelCallError('network', null, null, null, t('peer.models.no_link'));
         return $this->client->modelUsage($reach['to'], $reach['token'], $period);
+    }
+
+    /** @param Closure(string): void $updated */
+    public function onModelCallUpdate(Closure $updated): void {
+        $this->modelCallUpdated = $updated;
+    }
+
+    /**
+     * The state of a long call of a model of the neighbour (GetModelCall).
+     *
+     * @return array<array-key, mixed>
+     * @throws \Mercurius\Peer\Models\ModelCallError
+     */
+    public function modelCallState(string $fingerprint, string $call, ?\Amp\Cancellation $cancellation = null): array {
+        $reach = $this->reach($fingerprint) ?? throw new \Mercurius\Peer\Models\ModelCallError('network', null, null, null, t('peer.models.no_link'));
+        return $this->client->modelCall($reach['to'], $reach['token'], $call, $cancellation);
     }
 
     /**

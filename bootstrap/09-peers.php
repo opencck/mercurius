@@ -47,6 +47,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\Infrastructure\Repository\PostgresModelCatalogRepository $modelCatalog
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\App\Settings\SettingsService $settingsService
+ * @var OpenCCK\Infrastructure\Media\MediaModels $mediaModels
  */
 
 // spec: brief/network.md#подключения-агентов — A2A v1.0: neighbours connect with their own tokens; the agent gives tasks to its own
@@ -141,6 +142,20 @@ if ($vault->enabled()) {
     );
     $peerModelProviders->atStart();
     $peerNetwork->useModelProviders($peerModelProviders);
+    // spec: brief/network.md#виды-моделей-и-файлы-соседа — the models of media of neighbours stand in the categories of
+    //       media; their files go ahead and come back by references
+    $peerMedia = new \OpenCCK\Infrastructure\Media\PeerMedia(
+        $peerModelProviders->fingerprintOf(...),
+        static fn(string $fingerprint, string $call, string $model, string $kind, array $request, \Amp\Cancellation $cancellation): array => $peerNetwork->callModel($fingerprint, $call, $model, $kind, $request, [], false, $cancellation)->result(),
+        static fn(string $fingerprint, string $call, \Amp\Cancellation $cancellation): array => $peerNetwork->modelCallState($fingerprint, $call, $cancellation),
+        static fn(string $fingerprint, string $path, string $name, string $mime): string => $peerNetwork->putFile($fingerprint, $path, $name, $mime, $modelFilesMax()),
+        static function (string $fingerprint, string $id, string $toPath) use ($peerNetwork, $modelFilesMax): void {
+            $peerNetwork->getFile($fingerprint, $id, $toPath, $modelFilesMax());
+        },
+        $providerPauses,
+    );
+    $mediaModels->useMedia($peerMedia);
+    $peerNetwork->onModelCallUpdate($peerMedia->updated(...));
     $a2aLinks->onChange(static function (string $fingerprint, string $name, bool $up) use ($peerModelProviders): void {
         $up ? $peerModelProviders->linked($fingerprint) : $peerModelProviders->unlinked($fingerprint);
     });
@@ -321,6 +336,7 @@ if ($a2aServer !== null) {
     // the files of the calls lie on the disk an hour, then go
     $callFiles = new \OpenCCK\App\Peer\Models\CallFiles(PATH_ROOT . '/storage/app/a2a-model-files', $modelFilesMax);
     $peerModels->useFiles($callFiles);
+    $peerModels->useMedia(new \OpenCCK\Infrastructure\Media\PeerMediaRunner($mediaModels));
     \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, static function () use ($callFiles, $logger): void {
         try {
             $callFiles->sweep();

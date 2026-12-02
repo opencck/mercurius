@@ -169,4 +169,24 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame('video_url', $body['messages'][0]['content'][1]['type']);
         self::assertSame('media-video', $this->calls->calls[0]->purpose);
     }
+
+    /** spec: brief/network.md#расход-и-стоимость-моделей-соседа — a picture by a model of a neighbour costs 0 here, its price there is kept apart */
+    public function testNeighbourMediaKeepsTheRemotePrice(): void {
+        $models = $this->models();
+        $models->useMedia(new class implements \OpenCCK\Infrastructure\Media\RegistryMedia {
+            public function owns(string $ref): bool {
+                return str_starts_with($ref, 'peer-');
+            }
+
+            public function call(string $ref, string $kind, array $args, \Amp\Cancellation $cancellation): array {
+                return ['text' => '', 'files' => [['name' => 'a.png', 'type' => 'image/png', 'bytes' => 'PNG']], 'cost' => 0.0, 'remote' => 0.04];
+            }
+        });
+
+        $drawing = $models->draw('peer-north:openrouter:g/imagen', 'a cat', null, self::call());
+
+        self::assertCount(1, $drawing->images);
+        self::assertSame(0.0, $this->calls->calls[0]->costUsd);
+        self::assertSame(0.04, $this->calls->calls[0]->remoteUsd);
+    }
 }

@@ -162,7 +162,8 @@ final class MediaModels {
             $this->logger->notice('A model of an MCP did not answer', ['model' => $ref, 'error' => mb_substr($e->getMessage(), 0, 200)]);
             return [null, [], $e->getMessage()];
         }
-        $this->record($ref, $purpose, ['usage' => ['cost' => $answer['cost']]], null, $call, (int) round((microtime(true) - $started) * 1000.0));
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what a neighbour paid is kept apart from the cost here
+        $this->record($ref, $purpose, ['usage' => ['cost' => $answer['cost'], 'remote' => $answer['remote'] ?? null]], null, $call, (int) round((microtime(true) - $started) * 1000.0));
         return [$answer['text'], $answer['files'], null];
     }
 
@@ -600,6 +601,12 @@ final class MediaModels {
         $int = static fn(mixed $v): int => is_int($v) ? max(0, $v) : 0;
         /** @var mixed $cost */
         $cost = $usage['cost'] ?? null;
+        /** @var mixed $remote */
+        $remote = $usage['remote'] ?? null;
+        $remote = is_float($remote) ? $remote : null;
+        if ($call->spent !== null && $error === null) {
+            ($call->spent)(is_int($cost) || is_float($cost) ? (float) $cost : null);
+        }
         try {
             $this->calls->record(new LlmCallRecord(
                 $call->conversationId,
@@ -615,6 +622,7 @@ final class MediaModels {
                 is_int($cost) || is_float($cost) ? (float) $cost : null,
                 max(0, $durationMs),
                 $call->runId,
+                $remote,
             ));
             $spent = $int($usage['prompt_tokens'] ?? $usage['input_tokens'] ?? 0) + $int($usage['completion_tokens'] ?? $usage['output_tokens'] ?? 0);
             if ($call->runId !== null && $spent > 0) {

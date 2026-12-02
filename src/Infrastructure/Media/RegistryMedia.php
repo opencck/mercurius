@@ -19,10 +19,11 @@ interface RegistryMedia {
     public function owns(string $ref): bool;
 
     /**
-     * Calls a model of a kind and gives its answer: text, files, and the price of the call (null — unknown).
+     * Calls a model of a kind and gives its answer: text, files, and the price of the call (null — unknown); a model of
+     * a neighbour also tells what the call cost the neighbour (remote).
      *
      * @param array<string, mixed> $args the arguments of the kind
-     * @return array{text: string, files: list<array{name: string, type: string, bytes: string}>, cost: ?float}
+     * @return array{text: string, files: list<array{name: string, type: string, bytes: string}>, cost: ?float, remote?: ?float}
      * @throws DomainException with why the model did not answer
      */
     public function call(string $ref, string $kind, array $args, Cancellation $cancellation): array;

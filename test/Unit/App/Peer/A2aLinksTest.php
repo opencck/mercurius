@@ -460,6 +460,18 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertNull($registry->source('peer-agent-n'));
     }
 
+    /** spec: brief/network.md#виды-моделей-и-файлы-соседа — the end of a long call reaches the one who waits for it */
+    public function testEndOfALongCallReachesItsWaiter(): void {
+        $network = $this->of('b')['network'];
+        $heard = [];
+        $network->onModelCallUpdate(static function (string $call) use (&$heard): void {
+            $heard[] = $call;
+        });
+        $network->noticed('agent-n', \Mercurius\Peer\A2a::MODEL_CALL_UPDATE, ['call' => 'f1', 'state' => 'done']);
+        $network->noticed('agent-n', \Mercurius\Peer\A2a::MODEL_CALL_UPDATE, ['call' => ['not', 'a', 'key']]);
+        self::assertSame(['f1'], $heard);
+    }
+
     public function testRemovedNeighbourTakesItsProvider(): void {
         $b = $this->of('b');
         $a = $this->of('a');

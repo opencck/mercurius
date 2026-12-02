@@ -55,6 +55,19 @@ final class PeerModelServer {
     private const PATH_ITEM_MAX = 100;
     /** characters per token, to reserve the input of a request by its size */
     private const CHARS_PER_TOKEN = 4;
+    /** the arguments each kind of media takes, in this order; the first one of image, voice and film is required */
+    private const MEDIA_ARGS = [
+        'image' => ['prompt', 'aspect_ratio'],
+        'voice' => ['text', 'voice', 'instructions'],
+        'film' => ['prompt', 'aspect_ratio', 'duration', 'resolution'],
+        'speech' => [],
+        'vision' => ['question'],
+        'video' => ['question'],
+    ];
+    /** the kinds that read files the receiver sent ahead */
+    private const FILE_KINDS = ['speech', 'vision', 'video'];
+    private const ARG_MAX = 8000;
+    private const FILES_MAX = 16;
 
     /**
      * @param string $fingerprint of the main key of this instance: a path that holds it is a loop
@@ -77,6 +90,16 @@ final class PeerModelServer {
     ) {}
 
     private ?CallFiles $files = null;
+    private ?MediaRunner $mediaRunner = null;
+
+    /**
+     * The models of media of this agent: without them only text models are called for neighbours.
+     *
+     * spec: brief/network.md#виды-моделей-и-файлы-соседа
+     */
+    public function useMedia(MediaRunner $runner): void {
+        $this->mediaRunner = $runner;
+    }
 
     /** The files of the calls: without them a call takes no file. */
     public function useFiles(CallFiles $files): void {
@@ -183,6 +206,11 @@ final class PeerModelServer {
             || array_filter($path, static fn(mixed $p): bool => !is_string($p) || strlen($p) > self::PATH_ITEM_MAX) !== []) {
             throw new ModelCallError('bad_request', 'loop', null, null, t('peer.models.loop'), A2a::ERR_LOOP);
         }
+        // spec: brief/network.md#виды-моделей-и-файлы-соседа — one video for one key: a repeat of a running one
+        //       hears that it still runs
+        if ($kind === 'film' && $this->calls->running($agent->id, $callKey)) {
+            return ['state' => 'working', 'call' => $callKey];
+        }
         $repeat = $this->calls->admit($agent->id, $callKey);
         if ($repeat !== null) {
             return $repeat->await($gone);
@@ -195,7 +223,22 @@ final class PeerModelServer {
                 throw new ModelCallError('server', 'lost', null, null, t('peer.models.lost'));
             }
             if ($kind !== 'chat') {
-                throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'kind'));
+                $runner = $this->mediaRunner ?? throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'kind'));
+                $files = $this->files ?? throw self::noFiles();
+                $args = self::mediaArgs($kind, $request, $files, $agent);
+                $this->ledger->reserve($agent, $model, self::inputTokens($request), 1, $callKey);
+                $reserved = true;
+                $pause = $this->pauses?->blocking(ModelRef::parse($model->ref));
+                if ($pause !== null) {
+                    throw new ModelCallError('rate_limited', 'paused', null, $pause['until'], t('peer.models.paused'));
+                }
+                if ($kind === 'film') {
+                    $this->film($agent, $model, $args, $callKey, $runner, $files);
+                    return ['state' => 'working', 'call' => $callKey];
+                }
+                $result = $this->runMedia($agent, $model, $args, $callKey, $runner, $files, $gone);
+                $this->calls->finish($agent->id, $callKey, $result);
+                return $result;
             }
             $chat = self::cached(ChatWire::request($request, $model->ref, $this->media($agent)), $agent, $request);
             $this->ledger->reserve($agent, $model, self::inputTokens($request), $chat->maxTokens, $callKey);
@@ -275,6 +318,144 @@ final class PeerModelServer {
         $this->ledger->settle($agent, $callKey, $response->usage->inputTokens, $response->usage->outputTokens, $usd, $model->about->paid, 'done');
         $this->record($model, $response, null, $started);
         return ChatWire::response($response, $model->name, $usd, $model->about->paid);
+    }
+
+    /**
+     * A call of a model of media: what it made waits on the disk for the receiver to take it by reference.
+     *
+     * spec: brief/network.md#виды-моделей-и-файлы-соседа
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     * @throws ModelCallError
+     */
+    private function runMedia(Member $agent, SharedModel $model, array $args, string $callKey, MediaRunner $runner, CallFiles $files, ?Cancellation $gone): array {
+        $cancellation = new CompositeCancellation(
+            $this->calls->cancellation($agent->id, $callKey),
+            $gone ?? new NullCancellation(),
+            new TimeoutCancellation(self::DEADLINE),
+        );
+        try {
+            $made = $runner->run($model->kind, $model->ref, $args, $cancellation);
+        } catch (CancelledException) {
+            $why = $this->calls->whyStopped($agent->id, $callKey);
+            throw new ModelCallError($why === null ? 'timeout' : 'unknown', $why, null, null, t($why === 'revoked' ? 'peer.models.revoked' : 'peer.models.cancelled'));
+        } catch (\DomainException $e) {
+            // the words of the provider do not go on the wire: they may name a model hidden by an alias
+            $this->logger->notice('A model of media for a neighbour did not answer', ['model' => $model->ref, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            throw new ModelCallError('server', null, null, null, t('peer.models.error.server'));
+        }
+        $usd = $model->about->paid === 'none' ? 0.0 : ($made['usd'] ?? 0.0);
+        $usd = is_finite($usd) && $usd > 0.0 ? $usd : 0.0;
+        $out = [];
+        foreach ($made['files'] as $file) {
+            $id = $files->keep($agent->id, $file['name'], $file['type'], $file['bytes']);
+            $out[] = ['file' => A2a::SCHEME . $id, 'name' => $file['name'], 'mime' => $file['type'], 'size' => strlen($file['bytes'])];
+        }
+        $this->ledger->settle($agent, $callKey, 0, 0, $usd, $model->about->paid, 'done');
+        return ['state' => 'done', 'text' => $made['text'], 'files' => $out, 'usage' => ['input' => 0, 'output' => 0], 'usd' => $usd, 'paid' => $model->about->paid, 'model' => $model->name];
+    }
+
+    /**
+     * A video from a description takes minutes: the call goes on here after CallModel answered, not stopped by a closed
+     * connection, and its end is told to every connection of the participant (ModelCallUpdate); GetModelCall reads it.
+     *
+     * spec: brief/network.md#виды-моделей-и-файлы-соседа
+     * ref: references/hermes-agent/agent/video_gen_provider.py@e96221fa:L165 (_create_and_poll) — start, poll, a deadline;
+     *      here the giver polls its provider, the receiver waits for its outcome
+     * @param array<string, mixed> $args
+     */
+    private function film(Member $agent, SharedModel $model, array $args, string $callKey, MediaRunner $runner, CallFiles $files): void {
+        \Amp\async(function () use ($agent, $model, $args, $callKey, $runner, $files): void {
+            try {
+                $result = $this->runMedia($agent, $model, $args, $callKey, $runner, $files, null);
+                $this->calls->finish($agent->id, $callKey, $result);
+                $this->tellCall($agent, ['call' => $callKey, 'state' => 'done']);
+            } catch (Throwable $e) {
+                if (!$e instanceof ModelCallError) {
+                    $this->logger->warning('A video for a neighbour failed', ['error' => $e::class]);
+                    $e = new ModelCallError('server', null, null, null, t('peer.models.error.server'));
+                }
+                $this->ledger->settle($agent, $callKey, 0, 0, 0.0, $model->about->paid, 'failed', $e->kind);
+                $this->calls->finish($agent->id, $callKey, $e);
+                $this->tellCall($agent, ['call' => $callKey, 'state' => 'failed']);
+            }
+        })->ignore();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function tellCall(Member $agent, array $params): void {
+        try {
+            if ($this->tell !== null) {
+                ($this->tell)($agent->id, A2a::MODEL_CALL_UPDATE, $params);
+            }
+        } catch (Throwable) {
+            // the receiver asks GetModelCall by itself
+        }
+    }
+
+    /**
+     * The arguments of a kind from an untrusted request: the known ones only, the files by references to files this
+     * participant sent ahead.
+     *
+     * @param array<array-key, mixed> $request
+     * @return array<string, mixed>
+     * @throws ModelCallError
+     */
+    private static function mediaArgs(string $kind, array $request, CallFiles $files, Member $agent): array {
+        $args = [];
+        foreach (self::MEDIA_ARGS[$kind] ?? [] as $i => $name) {
+            /** @var mixed $value */
+            $value = $request[$name] ?? null;
+            if ($value === null) {
+                if ($i === 0 && in_array($kind, ['image', 'voice', 'film'], true)) {
+                    throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), $name));
+                }
+                continue;
+            }
+            $ok = $name === 'duration' ? is_int($value) && $value >= 1 && $value <= 600 : is_string($value) && mb_strlen($value) <= self::ARG_MAX;
+            if (!$ok) {
+                throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), $name));
+            }
+            /** @var int|string $value */
+            $args[$name] = $value;
+        }
+        if (in_array($kind, self::FILE_KINDS, true)) {
+            $args['files'] = self::filesOf($request['files'] ?? null, $files, $agent);
+            if ($args['files'] === []) {
+                throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'files'));
+            }
+        }
+        if ($kind === 'film' && isset($request['first_frame'])) {
+            $args['first_frame'] = self::filesOf([$request['first_frame']], $files, $agent)[0];
+        }
+        return $args;
+    }
+
+    /**
+     * @return list<array{name: string, mime: string, bytes: string}>
+     * @throws ModelCallError
+     */
+    private static function filesOf(mixed $list, CallFiles $files, Member $agent): array {
+        if (!is_array($list) || !array_is_list($list) || count($list) > self::FILES_MAX) {
+            throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'files'));
+        }
+        $out = [];
+        /** @var mixed $item */
+        foreach ($list as $item) {
+            /** @var mixed $ref */
+            $ref = is_array($item) ? ($item['file'] ?? null) : null;
+            $file = is_string($ref) && str_starts_with($ref, A2a::SCHEME) ? $files->file($agent->id, substr($ref, strlen(A2a::SCHEME))) : null;
+            if ($file === null) {
+                throw new ModelCallError('bad_request', 'gone', null, null, t('peer.models.file_not_given'));
+            }
+            if ($file['size'] > self::MEDIA_MAX) {
+                throw new ModelCallError('bad_request', 'too_large', null, null, t('peer.models.too_large'));
+            }
+            /** @var mixed $mime */
+            $mime = is_array($item) ? ($item['mime'] ?? null) : null;
+            $out[] = ['name' => $file['name'], 'mime' => is_string($mime) && $mime !== '' ? A2a::mediaType($mime, $file['name']) : $file['mime'], 'bytes' => \Amp\File\read($file['path'])];
+        }
+        return $out;
     }
 
     /**
