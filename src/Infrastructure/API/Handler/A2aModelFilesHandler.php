@@ -34,9 +34,13 @@ final class A2aModelFilesHandler implements RequestHandler {
         if ($agent === null) {
             return self::json(403, ['error' => 'not a known agent'], []);
         }
-        $files = $this->server->models()?->files();
-        if ($files === null) {
+        $models = $this->server->models();
+        $files = $models?->files();
+        if ($models === null || $files === null) {
             return self::json(404, ['error' => 'files of model calls are not taken here'], []);
+        }
+        if (!$models->mayPut($agent)) {
+            return self::json(403, ['error' => 'no model is given to this agent'], []);
         }
         $size = $headers['x-a2a-file-size'] ?? '';
         if (!ctype_digit($size)) {

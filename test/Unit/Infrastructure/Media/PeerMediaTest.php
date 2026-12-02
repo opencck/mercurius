@@ -211,6 +211,32 @@ final class PeerMediaTest extends AsyncTestCase {
         self::assertSame([], $answer['files']);
     }
 
+    public function testResultFileIsBounded(): void {
+        // a result file is read into memory whole: one said to be larger than the bound is not asked for, and one that
+        // lied about its size stops at the bound
+        foreach (['said' => 11, 'lied' => 3] as $case => $said) {
+            $asked = new \ArrayObject();
+            $media = new PeerMedia(
+                static fn(): string => 'SHA256:north',
+                static fn(): array => ['state' => 'done', 'text' => null, 'files' => [['file' => 'a2a-file:m-' . str_repeat('a', 24), 'name' => 'v.mp4', 'mime' => 'video/mp4', 'size' => $said]], 'usd' => 0.01],
+                static fn(): array => [],
+                static fn(): string => '',
+                static function (string $fp, string $id, string $toPath, int $max) use ($asked): void {
+                    $asked->append($max);
+                    \Amp\File\write($toPath, str_repeat('x', 11));
+                },
+                resultMax: 10,
+            );
+            try {
+                $media->call('peer-north:x', 'film', ['prompt' => 'a wave'], new NullCancellation());
+                self::fail('a file past the bound is an error: ' . $case);
+            } catch (\DomainException $e) {
+                self::assertNotSame('', $e->getMessage());
+            }
+            self::assertSame($case === 'said' ? [] : [10], $asked->getArrayCopy(), $case);
+        }
+    }
+
     public function testLimitPausesTheProvider(): void {
         $pauses = new ProviderPauses(null, fn(): int => $this->now);
         $media = new PeerMedia(

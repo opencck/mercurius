@@ -26,8 +26,9 @@ use function Mercurius\I18n\t;
  * The files of the model calls of neighbours: what a receiver sends ahead of a call, and what a call made for it. They
  * lie on the disk in a folder per participant, not in the base, and go as they come — in parts over a connection, as
  * one stream over HTTP — so a file of gigabytes is never held in memory. The owner sets the largest file
- * (A2A_MODEL_FILES_MAX, 2 GB by default, 0 — no limit); a file the disk cannot hold with room to spare is refused before
- * its first byte. A file not finished when its connection closed is dropped; a finished one lives an hour.
+ * (A2A_MODEL_FILES_MAX, 2 GB by default, 0 — no limit); a file the disk cannot hold with room to spare, beside the files
+ * still coming, is refused before its first byte. A participant has at most OPEN_MAX files coming at once. A file not
+ * finished when its connection closed, or silent for OPEN_IDLE seconds, is dropped; a finished one lives an hour.
  *
  * The references have no files of a model call in parts: hermes takes a file of a message whole.
  *
@@ -39,9 +40,13 @@ final class CallFiles {
     public const KEEP = 3600;
     /** room the disk keeps beside a file */
     public const SPARE = 100_000_000;
+    /** files of one participant coming at once */
+    public const OPEN_MAX = 4;
+    /** seconds an unfinished file waits for its next part */
+    public const OPEN_IDLE = 300;
     private const ID = '~^m-[0-9a-f]{24}$~D';
 
-    /** @var array<string, array{next: int, got: int, size: int, gone: ?string, cancellation: ?Cancellation, name: string, mime: string}> files being received: owner|id */
+    /** @var array<string, array{next: int, got: int, size: int, gone: ?string, cancellation: ?Cancellation, name: string, mime: string, at: int}> files being received: owner|id */
     private array $open = [];
     /** @var Closure(): int */
     private readonly Closure $clock;
@@ -134,7 +139,7 @@ final class CallFiles {
             $this->drop($owner, $id);
             throw new ModelCallError('server', null, null, null, t('peer.models.file_not_given'));
         }
-        $this->open[$key] = ['next' => $n + 1, 'got' => $got] + $open;
+        $this->open[$key] = ['next' => $n + 1, 'got' => $got, 'at' => ($this->clock)()] + $open;
         if ($last) {
             $this->finish($owner, $id);
         }
@@ -194,6 +199,9 @@ final class CallFiles {
                     }
                     hash_update($hash, $chunk);
                     $file->write($chunk);
+                    if (isset($this->open[$owner . '|' . $id])) {
+                        $this->open[$owner . '|' . $id]['at'] = ($this->clock)();
+                    }
                 }
             } finally {
                 $file->close();
@@ -258,13 +266,21 @@ final class CallFiles {
     }
 
     /**
-     * Drops the files older than an hour, finished or not.
+     * Drops the finished files older than an hour and the unfinished ones silent for OPEN_IDLE seconds.
      *
      * @return int how many were dropped
      */
     public function sweep(): int {
         $dropped = 0;
-        $before = ($this->clock)() - self::KEEP;
+        $now = ($this->clock)();
+        foreach ($this->open as $key => $open) {
+            if ($open['at'] <= $now - self::OPEN_IDLE) {
+                $at = strpos($key, '|');
+                $this->drop((int) substr($key, 0, (int) $at), substr($key, (int) $at + 1));
+                ++$dropped;
+            }
+        }
+        $before = $now - self::KEEP;
         try {
             $owners = exists($this->root) ? listFiles($this->root) : [];
         } catch (Throwable) {
@@ -303,8 +319,19 @@ final class CallFiles {
         if ($max !== null && $size > $max) {
             throw new ModelCallError('bad_request', 'too_large', null, null, t('peer.models.too_large'));
         }
+        $mine = 0;
+        $coming = 0;
+        foreach ($this->open as $key => $open) {
+            $coming += max(0, $open['size'] - $open['got']);
+            if (str_starts_with($key, $owner . '|')) {
+                ++$mine;
+            }
+        }
+        if ($mine >= self::OPEN_MAX) {
+            throw new ModelCallError('rate_limited', 'busy', 1.0, null, t('peer.models.busy'), A2a::ERR_BUSY);
+        }
         $free = ($this->free)();
-        if ($free !== null && $free < (float) ($size + self::SPARE)) {
+        if ($free !== null && $free < (float) ($size + $coming + self::SPARE)) {
             throw new ModelCallError('bad_request', 'too_large', null, null, t('peer.models.no_space'));
         }
         $id = 'm-' . bin2hex(random_bytes(12));
@@ -316,7 +343,7 @@ final class CallFiles {
                 $this->drop($owner, $id);
             }
         });
-        $this->open[$key] = ['next' => 0, 'got' => 0, 'size' => $size, 'gone' => $subscription, 'cancellation' => $gone, 'name' => $name, 'mime' => $mime];
+        $this->open[$key] = ['next' => 0, 'got' => 0, 'size' => $size, 'gone' => $subscription, 'cancellation' => $gone, 'name' => $name, 'mime' => $mime, 'at' => ($this->clock)()];
         return $id;
     }
 

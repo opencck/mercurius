@@ -185,6 +185,9 @@ final class A2aModelsTest extends AsyncTestCase {
     public function testFileOverHttpIsCheckedBySignature(): void {
         $handler = new \OpenCCK\Infrastructure\API\Handler\A2aModelFilesHandler($this->server);
         $body = random_bytes(300_000);
+        self::assertSame(403, $handler->handleRequest($this->upload($body, hash('sha256', $body)))->getStatus(), 'nothing given: no file taken');
+        self::assertSame([], self::glob($this->root . '/' . $this->leader->id . '/m-*'));
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
         $ok = $handler->handleRequest($this->upload($body, hash('sha256', $body)));
         self::assertSame(200, $ok->getStatus());
         /** @var mixed $answer */

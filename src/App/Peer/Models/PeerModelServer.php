@@ -130,7 +130,9 @@ final class PeerModelServer {
             A2a::CANCEL_MODEL_CALL => ['cancelled' => $this->calls->cancel($agent->id, self::callKey($params))],
             A2a::MODEL_USAGE => $this->usage($agent, $params),
             // spec: brief/network.md#виды-моделей-и-файлы-соседа — the files of a call, in parts over a connection
-            A2a::PUT_FILE_PART => ($this->files ?? throw self::noFiles())->part($agent->id, $params, $gone),
+            A2a::PUT_FILE_PART => $this->mayPut($agent)
+                ? ($this->files ?? throw self::noFiles())->part($agent->id, $params, $gone)
+                : throw new ModelCallError('bad_request', 'no_grant', null, null, t('peer.models.no_grant'), A2a::ERR_NO_GRANT),
             A2a::GET_FILE_PART => ($this->files ?? throw self::noFiles())->getPart($agent->id, $params),
             default => throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'method')),
         };
@@ -237,6 +239,15 @@ final class PeerModelServer {
                 default => null,
             };
         };
+    }
+
+    /**
+     * Whether a participant may send files ahead of its calls: only one given some model has a use for the disk here.
+     *
+     * spec: brief/network.md#виды-моделей-и-файлы-соседа
+     */
+    public function mayPut(Member $agent): bool {
+        return $this->shares->availableTo($agent) !== [];
     }
 
     /** The key, the admission or the grants of a participant were taken back: its calls stop at the provider. */

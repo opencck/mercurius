@@ -187,6 +187,14 @@ final class PeerModelMediaTest extends AsyncTestCase {
         $this->refused('too_large', fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k2', 'openrouter:a/opus', 'chat', $spread)));
     }
 
+    public function testFilesOnlyFromAParticipantGivenSomething(): void {
+        // spec: brief/network.md#виды-моделей-и-файлы-соседа — an admitted agent without grants has no use for the disk here
+        $part = ['n' => 0, 'last' => true, 'raw' => base64_encode('IMG'), 'name' => 'a.png', 'mime' => 'image/png', 'size' => 3];
+        $this->refused('no_grant', fn() => $this->server->handle($this->east, A2a::PUT_FILE_PART, $part));
+        self::assertFalse($this->server->mayPut($this->east));
+        self::assertTrue($this->server->mayPut($this->north));
+    }
+
     public function testImageGivesAFileByReference(): void {
         $result = $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1', 'openrouter:g/imagen', 'image', ['prompt' => 'a cat', 'aspect_ratio' => '16:9']));
 

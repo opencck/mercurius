@@ -77,6 +77,54 @@ final class CallFilesTest extends AsyncTestCase {
         self::assertSame(['raw' => base64_encode('def'), 'last' => true], $files->getPart(1, ['file' => $id, 'offset' => 3]));
     }
 
+    public function testFewOpenFilesPerParticipant(): void {
+        // spec: brief/network.md#виды-моделей-и-файлы-соседа — a participant does not hold the disk with endless unfinished files
+        $files = $this->files();
+        for ($i = 0; $i < CallFiles::OPEN_MAX; $i++) {
+            $files->part(1, self::part(null, 0, false, 'a', 10));
+        }
+        try {
+            $files->part(1, self::part(null, 0, false, 'a', 10));
+            self::fail('one more unfinished file is refused');
+        } catch (ModelCallError $e) {
+            self::assertSame('busy', $e->reason);
+        }
+        self::assertStringStartsWith('m-', self::id($files->part(2, self::part(null, 0, false, 'a', 10))), 'another participant is not held by it');
+    }
+
+    public function testFreeSpaceCountsTheUnfinished(): void {
+        $this->free = (float) (1000 + CallFiles::SPARE);
+        $files = $this->files();
+        $files->part(1, self::part(null, 0, false, 'a', 600));
+        try {
+            $files->part(2, self::part(null, 0, false, 'a', 600));
+            self::fail('two files that together do not fit');
+        } catch (ModelCallError $e) {
+            self::assertSame('too_large', $e->reason);
+        }
+    }
+
+    public function testIdleUnfinishedFileIsSwept(): void {
+        $files = $this->files();
+        $id = self::id($files->part(1, self::part(null, 0, false, 'abc', 6)));
+        $this->now += CallFiles::OPEN_IDLE + 1;
+
+        self::assertSame(1, $files->sweep());
+        try {
+            $files->part(1, self::part($id, 1, true, 'def', 6));
+            self::fail('a file dropped for silence takes no more parts');
+        } catch (ModelCallError) {
+            // dropped
+        }
+        self::assertSame([], self::listed($this->root . '/1'));
+    }
+
+    /** @return list<string> */
+    private static function listed(string $dir): array {
+        $items = is_dir($dir) ? scandir($dir) : false;
+        return $items === false ? [] : array_values(array_diff($items, ['.', '..']));
+    }
+
     public function testWrongOrderIsRefused(): void {
         $files = $this->files();
         $id = self::id($files->part(1, self::part(null, 0, false, 'abc', 9)));

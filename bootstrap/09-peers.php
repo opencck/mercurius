@@ -151,8 +151,8 @@ if ($vault->enabled()) {
         static fn(string $fingerprint, string $call, string $model, string $kind, array $request, \Amp\Cancellation $cancellation, array $path = []): array => $peerNetwork->callModel($fingerprint, $call, $model, $kind, $request, $path, false, $cancellation)->result(),
         static fn(string $fingerprint, string $call, \Amp\Cancellation $cancellation): array => $peerNetwork->modelCallState($fingerprint, $call, $cancellation),
         static fn(string $fingerprint, string $path, string $name, string $mime): string => $peerNetwork->putFile($fingerprint, $path, $name, $mime, $modelFilesMax()),
-        static function (string $fingerprint, string $id, string $toPath) use ($peerNetwork, $modelFilesMax): void {
-            $peerNetwork->getFile($fingerprint, $id, $toPath, $modelFilesMax());
+        static function (string $fingerprint, string $id, string $toPath, int $max) use ($peerNetwork): void {
+            $peerNetwork->getFile($fingerprint, $id, $toPath, $max);
         },
         $providerPauses,
     );

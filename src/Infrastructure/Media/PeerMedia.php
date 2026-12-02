@@ -33,6 +33,7 @@ use function Mercurius\I18n\t;
  *      here the neighbour polls its provider and this side waits for its outcome
  */
 final class PeerMedia implements RegistryMedia {
+    public const RESULT_MAX = 100_000_000;
     /** @var array<string, DeferredFuture<null>> the calls waited for, by their keys */
     private array $waiters = [];
 
@@ -43,7 +44,8 @@ final class PeerMedia implements RegistryMedia {
      *        one serves; its result
      * @param Closure(string, string, Cancellation): array<array-key, mixed> $state GetModelCall
      * @param Closure(string, string, string, string): string $put gives a file ahead: its path, name and type; its number
-     * @param Closure(string, string, string): void $get takes a file of the result by its number to a path
+     * @param Closure(string, string, string, int): void $get takes a file of the result by its number to a path, no
+     *        larger than the bytes given
      */
     public function __construct(
         private readonly Closure $fingerprintOf,
@@ -54,6 +56,8 @@ final class PeerMedia implements RegistryMedia {
         private readonly ?ProviderPauses $pauses = null,
         private readonly float $pollEvery = 15.0,
         private readonly float $deadline = 900.0,
+        /** the largest file of a result: it is read into memory whole */
+        private readonly int $resultMax = self::RESULT_MAX,
     ) {}
 
     public function owns(string $ref): bool {
@@ -202,12 +206,20 @@ final class PeerMedia implements RegistryMedia {
             }
             $name = A2a::fileName(self::text($file, 'name') === '' ? 'file' : self::text($file, 'name'));
             $mime = A2a::mediaType(self::text($file, 'mime'), $name);
+            /** @var mixed $size */
+            $size = $file['size'] ?? null;
+            if (is_int($size) && $size > $this->resultMax) {
+                throw new DomainException(t('peer.models.too_large'));
+            }
             $path = tempnam(sys_get_temp_dir(), 'peer-result-');
             if ($path === false) {
                 throw new DomainException(t('media.mcp.no_file'));
             }
             try {
-                ($this->get)($fingerprint, substr($ref, strlen(A2a::SCHEME)), $path);
+                ($this->get)($fingerprint, substr($ref, strlen(A2a::SCHEME)), $path, $this->resultMax);
+                if (\Amp\File\getSize($path) > $this->resultMax) {
+                    throw new DomainException(t('peer.models.too_large'));
+                }
                 $files[] = ['name' => $name, 'type' => $mime, 'bytes' => \Amp\File\read($path)];
             } finally {
                 self::delete($path);
