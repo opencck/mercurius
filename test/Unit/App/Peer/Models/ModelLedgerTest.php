@@ -50,6 +50,29 @@ final class ModelLedgerTest extends AsyncTestCase {
         self::assertNull($state['resetsAt']);
     }
 
+    public function testOwnerToldOncePerPeriod(): void {
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the owner of the giver learns of a used-up limit once a period
+        $told = [];
+        $ledger = new ModelLedger($this->store, $this->shares, fn(): int => $this->now, static function (Member $agent, int $until) use (&$told): void {
+            $told[] = [$agent->id, $until];
+        });
+        $this->shares->limit($this->north->id, null, null, 100);
+        foreach (['c1', 'c2', 'c3'] as $key) {
+            try {
+                $ledger->reserve($this->north, self::model(), 100, 100, $key);
+            } catch (ModelCallError) {
+            }
+        }
+        self::assertSame([[$this->north->id, 1_796_256_000]], $told);
+
+        $this->now += 86400;
+        try {
+            $ledger->reserve($this->north, self::model(), 100, 100, 'c4');
+        } catch (ModelCallError) {
+        }
+        self::assertCount(2, $told, 'a new period tells again');
+    }
+
     public function testTokensLimitRefusesWithNextPeriod(): void {
         $this->shares->limit($this->north->id, null, null, 1000);
         $this->ledger->reserve($this->north, self::model(), 400, 500, 'c1');

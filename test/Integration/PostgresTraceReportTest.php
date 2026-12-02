@@ -57,6 +57,18 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $models = array_column($reports->usageByModel($since), null, 'model');
         self::assertArrayHasKey('openrouter:report/model', $models);
         self::assertSame(1200, $models['openrouter:report/model']['input']);
+        self::assertArrayNotHasKey('remoteTokens', $models['openrouter:report/model'], 'a model of this agent has no spend at a neighbour');
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the spend at a neighbour, "?" once a price was not told
+        $calls = new PostgresLlmCallRepository($this->db);
+        $peer = 'peer-report' . bin2hex(random_bytes(3)) . ':glm';
+        $calls->record(new LlmCallRecord($conversationId, 'agent', $peer, 'stop', null, 100, 20, 0, 0, 0, 0.0, 10, $run->id, 0.0, 120));
+        $models = array_column($reports->usageByModel($since), null, 'model');
+        self::assertSame(120, $models[$peer]['remoteTokens'] ?? null);
+        self::assertSame(0.0, $models[$peer]['remote'] ?? null);
+        $calls->record(new LlmCallRecord($conversationId, 'agent', $peer, 'stop', null, 100, 20, 0, 0, 0, 0.0, 10, $run->id, null, 120));
+        $models = array_column($reports->usageByModel($since), null, 'model');
+        self::assertSame(240, $models[$peer]['remoteTokens'] ?? null);
+        self::assertTrue(array_key_exists('remote', $models[$peer]) && $models[$peer]['remote'] === null, 'unknown, not 0');
         self::assertNotSame([], $reports->usageByDay($since));
         self::assertContains($run->id, array_column($reports->costliestRuns($since, 100), 'id'));
         $recent = array_column($reports->recentRuns(1000), null, 'id');

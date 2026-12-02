@@ -12,7 +12,13 @@ use DateTimeImmutable;
  * spec: brief/operations.md#команды-и-отчёты-владельца — /usage, /runs
  */
 interface TraceReportRepository {
-    /** @return list<array{model: string, calls: int, input: int, output: int, cost: float}> costliest first */
+    /**
+     * remoteTokens and remote — for a model of a neighbour: what the neighbour counted and what the calls cost it there
+     * (null — the price of a call was not told); this agent pays nothing for them.
+     *
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа
+     * @return list<array{model: string, calls: int, input: int, output: int, cost: float, remoteTokens?: int, remote?: ?float}> costliest first
+     */
     public function usageByModel(DateTimeImmutable $since): array;
 
     /**
@@ -20,7 +26,8 @@ interface TraceReportRepository {
      * and thread — where, project — the project of that topic or chat, person — the participant, label — the model or
      * the day.
      *
-     * @return list<array{chat: ?string, chatId: ?string, thread: string, project: ?string, person: ?string, label: string, calls: int, input: int, output: int, cost: float}>
+     * @return list<array{chat: ?string, chatId: ?string, thread: string, project: ?string, person: ?string, label: string, calls: int, input: int, output: int, cost: float, remoteTokens?: int, remote?: ?float}>
+     *         remoteTokens and remote — as in usageByModel
      */
     public function breakdown(\OpenCCK\Domain\Agent\SpendQuery $query): array;
 

@@ -285,6 +285,9 @@ $peerDirectory = new \OpenCCK\App\Peer\PeerDirectory(
     },
 );
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerDirectoryTool($peerDirectory, $peerNetwork));
+// spec: brief/network.md#расход-и-стоимость-моделей-соседа — what this agent gave to neighbours, for /usage and the metrics
+$givenUsage = null;
+$givenMetrics = null;
 if ($a2aServer !== null) {
     $a2aServer->useDirectory($peerDirectory);
     $scheduler->useJobRuns($a2aServer);
@@ -304,7 +307,10 @@ if ($a2aServer !== null) {
     // spec: brief/network.md#отдающая-сторона — the models of this agent given to neighbours: grants, limits, calls
     $peerModelStore = new \OpenCCK\Infrastructure\Repository\PostgresPeerModelShareRepository($db);
     $modelShares = new \OpenCCK\App\Peer\Models\ModelShares($peerModelStore, $modelCatalog, static fn(): array => array_keys($clients), $providerRegistry, $principals);
-    $modelLedger = new \OpenCCK\App\Peer\Models\ModelLedger($peerModelStore, $modelShares);
+    // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the owner learns once a period that a limit is used up
+    $modelLedger = new \OpenCCK\App\Peer\Models\ModelLedger($peerModelStore, $modelShares, null, static function (\OpenCCK\Domain\Entity\Member $agent, int $until) use ($channel): void {
+        $channel->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\OwnersChannel::OWNERS, sprintf(\Mercurius\I18n\t('peer.model_ledger.limit_told'), $agent->displayName ?? '#' . $agent->id, gmdate('Y-m-d H:i', $until) . ' UTC')));
+    });
     // a call left open by a stop of the agent is lost: its reserve goes back at once
     $modelLedger->sweep(0);
     \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, static function () use ($modelLedger, $logger): void {
@@ -341,6 +347,15 @@ if ($a2aServer !== null) {
     $callFiles = new \OpenCCK\App\Peer\Models\CallFiles(PATH_ROOT . '/storage/app/a2a-model-files', $modelFilesMax);
     $peerModels->useFiles($callFiles);
     $peerModels->useMedia(new \OpenCCK\Infrastructure\Media\PeerMediaRunner($mediaModels));
+    $givenUsage = static function (\DateTimeImmutable $since) use ($modelLedger, $principals): array {
+        $rows = [];
+        foreach ($modelLedger->given($since->getTimestamp()) as $row) {
+            $member = $principals->find($row['principal']);
+            $rows[] = ['peer' => $member->displayName ?? '#' . $row['principal'], 'model' => $row['model'], 'calls' => $row['calls'], 'tokens' => $row['tokens'], 'usd' => $row['usd']];
+        }
+        return $rows;
+    };
+    $givenMetrics = static fn(): array => ['calls' => $peerModelStore->callCounts(), 'refusals' => $peerModels->refusals()];
     \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, static function () use ($callFiles, $logger): void {
         try {
             $callFiles->sweep();

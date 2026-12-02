@@ -28,6 +28,11 @@ final class MetricsText {
         private readonly ?\Closure $modules = null,
         /** @var (\Closure(): list<\OpenCCK\Domain\Mcp\McpServer>)|null the MCP connections of every context */
         private readonly ?\Closure $mcp = null,
+        /**
+         * @var (\Closure(): array{calls: list<array{state: string, error: ?string, calls: int, tokens: int}>, refusals: array<string, int>})|null
+         *      the calls of the models given to neighbours and the refusals by reason
+         */
+        private readonly ?\Closure $given = null,
     ) {}
 
     public function render(): string {
@@ -106,7 +111,37 @@ final class MetricsText {
                 $out[] = self::line('mercurius_mcp_connection', ['context' => $server->context, 'name' => $server->name, 'state' => $server->status], 1);
             }
         }
+        $this->given($out);
         return implode("\n", $out) . "\n";
+    }
+
+    /**
+     * The models given to neighbours: calls by state and failure, their tokens, refusals by reason.
+     *
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа
+     * @param list<string> $out
+     */
+    private function given(array &$out): void {
+        try {
+            $given = $this->given === null ? null : ($this->given)();
+        } catch (\Throwable) {
+            $given = null;
+        }
+        if ($given === null || ($given['calls'] === [] && $given['refusals'] === [])) {
+            return;
+        }
+        self::head($out, 'mercurius_given_model_calls_total', 'counter', 'Calls of the models given to neighbours by state and failure');
+        $tokens = 0;
+        foreach ($given['calls'] as $row) {
+            $out[] = self::line('mercurius_given_model_calls_total', ['state' => $row['state'], 'error' => $row['error'] ?? ''], $row['calls']);
+            $tokens += $row['tokens'];
+        }
+        self::head($out, 'mercurius_given_model_tokens_total', 'counter', 'Tokens of the calls of the models given to neighbours');
+        $out[] = self::line('mercurius_given_model_tokens_total', [], $tokens);
+        self::head($out, 'mercurius_given_model_refusals_total', 'counter', 'Calls of neighbours refused before a model was called, by reason, since the start');
+        foreach ($given['refusals'] as $reason => $count) {
+            $out[] = self::line('mercurius_given_model_refusals_total', ['reason' => $reason], $count);
+        }
     }
 
     /** A label value as the format wants it: backslash, quote and newline escaped. */

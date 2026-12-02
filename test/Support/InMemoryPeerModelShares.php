@@ -62,7 +62,7 @@ final class InMemoryPeerModelShares implements PeerModelShareRepository {
 
     /** @var array<string, array{tokens: int, usd: float, reservedTokens: int, reservedUsd: float}> by "principal|period start" */
     public array $usage = [];
-    /** @var array<string, array{principal: int, period: int, ref: string, servedAs: string, kind: string, paid: string, state: string, tokens: int, usd: float, reservedTokens: int, reservedUsd: float, startedAt: int, open: bool}> by "principal|key" */
+    /** @var array<string, array{principal: int, period: int, ref: string, servedAs: string, kind: string, paid: string, state: string, tokens: int, usd: float, reservedTokens: int, reservedUsd: float, startedAt: int, open: bool, error?: ?string}> by "principal|key" */
     public array $calls = [];
     /** @var \Closure(): int */
     public ?\Closure $clock = null;
@@ -90,6 +90,7 @@ final class InMemoryPeerModelShares implements PeerModelShareRepository {
             return false;
         }
         $this->close($principalId . '|' . $callKey, $state, $inputTokens + $outputTokens, $usd);
+        $this->calls[$principalId . '|' . $callKey]['error'] = $errorKind;
         return true;
     }
 
@@ -123,6 +124,43 @@ final class InMemoryPeerModelShares implements PeerModelShareRepository {
             $row['tokens'] += $call['tokens'];
             $row['usd'] += $call['usd'];
             $by[$call['servedAs']] = $row;
+        }
+        ksort($by);
+        return array_values($by);
+    }
+
+    /** @var array<string, true> by "principal|period start" */
+    public array $told = [];
+
+    public function markTold(int $principalId, int $periodStart): bool {
+        if (isset($this->told[$principalId . '|' . $periodStart])) {
+            return false;
+        }
+        $this->told[$principalId . '|' . $periodStart] = true;
+        return true;
+    }
+
+    public function givenUsage(int $since): array {
+        $rows = [];
+        foreach (array_unique(array_column($this->calls, 'principal')) as $principal) {
+            foreach ($this->callUsage($principal, $since) as $row) {
+                $rows[] = ['principal' => $principal] + $row;
+            }
+        }
+        return $rows;
+    }
+
+    public function callCounts(): array {
+        $by = [];
+        foreach ($this->calls as $call) {
+            if ($call['open']) {
+                continue;
+            }
+            $key = $call['state'] . '|' . ($call['error'] ?? '');
+            $row = $by[$key] ?? ['state' => $call['state'], 'error' => $call['error'] ?? null, 'calls' => 0, 'tokens' => 0];
+            $row['calls']++;
+            $row['tokens'] += $call['tokens'];
+            $by[$key] = $row;
         }
         ksort($by);
         return array_values($by);

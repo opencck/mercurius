@@ -29,6 +29,19 @@ final class TraceReports {
         private readonly ?\Closure $hiddenRun = null,
     ) {}
 
+    /** @var (\Closure(DateTimeImmutable): list<array{peer: string, model: string, calls: int, tokens: int, usd: float}>)|null */
+    private ?\Closure $given = null;
+
+    /**
+     * What this agent gave to its neighbours since a time: by the neighbour and the name it called the model by.
+     *
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа
+     * @param \Closure(DateTimeImmutable): list<array{peer: string, model: string, calls: int, tokens: int, usd: float}> $given
+     */
+    public function useGiven(\Closure $given): void {
+        $this->given = $given;
+    }
+
     public function usage(int $days): string {
         $days = max(1, min(90, $days));
         $since = new DateTimeImmutable(sprintf('-%d days', $days));
@@ -36,7 +49,15 @@ final class TraceReports {
         $total = 0.0;
         foreach ($this->figures->usageByModel($since) as $row) {
             $total += $row['cost'];
-            $lines[] = sprintf(t('service.trace_reports.vyzovov_tokenov'), $row['model'], self::usd($row['cost']), $row['calls'], self::n($row['input']), self::n($row['output']));
+            $lines[] = sprintf(t('service.trace_reports.vyzovov_tokenov'), $row['model'], self::usd($row['cost']), $row['calls'], self::n($row['input']), self::n($row['output'])) . self::remote($row['remoteTokens'] ?? null, $row['remote'] ?? null);
+        }
+        $given = $this->given === null ? [] : ($this->given)($since);
+        if ($given !== []) {
+            $lines[] = '';
+            $lines[] = t('service.trace_reports.given_head');
+            foreach ($given as $row) {
+                $lines[] = sprintf(t('service.trace_reports.given_row'), $row['peer'], $row['model'], $row['calls'], self::n($row['tokens']), self::usd($row['usd']));
+            }
         }
         $lines[] = '';
         $lines[] = t('service.trace_reports.po_dnyam');
@@ -100,7 +121,7 @@ final class TraceReports {
         foreach ($rows as $row) {
             $total += $row['cost'];
             $calls += $row['calls'];
-            $lines[] = sprintf(t('service.trace_reports.breakdown_row'), self::label($query->by, $row), self::usd($row['cost']), $row['calls'], self::n($row['input']), self::n($row['output']));
+            $lines[] = sprintf(t('service.trace_reports.breakdown_row'), self::label($query->by, $row), self::usd($row['cost']), $row['calls'], self::n($row['input']), self::n($row['output'])) . self::remote($row['remoteTokens'] ?? null, $row['remote'] ?? null);
         }
         if ($rows === []) {
             $lines[] = t('service.trace_reports.breakdown_none');
@@ -110,7 +131,7 @@ final class TraceReports {
         return implode("\n", $lines);
     }
 
-    /** @param array{chat: ?string, chatId: ?string, thread: string, project: ?string, person: ?string, label: string, calls: int, input: int, output: int, cost: float} $row */
+    /** @param array{chat: ?string, chatId: ?string, thread: string, project: ?string, person: ?string, label: string, calls: int, input: int, output: int, cost: float, remoteTokens?: int, remote?: ?float} $row */
     private static function label(string $by, array $row): string {
         $chat = match (true) {
             $row['chatId'] === null => t('service.trace_reports.service_calls'),
@@ -332,6 +353,11 @@ final class TraceReports {
         if ($span->costUsd !== null) {
             $line .= ', ' . self::usd($span->costUsd) . ($span->costStatus === TraceSpan::COST_ESTIMATED ? t('service.trace_reports.otsenka') : '');
         }
+        if ($span->costStatus === TraceSpan::COST_PEER) {
+            // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what the call cost the neighbour, beside the 0 it cost here
+            $remote = $span->attrs['remote_usd'] ?? null;
+            $line .= sprintf(t('service.trace_reports.remote_step'), is_float($remote) || is_int($remote) ? self::usd((float) $remote) : '?');
+        }
         if ($span->error !== null) {
             $line .= ' — ' . $span->error;
         }
@@ -340,6 +366,19 @@ final class TraceReports {
 
     private static function share(int $part, int $whole): string {
         return $whole === 0 ? '—' : sprintf('%d%%', (int) round(100 * $part / $whole));
+    }
+
+    /**
+     * What the calls of a model of a neighbour cost there: shown even when 0, "?" when a price was not told.
+     *
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа
+     * @param ?int $tokens null — a model of this agent
+     */
+    private static function remote(?int $tokens, ?float $usd): string {
+        if ($tokens === null) {
+            return '';
+        }
+        return sprintf(t('service.trace_reports.remote_part'), self::n($tokens), $usd === null ? '?' : self::usd($usd));
     }
 
     private static function usd(float $cost): string {

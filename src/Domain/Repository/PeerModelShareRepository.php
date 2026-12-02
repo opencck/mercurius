@@ -61,4 +61,25 @@ interface PeerModelShareRepository {
 
     /** @return list<array{model: string, calls: int, tokens: int, usd: float}> by the name the model was called by */
     public function callUsage(int $principalId, int $since): array;
+
+    /**
+     * Marks that the owner was told the limit of the participant is used up in the period.
+     *
+     * @return bool false — told already in this period
+     */
+    public function markTold(int $principalId, int $periodStart): bool;
+
+    /**
+     * What every participant called since a time, finished calls only.
+     *
+     * @return list<array{principal: int, model: string, calls: int, tokens: int, usd: float}> by participant, then the name the model was called by
+     */
+    public function givenUsage(int $since): array;
+
+    /**
+     * Finished calls by state and failure, and their tokens: for the metrics.
+     *
+     * @return list<array{state: string, error: ?string, calls: int, tokens: int}>
+     */
+    public function callCounts(): array;
 }

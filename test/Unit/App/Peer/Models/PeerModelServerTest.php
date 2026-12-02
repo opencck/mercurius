@@ -161,6 +161,8 @@ final class PeerModelServerTest extends AsyncTestCase {
         $e = $this->refused('loop', fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1', 'openrouter:a/opus', ['SHA256:other', self::ME])));
         self::assertSame(A2a::ERR_LOOP, $e->rpcCode);
         self::assertSame([], $this->llm->requests);
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — refusals by reason, for the metrics
+        self::assertSame(['loop' => 1], $this->server->refusals());
     }
 
     public function testPathLongerThan64(): void {

@@ -79,6 +79,29 @@ final class PostgresPeerModelShareRepositoryTest extends AsyncTestCase {
         $other->close();
     }
 
+    public function testToldOnceGivenAndCounted(): void {
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа
+        $db = TestDatabase::connect();
+        $principal = self::agent($db);
+        $start = 1_796_169_600;
+        $store = new PostgresPeerModelShareRepository($db);
+
+        self::assertTrue($store->markTold($principal, $start), 'the first time in a period');
+        self::assertFalse($store->markTold($principal, $start));
+        self::assertTrue($store->markTold($principal, $start + 86400), 'a new period');
+        self::assertTrue($store->reserve($principal, $start, 'c1', 'claude:opus', 'opus', 'chat', 'key', 100, 0.0, null, null));
+        self::assertTrue($store->settle($principal, 'c1', 10, 5, 0.01, 'key', 'completed', null));
+        self::assertTrue($store->reserve($principal, $start, 'c2', 'claude:opus', 'opus', 'chat', 'key', 100, 0.0, null, null));
+        self::assertTrue($store->settle($principal, 'c2', 0, 0, 0.0, 'key', 'failed', 'rate_limited'));
+
+        $mine = array_values(array_filter($store->givenUsage($start), static fn(array $r): bool => $r['principal'] === $principal));
+        self::assertSame([['principal' => $principal, 'model' => 'opus', 'calls' => 2, 'tokens' => 15, 'usd' => 0.01]], $mine);
+        $failed = array_filter($store->callCounts(), static fn(array $r): bool => $r['state'] === 'failed' && $r['error'] === 'rate_limited');
+        self::assertGreaterThanOrEqual(1, array_sum(array_column($failed, 'calls')), 'other tests may share the base');
+        $db->execute('DELETE FROM principals WHERE id = ?', [$principal]);
+        $db->close();
+    }
+
     private static function agent(\Amp\Postgres\PostgresLink $db): int {
         $row = $db->execute("INSERT INTO principals (kind, role, display_name) VALUES ('agent', 'user', ?) RETURNING id", ['ledger-' . bin2hex(random_bytes(3))])->fetchRow();
         $id = $row['id'] ?? null;

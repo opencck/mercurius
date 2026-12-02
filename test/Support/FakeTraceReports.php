@@ -12,7 +12,7 @@ final class FakeTraceReports implements TraceReportRepository {
     public ?DateTimeImmutable $since = null;
 
     /**
-     * @param list<array{model: string, calls: int, input: int, output: int, cost: float}> $models
+     * @param list<array{model: string, calls: int, input: int, output: int, cost: float, remoteTokens?: int, remote?: ?float}> $models
      * @param list<array{day: string, calls: int, cost: float}> $days
      * @param list<array{id: int, cost: float, tokens: int}> $costliest
      * @param list<array{id: int, status: string, reason: ?string, model: string, turns: int, tokens: int, active_ms: int, cost: float, started: string, helpers?: list<array{model: string, tokens: int, cost: float}>}> $runs
@@ -72,7 +72,7 @@ final class FakeTraceReports implements TraceReportRepository {
         return $this->delegationVersions;
     }
 
-    /** @var list<array{chat: ?string, chatId: ?string, thread: string, project: ?string, person: ?string, label: string, calls: int, input: int, output: int, cost: float}> */
+    /** @var list<array{chat: ?string, chatId: ?string, thread: string, project: ?string, person: ?string, label: string, calls: int, input: int, output: int, cost: float, remoteTokens?: int, remote?: ?float}> */
     public array $breakdown = [];
     public ?\OpenCCK\Domain\Agent\SpendQuery $lastQuery = null;
 

@@ -241,13 +241,21 @@ $recipients->useRecorder(static function (string $chat, ?string $thread, string 
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($principals, $channel, $messageRelays, TelegramChannel::NAME, $sandbox, $peerNetwork, $recipients));
 // spec: brief/operations.md#второй-канал-websocket-api — keys of participants for the WebSocket API
 $apiKeys = new \OpenCCK\App\Api\ApiKeys(new \OpenCCK\Infrastructure\Repository\PostgresApiKeyRepository($db), $principals);
+/**
+ * @var (\Closure(\DateTimeImmutable): list<array{peer: string, model: string, calls: int, tokens: int, usd: float}>)|null $givenUsage
+ * @var \OpenCCK\App\Peer\Models\PeerModelProviders|null $peerModelProviders
+ */
+$ownerReports = new TraceReports(new PostgresTraceReportRepository($db), $traces, $peerRepository, static fn(int $runId): bool => $ownerDirectory->isFormerOwner($runs->find($runId)?->principalId));
+if ($givenUsage !== null) {
+    $ownerReports->useGiven($givenUsage);
+}
 $chat = new ChatService(
     new AccessService($principals, TelegramChannel::NAME, $telegram->ownerId, $visitors),
     $conversations,
     $scheduler,
     $channel,
     $approvals,
-    new TraceReports(new PostgresTraceReportRepository($db), $traces, $peerRepository, static fn(int $runId): bool => $ownerDirectory->isFormerOwner($runs->find($runId)?->principalId)),
+    $ownerReports,
     $logger,
     new MemoryCommands($memoryStore, $proposals, $memoryContext, $consolidation, $memoryAliases, $lossGuard, $sleeps, $memoryProbes),
     new ProjectCommands($projectRepository),
@@ -271,10 +279,18 @@ $chat = new ChatService(
     new \OpenCCK\App\Service\PromptCommands($promptNotes, $evalScores),
 );
 // spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods of the owner's days
-$spendingTool = new \OpenCCK\App\Agent\Tool\Self\SpendingTool(new TraceReports(new PostgresTraceReportRepository($db), $traces), $runs, $runMessages, $conversations, $principals, $ownerZone->getName());
+$spendingReports = new TraceReports(new PostgresTraceReportRepository($db), $traces);
+if ($givenUsage !== null) {
+    $spendingReports->useGiven($givenUsage);
+}
+$spendingTool = new \OpenCCK\App\Agent\Tool\Self\SpendingTool($spendingReports, $runs, $runMessages, $conversations, $principals, $ownerZone->getName());
 // spec: brief/models.md#остатки-подписок-и-ключей — what is left on the connected subscriptions and keys: /usage and spending quota
 [$quotaSources, $quietProviders] = \OpenCCK\Infrastructure\Llm\Quota\QuotaSources::build($modelHttp, $llmSettings, $modelRoles->providers(), $version, $claudeSubscription, $antigravitySubscription, $codexAccount);
 $accountQuotas = new \OpenCCK\App\Agent\Model\AccountQuotas($quotaSources, $quietProviders, $providerPauses);
+// spec: brief/network.md#расход-и-стоимость-моделей-соседа — what is left of the limit at each neighbour that gives models
+if ($peerModelProviders !== null) {
+    $accountQuotas->useMore($peerModelProviders->quotaSources(...));
+}
 $spendingTool->useQuotas($accountQuotas);
 $chat->useQuotas($accountQuotas);
 $tools->register($spendingTool);

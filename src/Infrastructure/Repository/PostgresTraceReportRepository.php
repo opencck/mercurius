@@ -18,11 +18,13 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
         $rows = [];
         foreach ($this->db->execute(
             'SELECT model, count(*)::int AS calls, sum(input_tokens + cache_read_tokens + cache_write_tokens)::int AS input,
-                    sum(output_tokens)::int AS output, coalesce(sum(cost_usd), 0)::float8 AS cost
+                    sum(output_tokens)::int AS output, coalesce(sum(cost_usd), 0)::float8 AS cost,
+                    count(remote_tokens)::int AS remote_calls, coalesce(sum(remote_tokens), 0)::bigint AS remote_tokens,
+                    CASE WHEN bool_or(remote_tokens IS NOT NULL AND remote_usd IS NULL) THEN NULL ELSE coalesce(sum(remote_usd), 0) END::float8 AS remote
              FROM llm_calls WHERE created_at >= to_timestamp(?) GROUP BY model ORDER BY cost DESC, calls DESC',
             [$since->getTimestamp()],
         ) as $row) {
-            $rows[] = ['model' => self::str($row, 'model'), 'calls' => self::int($row, 'calls'), 'input' => self::int($row, 'input'), 'output' => self::int($row, 'output'), 'cost' => self::float($row, 'cost')];
+            $rows[] = ['model' => self::str($row, 'model'), 'calls' => self::int($row, 'calls'), 'input' => self::int($row, 'input'), 'output' => self::int($row, 'output'), 'cost' => self::float($row, 'cost')] + self::remote($row);
         }
         return $rows;
     }
@@ -61,7 +63,9 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
         $rows = [];
         foreach ($this->db->execute(
             "SELECT $select, count(*)::int AS calls, coalesce(sum(l.input_tokens + l.cache_read_tokens + l.cache_write_tokens), 0)::int AS input,
-                    coalesce(sum(l.output_tokens), 0)::int AS output, coalesce(sum(l.cost_usd), 0)::float8 AS cost
+                    coalesce(sum(l.output_tokens), 0)::int AS output, coalesce(sum(l.cost_usd), 0)::float8 AS cost,
+                    count(l.remote_tokens)::int AS remote_calls, coalesce(sum(l.remote_tokens), 0)::bigint AS remote_tokens,
+                    CASE WHEN bool_or(l.remote_tokens IS NOT NULL AND l.remote_usd IS NULL) THEN NULL ELSE coalesce(sum(l.remote_usd), 0) END::float8 AS remote
              FROM llm_calls l
              LEFT JOIN runs r ON r.id = l.run_id
              LEFT JOIN conversations c ON c.id = coalesce(l.conversation_id, r.conversation_id)
@@ -85,9 +89,25 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
                 'input' => self::int($row, 'input'),
                 'output' => self::int($row, 'output'),
                 'cost' => self::float($row, 'cost'),
-            ];
+            ] + self::remote($row);
         }
         return $rows;
+    }
+
+    /**
+     * What the calls of a model of a neighbour cost there; nothing for the models of this agent.
+     *
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа
+     * @param array<string, mixed> $row
+     * @return array{remoteTokens?: int, remote?: ?float}
+     */
+    private static function remote(array $row): array {
+        if (self::int($row, 'remote_calls') === 0) {
+            return [];
+        }
+        /** @var mixed $usd */
+        $usd = $row['remote'] ?? null;
+        return ['remoteTokens' => self::int($row, 'remote_tokens'), 'remote' => is_float($usd) || is_int($usd) ? (float) $usd : null];
     }
 
     /** @param array<string, mixed> $row */

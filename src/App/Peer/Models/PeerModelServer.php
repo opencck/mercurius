@@ -125,7 +125,7 @@ final class PeerModelServer {
                 'models' => array_map(static fn(SharedModel $m): array => $m->about->toArray(), $this->shares->availableTo($agent)),
                 'limit' => $this->ledger->state($agent),
             ],
-            A2a::CALL_MODEL => $this->call($agent, $params, $notify, $gone),
+            A2a::CALL_MODEL => $this->counted(fn(): array => $this->call($agent, $params, $notify, $gone)),
             A2a::GET_MODEL_CALL => $this->state($agent, self::callKey($params)),
             A2a::CANCEL_MODEL_CALL => ['cancelled' => $this->calls->cancel($agent->id, self::callKey($params))],
             A2a::MODEL_USAGE => $this->usage($agent, $params),
@@ -134,6 +134,33 @@ final class PeerModelServer {
             A2a::GET_FILE_PART => ($this->files ?? throw self::noFiles())->getPart($agent->id, $params),
             default => throw new ModelCallError('bad_request', null, null, null, sprintf(t('peer.models.bad_request'), 'method')),
         };
+    }
+
+    /** @var array<string, int> refusals of calls by reason, since the start */
+    private array $refusals = [];
+
+    /**
+     * Refusals of calls by reason (limit, loop, access…) since the start, for the metrics.
+     *
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа
+     * @return array<string, int>
+     */
+    public function refusals(): array {
+        return $this->refusals;
+    }
+
+    /**
+     * @param Closure(): array<string, mixed> $call
+     * @return array<string, mixed>
+     */
+    private function counted(Closure $call): array {
+        try {
+            return $call();
+        } catch (ModelCallError $e) {
+            $reason = $e->reason ?? $e->kind;
+            $this->refusals[$reason] = ($this->refusals[$reason] ?? 0) + 1;
+            throw $e;
+        }
     }
 
     /**
@@ -508,6 +535,9 @@ final class PeerModelServer {
             max(0, $usage->reasoningTokens ?? 0),
             $usage?->costUsd,
             max(0, (int) round((microtime(true) - $started) * 1000.0)),
+            // a model of a neighbour further up a chain: what the call cost there is kept beside, as for a call of this agent
+            remoteUsd: $usage?->remoteUsd,
+            remoteTokens: $usage !== null && str_starts_with($model->ref, PeerModelProviders::PREFIX) ? $usage->totalTokens() : null,
         ));
     }
 

@@ -212,6 +212,44 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
         return $rows;
     }
 
+    public function markTold(int $principalId, int $periodStart): bool {
+        return $this->db->execute(
+            'INSERT INTO peer_model_usage AS u (principal_id, period_start, limit_told) VALUES (?, to_timestamp(?), true)
+             ON CONFLICT (principal_id, period_start) DO UPDATE SET limit_told = true WHERE NOT u.limit_told RETURNING 1 AS told',
+            [$principalId, $periodStart],
+        )->fetchRow() !== null;
+    }
+
+    public function givenUsage(int $since): array {
+        $rows = [];
+        foreach ($this->db->execute(
+            'SELECT principal_id, served_as, count(*) AS calls, sum(input_tokens + output_tokens) AS tokens, sum(usd) AS usd FROM peer_model_calls
+             WHERE started_at >= to_timestamp(?) AND finished_at IS NOT NULL GROUP BY principal_id, served_as ORDER BY principal_id, served_as',
+            [$since],
+        ) as $row) {
+            $principal = self::intOrNull($row['principal_id'] ?? null);
+            $model = $row['served_as'] ?? null;
+            if ($principal !== null && is_string($model)) {
+                $rows[] = ['principal' => $principal, 'model' => $model, 'calls' => self::intOrNull($row['calls'] ?? null) ?? 0, 'tokens' => self::intOrNull($row['tokens'] ?? null) ?? 0, 'usd' => self::float($row['usd'] ?? null)];
+            }
+        }
+        return $rows;
+    }
+
+    public function callCounts(): array {
+        $rows = [];
+        foreach ($this->db->execute(
+            'SELECT state, error_kind, count(*) AS calls, sum(input_tokens + output_tokens) AS tokens FROM peer_model_calls
+             WHERE finished_at IS NOT NULL GROUP BY state, error_kind ORDER BY state, error_kind',
+        ) as $row) {
+            $state = $row['state'] ?? null;
+            if (is_string($state)) {
+                $rows[] = ['state' => $state, 'error' => self::stringOrNull($row['error_kind'] ?? null), 'calls' => self::intOrNull($row['calls'] ?? null) ?? 0, 'tokens' => self::intOrNull($row['tokens'] ?? null) ?? 0];
+            }
+        }
+        return $rows;
+    }
+
     private static function float(mixed $value): float {
         return is_numeric($value) ? (float) $value : 0.0;
     }

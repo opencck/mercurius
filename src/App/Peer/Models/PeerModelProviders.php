@@ -179,6 +179,68 @@ final class PeerModelProviders {
         }
     }
 
+    /**
+     * The neighbours that give this agent models, as sources of what is left: the limit at each, what was used and
+     * when it resets.
+     *
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа
+     * @return array<string, Closure(\Amp\Cancellation): list<string>>
+     */
+    public function quotaSources(): array {
+        $sources = [];
+        foreach ($this->registry->all() as $provider => $about) {
+            if ($about['source'] === ProviderRegistry::PEER) {
+                $sources[$provider] = fn(\Amp\Cancellation $cancellation): array => self::quotaLines($this->usageAt($provider, 'day'));
+            }
+        }
+        return $sources;
+    }
+
+    /**
+     * The lines of what is left at a neighbour from its answer to ModelUsage; null — it did not answer.
+     *
+     * @param array<array-key, mixed>|null $usage
+     * @return list<string>
+     */
+    public static function quotaLines(?array $usage): array {
+        /** @var mixed $limit */
+        $limit = $usage['limit'] ?? null;
+        if (!is_array($limit)) {
+            return [t('quota.peer_down')];
+        }
+        $usedUsd = self::number($limit['usedUsd'] ?? null) ?? 0.0;
+        $usedTokens = (int) (self::number($limit['usedTokens'] ?? null) ?? 0);
+        $usd = self::number($limit['usd'] ?? null);
+        $tokens = self::number($limit['tokens'] ?? null);
+        if ($usd === null && $tokens === null) {
+            return [sprintf(t('quota.peer_free'), self::n($usedTokens), self::usd($usedUsd))];
+        }
+        $lines = [];
+        if ($usd !== null) {
+            $lines[] = sprintf(t('quota.peer_usd'), self::usd($usd), self::usd($usedUsd));
+        }
+        if ($tokens !== null) {
+            $lines[] = sprintf(t('quota.peer_tokens'), self::n((int) $tokens), self::n($usedTokens));
+        }
+        $resets = self::number($limit['resetsAt'] ?? null);
+        if ($resets !== null) {
+            $lines[] = sprintf(t('quota.peer_resets'), gmdate('Y-m-d H:i', (int) $resets) . ' UTC');
+        }
+        return $lines;
+    }
+
+    private static function number(mixed $value): ?float {
+        return is_int($value) || is_float($value) ? (float) $value : null;
+    }
+
+    private static function usd(float $value): string {
+        return sprintf('$%.4f', $value);
+    }
+
+    private static function n(int $value): string {
+        return number_format($value, 0, '.', ' ');
+    }
+
     private function read(string $fingerprint): void {
         $who = ($this->neighbour)($fingerprint);
         if ($who === null || !$who['declares']) {

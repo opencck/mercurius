@@ -30,11 +30,16 @@ final class ModelLedger {
     /** a call open longer than this has hung: the whole call is at most 15 minutes */
     public const STALE = 1200;
 
-    /** @param Closure(): int $clock */
+    /**
+     * @param Closure(): int $clock
+     * @param ?Closure(Member, int): void $told tells the owner that the limit of a participant is used up until a time;
+     *        once a period (spec: brief/network.md#расход-и-стоимость-моделей-соседа)
+     */
     public function __construct(
         private readonly PeerModelShareRepository $store,
         private readonly ModelShares $shares,
         private readonly ?Closure $clock = null,
+        private readonly ?Closure $told = null,
     ) {}
 
     /**
@@ -52,6 +57,13 @@ final class ModelLedger {
         [$start, $next] = self::bounds($limit['period'] ?? 'day', $this->now());
         $reserved = $this->store->reserve($agent->id, $start, $callKey, $model->ref, $model->name, $model->kind, $model->about->paid, $input + $output, $usd, $limit['tokens'] ?? null, $limit['usd'] ?? null);
         if (!$reserved) {
+            if ($this->told !== null && $this->store->markTold($agent->id, $start)) {
+                try {
+                    ($this->told)($agent, $next);
+                } catch (\Throwable) {
+                    // the refusal goes on whether the owner was told or not
+                }
+            }
             throw new ModelCallError('insufficient_credits', 'limit', null, $next, t('peer.model_ledger.limit'), A2a::ERR_LIMIT);
         }
     }
@@ -102,6 +114,16 @@ final class ModelLedger {
     public function usage(Member $agent, string $period): array {
         [$start] = self::bounds(in_array($period, ModelShares::PERIODS, true) ? $period : 'day', $this->now());
         return $this->store->callUsage($agent->id, $start);
+    }
+
+    /**
+     * What every participant called since a time.
+     *
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа
+     * @return list<array{principal: int, model: string, calls: int, tokens: int, usd: float}>
+     */
+    public function given(int $since): array {
+        return $this->store->givenUsage($since);
     }
 
     /**

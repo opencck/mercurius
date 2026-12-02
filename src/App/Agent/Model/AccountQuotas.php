@@ -46,9 +46,34 @@ final class AccountQuotas {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
 
+    /** @var (Closure(): array<string, Closure(Cancellation): list<string>>)|null */
+    private ?Closure $more = null;
+
+    /**
+     * Providers that come and go: the neighbours that give models, asked for their list at every question.
+     *
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа
+     * @param Closure(): array<string, Closure(Cancellation): list<string>> $more
+     */
+    public function useMore(Closure $more): void {
+        $this->more = $more;
+    }
+
     /** @return list<string> every provider that is answered for */
     public function providers(): array {
-        return [...array_keys($this->sources), ...$this->silent];
+        return [...array_keys($this->sources), ...$this->silent, ...array_keys($this->more())];
+    }
+
+    /** @return array<string, Closure(Cancellation): list<string>> */
+    private function more(): array {
+        if ($this->more === null) {
+            return [];
+        }
+        try {
+            return array_diff_key(($this->more)(), $this->sources);
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     /** @return list<ProviderQuota> every provider, in the order of providers() */
@@ -70,7 +95,7 @@ final class AccountQuotas {
     /** null — no such provider */
     public function of(string $provider): ?ProviderQuota {
         $provider = strtolower(trim($provider));
-        if (!isset($this->sources[$provider]) && !in_array($provider, $this->silent, true)) {
+        if (!isset($this->sources[$provider]) && !in_array($provider, $this->silent, true) && !isset($this->more()[$provider])) {
             return null;
         }
         $now = ($this->clock)();
@@ -102,7 +127,7 @@ final class AccountQuotas {
     }
 
     private function ask(string $provider): ProviderQuota {
-        $source = $this->sources[$provider] ?? null;
+        $source = $this->sources[$provider] ?? $this->more()[$provider] ?? null;
         if ($source === null) {
             return new ProviderQuota($provider, note: t('quota.not_reported'));
         }
