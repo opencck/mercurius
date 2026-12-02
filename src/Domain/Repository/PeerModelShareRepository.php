@@ -29,4 +29,33 @@ interface PeerModelShareRepository {
 
     /** @return list<array{principal: ?int, role: ?string, usd: ?float, tokens: ?int, period: string}> */
     public function limits(): array;
+
+    /**
+     * Writes the call and reserves its worst case in the counter of the period starting at $periodStart, in one
+     * conditional update: used, reserved and this call within the limits. A key already written reserves nothing.
+     *
+     * spec: brief/network.md#отдающая-сторона
+     * @return bool false — over a limit, nothing written
+     */
+    public function reserve(int $principalId, int $periodStart, string $callKey, string $ref, string $servedAs, string $kind, string $paid, int $tokens, float $usd, ?int $limitTokens, ?float $limitUsd): bool;
+
+    /**
+     * Replaces the reserve of an open call by the fact, in the period of the reserve, and closes the call.
+     *
+     * @return bool false — no such open call
+     */
+    public function settle(int $principalId, string $callKey, int $inputTokens, int $outputTokens, float $usd, string $paid, string $state, ?string $errorKind): bool;
+
+    /** @return array{tokens: int, usd: float, reservedTokens: int, reservedUsd: float} */
+    public function usageOf(int $principalId, int $periodStart): array;
+
+    /**
+     * Closes the calls open since before $before as lost and gives their reserves back.
+     *
+     * @return int how many calls were closed
+     */
+    public function sweep(int $before): int;
+
+    /** @return list<array{model: string, calls: int, tokens: int, usd: float}> by the name the model was called by */
+    public function callUsage(int $principalId, int $since): array;
 }

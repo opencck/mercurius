@@ -59,4 +59,80 @@ final class InMemoryPeerModelShares implements PeerModelShareRepository {
     public function limits(): array {
         return array_values($this->limits);
     }
+
+    /** @var array<string, array{tokens: int, usd: float, reservedTokens: int, reservedUsd: float}> by "principal|period start" */
+    public array $usage = [];
+    /** @var array<string, array{principal: int, period: int, ref: string, servedAs: string, kind: string, paid: string, state: string, tokens: int, usd: float, reservedTokens: int, reservedUsd: float, startedAt: int, open: bool}> by "principal|key" */
+    public array $calls = [];
+    /** @var \Closure(): int */
+    public ?\Closure $clock = null;
+
+    public function reserve(int $principalId, int $periodStart, string $callKey, string $ref, string $servedAs, string $kind, string $paid, int $tokens, float $usd, ?int $limitTokens, ?float $limitUsd): bool {
+        if (isset($this->calls[$principalId . '|' . $callKey])) {
+            return true;
+        }
+        $used = $this->usageOf($principalId, $periodStart);
+        if (($limitTokens !== null && $used['tokens'] + $used['reservedTokens'] + $tokens > $limitTokens)
+            || ($limitUsd !== null && $used['usd'] + $used['reservedUsd'] + $usd > $limitUsd + 1e-9)) {
+            return false;
+        }
+        $used['reservedTokens'] += $tokens;
+        $used['reservedUsd'] += $usd;
+        $this->usage[$principalId . '|' . $periodStart] = $used;
+        $this->calls[$principalId . '|' . $callKey] = ['principal' => $principalId, 'period' => $periodStart, 'ref' => $ref, 'servedAs' => $servedAs, 'kind' => $kind, 'paid' => $paid,
+            'state' => 'working', 'tokens' => 0, 'usd' => 0.0, 'reservedTokens' => $tokens, 'reservedUsd' => $usd, 'startedAt' => $this->clock === null ? time() : ($this->clock)(), 'open' => true];
+        return true;
+    }
+
+    public function settle(int $principalId, string $callKey, int $inputTokens, int $outputTokens, float $usd, string $paid, string $state, ?string $errorKind): bool {
+        $call = $this->calls[$principalId . '|' . $callKey] ?? null;
+        if ($call === null || !$call['open']) {
+            return false;
+        }
+        $this->close($principalId . '|' . $callKey, $state, $inputTokens + $outputTokens, $usd);
+        return true;
+    }
+
+    public function usageOf(int $principalId, int $periodStart): array {
+        return $this->usage[$principalId . '|' . $periodStart] ?? ['tokens' => 0, 'usd' => 0.0, 'reservedTokens' => 0, 'reservedUsd' => 0.0];
+    }
+
+    public function sweep(int $before): int {
+        $closed = 0;
+        foreach ($this->calls as $key => $call) {
+            if ($call['open'] && $call['startedAt'] < $before) {
+                $this->close($key, 'lost', 0, 0.0);
+                $closed++;
+            }
+        }
+        return $closed;
+    }
+
+    public function callUsage(int $principalId, int $since): array {
+        $by = [];
+        foreach ($this->calls as $call) {
+            if ($call['principal'] !== $principalId || $call['open'] || $call['startedAt'] < $since) {
+                continue;
+            }
+            $row = $by[$call['servedAs']] ?? ['model' => $call['servedAs'], 'calls' => 0, 'tokens' => 0, 'usd' => 0.0];
+            $row['calls']++;
+            $row['tokens'] += $call['tokens'];
+            $row['usd'] += $call['usd'];
+            $by[$call['servedAs']] = $row;
+        }
+        ksort($by);
+        return array_values($by);
+    }
+
+    private function close(string $key, string $state, int $tokens, float $usd): void {
+        $call = $this->calls[$key];
+        $usageKey = $call['principal'] . '|' . $call['period'];
+        $used = $this->usage[$usageKey];
+        $used['tokens'] += $tokens;
+        $used['usd'] += $usd;
+        $used['reservedTokens'] -= $call['reservedTokens'];
+        $used['reservedUsd'] = max(0.0, $used['reservedUsd'] - $call['reservedUsd']);
+        $this->usage[$usageKey] = $used;
+        $this->calls[$key] = ['state' => $state, 'tokens' => $tokens, 'usd' => $usd, 'reservedTokens' => 0, 'reservedUsd' => 0.0, 'open' => false] + $call;
+    }
 }
