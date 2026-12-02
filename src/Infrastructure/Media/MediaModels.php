@@ -154,7 +154,7 @@ final class MediaModels {
      *
      * spec: brief/models.md#генерация-речи
      *
-     * @return array{?array{name: string, type: string, bytes: string}, ?string} the file, why not
+     * @return array{?array{name: string, type: string, bytes: string, voice?: ?string}, ?string} the file (the voice it was said with), why not
      */
     public function voice(string $ref, string $text, MediaCall $call, ?string $voice = null, ?string $instructions = null): array {
         if (McpMedia::owns($ref)) {
@@ -209,7 +209,7 @@ final class MediaModels {
             }
         }
         $ext = ['audio/mpeg' => 'mp3', 'audio/ogg' => 'ogg', 'audio/wav' => 'wav', 'audio/aac' => 'aac', 'audio/flac' => 'flac'][$mime] ?? 'bin';
-        return [['name' => 'speech.' . $ext, 'type' => $mime, 'bytes' => $bytes], null];
+        return [['name' => 'speech.' . $ext, 'type' => $mime, 'bytes' => $bytes, 'voice' => $result->voice], null];
     }
 
     /**

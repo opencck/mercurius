@@ -106,5 +106,6 @@ final class SpeechGenerateTest extends AsyncTestCase {
         self::assertFalse($made->isError, $made->content);
         self::assertSame('MP3', $sandbox->files[1]['audio/test.mp3'] ?? null);
         self::assertStringContainsString('"voice":"nadine"', $http->bodies[1] ?? '', 'the first voice of the model when none is named');
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('tool.media_make.voice_used'), 'nadine'), $made->content, 'the agent is told the voice it was said with');
     }
 }

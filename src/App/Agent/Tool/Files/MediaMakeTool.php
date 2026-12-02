@@ -134,7 +134,9 @@ final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
                 $base = trim($base, '-') === '' ? ($voice ? 'speech' : 'video') . '-' . gmdate('Ymd-His') : trim($base, '-');
                 $path = ($voice ? 'audio/' : 'video/') . $base . '.' . self::extensionOf($file['type'], $file['name']);
                 $this->sandbox->put(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $file['bytes'], $context->cancellation);
-                return ToolResult::ok(sprintf(t('tool.media_make.saved'), $path, $ref, strlen($file['bytes'])));
+                $said = $file['voice'] ?? null;
+                $voiced = is_string($said) ? ' ' . sprintf(t('tool.media_make.voice_used'), $said) : '';
+                return ToolResult::ok(sprintf(t('tool.media_make.saved'), $path, $ref, strlen($file['bytes'])) . $voiced);
             }
             $errors[] = $ref . ': ' . ($error ?? '');
         }
