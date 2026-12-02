@@ -35,8 +35,11 @@ final class A2aLinksTest extends AsyncTestCase {
     private array $agents = [];
     public int $connects = 0;
 
-    /** @param list<string> $script answers in turn instead of the same one */
-    private function agent(string $name, string $answer, array $script = []): void {
+    /**
+     * @param list<string> $script answers in turn instead of the same one
+     * @param bool $addressless no address and no entrance: it only dials
+     */
+    private function agent(string $name, string $answer, array $script = [], bool $addressless = false, float $probe = 5.0): void {
         $stack = new AgentStack(new ScriptedLlm($script === [] ? array_fill(0, 6, ScriptedLlm::text($answer)) : array_map(static fn(string $t) => ScriptedLlm::text($t), $script)));
         $owner = $stack->principals->ensureOwner('telegram', $name, 'Owner ' . $name);
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
@@ -44,9 +47,9 @@ final class A2aLinksTest extends AsyncTestCase {
         $key = AgentIdentity::generate();
         $peers = new InMemoryPeerRepository();
         $links = new A2aLinks();
-        $url = 'https://' . $name . '.example';
+        $url = $addressless ? '' : 'https://' . $name . '.example';
         $requests = new \OpenCCK\App\Peer\AgentRequests($peers, $stack->principals, $stack->channel, $name, retryDelays: []);
-        $server = new A2aServer($peers, $stack->principals, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->policies, 'test/model', $url, $name, 'test', new NullLogger(), $key, 'entrance', transport: 'ws', links: $links, requests: $requests);
+        $server = new A2aServer($peers, $stack->principals, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->policies, 'test/model', $url, $name, 'test', new NullLogger(), $key, $addressless ? '' : 'entrance', transport: 'ws', links: $links, requests: $requests, probe: $probe);
         $stack->scheduler->useJobRuns($server);
         $test = $this;
         $connect = function (string $wsUrl, string $token) use ($test): InProcessA2aChannel {
@@ -338,5 +341,169 @@ final class A2aLinksTest extends AsyncTestCase {
 
         self::assertNotSame('', $out->remoteId, 'the same connection carries the task now');
         self::assertSame(1, $this->connects());
+    }
+
+    /** @return array{stack: AgentStack, server: A2aServer, network: PeerNetwork, links: A2aLinks, key: AgentIdentity, owner: Member, peers: InMemoryPeerRepository, requests: \OpenCCK\App\Peer\AgentRequests} */
+    private function of(string $name): array {
+        return $this->agents[$name] ?? throw new \LogicException('no agent ' . $name);
+    }
+
+    /** A value deep in an answer, or null. */
+    private static function dig(mixed $value, string ...$keys): mixed {
+        foreach ($keys as $key) {
+            if (!is_array($value) || !array_key_exists($key, $value)) {
+                return null;
+            }
+            /** @var mixed $value */
+            $value = $value[$key];
+        }
+        return $value;
+    }
+
+    /** The models of an agent given to a participant, on its server. */
+    private function giveModels(string $agent, int $to): void {
+        $store = new \OpenCCK\Test\Support\InMemoryPeerModelShares();
+        $catalog = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $catalog->replace('openrouter', [new \Mercurius\Llm\ModelCatalog\ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
+        $shares = new \OpenCCK\App\Peer\Models\ModelShares($store, $catalog, static fn(): array => ['openrouter'], new \OpenCCK\App\Agent\Model\ProviderRegistry(), $this->agents[$agent]['stack']->principals);
+        $shares->give($to, null, 'openrouter', 1);
+        $this->agents[$agent]['server']->useModels(new \OpenCCK\App\Peer\Models\PeerModelServer($shares, new \OpenCCK\App\Peer\Models\ModelLedger($store, $shares), new \OpenCCK\App\Peer\Models\ModelCalls(),
+            new \OpenCCK\Infrastructure\Llm\ProviderRouter(['openrouter' => new \OpenCCK\Test\Support\GatedLlm()]), $store, $this->agents[$agent]['key']->fingerprint()));
+    }
+
+    /** An agent with no address of its own that dialed b; each side let the other in. */
+    private function addressless(): void {
+        $this->agent('n', 'N: готово', [], true);
+        $n = $this->of('n');
+        $b = $this->of('b');
+        $b['network']->allow('agent-n', $n['key']->fingerprint(), Role::user());
+        $n['network']->allow('agent-b', $b['key']->fingerprint(), Role::user());
+        $n['peers']->addPeer('b', 'https://b.example', 'entrance', $b['key']->publicKey, $b['server']->card());
+    }
+
+    public function testAgentWithoutAddressServesItsOutgoingLink(): void {
+        // spec: brief/network.md#одно-соединение-и-агент-без-адреса — the one who dialed is a full side
+        $this->addressless();
+        $n = $this->of('n');
+        $b = $this->of('b');
+        $idOfB = $n['peers']->principalByFingerprint($b['key']->fingerprint());
+        $agentB = $idOfB === null ? null : $n['stack']->principals->find($idOfB);
+        self::assertNotNull($agentB);
+        $this->giveModels('n', $agentB->id);
+        $n['network']->open('b');
+
+        $link = $b['links']->named('agent-n');
+        self::assertNotNull($link);
+        $models = A2aClient::over($link, 'ListModels', []);
+        self::assertSame('openrouter:a/opus', self::dig($models, 'models', '0', 'id'));
+
+        $task = $b['network']->delegate($b['owner'], 'agent-n', 'Сделай', 'telegram', 'b', 0, []);
+        for ($i = 0; $i < 20 && ($b['peers']->outgoing[$task->id]->state ?? '') !== A2aTask::COMPLETED; $i++) {
+            delay(0.02);
+            $b['network']->poll();
+        }
+        self::assertSame(A2aTask::COMPLETED, $b['peers']->outgoing[$task->id]->state ?? null);
+    }
+
+    public function testPathNamesAddresslessByFingerprint(): void {
+        $this->addressless();
+        $n = $this->of('n');
+        $b = $this->of('b');
+        $mine = 'key:' . $n['key']->fingerprint();
+        self::assertSame($mine, $n['server']->chainName());
+        $n['network']->open('b');
+
+        $n['network']->delegate($n['owner'], 'b', 'Посчитай', 'telegram', 'n', 0, []);
+        $paths = array_map(static fn(A2aTask $t): array => $t->path, array_values($b['peers']->tasks));
+        self::assertContains($mine, $paths[0] ?? [], 'the task carries the key of the one without an address');
+        self::assertSame('https://b.example', end($paths[0]));
+
+        // a task that already went through n comes back to it: a loop
+        $idOfB = $n['peers']->principalByFingerprint($b['key']->fingerprint());
+        $agentB = $idOfB === null ? null : $n['stack']->principals->find($idOfB);
+        self::assertNotNull($agentB);
+        $message = A2aClient::message('m-loop', 'Ещё раз', 1, [$mine, 'https://b.example']);
+        $answer = $n['server']->handle($agentB, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'SendMessage', 'params' => $message])[1];
+        self::assertSame(A2aTask::REJECTED, self::dig($answer, 'result', 'task', 'status', 'state'));
+    }
+
+    public function testNoEntrancesWithoutAddress(): void {
+        $this->addressless();
+        self::assertFalse($this->of('n')['server']->entrances());
+        self::assertFalse($this->of('n')['server']->entrance('Bearer '));
+        self::assertTrue($this->of('b')['server']->entrances());
+    }
+
+    /** Dials b with the key of a by hand, as a second connection would. */
+    private function dialB(): \Mercurius\Peer\A2aSocket {
+        [$mine, $theirs] = InProcessA2aChannel::pair();
+        async(fn() => $this->of('b')['server']->serveSocket($theirs))->ignore();
+        return \Mercurius\Peer\A2aSocket::open($mine, $this->of('a')['key'], $this->of('b')['key']->publicKey, audience: 'https://b.example');
+    }
+
+    public function testSecondDialIsRefused(): void {
+        $this->of('a')['network']->open('b');
+        try {
+            $this->dialB();
+            self::fail('a second connection with the same agent is refused');
+        } catch (\Mercurius\Peer\A2aAlreadyLinked) {
+            // the first one stays
+        }
+        self::assertCount(1, $this->of('b')['links']->all());
+        $this->of('a')['network']->open('b');
+        self::assertSame(1, $this->connects, 'the live one is used, nothing is dialed');
+    }
+
+    public function testRefusalProbesTheOldLink(): void {
+        $this->agents = [];
+        $this->agent('a', 'A: готово');
+        $this->agent('b', 'B: четыре', [], false, 0.1);
+        $this->connectAgents();
+        // a connection of a that went silent: the handshake passed, then nothing answers on it
+        [$mine, $theirs] = InProcessA2aChannel::pair();
+        async(fn() => $this->of('b')['server']->serveSocket($theirs))->ignore();
+        $hello = ['type' => 'hello', 'version' => \Mercurius\Peer\A2aSocket::VERSION, 'key' => $this->of('a')['key']->publicKey, 'nonce' => 'client-nonce-0123456789'];
+        $mine->send(json_encode($hello, JSON_THROW_ON_ERROR));
+        $challenge = json_decode((string) $mine->receive(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertIsArray($challenge);
+        $serverNonce = isset($challenge['nonce']) && is_string($challenge['nonce']) ? $challenge['nonce'] : '';
+        $mine->send(json_encode(['type' => 'auth', 'signature' => $this->of('a')['key']->sign(\Mercurius\Peer\AgentIdentity::wsClientData($serverNonce, 'client-nonce-0123456789', $this->of('b')['key']->fingerprint(), 'https://b.example'))], JSON_THROW_ON_ERROR));
+        $mine->receive();
+        self::assertCount(1, $this->of('b')['links']->all());
+
+        try {
+            $this->dialB();
+            self::fail('refused while the old one is listed');
+        } catch (\Mercurius\Peer\A2aAlreadyLinked) {
+        }
+        delay(0.3);
+        self::assertSame([], $this->of('b')['links']->all(), 'the silent one did not answer the probe and was closed');
+        $this->dialB();
+        self::assertCount(1, $this->of('b')['links']->all());
+    }
+
+    public function testKeepAliveSkipsWhenIncomingIsAlive(): void {
+        $a = $this->of('a');
+        $b = $this->of('b');
+        $b['peers']->addPeer('a', 'https://a.example', 'entrance', $a['key']->publicKey, $a['server']->card());
+        $b['peers']->setKeep('a', true);
+        $a['network']->open('b');
+
+        $b['network']->keepAlive();
+
+        self::assertSame(1, $this->connects, 'b keeps a, but the connection a opened is alive');
+    }
+
+    public function testHelloAddressIsOnlyShown(): void {
+        $stranger = \Mercurius\Peer\AgentIdentity::generate();
+        [$mine, $theirs] = InProcessA2aChannel::pair();
+        async(fn() => $this->of('b')['server']->serveSocket($theirs))->ignore();
+        try {
+            \Mercurius\Peer\A2aSocket::open($mine, $stranger, $this->of('b')['key']->publicKey, about: ['name' => 'west', 'url' => 'https://west.example'], audience: 'https://b.example');
+            self::fail('a stranger is not let in');
+        } catch (\RuntimeException) {
+        }
+        self::assertStringContainsString('https://west.example', implode("\n", $this->of('b')['stack']->channel->texts('send')), 'the owner sees the address');
+        self::assertSame(0, $this->connects, 'nothing dials it');
     }
 }

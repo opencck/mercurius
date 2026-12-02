@@ -67,7 +67,8 @@ if ($webhookSecret !== null) {
     $routes[] = ['POST', '/telegram/webhook', new TelegramWebhookHandler(new WebhookProcessor($webhookSecret, $parser, $dispatcher, $deduplicator, $logger))];
 }
 
-if ($a2aServer !== null) {
+// spec: brief/network.md#одно-соединение-и-агент-без-адреса — without an address or a token there are no entrances
+if ($a2aServer !== null && $a2aServer->entrances()) {
     $routes[] = ['GET', '/.well-known/agent-card.json', new \OpenCCK\Infrastructure\API\Handler\A2aHandler($a2aServer)];
     // spec: brief/internet.md#между-агентами — the entrance for files is there with either transport
     $routes[] = ['POST', '/a2a/files', new \OpenCCK\Infrastructure\API\Handler\A2aFilesHandler($a2aServer)];
@@ -88,10 +89,12 @@ if ($a2aServer !== null) {
 }
 
 // spec: brief/agent-loop.md#знания-агента-о-себе — the prompt holds one line, the details come from self_info by topic
-if ($a2aServer !== null) {
+if ($a2aServer !== null && $a2aServer->entrances()) {
     $selfBase = rtrim($a2aServer->self, '/');
     $selfHost = parse_url($selfBase, PHP_URL_HOST);
     $networkText = sprintf(\Mercurius\I18n\t('agent.prompt_builder.instance_a2a'), $selfBase, $a2aServer->transport === 'http' ? 'POST ' . $selfBase . '/a2a' : 'wss://' . (is_string($selfHost) ? $selfHost : '') . '/a2a/ws');
+} elseif ($a2aServer !== null) {
+    $networkText = \Mercurius\I18n\t('agent.prompt_builder.instance_dial_only');
 } else {
     $networkText = \Mercurius\I18n\t('agent.prompt_builder.instance_no_a2a');
 }

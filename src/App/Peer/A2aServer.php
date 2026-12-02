@@ -243,7 +243,7 @@ final class A2aServer implements JobRuns {
         private readonly ConversationRepository $conversations,
         private readonly PolicyService $policies,
         private readonly string $model,
-        /** this instance in a chain: its public address */
+        /** the public address of this instance; '' — it has none and only dials (no entrances) */
         public readonly string $self,
         private readonly string $name,
         private readonly string $description,
@@ -263,8 +263,30 @@ final class A2aServer implements JobRuns {
         private readonly ?A2aFiles $files = null,
         /** @var (Closure(int): ?float)|null the cost of a run in USD, for the leader's trace; null — not reported */
         private readonly ?Closure $costOf = null,
+        /** seconds the old connection has to answer when a second one with the same agent is refused */
+        private readonly float $probe = 5.0,
     ) {
         $this->now = $now ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
+    }
+
+    /**
+     * Whether neighbours may connect here: an address and an entrance token. Without them the agent still serves
+     * whatever comes over the connections it opened.
+     *
+     * spec: brief/network.md#одно-соединение-и-агент-без-адреса
+     */
+    public function entrances(): bool {
+        return $this->self !== '' && $this->token !== '';
+    }
+
+    /**
+     * This instance in the path of a chain: its address, or the fingerprint of its main key when it has none — a loop
+     * is caught either way.
+     *
+     * spec: brief/network.md#одно-соединение-и-агент-без-адреса
+     */
+    public function chainName(): string {
+        return $this->self !== '' ? $this->self : 'key:' . $this->identity->fingerprint();
     }
 
     /**
@@ -293,7 +315,7 @@ final class A2aServer implements JobRuns {
 
     /** The entrance token of this instance, as the Authorization header carries it. */
     public function entrance(string $authorization): bool {
-        return hash_equals('Bearer ' . $this->token, trim($authorization));
+        return $this->token !== '' && hash_equals('Bearer ' . $this->token, trim($authorization));
     }
 
     /**
@@ -317,7 +339,7 @@ final class A2aServer implements JobRuns {
      * @return array{Member|null, int, string} the agent (null — refused), the HTTP status, why
      */
     public function authenticate(array $headers, string $method, string $path, string $body): array {
-        if (!hash_equals('Bearer ' . $this->token, trim($headers['authorization'] ?? ''))) {
+        if (!$this->entrance($headers['authorization'] ?? '')) {
             return [null, 401, 'unauthorized'];
         }
         $key = base64_decode($headers['x-a2a-key'] ?? '', true);
@@ -368,7 +390,7 @@ final class A2aServer implements JobRuns {
                 }
                 return $this->handle($agent, $request, 'ws', $socket->notify(...), $socket->gone())[1];
             });
-            $this->links?->add(A2aLinks::IN, $agent->displayName ?? ('#' . $agent->id), $fingerprint, $socket);
+            $this->links?->add(A2aLinks::IN, $agent->displayName ?? ('#' . $agent->id), $fingerprint, $socket, $this->identity->fingerprint());
             $socket->join();
         } catch (Throwable $e) {
             $this->logger->notice('A2A connection ended', ['error' => $e::class]);
@@ -417,6 +439,19 @@ final class A2aServer implements JobRuns {
             $this->deny($channel, $this->unknown($fingerprint, isset($hello['name']) && is_string($hello['name']) ? $hello['name'] : '', isset($hello['url']) && is_string($hello['url']) ? $hello['url'] : '', 'ws'));
             return null;
         }
+        // spec: brief/network.md#одно-соединение-и-агент-без-адреса — the first connection stays; the old one is probed,
+        //       and a dead one is closed so that the next try passes
+        $live = $this->links?->to($fingerprint);
+        if ($live !== null) {
+            $probe = $this->probe;
+            async(static function () use ($live, $probe): void {
+                if (!$live->probe($probe)) {
+                    $live->close();
+                }
+            })->ignore();
+            $this->deny($channel, 'a connection with this agent is open already', A2a::ERR_ALREADY_LINKED);
+            return null;
+        }
         $channel->send(json_encode(['type' => 'ready', 'agent' => $agent->displayName], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         return [$agent, $fingerprint];
     }
@@ -431,9 +466,9 @@ final class A2aServer implements JobRuns {
             ?? 'unknown agent ' . $fingerprint . ': its owner lets it in with /peer allow';
     }
 
-    private function deny(A2aChannel $channel, string $why): void {
+    private function deny(A2aChannel $channel, string $why, ?int $code = null): void {
         try {
-            $channel->send(json_encode(['type' => 'denied', 'reason' => $why], JSON_THROW_ON_ERROR));
+            $channel->send(json_encode(['type' => 'denied', 'reason' => $why] + ($code === null ? [] : ['code' => $code]), JSON_THROW_ON_ERROR));
         } catch (Throwable) {
             // already gone
         }
@@ -623,12 +658,12 @@ final class A2aServer implements JobRuns {
         $lead = self::lead($params);
         $taskId = 'task-' . bin2hex(random_bytes(8));
         $refusal = match (true) {
-            in_array($this->self, $path, true) => t('peer.a2a_server.tsikl_delegirovaniya_zadacha_uzhe_prohod'),
+            in_array($this->chainName(), $path, true) => t('peer.a2a_server.tsikl_delegirovaniya_zadacha_uzhe_prohod'),
             $depth >= self::MAX_DEPTH => sprintf(t('peer.a2a_server.tsepochka_delegirovaniya_dlinnee'), self::MAX_DEPTH),
             $this->peers->contextTurns($agent->id, $contextId) >= self::MAX_TURNS => sprintf(t('peer.a2a_server.v_odnom_kontekste_ne_bolshe'), self::MAX_TURNS),
             default => null,
         };
-        if (!$this->peers->createTask($taskId, $agent->id, $contextId, $messageId, $refusal === null ? A2aTask::SUBMITTED : A2aTask::REJECTED, $depth, [...$path, $this->self], $lead['leaderRun'], $lead['parentTask'])) {
+        if (!$this->peers->createTask($taskId, $agent->id, $contextId, $messageId, $refusal === null ? A2aTask::SUBMITTED : A2aTask::REJECTED, $depth, [...$path, $this->chainName()], $lead['leaderRun'], $lead['parentTask'])) {
             $raced = $this->peers->taskByMessage($agent->id, $messageId);
             return $raced === null ? self::error($id, self::ERR_INVALID_PARAMS, 'task was not created') : self::result($id, $this->view($raced), $v1);
         }

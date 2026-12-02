@@ -74,7 +74,7 @@ final class PeerNetwork {
         private readonly ConversationRepository $conversations,
         private readonly TranscriptRepository $transcript,
         private readonly Channel $channel,
-        /** this instance in a chain */
+        /** the address of this instance; '' — it has none, and in a chain it is named by its key */
         private readonly string $self,
         private readonly LoggerInterface $logger,
         private readonly AgentIdentity $identity,
@@ -422,7 +422,9 @@ final class PeerNetwork {
         }
         $messageId = 'msg-' . bin2hex(random_bytes(8));
         // the path of a task from a neighbour already ends with this instance: it is in the chain once
-        $path = end($path) === $this->self ? $path : [...$path, $this->self];
+        // spec: brief/network.md#одно-соединение-и-агент-без-адреса — without an address, the fingerprint of the main key
+        $me = $this->self !== '' ? $this->self : 'key:' . $this->identity->fingerprint();
+        $path = end($path) === $me ? $path : [...$path, $me];
         $token = null;
         if ($link !== null) {
             try {

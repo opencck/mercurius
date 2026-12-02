@@ -159,7 +159,9 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerKeysTool($peerNetwork, $
 $agentRequests = new \OpenCCK\App\Peer\AgentRequests($peerRepository, $principals, $channel, $ownerDirectory, $logger, conversations: $conversations, transcript: $transcript);
 // ws (by default) — neighbours connect by WebSocket only; http — by POST /a2a only
 $a2aTransport = (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_TRANSPORT') ?? 'ws') === 'http' ? 'http' : 'ws';
-$a2aServer = $selfUrl === null || $a2aToken === null || !$vault->enabled() ? null : new \OpenCCK\App\Peer\A2aServer(
+// spec: brief/network.md#одно-соединение-и-агент-без-адреса — the server is made without an address and a token too: it
+//       serves what comes over the connections this agent opened; only its entrances need both
+$a2aServer = !$vault->enabled() ? null : new \OpenCCK\App\Peer\A2aServer(
     $peerRepository,
     $principals,
     $loop,
@@ -168,12 +170,12 @@ $a2aServer = $selfUrl === null || $a2aToken === null || !$vault->enabled() ? nul
     $conversations,
     $policies,
     $llmSettings->model,
-    $selfUrl,
+    $selfUrl ?? '',
     \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_NAME') ?? 'Mercurius',
     \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_DESCRIPTION') ?? 'Персональный агент: задачи по правилам и правам своего владельца.',
     $logger,
     $agentIdentity,
-    $a2aToken,
+    $a2aToken ?? '',
     transport: $a2aTransport,
     links: $a2aLinks,
     sandbox: $sandbox,
