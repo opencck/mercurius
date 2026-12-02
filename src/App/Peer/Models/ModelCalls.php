@@ -33,7 +33,7 @@ final class ModelCalls {
     /** outcomes kept at most, the oldest go first */
     private const KEPT_MAX = 10_000;
 
-    /** @var array<string, array{deferred: DeferredFuture<array<string, mixed>>, cancel: DeferredCancellation, why: ?string}> by "principal|key" */
+    /** @var array<string, array{deferred: DeferredFuture<array<string, mixed>>, cancel: DeferredCancellation, why: ?string, ref: string, kind: string}> by "principal|key" */
     private array $running = [];
     /** @var array<string, array{at: float, outcome: array<string, mixed>|ModelCallError}> */
     private array $kept = [];
@@ -51,10 +51,11 @@ final class ModelCalls {
      * Lets a call in: null — it is new and runs now (finish() must follow, exactly once); a Future — the outcome of the
      * running or kept call with this key.
      *
+     * @param string $ref the model the call runs, as this agent names it: a grant taken mid-call stops it
      * @return Future<array<string, mixed>>|null
      * @throws ModelCallError reason busy with retryAfter
      */
-    public function admit(int $principalId, string $callKey): ?Future {
+    public function admit(int $principalId, string $callKey, string $ref = '', string $kind = ''): ?Future {
         $key = $principalId . '|' . $callKey;
         $now = ($this->clock)();
         $this->forget($now);
@@ -78,7 +79,7 @@ final class ModelCalls {
         /** @var DeferredFuture<array<string, mixed>> $deferred */
         $deferred = new DeferredFuture();
         $deferred->getFuture()->ignore();
-        $this->running[$key] = ['deferred' => $deferred, 'cancel' => new DeferredCancellation(), 'why' => null];
+        $this->running[$key] = ['deferred' => $deferred, 'cancel' => new DeferredCancellation(), 'why' => null, 'ref' => $ref, 'kind' => $kind];
         return null;
     }
 
@@ -129,6 +130,17 @@ final class ModelCalls {
         $this->running[$key]['why'] ??= $why;
         $this->running[$key]['cancel']->cancel();
         return true;
+    }
+
+    /** @return array<string, array{ref: string, kind: string}> the running calls of a participant by their keys */
+    public function runningOf(int $principalId): array {
+        $calls = [];
+        foreach ($this->running as $key => $call) {
+            if (str_starts_with($key, $principalId . '|')) {
+                $calls[substr($key, strlen($principalId . '|'))] = ['ref' => $call['ref'], 'kind' => $call['kind']];
+            }
+        }
+        return $calls;
     }
 
     /** Stops every running call of a participant: its key, admission or grant was taken back. */

@@ -166,6 +166,11 @@ final class ModelShares {
         );
     }
 
+    /** The participant of an id, for what is given to it now. */
+    public function member(int $principalId): ?Member {
+        return $this->members->find($principalId);
+    }
+
     /**
      * The participants whose models may have changed after a grant to a participant or a role changed: they are told
      * to read the list again.

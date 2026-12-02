@@ -472,6 +472,29 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame(['f1'], $heard);
     }
 
+    public function testLeavingNeighbourStopsItsCalls(): void {
+        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a revoked key or a removed neighbour stops
+        //       the calls of models it runs here
+        $a = $this->of('a');
+        $b = $this->of('b');
+        /** @var \ArrayObject<int, int> $left */
+        $left = new \ArrayObject();
+        $leaving = static function (int $principal) use ($left): void {
+            $left->append($principal);
+        };
+        $a['network']->useLeaving($leaving);
+        $b['network']->useLeaving($leaving);
+        $bAtA = $a['peers']->principalByFingerprint($b['key']->fingerprint());
+        $aAtB = $b['peers']->principalByFingerprint($a['key']->fingerprint());
+        self::assertNotNull($bAtA);
+        self::assertNotNull($aAtB);
+
+        self::assertTrue($b['network']->revoke('agent-a'));
+        self::assertSame([$aAtB], $left->getArrayCopy(), 'a revoked key');
+        self::assertTrue($a['network']->removePeer('b'));
+        self::assertSame([$aAtB, $bAtA], $left->getArrayCopy(), 'a removed neighbour');
+    }
+
     public function testRemovedNeighbourTakesItsProvider(): void {
         $b = $this->of('b');
         $a = $this->of('a');

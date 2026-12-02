@@ -164,17 +164,41 @@ final class PeerModelServer {
     }
 
     /**
-     * A grant, a limit, an alias or a catalog changed: the participants it touches read the list again.
+     * A grant, a limit, an alias or a catalog changed: the participants it touches read the list again, and their
+     * running calls of a model no longer given to them stop. A model under a new alias is the same model: its calls go on.
      *
      * spec: brief/network.md#отдающая-сторона
+     * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
+     * @return int how many running calls stopped
      */
-    public function changed(?int $principalId, ?string $role): void {
-        if ($this->tell === null) {
-            return;
-        }
+    public function changed(?int $principalId, ?string $role): int {
+        $stopped = 0;
         foreach ($this->shares->affected($principalId, $role) as $id) {
-            ($this->tell)($id, A2a::MODELS_CHANGED, []);
+            $stopped += $this->stopTaken($id);
+            if ($this->tell !== null) {
+                ($this->tell)($id, A2a::MODELS_CHANGED, []);
+            }
         }
+        return $stopped;
+    }
+
+    private function stopTaken(int $principalId): int {
+        $running = $this->calls->runningOf($principalId);
+        if ($running === []) {
+            return 0;
+        }
+        $member = $this->shares->member($principalId);
+        $given = [];
+        foreach ($member === null ? [] : $this->shares->availableTo($member) as $model) {
+            $given[$model->ref . '|' . $model->kind] = true;
+        }
+        $stopped = 0;
+        foreach ($running as $callKey => $call) {
+            if (!isset($given[$call['ref'] . '|' . $call['kind']]) && $this->calls->cancel($principalId, $callKey, 'revoked')) {
+                $stopped++;
+            }
+        }
+        return $stopped;
     }
 
     private static function noFiles(): ModelCallError {
@@ -240,7 +264,7 @@ final class PeerModelServer {
         if ($kind === 'film' && $this->calls->running($agent->id, $callKey)) {
             return ['state' => 'working', 'call' => $callKey];
         }
-        $repeat = $this->calls->admit($agent->id, $callKey);
+        $repeat = $this->calls->admit($agent->id, $callKey, $model->ref, $kind);
         if ($repeat !== null) {
             return $repeat->await($gone);
         }

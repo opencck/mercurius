@@ -342,9 +342,16 @@ if ($a2aServer !== null) {
         logger: $logger,
     );
     $a2aServer->useModels($peerModels);
+    // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a revoked key or a removed neighbour stops the
+    //       calls of models it runs here, over a connection or over HTTP
+    $peerNetwork->useLeaving(static function (int $principal) use ($peerModels): void {
+        $peerModels->revoked($principal);
+    });
     // spec: brief/network.md#цепочки-моделей — what this agent holds changed (a neighbour or an MCP gave or took a
     //       model): the agents it gives to read their lists again
-    $providerRegistry->onChange(static fn() => $peerModels->changed(null, null));
+    $providerRegistry->onChange(static function () use ($peerModels): void {
+        $peerModels->changed(null, null);
+    });
     // the files of the calls lie on the disk an hour, then go
     $callFiles = new \OpenCCK\App\Peer\Models\CallFiles(PATH_ROOT . '/storage/app/a2a-model-files', $modelFilesMax);
     $peerModels->useFiles($callFiles);
@@ -375,7 +382,9 @@ if ($a2aServer !== null) {
             $peer = $peerRepository->peer($name);
             return $peer === null ? null : \Mercurius\Peer\AgentIdentity::fingerprintOf($peer->publicKey);
         },
-        $peerModels->changed(...),
+        static function (?int $principal, ?string $role) use ($peerModels): void {
+            $peerModels->changed($principal, $role);
+        },
         $peerRename->rename(...),
         $peerModelProviders->usageAt(...),
         // this agent's count of the calls of a neighbour's provider: what the neighbour said they cost

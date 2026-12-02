@@ -67,6 +67,8 @@ final class PeerNetwork {
     }
 
     private ?\OpenCCK\App\Peer\Models\PeerModelProviders $modelProviders = null;
+    /** @var ?Closure(int): void */
+    private ?Closure $leaving = null;
     /** @var (Closure(string): void)|null hears the key of a call of a model a neighbour said ended */
     private ?Closure $modelCallUpdated = null;
 
@@ -339,9 +341,16 @@ final class PeerNetwork {
                 $fingerprints[] = $key['fingerprint'];
             }
         }
+        $principals = [];
+        foreach ($this->peers->keys() as $key) {
+            if ($key['name'] === $name && !$key['revoked']) {
+                $principals[$key['principal']] = true;
+            }
+        }
         if (!$this->peers->revokeKey($name)) {
             return false;
         }
+        $this->left(array_keys($principals));
         // spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — a revoked key does not stay on a connection already open
         foreach ($fingerprints as $fingerprint) {
             $this->links?->closeKey($fingerprint);
@@ -354,14 +363,37 @@ final class PeerNetwork {
     /** Removes a neighbour; the provider of its models goes with it. */
     public function removePeer(string $name): bool {
         $peer = $this->peers->peer($name);
+        $fingerprint = $peer === null ? null : AgentIdentity::fingerprintOf($peer->publicKey);
+        $principal = $fingerprint === null ? null : $this->peers->principalByFingerprint($fingerprint);
         if ($peer === null || !$this->peers->removePeer($name)) {
             return false;
         }
-        $fingerprint = AgentIdentity::fingerprintOf($peer->publicKey);
+        $this->left($principal === null ? [] : [$principal]);
         if ($fingerprint !== null) {
             $this->modelProviders?->removed($fingerprint);
         }
         return true;
+    }
+
+    /**
+     * Who stops what a neighbour runs here when it leaves: its calls of the models given to it.
+     *
+     * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
+     * @param Closure(int): void $leaving
+     */
+    public function useLeaving(Closure $leaving): void {
+        $this->leaving = $leaving;
+    }
+
+    /** @param list<int> $principals */
+    private function left(array $principals): void {
+        foreach ($principals as $principal) {
+            try {
+                ($this->leaving ?? static function (int $principal): void {})($principal);
+            } catch (\Throwable) {
+                // the key is revoked either way; a call that goes on ends at its deadline
+            }
+        }
     }
 
     /** The providers of the neighbours' models: a notice that a list changed reaches them. */

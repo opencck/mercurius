@@ -323,6 +323,37 @@ final class PeerModelServerTest extends AsyncTestCase {
         }
     }
 
+    public function testTakenGrantStopsItsCallsOnly(): void {
+        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a grant taken mid-call stops the call
+        $this->shares->give($this->north->id, null, 'openrouter', 1);
+        $this->shares->give($this->north->id, null, 'claude', 1);
+        $this->llm->hold();
+        $call = async(fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
+        delay(0.01);
+
+        $this->shares->take($this->north->id, null, 'claude');
+        self::assertSame(0, $this->server->changed($this->north->id, null), 'another model was taken: the call goes on');
+        $this->shares->take($this->north->id, null, 'openrouter');
+        self::assertSame(1, $this->server->changed($this->north->id, null));
+
+        $this->refused('revoked', static fn() => $call->await());
+        self::assertSame(1, $this->llm->cancelled);
+    }
+
+    public function testAliasSetMidCallLetsItFinish(): void {
+        $this->shares->give($this->north->id, null, 'openrouter', 1);
+        $this->llm->hold();
+        $call = async(fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1')));
+        delay(0.01);
+
+        $this->shares->alias('openrouter:a/opus', 'opus');
+        self::assertSame(0, $this->server->changed(null, null), 'the same model under another name');
+        $this->llm->release();
+
+        self::assertSame('Hello', self::arr($call->await())['text'] ?? null);
+        self::assertSame('done', $this->store->callOf($this->north->id, 'k1'));
+    }
+
     public function testRevokeMidCallStops(): void {
         $this->shares->give($this->north->id, null, 'openrouter', 1);
         $this->llm->hold();
