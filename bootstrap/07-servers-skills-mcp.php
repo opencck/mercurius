@@ -428,6 +428,8 @@ if ($sandbox !== null) {
         PATH_ROOT . '/storage/' . \OpenCCK\App\Export\AgentImport::RESTORED_FLAG,
         // a clean install is a new base: no conversation yet
         static fn(): bool => ($db->query('SELECT NOT EXISTS (SELECT 1 FROM conversations) AS fresh')->fetchRow()['fresh'] ?? false) === true,
+        // MCPs of the image off by default (the bridge a2a) to install all the same
+        array_values(array_filter(array_map('trim', explode(',', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MCP_PREINSTALL') ?? '')))),
     );
     $preinstall =static function (int $left) use ($mcpPreinstall, $logger, &$preinstall): void {
         try {

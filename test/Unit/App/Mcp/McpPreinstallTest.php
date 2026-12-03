@@ -254,6 +254,27 @@ final class McpPreinstallTest extends AsyncTestCase {
         self::assertNotNull($this->installs->find('mail')?->revision);
     }
 
+    private function indexWithBridge(): string {
+        $list = json_decode($this->index(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($list);
+        $list[] = ['name' => 'a2a', 'package' => 'opencck/mercurius-mcp-a2a', 'revision' => '2a1b2c3d4e5f', 'plan' => ['entry' => ['command' => 'php', 'args' => ['${INSTALL_DIR}/bin/a2a-mcp']]]];
+        return json_encode($list, JSON_THROW_ON_ERROR);
+    }
+
+    public function testTheBridgeA2aIsNotInstalledUnlessTurnedOn(): void {
+        $this->sandbox->outcomes = [new CommandOutcome(0, $this->indexWithBridge(), '', false, false, 1)];
+        $installer = $this->installer();
+        (new McpPreinstall($installer, $this->installs, $this->sandbox, fn(): Member => $this->owner, static fn(string $context): bool => true, new NullLogger()))->run();
+
+        self::assertNull($this->installs->find('a2a'), 'the agent reaches other Mercurius agents with its own tools of the network');
+        self::assertNotNull($this->installs->find('ssh'));
+        self::assertNotSame(sprintf(\Mercurius\I18n\t('mcp.install.bundled'), 'a2a'), $installer->remove($this->owner, 'a2a'), 'not taken for an MCP of the delivery: the agent may install it itself');
+
+        $this->sandbox->outcomes = [new CommandOutcome(0, $this->indexWithBridge(), '', false, false, 1)];
+        (new McpPreinstall($this->installer(), $this->installs, $this->sandbox, fn(): Member => $this->owner, static fn(string $context): bool => true, new NullLogger(), turnedOn: ['a2a']))->run();
+        self::assertNotNull($this->installs->find('a2a')?->revision, 'MCP_PREINSTALL=a2a installs it');
+    }
+
     public function testTheFlagOfARestoreMarksEveryInstallOnce(): void {
         $flag = sys_get_temp_dir() . '/mcp-restored-' . bin2hex(random_bytes(4));
         touch($flag);
