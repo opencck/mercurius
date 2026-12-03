@@ -220,6 +220,21 @@ final class MediaSettings {
             || (preg_match('~^([a-z][a-z0-9_-]*):[^\s]+$~', $ref, $parts) === 1 && MediaApis::supports($parts[1], MediaApis::SPEECH));
     }
 
+    /**
+     * Whether this agent can call a model of a provider in a category: pictures, speech and video go only through the
+     * providers whose API is known here; text, vision and video understanding go through any client.
+     *
+     * spec: brief/models.md#медиа-у-провайдеров-по-ключу — a neighbour is given only what is called here
+     */
+    public static function serves(string $kind, string $ref): bool {
+        return match ($kind) {
+            'image', 'speech' => self::usable($kind, $ref, []),
+            'voice' => self::voiceMaker($ref),
+            'film' => self::filmMaker($ref),
+            default => true,
+        };
+    }
+
     /** A model of OpenRouter: openrouter:author/slug or a bare author/slug, a variant (:free) after the slug. */
     public static function openRouter(string $ref): bool {
         return (str_starts_with($ref, 'openrouter:') && str_contains($ref, '/'))

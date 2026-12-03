@@ -242,7 +242,10 @@ final class ModelShares {
                 continue;
             }
             foreach (self::kinds($info) as $kind) {
-                $models[] = [$info->id, $kind, self::fromInfo($provider, $info, $kind)];
+                // spec: brief/models.md#медиа-у-провайдеров-по-ключу — a model of media whose API is not known here is not given
+                if (\OpenCCK\Infrastructure\Config\MediaSettings::serves($kind, $provider . ':' . $info->id)) {
+                    $models[] = [$info->id, $kind, self::fromInfo($provider, $info, $kind)];
+                }
             }
         }
         return $models;

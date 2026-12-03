@@ -164,13 +164,13 @@ final class ModelSharesTest extends AsyncTestCase {
     }
 
     public function testTextModelServesItsKinds(): void {
-        $this->catalog->replace('openrouter', [new ModelInfo('a/eye', 'Eye', 128000, 0.000001, 0.000002, ['text', 'image'], ['text'], ['tools'], 4000)]);
+        $this->catalog->replace('openrouter', [new ModelInfo('a/eye', 'Eye', 128000, 0.000001, 0.000002, ['text', 'image'], ['text'], ['tools'], 4000), new ModelInfo('a/pic', 'Pic', null, null, null, ['text'], ['image'])]);
         $this->catalog->replace('claude', [new ModelInfo('pic', 'Pic', null, null, null, ['text'], ['image'])]);
         $this->shares->give($this->north->id, null, 'openrouter', 1);
         $this->shares->give($this->north->id, null, 'claude', 1);
         $kinds = array_map(static fn(SharedModel $m): string => $m->name . ' ' . $m->kind, $this->shares->availableTo($this->north));
         sort($kinds);
-        self::assertSame(['claude:pic image', 'openrouter:a/eye chat', 'openrouter:a/eye vision'], $kinds);
+        self::assertSame(['openrouter:a/eye chat', 'openrouter:a/eye vision', 'openrouter:a/pic image'], $kinds, 'pictures of a subscription are not drawn here: not given');
         $eye = $this->shares->find($this->north, 'openrouter:a/eye', 'vision');
         self::assertNotNull($eye);
         self::assertSame(4000, $eye->about->maxOutput);
@@ -208,6 +208,19 @@ final class ModelSharesTest extends AsyncTestCase {
             ['principal' => null, 'role' => 'guests', 'what' => 'openrouter:a/b'],
         ], $this->shares->all());
         self::assertSame([$this->north->id], $this->shares->affected($this->north->id, null));
+    }
+
+    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — a neighbour is given what this agent can call */
+    public function testOnlyTheModelsThisAgentCanCallAreGiven(): void {
+        $this->connected = ['groq', 'alibaba', 'xai'];
+        $this->catalog->replace('groq', [new ModelInfo('whisper-large-v3', 'w', null, null, null, ['audio'], ['transcription'])]);
+        $this->catalog->replace('alibaba', [new ModelInfo('qwen-image-2.1-pro', 'q', null, null, null, ['text'], ['image']), self::info('qwen4-max', 0.000001, 0.000004)]);
+        $this->catalog->replace('xai', [new ModelInfo('grok-imagine-image', 'g', null, null, null, ['text'], ['image'])]);
+        foreach (['groq', 'alibaba', 'xai'] as $provider) {
+            $this->shares->give($this->north->id, null, $provider, 1);
+        }
+
+        self::assertSame(['alibaba:qwen4-max', 'groq:whisper-large-v3', 'xai:grok-imagine-image'], self::names($this->shares->availableTo($this->north)), 'pictures of Alibaba go by its own protocol: not called here, not given');
     }
 
     /**
