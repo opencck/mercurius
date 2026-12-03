@@ -97,7 +97,7 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
 // spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — the entrance /mcp for clients of MCP in a browser:
 //       on unless MCP_HTTP=off, with the entrances of A2A (an address and the token the sign-in asks for)
 $mcpHttpUrl = null;
-if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpOAuth::switchedOn(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MCP_HTTP'))) {
+if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpOAuth::switchedOn(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MCP_HTTP') ?? '')) {
     $mcpBase = rtrim($a2aServer->self, '/');
     $mcpHttpUrl = $mcpBase . '/mcp';
     $mcpStore = new \OpenCCK\Infrastructure\Repository\PostgresMcpOAuthRepository($db);

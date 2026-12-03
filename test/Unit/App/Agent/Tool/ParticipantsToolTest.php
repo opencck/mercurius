@@ -128,9 +128,9 @@ final class ParticipantsToolTest extends AsyncTestCase {
         $owner = $principals->ensureOwner('telegram', '42', 'Сергей');
         $tool = new ParticipantsTool($principals, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));
 
-        $roles = $tool->definition()->parameters['properties']['role']['enum'] ?? [];
-        self::assertNotContains('admin', $roles);
-        self::assertContains('user', $roles);
+        $schema = (string) json_encode($tool->definition()->parameters);
+        self::assertStringNotContainsString('"admin"', $schema);
+        self::assertStringContainsString('"user"', $schema);
         $refused = $tool->execute(['action' => 'decide', 'id' => $owner->id, 'role' => 'admin'], new ToolContext(1, 1, $owner, new NullCancellation()));
         self::assertTrue($refused->isError);
         self::assertStringContainsString('set_participant_policy', $refused->content, 'the refusal says how an agent gets its rights');
