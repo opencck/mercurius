@@ -469,8 +469,24 @@ final class PeerNetwork {
             $this->links?->closeKey($fingerprint);
             // spec: brief/network.md#принимающая-сторона — a revoked neighbour takes its provider of models with it
             $this->modelProviders?->removed($fingerprint);
+            foreach ($this->revoked as $revoked) {
+                $revoked($fingerprint);
+            }
         }
         return true;
+    }
+
+    /** @var list<Closure(string): void> */
+    private array $revoked = [];
+
+    /**
+     * What else goes with a revoked key, by its fingerprint.
+     *
+     * spec: brief/network.md#как-устроен-вход-mcp — /peer revoke deletes the tokens of /mcp of the key
+     * @param Closure(string): void $revoked
+     */
+    public function onRevoked(Closure $revoked): void {
+        $this->revoked[] = $revoked;
     }
 
     /** Removes a neighbour; the provider of its models goes with it. */

@@ -240,9 +240,15 @@ final class A2aLinksTest extends AsyncTestCase {
         $b['peers']->restoreKey($a['key']->fingerprint());
         $a['network']->open('b');
         self::assertNotSame([], $b['links']->all());
+        $dropped = new \ArrayObject();
+        $b['network']->onRevoked(static function (string $fingerprint) use ($dropped): void {
+            $dropped->append($fingerprint);
+        });
         self::assertTrue($b['network']->revoke('agent-a'));
         delay(0.02);
         self::assertSame([], $b['links']->all(), '/peer revoke closes the connections of that key');
+        // spec: brief/network.md#как-устроен-вход-mcp — and the tokens of /mcp of that key go too
+        self::assertSame([$a['key']->fingerprint()], $dropped->getArrayCopy());
     }
 
     public function testALiveConnectionIsUsedInsteadOfAnotherAndCanBeClosed(): void {

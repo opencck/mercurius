@@ -752,7 +752,7 @@ final class A2aServer implements JobRuns {
 
     /**
      * @param array<array-key, mixed> $params
-     * @param string $via how the task came: ws (it connected to me), http, out (over my connection to it)
+     * @param string $via how the task came: ws (it connected to me), http, out (over my connection to it), mcp (the entrance /mcp)
      * @return array<string, mixed>
      */
     private function send(Member $agent, mixed $id, array $params, bool $v1, string $via = 'http'): array {
@@ -823,7 +823,7 @@ final class A2aServer implements JobRuns {
         $this->transcript->appendUser($conversation, $run->id, sprintf(
             t('peer.a2a_server.zadacha_ot_agenta_po_seti'),
             $agent->displayName ?? t('peer.a2a_server.bez_imeni'),
-            t('peer.a2a_server.via_' . (in_array($via, ['ws', 'http', 'out'], true) ? $via : 'http')),
+            t('peer.a2a_server.via_' . (in_array($via, ['ws', 'http', 'out', 'mcp'], true) ? $via : 'http')),
             self::INPUT_REQUIRED_MARKER,
             $text,
         ));

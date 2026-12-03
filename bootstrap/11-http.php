@@ -59,6 +59,10 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var non-empty-string $version
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var Mercurius\Messenger\Websocket\WebsocketChannel $wsChannel
+ * @var OpenCCK\Infrastructure\Repository\PostgresPeerRepository $peerRepository
+ * @var OpenCCK\App\Peer\AgentRequests $agentRequests
+ * @var OpenCCK\App\Peer\AgentListeners $agentListeners
+ * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
  */
 
 $routes = [];
@@ -90,6 +94,79 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
     }
 }
 
+// spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — the entrance /mcp for clients of MCP in a browser:
+//       only with MCP_HTTP=on and the entrances of A2A (an address and the token the sign-in asks for)
+$mcpHttpUrl = null;
+if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MCP_HTTP') === 'on') {
+    $mcpBase = rtrim($a2aServer->self, '/');
+    $mcpHttpUrl = $mcpBase . '/mcp';
+    $mcpStore = new \OpenCCK\Infrastructure\Repository\PostgresMcpOAuthRepository($db);
+    $mcpAgentOf = static function (string $fingerprint) use ($peerRepository, $principals): ?\OpenCCK\Domain\Entity\Member {
+        $id = $peerRepository->principalByFingerprint($fingerprint);
+        $agent = $id === null ? null : $principals->find($id);
+        return $agent !== null && $agent->kind === \OpenCCK\Domain\Entity\MemberKind::Agent ? $agent : null;
+    };
+    $mcpOAuth = new \OpenCCK\App\Mcp\Http\McpOAuth(
+        $mcpStore,
+        $mcpBase,
+        static fn(string $fingerprint): ?int => $mcpAgentOf($fingerprint)?->id,
+        static fn(string $fingerprint, string $name): string => $agentRequests->knock($fingerprint, $name, '', 'http'),
+        static fn(string $token): bool => $a2aServer->entrance('Bearer ' . $token),
+        static fn(): int => time(),
+    );
+    $mcpSessions = new \OpenCCK\App\Mcp\Http\McpSessions(
+        static function (int $principal, string $fingerprint, \Mercurius\Peer\Mcp\EventBuffer $events) use ($a2aServer, $mcpAgentOf): \Mercurius\Peer\Mcp\NetworkTools {
+            // the agent of the key now: a key revoked or moved to another agent ends the work of the session
+            $agent = static function () use ($mcpAgentOf, $fingerprint, $principal): \OpenCCK\Domain\Entity\Member {
+                $agent = $mcpAgentOf($fingerprint);
+                return $agent !== null && $agent->id === $principal ? $agent : throw new \RuntimeException('The key is no longer let in');
+            };
+            return new \Mercurius\Peer\Mcp\NetworkTools(
+                new \OpenCCK\App\Mcp\Http\LocalLink(
+                    static fn(array $request): array => $a2aServer->handle($agent(), $request, 'mcp'),
+                    static fn(string $id): ?array => $a2aServer->download($agent(), $id),
+                    static fn(): array => $a2aServer->extendedCard($agent()),
+                ),
+                $events,
+                // the client of this entrance has no file system here: files by path are not taken, files of answers
+                // come inside the answers of the model tools
+                static function (string $path): array {
+                    throw new \RuntimeException('Files by path are not taken over the entrance /mcp');
+                },
+                static fn(string $name, string $bytes): string => '(not kept: the entrance /mcp has no files of its own)',
+                static function (float $seconds): void {
+                    \Amp\delay($seconds);
+                },
+            );
+        },
+        $agentListeners,
+        static fn(): int => time(),
+    );
+    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(300, static function () use ($mcpSessions, $mcpStore): void {
+        $mcpSessions->sweep();
+        $mcpStore->pruneClients();
+    }));
+    $peerNetwork->onRevoked(static function (string $fingerprint) use ($mcpStore): void {
+        $mcpStore->dropTokensOf($fingerprint);
+    });
+    $mcpLogin = new \OpenCCK\Infrastructure\API\Handler\McpLoginHandler($mcpOAuth);
+    $mcpKnown = new \OpenCCK\Infrastructure\API\Handler\McpWellKnownHandler($mcpOAuth);
+    $mcpHttp = new \OpenCCK\Infrastructure\API\Handler\McpHttpHandler($mcpOAuth, $mcpSessions, $mcpBase, $version);
+    $routes[] = ['GET', '/.well-known/oauth-protected-resource', $mcpKnown];
+    $routes[] = ['GET', '/.well-known/oauth-protected-resource/mcp', $mcpKnown];
+    $routes[] = ['GET', '/.well-known/oauth-authorization-server', $mcpKnown];
+    $routes[] = ['POST', '/mcp/register', $mcpKnown];
+    $routes[] = ['POST', '/mcp/token', $mcpKnown];
+    $routes[] = ['GET', '/mcp/authorize', $mcpLogin];
+    $routes[] = ['POST', '/mcp/login', $mcpLogin];
+    $routes[] = ['GET', '/mcp/login/state', $mcpLogin];
+    $routes[] = ['GET', '/mcp/login.js', $mcpLogin];
+    foreach (['POST', 'GET', 'DELETE'] as $mcpMethod) {
+        $routes[] = [$mcpMethod, '/mcp', $mcpHttp];
+    }
+    $logger->info('The entrance /mcp is on', ['url' => $mcpHttpUrl]);
+}
+
 // spec: brief/agent-loop.md#знания-агента-о-себе — the prompt holds one line, the details come from self_info by topic
 if ($a2aServer !== null && $a2aServer->entrances()) {
     $selfBase = rtrim($a2aServer->self, '/');
@@ -104,7 +181,9 @@ $scheduler->useInstance(\Mercurius\I18n\t('agent.prompt_builder.self_info'));
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/network.md#события-проекта-для-агентов — the agents of a project learn what is said in its chats
     // spec: brief/network.md#потоки-мест-для-агентов — and the streams of places the owner gives to agents
-    'network' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => $networkText . "\n\n" . \Mercurius\I18n\t('self.project_events') . \Mercurius\I18n\t('self.streams') . \Mercurius\I18n\t('self.places') .\Mercurius\I18n\t('self.peer_directory') . \Mercurius\I18n\t('self.peer_models'),
+    // spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — whether the entrance /mcp is on, and where
+    'network' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => $networkText . "\n\n" . \Mercurius\I18n\t('self.project_events') . \Mercurius\I18n\t('self.streams') . \Mercurius\I18n\t('self.places') .\Mercurius\I18n\t('self.peer_directory') . \Mercurius\I18n\t('self.peer_models')
+        . ($mcpHttpUrl !== null ? sprintf(\Mercurius\I18n\t('self.mcp_http'), $mcpHttpUrl) : \Mercurius\I18n\t('self.mcp_http_off')),
     'channels' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($config, $recipients): string {
         $host = $config->appUrl === null ? null : parse_url($config->appUrl, PHP_URL_HOST);
         $places = $recipients->places();
