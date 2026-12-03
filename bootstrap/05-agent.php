@@ -210,6 +210,7 @@ $tools->register($requestTool);
 // spec: brief/internet.md#как-влияют-пользователи — the owner's media models and principles, each participant's own way with files
 $mediaSettings = \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv($_ENV);
 $mediaSettings->useLocal(static fn(): bool => $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER));
+$modelListEditor->useLocalSpeech($mediaSettings->localSpeech(...));
 // spec: brief/models.md#списки-моделей-по-категориям — the lists of media work at once
 $mediaSettings->follow(static fn(string $kind): array => $modelLists->other($kind));
 $mediaPrefs = new \OpenCCK\App\Agent\Media\MediaPrefs(new \OpenCCK\Infrastructure\Repository\PostgresMediaPrefRepository($db), $mediaSettings);

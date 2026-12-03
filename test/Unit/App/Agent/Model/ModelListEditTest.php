@@ -169,6 +169,24 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame(['image — MEDIA_IMAGE_MODELS: peer-north:pic'], $image, 'a category with models gets no hint');
     }
 
+    /** spec: brief/internet.md#модуль-whisper-без-настройки — an empty list of speech is not "no speech" while the module answers */
+    public function testAnEmptySpeechListSaysTheWhisperModuleRecognisesSpeech(): void {
+        $this->editor->useLocalSpeech(static fn(): string => 'custom:whisper/small');
+        $speech = static fn(string $shown): array => array_values(array_filter(explode("\n", $shown), static fn(string $l): bool => str_starts_with($l, 'speech — ')));
+
+        $line = $speech($this->editor->show());
+        self::assertCount(1, $line);
+        self::assertStringContainsString(sprintf(t('model.lists.local_speech'), 'custom:whisper/small'), $line[0]);
+
+        $this->editor->useLocalSpeech(static fn(): ?string => null);
+        self::assertSame(['speech — MEDIA_SPEECH_MODELS: —'], $speech($this->editor->show()), 'a module that does not answer is not named');
+
+        $this->editor->useLocalSpeech(static fn(): string => 'custom:whisper/small');
+        $this->settings->set($this->owner, 'MEDIA_SPEECH_MODELS', 'openrouter:openai/whisper-1');
+        $this->later();
+        self::assertSame(['speech — MEDIA_SPEECH_MODELS: openrouter:openai/whisper-1'], $speech($this->editor->show()), 'a list the owner filled comes first');
+    }
+
     /** spec: brief/network.md#принимающая-сторона — a model of a neighbour stands like a model of an MCP: by its kind */
     public function testPeerModelOnlyIntoItsKind(): void {
         $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();

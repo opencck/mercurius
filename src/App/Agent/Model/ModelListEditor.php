@@ -57,6 +57,12 @@ final class ModelListEditor {
         foreach (ModelLists::OTHER as $category => $setting) {
             $models = $this->lists->other($category);
             $line = sprintf('%s — %s: %s', $category, $setting, $models === [] ? '—' : implode(', ', $models));
+            // spec: brief/internet.md#модуль-whisper-без-настройки — an empty list of speech while the module answers is
+            //       the module recognising speech, not "no speech": the agent asked what it uses is not left to guess
+            $local = $models === [] && $category === 'speech' && $this->localSpeech !== null ? ($this->localSpeech)() : null;
+            if ($local !== null) {
+                $line .= ' ' . sprintf(t('model.lists.local_speech'), $local);
+            }
             $given = $models === [] ? $this->ofNeighbours(self::KIND_OF[$category] ?? '') : [];
             if ($given !== []) {
                 $line .= ' ' . sprintf(t('model.lists.from_neighbours'), implode(', ', $given));
@@ -64,6 +70,14 @@ final class ModelListEditor {
             $lines[] = $line;
         }
         return implode("\n", $lines);
+    }
+
+    /** @var (\Closure(): ?string)|null the model of the speech module of this host while it answers */
+    private ?\Closure $localSpeech = null;
+
+    /** @param \Closure(): ?string $localSpeech the model of the speech module of this host while it answers, else null */
+    public function useLocalSpeech(\Closure $localSpeech): void {
+        $this->localSpeech = $localSpeech;
     }
 
     /** how many models of neighbours an empty category names: enough to choose, short enough to read */
