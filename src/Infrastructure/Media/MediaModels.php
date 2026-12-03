@@ -355,7 +355,7 @@ final class MediaModels {
         } else {
             [$provider, $model, $base, $key] = $provided;
             $make = fn(): \Mercurius\Llm\ImageResult => (new \Mercurius\Llm\OpenAI\ImagesClient($this->clientFor($base), $key, $base, $provider))
-                ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), MediaApis::imageFormat($provider), $call->cancellation);
+                ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), MediaApis::imageFormat($provider, $model), $call->cancellation);
         }
         $started = microtime(true);
         $images = [];

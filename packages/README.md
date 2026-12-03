@@ -8,7 +8,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Пакет | Каталог | Коммит | Проверено | Назначение |
 |-------|---------|--------|-----------|------------|
-| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `14eac0c` | 2026-12-03 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
+| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `b90eb9f` | 2026-12-03 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `0b2faa8` | 2026-11-21 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `72c1746` | 2026-12-01 | Канал связи: адаптеры Telegram и WebSocket |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
@@ -57,7 +57,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-12-03 — llm, i18n: медиа у провайдеров по ключу
 
-- `llm` `ee14ad5` → `14eac0c`: каталоги совместимых провайдеров, OpenAI и Gemini хранят модели распознавания, речи,
+- `llm` `ee14ad5` → `b90eb9f`: каталоги совместимых провайдеров, OpenAI и Gemini хранят модели распознавания, речи,
   картинок и видео со своим выходом; `Provider\MediaApis` — какие виды даёт провайдер в форме OpenAI;
   `OpenAI\AudioClient` (речь, части до предела модели и склейка WAV) и `OpenAI\ImagesClient` (картинки base64 или по
   ссылке).
