@@ -52,7 +52,7 @@ final class McpChatClient implements LlmClient {
             throw new LlmException(ErrorKind::BadRequest, sprintf('The MCP provider has no chat model "%s"', $request->model));
         }
         try {
-            $answer = ($this->call)($model->tool, self::arguments($request), $cancellation ?? new NullCancellation());
+            $answer = ($this->call)($model->tool, self::arguments($model, $request), $cancellation ?? new NullCancellation());
         } catch (Throwable $e) {
             throw new LlmException(ErrorKind::Server, 'The MCP server of the model did not answer: ' . mb_substr($e->getMessage(), 0, 300), 502);
         }
@@ -75,8 +75,10 @@ final class McpChatClient implements LlmClient {
     }
 
     /** @return array<string, mixed> */
-    private static function arguments(ChatRequest $request): array {
+    private static function arguments(McpModel $model, ChatRequest $request): array {
         $args = [
+            // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — one tool may serve several models of the server
+            'model' => $model->id,
             'messages' => array_map(static function (Message $m): array {
                 $row = ['role' => $m->role->value, 'content' => $m->content];
                 if ($m->toolCalls !== []) {

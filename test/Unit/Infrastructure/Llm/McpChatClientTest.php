@@ -52,6 +52,7 @@ final class McpChatClientTest extends AsyncTestCase {
         $answer = $client->complete($request);
 
         self::assertSame('chat', $this->asked[0][0]);
+        self::assertSame('talk', $this->asked[0][1]['model'] ?? null, 'one tool serves every model of the server');
         $args = json_encode($this->asked[0][1], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         self::assertStringContainsString('{"role":"tool","content":"a.txt","tool_call_id":"c0"}', $args);
         self::assertStringContainsString('"tool_calls":[{"id":"c0","name":"list","arguments":"{}"}]', $args);
