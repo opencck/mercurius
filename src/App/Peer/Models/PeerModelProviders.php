@@ -261,15 +261,18 @@ final class PeerModelProviders {
             // an agent that never gave models is not a provider: every agent that connects is asked
             return;
         }
-        $client = $this->chatClient === null ? null : ($this->chatClient)($provider, $fingerprint);
+        $about = sprintf(t('peer.models.provider_about'), $who['name']);
         try {
-            $this->registry->add($provider, ProviderRegistry::PEER, $owner, sprintf(t('peer.models.provider_about'), $who['name']), array_map(self::offered(...), $list->models), $client);
+            if ($list->models === []) {
+                // one change, not "available" and then "suspended": every change tells the neighbours, and two agents
+                // that tell each other would read each other's empty lists without end
+                $this->registry->known($provider, ProviderRegistry::PEER, $owner, $about, [], t('peer.models.none_given'));
+            } else {
+                $this->registry->add($provider, ProviderRegistry::PEER, $owner, $about, array_map(self::offered(...), $list->models), $this->chatClient === null ? null : ($this->chatClient)($provider, $fingerprint));
+            }
         } catch (\DomainException $e) {
             $this->logger->warning('The name of a neighbour\'s provider is taken', ['provider' => $provider, 'error' => $e->getMessage()]);
             return;
-        }
-        if ($list->models === []) {
-            $this->registry->suspend($owner, t('peer.models.none_given'));
         }
         try {
             $this->catalog->replace($provider, array_map(self::info(...), $list->models));

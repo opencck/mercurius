@@ -160,6 +160,31 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         self::assertNull($providers->fingerprintOf('peer-north'));
     }
 
+    /**
+     * spec: brief/network.md#цепочки-моделей — reading an empty list again is no change: a change here tells the
+     * neighbours, and two agents that tell each other must not answer each other without end
+     */
+    public function testEmptyListReadAgainIsNoChange(): void {
+        $this->shares->give($this->leaderId, null, 'openrouter', 1);
+        $providers = $this->providers();
+        $providers->linked($this->follower());
+        $this->shares->take($this->leaderId, null, 'openrouter');
+        /** @var \ArrayObject<int, true> $changes */
+        $changes = new \ArrayObject();
+        $this->registry->onChange(static function () use ($changes): void {
+            $changes->append(true);
+        });
+
+        $providers->changed($this->follower());
+        self::assertCount(1, $changes, 'the models went: one change');
+        self::assertFalse($this->registry->isAvailable('peer-north'));
+        self::assertSame(t('peer.models.none_given'), $this->registry->reason('peer-north'));
+
+        $providers->changed($this->follower());
+        $providers->changed($this->follower());
+        self::assertCount(1, $changes, 'the same empty list read again changes nothing');
+    }
+
     public function testChangedRereadsList(): void {
         $this->shares->give($this->leaderId, null, 'openrouter', 1);
         $providers = $this->providers();
