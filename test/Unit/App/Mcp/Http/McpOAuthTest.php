@@ -306,4 +306,12 @@ final class McpOAuthTest extends TestCase {
         self::assertNull($this->oauth->bearer('Bearer ' . $tokens['access']));
         self::assertSame(400, $this->oauth->token(['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh']])[0]);
     }
+
+    public function testTheEntranceIsOnUnlessTurnedOff(): void {
+        // spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — on by default, MCP_HTTP=off turns it off
+        self::assertTrue(McpOAuth::switchedOn(''));
+        self::assertTrue(McpOAuth::switchedOn('on'));
+        self::assertFalse(McpOAuth::switchedOn('off'));
+        self::assertFalse(McpOAuth::switchedOn(' OFF '));
+    }
 }
