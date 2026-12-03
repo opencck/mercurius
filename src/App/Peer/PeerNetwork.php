@@ -403,8 +403,9 @@ final class PeerNetwork {
 
     /**
      * How the neighbour of a fingerprint is reached for its models: over a live connection, whichever side opened it,
-     * or at its address with the token of its entrance. An agent known only by its connection has no card here: it is
-     * asked, and one that does not serve models answers with an error.
+     * or at its address with the token of its entrance. Over a connection it is always asked — an agent known only by
+     * its connection has no card here, a neighbour's card may be older than its models — and one that does not serve
+     * models answers with an error; at its address only a card that declares models is.
      *
      * spec: brief/network.md#принимающая-сторона
      * @return array{to: \Mercurius\Peer\PeerEndpoint|A2aSocket, token: string, name: string, declares: bool, http: bool}|null
@@ -420,8 +421,10 @@ final class PeerNetwork {
         }
         $links = $this->links;
         $link = $links?->to($fingerprint);
-        $declares = $peer === null || A2aServer::declaresModels($peer->card);
         if ($links !== null && $link !== null) {
+            // spec: brief/network.md#методы-моделей-в-протоколе — the card kept here is the one read when the neighbour
+            //       was added and may predate its models; over a connection that proved the key it is asked all the same,
+            //       and one that serves no models answers with an error
             $name = $peer?->name;
             foreach ($name === null ? $links->all() : [] as $row) {
                 if ($row['fingerprint'] === $fingerprint) {
@@ -429,14 +432,14 @@ final class PeerNetwork {
                     break;
                 }
             }
-            return ['to' => $link, 'token' => '', 'name' => $name ?? substr($fingerprint, 0, 8), 'declares' => $declares, 'http' => false];
+            return ['to' => $link, 'token' => '', 'name' => $name ?? substr($fingerprint, 0, 8), 'declares' => true, 'http' => false];
         }
         $owner = $peer === null ? null : ($this->owner)();
         $token = $peer === null || $owner === null ? null : $this->vault->reveal($peer->secret, $owner);
         if ($peer === null || $token === null) {
             return null;
         }
-        return ['to' => $peer, 'token' => $token, 'name' => $peer->name, 'declares' => $declares, 'http' => A2aClient::transport($peer) === 'http'];
+        return ['to' => $peer, 'token' => $token, 'name' => $peer->name, 'declares' => A2aServer::declaresModels($peer->card), 'http' => A2aClient::transport($peer) === 'http'];
     }
 
     /**

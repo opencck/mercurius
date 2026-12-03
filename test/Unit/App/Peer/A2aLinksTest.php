@@ -406,6 +406,29 @@ final class A2aLinksTest extends AsyncTestCase {
     }
 
     /**
+     * spec: brief/network.md#методы-моделей-в-протоколе — a neighbour added before it served models keeps its old card
+     *       here; over a live connection it is asked all the same, as an agent known only by its connection is
+     */
+    public function testNeighbourAddedByAnOldCardIsAskedOverItsConnection(): void {
+        $a = $this->of('a');
+        $b = $this->of('b');
+        $old = $b['server']->card();
+        $old['mercurius'] = ['publicKey' => $b['key']->publicKey, 'transport' => 'ws', 'ws' => 'wss://b.example/a2a/ws'];
+        $a['peers']->addPeer('b', 'https://b.example', 'entrance', $b['key']->publicKey, $old);
+        $network = $a['network'];
+        $fpOfB = $b['key']->fingerprint();
+        $before = $network->reach($fpOfB);
+        self::assertNotNull($before);
+        self::assertFalse($before['declares'], 'no connection: the card is all there is');
+
+        $network->open('b');
+
+        $after = $network->reach($fpOfB);
+        self::assertNotNull($after);
+        self::assertTrue($after['declares']);
+    }
+
+    /**
      * spec: brief/network.md#принимающая-сторона — the receiver reaches the neighbour that gives it models over the live
      *       connection, whichever side opened it, and calls a model as one of its own providers
      */
