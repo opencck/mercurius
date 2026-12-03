@@ -6,6 +6,7 @@ namespace OpenCCK\Test\Unit\App\Mcp\Http;
 
 use Mercurius\Peer\AgentIdentity;
 use OpenCCK\App\Mcp\Http\LoginSignature;
+use OpenCCK\Test\Support\WebCryptoSignature;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -17,17 +18,8 @@ final class LoginSignatureTest extends TestCase {
     public function testARawSignatureBecomesDerThatOpenSslChecks(): void {
         $key = AgentIdentity::generate();
         $data = LoginSignature::data('n1', 'https://agent.example.com', 'mcp-c1');
-        $der = (string) base64_decode($key->sign($data), true);
-        // r||s out of the DER signature of OpenSSL, the way a browser gives it
-        $at = 2;
-        $raw = '';
-        for ($i = 0; $i < 2; $i++) {
-            $length = ord($der[$at + 1]);
-            $raw .= str_pad(ltrim(substr($der, $at + 2, $length), "\0"), 32, "\0", STR_PAD_LEFT);
-            $at += 2 + $length;
-        }
 
-        $back = LoginSignature::der($raw);
+        $back = LoginSignature::der((string) base64_decode(WebCryptoSignature::raw($key, $data), true));
 
         self::assertNotNull($back);
         self::assertTrue(AgentIdentity::verify($key->publicKey, $data, base64_encode($back)));

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{title}}</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; background: #fafafa; }
+  h1 { font-size: 1.4rem; }
+  label { display: block; margin: 1rem 0 .25rem; font-weight: 600; }
+  input[type=password], input[type=text] { width: 100%; box-sizing: border-box; padding: .5rem; font: inherit; }
+  button { font: inherit; padding: .45rem .9rem; margin: .25rem .25rem .25rem 0; cursor: pointer; }
+  code { word-break: break-all; font-size: .85rem; }
+  .hint { color: #555; font-size: .9rem; }
+  #status { margin-top: 1rem; padding: .6rem; border-radius: .3rem; background: #eef; }
+  #status.error { background: #fee; }
+  [hidden] { display: none !important; }
+  @media (prefers-color-scheme: dark) { body { background: #16161a; color: #e8e8ea; } #status { background: #223; } #status.error { background: #422; } .hint { color: #aaa; } }
+</style>
+</head>
+<body>
+<h1>{{title}}</h1>
+<p id="message">{{message}}</p>
+<form id="form" {{form}}>
+  <label for="token">{{token}}</label>
+  <input id="token" type="password" autocomplete="off" required>
+
+  <label>{{key}}</label>
+  <button type="button" id="key-new">{{key_new}}</button>
+  <label for="key-file" class="hint">{{key_file}}</label>
+  <input id="key-file" type="file" accept=".pem,.key,text/plain">
+  <p id="key-info" hidden>{{fingerprint}}: <code id="fingerprint"></code><br>
+    <button type="button" id="key-save">{{key_save}}</button><br>
+    <span class="hint">{{key_save_hint}}</span></p>
+
+  <label for="name">{{name}}</label>
+  <input id="name" type="text" maxlength="64" value="Claude">
+
+  <p><button type="submit" id="sign-in" disabled>{{sign_in}}</button></p>
+</form>
+<p id="status" hidden></p>
+<script type="application/json" id="login">{{data}}</script>
+<script src="/mcp/login.js"></script>
+</body>
+</html>

@@ -20,6 +20,7 @@ use OpenCCK\Domain\Repository\McpOAuthRepository;
  *      token are used once, and the user is an agent proving its key instead of a password.
  *
  * @psalm-import-type McpLogin from McpOAuthRepository
+ * @psalm-type Step = array{status: 'login'|'redirect'|'wait'|'error', nonce: string, client: string, url: string, error: string}
  */
 final class McpOAuth {
     public const SCOPE = 'mcp';
@@ -56,6 +57,11 @@ final class McpOAuth {
         private readonly Closure $now,
     ) {
         $this->resource = $base . '/mcp';
+    }
+
+    /** The address of this instance, the one a sign-in is signed for. */
+    public function base(): string {
+        return $this->base;
     }
 
     /** @return array<string, mixed> */
@@ -124,23 +130,23 @@ final class McpOAuth {
      * after that errors go back to the client by its redirect.
      *
      * @param array<array-key, mixed> $query
-     * @return array{status: 'login', nonce: string, client: string}|array{status: 'redirect', url: string}|array{status: 'error', error: string}
+     * @return Step
      */
     public function authorize(array $query): array {
         $clientId = self::field($query, 'client_id');
         $client = $clientId === '' ? null : $this->store->client($clientId);
         $redirect = self::field($query, 'redirect_uri');
         if ($client === null) {
-            return ['status' => 'error', 'error' => 'unknown_client'];
+            return self::step('error', error: 'unknown_client');
         }
         if ($redirect === '' && count($client['redirects']) === 1) {
             $redirect = $client['redirects'][0];
         }
         if (!in_array($redirect, $client['redirects'], true)) {
-            return ['status' => 'error', 'error' => 'unknown_redirect'];
+            return self::step('error', error: 'unknown_redirect');
         }
         $state = self::field($query, 'state');
-        $fail = static fn(string $error): array => ['status' => 'redirect', 'url' => self::withQuery($redirect, ['error' => $error] + ($state === '' ? [] : ['state' => $state]))];
+        $fail = static fn(string $error): array => self::step('redirect', url: self::withQuery($redirect, ['error' => $error] + ($state === '' ? [] : ['state' => $state])));
         if (self::field($query, 'response_type') !== 'code') {
             return $fail('unsupported_response_type');
         }
@@ -157,7 +163,7 @@ final class McpOAuth {
         }
         $nonce = bin2hex(random_bytes(16));
         $this->store->addLogin($nonce, $client['id'], $redirect, $state, $challenge, $this->resource, ($this->now)() + self::LOGIN_TTL);
-        return ['status' => 'login', 'nonce' => $nonce, 'client' => $client['name']];
+        return self::step('login', nonce: $nonce, client: $client['name']);
     }
 
     /**
@@ -165,32 +171,32 @@ final class McpOAuth {
      *
      * @param string $spki base64 of the DER public key
      * @param string $signature base64 of r||s, as WebCrypto gives it
-     * @return array{status: 'redirect', url: string}|array{status: 'wait'}|array{status: 'error', error: string}
+     * @return Step
      */
     public function signIn(string $nonce, #[\SensitiveParameter] string $entranceToken, string $spki, string $signature, string $name, string $address): array {
         $now = ($this->now)();
         if ($this->paused($address, $now)) {
-            return ['status' => 'error', 'error' => 'paused'];
+            return self::step('error', error: 'paused');
         }
         $login = $this->store->login($nonce);
         if ($login === null) {
-            return ['status' => 'error', 'error' => 'expired'];
+            return self::step('error', error: 'expired');
         }
         if (!($this->entrance)($entranceToken)) {
             $this->wrongToken($address, $now);
-            return ['status' => 'error', 'error' => 'bad_token'];
+            return self::step('error', error: 'bad_token');
         }
         unset($this->bad[$address]);
         $der = base64_decode($spki, true);
         $pem = $der === false || strlen($der) > 512 ? '' : "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n";
         $fingerprint = $pem === '' ? null : AgentIdentity::fingerprintOf($pem);
         if ($fingerprint === null) {
-            return ['status' => 'error', 'error' => 'bad_key'];
+            return self::step('error', error: 'bad_key');
         }
         $raw = base64_decode($signature, true);
         $signed = $raw === false ? null : LoginSignature::der($raw);
         if ($signed === null || !AgentIdentity::verify($pem, LoginSignature::data($nonce, $this->base, $login['clientId']), base64_encode($signed))) {
-            return ['status' => 'error', 'error' => 'bad_signature'];
+            return self::step('error', error: 'bad_signature');
         }
         $this->store->bindLogin($nonce, $fingerprint);
         $login['fingerprint'] = $fingerprint;
@@ -201,7 +207,7 @@ final class McpOAuth {
                 $name = ($this->store->client($login['clientId'])['name'] ?? '') ?: 'MCP';
             }
             ($this->knock)($fingerprint, $name);
-            return ['status' => 'wait'];
+            return self::step('wait');
         }
         return $this->finish($nonce, $login, $principal);
     }
@@ -209,15 +215,15 @@ final class McpOAuth {
     /**
      * Whether the owner has let in the key a sign-in waits for.
      *
-     * @return array{status: 'redirect', url: string}|array{status: 'wait'}|array{status: 'error', error: string}
+     * @return Step
      */
     public function waitState(string $nonce): array {
         $login = $this->store->login($nonce);
         if ($login === null) {
-            return ['status' => 'error', 'error' => 'expired'];
+            return self::step('error', error: 'expired');
         }
         $principal = $login['fingerprint'] === null ? null : ($this->principalOf)($login['fingerprint']);
-        return $principal === null ? ['status' => 'wait'] : $this->finish($nonce, $login, $principal);
+        return $principal === null ? self::step('wait') : $this->finish($nonce, $login, $principal);
     }
 
     /**
@@ -277,7 +283,7 @@ final class McpOAuth {
 
     /**
      * @param McpLogin $login
-     * @return array{status: 'redirect', url: string}
+     * @return Step
      */
     private function finish(string $nonce, array $login, int $principal): array {
         $code = bin2hex(random_bytes(32));
@@ -292,7 +298,7 @@ final class McpOAuth {
             'resource' => $login['resource'],
             'expiresAt' => ($this->now)() + self::CODE_TTL,
         ]);
-        return ['status' => 'redirect', 'url' => self::withQuery($login['redirect'], ['code' => $code] + ($login['state'] === '' ? [] : ['state' => $login['state']]))];
+        return self::step('redirect', url: self::withQuery($login['redirect'], ['code' => $code] + ($login['state'] === '' ? [] : ['state' => $login['state']])));
     }
 
     /** @return array{int, array<string, mixed>} */
@@ -342,6 +348,16 @@ final class McpOAuth {
             && !isset($parts['user'])
             && !isset($parts['fragment'])
             && strlen($uri) <= 512;
+    }
+
+    /**
+     * One shape for every answer of a sign-in: what does not apply is empty.
+     *
+     * @param 'login'|'redirect'|'wait'|'error' $status
+     * @return Step
+     */
+    private static function step(string $status, string $nonce = '', string $client = '', string $url = '', string $error = ''): array {
+        return ['status' => $status, 'nonce' => $nonce, 'client' => $client, 'url' => $url, 'error' => $error];
     }
 
     /** @return array{int, array<string, mixed>} */

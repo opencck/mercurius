@@ -8,6 +8,7 @@ use Mercurius\Peer\AgentIdentity;
 use OpenCCK\App\Mcp\Http\LoginSignature;
 use OpenCCK\App\Mcp\Http\McpOAuth;
 use OpenCCK\Test\Support\MemoryMcpOAuthRepository;
+use OpenCCK\Test\Support\WebCryptoSignature;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -68,30 +69,14 @@ final class McpOAuthTest extends TestCase {
 
     private function nonce(string $client): string {
         $login = $this->oauth->authorize(self::query($client));
-        return self::text($login['nonce'] ?? null);
-    }
-
-    /** The signature a browser makes: r||s, not DER. */
-    private static function raw(AgentIdentity $key, string $data): string {
-        $der = (string) base64_decode($key->sign($data), true);
-        $at = 2;
-        $parts = [];
-        for ($i = 0; $i < 2; $i++) {
-            $length = ord($der[$at + 1]);
-            $parts[] = str_pad(ltrim(substr($der, $at + 2, $length), "\0"), 32, "\0", STR_PAD_LEFT);
-            $at += 2 + $length;
-        }
-        return base64_encode(implode('', $parts));
-    }
-
-    private static function spki(AgentIdentity $key): string {
-        return (string) preg_replace('~-----[^-]+-----|\s+~', '', $key->publicKey);
+        self::assertSame('login', $login['status'], (string) json_encode($login));
+        return $login['nonce'];
     }
 
     /** @return array<string, string> */
     private function signIn(string $nonce, string $client, ?AgentIdentity $key = null, string $token = self::TOKEN, string $base = self::BASE): array {
         $key ??= $this->key;
-        return $this->oauth->signIn($nonce, $token, self::spki($key), self::raw($key, LoginSignature::data($nonce, $base, $client)), 'browser', '203.0.113.5');
+        return $this->oauth->signIn($nonce, $token, WebCryptoSignature::spki($key), WebCryptoSignature::raw($key, LoginSignature::data($nonce, $base, $client)), 'browser', '203.0.113.5');
     }
 
     /** @param array<string, string> $answer */
@@ -200,7 +185,7 @@ final class McpOAuthTest extends TestCase {
 
         self::assertSame('error', $this->signIn($this->nonce($client), $client, base: 'https://other.example.com')['status']);
         $nonce = $this->nonce($client);
-        self::assertSame('error', $this->oauth->signIn($nonce, self::TOKEN, self::spki($this->key), self::raw($this->key, LoginSignature::data($nonce, self::BASE, $other)), '', '203.0.113.5')['status']);
+        self::assertSame('error', $this->oauth->signIn($nonce, self::TOKEN, WebCryptoSignature::spki($this->key), WebCryptoSignature::raw($this->key, LoginSignature::data($nonce, self::BASE, $other)), '', '203.0.113.5')['status']);
         self::assertSame('error', $this->signIn('no-such-nonce', $client)['status']);
     }
 
