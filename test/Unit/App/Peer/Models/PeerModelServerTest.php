@@ -423,6 +423,19 @@ final class PeerModelServerTest extends AsyncTestCase {
         self::assertNotNull($e->resetsAt);
     }
 
+    /**
+     * spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens of a call are its whole request and answer:
+     * the part a provider read from its cache counts too, as the receiver counts it and as the reserve does
+     */
+    public function testCachedPartOfTheRequestCounts(): void {
+        $this->shares->give($this->north->id, null, 'openrouter', 1);
+        $this->llm->usage = new Usage(800, 100, 30000, 200, 0, 0.0);
+        $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1'));
+
+        $usage = (string) json_encode($this->server->handle($this->north, A2a::MODEL_USAGE, ['period' => 'day']));
+        self::assertStringContainsString('"tokens":31100', $usage);
+    }
+
     public function testAliveWhileTheModelThinks(): void {
         $server = $this->serverWith(new ModelCalls(), 0.02);
         $this->shares->give($this->north->id, null, 'openrouter', 1);

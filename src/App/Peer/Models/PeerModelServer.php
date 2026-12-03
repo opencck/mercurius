@@ -400,7 +400,8 @@ final class PeerModelServer {
             throw new ModelCallError('server', null, null, null, t('peer.models.error.server'));
         }
         $usd = self::cost($model, $response);
-        $this->ledger->settle($agent, $callKey, $response->usage->inputTokens, $response->usage->outputTokens, $usd, $model->about->paid, 'done');
+        // the whole request, its cached part included: as the reserve and the receiver count it
+        $this->ledger->settle($agent, $callKey, $response->usage->promptTokens(), $response->usage->outputTokens, $usd, $model->about->paid, 'done');
         $this->record($model, $response, null, $started);
         return ChatWire::response($response, $model->name, $usd, $model->about->paid);
     }
