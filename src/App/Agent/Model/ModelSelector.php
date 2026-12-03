@@ -231,6 +231,10 @@ final class ModelSelector {
         // a variant of a model (`:free`, `:nitro`) is not chosen by itself; the name of a neighbour's model always has a
         // colon — the provider at the neighbour (spec: brief/network.md#принимающая-сторона)
         $variant = str_contains($model->id, ':') && !str_starts_with($provider, \OpenCCK\App\Peer\Models\PeerModelProviders::PREFIX);
+        // spec: brief/models.md#медиа-у-провайдеров-по-ключу — the catalogs keep models of speech and pictures too
+        if (!$model->writesText()) {
+            return false;
+        }
         if ($model->inputPricePerToken === null || $model->outputPricePerToken === null || self::price($model) <= 0.0 || $variant) {
             return false;
         }

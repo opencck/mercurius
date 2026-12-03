@@ -244,7 +244,7 @@ final class MediaModels {
         } catch (Throwable $e) {
             $error = t('media.models.no_answer') . (new \ReflectionClass($e))->getShortName();
         }
-        $info = $this->catalog === null || $provided !== null ? null : ($this->catalog)(ModelRef::OPENROUTER . ':' . $model);
+        $info = $this->catalog === null ? null : ($this->catalog)($provided === null ? ModelRef::OPENROUTER . ':' . $model : $provided[0] . ':' . $model);
         // a speech model priced by the character: the price of its input is per character, nothing for the output
         $cost = $result !== null && $info !== null && $info->inputPricePerToken !== null && ($info->outputPricePerToken ?? 0.0) <= 0.0
             ? (float) mb_strlen($text) * $info->inputPricePerToken
@@ -354,7 +354,9 @@ final class MediaModels {
                 ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), $call->cancellation);
         } else {
             [$provider, $model, $base, $key] = $provided;
-            $make = fn(): \Mercurius\Llm\ImageResult => (new \Mercurius\Llm\OpenAI\ImagesClient($this->clientFor($base), $key, $base, $provider))
+            // a link of a picture comes from the answer of a provider: fetched with no redirects and to no inner address
+            $links = \OpenCCK\Infrastructure\Http\HttpClients::guarded(new \OpenCCK\App\Agent\Tool\Guard\AddressGuard());
+            $make = fn(): \Mercurius\Llm\ImageResult => (new \Mercurius\Llm\OpenAI\ImagesClient($this->clientFor($base), $key, $base, $provider, links: $links))
                 ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), MediaApis::imageFormat($provider, $model), $call->cancellation);
         }
         $started = microtime(true);

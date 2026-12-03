@@ -67,6 +67,18 @@ final class ModelSelectorTest extends AsyncTestCase {
         self::assertSame('profile', $this->stores->decisions[0]->method);
     }
 
+    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — the catalogs keep models of media; a text part never gets one */
+    public function testAModelThatWritesNoTextIsNeverChosen(): void {
+        $this->catalog(
+            new ModelInfo('a/painter', 'painter', 32_000, 0.001 / 1e6, 0.002 / 1e6, ['text'], ['image']),
+            self::model('a/cheap', 0.1, 0.6, [24.0, 71.0, 42.0]),
+        );
+
+        [$model] = $this->selector()->choose(TaskProfile::fromArray(['text' => 2]), false, 7);
+
+        self::assertSame('openrouter:a/cheap', (string) $model, 'the cheapest model draws: it is not a model of text');
+    }
+
     public function testAgencyNeedsAnAgenticModel(): void {
         $this->standard();
 

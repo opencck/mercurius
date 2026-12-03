@@ -157,6 +157,19 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame('media-voice', $this->calls->calls[0]->purpose);
     }
 
+    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — a priced speech of a provider costs its characters, for the limits of neighbours */
+    public function testSpeechOfAProviderCostsItsCharactersByTheCatalog(): void {
+        $wav = 'RIFF' . pack('V', 40) . 'WAVE' . 'fmt ' . pack('VvvVVvv', 16, 1, 1, 24000, 48000, 2, 16) . 'data' . pack('V', 4) . 'ABCD';
+        $models = $this->withProviders(['https://api.groq.com/openai/v1/audio/speech' => [200, ['content-type' => 'audio/wav'], $wav]]);
+        $models->useCatalog(static fn(string $ref): ?\Mercurius\Llm\ModelCatalog\ModelInfo => $ref === 'groq:canopylabs/orpheus-v1-english'
+            ? new \Mercurius\Llm\ModelCatalog\ModelInfo('canopylabs/orpheus-v1-english', 'Orpheus', 4000, 0.000022, 0.0, ['text'], ['speech'])
+            : null);
+
+        $models->voice('groq:canopylabs/orpheus-v1-english', 'Hello there.', self::call());
+
+        self::assertEqualsWithDelta(12.0 * 0.000022, $this->calls->calls[0]->costUsd, 1e-12);
+    }
+
     public function testAPictureOfXaiIsDrawnByItsImagesApi(): void {
         $models = $this->withProviders(['https://api.x.ai/v1/images/generations' => [200, ['content-type' => 'application/json'], '{"data":[{"b64_json":"' . base64_encode('PNG') . '"}]}']]);
 

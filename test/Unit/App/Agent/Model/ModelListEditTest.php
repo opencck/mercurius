@@ -189,7 +189,7 @@ final class ModelListEditTest extends AsyncTestCase {
                 $refused[$model] = $e->getMessage();
             }
         }
-        self::assertSame(sprintf(t('media.models.provider_no_kind'), 'groq', 'image', 'openai, xai, deepinfra, zai, nebius, gemini'), $refused['groq:flux'] ?? null);
+        self::assertSame(sprintf(t('media.models.provider_no_kind'), 'groq', 'image', 'openai, xai, deepinfra, zai, nebius'), $refused['groq:flux'] ?? null);
         self::assertStringContainsString('qwen/qwen3.8-27b', $refused['groq:qwen/qwen3.8-27b'] ?? '', 'a model of the catalog that writes text does not hear');
     }
 
