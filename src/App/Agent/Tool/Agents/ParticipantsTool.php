@@ -6,6 +6,7 @@ namespace OpenCCK\App\Agent\Tool\Agents;
 
 use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\Tool\Args;
+use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
@@ -26,7 +27,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/participants.md#участники-люди-и-агенты — the owner manages participants in the dialog
  */
-final class ParticipantsTool implements Tool {
+final class ParticipantsTool implements Tool, GrantKeyed {
     /**
      * The roles of the owner's list by name, «talk» for the visitor and «rejected».
      *
@@ -36,7 +37,8 @@ final class ParticipantsTool implements Tool {
      */
     private static function decisions(): array {
         $decisions = ['talk' => [Role::reader(), MemberStatus::Active]];
-        foreach (Role::assignable() as $role) {
+        // spec: brief/participants.md#свои-роли — an owner is added by /owner only, so decide does not offer that role
+        foreach (Role::grantable() as $role) {
             $decisions[$role->value] = [$role, MemberStatus::Active];
         }
         $decisions['rejected'] = [Role::reader(), MemberStatus::Rejected];
@@ -86,6 +88,24 @@ final class ParticipantsTool implements Tool {
         ]);
     }
 
+    /**
+     * spec: brief/agent-loop.md#разрешения-навсегда — "always" on a role decision covers this participant and this role,
+     *       not every later decision about anyone
+     */
+    public function grantKey(array $args): ?string {
+        if (Args::string($args, 'action') !== 'decide') {
+            return null;
+        }
+        $id = Args::int($args, 'id');
+        $who = $id !== null ? (string) $id : 'q:' . mb_strtolower(trim(Args::string($args, 'query') ?? ''));
+        return 'participant-role:' . $who . ':' . (Args::string($args, 'role') ?? '');
+    }
+
+    public function describe(array $args): string {
+        $id = Args::int($args, 'id');
+        return sprintf(t('tool.participants.describe'), $id !== null ? '#' . $id : (Args::string($args, 'query') ?? ''), Args::string($args, 'role') ?? '');
+    }
+
     public function danger(array $args): DangerClass {
         // spec: brief/participants.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
         return Args::string($args, 'action') === 'decide' ? DangerClass::Irreversible : DangerClass::Read;
@@ -128,6 +148,9 @@ final class ParticipantsTool implements Tool {
      * spec: brief/participants.md#участники-люди-и-агенты — roles are the owner's decision
      */
     private function decide(Member $who, ?int $id, string $query, string $role): ToolResult {
+        if (in_array($role, Role::ownerRoles(), true)) {
+            return ToolResult::error(t('tool.participants.owner_by_command'));
+        }
         $decision = self::decisions()[$role] ?? null;
         if ($decision === null) {
             return ToolResult::error(t('tool.participants.bad_role'));
@@ -138,11 +161,8 @@ final class ParticipantsTool implements Tool {
         if (count($found) !== 1) {
             return ToolResult::error(t('tool.participants.not_found'));
         }
-        // spec: brief/participants.md#свои-роли — an owner is added by /owner, with a card; an owner takes another owner's
-        //       role away, never their own (and never the last owner's: setRole refuses)
-        if ($decision[0]->isOwner() && $decision[1] === MemberStatus::Active) {
-            return ToolResult::error(t('tool.participants.owner_by_command'));
-        }
+        // spec: brief/participants.md#свои-роли — an owner takes another owner's role away, never their own (and never
+        //       the last owner's: setRole refuses)
         if ($found[0]->isOwner() && (!$who->isOwner() || $found[0]->id === $who->id)) {
             return ToolResult::error(t('tool.participants.owner_stays'));
         }

@@ -122,4 +122,26 @@ final class ParticipantsToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'decide', 'id' => $owner->id, 'role' => 'user'], $context)->isError, 'not oneself, and never the last');
     }
 
+    public function testDecideOffersNoOwnerRoleAndSaysHowToGiveRights(): void {
+        // spec: brief/participants.md#свои-роли — an owner is added by /owner only, so decide does not offer that role
+        $principals = new InMemoryMemberRepository();
+        $owner = $principals->ensureOwner('telegram', '42', 'Сергей');
+        $tool = new ParticipantsTool($principals, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));
+
+        $roles = $tool->definition()->parameters['properties']['role']['enum'] ?? [];
+        self::assertNotContains('admin', $roles);
+        self::assertContains('user', $roles);
+        $refused = $tool->execute(['action' => 'decide', 'id' => $owner->id, 'role' => 'admin'], new ToolContext(1, 1, $owner, new NullCancellation()));
+        self::assertTrue($refused->isError);
+        self::assertStringContainsString('set_participant_policy', $refused->content, 'the refusal says how an agent gets its rights');
+    }
+
+    public function testAnAlwaysGrantCoversOnlyThisParticipantAndRole(): void {
+        // spec: brief/agent-loop.md#разрешения-навсегда — the key of a role decision names the participant and the role
+        $tool = new ParticipantsTool(new InMemoryMemberRepository(), new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));
+
+        self::assertSame('participant-role:32:user', $tool->grantKey(['action' => 'decide', 'id' => 32, 'role' => 'user']));
+        self::assertNotSame($tool->grantKey(['action' => 'decide', 'id' => 32, 'role' => 'user']), $tool->grantKey(['action' => 'decide', 'id' => 33, 'role' => 'user']));
+        self::assertNull($tool->grantKey(['action' => 'list']));
+    }
 }

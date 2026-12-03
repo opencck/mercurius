@@ -25,7 +25,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/agent-loop.md#права-участника — who changes policies
  */
-final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval {
+final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval, \OpenCCK\App\Agent\Tool\GrantKeyed {
     public const NAME = 'set_participant_policy';
 
     /**
@@ -61,6 +61,18 @@ final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval {
      * spec: brief/participants.md#выдача-прав-и-владение — granting rights is always a card and only in the owner's private
      *       chat: it is what turns one steered call into lasting access
      */
+    /**
+     * spec: brief/agent-loop.md#разрешения-навсегда — "always" on rights covers the rights of this participant only
+     */
+    public function grantKey(array $args): ?string {
+        $id = Args::int($args, 'principal_id');
+        return $id === null ? null : 'participant-policy:' . $id;
+    }
+
+    public function describe(array $args): string {
+        return sprintf(t('tool.set_participant_policy.describe'), (string) (Args::int($args, 'principal_id') ?? '?'));
+    }
+
     public function danger(array $args): DangerClass {
         return DangerClass::Irreversible;
     }

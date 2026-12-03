@@ -91,4 +91,10 @@ final class SetParticipantPolicyToolTest extends TestCase {
     public function testUnknownParticipant(): void {
         self::assertSame('Участник 99 не найден.', $this->tool->execute(['principal_id' => 99], self::context(Role::admin()))->content);
     }
+
+    public function testAnAlwaysGrantCoversOnlyThisParticipant(): void {
+        // spec: brief/agent-loop.md#разрешения-навсегда — rights given for good are rights of this participant only
+        self::assertSame('participant-policy:7', $this->tool->grantKey(['principal_id' => 7, 'tools' => ['web_read']]));
+        self::assertNotSame($this->tool->grantKey(['principal_id' => 7]), $this->tool->grantKey(['principal_id' => 8]));
+    }
 }

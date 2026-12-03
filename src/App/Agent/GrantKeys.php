@@ -112,6 +112,8 @@ final class GrantKeys {
             preg_match('~^http-secret:(\S+) (.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.l_http_secret'), $m[1], $m[2]),
             preg_match('~^server-add:(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.l_server_add'), $m[1]),
             preg_match('~^tool-grant:(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.l_tool_grant'), $m[1]),
+            preg_match('~^participant-role:(.+):([^:]*)$~', $key, $m) === 1 => sprintf(t('agent.grants.l_participant_role'), $m[1], $m[2]),
+            preg_match('~^participant-policy:(\d+)$~', $key, $m) === 1 => sprintf(t('agent.grants.l_participant_policy'), $m[1]),
             default => $key,
         };
     }
