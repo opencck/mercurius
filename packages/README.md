@@ -12,7 +12,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `0b2faa8` | 2026-11-21 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `72c1746` | 2026-12-01 | Канал связи: адаптеры Telegram и WebSocket |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `2207b12` | 2026-12-03 | Тексты агента на русском и английском: `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `998dceb` | 2026-12-03 | Тексты агента на русском и английском: `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `ad78a39` | 2026-11-27 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `2c8e999` | 2026-11-21 | План беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -61,8 +61,8 @@ compose, по умолчанию выключен ([Модули: сервисы
   картинок и видео со своим выходом; `Provider\MediaApis` — какие виды даёт провайдер в форме OpenAI;
   `OpenAI\AudioClient` (речь, части до предела модели и склейка WAV) и `OpenAI\ImagesClient` (картинки base64 или по
   ссылке).
-- `i18n` `ac164f4` → `2207b12`: `media.models.provider_no_kind`; тема `self.models` называет провайдеров распознавания,
-  речи и картинок по ключу; модуль whisper — провайдер, которого выдают соседям.
+- `i18n` `ac164f4` → `998dceb`: `media.models.provider_no_kind`; тема `self.models` называет провайдеров распознавания,
+  речи и картинок по ключу; модуль whisper — провайдер, которого выдают соседям бесплатно (`peer.models_admin.pays_module`).
 
 ### 2026-12-03 — i18n: чем распознаётся речь при пустом списке
 

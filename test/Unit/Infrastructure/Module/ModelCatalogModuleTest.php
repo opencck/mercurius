@@ -73,6 +73,19 @@ final class ModelCatalogModuleTest extends AsyncTestCase {
         self::assertSame(0, $this->fetches);
     }
 
+    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — a catalog read the old way is read again after a release */
+    public function testACatalogOlderThanItsFormatIsReloadedAtStart(): void {
+        $this->stores->replace('openrouter', [new ModelInfo('a/old', 'old', 1000, null, null)]);
+        $module = new ModelCatalogModule(['openrouter' => $this->fetch(...)], $this->stores, new NullLogger(), formatSince: new \DateTimeImmutable('+1 minute'));
+
+        $module->start();
+        $module->idle();
+        $module->stop();
+
+        self::assertSame(1, $this->fetches);
+        self::assertLessThan(new \DateTimeImmutable(), new \DateTimeImmutable(ModelCatalogModule::FORMAT_SINCE), 'the format of the catalog is a moment of the past');
+    }
+
     public function testFailureKeepsTheOldCatalog(): void {
         $this->stores->replace('openrouter', [new ModelInfo('a/old', 'old', 1000, null, null)]);
         $this->stores->fetched['openrouter'] = new \DateTimeImmutable('-2 days');

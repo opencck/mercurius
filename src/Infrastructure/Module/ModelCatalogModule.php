@@ -28,6 +28,13 @@ final class ModelCatalogModule implements AppModuleInterface {
     /** Seconds before a failed first load is tried again. */
     private const RETRY = 600.0;
     private const DAY = 86_400;
+    /**
+     * The moment the way catalogs are read last changed: a catalog loaded before it is loaded again at start, so a
+     * release that keeps more models (the models of media of the compatible providers) is seen at once, not next day.
+     *
+     * spec: brief/models.md#медиа-у-провайдеров-по-ключу
+     */
+    public const FORMAT_SINCE = '2026-12-03T19:30:00+00:00';
 
     private ?string $timer = null;
     /** @var list<Closure(string): void> told when the set of models of a provider changed */
@@ -48,12 +55,13 @@ final class ModelCatalogModule implements AppModuleInterface {
         private readonly float $interval = self::DAY,
         private readonly array $toolReliable = [],
         private readonly array $connected = [],
+        private readonly ?DateTimeImmutable $formatSince = null,
     ) {}
 
     public function start(): void {
         foreach ($this->sources as $provider => $fetch) {
             $fetchedAt = $this->catalog->fetchedAt($provider);
-            if ($fetchedAt === null || $fetchedAt < new DateTimeImmutable(sprintf('-%d seconds', self::DAY))) {
+            if ($fetchedAt === null || $fetchedAt < new DateTimeImmutable(sprintf('-%d seconds', self::DAY)) || $fetchedAt < ($this->formatSince ?? new DateTimeImmutable(self::FORMAT_SINCE))) {
                 $this->loads[] = async($this->load(...), $provider, $fetch);
             }
         }

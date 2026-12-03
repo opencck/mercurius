@@ -94,6 +94,16 @@ final class PeerModelAdminTest extends AsyncTestCase {
         self::assertStringContainsString(sprintf(t('peer.models_admin.pays_neighbour'), 'peer-south'), $this->admin->give($this->owner, 'north', 'peer-south'));
     }
 
+    /** spec: brief/internet.md#модуль-whisper-без-настройки — a module of this host costs nobody anything */
+    public function testAModuleOfThisHostIsSaidToBeFree(): void {
+        $this->registry->add('whisper', ProviderRegistry::MODULE, 'module:whisper', 'speech', [new OfferedModel('small', 'speech', 'Whisper small', ['audio'], null, [], true, false, paid: 'none')]);
+
+        $text = $this->admin->give($this->owner, 'north', 'whisper');
+
+        self::assertStringContainsString(sprintf(t('peer.models_admin.pays_module'), 'whisper'), $text);
+        self::assertStringNotContainsString(sprintf(t('peer.models_admin.pays_key'), 'whisper'), $text);
+    }
+
     public function testGiveUnknownProvider(): void {
         $this->expectExceptionMessage(sprintf(t('peer.models_admin.unknown_provider'), 'gemini', 'claude, openrouter, peer-south'));
         $this->admin->give($this->owner, 'north', 'gemini:pro');
