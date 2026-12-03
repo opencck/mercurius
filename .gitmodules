@@ -133,3 +133,7 @@
 [submodule "services/llama"]
 	path = services/llama
 	url = https://github.com/opencck/mercurius-llama
+[submodule "mcp/a2a"]
+	path = mcp/a2a
+	url = https://github.com/opencck/mercurius-mcp-a2a.git
+	branch = master
