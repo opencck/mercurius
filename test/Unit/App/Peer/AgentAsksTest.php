@@ -153,6 +153,15 @@ final class AgentAsksTest extends AsyncTestCase {
         self::assertSame([A2aTask::COMPLETED, 'Отвечаю всем'], [$this->peers->task($task->id)?->state, $this->peers->task($task->id)?->result]);
     }
 
+    public function testAskBatchedAfterAPersonStillCompletes(): void {
+        $task = $this->ask();
+
+        // a person wrote in the place a moment before: the scheduler joined both into one message of the run
+        $this->finish($this->owner, "Кто-нибудь тут?\n\n" . $this->submitted[0][1]->text, 'Я тут');
+
+        self::assertSame(A2aTask::COMPLETED, $this->peers->task($task->id)?->state);
+    }
+
     public function testSixthOpenAskRefused(): void {
         for ($i = 1; $i <= AgentPosts::OPEN_ASKS; $i++) {
             $this->ask('Вопрос ' . $i, 'q' . $i);

@@ -41,6 +41,14 @@ final class SelfInfoToolTest extends AsyncTestCase {
         self::assertStringContainsString('"enum":["index","network","modules"]', json_encode($tool->definition()->parameters, JSON_THROW_ON_ERROR));
     }
 
+    /** spec: brief/network.md#сообщения-агента-в-места — the agent learns of places for agents from its topics */
+    public function testTheTopicsNamePlacesForAgents(): void {
+        foreach (['PostMessage', 'AskMessage', 'ListPlaces', 'peer_places', '/stream write'] as $named) {
+            self::assertStringContainsString($named, \Mercurius\I18n\t('self.places'));
+        }
+        self::assertStringContainsString('network', \Mercurius\I18n\t('self.channels'));
+    }
+
     public function testThePromptHoldsOnlyThePointer(): void {
         $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
         $prompt = PromptBuilder::system($owner, new \DateTimeImmutable('2026-11-18 10:00 UTC'), instance: \Mercurius\I18n\t('agent.prompt_builder.self_info'));

@@ -40,6 +40,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Service\ProjectPolicies $projectPolicies
  * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
+ * @var OpenCCK\Infrastructure\Repository\PostgresGroupRepository $groupRepository
  * @var OpenCCK\Infrastructure\Llm\ProviderRouter $llm
  * @var array<string, Mercurius\Llm\LlmClient> $clients
  * @var OpenCCK\App\Agent\Model\ProviderPauses $providerPauses

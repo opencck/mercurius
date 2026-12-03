@@ -49,11 +49,12 @@ final class StreamCommands {
         }
         if ($action === 'write') {
             $args = preg_split('~\s+~u', $rest) ?: [];
-            $flag = strtolower($args[1] ?? '');
+            [$id, $flag] = array_pad($args, 2, '');
+            $flag = strtolower($flag);
             if (count($args) !== 2 || ($flag !== 'on' && $flag !== 'off')) {
                 return t('peer.streams.usage');
             }
-            $stream = $this->streams->setWrite((int) ltrim($args[0], '#'), $flag === 'on');
+            $stream = $this->streams->setWrite((int) ltrim($id, '#'), $flag === 'on');
             if ($stream === null) {
                 return t('peer.streams.none');
             }

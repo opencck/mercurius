@@ -54,7 +54,11 @@ final class PeerPlacesTool implements Tool {
         return Args::string($args, 'action') === 'places' ? DangerClass::Read : DangerClass::Write;
     }
 
-    /** spec: brief/agent-loop.md#подтверждения-и-запреты — the places and answers of a neighbour are outside text */
+    /**
+     * spec: brief/agent-loop.md#подтверждения-и-запреты — the places and answers of a neighbour are outside text
+     *
+     * @param array<string, mixed> $args
+     */
     public function readsOutside(array $args): bool {
         return true;
     }
@@ -94,7 +98,7 @@ final class PeerPlacesTool implements Tool {
             $meta = $this->conversations->meta($context->conversationId) ?? throw new DomainException(t('tool.peer_delegate.beseda_ne_naydena'));
             // a run that is itself a task from a neighbour carries its chain on
             $parent = $meta->channel === A2aServer::CHANNEL ? $this->peers->taskByRun($context->runId) : null;
-            $out = $this->network->askIn($context->principal, $peer, $place === '' ? null : $place, $project === '' ? null : $project, $text, $meta->channel, $meta->chatId, $parent?->depth ?? 0, $parent?->path ?? [], $context->runId);
+            $out = $this->network->askIn($context->principal, $peer, $place === '' ? null : $place, $project === '' ? null : $project, $text, $meta->channel, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, $context->runId);
             return ToolResult::ok(sprintf(t('tool.peer_places.asked'), $out->id, $peer));
         } catch (DomainException | RuntimeException $e) {
             return ToolResult::error($e->getMessage());

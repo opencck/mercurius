@@ -219,13 +219,14 @@ final class AgentPosts {
      * @throws AgentPostRefused
      */
     public function ask(Member $agent, array $params, array $files, int $depth, array $path): ?A2aTask {
-        if ($this->peers === null || $this->submit === null || $this->conversations === null) {
+        [$peers, $submit, $conversations] = [$this->peers, $this->submit, $this->conversations];
+        if ($peers === null || $submit === null || $conversations === null) {
             throw new AgentPostRefused('questions in places are not available');
         }
         [$messageId, $text] = $this->checked($agent, $params, $files);
         $done = $this->posts->find($agent->id, $messageId);
         if ($done !== null) {
-            $task = $done['taskId'] === null ? null : $this->peers->task($done['taskId']);
+            $task = $done['taskId'] === null ? null : $peers->task($done['taskId']);
             return $task ?? throw new AgentPostRefused('this messageId was used for a message, not a question');
         }
         [$places, $project] = $this->target($agent, $params);
@@ -235,7 +236,7 @@ final class AgentPosts {
         if (count($places) > 1) {
             throw new AgentPostRefused('the project has several places, name one of them: ' . implode(', ', array_map(static fn(AgentPlace $p): string => $p->id . ' (' . $p->title . ')', $places)));
         }
-        $open = array_filter($this->posts->asks($agent->id, 50), fn(string $id): bool => $this->peers?->task($id)?->state === A2aTask::WORKING);
+        $open = array_filter($this->posts->asks($agent->id, 50), fn(string $id): bool => $peers->task($id)?->state === A2aTask::WORKING);
         if (count($open) >= self::OPEN_ASKS) {
             throw new AgentPostRefused('no more than ' . self::OPEN_ASKS . ' open questions: wait for an answer (GetTask)');
         }
@@ -243,7 +244,7 @@ final class AgentPosts {
         $this->spend($agent);
         if (!$this->posts->claim($agent->id, $messageId, self::KIND_ASK)) {
             $taken = $this->posts->find($agent->id, $messageId)['taskId'] ?? null;
-            return ($taken === null ? null : $this->peers->task($taken)) ?? throw new AgentPostRefused('this question is being asked');
+            return ($taken === null ? null : $peers->task($taken)) ?? throw new AgentPostRefused('this question is being asked');
         }
         $why = $this->deliver($agent, $place, $text, $files);
         if ($why !== null) {
@@ -251,15 +252,15 @@ final class AgentPosts {
             throw new AgentPostRefused('the question was not delivered: ' . $why);
         }
         $taskId = 'task-' . bin2hex(random_bytes(8));
-        $this->peers->createTask($taskId, $agent->id, 'ask-' . $taskId, $messageId, A2aTask::WORKING, $depth, $path);
+        $peers->createTask($taskId, $agent->id, 'ask-' . $taskId, $messageId, A2aTask::WORKING, $depth, $path);
         $this->posts->settle($agent->id, $messageId, $place->id, $taskId);
         $name = $agent->displayName ?? '#' . $agent->id;
         $words = $files === [] ? $text : $text . "\n" . sprintf(t('tool.send_message.with_files'), implode(', ', array_column($files, 'name')));
         // the line with the task stands outside the frame: inside it the words of the agent are data, a number there is not believed
         $body = sprintf(t('peer.ask.marker'), $taskId) . "\n" . UntrustedWrapper::wrap('agent:' . $name, $words);
-        $conversation = $this->conversations->openConversation($agent->id, $place->channel, $place->chatId, $place->threadId);
+        $conversation = $conversations->openConversation($agent->id, $place->channel, $place->chatId, $place->threadId);
         $now = ($this->now)();
-        ($this->submit)($agent, new IncomingMessage(
+        $submit($agent, new IncomingMessage(
             $place->channel,
             $place->chatId,
             '',
@@ -274,7 +275,7 @@ final class AgentPosts {
             $place->threadId === '' ? null : $place->threadId,
         ), $conversation, false, 'agent:' . $name);
         $this->logger->info('An agent of the network asked in a place', ['agent' => $agent->id, 'task' => $taskId]);
-        return $this->peers->task($taskId);
+        return $peers->task($taskId);
     }
 
     /**
@@ -283,17 +284,19 @@ final class AgentPosts {
      */
     public function finished(int $runId): void {
         $run = $this->runs?->find($runId);
-        if ($run === null || $run->parentRunId !== null || $this->transcript === null || $this->peers === null) {
+        [$peers, $transcript] = [$this->peers, $this->transcript];
+        if ($run === null || $run->parentRunId !== null || $transcript === null || $peers === null) {
             return;
         }
-        $marker = '~^' . str_replace('%s', '(task-[0-9a-f]{16})', preg_quote(t('peer.ask.marker'), '~')) . '~u';
+        $marker = '~^' . str_replace('%s', '(task-[0-9a-f]{16})', preg_quote(t('peer.ask.marker'), '~')) . '~mu';
         $asked = [];
         $answer = '';
-        foreach ($this->transcript->runMessages($runId) as $message) {
+        foreach ($transcript->runMessages($runId) as $message) {
             if ($message->role === MessageRole::User) {
                 $outside = trim(preg_replace('~<untrusted-data\b.*?</untrusted-data>~su', '', $message->content) ?? '');
-                if (preg_match($marker, $outside, $m) === 1) {
-                    $asked[] = $m[1];
+                // messages that came together are joined into one: a question may start any line of it
+                if (preg_match_all($marker, $outside, $m) > 0) {
+                    array_push($asked, ...$m[1]);
                 }
             }
             if ($message->role === MessageRole::Assistant && $message->toolCalls === [] && trim($message->content) !== '') {
@@ -301,7 +304,7 @@ final class AgentPosts {
             }
         }
         foreach (array_unique($asked) as $taskId) {
-            $task = $this->peers->task($taskId);
+            $task = $peers->task($taskId);
             if ($task === null) {
                 continue;
             }
@@ -311,7 +314,7 @@ final class AgentPosts {
             [$state, $result] = $run->status === RunStatus::Done && trim($answer) !== ''
                 ? [A2aTask::COMPLETED, SecretMasker::forAgents(trim($answer))]
                 : [A2aTask::FAILED, 'the agent of the place did not answer: the run ended ' . $run->status->value];
-            $this->peers->updateTask($taskId, $state, $runId, $result);
+            $peers->updateTask($taskId, $state, $runId, $result);
             if ($this->told !== null) {
                 ($this->told)($task, $state);
             }

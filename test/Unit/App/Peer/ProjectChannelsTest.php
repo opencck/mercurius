@@ -115,10 +115,24 @@ final class ProjectChannelsTest extends AsyncTestCase {
         return $result['projects'];
     }
 
+    /**
+     * @param array<array-key, mixed> $answer
+     * @return array{code: mixed, message: string}
+     */
+    private static function errorOf(array $answer): array {
+        $error = $answer['error'] ?? null;
+        self::assertIsArray($error);
+        /** @var mixed $message */
+        $message = $error['message'] ?? null;
+        /** @var mixed $code */
+        $code = $error['code'] ?? null;
+        return ['code' => $code, 'message' => is_string($message) ? $message : ''];
+    }
+
     /** spec: brief/network.md#сообщения-агента-в-места — ListPlaces answers with the places of the agent */
     public function testListPlacesAnswersWithThePlacesOfTheAgent(): void {
         $server = $this->server();
-        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, $this->call($server, $this->agent, 'ListPlaces')['error']['code'] ?? null, 'no places without AgentPlaces');
+        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, self::errorOf($this->call($server, $this->agent, 'ListPlaces'))['code'], 'no places without AgentPlaces');
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
         $server->useAgentPlaces(new \OpenCCK\App\Peer\AgentPlaces(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram'));
 
@@ -129,7 +143,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
     /** spec: brief/network.md#сообщения-агента-в-места — PostMessage posts into a place or says why not */
     public function testPostMessageAnswersOrRefuses(): void {
         $server = $this->server();
-        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, $this->call($server, $this->agent, 'PostMessage')['error']['code'] ?? null, 'no posting without AgentPosts');
+        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, self::errorOf($this->call($server, $this->agent, 'PostMessage'))['code'], 'no posting without AgentPosts');
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
         $places = new \OpenCCK\App\Peer\AgentPlaces(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram');
         $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->principals, static fn(): bool => true);
@@ -138,8 +152,8 @@ final class ProjectChannelsTest extends AsyncTestCase {
         self::assertSame(['posted' => ['-100600/3']], $this->call($server, $this->agent, 'PostMessage', ['place' => '-100600/3', 'text' => 'Готово', 'messageId' => 'm1'])['result'] ?? null);
         self::assertSame(1, count($this->stack->channel->texts('send')));
         $refused = $this->call($server, $this->other, 'PostMessage', ['place' => '-100600/3', 'text' => 'Готово', 'messageId' => 'm1']);
-        self::assertSame(A2aServer::ERR_INVALID_PARAMS, $refused['error']['code'] ?? null);
-        self::assertStringContainsString('ListPlaces', (string) ($refused['error']['message'] ?? ''));
+        self::assertSame(A2aServer::ERR_INVALID_PARAMS, self::errorOf($refused)['code']);
+        self::assertStringContainsString('ListPlaces', self::errorOf($refused)['message']);
     }
 
     /** spec: brief/network.md#сообщения-агента-в-места — AskMessage answers with a task; a loop is refused before sending */
@@ -156,7 +170,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
         $server->useAgentPosts($posts);
 
         $loop = $this->call($server, $this->agent, 'AskMessage', ['place' => '-100600/3', 'text' => 'Кто тут?', 'messageId' => 'q1', 'metadata' => ['mercurius' => ['path' => [$server->chainName()]]]]);
-        self::assertSame(A2aServer::ERR_INVALID_PARAMS, $loop['error']['code'] ?? null);
+        self::assertSame(A2aServer::ERR_INVALID_PARAMS, self::errorOf($loop)['code']);
         self::assertSame([[], 0], [$this->stack->channel->log, $submitted], 'nothing is sent for a question that came around');
 
         /** @var array{result?: array{task?: array{status?: array{state?: string}}}} $asked */
