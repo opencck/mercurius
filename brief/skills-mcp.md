@@ -654,9 +654,15 @@ hermes; `authorized_keys` — отдельное правило уровня hig
 
 ### Предустановленные MCP: ssh и mail
 
-Сабмодули `mcp/ssh` (`opencck/mercurius-mcp-ssh`), `mcp/mail` (`opencck/mercurius-mail-mcp`) и `mcp/gemini-api`
-([MCP gemini-api](#mcp-gemini-api)) идут в поставке, при
+Сабмодули `mcp/ssh` (`opencck/mercurius-mcp-ssh`), `mcp/mail` (`opencck/mercurius-mail-mcp`), `mcp/gemini-api`
+([MCP gemini-api](#mcp-gemini-api)) и `mcp/a2a` ([мост mcp/a2a](network.md#мост-mcpa2a)) идут в поставке, при
 старте ставятся в `/workspace/mcp/`. Набор инструментов одобрения не требует: код наш.
+
+- **Мост `a2a` в песочнице** (2026-12-03): записи-образца нет — запись заводит владелец или агент (`self_info mcp`).
+  Процесс записи работает от своего пользователя и файлов участника не читает, поэтому ключ клиента — секретом
+  `MERCURIUS_KEY` (PEM или base64 одной строкой), а ключ соседа — `--server-key`: закрепить его в файле негде.
+  Классы — по пометкам: чтение — `read`, `post`, `ask`, `message_send`, `model_call` — `write`, отмены —
+  необратимые; так же классифицирован свой инструмент ядра `peer_places`, обёртка ядра не нужна.
 Шаблон своего MCP — `opencck/mercurius-mcp-template`.
 
 **Как сделано** (2026-11-26):
