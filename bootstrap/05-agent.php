@@ -358,7 +358,8 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
     ));
 }
 if ($sandbox !== null) {
-    $videoService = new \OpenCCK\Infrastructure\Media\VideoService(HttpClients::create(), $serviceModules);
+    $videoTimeout = max(10, min(1800, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_TIMEOUT') ?? 120)));
+    $videoService = new \OpenCCK\Infrastructure\Media\VideoService(HttpClients::create(), $serviceModules, $videoTimeout);
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaTool($sandbox, $mediaModels, $mediaPrefs, $videoService, $docsService));
     // spec: brief/models.md#генерация-речи — a speech in WAV becomes a voice message (Ogg/Opus) while media-video works
     $mediaModels->useOpus(static fn(string $wav, \Amp\Cancellation $c): ?string => $videoService->up() ? $videoService->audio($wav, 'ogg', $c) : null);
@@ -368,6 +369,9 @@ if ($sandbox !== null) {
     //      category has one
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaMakeTool($sandbox, $mediaModels, $mediaSettings, 'voice'));
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaMakeTool($sandbox, $mediaModels, $mediaSettings, 'film'));
+    // spec: brief/internet.md#монтаж-видео — video editing by the media-video module, while it runs; the limits are the module's
+    $tools->register(new \OpenCCK\App\Agent\Tool\Files\VideoEditTool($sandbox, $videoService,
+        max(1, min(2000, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_MAX_MB') ?? 25))) * 1_000_000, $videoTimeout));
     // spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — new docx, xlsx, pptx by the media-docs module, while it runs
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\DocumentsTool($sandbox, $docsService));
     // files that came in are kept MEDIA_INBOX_DAYS: once a day the older days' folders of inbox/ go

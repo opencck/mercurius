@@ -832,7 +832,7 @@ hermes; `authorized_keys` — отдельное правило уровня hig
 
 | Модуль | Сабмодуль | Профиль | Что даёт |
 |---|---|---|---|
-| `mercurius-media-video` | `services/media-video` | `media-video` | ffmpeg: кадры и звук видео, конвертация аудио — `media video` без модели видео |
+| `mercurius-media-video` | `services/media-video` | `media-video` | ffmpeg: кадры и звук видео, конвертация аудио — `media video` без модели видео; монтаж по описанию в JSON — `video_edit` ([монтаж видео](internet.md#монтаж-видео)) |
 | `mercurius-media-docs` | `services/media-docs` | `media-docs` | документы: текст из docx/pptx/xlsx/odt/PDF/RTF и сборка pptx/docx/xlsx по просьбе агента |
 | `mercurius-browser` | `services/browser` | `browser` | Chromium — инструмент `browser`; со скриншотом агент смотрит страницу моделью зрения (`question`) |
 | `mercurius-telegram-bot-api` | `services/telegram-bot-api` | `telegram-api` | свой сервер Bot API |

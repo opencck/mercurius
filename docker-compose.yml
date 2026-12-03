@@ -73,7 +73,8 @@ services:
       - internal
 
   # Optional module media-video (COMPOSE_PROFILES=media-video, MEDIA_VIDEO_TOKEN): ffmpeg behind a small API, the frames
-  # and the sound of a video for the media tool when no video model is set. Its own repository, a submodule.
+  # and the sound of a video for the media tool when no video model is set, and video editing (the tool video_edit).
+  # Its own repository, a submodule.
   # spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы
   media-video:
     profiles: ["media-video"]
@@ -83,11 +84,15 @@ services:
     restart: unless-stopped
     environment:
       MEDIA_VIDEO_TOKEN: ${MEDIA_VIDEO_TOKEN:-}
-    mem_limit: 1g
+      # spec: services/media-video/BRIEF.md#безопасность-и-пределы — an edit takes all its files together and makes the
+      #       result in /tmp: the tmpfs must hold the inputs and the output
+      MEDIA_VIDEO_MAX_MB: ${MEDIA_VIDEO_MAX_MB:-25}
+      MEDIA_VIDEO_TIMEOUT: ${MEDIA_VIDEO_TIMEOUT:-120}
+    mem_limit: ${MEDIA_VIDEO_MEMORY:-1g}
     pids_limit: 128
     read_only: true
     tmpfs:
-      - /tmp:size=256m
+      - /tmp:size=${MEDIA_VIDEO_TMP_MB:-256}m
     security_opt:
       - no-new-privileges:true
     logging:

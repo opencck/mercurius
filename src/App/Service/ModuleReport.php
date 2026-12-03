@@ -33,6 +33,12 @@ final class ModuleReport {
     ];
 
     /**
+     * What a running module gives the agent, when it is more than its name says.
+     * spec: brief/internet.md#монтаж-видео — media-video edits videos
+     */
+    private const GIVES = ['media-video' => 'self.modules.media_video'];
+
+    /**
      * @param array<string, bool> $states the modules that are set up: whether each is up
      * @return list<string>
      */
@@ -40,7 +46,7 @@ final class ModuleReport {
         $lines = [];
         foreach (self::KNOWN as $name => $variable) {
             $lines[] = '- ' . $name . ': ' . match ($states[$name] ?? null) {
-                true => t('self.modules.up'),
+                true => t('self.modules.up') . (isset(self::GIVES[$name]) ? ' — ' . t(self::GIVES[$name]) : ''),
                 false => t('self.modules.down'),
                 null => sprintf(t('self.modules.off'), $name, $variable),
             };
