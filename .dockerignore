@@ -19,3 +19,4 @@ packages/*/.phpunit.cache
 packages/*/var
 mcp/*/vendor
 mcp/*/var
+mcp/a2a

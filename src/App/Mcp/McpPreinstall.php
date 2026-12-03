@@ -32,15 +32,6 @@ final class McpPreinstall {
     ];
 
     /**
-     * MCPs the image carries but start does not install unless the setting MCP_PREINSTALL names them: the bridge a2a is
-     * for agents that are not Mercurius — this agent reaches other Mercurius agents with its own tools of the network.
-     * Left out, it is not an MCP of the delivery: the agent may install it from its repository.
-     *
-     * spec: brief/skills-mcp.md#предустановленные-mcp-ssh-и-mail
-     */
-    public const OFF_BY_DEFAULT = ['a2a'];
-
-    /**
      * @param Closure(): ?Member $owner the owner of the agent
      * @param Closure(string): bool $hasEntries whether a context keeps entries of .mcp.json
      */
@@ -57,8 +48,6 @@ final class McpPreinstall {
         private readonly ?string $restoredFlag = null,
         /** @var (Closure(): bool)|null whether the base is new — no conversation yet; null — taken as new */
         private readonly ?Closure $fresh = null,
-        /** @var list<string> the MCPs off by default to install all the same (MCP_PREINSTALL) */
-        private readonly array $turnedOn = [],
     ) {}
 
     /**
@@ -91,7 +80,6 @@ final class McpPreinstall {
         if ($bundles === null) {
             return false;
         }
-        $bundles = array_values(array_filter($bundles, fn(McpBundle $b): bool => !in_array($b->name, self::OFF_BY_DEFAULT, true) || in_array($b->name, $this->turnedOn, true)));
         // spec: brief/operations.md#экспорт-и-импорт-агента — copies carry no dependencies: every install is built again
         if ($this->restoredFlag !== null && is_file($this->restoredFlag)) {
             foreach ($this->installs->all() as $install) {
