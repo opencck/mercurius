@@ -59,7 +59,8 @@ final class MediaSettings {
         $local = null;
         if (Env::raw($env, 'WHISPER_TOKEN') !== null) {
             $endpoints[self::WHISPER] ??= rtrim(Env::raw($env, 'WHISPER_URL') ?? 'http://whisper:8000', '/') . '/v1';
-            $local = 'custom:' . self::WHISPER . '/' . (Env::raw($env, 'WHISPER_MODEL') ?? 'small');
+            // the module is a provider of its model: whisper:<model> (spec: brief/internet.md#модуль-whisper-без-настройки)
+            $local = self::WHISPER . ':' . (Env::raw($env, 'WHISPER_MODEL') ?? 'small');
         }
         $models = [];
         $rules = [];
@@ -124,7 +125,12 @@ final class MediaSettings {
         $this->localUp = $up;
     }
 
-    /** The model of the local whisper module while it answers; null — there is none now. */
+    /** The model of the whisper module when it is set up, whether it answers or not; null — no module. */
+    public function localModel(): ?string {
+        return $this->localSpeech === null ? null : substr($this->localSpeech, strlen(self::WHISPER) + 1);
+    }
+
+    /** The model of the local whisper module while it answers (whisper:<model>); null — there is none now. */
     public function localSpeech(): ?string {
         return $this->localSpeech !== null && $this->localUp !== null && ($this->localUp)() ? $this->localSpeech : null;
     }
@@ -145,6 +151,9 @@ final class MediaSettings {
         }
         $custom = str_starts_with($ref, 'custom:') ? substr($ref, 7) : null;
         $provider = preg_match(self::REF, $ref, $parts) === 1 && !str_ends_with($ref, ':') ? (($parts[1] ?? '') === '' ? ModelRef::OPENROUTER : $parts[1]) : null;
+        if ($provider === self::WHISPER && $custom === null) {
+            return $kind === 'speech' && isset($endpoints[self::WHISPER]);
+        }
         // spec: brief/models.md#медиа-у-провайдеров-по-ключу — pictures and speech of a provider with a key go by the API
         //       of OpenAI of that provider, so only one that gives the kind stands in its list
         if ($kind === 'image') {

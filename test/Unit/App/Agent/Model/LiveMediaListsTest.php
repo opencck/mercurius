@@ -78,7 +78,7 @@ final class LiveMediaListsTest extends TestCase {
         });
         self::assertSame([], $settings->models('speech'), 'the module is down: nothing recognises speech');
         $up = true;
-        self::assertSame(['custom:whisper/turbo'], $settings->models('speech'), 'the module answers: speech is recognised by it');
+        self::assertSame(['whisper:turbo'], $settings->models('speech'), 'the module answers: speech is recognised by it');
         self::assertSame([], $settings->models('vision'), 'only speech');
 
         $named = ['openrouter:author/ears'];
@@ -87,7 +87,7 @@ final class LiveMediaListsTest extends TestCase {
         });
         self::assertSame(['openrouter:author/ears'], $settings->models('speech'), 'a model the owner named comes first');
         $named = [];
-        self::assertSame(['custom:whisper/turbo'], $settings->models('speech'));
+        self::assertSame(['whisper:turbo'], $settings->models('speech'));
         self::assertSame('http://my:1/v1', MediaSettings::fromEnv(['WHISPER_TOKEN' => 't', 'MEDIA_ENDPOINTS' => 'whisper=http://my:1/v1'])->endpoints['whisper'], 'an address the owner gave stays');
     }
 }

@@ -211,6 +211,13 @@ $tools->register($requestTool);
 $mediaSettings = \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv($_ENV);
 $mediaSettings->useLocal(static fn(): bool => $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER));
 $modelListEditor->useLocalSpeech($mediaSettings->localSpeech(...));
+// spec: brief/internet.md#модуль-whisper-без-настройки — the module is a provider of its model while it answers: seen in
+//       the list of providers and given to neighbours like any model
+$syncModuleProviders = static function () use ($providerRegistry, $mediaSettings, $serviceModules): void {
+    \OpenCCK\App\Agent\Model\ModuleProviders::sync($providerRegistry, \OpenCCK\Infrastructure\Config\MediaSettings::WHISPER, $mediaSettings->localModel(), $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER), \Mercurius\I18n\t('model.registry.whisper_about'));
+};
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(5, $syncModuleProviders));
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(15, $syncModuleProviders));
 // spec: brief/models.md#списки-моделей-по-категориям — the lists of media work at once
 $mediaSettings->follow(static fn(string $kind): array => $modelLists->other($kind));
 $mediaPrefs = new \OpenCCK\App\Agent\Media\MediaPrefs(new \OpenCCK\Infrastructure\Repository\PostgresMediaPrefRepository($db), $mediaSettings);

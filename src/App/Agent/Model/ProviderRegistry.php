@@ -23,6 +23,8 @@ use function Mercurius\I18n\t;
 final class ProviderRegistry {
     public const MCP = 'mcp';
     public const PEER = 'peer';
+    /** a module of this host that serves a model (whisper) — spec: brief/internet.md#модуль-whisper-без-настройки */
+    public const MODULE = 'module';
 
     /** @var array<string, array{source: string, owner: string, about: string, available: bool, reason: string, client: ?LlmClient, models: list<OfferedModel>}> */
     private array $providers = [];

@@ -85,7 +85,7 @@ final class MediaModels {
      * @return array{string, string, string, string}|string|null
      */
     private function provided(string $ref, string $kind): array|string|null {
-        if (preg_match('~^([a-z][a-z0-9_-]*):(.+)$~', $ref, $parts) !== 1 || $parts[1] === ModelRef::OPENROUTER || $parts[1] === 'custom'
+        if (preg_match('~^([a-z][a-z0-9_-]*):(.+)$~', $ref, $parts) !== 1 || in_array($parts[1], [ModelRef::OPENROUTER, 'custom', MediaSettings::WHISPER], true)
             || str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || MediaSettings::peerRef($ref)) {
             return null;
         }
@@ -603,6 +603,10 @@ final class MediaModels {
      * @return array{string, string, ?string}|string
      */
     private function target(string $ref): array|string {
+        // spec: brief/internet.md#модуль-whisper-без-настройки — whisper:<model> is the model of the module at its address
+        if (str_starts_with($ref, MediaSettings::WHISPER . ':')) {
+            $ref = 'custom:' . MediaSettings::WHISPER . '/' . substr($ref, strlen(MediaSettings::WHISPER) + 1);
+        }
         if (str_starts_with($ref, 'custom:')) {
             [$name, $model] = explode('/', substr($ref, 7), 2) + [1 => ''];
             $base = $this->settings->endpoints[$name] ?? null;

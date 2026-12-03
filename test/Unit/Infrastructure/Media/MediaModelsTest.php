@@ -183,6 +183,17 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame([], $this->http->requested);
     }
 
+    /** spec: brief/internet.md#модуль-whisper-без-настройки — the model of the module by the name of its provider */
+    public function testTheModelOfTheWhisperModuleIsHeardAtItsAddress(): void {
+        $models = $this->models(['http://whisper:8000/v1/audio/transcriptions' => [200, [], '{"text":"Модуль слышит."}']]);
+
+        $answer = $models->transcribe('whisper:small', 'OGG', 'voice-2.ogg', self::call());
+
+        self::assertSame('Модуль слышит.', $answer->text);
+        self::assertSame('Bearer w-key', $this->http->headers[0]['authorization'] ?? null);
+        self::assertStringContainsString("\r\n\r\nsmall\r\n", $this->http->bodies[0]);
+    }
+
     public function testAnEndpointInsideTheHostNetworkIsReachedDirectlyAndTheRestByTheModelsRoute(): void {
         $routed = new FakeHttpClient(['https://openrouter.ai/api/v1/audio/transcriptions' => [200, [], '{"text":"через маршрут"}']]);
         $direct = new FakeHttpClient([
