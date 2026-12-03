@@ -68,9 +68,9 @@ final class AgentPlaces {
     }
 
     /**
-     * The places of a project the agent may write to, by its name or number; a string — why not.
+     * The number of a project the agent may write to, by its name or number, and its places; a string — why not.
      *
-     * @return list<AgentPlace>|string
+     * @return array{int, list<AgentPlace>}|string
      */
     public function ofProject(Member $agent, string $project): array|string {
         $found = $this->channels->find($agent, $project);
@@ -80,7 +80,7 @@ final class AgentPlaces {
         if (!($this->channels->levelOf($found, $agent)?->atLeast(ProjectLevel::Write) ?? false)) {
             return 'this agent only reads the project: writing needs the level write';
         }
-        return $this->projectPlaces($found->id, $found->name);
+        return [$found->id, $this->projectPlaces($found->id, $found->name)];
     }
 
     /** @return list<PlaceStream> */

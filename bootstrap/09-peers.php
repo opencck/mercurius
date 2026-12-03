@@ -301,7 +301,7 @@ if ($a2aServer !== null) {
     $a2aServer->useStreams($placeStreams);
     // spec: brief/network.md#сообщения-агента-в-места — an agent writes only where the bot itself may: an approved
     //      group or the owner's private chat
-    $a2aServer->useAgentPlaces(new \OpenCCK\App\Peer\AgentPlaces($placeStreams, $projectRepository, $projectChannels, static function (string $channel, string $chatId) use ($groupRepository, $principals): bool {
+    $agentPlaces = new \OpenCCK\App\Peer\AgentPlaces($placeStreams, $projectRepository, $projectChannels, static function (string $channel, string $chatId) use ($groupRepository, $principals): bool {
         foreach ($groupRepository->all() as $group) {
             if ($group->channel === $channel && $group->chatId === $chatId && $group->status === \OpenCCK\Domain\Group\Group::APPROVED) {
                 return true;
@@ -313,7 +313,24 @@ if ($a2aServer !== null) {
             }
         }
         return false;
-    }));
+    });
+    $a2aServer->useAgentPlaces($agentPlaces);
+    // spec: brief/network.md#сообщения-агента-в-места — what an agent of the network wrote into a place is a note in the
+    //      conversation of the place, as a message sent there on request is
+    $a2aServer->useAgentPosts(new \OpenCCK\App\Peer\AgentPosts(
+        $agentPlaces,
+        new \OpenCCK\Infrastructure\Repository\PostgresAgentPostRepository($db),
+        $channel,
+        $projectEvents,
+        static function (\OpenCCK\App\Peer\AgentPlace $place, string $what, Member $by) use ($conversations, $transcript): void {
+            $transcript->appendUser(
+                $conversations->openConversation($by->id, $place->channel, $place->chatId, $place->threadId),
+                null,
+                sprintf(\Mercurius\I18n\t('peer.post.note'), $by->displayName ?? '#' . $by->id, mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($what), 0, 2000)),
+            );
+        },
+        $logger,
+    ));
     $a2aServer->useSkills(static function (Member $agent) use ($tools, $policies): array {
         $skills = [];
         foreach (array_slice($tools->definitions($policies->forPrincipal($agent)), 0, 30) as $definition) {

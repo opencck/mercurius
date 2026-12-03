@@ -73,7 +73,8 @@ final class AgentPlacesTest extends AsyncTestCase {
         self::assertSame(['-100600/3', 'project', $project->id], [$places[0]->id, $places[0]->via, $places[0]->project]);
         $ofProject = $this->places->ofProject($this->agent, 'Сайт');
         self::assertIsArray($ofProject);
-        self::assertSame('-100600/3', $ofProject[0]->id);
+        self::assertSame($project->id, $ofProject[0]);
+        self::assertSame('-100600/3', $ofProject[1][0]->id);
     }
 
     public function testProjectReadLevelGivesNone(): void {

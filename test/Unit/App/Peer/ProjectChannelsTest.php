@@ -126,6 +126,22 @@ final class ProjectChannelsTest extends AsyncTestCase {
         self::assertSame(['places' => []], $this->call($server, $this->other, 'ListPlaces')['result'] ?? null);
     }
 
+    /** spec: brief/network.md#сообщения-агента-в-места — PostMessage posts into a place or says why not */
+    public function testPostMessageAnswersOrRefuses(): void {
+        $server = $this->server();
+        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, $this->call($server, $this->agent, 'PostMessage')['error']['code'] ?? null, 'no posting without AgentPosts');
+        $this->projects->activate('telegram', '-100600', $this->project->id, '3');
+        $places = new \OpenCCK\App\Peer\AgentPlaces(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram');
+        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->principals, static fn(): bool => true);
+        $server->useAgentPosts(new \OpenCCK\App\Peer\AgentPosts($places, new \OpenCCK\Test\Support\InMemoryAgentPostRepository(), $this->stack->channel, $events, static function (): void {}, new NullLogger()));
+
+        self::assertSame(['posted' => ['-100600/3']], $this->call($server, $this->agent, 'PostMessage', ['place' => '-100600/3', 'text' => 'Готово', 'messageId' => 'm1'])['result'] ?? null);
+        self::assertSame(1, count($this->stack->channel->texts('send')));
+        $refused = $this->call($server, $this->other, 'PostMessage', ['place' => '-100600/3', 'text' => 'Готово', 'messageId' => 'm1']);
+        self::assertSame(A2aServer::ERR_INVALID_PARAMS, $refused['error']['code'] ?? null);
+        self::assertStringContainsString('ListPlaces', (string) ($refused['error']['message'] ?? ''));
+    }
+
     public function testAnAgentListsItsProjectsSubscribesAndLeaves(): void {
         $server = $this->server();
 

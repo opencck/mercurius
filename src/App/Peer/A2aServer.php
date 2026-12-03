@@ -90,6 +90,7 @@ final class A2aServer implements JobRuns {
         'UnsubscribeStream' => ['stream_off', true],
         // spec: brief/network.md#сообщения-агента-в-места — the chats and topics this agent may write and ask in
         'ListPlaces' => ['places', true],
+        'PostMessage' => ['post', true],
         // spec: brief/network.md#справочник-сети — the directory of the network, for an agent with the permission peers
         'ListPeers' => ['peers', true],
     ];
@@ -169,6 +170,32 @@ final class A2aServer implements JobRuns {
             return self::error($id, self::ERR_METHOD_NOT_FOUND, 'places are not available');
         }
         return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['places' => array_map(static fn(AgentPlace $p): array => $p->toArray(), $this->places->of($agent))]];
+    }
+
+    private ?AgentPosts $posts = null;
+
+    /** spec: brief/network.md#сообщения-агента-в-места */
+    public function useAgentPosts(AgentPosts $posts): void {
+        $this->posts = $posts;
+    }
+
+    /**
+     * PostMessage: the message of the agent goes into a place it may write to; files are parts of params.files, as in
+     * the parts of a message.
+     *
+     * @param array<array-key, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function post(Member $agent, mixed $id, array $params): array {
+        if ($this->posts === null) {
+            return self::error($id, self::ERR_METHOD_NOT_FOUND, 'posting into places is not available');
+        }
+        $parts = ['parts' => isset($params['files']) && is_array($params['files']) ? $params['files'] : []];
+        try {
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $this->posts->post($agent, $params, $this->files?->ofMessage($agent->id, $parts) ?? self::files($parts))];
+        } catch (AgentPostRefused $e) {
+            return self::error($id, self::ERR_INVALID_PARAMS, $e->getMessage());
+        }
     }
 
     private ?ProjectChannels $channels = null;
@@ -652,6 +679,7 @@ final class A2aServer implements JobRuns {
             'streams', 'stream_on', 'stream_off' => [200, $this->streams($agent, $id, $handler, $params)],
             'peers' => [200, $this->peerDirectory($agent, $id)],
             'places' => [200, $this->placesOf($agent, $id)],
+            'post' => [200, $this->post($agent, $id, $params)],
             default => [200, self::error($id, self::ERR_METHOD_NOT_FOUND, 'method not found: ' . $method)],
         };
     }

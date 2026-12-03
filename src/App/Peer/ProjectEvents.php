@@ -65,13 +65,7 @@ final class ProjectEvents {
                 return;
             }
             $agents = $project === null ? [] : $this->agentsOf($project->id, $project->ownerId, $run->principalId);
-            $listeners = [];
-            foreach ($this->streams?->listeners($meta->channel, $meta->chatId) ?? [] as $stream) {
-                $who = $stream->principalId === $run->principalId ? null : $this->principals->find($stream->principalId);
-                if ($who !== null && $stream->covers($meta->channel, $meta->chatId, $meta->threadId) && $who->status === MemberStatus::Active) {
-                    $listeners[$stream->principalId] = $stream->id;
-                }
-            }
+            $listeners = $this->listenersOf($meta->channel, $meta->chatId, $meta->threadId, $run->principalId);
             if ($agents === [] && $listeners === []) {
                 return;
             }
@@ -101,16 +95,69 @@ final class ProjectEvents {
                 'status' => $run->status->value,
                 'at' => gmdate('Y-m-d\TH:i:s\Z'),
             ];
-            foreach ($agents as $agent) {
-                ($this->push)($agent->id, self::METHOD, $params);
-            }
-            // for a subscribed agent the stream is outside data, as the words of a neighbour are
-            foreach ($listeners as $principalId => $streamId) {
-                ($this->push)($principalId, self::PLACE_METHOD, ['stream' => $streamId] + $params);
-            }
+            $this->push($agents, $listeners, $params);
         } catch (Throwable $e) {
             $this->logger->warning('An event of a project was not sent', ['run' => $runId, 'error' => $e::class]);
         }
+    }
+
+    /**
+     * An agent of the network wrote into a place, or into a project without places: the other agents of the project
+     * and those listening to the place hear of it, the author does not. Nobody answered, so the event has no answer.
+     *
+     * spec: brief/network.md#сообщения-агента-в-места
+     */
+    public function posted(Member $author, string $text, ?AgentPlace $place, ?int $projectId): void {
+        try {
+            $project = $projectId === null ? null : $this->projects->find($projectId);
+            $agents = $project === null ? [] : $this->agentsOf($project->id, $project->ownerId, $author->id);
+            $listeners = $place === null ? [] : $this->listenersOf($place->channel, $place->chatId, $place->threadId, $author->id);
+            if ($agents === [] && $listeners === []) {
+                return;
+            }
+            $this->push($agents, $listeners, [
+                'project' => $project === null ? null : ['id' => $project->id, 'name' => $project->name],
+                'place' => $place === null ? null : ['channel' => $place->channel, 'chat' => $place->chatId, 'thread' => $place->threadId],
+                'run' => null,
+                'from' => sprintf('%s (#%d)', $author->displayName ?? '—', $author->id),
+                'text' => self::cut($text),
+                'status' => 'posted',
+                'at' => gmdate('Y-m-d\TH:i:s\Z'),
+            ]);
+        } catch (Throwable $e) {
+            $this->logger->warning('An event of a post was not sent', ['agent' => $author->id, 'error' => $e::class]);
+        }
+    }
+
+    /**
+     * @param list<Member> $agents
+     * @param array<int, int> $listeners agent => its stream
+     * @param array<string, mixed> $params
+     */
+    private function push(array $agents, array $listeners, array $params): void {
+        foreach ($agents as $agent) {
+            ($this->push)($agent->id, self::METHOD, $params);
+        }
+        // for a subscribed agent the stream is outside data, as the words of a neighbour are
+        foreach ($listeners as $principalId => $streamId) {
+            ($this->push)($principalId, self::PLACE_METHOD, ['stream' => $streamId] + $params);
+        }
+    }
+
+    /**
+     * The active agents subscribed to a stream that covers the place, but for the author.
+     *
+     * @return array<int, int> agent => its stream
+     */
+    private function listenersOf(string $channel, string $chatId, string $threadId, int $author): array {
+        $listeners = [];
+        foreach ($this->streams?->listeners($channel, $chatId) ?? [] as $stream) {
+            $who = $stream->principalId === $author ? null : $this->principals->find($stream->principalId);
+            if ($who !== null && $stream->covers($channel, $chatId, $threadId) && $who->status === MemberStatus::Active) {
+                $listeners[$stream->principalId] = $stream->id;
+            }
+        }
+        return $listeners;
     }
 
     /**
