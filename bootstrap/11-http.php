@@ -114,6 +114,7 @@ if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\Infrastructure\Co
         static fn(string $token): bool => $a2aServer->entrance('Bearer ' . $token),
         static fn(): int => time(),
     );
+    $mcpOAuth->useLog($logger);
     $mcpSessions = new \OpenCCK\App\Mcp\Http\McpSessions(
         static function (int $principal, string $fingerprint, \Mercurius\Peer\Mcp\EventBuffer $events) use ($a2aServer, $mcpAgentOf): \Mercurius\Peer\Mcp\NetworkTools {
             // the agent of the key now: a key revoked or moved to another agent ends the work of the session

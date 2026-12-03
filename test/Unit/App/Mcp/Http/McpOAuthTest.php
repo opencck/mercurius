@@ -8,6 +8,7 @@ use Mercurius\Peer\AgentIdentity;
 use OpenCCK\App\Mcp\Http\LoginSignature;
 use OpenCCK\App\Mcp\Http\McpOAuth;
 use OpenCCK\Test\Support\MemoryMcpOAuthRepository;
+use OpenCCK\Test\Support\RecordingLogger;
 use OpenCCK\Test\Support\WebCryptoSignature;
 use PHPUnit\Framework\TestCase;
 
@@ -143,6 +144,57 @@ final class McpOAuthTest extends TestCase {
         $other = $this->oauth->authorize(self::query($client, ['resource' => 'https://other.example/mcp']));
         self::assertStringContainsString('error=invalid_target', self::url($other));
         self::assertSame('login', $this->oauth->authorize(self::query($client, ['redirect_uri' => self::CALLBACK, 'resource' => self::BASE . '/mcp/']))['status'], 'a slash at the end is the same resource');
+    }
+
+    public function testALoopbackRedirectIsTheSameOnAnyPort(): void {
+        $client = $this->client('http://localhost:53111/callback');
+
+        $other = $this->oauth->authorize(self::query($client, ['redirect_uri' => 'http://localhost:60222/callback']));
+        self::assertSame('login', $other['status'], 'Claude Code listens on a new port each time');
+        self::assertSame('error', $this->oauth->authorize(self::query($client, ['redirect_uri' => 'http://localhost:60222/other']))['status'], 'the path still has to match');
+        self::assertSame('error', $this->oauth->authorize(self::query($client, ['redirect_uri' => 'http://127.0.0.1:60222/callback']))['status'], 'the host still has to match');
+        $done = $this->signIn($other['nonce'], $client);
+        self::assertStringStartsWith('http://localhost:60222/callback?code=', self::url($done), 'the code goes back to the port asked for');
+    }
+
+    public function testARedirectWithControlCharactersOrSpacesIsRefused(): void {
+        foreach (["http://localhost/cb\r\nX: y", 'http://localhost/c b', "http://localhost/cb\x7f"] as $bad) {
+            self::assertSame(400, $this->oauth->register(['redirect_uris' => [$bad]])[0], (string) json_encode($bad));
+        }
+    }
+
+    public function testAuthorizeCountsInTheLimitOfTheAddress(): void {
+        $client = $this->client();
+        for ($i = 0; $i < 10; $i++) {
+            self::assertSame('login', $this->oauth->authorize(self::query($client), '198.51.100.7')['status']);
+        }
+
+        $over = $this->oauth->authorize(self::query($client), '198.51.100.7');
+        self::assertSame(['error', 'paused'], [$over['status'], $over['error']]);
+        self::assertCount(10, $this->store->logins, 'no sign-in is kept past the limit');
+        self::assertSame('login', $this->oauth->authorize(self::query($client), '198.51.100.8')['status'], 'another address has its own limit');
+    }
+
+    public function testSignInsAreLoggedWithoutSecrets(): void {
+        $log = new RecordingLogger();
+        $this->oauth->useLog($log);
+        $client = $this->client();
+        $nonce = $this->nonce($client);
+        $this->signIn($nonce, $client, token: 'wrong-token-xyz');
+        $done = $this->signIn($nonce, $client);
+        $stranger = AgentIdentity::generate();
+        $this->signIn($this->nonce($client), $client, $stranger);
+
+        $all = (string) json_encode($log->records);
+        self::assertStringContainsString('bad_token', $all);
+        self::assertStringContainsString($this->key->fingerprint(), $all);
+        self::assertStringContainsString($stranger->fingerprint(), $all);
+        self::assertStringContainsString('203.0.113.5', $all);
+        self::assertStringContainsString($client, $all);
+        self::assertStringNotContainsString('wrong-token-xyz', $all);
+        self::assertStringNotContainsString(self::TOKEN, $all);
+        self::assertStringNotContainsString(self::codeIn(self::url($done)), $all);
+        self::assertStringNotContainsString($nonce, $all);
     }
 
     public function testAKnownKeyGetsACodeAndTheCodeTokensThatOpenTheEntrance(): void {

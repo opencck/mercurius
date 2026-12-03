@@ -45,7 +45,7 @@ final class McpLoginHandler implements RequestHandler {
             return $this->signIn($request);
         }
         parse_str($request->getUri()->getQuery(), $query);
-        $start = $this->oauth->authorize($query);
+        $start = $this->oauth->authorize($query, self::address($request));
         if ($start['status'] === 'redirect') {
             return new Response(302, ['location' => $start['url'], 'cache-control' => 'no-store', 'referrer-policy' => 'no-referrer'], '');
         }

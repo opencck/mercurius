@@ -7,6 +7,7 @@ namespace OpenCCK\App\Mcp\Http;
 use Closure;
 use Mercurius\Peer\AgentIdentity;
 use OpenCCK\Domain\Repository\McpOAuthRepository;
+use Psr\Log\LoggerInterface;
 
 /**
  * The authorization server of the MCP entrance. A client of Claude registers itself (DCR, public, PKCE S256), the
@@ -41,6 +42,7 @@ final class McpOAuth {
     private array $tries = [];
     /** @var array<string, array{bad: int, until: int}> address → wrong entrance tokens and the pause they earned */
     private array $bad = [];
+    private ?LoggerInterface $log = null;
 
     /**
      * @param Closure(string): ?int $principalOf the agent a key fingerprint is let in as, now
@@ -57,6 +59,11 @@ final class McpOAuth {
         private readonly Closure $now,
     ) {
         $this->resource = $base . '/mcp';
+    }
+
+    /** The journal of sign-ins: who, from where, with what outcome; never a code, a token or the entrance token. */
+    public function useLog(LoggerInterface $log): void {
+        $this->log = $log;
     }
 
     /** The address of this instance, the one a sign-in is signed for. */
@@ -132,7 +139,11 @@ final class McpOAuth {
      * @param array<array-key, mixed> $query
      * @return Step
      */
-    public function authorize(array $query): array {
+    public function authorize(array $query, string $address = ''): array {
+        if ($this->paused($address, ($this->now)())) {
+            $this->log?->notice('MCP sign-in refused: too many tries', ['address' => $address]);
+            return self::step('error', error: 'paused');
+        }
         $clientId = self::field($query, 'client_id');
         $client = $clientId === '' ? null : $this->store->client($clientId);
         $redirect = self::field($query, 'redirect_uri');
@@ -142,7 +153,7 @@ final class McpOAuth {
         if ($redirect === '' && count($client['redirects']) === 1) {
             $redirect = $client['redirects'][0];
         }
-        if (!in_array($redirect, $client['redirects'], true)) {
+        if (!self::registered($redirect, $client['redirects'])) {
             return self::step('error', error: 'unknown_redirect');
         }
         $state = self::field($query, 'state');
@@ -175,28 +186,32 @@ final class McpOAuth {
      */
     public function signIn(string $nonce, #[\SensitiveParameter] string $entranceToken, string $spki, string $signature, string $name, string $address): array {
         $now = ($this->now)();
+        $refuse = function (string $error, string $client = '', string $fingerprint = '') use ($address): array {
+            $this->log?->notice('MCP sign-in refused: ' . $error, ['address' => $address, 'client' => $client, 'fingerprint' => $fingerprint]);
+            return self::step('error', error: $error);
+        };
         if ($this->paused($address, $now)) {
-            return self::step('error', error: 'paused');
+            return $refuse('paused');
         }
         $login = $this->store->login($nonce);
         if ($login === null) {
-            return self::step('error', error: 'expired');
+            return $refuse('expired');
         }
         if (!($this->entrance)($entranceToken)) {
             $this->wrongToken($address, $now);
-            return self::step('error', error: 'bad_token');
+            return $refuse('bad_token', $login['clientId']);
         }
         unset($this->bad[$address]);
         $der = base64_decode($spki, true);
         $pem = $der === false || strlen($der) > 512 ? '' : "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n";
         $fingerprint = $pem === '' ? null : AgentIdentity::fingerprintOf($pem);
         if ($fingerprint === null) {
-            return self::step('error', error: 'bad_key');
+            return $refuse('bad_key', $login['clientId']);
         }
         $raw = base64_decode($signature, true);
         $signed = $raw === false ? null : LoginSignature::der($raw);
         if ($signed === null || !AgentIdentity::verify($pem, LoginSignature::data($nonce, $this->base, $login['clientId']), base64_encode($signed))) {
-            return self::step('error', error: 'bad_signature');
+            return $refuse('bad_signature', $login['clientId'], $fingerprint);
         }
         $this->store->bindLogin($nonce, $fingerprint);
         $login['fingerprint'] = $fingerprint;
@@ -207,6 +222,7 @@ final class McpOAuth {
                 $name = ($this->store->client($login['clientId'])['name'] ?? '') ?: 'MCP';
             }
             ($this->knock)($fingerprint, $name);
+            $this->log?->notice('MCP sign-in waits for the owner: an unknown key', ['address' => $address, 'client' => $login['clientId'], 'fingerprint' => $fingerprint]);
             return self::step('wait');
         }
         return $this->finish($nonce, $login, $principal);
@@ -246,7 +262,7 @@ final class McpOAuth {
                 || ($resource !== '' && rtrim($resource, '/') !== $code['resource'])
                 || ($this->principalOf)($code['fingerprint']) !== $code['principal']
             ) {
-                return self::invalidGrant();
+                return $this->invalidGrant($grant, $clientId);
             }
             return $this->pair($code['clientId'], $code['principal'], $code['fingerprint']);
         }
@@ -258,7 +274,7 @@ final class McpOAuth {
                 || ($resource !== '' && rtrim($resource, '/') !== $token['resource'])
                 || ($this->principalOf)($token['fingerprint']) !== $token['principal']
             ) {
-                return self::invalidGrant();
+                return $this->invalidGrant($grant, $clientId);
             }
             return $this->pair($token['clientId'], $token['principal'], $token['fingerprint']);
         }
@@ -288,6 +304,7 @@ final class McpOAuth {
     private function finish(string $nonce, array $login, int $principal): array {
         $code = bin2hex(random_bytes(32));
         $this->store->dropLogin($nonce);
+        $this->log?->info('MCP sign-in done', ['client' => $login['clientId'], 'principal' => $principal, 'fingerprint' => (string) $login['fingerprint']]);
         $this->store->useClient($login['clientId']);
         $this->store->addCode(self::hash($code), [
             'clientId' => $login['clientId'],
@@ -341,13 +358,50 @@ final class McpOAuth {
         if (in_array($uri, self::CLAUDE_CALLBACKS, true)) {
             return true;
         }
+        return self::loopback($uri) !== null;
+    }
+
+    /**
+     * A loopback redirect without its port, or null when the address is not one. A redirect goes into a header, so
+     * control characters and spaces are not taken.
+     */
+    private static function loopback(string $uri): ?string {
+        if (strlen($uri) > 512 || preg_match('~[\x00-\x20\x7f]~', $uri) === 1) {
+            return null;
+        }
         $parts = parse_url($uri);
-        return is_array($parts)
-            && ($parts['scheme'] ?? '') === 'http'
-            && in_array($parts['host'] ?? '', ['localhost', '127.0.0.1', '[::1]'], true)
-            && !isset($parts['user'])
-            && !isset($parts['fragment'])
-            && strlen($uri) <= 512;
+        $host = is_array($parts) ? ($parts['host'] ?? '') : '';
+        if (
+            !is_array($parts)
+            || ($parts['scheme'] ?? '') !== 'http'
+            || !in_array($host, ['localhost', '127.0.0.1', '[::1]'], true)
+            || isset($parts['user'])
+            || isset($parts['fragment'])
+        ) {
+            return null;
+        }
+        return 'http://' . $host . ($parts['path'] ?? '') . (isset($parts['query']) ? '?' . $parts['query'] : '');
+    }
+
+    /**
+     * Whether a redirect is one the client registered: exactly, or for a loopback address on any port (RFC 8252 §7.3).
+     *
+     * @param list<string> $redirects
+     */
+    private static function registered(string $redirect, array $redirects): bool {
+        if (in_array($redirect, $redirects, true)) {
+            return true;
+        }
+        $bare = self::loopback($redirect);
+        if ($bare === null) {
+            return false;
+        }
+        foreach ($redirects as $known) {
+            if (self::loopback($known) === $bare) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -361,7 +415,8 @@ final class McpOAuth {
     }
 
     /** @return array{int, array<string, mixed>} */
-    private static function invalidGrant(): array {
+    private function invalidGrant(string $grant, string $clientId): array {
+        $this->log?->notice('MCP token refused', ['grant' => $grant, 'client' => $clientId]);
         return [400, ['error' => 'invalid_grant']];
     }
 
