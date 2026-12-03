@@ -838,6 +838,7 @@ hermes; `authorized_keys` — отдельное правило уровня hig
 | `mercurius-telegram-bot-api` | `services/telegram-bot-api` | `telegram-api` | свой сервер Bot API |
 | `mercurius-mail-mcp` | `mcp/mail` | — | почта: MCP в песочнице, ящик — запись `.mcp.json` (с 2026-11-26; был сервисом с профилем `mail`) |
 | `mercurius-claude-code` | `services/claude-code` | `claude-code` | Claude по подписке владельца: официальный Claude Code как клиент одного вызова модели, провайдер `claude:` ([Claude по подписке](models.md#claude-по-подписке)); в разработке |
+| `mercurius-mcp-a2a` | `mcp/a2a` | — | [MCP для сети агентов](network.md#mcp-для-сети-агентов) |
 | `mercurius-whisper` | `services/whisper` | `whisper` | распознавание речи на своей машине (faster-whisper) с API, совместимым с OpenAI — своя модель речи `custom:whisper/<модель>` |
 
 - **Песочница становится лёгкой:** PHP, Python, Node, Go без библиотек документов и ffmpeg (решение владельца: всё про
