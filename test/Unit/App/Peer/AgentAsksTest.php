@@ -57,7 +57,7 @@ final class AgentAsksTest extends AsyncTestCase {
         $channels = new ProjectChannels($this->projects, new InMemoryProjectLinkRepository());
         $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->principals, static fn(): bool => true);
         $this->posts = new AgentPosts(
-            new AgentPlaces($this->streams, $this->projects, $channels, static fn(string $channel, string $chat): bool => $channel === 'telegram' && str_starts_with($chat, '-100')),
+            new AgentPlaces($this->streams, $this->projects, $channels, static fn(string $channel, string $chat): bool => $channel === 'telegram' && (str_starts_with($chat, '-100') || $chat === '42')),
             new InMemoryAgentPostRepository(),
             $this->stack->channel,
             $events,
@@ -160,6 +160,21 @@ final class AgentAsksTest extends AsyncTestCase {
         $this->finish($this->owner, "Кто-нибудь тут?\n\n" . $this->submitted[0][1]->text, 'Я тут');
 
         self::assertSame(A2aTask::COMPLETED, $this->peers->task($task->id)?->state);
+    }
+
+    /** spec: brief/network.md#сообщения-агента-в-места — the private chat of the owner takes messages, not questions */
+    public function testAskInPrivateChatOfOwnerRefused(): void {
+        $this->streams->grant($this->agent->id, 'telegram', '42', '', 'the owner', null);
+        $places = (new AgentPlaces($this->streams, $this->projects, new ProjectChannels($this->projects, new InMemoryProjectLinkRepository()), static fn(): bool => true))->of($this->agent);
+        self::assertEqualsCanonicalizing([['-100500/7', true], ['42', false]], array_map(static fn(\OpenCCK\App\Peer\AgentPlace $p): array => [$p->id, $p->toArray()['ask']], $places));
+
+        try {
+            $this->posts->ask($this->agent, ['place' => '42', 'text' => 'Что у владельца в планах?', 'messageId' => 'q1'], [], 0, []);
+            self::fail('a question was taken in the private chat of the owner');
+        } catch (AgentPostRefused $e) {
+            self::assertStringContainsString('post', $e->getMessage());
+        }
+        self::assertSame([[], []], [$this->stack->channel->log, $this->submitted]);
     }
 
     public function testSixthOpenAskRefused(): void {

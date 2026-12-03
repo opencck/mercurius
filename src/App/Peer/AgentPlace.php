@@ -33,6 +33,16 @@ final readonly class AgentPlace {
 
     /** @return array{place: string, title: string, channel: string, project: ?int, via: string, ask: bool} */
     public function toArray(): array {
-        return ['place' => $this->id, 'title' => $this->title, 'channel' => $this->channel, 'project' => $this->project, 'via' => $this->via, 'ask' => true];
+        return ['place' => $this->id, 'title' => $this->title, 'channel' => $this->channel, 'project' => $this->project, 'via' => $this->via, 'ask' => $this->asks()];
+    }
+
+    /**
+     * A question starts the agent of the place in its conversation and returns its answer: in the private chat of the
+     * owner that answer would come from the owner's own history, so there an agent only writes.
+     *
+     * spec: brief/network.md#сообщения-агента-в-места
+     */
+    public function asks(): bool {
+        return str_starts_with($this->chatId, '-');
     }
 }

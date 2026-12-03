@@ -288,7 +288,7 @@ $peerDirectory = new \OpenCCK\App\Peer\PeerDirectory(
 );
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerDirectoryTool($peerDirectory, $peerNetwork));
 // spec: brief/network.md#сообщения-агента-в-места — this agent writes and asks in the places a neighbour gave it
-$tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($peerNetwork, $conversations, $peerRepository));
+$tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($peerNetwork, $conversations));
 // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what this agent gave to neighbours, for /usage and the metrics
 $givenUsage = null;
 $givenMetrics = null;
@@ -329,7 +329,7 @@ if ($a2aServer !== null) {
             $transcript->appendUser(
                 $conversations->openConversation($by->id, $place->channel, $place->chatId, $place->threadId),
                 null,
-                sprintf(\Mercurius\I18n\t('peer.post.note'), $by->displayName ?? '#' . $by->id, mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($what), 0, 2000)),
+                sprintf(\Mercurius\I18n\t('peer.post.note'), $by->displayName ?? '#' . $by->id, $what),
             );
         },
         $logger,

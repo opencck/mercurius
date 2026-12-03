@@ -255,6 +255,26 @@ final class PeerNetwork {
     }
 
     /**
+     * The task a run goes on with, so its own calls to neighbours keep the chain: the task of a neighbour for a run on
+     * the A2A channel, or the deepest question of an agent of the network the run answers in a place.
+     *
+     * spec: brief/network.md#сообщения-агента-в-места
+     */
+    public function parentTask(int $runId, string $channel): ?A2aTask {
+        if ($channel === A2aServer::CHANNEL) {
+            return $this->peers->taskByRun($runId);
+        }
+        $parent = null;
+        foreach (AgentPosts::askedIn($this->transcript->runMessages($runId)) as $taskId) {
+            $task = $this->peers->task($taskId);
+            if ($task !== null && str_starts_with($task->contextId, 'ask-') && ($parent === null || $task->depth > $parent->depth)) {
+                $parent = $task;
+            }
+        }
+        return $parent;
+    }
+
+    /**
      * Asks in a place of a neighbour (AskMessage): the question is a task there, followed here as an outgoing task whose
      * answer comes into the conversation that asked, as the answer of a delegated task does.
      *

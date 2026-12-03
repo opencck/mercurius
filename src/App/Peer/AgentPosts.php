@@ -92,7 +92,9 @@ final class AgentPosts {
                 continue;
             }
             $posted[] = $place->id;
-            ($this->note)($place, $files === [] ? $text : $text . "\n" . sprintf(t('tool.send_message.with_files'), implode(', ', array_column($files, 'name'))), $agent);
+            $words = $files === [] ? $text : $text . "\n" . sprintf(t('tool.send_message.with_files'), implode(', ', array_column($files, 'name')));
+            // in the history of the place the words of the agent are outside data, as in a question: a forged note is data
+            ($this->note)($place, UntrustedWrapper::wrap('agent:' . ($agent->displayName ?? '#' . $agent->id), mb_substr(SecretMasker::mask($words), 0, 2000)), $agent);
             $this->events->posted($agent, $text, $place, $place->project);
         }
         if ($places === [] && $project !== null) {
@@ -241,6 +243,9 @@ final class AgentPosts {
             throw new AgentPostRefused('no more than ' . self::OPEN_ASKS . ' open questions: wait for an answer (GetTask)');
         }
         $place = $places[0] ?? throw new AgentPostRefused('there is no place to ask in (ListPlaces)');
+        if (!$place->asks()) {
+            throw new AgentPostRefused('questions are not taken in a private chat: post there instead');
+        }
         $this->spend($agent);
         if (!$this->posts->claim($agent->id, $messageId, self::KIND_ASK)) {
             $taken = $this->posts->find($agent->id, $messageId)['taskId'] ?? null;
@@ -288,22 +293,14 @@ final class AgentPosts {
         if ($run === null || $run->parentRunId !== null || $transcript === null || $peers === null) {
             return;
         }
-        $marker = '~^' . str_replace('%s', '(task-[0-9a-f]{16})', preg_quote(t('peer.ask.marker'), '~')) . '~mu';
-        $asked = [];
+        $messages = $transcript->runMessages($runId);
         $answer = '';
-        foreach ($transcript->runMessages($runId) as $message) {
-            if ($message->role === MessageRole::User) {
-                $outside = trim(preg_replace('~<untrusted-data\b.*?</untrusted-data>~su', '', $message->content) ?? '');
-                // messages that came together are joined into one: a question may start any line of it
-                if (preg_match_all($marker, $outside, $m) > 0) {
-                    array_push($asked, ...$m[1]);
-                }
-            }
+        foreach ($messages as $message) {
             if ($message->role === MessageRole::Assistant && $message->toolCalls === [] && trim($message->content) !== '') {
                 $answer = $message->content;
             }
         }
-        foreach (array_unique($asked) as $taskId) {
+        foreach (self::askedIn($messages) as $taskId) {
             $task = $peers->task($taskId);
             if ($task === null) {
                 continue;
@@ -319,6 +316,28 @@ final class AgentPosts {
                 ($this->told)($task, $state);
             }
         }
+    }
+
+    /**
+     * The questions a run carries: lines with a task outside the frames of outside data, in the messages of people.
+     *
+     * @param list<\Mercurius\Llm\Message> $messages
+     * @return list<string> task ids
+     */
+    public static function askedIn(array $messages): array {
+        $marker = '~^' . str_replace('%s', '(task-[0-9a-f]{16})', preg_quote(t('peer.ask.marker'), '~')) . '~mu';
+        $asked = [];
+        foreach ($messages as $message) {
+            if ($message->role !== MessageRole::User) {
+                continue;
+            }
+            $outside = preg_replace('~<untrusted-data\b.*?</untrusted-data>~su', '', $message->content) ?? '';
+            // messages that came together are joined into one: a question may start any line of it
+            if (preg_match_all($marker, $outside, $m) > 0) {
+                array_push($asked, ...$m[1]);
+            }
+        }
+        return array_values(array_unique($asked));
     }
 
     /** @return list<string> */

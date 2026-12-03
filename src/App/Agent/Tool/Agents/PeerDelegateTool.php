@@ -12,7 +12,6 @@ use OpenCCK\App\Agent\Tool\ReadsOutside;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Peer\A2aServer;
 use OpenCCK\App\Peer\PeerNetwork;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -85,7 +84,7 @@ final class PeerDelegateTool implements Tool, ReadsOutside {
         }
         $meta = $this->conversations->meta($context->conversationId) ?? throw new DomainException(t('tool.peer_delegate.beseda_ne_naydena'));
         // A run that is itself a task from a neighbour carries its chain on.
-        $parent = $meta->channel === A2aServer::CHANNEL ? $this->peers->taskByRun($context->runId) : null;
+        $parent = $this->network->parentTask($context->runId, $meta->channel);
         $contextId = PeerCallTool::replyContext($this->peers, $context, $peer, Args::int($args, 'reply_to'));
         if ($contextId === false) {
             return ToolResult::error(t('tool.peer_call.bad_reply_to'));

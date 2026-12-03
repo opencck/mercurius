@@ -435,7 +435,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         $network = $this->network($leaderPeers, $leader, $this->leaderKey, self::LEADER, $owner, $vault);
         $network->add($owner, 'follower', self::FOLLOWER, 'follower-entrance');
         $conversation = $leader->conversations->openConversation($owner->id, 'telegram', '7');
-        $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($network, $leader->conversations, $leaderPeers);
+        $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($network, $leader->conversations);
         return [$tool, new ToolContext(41, $conversation, $owner, new NullCancellation()), $network, $leaderPeers, $posts];
     }
 
@@ -457,6 +457,12 @@ final class AgentNetworkTest extends AsyncTestCase {
         delay(0.6);
         $run = $this->follower->runs->find(1);
         self::assertNotNull($run, 'the question started the agent of the place');
+        // spec: brief/network.md#сообщения-агента-в-места — the run in the place goes on with the chain of the question:
+        //      its own calls to neighbours cannot start a loop again from zero
+        $parent = $this->network($this->followerPeers, $this->follower, $this->followerKey, self::FOLLOWER, null)->parentTask($run->id, 'telegram');
+        self::assertNotNull($parent, 'a run that answers a question carries its chain');
+        self::assertStringStartsWith('ask-', $parent->contextId);
+        self::assertNotSame([], $parent->path);
         $posts->finished($run->id);
         $network->poll();
 
