@@ -169,6 +169,30 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame(['image — MEDIA_IMAGE_MODELS: peer-north:pic'], $image, 'a category with models gets no hint');
     }
 
+    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — a provider stands in a list of media only for a kind it gives */
+    public function testAModelOfAProviderStandsOnlyInAKindTheProviderGives(): void {
+        $this->catalog->replace('groq', [
+            self::info('qwen/qwen3.8-27b'),
+            new ModelInfo('whisper-large-v3-turbo', 'whisper-large-v3-turbo', 448, null, null, ['audio'], ['transcription'], []),
+        ]);
+        $roles = new ModelRoles($this->catalog, $this->catalog, ['openrouter', 'groq'], null, $this->lists);
+        $editor = new ModelListEditor($this->settings, $this->lists, $roles);
+
+        $said = $editor->change($this->owner, 'speech', 'add', ['groq:whisper-large-v3-turbo']);
+        self::assertStringContainsString('MEDIA_SPEECH_MODELS', $said);
+
+        $refused = [];
+        foreach ([['image', 'groq:flux'], ['speech', 'groq:qwen/qwen3.8-27b']] as [$category, $model]) {
+            try {
+                $editor->change($this->owner, $category, 'add', [$model]);
+            } catch (\DomainException $e) {
+                $refused[$model] = $e->getMessage();
+            }
+        }
+        self::assertSame(sprintf(t('media.models.provider_no_kind'), 'groq', 'image', 'openai, xai, deepinfra, zai, nebius, gemini'), $refused['groq:flux'] ?? null);
+        self::assertStringContainsString('qwen/qwen3.8-27b', $refused['groq:qwen/qwen3.8-27b'] ?? '', 'a model of the catalog that writes text does not hear');
+    }
+
     /** spec: brief/internet.md#модуль-whisper-без-настройки — an empty list of speech is not "no speech" while the module answers */
     public function testAnEmptySpeechListSaysTheWhisperModuleRecognisesSpeech(): void {
         $this->editor->useLocalSpeech(static fn(): string => 'custom:whisper/small');

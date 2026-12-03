@@ -31,7 +31,7 @@ final class LiveMediaListsTest extends TestCase {
         });
         self::assertSame([], $settings->models('image'));
 
-        $now['image'] = ['openrouter:author/painter', 'openai:not-an-image-provider', 'bad ref'];
+        $now['image'] = ['openrouter:author/painter', 'groq:not-an-image-provider', 'bad ref'];
         $now['vision'] = ['claude:claude-opus-5-5'];
         self::assertSame(['openrouter:author/painter'], $settings->models('image'), 'a name the category cannot use is left out, the rest works');
         self::assertSame(['claude:claude-opus-5-5'], $settings->models('vision'));

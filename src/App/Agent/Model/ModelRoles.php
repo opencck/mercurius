@@ -233,6 +233,7 @@ final class ModelRoles {
         if (str_starts_with($named, ModelRef::OPENROUTER . ':')) {
             $named = substr($named, strlen(ModelRef::OPENROUTER) + 1);
         } elseif (str_contains($named, ':') && !preg_match('~^[a-z0-9._-]+/[^:]+:[a-z0-9_-]+$~', $named)) {
+            $this->checkProviderMedia($category, $named);
             return; // another provider, an MCP, an own endpoint
         }
         if (!in_array(ModelRef::OPENROUTER, $this->providers, true) || $this->catalog->models(ModelRef::OPENROUTER) === []) {
@@ -249,6 +250,30 @@ final class ModelRoles {
                 . ($alike === [] ? '' : ' ' . sprintf(t('model.model_roles.alike'), implode(', ', $alike))));
         }
         if (!OutputCategory::fits($category, $info)) {
+            throw new DomainException(sprintf(t('model.lists.wrong_output'), $named, $category, implode(', ', $info->outputModalities ?: ['text']), implode(', ', $info->inputModalities ?: ['text']), OutputCategory::of($info) ?? '—'));
+        }
+    }
+
+    /**
+     * A model of a provider with a key in a list of pictures, speech or transcription: the provider must give that kind
+     * in the form of the OpenAI API, and a model its catalog knows must output it.
+     *
+     * spec: brief/models.md#медиа-у-провайдеров-по-ключу
+     *
+     * @throws DomainException
+     */
+    private function checkProviderMedia(string $category, string $named): void {
+        $kind = OutputCategory::OUTPUT[$category] ?? null;
+        if ($kind === null || $category === 'film' || preg_match('~^([a-z][a-z0-9_-]*):(.+)$~', $named, $parts) !== 1
+            || \OpenCCK\Domain\Agent\ProviderProfile::of($parts[1]) === null) {
+            return; // vision and video read through any provider; an MCP, a neighbour, an own endpoint
+        }
+        [, $provider, $id] = $parts;
+        if (!\Mercurius\Llm\Provider\MediaApis::supports($provider, $kind)) {
+            throw new DomainException(sprintf(t('media.models.provider_no_kind'), $provider, $kind, implode(', ', \Mercurius\Llm\Provider\MediaApis::providers($kind))));
+        }
+        $info = in_array($provider, $this->providers, true) ? $this->catalog->find(new ModelRef($provider, $id)) : null;
+        if ($info !== null && !OutputCategory::fits($category, $info)) {
             throw new DomainException(sprintf(t('model.lists.wrong_output'), $named, $category, implode(', ', $info->outputModalities ?: ['text']), implode(', ', $info->inputModalities ?: ['text']), OutputCategory::of($info) ?? '—'));
         }
     }
