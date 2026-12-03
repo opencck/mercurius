@@ -108,7 +108,7 @@ final class PeerModelMediaTest extends AsyncTestCase {
      * What the fake provider does: it keeps what it was asked, waits at the gate for a film, answers by kind.
      *
      * @param array<string, mixed> $args
-     * @return array{text: ?string, files: list<array{name: string, type: string, bytes: string}>, usd: ?float}
+     * @return array{text: ?string, files: list<array{name: string, type: string, bytes: string}>, usd: ?float, input?: int, output?: int}
      */
     public function ran(string $kind, string $ref, array $args, Cancellation $cancellation): array {
         $this->runs[] = [$kind, $ref, $args];
@@ -122,7 +122,7 @@ final class PeerModelMediaTest extends AsyncTestCase {
             'image' => ['text' => null, 'files' => [['name' => 'image.png', 'type' => 'image/png', 'bytes' => 'PNG']], 'usd' => 0.04],
             'voice' => ['text' => null, 'files' => [['name' => 'speech.ogg', 'type' => 'audio/ogg', 'bytes' => 'OGG']], 'usd' => 0.01],
             'film' => ['text' => null, 'files' => [['name' => 'video.mp4', 'type' => 'video/mp4', 'bytes' => 'MP4']], 'usd' => 0.5],
-            default => ['text' => 'seen ' . implode(',', array_map(static fn(array $f): string => $f['bytes'], self::filesOf($args))), 'files' => [], 'usd' => 0.002],
+            default => ['text' => 'seen ' . implode(',', array_map(static fn(array $f): string => $f['bytes'], self::filesOf($args))), 'files' => [], 'usd' => 0.002, 'input' => 40, 'output' => 10],
         };
     }
 
@@ -220,6 +220,10 @@ final class PeerModelMediaTest extends AsyncTestCase {
         self::assertSame('seen IMG', $result['text']);
         self::assertSame('what is it', $this->runs[0][2]['question'] ?? null);
         self::assertSame([], $result['files']);
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens of a reading count against the limit too
+        self::assertSame(['input' => 40, 'output' => 10], $result['usage']);
+        $usage = (string) json_encode($this->server->handle($this->north, A2a::MODEL_USAGE, ['period' => 'day']));
+        self::assertStringContainsString('"tokens":50', $usage, 'the tokens of the call are in the account');
     }
 
     public function testSpeechAndVideoReadTheirFile(): void {

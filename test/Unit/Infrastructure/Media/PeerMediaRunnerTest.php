@@ -48,7 +48,7 @@ final class PeerMediaRunnerTest extends AsyncTestCase {
 
     /**
      * @param array<string, mixed> $args
-     * @return array{text: string, files: list<array{name: string, type: string, bytes: string}>, cost: ?float}
+     * @return array{text: string, files: list<array{name: string, type: string, bytes: string}>, cost: ?float, input?: int, output?: int}
      */
     public function asked(string $ref, string $kind, array $args): array {
         $this->asked[] = [$ref, $kind, $args];
@@ -56,7 +56,7 @@ final class PeerMediaRunnerTest extends AsyncTestCase {
             'image' => ['text' => '', 'files' => [['name' => 'a.png', 'type' => 'image/png', 'bytes' => 'PNG']], 'cost' => 0.03],
             'voice' => ['text' => '', 'files' => [['name' => 's.ogg', 'type' => 'audio/ogg', 'bytes' => 'OGG']], 'cost' => null],
             'film' => ['text' => '', 'files' => [['name' => 'v.mp4', 'type' => 'video/mp4', 'bytes' => 'MP4']], 'cost' => 0.5],
-            default => ['text' => 'it is a cat', 'files' => [], 'cost' => 0.001],
+            default => ['text' => 'it is a cat', 'files' => [], 'cost' => 0.001, 'input' => 120, 'output' => 30],
         };
     }
 
@@ -86,6 +86,14 @@ final class PeerMediaRunnerTest extends AsyncTestCase {
         self::assertSame('it is a cat', $this->runner->run('video', 'mcp-x:eye', ['question' => 'what', 'files' => [['name' => 'c.mp4', 'mime' => 'video/mp4', 'bytes' => 'CLIP']]], new NullCancellation())['text']);
         self::assertSame('it is a cat', $this->runner->run('speech', 'mcp-x:ear', ['files' => [['name' => 'v.ogg', 'mime' => 'audio/ogg', 'bytes' => 'VOICE']]], new NullCancellation())['text']);
         self::assertSame(['vision', 'video', 'speech'], array_map(static fn(array $a): string => $a[1], $this->asked));
+    }
+
+    /** spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens of the call go back with its price */
+    public function testReadingGivesItsTokens(): void {
+        $made = $this->runner->run('vision', 'mcp-x:eye', ['question' => 'what', 'files' => [['name' => 'a.png', 'mime' => 'image/png', 'bytes' => 'IMG']]], new NullCancellation());
+        self::assertSame(120, $made['input'] ?? null);
+        self::assertSame(30, $made['output'] ?? null);
+        self::assertSame(120, $this->calls->calls[0]->inputTokens, 'and they are in the spend of this agent');
     }
 
     public function testFailureSaysWhy(): void {

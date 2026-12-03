@@ -78,7 +78,7 @@ final class PeerMedia implements RegistryMedia {
 
     /**
      * @param array<string, mixed> $args
-     * @return array{text: string, files: list<array{name: string, type: string, bytes: string}>, cost: ?float, remote: ?float}
+     * @return array{text: string, files: list<array{name: string, type: string, bytes: string}>, cost: ?float, remote: ?float, input: int, output: int}
      */
     public function call(string $ref, string $kind, array $args, Cancellation $cancellation): array {
         [$provider, $model] = explode(':', $ref, 2) + [1 => ''];
@@ -107,7 +107,15 @@ final class PeerMedia implements RegistryMedia {
         /** @var mixed $usd */
         $usd = $result['usd'] ?? null;
         $remote = (is_int($usd) || is_float($usd)) && is_finite((float) $usd) && $usd >= 0 ? (float) $usd : null;
-        return ['text' => is_string($text) ? ChatWire::clean($text) : '', 'files' => $files, 'cost' => 0.0, 'remote' => $remote];
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens the neighbour counted, kept here and passed on
+        /** @var mixed $usage */
+        $usage = $result['usage'] ?? null;
+        $count = static function (string $name) use ($usage): int {
+            /** @var mixed $value */
+            $value = is_array($usage) ? ($usage[$name] ?? null) : null;
+            return is_int($value) ? max(0, $value) : 0;
+        };
+        return ['text' => is_string($text) ? ChatWire::clean($text) : '', 'files' => $files, 'cost' => 0.0, 'remote' => $remote, 'input' => $count('input'), 'output' => $count('output')];
     }
 
     /**

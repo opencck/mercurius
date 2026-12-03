@@ -22,8 +22,10 @@ final class PeerMediaRunner implements MediaRunner {
 
     public function run(string $kind, string $ref, array $args, Cancellation $cancellation): array {
         $usd = null;
-        $call = new MediaCall(null, null, $cancellation, static function (?float $cost) use (&$usd): void {
+        $tokens = [0, 0];
+        $call = new MediaCall(null, null, $cancellation, static function (?float $cost, int $input, int $output) use (&$usd, &$tokens): void {
             $usd = $cost;
+            $tokens = [$input, $output];
         });
         $text = null;
         $files = [];
@@ -80,7 +82,7 @@ final class PeerMediaRunner implements MediaRunner {
             throw new DomainException(t('media.mcp.no_file'));
         }
         /** @var ?float $usd set by the record of the call */
-        return ['text' => $text, 'files' => $files, 'usd' => $usd];
+        return ['text' => $text, 'files' => $files, 'usd' => $usd, 'input' => $tokens[0], 'output' => $tokens[1]];
     }
 
     /** @param array<string, mixed> $args */

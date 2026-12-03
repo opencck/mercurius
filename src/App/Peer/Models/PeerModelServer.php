@@ -455,8 +455,12 @@ final class PeerModelServer {
             $id = $files->keep($agent->id, $file['name'], $file['type'], $file['bytes']);
             $out[] = ['file' => A2a::SCHEME . $id, 'name' => $file['name'], 'mime' => $file['type'], 'size' => strlen($file['bytes'])];
         }
-        $this->ledger->settle($agent, $callKey, 0, 0, $usd, $model->about->paid, 'done');
-        return ['state' => 'done', 'text' => $made['text'], 'files' => $out, 'usage' => ['input' => 0, 'output' => 0], 'usd' => $usd, 'paid' => $model->about->paid, 'model' => $model->name];
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens of a model of media count against the
+        //       limit of tokens as those of text: a subscription is held only by it
+        $input = max(0, $made['input'] ?? 0);
+        $output = max(0, $made['output'] ?? 0);
+        $this->ledger->settle($agent, $callKey, $input, $output, $usd, $model->about->paid, 'done');
+        return ['state' => 'done', 'text' => $made['text'], 'files' => $out, 'usage' => ['input' => $input, 'output' => $output], 'usd' => $usd, 'paid' => $model->about->paid, 'model' => $model->name];
     }
 
     /**

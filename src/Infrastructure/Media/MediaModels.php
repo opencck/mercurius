@@ -163,7 +163,7 @@ final class MediaModels {
             return [null, [], $e->getMessage()];
         }
         // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what a neighbour paid is kept apart from the cost here
-        $this->record($ref, $purpose, ['usage' => ['cost' => $answer['cost'], 'remote' => $answer['remote'] ?? null]], null, $call, (int) round((microtime(true) - $started) * 1000.0));
+        $this->record($ref, $purpose, ['usage' => ['cost' => $answer['cost'], 'remote' => $answer['remote'] ?? null, 'prompt_tokens' => $answer['input'] ?? 0, 'completion_tokens' => $answer['output'] ?? 0]], null, $call, (int) round((microtime(true) - $started) * 1000.0));
         return [$answer['text'], $answer['files'], null];
     }
 
@@ -606,7 +606,7 @@ final class MediaModels {
         $remote = is_float($remote) ? $remote : null;
         if ($call->spent !== null && $error === null) {
             $own = is_int($cost) || is_float($cost) ? (float) $cost : null;
-            ($call->spent)($remote === null ? $own : ($own ?? 0.0) + $remote);
+            ($call->spent)($remote === null ? $own : ($own ?? 0.0) + $remote, $int($usage['prompt_tokens'] ?? $usage['input_tokens'] ?? 0), $int($usage['completion_tokens'] ?? $usage['output_tokens'] ?? 0));
         }
         try {
             $this->calls->record(new LlmCallRecord(

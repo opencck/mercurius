@@ -98,7 +98,7 @@ final class PeerMediaTest extends AsyncTestCase {
                 return match ($kind) {
                     'image' => ['text' => null, 'files' => $this->test->made ?? [['name' => 'image-1.png', 'type' => 'image/png', 'bytes' => 'PNG']], 'usd' => 0.04],
                     'film' => ['text' => null, 'files' => [['name' => 'video.mp4', 'type' => 'video/mp4', 'bytes' => 'MP4']], 'usd' => 0.5],
-                    default => ['text' => 'seen ' . implode(',', array_map(static fn(array $f): string => $f['bytes'] . ' ' . $f['mime'], $files)), 'files' => [], 'usd' => 0.002],
+                    default => ['text' => 'seen ' . implode(',', array_map(static fn(array $f): string => $f['bytes'] . ' ' . $f['mime'], $files)), 'files' => [], 'usd' => 0.002, 'input' => 70, 'output' => 5],
                 };
             }
         });
@@ -155,6 +155,9 @@ final class PeerMediaTest extends AsyncTestCase {
         $answer = $this->media()->call('peer-north:openrouter:g/eye', 'vision', ['question' => 'what', 'files' => [$file]], new NullCancellation());
         self::assertSame('seen IMG image/png', $answer['text']);
         self::assertSame([], $answer['files']);
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens the neighbour counted come with the answer
+        self::assertSame(70, $answer['input']);
+        self::assertSame(5, $answer['output']);
     }
 
     public function testFilmIsWaitedFor(): void {

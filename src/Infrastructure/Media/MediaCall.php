@@ -9,10 +9,11 @@ use Closure;
 
 /**
  * Where a media model call is counted: the conversation and the run (null — before a run), and its cancellation.
- * $spent hears what the call cost when it is recorded (null — unknown): a call made for a neighbour tells it its price.
+ * $spent hears what the call cost when it is recorded (null — unknown) and its tokens: a call made for a neighbour
+ * tells it its price and counts its tokens against its limit.
  */
 final class MediaCall {
-    /** @param (Closure(?float): void)|null $spent */
+    /** @param (Closure(?float, int, int): void)|null $spent the cost, the tokens in and out */
     public function __construct(
         public readonly ?int $conversationId,
         public readonly ?int $runId,

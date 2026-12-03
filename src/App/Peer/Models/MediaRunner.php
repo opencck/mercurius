@@ -18,8 +18,8 @@ interface MediaRunner {
     /**
      * @param array<string, mixed> $args the arguments of the kind: prompt, aspect_ratio, text, voice, instructions,
      *        duration, resolution, question; files — list<array{name: string, mime: string, bytes: string}>
-     * @return array{text: ?string, files: list<array{name: string, type: string, bytes: string}>, usd: ?float} what the
-     *         model made and what the call cost (null — unknown)
+     * @return array{text: ?string, files: list<array{name: string, type: string, bytes: string}>, usd: ?float, input?: int, output?: int}
+     *         what the model made, what the call cost (null — unknown) and its tokens, when the provider counts them
      * @throws DomainException with why the model did not answer
      * @throws \Amp\CancelledException the call was stopped
      */

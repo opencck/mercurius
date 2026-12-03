@@ -23,7 +23,7 @@ interface RegistryMedia {
      * a neighbour also tells what the call cost the neighbour (remote).
      *
      * @param array<string, mixed> $args the arguments of the kind
-     * @return array{text: string, files: list<array{name: string, type: string, bytes: string}>, cost: ?float, remote?: ?float}
+     * @return array{text: string, files: list<array{name: string, type: string, bytes: string}>, cost: ?float, remote?: ?float, input?: int, output?: int}
      * @throws DomainException with why the model did not answer
      */
     public function call(string $ref, string $kind, array $args, Cancellation $cancellation): array;
