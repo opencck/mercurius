@@ -317,7 +317,7 @@ if ($a2aServer !== null) {
     $a2aServer->useAgentPlaces($agentPlaces);
     // spec: brief/network.md#сообщения-агента-в-места — what an agent of the network wrote into a place is a note in the
     //      conversation of the place, as a message sent there on request is
-    $a2aServer->useAgentPosts(new \OpenCCK\App\Peer\AgentPosts(
+    $agentPosts = new \OpenCCK\App\Peer\AgentPosts(
         $agentPlaces,
         new \OpenCCK\Infrastructure\Repository\PostgresAgentPostRepository($db),
         $channel,
@@ -330,7 +330,20 @@ if ($a2aServer !== null) {
             );
         },
         $logger,
-    ));
+    );
+    // a question starts the agent of the place as a message there would, and the end of that run answers it
+    $agentPosts->useAsks(
+        $peerRepository,
+        $runs,
+        $transcript,
+        $conversations,
+        static function (Member $who, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
+            $scheduler->submit($who, $message, $conversation, $silence, $outside);
+        },
+        $a2aServer->notifyTask(...),
+    );
+    $tracer->onRunFinished($agentPosts->finished(...));
+    $a2aServer->useAgentPosts($agentPosts);
     $a2aServer->useSkills(static function (Member $agent) use ($tools, $policies): array {
         $skills = [];
         foreach (array_slice($tools->definitions($policies->forPrincipal($agent)), 0, 30) as $definition) {

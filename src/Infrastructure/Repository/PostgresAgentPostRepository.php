@@ -36,4 +36,15 @@ final class PostgresAgentPostRepository implements AgentPostRepository {
         $task = $row['task_id'] ?? null;
         return ['kind' => is_string($kind) ? $kind : '', 'place' => is_string($place) ? $place : '', 'taskId' => is_string($task) ? $task : null];
     }
+
+    public function asks(int $principalId, int $limit): array {
+        $found = [];
+        foreach ($this->db->execute("SELECT task_id FROM agent_posts WHERE principal_id = ? AND kind = 'ask' AND task_id IS NOT NULL ORDER BY id DESC LIMIT ?", [$principalId, $limit]) as $row) {
+            $task = $row['task_id'] ?? null;
+            if (is_string($task)) {
+                $found[] = $task;
+            }
+        }
+        return $found;
+    }
 }

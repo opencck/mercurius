@@ -33,4 +33,14 @@ final class InMemoryAgentPostRepository implements AgentPostRepository {
     public function find(int $principalId, string $messageId): ?array {
         return $this->posts[$principalId . ':' . $messageId] ?? null;
     }
+
+    public function asks(int $principalId, int $limit): array {
+        $found = [];
+        foreach (array_reverse($this->posts, true) as $key => $post) {
+            if (str_starts_with($key, $principalId . ':') && $post['kind'] === 'ask' && $post['taskId'] !== null && count($found) < $limit) {
+                $found[] = $post['taskId'];
+            }
+        }
+        return $found;
+    }
 }

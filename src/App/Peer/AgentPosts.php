@@ -6,10 +6,20 @@ namespace OpenCCK\App\Peer;
 
 use Closure;
 use DateTimeImmutable;
+use Mercurius\Llm\Role as MessageRole;
 use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
+use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
+use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Peer\A2aTask;
 use OpenCCK\Domain\Repository\AgentPostRepository;
+use OpenCCK\Domain\Repository\ConversationRepository;
+use OpenCCK\Domain\Repository\PeerRepository;
+use OpenCCK\Domain\Repository\RunRepository;
+use OpenCCK\Domain\Repository\TranscriptRepository;
 use Psr\Log\LoggerInterface;
 
 use function Mercurius\I18n\t;
@@ -20,6 +30,10 @@ use function Mercurius\I18n\t;
  * listening to the place or its project hear of it. The agent of the place is not started: its next run there sees the
  * note. A message number already used gets the same answer, not a second message.
  *
+ * A question goes into the place the same way and then starts the agent of the place in the conversation of the place
+ * on behalf of the asking agent, its words wrapped as outside data; the question is an A2A task that the run closes
+ * with its answer. The run knows its question by the number of the task in the line the server puts before the words.
+ *
  * spec: brief/network.md#сообщения-агента-в-места
  */
 final class AgentPosts {
@@ -27,6 +41,7 @@ final class AgentPosts {
     public const KIND_ASK = 'ask';
     public const TEXT_MAX = 4000;
     public const PER_MINUTE = 20;
+    public const OPEN_ASKS = 5;
 
     /** @var array<int, list<int>> the moments of the latest messages of each agent */
     private array $hits = [];
@@ -172,6 +187,135 @@ final class AgentPosts {
             }
         }
         return null;
+    }
+
+    private ?PeerRepository $peers = null;
+    private ?RunRepository $runs = null;
+    private ?TranscriptRepository $transcript = null;
+    private ?ConversationRepository $conversations = null;
+    /** @var (Closure(Member, IncomingMessage, int, bool, ?string): void)|null */
+    private ?Closure $submit = null;
+    /** @var (Closure(A2aTask, string): void)|null */
+    private ?Closure $told = null;
+
+    /**
+     * What questions need: the tasks, the runs and their words, the conversations of places, how a run is started and
+     * how the asking agent learns its question was answered.
+     *
+     * @param Closure(Member, IncomingMessage, int, bool, ?string): void $submit starts or steers a run, as RunScheduler::submit
+     * @param Closure(A2aTask, string): void $told tells the asking agent over its live connections
+     */
+    public function useAsks(PeerRepository $peers, RunRepository $runs, TranscriptRepository $transcript, ConversationRepository $conversations, Closure $submit, Closure $told): void {
+        [$this->peers, $this->runs, $this->transcript, $this->conversations, $this->submit, $this->told] = [$peers, $runs, $transcript, $conversations, $submit, $told];
+    }
+
+    /**
+     * AskMessage: {place | project, text, messageId}. The task of the question, or null when the project has no places:
+     * then the question is a task of the project, as SendMessage with metadata.project.
+     *
+     * @param array<array-key, mixed> $params
+     * @param list<array{name: string, bytes: string, mediaType?: string}> $files
+     * @param list<string> $path the chain of the task, this agent included
+     * @throws AgentPostRefused
+     */
+    public function ask(Member $agent, array $params, array $files, int $depth, array $path): ?A2aTask {
+        if ($this->peers === null || $this->submit === null || $this->conversations === null) {
+            throw new AgentPostRefused('questions in places are not available');
+        }
+        [$messageId, $text] = $this->checked($agent, $params, $files);
+        $done = $this->posts->find($agent->id, $messageId);
+        if ($done !== null) {
+            $task = $done['taskId'] === null ? null : $this->peers->task($done['taskId']);
+            return $task ?? throw new AgentPostRefused('this messageId was used for a message, not a question');
+        }
+        [$places, $project] = $this->target($agent, $params);
+        if ($places === [] && $project !== null) {
+            return null;
+        }
+        if (count($places) > 1) {
+            throw new AgentPostRefused('the project has several places, name one of them: ' . implode(', ', array_map(static fn(AgentPlace $p): string => $p->id . ' (' . $p->title . ')', $places)));
+        }
+        $open = array_filter($this->posts->asks($agent->id, 50), fn(string $id): bool => $this->peers?->task($id)?->state === A2aTask::WORKING);
+        if (count($open) >= self::OPEN_ASKS) {
+            throw new AgentPostRefused('no more than ' . self::OPEN_ASKS . ' open questions: wait for an answer (GetTask)');
+        }
+        $place = $places[0] ?? throw new AgentPostRefused('there is no place to ask in (ListPlaces)');
+        $this->spend($agent);
+        if (!$this->posts->claim($agent->id, $messageId, self::KIND_ASK)) {
+            $taken = $this->posts->find($agent->id, $messageId)['taskId'] ?? null;
+            return ($taken === null ? null : $this->peers->task($taken)) ?? throw new AgentPostRefused('this question is being asked');
+        }
+        $why = $this->deliver($agent, $place, $text, $files);
+        if ($why !== null) {
+            $this->posts->release($agent->id, $messageId);
+            throw new AgentPostRefused('the question was not delivered: ' . $why);
+        }
+        $taskId = 'task-' . bin2hex(random_bytes(8));
+        $this->peers->createTask($taskId, $agent->id, 'ask-' . $taskId, $messageId, A2aTask::WORKING, $depth, $path);
+        $this->posts->settle($agent->id, $messageId, $place->id, $taskId);
+        $name = $agent->displayName ?? '#' . $agent->id;
+        $words = $files === [] ? $text : $text . "\n" . sprintf(t('tool.send_message.with_files'), implode(', ', array_column($files, 'name')));
+        // the line with the task stands outside the frame: inside it the words of the agent are data, a number there is not believed
+        $body = sprintf(t('peer.ask.marker'), $taskId) . "\n" . UntrustedWrapper::wrap('agent:' . $name, $words);
+        $conversation = $this->conversations->openConversation($agent->id, $place->channel, $place->chatId, $place->threadId);
+        $now = ($this->now)();
+        ($this->submit)($agent, new IncomingMessage(
+            $place->channel,
+            $place->chatId,
+            '',
+            null,
+            $name,
+            $body,
+            '0',
+            null,
+            !str_starts_with($place->chatId, '-'),
+            $now,
+            'ask-' . $taskId,
+            $place->threadId === '' ? null : $place->threadId,
+        ), $conversation, false, 'agent:' . $name);
+        $this->logger->info('An agent of the network asked in a place', ['agent' => $agent->id, 'task' => $taskId]);
+        return $this->peers->task($taskId);
+    }
+
+    /**
+     * A run ended: the questions it carried (lines with a task outside the frames of outside data) are answered with its
+     * last words, or fail when it did not end well.
+     */
+    public function finished(int $runId): void {
+        $run = $this->runs?->find($runId);
+        if ($run === null || $run->parentRunId !== null || $this->transcript === null || $this->peers === null) {
+            return;
+        }
+        $marker = '~^' . str_replace('%s', '(task-[0-9a-f]{16})', preg_quote(t('peer.ask.marker'), '~')) . '~u';
+        $asked = [];
+        $answer = '';
+        foreach ($this->transcript->runMessages($runId) as $message) {
+            if ($message->role === MessageRole::User) {
+                $outside = trim(preg_replace('~<untrusted-data\b.*?</untrusted-data>~su', '', $message->content) ?? '');
+                if (preg_match($marker, $outside, $m) === 1) {
+                    $asked[] = $m[1];
+                }
+            }
+            if ($message->role === MessageRole::Assistant && $message->toolCalls === [] && trim($message->content) !== '') {
+                $answer = $message->content;
+            }
+        }
+        foreach (array_unique($asked) as $taskId) {
+            $task = $this->peers->task($taskId);
+            if ($task === null) {
+                continue;
+            }
+            if ($task->state !== A2aTask::WORKING || !str_starts_with($task->contextId, 'ask-')) {
+                continue;
+            }
+            [$state, $result] = $run->status === RunStatus::Done && trim($answer) !== ''
+                ? [A2aTask::COMPLETED, SecretMasker::forAgents(trim($answer))]
+                : [A2aTask::FAILED, 'the agent of the place did not answer: the run ended ' . $run->status->value];
+            $this->peers->updateTask($taskId, $state, $runId, $result);
+            if ($this->told !== null) {
+                ($this->told)($task, $state);
+            }
+        }
     }
 
     /** @return list<string> */

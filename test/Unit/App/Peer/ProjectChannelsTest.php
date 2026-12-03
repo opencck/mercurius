@@ -142,6 +142,29 @@ final class ProjectChannelsTest extends AsyncTestCase {
         self::assertStringContainsString('ListPlaces', (string) ($refused['error']['message'] ?? ''));
     }
 
+    /** spec: brief/network.md#сообщения-агента-в-места — AskMessage answers with a task; a loop is refused before sending */
+    public function testAskMessageAnswersWithATaskAndRefusesALoop(): void {
+        $server = $this->server();
+        $this->projects->activate('telegram', '-100600', $this->project->id, '3');
+        $places = new \OpenCCK\App\Peer\AgentPlaces(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram');
+        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->principals, static fn(): bool => true);
+        $posts = new \OpenCCK\App\Peer\AgentPosts($places, new \OpenCCK\Test\Support\InMemoryAgentPostRepository(), $this->stack->channel, $events, static function (): void {}, new NullLogger());
+        $submitted = 0;
+        $posts->useAsks(new InMemoryPeerRepository(), $this->stack->runs, $this->stack->transcript, $this->stack->conversations, static function () use (&$submitted): void {
+            $submitted++;
+        }, $server->notifyTask(...));
+        $server->useAgentPosts($posts);
+
+        $loop = $this->call($server, $this->agent, 'AskMessage', ['place' => '-100600/3', 'text' => 'Кто тут?', 'messageId' => 'q1', 'metadata' => ['mercurius' => ['path' => [$server->chainName()]]]]);
+        self::assertSame(A2aServer::ERR_INVALID_PARAMS, $loop['error']['code'] ?? null);
+        self::assertSame([[], 0], [$this->stack->channel->log, $submitted], 'nothing is sent for a question that came around');
+
+        /** @var array{result?: array{task?: array{status?: array{state?: string}}}} $asked */
+        $asked = $this->call($server, $this->agent, 'AskMessage', ['place' => '-100600/3', 'text' => 'Кто тут?', 'messageId' => 'q2']);
+        self::assertSame('TASK_STATE_WORKING', $asked['result']['task']['status']['state'] ?? null);
+        self::assertSame(1, $submitted);
+    }
+
     public function testAnAgentListsItsProjectsSubscribesAndLeaves(): void {
         $server = $this->server();
 

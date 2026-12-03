@@ -22,4 +22,11 @@ interface AgentPostRepository {
 
     /** @return array{kind: string, place: string, taskId: ?string}|null */
     public function find(int $principalId, string $messageId): ?array;
+
+    /**
+     * The tasks of the latest questions of the agent, newest first.
+     *
+     * @return list<string>
+     */
+    public function asks(int $principalId, int $limit): array;
 }

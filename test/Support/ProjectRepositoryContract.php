@@ -163,11 +163,9 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         $this->projects->activate('telegram', '-100888', $project->id, '5');
         $this->projects->activate('a2a', 'a2a-3', $project->id);
 
-        $places = $this->projects->placesOf($project->id);
-        usort($places, static fn(array $a, array $b): int => $a['chatId'] <=> $b['chatId']);
-        self::assertSame([
+        self::assertEqualsCanonicalizing([
             ['channel' => 'telegram', 'chatId' => '-100777', 'threadId' => ''],
             ['channel' => 'telegram', 'chatId' => '-100888', 'threadId' => '5'],
-        ], $places);
+        ], $this->projects->placesOf($project->id));
     }
 }

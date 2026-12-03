@@ -91,6 +91,7 @@ final class A2aServer implements JobRuns {
         // spec: brief/network.md#сообщения-агента-в-места — the chats and topics this agent may write and ask in
         'ListPlaces' => ['places', true],
         'PostMessage' => ['post', true],
+        'AskMessage' => ['ask', true],
         // spec: brief/network.md#справочник-сети — the directory of the network, for an agent with the permission peers
         'ListPeers' => ['peers', true],
     ];
@@ -196,6 +197,41 @@ final class A2aServer implements JobRuns {
         } catch (AgentPostRefused $e) {
             return self::error($id, self::ERR_INVALID_PARAMS, $e->getMessage());
         }
+    }
+
+    /**
+     * AskMessage: the question goes into the place and starts the agent there; the answer is an A2A task, read with
+     * GetTask and told with TaskStatusUpdate. A question that came around the chain is refused before it is sent; one to a
+     * project without places is a task of the project, as SendMessage with metadata.project.
+     *
+     * @param array<array-key, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function ask(Member $agent, mixed $id, array $params, string $via): array {
+        if ($this->posts === null) {
+            return self::error($id, self::ERR_METHOD_NOT_FOUND, 'questions in places are not available');
+        }
+        [$depth, $path] = self::chain($params);
+        if (in_array($this->chainName(), $path, true) || $depth >= self::MAX_DEPTH) {
+            return self::error($id, self::ERR_INVALID_PARAMS, 'the question came around the chain of agents or the chain is longer than ' . self::MAX_DEPTH);
+        }
+        $parts = isset($params['files']) && is_array($params['files']) ? $params['files'] : [];
+        try {
+            $task = $this->posts->ask($agent, $params, $this->files?->ofMessage($agent->id, ['parts' => $parts]) ?? self::files(['parts' => $parts]), $depth, [...$path, $this->chainName()]);
+        } catch (AgentPostRefused $e) {
+            return self::error($id, self::ERR_INVALID_PARAMS, $e->getMessage());
+        }
+        if ($task !== null) {
+            return self::result($id, $this->view($task), true);
+        }
+        $text = isset($params['text']) && is_string($params['text']) ? $params['text'] : '';
+        $metadata = isset($params['metadata']) && is_array($params['metadata']) ? $params['metadata'] : [];
+        return $this->send($agent, $id, ['message' => ['messageId' => $params['messageId'] ?? '', 'parts' => [['text' => $text], ...$parts], 'metadata' => ['project' => $params['project'] ?? null]], 'metadata' => $metadata], true, $via);
+    }
+
+    /** Tells the agent of a task over its live connections that the task changed: the answer of a question. */
+    public function notifyTask(A2aTask $task, string $state): void {
+        $this->tell($task, $state);
     }
 
     private ?ProjectChannels $channels = null;
@@ -680,6 +716,7 @@ final class A2aServer implements JobRuns {
             'peers' => [200, $this->peerDirectory($agent, $id)],
             'places' => [200, $this->placesOf($agent, $id)],
             'post' => [200, $this->post($agent, $id, $params)],
+            'ask' => [200, $this->ask($agent, $id, $params, $via)],
             default => [200, self::error($id, self::ERR_METHOD_NOT_FOUND, 'method not found: ' . $method)],
         };
     }
