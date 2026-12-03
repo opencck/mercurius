@@ -286,6 +286,8 @@ $peerDirectory = new \OpenCCK\App\Peer\PeerDirectory(
     },
 );
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerDirectoryTool($peerDirectory, $peerNetwork));
+// spec: brief/network.md#сообщения-агента-в-места — this agent writes and asks in the places a neighbour gave it
+$tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($peerNetwork, $conversations, $peerRepository));
 // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what this agent gave to neighbours, for /usage and the metrics
 $givenUsage = null;
 $givenMetrics = null;

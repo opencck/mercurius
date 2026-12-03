@@ -206,19 +206,116 @@ final class PeerNetwork {
      * @return array<array-key, mixed>
      */
     public function directoryOf(string $peerName): array {
+        return $this->callPeer($peerName, static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'ListPeers', []), fn(\OpenCCK\Domain\Peer\Peer $p, string $token): array => $this->client->peers($p, $token));
+    }
+
+    /**
+     * The places of a neighbour this agent may write and ask in (ListPlaces).
+     *
+     * spec: brief/network.md#сообщения-агента-в-места
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    public function placesOf(string $peerName): array {
+        $answer = $this->callPeer($peerName, static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'ListPlaces', []), fn(\OpenCCK\Domain\Peer\Peer $p, string $token): array => ['places' => $this->client->places($p, $token)]);
+        $found = [];
+        /** @var mixed $place */
+        foreach (isset($answer['places']) && is_array($answer['places']) ? $answer['places'] : [] as $place) {
+            if (is_array($place)) {
+                $found[] = $place;
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * Writes into a place of a neighbour, or into all places of its project (PostMessage); the places it went to.
+     *
+     * spec: brief/network.md#сообщения-агента-в-места
+     *
+     * @return list<string>
+     */
+    public function postTo(Member $who, string $peerName, ?string $place, ?string $project, string $text): array {
+        $this->mayAddress($who);
+        $messageId = 'msg-' . bin2hex(random_bytes(8));
+        $text = SecretMasker::forAgents($text);
+        $answer = $this->callPeer(
+            $peerName,
+            static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'PostMessage', self::placed($messageId, $place, $project, $text)),
+            fn(\OpenCCK\Domain\Peer\Peer $p, string $token): array => $this->client->post($p, $token, $messageId, $place, $project, $text),
+        );
+        $posted = [];
+        /** @var mixed $id */
+        foreach (isset($answer['posted']) && is_array($answer['posted']) ? $answer['posted'] : [] as $id) {
+            if (is_string($id)) {
+                $posted[] = $id;
+            }
+        }
+        return $posted;
+    }
+
+    /**
+     * Asks in a place of a neighbour (AskMessage): the question is a task there, followed here as an outgoing task whose
+     * answer comes into the conversation that asked, as the answer of a delegated task does.
+     *
+     * spec: brief/network.md#сообщения-агента-в-места
+     *
+     * @param list<string> $path
+     */
+    public function askIn(Member $who, string $peerName, ?string $place, ?string $project, string $text, string $channel, string $chatId, int $depth, array $path, ?int $leaderRun = null): OutgoingTask {
+        $this->mayAddress($who);
+        $messageId = 'msg-' . bin2hex(random_bytes(8));
+        $me = $this->self !== '' ? $this->self : 'key:' . $this->identity->fingerprint();
+        $path = end($path) === $me ? $path : [...$path, $me];
+        $text = SecretMasker::forAgents($text);
+        $remote = A2aClient::taskOf($this->callPeer(
+            $peerName,
+            static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'AskMessage', self::placed($messageId, $place, $project, $text) + ['metadata' => ['mercurius' => ['depth' => $depth + 1, 'path' => $path]]]),
+            fn(\OpenCCK\Domain\Peer\Peer $p, string $token): array => $this->client->ask($p, $token, $messageId, $place, $project, $text, $depth + 1, $path),
+        ));
+        $remoteId = A2aClient::taskId($remote) ?? throw new DomainException(t('peer.peer_network.sosed_ne_vernul_nomer_zadachi'));
+        $state = A2aClient::state($remote);
+        $out = $this->peers->addOutgoing($peerName, $remoteId, $who->id, $channel, $chatId, mb_substr($text, 0, 500), $state === '' ? A2aTask::SUBMITTED : $state, $leaderRun, A2aClient::contextOf($remote));
+        if (in_array($state, A2aTask::TERMINAL, true)) {
+            $this->finish($out, $state, A2aClient::answer($remote), []);
+        }
+        return $out;
+    }
+
+    /** Only the owner and agents address neighbours, as with tasks. */
+    private function mayAddress(Member $who): void {
+        if (!$who->isOwner() && $who->kind !== MemberKind::Agent) {
+            throw new DomainException(t('peer.peer_network.otdavat_zadachi_sosedyam_mozhet_vladelet'));
+        }
+    }
+
+    /** @return array<string, string> the params of a message into a place, over a live connection */
+    private static function placed(string $messageId, ?string $place, ?string $project, string $text): array {
+        return ($place !== null && $place !== '' ? ['place' => $place] : ['project' => (string) $project]) + ['text' => $text, 'messageId' => $messageId];
+    }
+
+    /**
+     * Calls a neighbour over a live connection with it, or by its card with its token from the vault.
+     *
+     * @param Closure(\Mercurius\Peer\A2aSocket): array<array-key, mixed> $over
+     * @param Closure(\OpenCCK\Domain\Peer\Peer, string): array<array-key, mixed> $direct
+     * @return array<array-key, mixed>
+     */
+    private function callPeer(string $peerName, Closure $over, Closure $direct): array {
         $peer = $this->peers->peer($peerName);
         // spec: brief/network.md#подключения-агентов — an agent that connected here is reached over its connection
         $link = $peer === null ? $this->links?->named($peerName) : null;
         try {
             if ($link !== null) {
-                return A2aClient::over($link, 'ListPeers', []);
+                return $over($link);
             }
             if ($peer === null) {
                 throw new DomainException(sprintf(t('peer.peer_network.soseda_net'), $peerName));
             }
             $owner = ($this->owner)() ?? throw new DomainException(t('peer.peer_network.vladelets_ne_nayden'));
             $token = $this->vault->reveal($peer->secret, $owner) ?? throw new DomainException(sprintf(t('peer.peer_network.net_tokena_soseda_sekret'), $peer->secret));
-            return $this->followed($peer, fn(\OpenCCK\Domain\Peer\Peer $p): array => $this->client->peers($p, $token));
+            /** @var array<array-key, mixed> */
+            return $this->followed($peer, static fn(\OpenCCK\Domain\Peer\Peer $p): array => $direct($p, $token));
         } catch (\RuntimeException $e) {
             throw new DomainException($e->getMessage());
         }

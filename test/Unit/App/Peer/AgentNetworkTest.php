@@ -408,6 +408,78 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertStringContainsString('1500', $text);
     }
 
+    /**
+     * The follower lets the leader write and ask in a topic: the leader's tool lists it, posts there and asks there.
+     *
+     * @return array{\OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool, ToolContext, PeerNetwork, InMemoryPeerRepository, \OpenCCK\App\Peer\AgentPosts}
+     */
+    private function placesAtTheFollower(): array {
+        $streams = new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository();
+        $streams->grant($this->leaderAgent()->id, 'telegram', '-100500', '7', 'the topic', null);
+        $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
+        $places = new \OpenCCK\App\Peer\AgentPlaces($streams, $projects, new \OpenCCK\App\Peer\ProjectChannels($projects, new \OpenCCK\Test\Support\InMemoryProjectLinkRepository()), static fn(string $channel, string $chat): bool => $chat === '-100500');
+        $events = new \OpenCCK\App\Peer\ProjectEvents($this->follower->runs, $this->follower->conversations, $this->follower->transcript, $projects, $this->follower->principals, static fn(): bool => true);
+        $posts = new \OpenCCK\App\Peer\AgentPosts($places, new \OpenCCK\Test\Support\InMemoryAgentPostRepository(), $this->follower->channel, $events, static function (): void {}, new NullLogger());
+        $scheduler = $this->follower->scheduler;
+        $posts->useAsks($this->followerPeers, $this->follower->runs, $this->follower->transcript, $this->follower->conversations, static function (Member $who, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
+            $scheduler->submit($who, $message, $conversation, $silence, $outside);
+        }, $this->server->notifyTask(...));
+        $this->server->useAgentPlaces($places);
+        $this->server->useAgentPosts($posts);
+
+        $leader = new AgentStack(new ScriptedLlm([]));
+        $owner = $leader->principals->ensureOwner('telegram', '7', 'Owner of leader');
+        $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
+        $vault->put('follower-entrance', 'token', self::ENTRANCE, $owner);
+        $leaderPeers = new InMemoryPeerRepository();
+        $network = $this->network($leaderPeers, $leader, $this->leaderKey, self::LEADER, $owner, $vault);
+        $network->add($owner, 'follower', self::FOLLOWER, 'follower-entrance');
+        $conversation = $leader->conversations->openConversation($owner->id, 'telegram', '7');
+        $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($network, $leader->conversations, $leaderPeers);
+        return [$tool, new ToolContext(41, $conversation, $owner, new NullCancellation()), $network, $leaderPeers, $posts];
+    }
+
+    /** spec: brief/network.md#сообщения-агента-в-места — the places of a neighbour, a message and a question there */
+    public function testTheLeaderListsPostsAndAsksInAPlaceOfTheFollower(): void {
+        $this->follower(new ScriptedLlm([ScriptedLlm::text('Всё идёт по плану.')]));
+        [$tool, $context, $network, $leaderPeers, $posts] = $this->placesAtTheFollower();
+
+        $listed = $tool->execute(['action' => 'places', 'peer' => 'follower'], $context);
+        self::assertFalse($listed->isError, $listed->content);
+        self::assertStringContainsString('-100500/7', $listed->content);
+
+        $posted = $tool->execute(['action' => 'post', 'peer' => 'follower', 'place' => '-100500/7', 'text' => 'Сборка готова'], $context);
+        self::assertFalse($posted->isError, $posted->content);
+        self::assertSame([sprintf(t('peer.post.header'), 'leader') . 'Сборка готова'], $this->follower->channel->texts('send'));
+
+        $asked = $tool->execute(['action' => 'ask', 'peer' => 'follower', 'place' => '-100500/7', 'text' => 'Как дела?'], $context);
+        self::assertFalse($asked->isError, $asked->content);
+        delay(0.6);
+        $run = $this->follower->runs->find(1);
+        self::assertNotNull($run, 'the question started the agent of the place');
+        $posts->finished($run->id);
+        $network->poll();
+
+        $out = $leaderPeers->outgoingOfRun(41);
+        self::assertCount(1, $out);
+        self::assertSame(A2aTask::COMPLETED, $out[0]['state'], 'the answer came back to the leader');
+        self::assertStringContainsString('Всё идёт по плану.', (string) json_encode($this->follower->channel->log, JSON_UNESCAPED_UNICODE), 'the answer is said in the place');
+    }
+
+    /** spec: brief/network.md#сообщения-агента-в-места — a place the neighbour did not give is refused with why */
+    public function testAPlaceNotGivenIsRefused(): void {
+        $this->follower(new ScriptedLlm([]));
+        [$tool, $context] = $this->placesAtTheFollower();
+
+        $refused = $tool->execute(['action' => 'post', 'peer' => 'follower', 'place' => '-100999', 'text' => 'Привет'], $context);
+
+        self::assertTrue($refused->isError);
+        self::assertStringContainsString('ListPlaces', $refused->content);
+        self::assertSame([], $this->follower->channel->texts('send'));
+        self::assertTrue($tool->execute(['action' => 'post', 'peer' => 'nobody', 'place' => '-100500/7', 'text' => 'Привет'], $context)->isError, 'an unknown neighbour');
+        self::assertTrue($tool->execute(['action' => 'post', 'peer' => 'follower', 'text' => 'Привет'], $context)->isError, 'no place and no project');
+    }
+
     /** spec: brief/network.md#справочник-сети — the directory of a neighbour, asked by ListPeers: with the permission of its role only */
     public function testTheDirectoryOfANeighbourIsAskedWithThePermissionOnly(): void {
         $this->follower(new ScriptedLlm([]));
