@@ -45,7 +45,7 @@ final class SpeechGenerateTest extends AsyncTestCase {
     public function testTheCategoryTakesOpenRouterAndMcp(): void {
         self::assertSame(
             ['openrouter:heygen/heygen-voice-1-turbo:free', 'elevenlabs/eleven-v3', 'mcp-gem:tts'],
-            self::settings(['openrouter:heygen/heygen-voice-1-turbo:free', 'elevenlabs/eleven-v3', 'alibaba:cosyvoice', 'groq:x', 'mcp-gem:tts'])->models('voice'),
+            self::settings(['openrouter:heygen/heygen-voice-1-turbo:free', 'elevenlabs/eleven-v3', 'alibaba:cosyvoice', 'xai:x', 'mcp-gem:tts'])->models('voice'),
         );
     }
 
@@ -99,7 +99,7 @@ final class SpeechGenerateTest extends AsyncTestCase {
 
         [$file, $error] = $media->voice('alibaba:cosyvoice', 'x', new \OpenCCK\Infrastructure\Media\MediaCall(3, 9, new NullCancellation()));
         self::assertNull($file);
-        self::assertStringContainsString('OpenRouter', (string) $error);
+        self::assertSame(sprintf(\Mercurius\I18n\t('media.models.provider_no_kind'), 'alibaba', 'speech', 'groq, openai'), $error, 'a provider that does not speak in the form of OpenAI');
 
         $made = (new MediaMakeTool($sandbox, $media, $settings, 'voice'))->execute(['text' => 'Тест', 'name' => 'test'], self::context());
 
