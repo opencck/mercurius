@@ -55,7 +55,7 @@ final class MediaSettingsTest extends TestCase {
         self::assertSame(['openrouter:bytedance-seed/seedream-4.5', 'google/gemini-3.8-image'], $media->models('image'));
         self::assertSame('обычные картинки — seedream', $media->rules('image'));
         self::assertSame([], MediaSettings::fromEnv([])->models('image'), 'none by default');
-        foreach (['MEDIA_VISION_MODELS' => 'nope:model', 'MEDIA_IMAGE_MODELS' => 'openai:gpt-image-2'] as $key => $bad) {
+        foreach (['MEDIA_VISION_MODELS' => 'nope:model', 'MEDIA_IMAGE_MODELS' => 'groq:flux'] as $key => $bad) {
             try {
                 MediaSettings::fromEnv([$key => $bad]);
                 self::fail($bad . ' was taken');

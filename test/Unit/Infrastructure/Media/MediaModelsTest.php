@@ -120,6 +120,69 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame('media-speech', $this->calls->calls[0]->purpose);
     }
 
+    /** @param array<string, array{int, array<non-empty-string, string>, string}> $responses */
+    private function withProviders(array $responses, bool $keys = true): MediaModels {
+        $http = $this->http = new FakeHttpClient($responses);
+        $this->calls = new InMemoryLlmCallRepository();
+        $access = static fn(string $provider): ?array => $keys && in_array($provider, ['groq', 'xai'], true)
+            ? ['base' => \Mercurius\Llm\Provider\MediaApis::address($provider) ?? '', 'key' => $provider . '-key']
+            : null;
+        return new MediaModels(new HttpClient($http, []), 'or-key', null, MediaSettings::fromEnv([]), static fn(string $n): ?string => null, $this->calls, providerAccess: $access);
+    }
+
+    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — Groq Whisper by the key of Groq at its address */
+    public function testSpeechOfGroqIsHeardAtItsAddressWithItsKey(): void {
+        $models = $this->withProviders(['https://api.groq.com/openai/v1/audio/transcriptions' => [200, [], '{"text":"Голос через Groq."}']]);
+
+        $answer = $models->transcribe('groq:whisper-large-v3-turbo', 'OGG', 'voice-1.ogg', self::call());
+
+        self::assertSame('Голос через Groq.', $answer->text);
+        self::assertSame('Bearer groq-key', $this->http->headers[0]['authorization'] ?? null);
+        self::assertStringContainsString('whisper-large-v3-turbo', $this->http->bodies[0]);
+        self::assertStringNotContainsString('groq:', $this->http->bodies[0], 'the model goes without the provider');
+        self::assertSame(['media-speech', 'groq:whisper-large-v3-turbo'], [$this->calls->calls[0]->purpose, $this->calls->calls[0]->model]);
+    }
+
+    public function testSpeechOfGroqIsSaidAsWavWithItsVoice(): void {
+        $wav = 'RIFF' . pack('V', 40) . 'WAVE' . 'fmt ' . pack('VvvVVvv', 16, 1, 1, 24000, 48000, 2, 16) . 'data' . pack('V', 4) . 'ABCD';
+        $models = $this->withProviders(['https://api.groq.com/openai/v1/audio/speech' => [200, ['content-type' => 'audio/wav'], $wav]]);
+
+        [$file, $error] = $models->voice('groq:canopylabs/orpheus-v1-english', 'Hello there.', self::call());
+
+        self::assertNull($error);
+        self::assertSame(['speech.wav', 'audio/wav', 'autumn'], [$file['name'] ?? null, $file['type'] ?? null, $file['voice'] ?? null]);
+        /** @var array<string, mixed> $body */
+        $body = json_decode($this->http->bodies[0], true, 16, JSON_THROW_ON_ERROR);
+        self::assertSame(['model' => 'canopylabs/orpheus-v1-english', 'input' => 'Hello there.', 'response_format' => 'wav', 'voice' => 'autumn'], $body);
+        self::assertSame('media-voice', $this->calls->calls[0]->purpose);
+    }
+
+    public function testAPictureOfXaiIsDrawnByItsImagesApi(): void {
+        $models = $this->withProviders(['https://api.x.ai/v1/images/generations' => [200, ['content-type' => 'application/json'], '{"data":[{"b64_json":"' . base64_encode('PNG') . '"}]}']]);
+
+        $drawn = $models->draw('xai:grok-imagine-image', 'кот', '1:1', self::call());
+
+        self::assertNull($drawn->error);
+        self::assertSame('PNG', $drawn->images[0]->bytes ?? null);
+        self::assertSame('Bearer xai-key', $this->http->headers[0]['authorization'] ?? null);
+        self::assertSame('media-image', $this->calls->calls[0]->purpose);
+    }
+
+    public function testAProviderWithoutItsKeyOrWithoutTheKindSaysSo(): void {
+        $models = $this->withProviders([], keys: false);
+        $answer = $models->transcribe('groq:whisper-large-v3', 'OGG', 'v.ogg', self::call());
+        self::assertStringContainsString('GROQ_API_KEY', (string) $answer->error);
+        self::assertSame([], $this->http->requested, 'nothing went anywhere');
+
+        $models = $this->withProviders([]);
+        $answer = $models->transcribe('anthropic:claude-haiku-5-5', 'OGG', 'v.ogg', self::call());
+        self::assertNotNull($answer->error);
+        self::assertSame([], $this->http->requested, 'not to OpenRouter under the name of another provider');
+        $drawn = $models->draw('groq:flux', 'кот', null, self::call());
+        self::assertNotNull($drawn->error);
+        self::assertSame([], $this->http->requested);
+    }
+
     public function testAnEndpointInsideTheHostNetworkIsReachedDirectlyAndTheRestByTheModelsRoute(): void {
         $routed = new FakeHttpClient(['https://openrouter.ai/api/v1/audio/transcriptions' => [200, [], '{"text":"через маршрут"}']]);
         $direct = new FakeHttpClient([

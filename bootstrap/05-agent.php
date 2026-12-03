@@ -299,6 +299,13 @@ $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
         $url = $llmSettings->baseUrls['alibaba'] ?? \Mercurius\Llm\Compatible\Presets::of('alibaba')?->urls[0];
         return $key === null || $url === null ? null : ['key' => $key, 'url' => $url];
     },
+    // spec: brief/models.md#медиа-у-провайдеров-по-ключу — speech, transcription and pictures of a provider by its key
+    //       and the address of its text models (the owner's regional one first); only the providers of MediaApis
+    providerAccess: static function (string $provider) use ($llmSettings): ?array {
+        $key = $llmSettings->key($provider);
+        $base = \Mercurius\Llm\Provider\MediaApis::address($provider, $provider === \OpenCCK\Domain\Agent\ModelRef::GEMINI ? null : ($llmSettings->baseUrls[$provider] ?? null));
+        return $key === null || $base === null ? null : ['base' => $base, 'key' => $key];
+    },
 );
 // spec: brief/operations.md#расход-что-знает-агент — a picture a run looked at counts in the tokens of that run
 $mediaModels->useRuns($runs);

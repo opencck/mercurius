@@ -19,6 +19,7 @@ use Mercurius\Llm\Message;
 use Mercurius\Llm\OpenAI\OpenAIClient;
 use Mercurius\Llm\OpenRouter\ImageClient;
 use Mercurius\Llm\OpenRouter\OpenRouterClient;
+use Mercurius\Llm\Provider\MediaApis;
 use Mercurius\Llm\RetryingClient;
 use Mercurius\Llm\Usage;
 use OpenCCK\Domain\Agent\ModelRef;
@@ -70,7 +71,34 @@ final class MediaModels {
         private readonly ?Closure $alibaba = null,
         /** seconds between the questions about a video job; null — what each provider advises */
         private readonly ?float $videoPollEvery = null,
+        /** @var (Closure(string): ?array{base: string, key: string})|null the address and the key of a provider with a key, for its media */
+        private readonly ?Closure $providerAccess = null,
     ) {}
+
+    /**
+     * A model of a provider with a key whose media go by the API of OpenAI: [provider, model, base, key]; a string —
+     * why it cannot be called (the provider gives no such kind, or has no key); null — not such a model (OpenRouter,
+     * an own endpoint, an MCP, a neighbour, a bare author/slug).
+     *
+     * spec: brief/models.md#медиа-у-провайдеров-по-ключу
+     *
+     * @return array{string, string, string, string}|string|null
+     */
+    private function provided(string $ref, string $kind): array|string|null {
+        if (preg_match('~^([a-z][a-z0-9_-]*):(.+)$~', $ref, $parts) !== 1 || $parts[1] === ModelRef::OPENROUTER || $parts[1] === 'custom'
+            || str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || MediaSettings::peerRef($ref)) {
+            return null;
+        }
+        [, $provider, $model] = $parts;
+        if (!MediaApis::supports($provider, $kind)) {
+            return sprintf(t('media.models.provider_no_kind'), $provider, $kind, implode(', ', MediaApis::providers($kind)));
+        }
+        $access = $this->providerAccess === null ? null : ($this->providerAccess)($provider);
+        if ($access === null) {
+            return sprintf(t('media.models.no_key'), \OpenCCK\Domain\Agent\ProviderProfile::of($provider)->keyEnv ?? strtoupper($provider) . '_API_KEY');
+        }
+        return [$provider, $model, $access['base'], $access['key']];
+    }
 
     private ?\OpenCCK\Domain\Repository\RunRepository $runs = null;
 
@@ -181,19 +209,32 @@ final class MediaModels {
             [, $files, $error] = $this->viaMcp($ref, 'voice', 'media-voice', ['text' => $text], $call);
             return [$files[0] ?? null, $error ?? ($files === [] ? t('media.mcp.no_file') : null)];
         }
-        if (!MediaSettings::openRouter($ref)) {
-            return [null, sprintf(t('media.mcp.only_mcp'), $ref)];
+        // spec: brief/models.md#медиа-у-провайдеров-по-ключу — a model of a provider that gives the speech API of OpenAI
+        $provided = $this->provided($ref, MediaApis::SPEECH);
+        if (is_string($provided)) {
+            return [null, $provided];
         }
-        if ($this->openRouterKey === null) {
-            return [null, sprintf(t('media.models.no_key'), 'OPENROUTER_API_KEY')];
+        if ($provided === null) {
+            if (!MediaSettings::openRouter($ref)) {
+                return [null, sprintf(t('media.mcp.only_mcp'), $ref)];
+            }
+            if ($this->openRouterKey === null) {
+                return [null, sprintf(t('media.models.no_key'), 'OPENROUTER_API_KEY')];
+            }
+            $model = str_starts_with($ref, ModelRef::OPENROUTER . ':') ? substr($ref, strlen(ModelRef::OPENROUTER) + 1) : $ref;
+            $key = $this->openRouterKey;
+            $make = fn(): \Mercurius\Llm\SpeechResult => (new \Mercurius\Llm\OpenRouter\SpeechClient($this->http, $key, appName: 'Mercurius'))
+                ->generate(new \Mercurius\Llm\SpeechRequest($model, $text, $voice, $instructions), $call->cancellation);
+        } else {
+            [$provider, $model, $base, $key] = $provided;
+            $make = fn(): \Mercurius\Llm\SpeechResult => (new \Mercurius\Llm\OpenAI\AudioClient($this->clientFor($base), $key, $base, $provider))
+                ->speak(new \Mercurius\Llm\SpeechRequest($model, $text, $voice ?? MediaApis::voice($provider, $model), $instructions), MediaApis::speechFormat($provider), MediaApis::speechLimit($provider), $call->cancellation);
         }
-        $model = str_starts_with($ref, ModelRef::OPENROUTER . ':') ? substr($ref, strlen(ModelRef::OPENROUTER) + 1) : $ref;
         $started = microtime(true);
         $result = null;
         $error = null;
         try {
-            $result = (new \Mercurius\Llm\OpenRouter\SpeechClient($this->http, $this->openRouterKey, appName: 'Mercurius'))
-                ->generate(new \Mercurius\Llm\SpeechRequest($model, $text, $voice, $instructions), $call->cancellation);
+            $result = $make();
         } catch (CancelledException $e) {
             throw $e;
         } catch (LlmException $e) {
@@ -203,7 +244,7 @@ final class MediaModels {
         } catch (Throwable $e) {
             $error = t('media.models.no_answer') . (new \ReflectionClass($e))->getShortName();
         }
-        $info = $this->catalog === null ? null : ($this->catalog)(ModelRef::OPENROUTER . ':' . $model);
+        $info = $this->catalog === null || $provided !== null ? null : ($this->catalog)(ModelRef::OPENROUTER . ':' . $model);
         // a speech model priced by the character: the price of its input is per character, nothing for the output
         $cost = $result !== null && $info !== null && $info->inputPricePerToken !== null && ($info->outputPricePerToken ?? 0.0) <= 0.0
             ? (float) mb_strlen($text) * $info->inputPricePerToken
@@ -298,17 +339,30 @@ final class MediaModels {
             }
             return new MediaDrawing($images, $error ?? ($images === [] ? t('media.mcp.no_file') : null), $ref);
         }
-        $model = str_starts_with($ref, ModelRef::OPENROUTER . ':') ? substr($ref, strlen(ModelRef::OPENROUTER) + 1) : $ref;
-        if ($this->openRouterKey === null) {
-            return new MediaDrawing([], sprintf(t('media.models.no_key'), 'OPENROUTER_API_KEY'), $ref);
+        // spec: brief/models.md#медиа-у-провайдеров-по-ключу — a model of a provider that gives the images API of OpenAI
+        $provided = $this->provided($ref, MediaApis::IMAGE);
+        if (is_string($provided)) {
+            return new MediaDrawing([], $provided, $ref);
+        }
+        if ($provided === null) {
+            $model = str_starts_with($ref, ModelRef::OPENROUTER . ':') ? substr($ref, strlen(ModelRef::OPENROUTER) + 1) : $ref;
+            if ($this->openRouterKey === null) {
+                return new MediaDrawing([], sprintf(t('media.models.no_key'), 'OPENROUTER_API_KEY'), $ref);
+            }
+            $key = $this->openRouterKey;
+            $make = fn(): \Mercurius\Llm\ImageResult => (new ImageClient($this->http, $key, appName: 'Mercurius'))
+                ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), $call->cancellation);
+        } else {
+            [$provider, $model, $base, $key] = $provided;
+            $make = fn(): \Mercurius\Llm\ImageResult => (new \Mercurius\Llm\OpenAI\ImagesClient($this->clientFor($base), $key, $base, $provider))
+                ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), MediaApis::imageFormat($provider), $call->cancellation);
         }
         $started = microtime(true);
         $images = [];
         $usage = new Usage();
         $error = null;
         try {
-            $result = (new ImageClient($this->http, $this->openRouterKey, appName: 'Mercurius'))
-                ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), $call->cancellation);
+            $result = $make();
             $images = $result->images;
             $usage = $result->usage;
         } catch (CancelledException $e) {
@@ -365,7 +419,13 @@ final class MediaModels {
             [$text, , $error] = $this->viaMcp($ref, 'speech', 'media-speech', ['files' => [$file]], $call);
             return new MediaAnswer($text, $error, $ref);
         }
-        $target = $this->target($ref);
+        // spec: brief/models.md#медиа-у-провайдеров-по-ключу — Groq, DeepInfra, z.ai hear in the form of OpenAI at their
+        //       address with their key; OpenAI by its own key, as before
+        $provided = str_starts_with($ref, ModelRef::OPENAI . ':') ? null : $this->provided($ref, MediaApis::TRANSCRIPTION);
+        if (is_string($provided)) {
+            return new MediaAnswer(null, $provided, $ref);
+        }
+        $target = $provided === null ? $this->target($ref) : [$provided[2], $provided[1], $provided[3]];
         if (is_string($target)) {
             return new MediaAnswer(null, $target, $ref);
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Infrastructure\Config;
 
+use Mercurius\Llm\Provider\MediaApis;
 use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Agent\ProviderProfile;
 
@@ -144,7 +145,13 @@ final class MediaSettings {
         }
         $custom = str_starts_with($ref, 'custom:') ? substr($ref, 7) : null;
         $provider = preg_match(self::REF, $ref, $parts) === 1 && !str_ends_with($ref, ':') ? (($parts[1] ?? '') === '' ? ModelRef::OPENROUTER : $parts[1]) : null;
-        if ($kind === 'image' && ($custom !== null || $provider !== ModelRef::OPENROUTER)) {
+        // spec: brief/models.md#медиа-у-провайдеров-по-ключу — pictures and speech of a provider with a key go by the API
+        //       of OpenAI of that provider, so only one that gives the kind stands in its list
+        if ($kind === 'image') {
+            return $custom === null && $provider !== null && ($provider === ModelRef::OPENROUTER || MediaApis::supports($provider, MediaApis::IMAGE));
+        }
+        if ($kind === 'speech' && $custom === null && $provider !== null
+            && !in_array($provider, [ModelRef::OPENROUTER, ModelRef::OPENAI], true) && !MediaApis::supports($provider, MediaApis::TRANSCRIPTION)) {
             return false;
         }
         return $custom === null
@@ -202,9 +209,15 @@ final class MediaSettings {
         return preg_match('~^peer-[a-z0-9][a-z0-9_-]{0,39}:(.+)$~D', $ref, $match) === 1 && \Mercurius\Peer\Models\ModelId::valid($match[1]);
     }
 
-    /** Whether a model of the voice category can be called: of an MCP, of a neighbour or of OpenRouter. */
+    /**
+     * Whether a model of the voice category can be called: of an MCP, of a neighbour, of OpenRouter, or of a provider
+     * with a key that gives the speech API of OpenAI.
+     *
+     * spec: brief/models.md#медиа-у-провайдеров-по-ключу
+     */
     public static function voiceMaker(string $ref): bool {
-        return str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || self::peerRef($ref) || self::openRouter($ref);
+        return str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || self::peerRef($ref) || self::openRouter($ref)
+            || (preg_match('~^([a-z][a-z0-9_-]*):[^\s]+$~', $ref, $parts) === 1 && MediaApis::supports($parts[1], MediaApis::SPEECH));
     }
 
     /** A model of OpenRouter: openrouter:author/slug or a bare author/slug, a variant (:free) after the slug. */
