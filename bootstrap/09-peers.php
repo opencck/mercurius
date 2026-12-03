@@ -84,6 +84,8 @@ $a2aConnect = static function (string $url, string $token) use ($a2aConnector, $
 // spec: brief/network.md#подключения-агентов — live connections both ways, shared by the client and
 // the server; requests a neighbour sends back on a connection this agent opened are answered by the server
 $a2aLinks = new \Mercurius\Peer\A2aLinks();
+// spec: brief/network.md#как-устроен-вход-mcp — the sessions of /mcp hear the notifications of their key too
+$agentListeners = new \OpenCCK\App\Peer\AgentListeners();
 $a2aServeFor = static function (string $fingerprint, string $name, string $url) use (&$a2aServer): ?\Closure {
     return $a2aServer?->handlerFor($fingerprint, $name, $url);
 };
@@ -194,15 +196,11 @@ $projectEvents = new \OpenCCK\App\Peer\ProjectEvents(
     $transcript,
     new \OpenCCK\Infrastructure\Repository\PostgresProjectRepository($db),
     $principals,
-    static function (int $principalId, string $method, array $params) use ($peerRepository, $a2aLinks): bool {
+    static function (int $principalId, string $method, array $params) use ($peerRepository, $a2aLinks, $agentListeners): bool {
         $sent = false;
         foreach ($peerRepository->keys() as $key) {
             if ($key['principal'] === $principalId && !$key['revoked']) {
-                $socket = $a2aLinks->to($key['fingerprint']);
-                if ($socket !== null) {
-                    $socket->notify($method, $params);
-                    $sent = true;
-                }
+                $sent = $agentListeners->deliver($a2aLinks, $key['fingerprint'], $method, $params) || $sent;
             }
         }
         return $sent;
@@ -294,6 +292,7 @@ $givenUsage = null;
 $givenMetrics = null;
 $peerModelAdmin = null;
 if ($a2aServer !== null) {
+    $a2aServer->useListeners($agentListeners);
     $a2aServer->useDirectory($peerDirectory);
     $scheduler->useJobRuns($a2aServer);
     $peerNetwork->onFinished($a2aServer->chainAnswered(...));
@@ -380,10 +379,10 @@ if ($a2aServer !== null) {
         $providerPauses,
         $llmCalls,
         // a notice to every live connection of the participant: the list of its models changed
-        static function (int $principal, string $method, array $params) use ($peerRepository, $a2aLinks): void {
+        static function (int $principal, string $method, array $params) use ($peerRepository, $a2aLinks, $agentListeners): void {
             foreach ($peerRepository->keys() as $key) {
                 if ($key['principal'] === $principal && !$key['revoked']) {
-                    $a2aLinks->to($key['fingerprint'])?->notify($method, $params);
+                    $agentListeners->deliver($a2aLinks, $key['fingerprint'], $method, $params);
                 }
             }
         },

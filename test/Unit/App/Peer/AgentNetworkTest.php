@@ -245,6 +245,22 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertCount(1, $this->follower->llm->requests);
     }
 
+    /** spec: brief/network.md#как-устроен-вход-mcp — the end of a task reaches the sessions of /mcp of the key too */
+    public function testTheEndOfATaskReachesTheSessionsOfMcpOfTheKey(): void {
+        $this->follower(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
+        $listeners = new \OpenCCK\App\Peer\AgentListeners();
+        $events = new \Mercurius\Peer\Mcp\EventBuffer();
+        $listeners->listen($this->leaderKey->fingerprint(), $events);
+        $this->server->useListeners($listeners);
+
+        $taskId = self::text($this->send('m1', 'Проверь, сколько будет 2+2'), 'result', 'task', 'id');
+        delay(0.05);
+
+        $told = $events->after(0, 10)['events'];
+        self::assertSame('TaskStatusUpdate', \OpenCCK\Test\Support\Json::at($told, 0, 'kind'));
+        self::assertSame(['id' => $taskId, 'state' => A2aTask::COMPLETED], \OpenCCK\Test\Support\Json::at($told, 0, 'data'));
+    }
+
     public function testLoopsDepthAndPingPongAreRefused(): void {
         $this->follower(new ScriptedLlm([]));
 

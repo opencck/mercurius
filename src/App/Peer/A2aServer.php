@@ -907,16 +907,25 @@ final class A2aServer implements JobRuns {
      * spec: brief/network.md#вход-по-websocket-и-несколько-ключей — the end of a task is pushed over a live connection
      * ref: references/hermes-agent/plugins/platforms/a2a/adapter.py@e96221fa:L658-L671 (_record_outcome) — the push when
      *      a task ends; hermes posts to a callback URL, here a notice goes over the connection both sides proved
+     * spec: brief/network.md#как-устроен-вход-mcp — and into the sessions of /mcp of the same key
      */
     private function tell(A2aTask $task, string $state): void {
-        if ($this->links === null) {
+        if ($this->links === null && $this->listeners === null) {
             return;
         }
         foreach ($this->peers->keys() as $key) {
             if ($key['principal'] === $task->principalId && !$key['revoked']) {
-                $this->links->to($key['fingerprint'])?->notify('TaskStatusUpdate', ['id' => $task->id, 'state' => $state]);
+                $this->links?->to($key['fingerprint'])?->notify('TaskStatusUpdate', ['id' => $task->id, 'state' => $state]);
+                $this->listeners?->notify($key['fingerprint'], 'TaskStatusUpdate', ['id' => $task->id, 'state' => $state]);
             }
         }
+    }
+
+    private ?AgentListeners $listeners = null;
+
+    /** spec: brief/network.md#как-устроен-вход-mcp — the sessions of /mcp hear the end of a task as a live connection does */
+    public function useListeners(AgentListeners $listeners): void {
+        $this->listeners = $listeners;
     }
 
     /** Whether a run still waits for tasks it gave to neighbours. */
