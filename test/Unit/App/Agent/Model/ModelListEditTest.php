@@ -141,6 +141,34 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertStringNotContainsString(t('model.catalog.chat_risk'), $tool->describe(['action' => 'add', 'category' => 'image', 'models' => ['mcp-pics:pic-1']]));
     }
 
+    /**
+     * spec: brief/network.md#принимающая-сторона — an empty category of media names the models of its kind the
+     *       neighbours gave: the agent asked to make speech learns where to take a model instead of refusing
+     */
+    public function testEmptyCategoryNamesTheModelsOfNeighbours(): void {
+        $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();
+        $registry->add('peer-north', \OpenCCK\App\Agent\Model\ProviderRegistry::PEER, 'peer|SHA256:aa', 'north', [
+            new \OpenCCK\App\Agent\Model\OfferedModel('mcp-g:tts', 'voice', '', ['text'], null, []),
+            new \OpenCCK\App\Agent\Model\OfferedModel('pic', 'image', '', ['text'], null, []),
+        ]);
+        $registry->known('peer-south', \OpenCCK\App\Agent\Model\ProviderRegistry::PEER, 'peer|SHA256:bb', 'south', [
+            new \OpenCCK\App\Agent\Model\OfferedModel('tts-2', 'voice', '', ['text'], null, []),
+        ], 'no link');
+        $this->roles->useRegistry($registry);
+        $this->settings->set($this->owner, 'MEDIA_IMAGE_MODELS', 'peer-north:pic');
+        $this->later();
+
+        $lines = explode("\n", $this->editor->show());
+        $voice = array_values(array_filter($lines, static fn(string $l): bool => str_starts_with($l, 'voice — ')));
+        $image = array_values(array_filter($lines, static fn(string $l): bool => str_starts_with($l, 'image — ')));
+
+        self::assertCount(1, $voice);
+        self::assertStringContainsString(sprintf(t('model.lists.from_neighbours'), 'peer-north:mcp-g:tts'), $voice[0]);
+        self::assertStringContainsString('model_list add', $voice[0], 'the hint says how to take one');
+        self::assertStringNotContainsString('peer-south', $voice[0], 'a neighbour out of reach is not offered');
+        self::assertSame(['image — MEDIA_IMAGE_MODELS: peer-north:pic'], $image, 'a category with models gets no hint');
+    }
+
     /** spec: brief/network.md#принимающая-сторона — a model of a neighbour stands like a model of an MCP: by its kind */
     public function testPeerModelOnlyIntoItsKind(): void {
         $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();

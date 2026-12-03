@@ -56,9 +56,40 @@ final class ModelListEditor {
         $lines[] = sprintf('%s — %s: %s', ModelLists::FALLBACK_CATEGORY, ModelLists::FALLBACK, $fallback === [] ? '—' : implode(', ', array_map('strval', $fallback)));
         foreach (ModelLists::OTHER as $category => $setting) {
             $models = $this->lists->other($category);
-            $lines[] = sprintf('%s — %s: %s', $category, $setting, $models === [] ? '—' : implode(', ', $models));
+            $line = sprintf('%s — %s: %s', $category, $setting, $models === [] ? '—' : implode(', ', $models));
+            $given = $models === [] ? $this->ofNeighbours(self::KIND_OF[$category] ?? '') : [];
+            if ($given !== []) {
+                $line .= ' ' . sprintf(t('model.lists.from_neighbours'), implode(', ', $given));
+            }
+            $lines[] = $line;
         }
         return implode("\n", $lines);
+    }
+
+    /** how many models of neighbours an empty category names: enough to choose, short enough to read */
+    private const HINTED = 5;
+
+    /**
+     * The models of a kind the neighbours reachable now gave this agent: an empty category names them, so the agent
+     * asked for speech or a picture learns where to take a model instead of refusing.
+     *
+     * spec: brief/network.md#принимающая-сторона
+     * @return list<string>
+     */
+    private function ofNeighbours(string $kind): array {
+        $registry = $this->roles->registry();
+        $found = [];
+        foreach ($registry === null || $kind === '' ? [] : $registry->all() as $provider => $about) {
+            if ($about['source'] !== ProviderRegistry::PEER || !$about['available']) {
+                continue;
+            }
+            foreach ($about['models'] as $model) {
+                if ($model->kind === $kind) {
+                    $found[] = $provider . ':' . $model->id;
+                }
+            }
+        }
+        return count($found) > self::HINTED ? [...array_slice($found, 0, self::HINTED), '…'] : $found;
     }
 
     /**
