@@ -20,6 +20,8 @@ final class PlaceStream {
         public readonly string $threadId,
         public readonly string $title,
         public readonly bool $subscribed,
+        /** the agent may write and ask in the place: spec: brief/network.md#сообщения-агента-в-места */
+        public readonly bool $write = true,
     ) {}
 
     /** Whether something said in this place falls into the stream. */
@@ -27,8 +29,8 @@ final class PlaceStream {
         return $this->channel === $channel && $this->chatId === $chatId && ($this->threadId === '' || $this->threadId === $threadId);
     }
 
-    /** @return array{stream: int, place: string, channel: string, chat: string, thread: string, subscribed: bool} */
+    /** @return array{stream: int, place: string, channel: string, chat: string, thread: string, subscribed: bool, write: bool} */
     public function toArray(): array {
-        return ['stream' => $this->id, 'place' => $this->title, 'channel' => $this->channel, 'chat' => $this->chatId, 'thread' => $this->threadId, 'subscribed' => $this->subscribed];
+        return ['stream' => $this->id, 'place' => $this->title, 'channel' => $this->channel, 'chat' => $this->chatId, 'thread' => $this->threadId, 'subscribed' => $this->subscribed, 'write' => $this->write];
     }
 }

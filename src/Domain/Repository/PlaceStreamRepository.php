@@ -12,8 +12,15 @@ use OpenCCK\Domain\Peer\PlaceStream;
  * spec: brief/network.md#потоки-мест-для-агентов
  */
 interface PlaceStreamRepository {
-    /** Gives a stream; giving it again keeps one. */
-    public function grant(int $principalId, string $channel, string $chatId, string $threadId, string $title, ?int $by): PlaceStream;
+    /** Gives a stream; giving it again keeps one and sets its writing as given. */
+    public function grant(int $principalId, string $channel, string $chatId, string $threadId, string $title, ?int $by, bool $write = true): PlaceStream;
+
+    /**
+     * Lets the agent write in the place of the stream or takes it back; null — no such stream.
+     *
+     * spec: brief/network.md#сообщения-агента-в-места
+     */
+    public function setWrite(int $id, bool $write): ?PlaceStream;
 
     /** Takes a stream back and ends its subscription; null — no such stream. */
     public function revoke(int $id): ?PlaceStream;
