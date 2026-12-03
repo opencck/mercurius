@@ -104,6 +104,23 @@ final class ParticipantsToolTest extends AsyncTestCase {
         self::assertStringContainsString('без ключа', $found, 'an agent without a key cannot connect: the owner sees it');
     }
 
+    public function testAnAgentsToolsAreSaidToServeItsRequestsNotToBeItsOwn(): void {
+        // spec: brief/agent-loop.md#права-участника — an agent's tools are what this agent uses on its requests; the
+        //       agent itself gets the fixed set of A2A and /mcp, so the owner is not told it can now call send_message
+        $principals = new InMemoryMemberRepository();
+        $owner = $principals->ensureOwner('telegram', '42', 'Owner');
+        $principals->createAgent('claude', Role::user());
+        $principals->createVisitor('telegram', '7', 'Roman');
+        $tool = new ParticipantsTool($principals, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));
+        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+
+        $agent = $tool->execute(['query' => 'claude'], $context)->content;
+        self::assertStringContainsString('message_send', $agent, 'how the agent asks for them');
+        self::assertStringContainsString('/mcp', $agent);
+        $person = $tool->execute(['query' => 'Roman'], $context)->content;
+        self::assertStringNotContainsString('/mcp', $person);
+    }
+
     public function testOwnersAreAddedByOwnerAndTakenAwayByDecide(): void {
         // spec: brief/participants.md#свои-роли — /owner adds an owner; another owner takes the role away, never the last
         $principals = new InMemoryMemberRepository();

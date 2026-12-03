@@ -206,6 +206,11 @@ final class ParticipantsTool implements Tool, GrantKeyed {
         }
         $policy = $this->policies->forPrincipal($p);
         $tools = $policy->tools === null ? t('tool.participants.vse') : ($policy->tools === [] ? t('tool.participants.net') : implode(', ', $policy->tools));
+        if ($p->kind === MemberKind::Agent) {
+            // spec: brief/agent-loop.md#права-участника — these serve the agent's requests; its own tools over A2A and
+            //       /mcp are a fixed set, so the owner is not told the agent can now call them itself
+            $tools .= t('tool.participants.agent_tools');
+        }
         return sprintf(
             t('tool.participants.line'),
             $head,
