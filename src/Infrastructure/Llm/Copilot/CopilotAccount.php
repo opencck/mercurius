@@ -55,6 +55,8 @@ final class CopilotAccount {
         private readonly Vault $vault,
         private readonly Closure $owner,
         private readonly Closure $setting,
+        /** the share of a polling interval that is waited: 1 in use, less where the clock of a test must not be held */
+        private readonly float $pace = 1.0,
     ) {}
 
     public function signedIn(): bool {
@@ -91,7 +93,7 @@ final class CopilotAccount {
     public function finish(array $device, ?Cancellation $cancellation = null): void {
         $interval = $device['interval'];
         while (time() < $device['until']) {
-            delay($interval, cancellation: $cancellation);
+            delay((float) $interval * $this->pace, cancellation: $cancellation);
             [, $data] = $this->form('https://github.com/login/oauth/access_token', ['client_id' => self::CLIENT_ID, 'device_code' => $device['device'], 'grant_type' => 'urn:ietf:params:oauth:grant-type:device_code'], $cancellation);
             $token = self::text($data, 'access_token');
             if ($token !== '') {

@@ -49,6 +49,8 @@ final class GrokAccount {
         private readonly HttpClient $http,
         private readonly Vault $vault,
         private readonly Closure $owner,
+        /** the share of a polling interval that is waited: 1 in use, less where the clock of a test must not be held */
+        private readonly float $pace = 1.0,
     ) {}
 
     public function signedIn(): bool {
@@ -88,7 +90,7 @@ final class GrokAccount {
         $deadline = time() + $device['expires'];
         $interval = $device['interval'];
         while (time() < $deadline) {
-            delay($interval, cancellation: $cancellation);
+            delay((float) $interval * $this->pace, cancellation: $cancellation);
             [$status, $data] = $this->exchange($device['endpoint'], ['grant_type' => self::DEVICE_GRANT, 'client_id' => self::CLIENT_ID, 'device_code' => $device['device']], $cancellation);
             if ($status === 200) {
                 $this->keep($data, null, $device['endpoint']);

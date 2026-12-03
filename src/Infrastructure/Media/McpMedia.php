@@ -25,13 +25,14 @@ use function Mercurius\I18n\t;
 final class McpMedia implements RegistryMedia {
     /** a video is made in minutes: its result is read this long, then the agent is told to ask again later */
     private const FILM_SECONDS = 600.0;
-    private const FILM_STEP = 15.0;
     private const QUOTA_PAUSE = 3600;
     private const FILES_MAX = 20 * 1024 * 1024;
 
     public function __construct(
         private readonly McpModelProviders $providers,
         private readonly ?ProviderPauses $pauses = null,
+        /** seconds between two questions about a video that is being made */
+        private readonly float $filmStep = 15.0,
     ) {}
 
     public static function ownsRef(string $ref): bool {
@@ -131,7 +132,7 @@ final class McpMedia implements RegistryMedia {
                 throw new DomainException(t('media.mcp.no_file'));
             }
             try {
-                delay(self::FILM_STEP, cancellation: $cancellation);
+                delay($this->filmStep, cancellation: $cancellation);
             } catch (CancelledException $e) {
                 throw $e;
             }

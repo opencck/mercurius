@@ -35,7 +35,7 @@ final class MiniMaxSignInTest extends AsyncTestCase {
 
     private function account(MiniMaxHttpFake $http): MiniMaxAccount {
         $owner = $this->owner;
-        return new MiniMaxAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner);
+        return new MiniMaxAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner, pace: 0.01);
     }
 
     /**
@@ -91,8 +91,8 @@ final class MiniMaxSignInTest extends AsyncTestCase {
         $commands = new MiniMaxCommands($this->account($http), $channel, new NullLogger());
         $text = $commands->handle('42', 'login');
         self::assertStringContainsString('MM-1234', $text);
-        // MiniMax is asked no more often than every two seconds
-        \Amp\delay(2.5);
+        // MiniMax is asked no more often than every two seconds; the account of the test waits a hundredth of that
+        \Amp\delay(0.2);
         self::assertStringContainsString(t('minimax.done'), implode("\n", $channel->texts('send')));
         self::assertSame(t('minimax.signed_in'), $commands->handle('42', ''));
     }

@@ -23,6 +23,8 @@ use function Amp\ByteStream\buffer;
 use function Amp\delay;
 
 final class ExecutorServerTest extends AsyncTestCase {
+    use \OpenCCK\Test\Support\TempDirs;
+
     private const TOKEN = 'test-token-0123456789';
     private const LIMITS = ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1];
 
@@ -102,8 +104,8 @@ final class ExecutorServerTest extends AsyncTestCase {
 
     public function testTheWorkspacesGoOutAsAnArchiveAndComeBack(): void {
         // spec: brief/operations.md#экспорт-и-импорт-агента — the working folders go into the archive and come back from it
-        $from = sys_get_temp_dir() . '/ws-from-' . bin2hex(random_bytes(4));
-        $to = sys_get_temp_dir() . '/ws-to-' . bin2hex(random_bytes(4));
+        $from = $this->tempDir('ws-from');
+        $to = $this->tempDir('ws-to');
         mkdir($from . '/p7/notes', 0777, true);
         mkdir($to);
         file_put_contents($from . '/p7/notes/a.txt', 'заметка');

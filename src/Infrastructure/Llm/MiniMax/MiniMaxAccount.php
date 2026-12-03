@@ -54,6 +54,8 @@ final class MiniMaxAccount {
         private readonly HttpClient $http,
         private readonly Vault $vault,
         private readonly Closure $owner,
+        /** the share of a polling interval that is waited: 1 in use, less where the clock of a test must not be held */
+        private readonly float $pace = 1.0,
     ) {}
 
     public function signedIn(): bool {
@@ -98,7 +100,7 @@ final class MiniMaxAccount {
      */
     public function finish(array $device, ?Cancellation $cancellation = null): void {
         while (time() < $device['until']) {
-            delay($device['interval'], cancellation: $cancellation);
+            delay((float) $device['interval'] * $this->pace, cancellation: $cancellation);
             [$status, $data] = $this->form('/oauth/token', ['grant_type' => self::GRANT, 'client_id' => self::CLIENT_ID, 'user_code' => $device['code'], 'code_verifier' => $device['verifier']], $cancellation);
             if ($status !== 200) {
                 throw new LlmException(ErrorKind::Auth, sprintf('MiniMax sign-in answered HTTP %d', $status), $status);

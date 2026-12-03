@@ -14,6 +14,8 @@ use OpenCCK\App\Export\ArchiveCrypto;
  * spec: brief/operations.md#экспорт-и-импорт-агента — the archive holds the files of bin/backup.sh, sealed by the password
  */
 final class AgentExportTest extends AsyncTestCase {
+    use \OpenCCK\Test\Support\TempDirs;
+
     /** @var list<list<string>> */
     private static array $commands = [];
 
@@ -49,7 +51,7 @@ final class AgentExportTest extends AsyncTestCase {
     }
 
     public function testTheArchiveHoldsTheDumpTheDataAndTheWorkspacesSealed(): void {
-        $storage = sys_get_temp_dir() . '/export-' . bin2hex(random_bytes(4));
+        $storage = $this->tempDir('export');
         mkdir($storage);
         self::$commands = [];
         $export = new AgentExport(

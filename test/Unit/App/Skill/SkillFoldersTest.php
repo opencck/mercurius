@@ -15,8 +15,10 @@ use PHPUnit\Framework\TestCase;
  * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the layout of skills: .mercurius/skills of the participant and of the project
  */
 final class SkillFoldersTest extends TestCase {
+    use \OpenCCK\Test\Support\TempDirs;
+
     public function testTheMoveCommandMovesOnceAndKeepsACopy(): void {
-        $dir = sys_get_temp_dir() . '/skills-move-' . bin2hex(random_bytes(4));
+        $dir = $this->tempDir('skills-move');
         mkdir($dir . '/skills/deploy', 0777, true);
         file_put_contents($dir . '/skills/deploy/SKILL.md', "---\nname: deploy\n---\n");
         $command = SkillFolders::moveCommand('skills', '.mercurius/skills', 'skills-2026-11-19');

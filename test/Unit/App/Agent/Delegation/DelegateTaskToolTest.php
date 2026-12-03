@@ -38,7 +38,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     private InMemoryModelStores $stores;
     private InMemoryExperienceRepository $experience;
 
-    private function stack(ScriptedLlm $llm, RunLimits $limits = new RunLimits(30, 1_000_000, 900, 120)): AgentStack {
+    private function stack(ScriptedLlm $llm, RunLimits $limits = new RunLimits(30, 1_000_000, 900, 120), float $readDelay = 0.2): AgentStack {
         $stores = $this->stores = new InMemoryModelStores();
         $stores->replace('openrouter', [
             new ModelInfo('a/cheap', 'cheap', 200_000, 0.1 / 1e6, 0.6 / 1e6, ['text'], ['text'], ['tools'], null, null, null, 24.0, 71.0, 42.0),
@@ -48,7 +48,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $this->roles = new ModelRoles($stores, $stores);
         $this->roles->seed();
         $stack = new AgentStack($llm, $limits);
-        $stack->registry->register(new FakeTool('read', delay: 0.2));
+        $stack->registry->register(new FakeTool('read', delay: $readDelay));
         $stack->registry->register(new FakeTool('push', DangerClass::Irreversible));
         $stack->registry->register(new FakeTool('note', DangerClass::Write));
         $stack->registry->register(new FakeTool('memory_search'));
@@ -429,7 +429,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $calls[] = ScriptedLlm::text('итог воркера');
         $calls[] = ScriptedLlm::text('итог');
         $llm = new ScriptedLlm($calls);
-        $stack = $this->stack($llm);
+        $stack = $this->stack($llm, readDelay: 0.0);
 
         $stack->say('задача');
         $stack->scheduler->awaitIdle();

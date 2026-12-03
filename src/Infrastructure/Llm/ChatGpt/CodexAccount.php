@@ -42,6 +42,8 @@ final class CodexAccount {
         private readonly HttpClient $http,
         private readonly Vault $vault,
         private readonly Closure $owner,
+        /** the share of a polling interval that is waited: 1 in use, less where the clock of a test must not be held */
+        private readonly float $pace = 1.0,
     ) {}
 
     public function signedIn(): bool {
@@ -71,7 +73,7 @@ final class CodexAccount {
         $deadline = time() + self::WAIT_SECONDS;
         $answer = [];
         while (time() < $deadline) {
-            delay($interval, cancellation: $cancellation);
+            delay((float) $interval * $this->pace, cancellation: $cancellation);
             $request = new Request(self::ISSUER . '/api/accounts/deviceauth/token', 'POST', json_encode(['device_auth_id' => $id, 'user_code' => $code], JSON_THROW_ON_ERROR));
             $request->setHeader('content-type', 'application/json');
             $response = $this->http->request($request, $cancellation);

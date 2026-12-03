@@ -53,7 +53,7 @@ final class CodexTest extends AsyncTestCase {
 
     private function account(CodexHttpFake $http): CodexAccount {
         $owner = $this->owner;
-        return new CodexAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner);
+        return new CodexAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner, pace: 0.01);
     }
 
     public function testADeviceCodeSignInKeepsTheTokensInTheVault(): void {
@@ -126,7 +126,7 @@ final class CodexTest extends AsyncTestCase {
 
         self::assertSame(t('codex.not_signed_in'), $commands->handle('42', ''));
         self::assertSame(sprintf(t('codex.login'), CodexAccount::VERIFY_URL, 'WXYZ-9'), $commands->handle('42', 'login'));
-        delay(3.5);
+        delay(0.2);
 
         self::assertStringContainsString(t('codex.done'), implode("\n", $channel->texts('send')));
         self::assertSame(t('codex.signed_in'), $commands->handle('42', ''));

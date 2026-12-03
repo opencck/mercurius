@@ -29,6 +29,8 @@ use OpenCCK\Test\Support\InMemorySecretRepository;
  * spec: brief/participants.md#экспорт-и-импорт-проекта
  */
 final class ProjectArchiveTest extends AsyncTestCase {
+    use \OpenCCK\Test\Support\TempDirs;
+
     /** @return array{ProjectArchive, InMemoryProjectRepository, InMemoryProjectPolicyRepository, InMemoryProjectPrefRepository, InMemoryApprovalRepository, InMemoryJobRepository, FakeSandbox, InMemoryMemberRepository, Vault, InMemoryProjectLinkRepository} */
     private function instance(string $folder): array {
         $projects = new InMemoryProjectRepository();
@@ -47,7 +49,7 @@ final class ProjectArchiveTest extends AsyncTestCase {
 
     public function testTheExportOfAProjectSaysItPacksTheProjectNotTheAgent(): void {
         // the first answer named the archive of the whole agent: the owner took it for the wrong command
-        $folder = sys_get_temp_dir() . '/mrcp-' . bin2hex(random_bytes(4));
+        $folder = $this->tempDir('mrcp');
         [$archive, $projects, , , , , , $principals] = $this->instance($folder);
         $projects->create('Новости', 'дайджест');
         $commands = new \OpenCCK\App\Export\ProjectArchiveCommands($archive, $projects, new \OpenCCK\Test\Support\FakeChannel(), new \Psr\Log\NullLogger(), $folder);
@@ -60,7 +62,7 @@ final class ProjectArchiveTest extends AsyncTestCase {
     }
 
     public function testAProjectMovesWithItsCardFolderJobsRightsBansAndClockButNoSecretValues(): void {
-        $folder = sys_get_temp_dir() . '/mrcp-' . bin2hex(random_bytes(4));
+        $folder = $this->tempDir('mrcp');
         [$from, $projects, $policies, $prefs, $approvals, $jobs, $sandbox, $principals, $vault, $links] = $this->instance($folder);
         $project = $projects->create('Новости', 'дайджест');
         $projects->update($project->id, null, null, 'Карточка');
@@ -107,7 +109,5 @@ final class ProjectArchiveTest extends AsyncTestCase {
         self::assertContains('put 1 .mercurius/project-import-' . $moved->id . '.tgz 10', $sandboxB->calls, 'the folder goes into the new owner\'s sandbox');
         self::assertStringContainsString('/secret Новости (импорт): hh-token <значение> hh.ru', $answer, 'the secrets to put are named, not their values');
         self::assertStringContainsString('helper', $answer, 'the agent of the same name is subscribed again');
-        @unlink($path);
-        @rmdir($folder);
     }
 }

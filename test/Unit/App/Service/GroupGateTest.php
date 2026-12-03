@@ -261,7 +261,7 @@ final class GroupGateTest extends AsyncTestCase {
         $this->press('gr:' . self::GROUP . ':u400000');
         self::assertSame(400_000, $this->groups->find('telegram', self::GROUP)?->dailyTokens);
         $this->say('а теперь?', '77');
-        delay(9);
+        delay(0.3);
         self::assertCount(1, $this->stack->llm->requests, 'the raised limit lets the agent join in again');
 
         $this->press('gr:' . self::GROUP . ':n');
@@ -276,7 +276,7 @@ final class GroupGateTest extends AsyncTestCase {
         $this->press('gr:' . self::GROUP . ':f');
 
         $this->say('спроси у ребят, как дела');
-        delay(9);
+        delay(0.3);
 
         self::assertCount(1, $this->stack->llm->requests, 'the owner pays for the agent: their words are answered past the limit');
         $runs = array_values($this->stack->runs->runs);

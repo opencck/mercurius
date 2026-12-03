@@ -43,7 +43,7 @@ final class GrokTest extends AsyncTestCase {
 
     private function account(CodexHttpFake $http): GrokAccount {
         $owner = $this->owner;
-        return new GrokAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner);
+        return new GrokAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner, pace: 0.01);
     }
 
     /** @return array{int, string} */
@@ -133,7 +133,7 @@ final class GrokTest extends AsyncTestCase {
         $text = $commands->handle('42', 'login');
         self::assertStringContainsString('ABCD-EFGH', $text);
         self::assertStringContainsString('https://accounts.x.ai/device', $text);
-        \Amp\delay(1.5);
+        \Amp\delay(0.2);
         self::assertStringContainsString(t('grok.done'), implode("\n", $channel->texts('send')));
         self::assertSame(t('grok.signed_in'), $commands->handle('42', ''));
         self::assertSame(t('grok.signed_out'), $commands->handle('42', 'logout'));

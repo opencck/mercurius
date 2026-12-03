@@ -41,7 +41,7 @@ final class CopilotTest extends AsyncTestCase {
 
     private function account(CopilotHttpFake $http, ?string $setting = null): CopilotAccount {
         $owner = $this->owner;
-        return new CopilotAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner, static fn(): ?string => $setting);
+        return new CopilotAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner, static fn(): ?string => $setting, pace: 0.01);
     }
 
     private static function exchange(string $api = 'https://api.individual.githubcopilot.com'): string {

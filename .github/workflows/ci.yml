@@ -51,12 +51,13 @@ jobs:
           key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
           restore-keys: composer-${{ runner.os }}-
 
+      # One cache per set of dependencies and analyzer settings, saved once: a key per commit restored the previous
+      # cache and saved it again with the new files on top, so it only grew.
       - name: Analyzer cache
         uses: actions/cache@v4
         with:
           path: var/cache
-          key: analyzers-${{ runner.os }}-${{ github.sha }}
-          restore-keys: analyzers-${{ runner.os }}-
+          key: analyzers-${{ runner.os }}-${{ hashFiles('composer.lock', 'psalm.xml', 'phpstan.neon.dist') }}
 
       - run: composer install --no-interaction --no-progress --prefer-dist
 
