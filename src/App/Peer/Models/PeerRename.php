@@ -121,13 +121,30 @@ final class PeerRename {
             if ($key['fingerprint'] !== $fingerprint || $key['revoked']) {
                 continue;
             }
-            $name = self::clean($key['name']);
-            if (!$this->taken($name, $fingerprint)) {
-                return $name;
-            }
-            return substr($name, 0, self::NAME_MAX - 9) . '-' . substr(str_replace('SHA256:', '', $fingerprint), 0, 8);
+            return self::firstFree(self::clean($key['name']), $fingerprint, fn(string $name): bool => !$this->taken($name, $fingerprint));
         }
         return null;
+    }
+
+    /**
+     * The name itself, or, while another agent holds it, the name with a longer and longer start of the fingerprint:
+     * a neighbour may be named so that it holds the suffixed name too. The last one (32 characters of the hash) is
+     * taken whatever $free says.
+     *
+     * @param \Closure(string): bool $free
+     */
+    public static function firstFree(string $name, string $fingerprint, \Closure $free): string {
+        if ($free($name)) {
+            return $name;
+        }
+        $hex = str_replace('SHA256:', '', $fingerprint);
+        foreach ([8, 16, 24] as $length) {
+            $candidate = substr($name, 0, self::NAME_MAX - 1 - $length) . '-' . substr($hex, 0, $length);
+            if ($free($candidate)) {
+                return $candidate;
+            }
+        }
+        return substr($name, 0, self::NAME_MAX - 33) . '-' . substr($hex, 0, 32);
     }
 
     /** The name is used by another agent: a neighbour or an admission. */

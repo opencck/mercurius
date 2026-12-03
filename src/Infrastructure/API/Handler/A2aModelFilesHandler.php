@@ -13,8 +13,8 @@ use Throwable;
 
 /**
  * POST /a2a/model-files — a file of a model call over HTTP: one stream, written to the disk as it comes, up to the
- * limit the owner set. The sender signed the sha256 of the body, so the signature is checked after the body: a file it
- * does not hold is dropped. Only an agent this one knows is read at all, and only with the token of the entrance.
+ * limit the owner set. The sender names the sha256 of the body in a header and signs it, so the signature is checked
+ * before a byte of the body is read; after the body its hash must be the one named, or the file is dropped.
  *
  * spec: brief/network.md#виды-моделей-и-файлы-соседа
  */
@@ -27,12 +27,13 @@ final class A2aModelFilesHandler implements RequestHandler {
             $headers[strtolower($name)] = $values[0] ?? '';
         }
         $nonce = $headers['x-a2a-nonce'] ?? '';
-        if (!$this->server->entrance($headers['authorization'] ?? '')) {
-            return self::json(401, ['error' => 'unauthorized'], []);
+        $named = strtolower($headers['x-a2a-content-sha256'] ?? '');
+        if (preg_match('~^[0-9a-f]{64}$~D', $named) !== 1) {
+            return self::json(400, ['error' => 'the hash of the file is not given'], []);
         }
-        $agent = $this->server->agentOfKey($headers['x-a2a-key'] ?? '');
+        [$agent, $status, $why] = $this->server->authenticateHash($headers, 'POST', $request->getUri()->getPath(), $named);
         if ($agent === null) {
-            return self::json(403, ['error' => 'not a known agent'], []);
+            return self::json($status, ['error' => $why], []);
         }
         $models = $this->server->models();
         $files = $models?->files();
@@ -54,10 +55,9 @@ final class A2aModelFilesHandler implements RequestHandler {
         } catch (Throwable) {
             return self::json(400, ['error' => 'the file was not read'], []);
         }
-        [$who, $status, $why] = $this->server->authenticateHash($headers, 'POST', $request->getUri()->getPath(), $hash);
-        if ($who === null || $who->id !== $agent->id) {
+        if (!hash_equals($named, $hash)) {
             $files->discard($agent->id, $id);
-            return self::json($who === null ? $status : 401, ['error' => $who === null ? $why : 'the request is not signed by an agent key'], []);
+            return self::json(400, ['error' => 'the file is not the one signed'], []);
         }
         $json = json_encode(['file' => $id], JSON_THROW_ON_ERROR);
         return new Response(200, ['content-type' => 'application/json'] + $this->server->sign($nonce, $json), $json);

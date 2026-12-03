@@ -518,18 +518,6 @@ final class A2aServer implements JobRuns {
         ];
     }
 
-    /**
-     * The agent a key in a header names, before its signature is checked: a stream is written only for an agent this
-     * one knows; null — not a known agent.
-     */
-    public function agentOfKey(string $keyHeader): ?Member {
-        $key = base64_decode($keyHeader, true);
-        $fingerprint = $key === false ? null : AgentIdentity::fingerprintOf($key);
-        $id = $fingerprint === null ? null : $this->peers->principalByFingerprint($fingerprint);
-        $agent = $id === null ? null : $this->principals->find($id);
-        return $agent !== null && $agent->kind === MemberKind::Agent ? $agent : null;
-    }
-
     /** wss://<this agent>/a2a/ws */
     public function socketUrl(): string {
         return (preg_replace('~^http~', 'ws', rtrim($this->self, '/')) ?? $this->self) . '/a2a/ws';

@@ -282,17 +282,15 @@ final class PeerModelProviders {
 
     /**
      * The provider of a neighbour: `peer-<name>`; a name another neighbour holds gets the start of the fingerprint, as
-     * an admission does.
+     * an admission does, and a longer start while that one is held too.
      */
     private function nameFor(string $fingerprint, string $name): string {
         if (isset($this->names[$fingerprint])) {
             return $this->names[$fingerprint];
         }
-        $provider = self::PREFIX . $name;
-        if ($this->registry->takenBy($provider, self::OWNER . $fingerprint) !== null || in_array($provider, $this->names, true)) {
-            $provider .= '-' . substr(str_replace('SHA256:', '', $fingerprint), 0, 8);
-        }
-        return $this->names[$fingerprint] = $provider;
+        $free = fn(string $candidate): bool => $this->registry->takenBy(self::PREFIX . $candidate, self::OWNER . $fingerprint) === null
+            && !in_array(self::PREFIX . $candidate, $this->names, true);
+        return $this->names[$fingerprint] = self::PREFIX . PeerRename::firstFree($name, $fingerprint, $free);
     }
 
     /** A model of a neighbour as the registry knows it. */

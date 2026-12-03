@@ -198,12 +198,43 @@ final class A2aModelsTest extends AsyncTestCase {
         self::assertSame($body, file_get_contents($this->files->file($this->leader->id, $id)['path'] ?? ''));
 
         $forged = $handler->handleRequest($this->upload($body, hash('sha256', 'something else')));
-        self::assertSame(401, $forged->getStatus());
+        self::assertSame(400, $forged->getStatus());
         self::assertCount(1, self::glob($this->root . '/' . $this->leader->id . '/m-*.meta'), 'a body the signature does not hold is dropped');
         self::assertCount(2, self::glob($this->root . '/' . $this->leader->id . '/m-*'), 'the first file and its description, no more');
 
         $stranger = $handler->handleRequest($this->upload($body, hash('sha256', $body), AgentIdentity::generate()));
         self::assertSame(403, $stranger->getStatus());
+    }
+
+    /** spec: brief/network.md#виды-моделей-и-файлы-соседа — the signature of the named hash is checked before the body */
+    public function testForgedUploadIsRefusedBeforeTheBody(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $handler = new \OpenCCK\Infrastructure\API\Handler\A2aModelFilesHandler($this->server);
+        /** @var \ArrayObject<int, string> $read */
+        $read = new \ArrayObject();
+        $body = (static function () use ($read): \Generator {
+            $read->append('read');
+            yield 'bytes';
+        })();
+        $forged = $this->upload('bytes', hash('sha256', 'something else'), claimed: hash('sha256', 'bytes'), stream: $body);
+
+        self::assertSame(401, $handler->handleRequest($forged)->getStatus());
+        self::assertCount(0, $read, 'not a byte of the body is read');
+        self::assertSame([], self::glob($this->root . '/' . $this->leader->id . '/m-*'));
+
+        self::assertSame(400, $handler->handleRequest($this->upload('bytes', hash('sha256', 'bytes'), claimed: ''))->getStatus(), 'no hash named: refused');
+    }
+
+    /** spec: brief/network.md#виды-моделей-и-файлы-соседа — a body that is not the signed hash is dropped */
+    public function testBodyOtherThanTheSignedHashIsDropped(): void {
+        $this->shares->give($this->leader->id, null, 'openrouter', 1);
+        $handler = new \OpenCCK\Infrastructure\API\Handler\A2aModelFilesHandler($this->server);
+        $signed = hash('sha256', 'the signed bytes');
+
+        $swapped = $handler->handleRequest($this->upload('other bytes', $signed, claimed: $signed));
+
+        self::assertSame(400, $swapped->getStatus());
+        self::assertSame([], self::glob($this->root . '/' . $this->leader->id . '/m-*'));
     }
 
     /** spec: brief/network.md#виды-моделей-и-файлы-соседа — a file a call made is taken over HTTP, streamed and signed */
@@ -231,8 +262,12 @@ final class A2aModelsTest extends AsyncTestCase {
         self::assertTrue(AgentIdentity::verify($this->followerKey->publicKey, AgentIdentity::responseData($nonce, $body), $response->getHeader('x-a2a-signature') ?? ''));
     }
 
-    /** A signed POST /a2a/model-files: the signature covers the hash of the body. */
-    private function upload(string $body, string $hash, ?AgentIdentity $key = null): \Amp\Http\Server\Request {
+    /**
+     * A signed POST /a2a/model-files: the signature covers the hash the sender names.
+     *
+     * @param iterable<string>|null $stream the body as it comes (default: $body in parts)
+     */
+    private function upload(string $body, string $hash, ?AgentIdentity $key = null, ?string $claimed = null, ?iterable $stream = null): \Amp\Http\Server\Request {
         $key ??= $this->leaderKey;
         $nonce = bin2hex(random_bytes(12));
         $time = (string) time();
@@ -244,9 +279,10 @@ final class A2aModelsTest extends AsyncTestCase {
             'x-a2a-nonce' => $nonce,
             'x-a2a-file-name' => 'big.bin',
             'x-a2a-file-size' => (string) strlen($body),
+            'x-a2a-content-sha256' => $claimed ?? $hash,
             'x-a2a-signature' => $key->sign(AgentIdentity::requestDataOfHash('POST', '/a2a/model-files', $time, $nonce, $hash, self::FOLLOWER)),
         ];
-        return new \Amp\Http\Server\Request($this->createMock(\Amp\Http\Server\Driver\Client::class), 'POST', \League\Uri\Http::new(self::FOLLOWER . '/a2a/model-files'), $headers, new \Amp\ByteStream\ReadableIterableStream(str_split($body, 65_536)));
+        return new \Amp\Http\Server\Request($this->createMock(\Amp\Http\Server\Driver\Client::class), 'POST', \League\Uri\Http::new(self::FOLLOWER . '/a2a/model-files'), $headers, new \Amp\ByteStream\ReadableIterableStream($stream ?? str_split($body, 65_536)));
     }
 
     public function testHttpStreamSendsPiecesThenASignedResult(): void {

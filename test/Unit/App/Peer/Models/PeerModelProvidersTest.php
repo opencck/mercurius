@@ -201,6 +201,25 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         self::assertSame($this->follower(), $providers->fingerprintOf('peer-north'));
     }
 
+    /** spec: brief/network.md#имена-моделей-соседа-и-псевдонимы — a suffixed name another neighbour holds gets a longer one */
+    public function testSuffixedNameTakenByAnotherGetsALongerOne(): void {
+        $other = AgentIdentity::generate()->fingerprint();
+        $hex = str_replace('SHA256:', '', $other);
+        $literal = AgentIdentity::generate()->fingerprint();
+        $this->neighbours[$literal] = ['name' => 'north-' . substr($hex, 0, 8), 'declares' => true];
+        $this->neighbours[$other] = ['name' => 'north', 'declares' => true];
+        $this->scripted[$literal] = PeerModelList::parse(['models' => [['id' => 'y', 'kind' => 'chat']]]);
+        $this->scripted[$other] = PeerModelList::parse(['models' => [['id' => 'x', 'kind' => 'chat']]]);
+        $this->shares->give($this->leaderId, null, 'openrouter', 1);
+        $providers = $this->providers();
+        $providers->linked($this->follower());
+        $providers->linked($literal);
+        $providers->linked($other);
+
+        self::assertSame($literal, $providers->fingerprintOf('peer-north-' . substr($hex, 0, 8)));
+        self::assertSame($other, $providers->fingerprintOf('peer-north-' . substr($hex, 0, 16)));
+    }
+
     public function testHttpNeighbourIsPolled(): void {
         $this->scripted[$this->follower()] = PeerModelList::parse(['models' => [['id' => 'x', 'kind' => 'chat']]]);
         $this->http = [$this->follower()];

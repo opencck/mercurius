@@ -62,6 +62,16 @@ final class PeerRenameTest extends AsyncTestCase {
         self::assertSame('peer-north-' . substr(str_replace('SHA256:', '', $other->fingerprint()), 0, 8), $name);
     }
 
+    /** spec: brief/network.md#имена-моделей-соседа-и-псевдонимы — a suffixed name another agent holds gets a longer one */
+    public function testSuffixedNameTakenByAnotherGetsALongerOne(): void {
+        $other = AgentIdentity::generate();
+        $hex = str_replace('SHA256:', '', $other->fingerprint());
+        $this->peers->addPeer('north-' . substr($hex, 0, 8), 'https://n2.example.com', 'n2-token', AgentIdentity::generate()->publicKey, null);
+        $this->peers->allowKey(9, 'north', $other->fingerprint());
+
+        self::assertSame('peer-north-' . substr($hex, 0, 16), $this->rename->providerOf($other->fingerprint()));
+    }
+
     public function testRenameRewritesLists(): void {
         $this->settings->set($this->owner, 'LLM_MAIN_MODELS', 'peer-north:claude:opus,openrouter:a/b,peer-northern:x');
         $this->settings->set($this->owner, 'MEDIA_IMAGE_MODELS', 'peer-north:openrouter:author/pic');
