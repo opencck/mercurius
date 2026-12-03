@@ -50,6 +50,9 @@ final class FakeSandboxStreams implements SandboxStreams {
         }
     }
 
+    /** how much output one receive gives at most, as a pipe does; 0 — all there is */
+    public int $chunk = 0;
+
     public function receive(int $principalId, SandboxLimits $limits, string $session, int $wait, Cancellation $cancellation): array {
         $until = microtime(true) + (float) min($wait, 1);
         while (($this->output[$session] ?? '') === '' && !isset($this->ended[$session]) && !isset($this->closed[$session]) && microtime(true) < $until) {
@@ -57,6 +60,10 @@ final class FakeSandboxStreams implements SandboxStreams {
         }
         $out = $this->output[$session] ?? '';
         $this->output[$session] = '';
+        if ($this->chunk > 0 && strlen($out) > $this->chunk) {
+            $this->output[$session] = substr($out, $this->chunk);
+            $out = substr($out, 0, $this->chunk);
+        }
         $end = $out === '' ? ($this->ended[$session] ?? null) : null;
         if (isset($this->closed[$session]) && $out === '') {
             throw new SandboxFailure('Такого процесса нет: он завершился или закрыт.');

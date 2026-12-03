@@ -33,8 +33,12 @@ use function Mercurius\I18n\t;
  *      output is always drained; background fibers are ignored so their failures do not bring the process down
  */
 final class StdioSession {
-    /** A line longer than this is not JSON-RPC from a sane server: the session is closed. */
-    private const LINE_MAX = 8 * 1024 * 1024;
+    /**
+     * A line longer than this is not JSON-RPC from a sane server: the session is closed. It holds the files of one call
+     * of a model, 20 MB together, in base64 with their JSON.
+     * spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
+     */
+    private const LINE_MAX = 28 * 1024 * 1024;
     private const POLL_SECONDS = 20;
 
     private int $nextId = 1;

@@ -64,6 +64,31 @@ final class McpChatClientTest extends AsyncTestCase {
         self::assertSame([120, 9], [$answer->usage->inputTokens, $answer->usage->outputTokens]);
     }
 
+    /** spec: brief/network.md#запрос-к-текстовой-модели — the reasoning and the signatures of calls go back to the model */
+    public function testReasoningSignaturesAndTheCostCrossTheServer(): void {
+        $client = $this->client(['', false, ['text' => '', 'reasoning' => 'думаю', 'tool_calls' => [['id' => 'c2', 'name' => 'read', 'arguments' => '{}', 'signature' => 'sig2']], 'usage' => ['input' => 10, 'output' => 5], 'usd' => 0.02]]);
+        $request = new ChatRequest('talk', [
+            new Message(Role::User, 'что там?'),
+            new Message(Role::Assistant, '', [new ToolCall('c1', 'read', '{}', signature: 'sig1')], reasoning: 'раньше'),
+            new Message(Role::Tool, 'a.txt', [], 'c1'),
+        ], [new ToolDefinition('read', 'reads a file', ['type' => 'object'])]);
+
+        $answer = $client->complete($request);
+
+        $args = json_encode($this->asked[0][1], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        self::assertStringContainsString('"tool_calls":[{"id":"c1","name":"read","arguments":"{}","signature":"sig1"}]', $args);
+        self::assertStringContainsString('"reasoning":"раньше"', $args);
+        self::assertSame('sig2', $answer->toolCalls[0]->signature ?? null);
+        self::assertSame('думаю', $answer->reasoning);
+        self::assertSame(0.02, $answer->usage->costUsd, 'the price of the server counts the output too');
+    }
+
+    public function testACostPastAnyRealOneIsNotTaken(): void {
+        $answer = $this->client(['', false, ['text' => 'ok', 'usd' => 5000]])->complete(new ChatRequest('talk', [new Message(Role::User, 'x')]));
+
+        self::assertNull($answer->usage->costUsd);
+    }
+
     public function testTheServerCallsOnlyToolsItWasOfferedAndItsTextLosesInvisibleCharacters(): void {
         // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — the answer of a server is untrusted data
         $calls = [

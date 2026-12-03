@@ -244,6 +244,17 @@ final class StdioMcpClientTest extends AsyncTestCase {
         self::assertCount(2, $this->sandbox->spawned);
     }
 
+    /** spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — files of one call up to 20 MB come in one line of base64 */
+    public function testAnAnswerWithTwentyMegabytesOfFilesFitsItsLine(): void {
+        $this->sandbox->chunk = 1024 * 1024;
+        $blob = str_repeat('A', intdiv(20 * 1024 * 1024 * 4, 3));
+
+        [$text, $error] = $this->client->call(self::server(), null, 'echo', ['blob' => $blob], new NullCancellation());
+
+        self::assertFalse($error);
+        self::assertSame(strlen($blob) + strlen('echo:{"name":"echo","arguments":{"blob":""}}'), strlen($text));
+    }
+
     public function testAnErrorOfTheServerIsAnError(): void {
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Method not found');

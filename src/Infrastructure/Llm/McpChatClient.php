@@ -36,6 +36,8 @@ use Throwable;
 final class McpChatClient implements LlmClient {
     /** the most calls of tools one answer of a server may make */
     public const MAX_CALLS = 16;
+    /** above this a cost the server reports for one answer is not a real one */
+    private const MAX_USD = 1000.0;
 
     /**
      * @param Closure(string): ?McpModel $model the chat model of the provider by its id
@@ -82,7 +84,11 @@ final class McpChatClient implements LlmClient {
             'messages' => array_map(static function (Message $m): array {
                 $row = ['role' => $m->role->value, 'content' => $m->content];
                 if ($m->toolCalls !== []) {
-                    $row['tool_calls'] = array_map(static fn(ToolCall $c): array => ['id' => $c->id, 'name' => $c->name, 'arguments' => $c->argumentsJson], $m->toolCalls);
+                    $row['tool_calls'] = array_map(static fn(ToolCall $c): array => ['id' => $c->id, 'name' => $c->name, 'arguments' => $c->argumentsJson] + ($c->signature === null ? [] : ['signature' => $c->signature]), $m->toolCalls);
+                }
+                // spec: brief/network.md#запрос-к-текстовой-модели — the reasoning and the signatures of calls go back to the model
+                if ($m->reasoning !== '') {
+                    $row['reasoning'] = $m->reasoning;
                 }
                 if ($m->toolCallId !== null) {
                     $row['tool_call_id'] = $m->toolCallId;
@@ -128,7 +134,8 @@ final class McpChatClient implements LlmClient {
             if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
                 continue;
             }
-            $calls[] = new ToolCall($id, $row['name'], (string) $json);
+            $signature = isset($row['signature']) && is_string($row['signature']) && $row['signature'] !== '' ? $row['signature'] : null;
+            $calls[] = new ToolCall($id, $row['name'], (string) $json, signature: $signature);
         }
         $said = isset($structured['text']) && is_string($structured['text']) ? $structured['text'] : ($structured === null ? $text : '');
         // format and private characters (tags, zero widths) carry nothing a reader sees
@@ -136,6 +143,11 @@ final class McpChatClient implements LlmClient {
         $finish = FinishReason::tryFrom(isset($structured['finish']) && is_string($structured['finish']) ? $structured['finish'] : '') ?? ($calls === [] ? FinishReason::Stop : FinishReason::ToolCalls);
         $usage = isset($structured['usage']) && is_array($structured['usage']) ? $structured['usage'] : [];
         $int = static fn(mixed $v): int => is_int($v) ? max(0, $v) : 0;
-        return new ChatResponse($said, $calls, $finish, new Usage($int($usage['input'] ?? 0), $int($usage['output'] ?? 0)), $model, '');
+        // the cost the server names counts the output too: the price of its catalog has one unit
+        /** @var mixed $usd */
+        $usd = $structured['usd'] ?? null;
+        $cost = (is_int($usd) || is_float($usd)) && $usd >= 0 && $usd <= self::MAX_USD ? (float) $usd : null;
+        $reasoning = isset($structured['reasoning']) && is_string($structured['reasoning']) ? (string) preg_replace('/[\p{Cf}\p{Co}]+/u', '', $structured['reasoning']) : '';
+        return new ChatResponse($said, $calls, $finish, new Usage($int($usage['input'] ?? 0), $int($usage['output'] ?? 0), costUsd: $cost), $model, '', $reasoning);
     }
 }
