@@ -114,14 +114,24 @@ final class McpOAuthTest extends TestCase {
         self::assertSame('Bearer resource_metadata="' . self::BASE . '/.well-known/oauth-protected-resource/mcp", scope="mcp"', $this->oauth->challenge());
     }
 
-    public function testRegistrationTakesOnlyRedirectsOfClaudeAndThisComputer(): void {
+    public function testRegistrationTakesAnyHttpsRedirectAndThisComputer(): void {
         $this->client();
+        $this->client('https://grok.com/oauth/callback');
         $this->client('http://localhost:3118/callback');
         $this->client('http://127.0.0.1/callback');
-        foreach (['https://evil.example/cb', 'javascript:alert(1)', 'http://claude.ai/api/mcp/auth_callback', 'https://claude.ai.evil.example/api/mcp/auth_callback'] as $bad) {
+        foreach (['javascript:alert(1)', 'http://claude.ai/api/mcp/auth_callback', 'grokbot://mcp/oauth/callback', 'https://user@grok.com/cb', 'https://grok.com/cb#x', 'https:///cb', 'https://grok.com/c b'] as $bad) {
             self::assertSame(400, $this->oauth->register(['redirect_uris' => [$bad]])[0], $bad);
         }
         self::assertSame(400, $this->oauth->register(['redirect_uris' => []])[0]);
+    }
+
+    public function testThePageNamesTheHostTheCodeGoesTo(): void {
+        $client = $this->client('https://grok.com/oauth/callback');
+
+        $start = $this->oauth->authorize(self::query($client, ['redirect_uri' => 'https://grok.com/oauth/callback']));
+
+        self::assertSame('login', $start['status']);
+        self::assertStringContainsString('grok.com', $start['client'], 'a client names itself as it likes; the host of its redirect is shown too');
     }
 
     public function testRegistrationHasALimitPerHour(): void {

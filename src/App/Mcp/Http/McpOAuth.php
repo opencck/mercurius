@@ -25,7 +25,6 @@ use Psr\Log\LoggerInterface;
  */
 final class McpOAuth {
     public const SCOPE = 'mcp';
-    public const CLAUDE_CALLBACKS = ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback'];
     private const LOGIN_TTL = 600;
     private const CODE_TTL = 60;
     private const ACCESS_TTL = 3600;
@@ -174,7 +173,9 @@ final class McpOAuth {
         }
         $nonce = bin2hex(random_bytes(16));
         $this->store->addLogin($nonce, $client['id'], $redirect, $state, $challenge, $this->resource, ($this->now)() + self::LOGIN_TTL);
-        return self::step('login', nonce: $nonce, client: $client['name']);
+        // the name is the client's own word; the host is where the code really goes
+        $host = self::httpsHost($redirect) ?? 'localhost';
+        return self::step('login', nonce: $nonce, client: $client['name'] . ' (' . $host . ')');
     }
 
     /**
@@ -353,12 +354,28 @@ final class McpOAuth {
         $this->bad[$address] = ['bad' => $bad, 'until' => $bad >= self::BAD_TOKENS ? $now + self::PAUSE : 0];
     }
 
-    /** The callback of Claude, or a loopback address of this computer (Claude Code listens there on any port). */
+    /**
+     * A web client's callback over https (Claude, Grok and others), or a loopback address of this computer (Claude Code
+     * listens there on any port). Any https host is taken: the owner chose it, the page names the host the code goes to,
+     * and a new key still waits for the owner.
+     *
+     * spec: brief/network.md#требования-клиентов-claude-к-входу — any https callback, not only Claude's
+     */
     private static function allowedRedirect(string $uri): bool {
-        if (in_array($uri, self::CLAUDE_CALLBACKS, true)) {
-            return true;
+        return self::loopback($uri) !== null || self::httpsHost($uri) !== null;
+    }
+
+    /** The host of an https redirect without a user, a fragment, spaces or control characters; null otherwise. */
+    private static function httpsHost(string $uri): ?string {
+        if (strlen($uri) > 512 || preg_match('~[\x00-\x20\x7f]~', $uri) === 1) {
+            return null;
         }
-        return self::loopback($uri) !== null;
+        $parts = parse_url($uri);
+        if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || isset($parts['user']) || isset($parts['fragment'])) {
+            return null;
+        }
+        $host = $parts['host'] ?? '';
+        return $host === '' ? null : $host . (isset($parts['port']) ? ':' . $parts['port'] : '');
     }
 
     /**
