@@ -115,6 +115,17 @@ final class ProjectChannelsTest extends AsyncTestCase {
         return $result['projects'];
     }
 
+    /** spec: brief/network.md#сообщения-агента-в-места — ListPlaces answers with the places of the agent */
+    public function testListPlacesAnswersWithThePlacesOfTheAgent(): void {
+        $server = $this->server();
+        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, $this->call($server, $this->agent, 'ListPlaces')['error']['code'] ?? null, 'no places without AgentPlaces');
+        $this->projects->activate('telegram', '-100600', $this->project->id, '3');
+        $server->useAgentPlaces(new \OpenCCK\App\Peer\AgentPlaces(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram'));
+
+        self::assertSame(['places' => [['place' => '-100600/3', 'title' => 'Job Hunt', 'channel' => 'telegram', 'project' => $this->project->id, 'via' => 'project', 'ask' => true]]], $this->call($server, $this->agent, 'ListPlaces')['result'] ?? null);
+        self::assertSame(['places' => []], $this->call($server, $this->other, 'ListPlaces')['result'] ?? null);
+    }
+
     public function testAnAgentListsItsProjectsSubscribesAndLeaves(): void {
         $server = $this->server();
 

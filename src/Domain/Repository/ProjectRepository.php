@@ -122,4 +122,13 @@ interface ProjectRepository {
      * @return list<array{channel: string, chatId: string, threadId: string}>
      */
     public function topicsOf(int $projectId): array;
+
+    /**
+     * The chats and topics of messengers the project is bound to — not the chats of agents of the network.
+     *
+     * spec: brief/network.md#сообщения-агента-в-места
+     *
+     * @return list<array{channel: string, chatId: string, threadId: string}>
+     */
+    public function placesOf(int $projectId): array;
 }

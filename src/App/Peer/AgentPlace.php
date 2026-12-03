@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Peer;
+
+/**
+ * A place an agent of the network may write and ask in: a chat or a topic of a messenger, given by a stream of the
+ * place or by a project at the level write.
+ *
+ * spec: brief/network.md#сообщения-агента-в-места
+ */
+final readonly class AgentPlace {
+    public const VIA_STREAM = 'stream';
+    public const VIA_PROJECT = 'project';
+
+    public function __construct(
+        /** "<chat>" or "<chat>/<topic>" */
+        public string $id,
+        public string $title,
+        public string $channel,
+        public string $chatId,
+        public string $threadId,
+        /** the project the place is bound to */
+        public ?int $project,
+        /** where the right comes from: VIA_STREAM or VIA_PROJECT */
+        public string $via,
+    ) {}
+
+    public static function idOf(string $chatId, string $threadId): string {
+        return $threadId === '' ? $chatId : $chatId . '/' . $threadId;
+    }
+
+    /** @return array{place: string, title: string, channel: string, project: ?int, via: string, ask: bool} */
+    public function toArray(): array {
+        return ['place' => $this->id, 'title' => $this->title, 'channel' => $this->channel, 'project' => $this->project, 'via' => $this->via, 'ask' => true];
+    }
+}

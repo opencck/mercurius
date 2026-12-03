@@ -299,6 +299,21 @@ if ($a2aServer !== null) {
     // spec: brief/participants.md#права-проекта — a task of an agent in a project runs with the project's rights
     $a2aServer->useProjectPolicies($projectPolicies, $projectRepository, $sandboxHolders);
     $a2aServer->useStreams($placeStreams);
+    // spec: brief/network.md#сообщения-агента-в-места — an agent writes only where the bot itself may: an approved
+    //      group or the owner's private chat
+    $a2aServer->useAgentPlaces(new \OpenCCK\App\Peer\AgentPlaces($placeStreams, $projectRepository, $projectChannels, static function (string $channel, string $chatId) use ($groupRepository, $principals): bool {
+        foreach ($groupRepository->all() as $group) {
+            if ($group->channel === $channel && $group->chatId === $chatId && $group->status === \OpenCCK\Domain\Group\Group::APPROVED) {
+                return true;
+            }
+        }
+        foreach ($principals->owners() as $owner) {
+            if ($principals->externalId($owner->id, $channel) === $chatId) {
+                return true;
+            }
+        }
+        return false;
+    }));
     $a2aServer->useSkills(static function (Member $agent) use ($tools, $policies): array {
         $skills = [];
         foreach (array_slice($tools->definitions($policies->forPrincipal($agent)), 0, 30) as $definition) {

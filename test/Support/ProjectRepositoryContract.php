@@ -155,4 +155,19 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         $this->projects->activate('telegram', '42', null);
         self::assertNull($this->projects->active('telegram', '42'));
     }
+
+    /** spec: brief/network.md#сообщения-агента-в-места — the chats and topics of a project are its places */
+    public function testPlacesOfAProjectAreItsChatsAndTopicsButNotAgentHomes(): void {
+        $project = $this->projects->create('Места', '');
+        $this->projects->activate('telegram', '-100777', $project->id);
+        $this->projects->activate('telegram', '-100888', $project->id, '5');
+        $this->projects->activate('a2a', 'a2a-3', $project->id);
+
+        $places = $this->projects->placesOf($project->id);
+        usort($places, static fn(array $a, array $b): int => $a['chatId'] <=> $b['chatId']);
+        self::assertSame([
+            ['channel' => 'telegram', 'chatId' => '-100777', 'threadId' => ''],
+            ['channel' => 'telegram', 'chatId' => '-100888', 'threadId' => '5'],
+        ], $places);
+    }
 }

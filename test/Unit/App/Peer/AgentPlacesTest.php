@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Peer;
+
+use Amp\PHPUnit\AsyncTestCase;
+use OpenCCK\App\Peer\AgentPlaces;
+use OpenCCK\App\Peer\ProjectChannels;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use OpenCCK\Test\Support\InMemoryPlaceStreamRepository;
+use OpenCCK\Test\Support\InMemoryProjectLinkRepository;
+use OpenCCK\Test\Support\InMemoryProjectRepository;
+
+/**
+ * spec: brief/network.md#сообщения-агента-в-места — where an agent of the network may write: a writable stream or a
+ * project at the level write
+ */
+final class AgentPlacesTest extends AsyncTestCase {
+    private InMemoryPlaceStreamRepository $streams;
+    private InMemoryProjectRepository $projects;
+    private AgentPlaces $places;
+    private Member $agent;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $principals = new InMemoryMemberRepository();
+        $principals->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $principals->createAgent('helper', Role::user());
+        $this->streams = new InMemoryPlaceStreamRepository();
+        $this->projects = new InMemoryProjectRepository();
+        // the approved groups and the owner's private chat are open; the group -100999 is not approved
+        $open = static fn(string $channel, string $chatId): bool => $channel === 'telegram' && in_array($chatId, ['-100500', '-100600', '42'], true);
+        $this->places = new AgentPlaces($this->streams, $this->projects, new ProjectChannels($this->projects, new InMemoryProjectLinkRepository()), $open);
+    }
+
+    public function testWritableStreamIsAPlace(): void {
+        $this->streams->grant($this->agent->id, 'telegram', '-100500', '7', 'the topic -100500/7', null);
+
+        $places = $this->places->of($this->agent);
+
+        self::assertCount(1, $places);
+        self::assertSame(['-100500/7', 'stream', 'telegram', '-100500', '7'], [$places[0]->id, $places[0]->via, $places[0]->channel, $places[0]->chatId, $places[0]->threadId]);
+        self::assertSame('-100500/7', $this->places->find($this->agent, '-100500/7')?->id);
+    }
+
+    public function testReadOnlyStreamIsNot(): void {
+        $this->streams->grant($this->agent->id, 'telegram', '-100500', '', 'the chat', null, false);
+
+        self::assertSame([], $this->places->of($this->agent));
+        self::assertNull($this->places->find($this->agent, '-100500'));
+    }
+
+    public function testWholeChatStreamCoversItsTopics(): void {
+        $this->streams->grant($this->agent->id, 'telegram', '-100500', '', 'the chat', null);
+
+        $topic = $this->places->find($this->agent, '-100500/7');
+
+        self::assertSame(['-100500', '7', 'stream'], [$topic?->chatId, $topic?->threadId, $topic?->via]);
+        self::assertNull($this->places->find($this->agent, '-100600/7'), 'another chat is not covered');
+    }
+
+    public function testProjectWriteLevelGivesItsPlaces(): void {
+        $project = $this->projects->create('Сайт', '');
+        $this->projects->activate('telegram', '-100600', $project->id, '3');
+        $this->projects->share($project->id, $this->agent->id, 'write', null);
+
+        $places = $this->places->of($this->agent);
+
+        self::assertCount(1, $places);
+        self::assertSame(['-100600/3', 'project', $project->id], [$places[0]->id, $places[0]->via, $places[0]->project]);
+        $ofProject = $this->places->ofProject($this->agent, 'Сайт');
+        self::assertIsArray($ofProject);
+        self::assertSame('-100600/3', $ofProject[0]->id);
+    }
+
+    public function testProjectReadLevelGivesNone(): void {
+        $project = $this->projects->create('Сайт', '');
+        $this->projects->activate('telegram', '-100600', $project->id, '3');
+        $this->projects->share($project->id, $this->agent->id, 'read', null);
+
+        self::assertSame([], $this->places->of($this->agent));
+        self::assertIsString($this->places->ofProject($this->agent, 'Сайт'));
+        self::assertIsString($this->places->ofProject($this->agent, 'Нет такого'));
+    }
+
+    public function testUnapprovedGroupIsNotAPlace(): void {
+        $this->streams->grant($this->agent->id, 'telegram', '-100999', '', 'the chat', null);
+        $project = $this->projects->create('Чужой', '');
+        $this->projects->activate('telegram', '-100999', $project->id, '4');
+        $this->projects->share($project->id, $this->agent->id, 'write', null);
+
+        self::assertSame([], $this->places->of($this->agent));
+        self::assertNull($this->places->find($this->agent, '-100999/4'));
+    }
+
+    public function testPrivateStreamIsOwnersChat(): void {
+        $this->streams->grant($this->agent->id, 'telegram', '42', '', 'the owner\'s private chat', null);
+
+        $places = $this->places->of($this->agent);
+
+        self::assertCount(1, $places);
+        self::assertSame(['42', '42', '', 'the owner\'s private chat'], [$places[0]->id, $places[0]->chatId, $places[0]->threadId, $places[0]->title]);
+    }
+}

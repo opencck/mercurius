@@ -198,6 +198,17 @@ final class InMemoryProjectRepository implements ProjectRepository {
         return $found;
     }
 
+    public function placesOf(int $projectId): array {
+        $found = [];
+        foreach ($this->chats as $key => $id) {
+            $place = $this->places[$key] ?? null;
+            if ($id === $projectId && $place !== null && $place['channel'] !== \OpenCCK\App\Peer\A2aServer::CHANNEL) {
+                $found[] = $place;
+            }
+        }
+        return $found;
+    }
+
     public function activate(string $channel, string $chatId, ?int $projectId, string $threadId = ''): void {
         if ($projectId === null) {
             unset($this->chats[$channel . ':' . $chatId . ':' . $threadId]);

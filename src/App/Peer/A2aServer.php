@@ -88,6 +88,8 @@ final class A2aServer implements JobRuns {
         'ListStreams' => ['streams', true],
         'SubscribeStream' => ['stream_on', true],
         'UnsubscribeStream' => ['stream_off', true],
+        // spec: brief/network.md#сообщения-агента-в-места — the chats and topics this agent may write and ask in
+        'ListPlaces' => ['places', true],
         // spec: brief/network.md#справочник-сети — the directory of the network, for an agent with the permission peers
         'ListPeers' => ['peers', true],
     ];
@@ -152,6 +154,21 @@ final class A2aServer implements JobRuns {
             $this->streams->setSubscribed($stream->id, $handler === 'stream_on');
         }
         return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['streams' => array_map(static fn(\OpenCCK\Domain\Peer\PlaceStream $s): array => $s->toArray(), $this->streams->of($agent->id))]];
+    }
+
+    private ?AgentPlaces $places = null;
+
+    /** spec: brief/network.md#сообщения-агента-в-места */
+    public function useAgentPlaces(AgentPlaces $places): void {
+        $this->places = $places;
+    }
+
+    /** @return array<string, mixed> */
+    private function placesOf(Member $agent, mixed $id): array {
+        if ($this->places === null) {
+            return self::error($id, self::ERR_METHOD_NOT_FOUND, 'places are not available');
+        }
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['places' => array_map(static fn(AgentPlace $p): array => $p->toArray(), $this->places->of($agent))]];
     }
 
     private ?ProjectChannels $channels = null;
@@ -634,6 +651,7 @@ final class A2aServer implements JobRuns {
             'projects', 'subscribe', 'unsubscribe' => [200, $this->projects($agent, $id, $handler, $params)],
             'streams', 'stream_on', 'stream_off' => [200, $this->streams($agent, $id, $handler, $params)],
             'peers' => [200, $this->peerDirectory($agent, $id)],
+            'places' => [200, $this->placesOf($agent, $id)],
             default => [200, self::error($id, self::ERR_METHOD_NOT_FOUND, 'method not found: ' . $method)],
         };
     }

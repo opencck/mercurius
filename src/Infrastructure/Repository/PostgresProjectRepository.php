@@ -231,6 +231,14 @@ final class PostgresProjectRepository implements ProjectRepository {
         return $found;
     }
 
+    public function placesOf(int $projectId): array {
+        $found = [];
+        foreach ($this->db->execute('SELECT channel, chat_id, thread_id FROM chat_projects WHERE project_id = ? AND channel <> ? ORDER BY updated_at', [$projectId, \OpenCCK\App\Peer\A2aServer::CHANNEL]) as $row) {
+            $found[] = ['channel' => self::str($row, 'channel'), 'chatId' => self::str($row, 'chat_id'), 'threadId' => self::str($row, 'thread_id')];
+        }
+        return $found;
+    }
+
     /** @param array<string, mixed> $row */
     private static function project(array $row): Project {
         return new Project(self::int($row, 'id'), self::str($row, 'name'), self::str($row, 'goal'), self::str($row, 'status'), self::str($row, 'card'), self::int($row, 'updated'), isset($row['owner_id']) && is_int($row['owner_id']) ? $row['owner_id'] : null, self::str($row, 'skill'));
