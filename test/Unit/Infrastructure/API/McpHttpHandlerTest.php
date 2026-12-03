@@ -38,6 +38,7 @@ final class McpHttpHandlerTest extends AsyncTestCase {
     private McpOAuth $oauth;
     private AgentListeners $listeners;
     private McpHttpHandler $handler;
+    private McpSessions $sessions;
     /** @var array<string, int> */
     private array $agents = ['SHA256:aa' => 5];
 
@@ -54,7 +55,7 @@ final class McpHttpHandlerTest extends AsyncTestCase {
         );
         $this->store->addToken(hash('sha256', self::TOKEN), 'access', ['clientId' => 'mcp-1', 'principal' => 5, 'fingerprint' => 'SHA256:aa', 'resource' => self::BASE . '/mcp', 'expiresAt' => $this->store->now + 3600]);
         $this->listeners = new AgentListeners();
-        $sessions = new McpSessions(
+        $this->sessions = $sessions = new McpSessions(
             static fn(int $principal, string $fingerprint, EventBuffer $events): NetworkTools => new NetworkTools(
                 new LocalLink(static fn(array $r): array => [200, ['jsonrpc' => '2.0', 'id' => $r['id'] ?? null, 'result' => ['places' => []]]], static fn(string $id): ?array => null, static fn(): array => ['name' => 'Mercurius']),
                 $events,
@@ -124,6 +125,7 @@ final class McpHttpHandlerTest extends AsyncTestCase {
         self::assertSame('2025-03-26', Json::at($body, 'result', 'protocolVersion'));
         self::assertSame(['version' => 1, 'catalog' => 'models_list'], Json::at($body, 'result', 'capabilities', 'experimental', 'mercurius.models'));
         self::assertSame('1.2.3', Json::at($body, 'result', 'serverInfo', 'version'));
+        self::assertStringContainsString(NetworkTools::GUIDE, Json::text($body, 'result', 'instructions'), 'the client knows where each tool writes');
         $unknown = self::json($this->post(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => ['protocolVersion' => '2099-01-01']]));
         self::assertSame('2025-11-25', Json::at($unknown, 'result', 'protocolVersion'), 'a version not known gets the newest known');
     }
@@ -141,6 +143,32 @@ final class McpHttpHandlerTest extends AsyncTestCase {
         self::assertStringContainsString('t-9', Json::text($events, 'result', 'content', 0, 'text'));
         self::assertSame([], $this->call($session, 'ping')['result'] ?? null);
         self::assertSame(-32601, Json::at($this->call($session, 'resources/list'), 'error', 'code'));
+    }
+
+    /**
+     * spec: brief/network.md#как-устроен-вход-mcp — the journal names each call of a tool and its refusal, not its
+     *       arguments: what a client did and why it failed is seen without the text it sent
+     */
+    public function testACallOfAToolIsInTheJournalWithoutItsArguments(): void {
+        $logger = new class extends \Psr\Log\AbstractLogger {
+            /** @var list<array{string, array<array-key, mixed>}> */
+            public array $lines = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void {
+                $this->lines[] = [(string) $message, $context];
+            }
+        };
+        $this->handler = new McpHttpHandler($this->oauth, $this->sessions, self::BASE, '1.2.3', $logger);
+
+        $this->call($this->session(), 'tools/call', ['name' => 'message_send', 'arguments' => ['text' => 'secret words', 'files' => ['/etc/passwd']]]);
+
+        self::assertCount(1, $logger->lines);
+        [$message, $context] = $logger->lines[0];
+        self::assertSame('MCP tool call', $message);
+        self::assertSame('message_send', $context['tool'] ?? null);
+        self::assertSame(5, $context['principal'] ?? null);
+        self::assertTrue($context['refused'] ?? false);
+        self::assertStringNotContainsString('secret words', (string) json_encode($context));
     }
 
     public function testFilesByPathAreNotOfThisEntrance(): void {

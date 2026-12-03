@@ -16,7 +16,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `ad78a39` | 2026-11-27 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `2c8e999` | 2026-11-21 | План беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
-| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `1497653` | 2026-12-03 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями), инструменты сети и моделей для клиентов MCP (`Mcp\NetworkTools`, `Mcp\ModelTools`) |
+| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `403b2fb` | 2026-12-03 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями), инструменты сети и моделей для клиентов MCP (`Mcp\NetworkTools`, `Mcp\ModelTools`) |
 
 Репозиторий `mercurius-command-policy` заведён, код пока в основном репозитории (`src/CommandPolicy/`) — так и сказано в его README (2026-11-20); срока выноса нет. `mercurius-browser-service` не используется: сервис браузера — модуль `mercurius-browser`.
 
@@ -41,7 +41,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 | [mercurius-mail-mcp](https://github.com/opencck/mercurius-mail-mcp) | [../mcp/mail/](../mcp/mail/) | `d7826b3` | 2026-11-26 | — | MCP-сервер почты по stdio, один ящик на процесс: свой асинхронный IMAP и SMTP, проверка подлинности отправителя; ставится в песочницу, обёртка — в ядре |
 | [mercurius-mcp-ssh](https://github.com/opencck/mercurius-mcp-ssh) | [../mcp/ssh/](../mcp/ssh/) | `21729c1` | 2026-11-26 | — | MCP-сервер SSH: команда, файл, проба порта, закреплённый ключ хоста, маршруты, sudo через stdin; ставится в песочницу, обёртка — в ядре |
 | [mercurius-mcp-gemini-api](https://github.com/opencck/mercurius-mcp-gemini-api) | [../mcp/gemini-api/](../mcp/gemini-api/) | `b4a3202` | 2026-11-27 | — | MCP-сервер медиа Google по ключу Gemini API: картинки, речь, музыка, видео, транскрипция, анализ файлов, фоновые исследовательские агенты — на официальном клиенте gemini-api закреплённой версии; ставится в песочницу |
-| [mercurius-mcp-a2a](https://github.com/opencck/mercurius-mcp-a2a) | [../mcp/a2a/](../mcp/a2a/) | `6231701` | 2026-12-03 | — | Мост MCP к агенту Меркурия по A2A: личная беседа, проекты, места, события, справочник сети, модели экземпляра (контракт провайдера моделей от MCP); для Claude Code, Claude Desktop, hermes и Меркурия; ключ клиента P-256, закрепление ключа сервера; исходники, phar или образ Docker |
+`b947b4b` | 2026-12-03 | — | Мост MCP к агенту Меркурия по A2A: личная беседа, проекты, места, события, справочник сети, модели экземпляра (контракт провайдера моделей от MCP); для Claude Code, Claude Desktop, hermes и Меркурия; ключ клиента P-256, закрепление ключа сервера; исходники, phar или образ Docker |
 
 ## Как работать с пакетом
 
@@ -54,6 +54,12 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-03 — peer, mcp-a2a: памятка клиенту, куда пишет инструмент
+
+- `peer` `1497653` → `bb9d6d5` → `403b2fb`: `NetworkTools::GUIDE` — где пишут `message_send`, `post`, `ask` и когда какой;
+  описания `message_send`, `post`, `ask`, `places` говорят то же коротко.
+- `mcp/a2a` `6231701` → `cf32199` → `b947b4b`: этот `peer`, `instructions` сервера заканчиваются памяткой.
 
 ### 2026-12-03 — peer, mcp-a2a: ответ message_send до обрыва клиентом
 

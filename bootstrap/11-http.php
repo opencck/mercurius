@@ -152,7 +152,7 @@ if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpO
     });
     $mcpLogin = new \OpenCCK\Infrastructure\API\Handler\McpLoginHandler($mcpOAuth);
     $mcpKnown = new \OpenCCK\Infrastructure\API\Handler\McpWellKnownHandler($mcpOAuth);
-    $mcpHttp = new \OpenCCK\Infrastructure\API\Handler\McpHttpHandler($mcpOAuth, $mcpSessions, $mcpBase, $version);
+    $mcpHttp = new \OpenCCK\Infrastructure\API\Handler\McpHttpHandler($mcpOAuth, $mcpSessions, $mcpBase, $version, $logger);
     $routes[] = ['GET', '/.well-known/oauth-protected-resource', $mcpKnown];
     $routes[] = ['GET', '/.well-known/oauth-protected-resource/mcp', $mcpKnown];
     $routes[] = ['GET', '/.well-known/oauth-authorization-server', $mcpKnown];
