@@ -200,7 +200,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         if ($this->participantChannel === null || $decider->isAgent()) {
             return null;
         }
-        return $this->principals->externalId($decider->id, $this->participantChannel);
+        return \OpenCCK\App\Service\HomeChannel::chatOf($this->participantChannel, $this->principals->externalId($decider->id, $this->participantChannel));
     }
 
     /**

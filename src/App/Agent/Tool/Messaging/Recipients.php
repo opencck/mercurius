@@ -198,7 +198,8 @@ final class Recipients {
             }
             return is_string($place) ? $place : [$place['chat'], $place['thread']];
         }
-        $chat = $this->principals->externalId($person->id, $this->channel);
+        // spec: brief/channels.md#домашний-канал — a person is written to in the home channel, in the chat of their account there
+        $chat = \OpenCCK\App\Service\HomeChannel::chatOf($this->channel, $this->principals->externalId($person->id, $this->channel));
         return $chat === null ? sprintf(t('tool.send_message.no_chat'), $person->displayName ?? '#' . $person->id) : [$chat, null];
     }
 

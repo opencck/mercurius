@@ -68,6 +68,8 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var OpenCCK\App\Agent\Model\ModelRouter $modelRouter
  * @var string|null $openAiKey
  * @var string|null $openRouterKey
+ * @var OpenCCK\Domain\Entity\Member $configOwner
+ * @var string $homeChannel
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
@@ -248,7 +250,7 @@ $sandbox = $sandboxToken === null ? null : new HttpSandboxClient(HttpClients::cr
 /** @var \OpenCCK\App\Peer\A2aServer|null $a2aServer set below: the client asks it who answers a neighbour, send_file answers a task */
 $a2aServer = null;
 $checkpoints = $sandbox === null ? null : new \OpenCCK\App\Agent\Sandbox\Checkpoints($sandbox, $logger);
-$recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($principals, TelegramChannel::NAME);
+$recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($principals, $homeChannel);
 $sshKeys = null;
 if ($sandbox !== null && $checkpoints !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\CheckpointTool($sandbox, $checkpoints));
@@ -280,7 +282,7 @@ $approvalStore = new PostgresApprovalRepository($db);
 $approvals = new ApprovalService($approvalStore, $principals, $channel, $ownerDirectory, $agentSettings->approvalTimeout, $logger, $tracer);
 $approvals->useRuns($runs);
 // spec: brief/skills-mcp.md#ящики-участников-и-проектов — a card about a participant's own mailbox goes to their private chat
-$approvals->useParticipantCards(TelegramChannel::NAME);
+$approvals->useParticipantCards($homeChannel);
 // spec: brief/internet.md#модели-вложений — vision, speech and video models through the models' HTTP client (VLESS when set);
 // an own endpoint's key is the vault secret media-endpoint-<name>
 $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
@@ -331,7 +333,7 @@ $browserUrl = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'BROWSER_URL') ?? '
 if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $browserToken !== null) {
     $browserClient = new BrowserClient(HttpClients::create(), $browserUrl, $browserToken);
     // spec: brief/agent-loop.md#раскладка-каталогов — profiles of the old flat layout go into the owner's set, logins stay
-    $browserOwner = $principals->ensureOwner(TelegramChannel::NAME, $telegram->ownerId, null);
+    $browserOwner = $configOwner;
     \Amp\async(static function () use ($browserClient, $browserOwner, $logger): void {
         try {
             $moved = $browserClient->call('adopt', ['owner' => 'p' . $browserOwner->id], new \Amp\TimeoutCancellation(60));

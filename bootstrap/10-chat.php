@@ -104,6 +104,8 @@ use Mercurius\Memory\App\Proposals;
  * @var Mercurius\Memory\Infrastructure\PostgresMemoryStore $memoryStore
  * @var Amp\Http\Client\HttpClient $modelHttp
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
+ * @var OpenCCK\Domain\Entity\Member $configOwner
+ * @var OpenCCK\App\Service\OwnerAccounts $ownerAccounts
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
  * @var DateTimeZone $ownerZone
  * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
@@ -254,7 +256,7 @@ if ($givenUsage !== null) {
     $ownerReports->useGiven($givenUsage);
 }
 $chat = new ChatService(
-    new AccessService($principals, TelegramChannel::NAME, $telegram->ownerId, $visitors),
+    new AccessService($principals, $ownerAccounts, visitors: $visitors),
     $conversations,
     $scheduler,
     $channel,
@@ -315,7 +317,7 @@ $spendingTool->useQuotas($accountQuotas);
 $chat->useQuotas($accountQuotas);
 $tools->register($spendingTool);
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\SettingsTool($settingsService, $restarter));
-$apiOwner = $principals->ensureOwner(TelegramChannel::NAME, $telegram->ownerId, null);
+$apiOwner = $configOwner;
 $evalJudge = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'EVAL_JUDGE_MODEL') ?? '';
 $evalRuns = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'EVAL_RUNS');
 // spec: brief/self-improvement.md#границы — the judge may be of any provider: jev:<model> is the judging service Jev
@@ -562,7 +564,7 @@ $chat->useRunVisibility(static function (int $runId, Member $viewer) use ($runs,
     $meta = $run === null ? null : $conversations->meta($run->conversationId);
     return $run !== null && $meta !== null && ($run->principalId === $viewer->id || \OpenCCK\App\Service\PlaceKind::shared($meta->chatId));
 });
-if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $ownerZone, title: 'self-review', promptKey: 'job.self_review.prompt'))->sync($apiOwner, TelegramChannel::NAME, $ownerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SELF_REVIEW_SCHEDULE') ?? '')) {
+if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $ownerZone, title: 'self-review', promptKey: 'job.self_review.prompt'))->sync($apiOwner, $homeChannel, $ownerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SELF_REVIEW_SCHEDULE') ?? '')) {
     $logger->warning('SELF_REVIEW_SCHEDULE is not a schedule (daily:HH:MM, every:<minutes>, weekly:...)');
 }
 $presses = new CallbackRouter($channel, $ownerDirectory, [\OpenCCK\App\Improve\Improvements::PREFIX => $improvements, 'ap' => $approvals, 'pg' => $approvals, 'gn' => $approvals, \OpenCCK\App\Agent\BanList::PREFIX => $banList, 'pv' => $visitors, \OpenCCK\App\Peer\AgentRequests::PREFIX => $agentRequests, 'gr' => $groupGate, MemoryCards::PREFIX => $memoryCards, MemoryCards::FORGET => $memoryCards, ...($rulesNotice === null ? [] : [\OpenCCK\App\Agent\MemoryRulesNotice::PREFIX => $rulesNotice]), HostKeyCards::PREFIX => $hostKeyCards, ...($mcpCards === null ? [] : [\OpenCCK\App\Mcp\McpEntryCards::PREFIX => $mcpCards]), \OpenCCK\App\Mcp\McpElicitations::PREFIX => $mcpElicitations, \OpenCCK\App\Service\OwnershipTransfer::PREFIX => $ownership, \OpenCCK\App\Service\ProjectTransfers::PREFIX => $projectTransfers, \OpenCCK\App\Service\ContextCommands::PREFIX => $contextCommands, \OpenCCK\App\Service\AccountLinks::PREFIX => $accountLinks], ['p' . $apiOwner->id], [MemoryCards::PREFIX, \OpenCCK\App\Mcp\McpElicitations::PREFIX, 'pv', \OpenCCK\App\Agent\BanList::PREFIX, \OpenCCK\App\Service\ProjectTransfers::PREFIX, \OpenCCK\App\Agent\MemoryRulesNotice::PREFIX, \OpenCCK\App\Service\ContextCommands::PREFIX]);

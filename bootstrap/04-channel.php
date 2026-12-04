@@ -20,6 +20,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Settings\SettingsService $settingsService
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var Amp\Postgres\PostgresConnectionPool $db
+ * @var OpenCCK\App\Service\OwnerAccounts $ownerAccounts
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
  */
 
@@ -63,6 +64,7 @@ $channel = new \Mercurius\Messenger\RoutingChannel(new TelegramChannel($telegram
 $messengerChannels = [TelegramChannel::NAME, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME];
 // spec: brief/channels.md#домашний-канал — where a participant is reached when no chat is given
 $homeChannel = \OpenCCK\App\Service\HomeChannel::choose($settingsService->current('HOME_CHANNEL'), $messengerChannels);
+$ownerDirectory->useHome($homeChannel, $ownerAccounts->in($homeChannel));
 \OpenCCK\App\Service\HomeChannel::usePrefixes([\Mercurius\Messenger\Websocket\WebsocketChannel::NAME => \Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX]);
 // spec: brief/channels.md#место-и-вид-чата — whether a place is shared is the word of its channel
 \OpenCCK\App\Service\PlaceKind::use($channel->kindOf(...));

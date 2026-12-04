@@ -57,7 +57,7 @@ final class AccountLinksTest extends TestCase {
     private function code(Member $who): string {
         $text = $this->links->issue($who);
         self::assertSame(1, preg_match('/[' . AccountLinks::ALPHABET . ']{8}/', $text, $m), $text);
-        return $m[0];
+        return $m[0] ?? '';
     }
 
     public function testACodeLinksANewIdentity(): void {

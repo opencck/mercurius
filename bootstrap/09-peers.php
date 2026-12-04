@@ -24,6 +24,8 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Agent\AgentLoop $loop
+ * @var OpenCCK\Domain\Entity\Member $configOwner
+ * @var string $homeChannel
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
  * @var OpenCCK\App\Service\ParticipantInbox $participantInbox
  * @var OpenCCK\App\Service\PolicyService $policies
@@ -57,7 +59,7 @@ $selfUrl = $config->appUrl === null ? null : rtrim($config->appUrl, '/');
 // The entrance token comes from .env; who speaks is known by the ECDSA key of each agent (kept in the vault).
 $a2aToken = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_TOKEN');
 $agentIdentity = $vault->enabled()
-    ? \OpenCCK\App\Peer\AgentKeys::loadMain($vault, $principals->ensureOwner(TelegramChannel::NAME, $telegram->ownerId, null))
+    ? \OpenCCK\App\Peer\AgentKeys::loadMain($vault, $configOwner)
     : \Mercurius\Peer\AgentIdentity::generate();
 // spec: brief/network.md#вход-по-websocket-и-несколько-ключей — keys the agent makes itself, the
 // transport of a neighbour from its card: a WebSocket opened with the entrance token, or HTTP
@@ -176,13 +178,13 @@ if ($vault->enabled()) {
 }
 // spec: brief/participants.md#доступ-к-проектам-и-передача — what the code tells a participant reaches an agent over the
 //       network of agents, as it reaches a person in their private chat
-$participantInbox->useAgents(static function (Member $agent, string $text) use ($peerNetwork, $ownerDirectory): bool {
+$participantInbox->useAgents(static function (Member $agent, string $text) use ($peerNetwork, $ownerDirectory, $homeChannel): bool {
     $owner = $ownerDirectory->principal();
     if ($owner === null || $agent->displayName === null || !in_array($agent->displayName, $peerNetwork->names(), true)) {
         return false;
     }
     try {
-        $peerNetwork->delegate($owner, $agent->displayName, $text, TelegramChannel::NAME, $ownerDirectory->chatId(), 0, []);
+        $peerNetwork->delegate($owner, $agent->displayName, $text, $homeChannel, $ownerDirectory->chatId(), 0, []);
     } catch (\DomainException) {
         return false;
     }

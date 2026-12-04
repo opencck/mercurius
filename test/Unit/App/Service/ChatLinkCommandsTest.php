@@ -32,7 +32,7 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
         $this->stack->say('/link', $userId);
         $sent = $this->stack->channel->texts('send');
         self::assertSame(1, preg_match('/[' . AccountLinks::ALPHABET . ']{8}/', (string) end($sent), $m), (string) end($sent));
-        return $m[0];
+        return $m[0] ?? '';
     }
 
     public function testAStrangerWithACodeIsNotAVisitor(): void {

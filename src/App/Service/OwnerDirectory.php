@@ -17,13 +17,51 @@ use OpenCCK\Domain\Repository\MemberRepository;
 final class OwnerDirectory {
     /** @var list<int>|null */
     private ?array $former = null;
+    /** the home channel: where the owners are written to */
+    private string $home;
+    /** the configured account of the owner in the home channel, as a chat */
+    private ?string $homeInitial = null;
 
     public function __construct(
         private readonly MemberRepository $principals,
+        /** the channel of the configured account: the home until another is set */
         private readonly string $channel,
         /** the owner's account from the configuration: the first owner, and the address until the owner is known */
         private readonly string $initialId,
-    ) {}
+    ) {
+        $this->home = $channel;
+    }
+
+    /**
+     * spec: brief/channels.md#домашний-канал — the owners are written to in the home channel
+     *
+     * @param string|null $configured the configured account of the owner there; null — none
+     */
+    public function useHome(string $home, ?string $configured): void {
+        $this->home = $home;
+        $this->homeInitial = HomeChannel::chatOf($home, $configured);
+    }
+
+    /** The private chat of an owner: at home, else in the messenger of the configured account, else any they have. */
+    private function chatOfOwner(Member $owner): ?string {
+        $mine = $this->principals->identities($owner->id);
+        foreach (array_unique([$this->home, $this->channel]) as $channel) {
+            if (isset($mine[$channel])) {
+                return HomeChannel::chatOf($channel, $mine[$channel]);
+            }
+        }
+        foreach ($mine as $channel => $id) {
+            if (($chat = HomeChannel::chatOf($channel, $id)) !== null && !in_array($channel, ['a2a', 'mcp'], true)) {
+                return $chat;
+            }
+        }
+        return null;
+    }
+
+    /** The configured address until an owner has one. */
+    private function initial(): ?string {
+        return $this->homeInitial ?? ($this->initialId === '' ? null : HomeChannel::chatOf($this->channel, $this->initialId));
+    }
 
     /** spec: brief/participants.md#свои-роли — read anew each time: a role may make or unmake an owner at any moment */
     public function principal(): ?Member {
@@ -44,25 +82,22 @@ final class OwnerDirectory {
     public function chatIds(): array {
         $chats = [];
         foreach ($this->owners() as $owner) {
-            $chat = $this->principals->externalId($owner->id, $this->channel);
+            $chat = $this->chatOfOwner($owner);
             if ($chat !== null && !in_array($chat, $chats, true)) {
                 $chats[] = $chat;
             }
         }
-        return $chats === [] && $this->initialId !== '' ? [$this->initialId] : $chats;
+        $initial = $this->initial();
+        return $chats === [] && $initial !== null ? [$initial] : $chats;
     }
 
-    /** Whether an account is an owner's: their chat in the channel, or `p<id>` of the WebSocket API. */
+    /**
+     * Whether an account is an owner's: any account linked with an owner, or `p<id>` of the WebSocket API.
+     *
+     * spec: brief/participants.md#связь-учётных-записей — an owner presses a button from any of their messengers
+     */
     public function isOwnerAccount(string $userId): bool {
-        if (in_array($userId, $this->chatIds(), true)) {
-            return true;
-        }
-        foreach ($this->owners() as $owner) {
-            if ($userId === 'p' . $owner->id) {
-                return true;
-            }
-        }
-        return false;
+        return $this->nameOf($userId) !== null || in_array($userId, $this->chatIds(), true);
     }
 
     /** A service built with a fixed account (tests, a single owner) or with the directory. */
@@ -73,7 +108,7 @@ final class OwnerDirectory {
     /** The first owner's account in the channel: their private chat. */
     public function chatId(): string {
         $owner = $this->principal();
-        return ($owner === null ? null : $this->principals->externalId($owner->id, $this->channel)) ?? $this->initialId;
+        return ($owner === null ? null : $this->chatOfOwner($owner)) ?? $this->initial() ?? '';
     }
 
     /**
@@ -112,7 +147,7 @@ final class OwnerDirectory {
     /** How the owner of an account is called: their name, else their number; null — not an owner. */
     public function nameOf(string $userId): ?string {
         foreach ($this->owners() as $owner) {
-            if ($userId === 'p' . $owner->id || $this->principals->externalId($owner->id, $this->channel) === $userId) {
+            if ($userId === 'p' . $owner->id || in_array($userId, $this->principals->identities($owner->id), true)) {
                 return $owner->displayName ?? ('#' . $owner->id);
             }
         }

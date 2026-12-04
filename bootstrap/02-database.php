@@ -66,7 +66,10 @@ $db = Database::pool($config->postgres);
 $applied = (new Migrator($db, $logger))->migrate(Migrator::loadDirectories(...\OpenCCK\Infrastructure\Database\MigrationFolders::of(PATH_ROOT)));
 $logger->info('Migrations checked', ['applied' => $applied]);
 // spec: brief/participants.md#свои-роли — a running instance moves to roles with the permission owner before anything reads a role
-$upgraded = (new \OpenCCK\App\Service\OwnerRoleUpgrade($db))->run(TelegramChannel::NAME, $telegram->ownerId);
+// spec: brief/participants.md#связь-учётных-записей — the owner's accounts from .env, one per messenger
+$ownerAccounts = new \OpenCCK\App\Service\OwnerAccounts([TelegramChannel::NAME => $telegram->ownerId]);
+[$firstOwnerChannel, $firstOwnerId] = $ownerAccounts->first() ?? [TelegramChannel::NAME, $telegram->ownerId];
+$upgraded = (new \OpenCCK\App\Service\OwnerRoleUpgrade($db))->run($firstOwnerChannel, $firstOwnerId);
 if ($upgraded > 0) {
     $logger->notice('Owner roles upgraded', ['members' => $upgraded]);
 }
@@ -75,7 +78,11 @@ if ($upgraded > 0) {
 // when it is kept, and once more here: if they fail, the agent starts on .env and says why.
 $principals = new PostgresMemberRepository($db);
 // spec: brief/participants.md#несколько-пользователей — TELEGRAM_ADMIN_ID is the first owner; ownership may pass on, the owner is asked here
-$ownerDirectory = new \OpenCCK\App\Service\OwnerDirectory($principals, TelegramChannel::NAME, $telegram->ownerId);
+// spec: brief/participants.md#связь-учётных-записей — the configured accounts are the owner's at once; whoever wrote from one
+// before is merged into the owner
+$configOwner = $ownerAccounts->ensure($principals, new \OpenCCK\Infrastructure\Repository\PostgresPrincipalMerge($db))
+    ?? $principals->ensureOwner($firstOwnerChannel, $firstOwnerId, null);
+$ownerDirectory = new \OpenCCK\App\Service\OwnerDirectory($principals, $firstOwnerChannel, $firstOwnerId);
 // spec: brief/participants.md#несколько-пользователей — the owner reads every secret but a former owner's
 $vault = new Vault(new PostgresSecretRepository($db), $vaultSettings->key(), hidden: $ownerDirectory->isFormerOwner(...));
 $restarter = new \OpenCCK\App\Settings\Restarter();

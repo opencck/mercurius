@@ -18,8 +18,9 @@ use OpenCCK\Domain\Repository\MemberRepository;
 final class AccessService {
     public function __construct(
         private readonly MemberRepository $principals,
-        private readonly string $ownerChannel,
-        private readonly string $ownerExternalId,
+        /** the owner's accounts from the configuration, or the channel of the one account */
+        private readonly OwnerAccounts|string $ownerChannel,
+        private readonly string $ownerExternalId = '',
         private readonly ?VisitorService $visitors = null,
     ) {}
 
@@ -28,7 +29,11 @@ final class AccessService {
         if ($principal !== null) {
             return $principal;
         }
-        if ($channel === $this->ownerChannel && $externalId === $this->ownerExternalId) {
+        // spec: brief/participants.md#связь-учётных-записей — every configured account of the owner is the owner's
+        $owns = $this->ownerChannel instanceof OwnerAccounts
+            ? $this->ownerChannel->owns($channel, $externalId)
+            : $channel === $this->ownerChannel && $externalId === $this->ownerExternalId;
+        if ($owns) {
             return $this->principals->ensureOwner($channel, $externalId, $displayName);
         }
         return null;
