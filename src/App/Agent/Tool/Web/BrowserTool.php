@@ -144,6 +144,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
                 'send' => ['type' => 'boolean', 'description' => t('tool.browser.shot_send')],
                 'kind' => ['type' => 'string', 'enum' => self::RESET, 'description' => t('tool.browser.reset_kind')],
                 'save_as' => ['type' => 'string', 'maxLength' => 300, 'description' => t('tool.browser.save_as')],
+                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => t('tool.browser.upload_name')],
                 'timeout' => ['type' => 'integer', 'minimum' => 1, 'maximum' => self::WAIT_MAX, 'description' => t('tool.browser.wait_timeout')],
             ],
             'required' => ['action'],
@@ -524,7 +525,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         } elseif ($x !== null && $y !== null) {
             $query += ['x' => $x, 'y' => $y];
         }
-        $query['name'] = basename($path);
+        $query['name'] = self::uploadName(Args::string($args, 'name'), $path);
         $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'upload-' . bin2hex(random_bytes(8));
         try {
             $holder = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context);
@@ -539,8 +540,22 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         } finally {
             @unlink($local);
         }
-        return ToolResult::ok(sprintf(t('tool.browser.uploaded'), $path) . "
-" . self::page($data));
+        // a page that did not change: the field took the file, but the site may have dropped it
+        $unchanged = ($data['unchanged'] ?? false) === true ? t('tool.browser.upload_unchanged') . "\n" : '';
+        return ToolResult::ok(sprintf(t('tool.browser.uploaded'), $path) . "\n" . $unchanged . self::page($data));
+    }
+
+    /**
+     * The name the site sees: the one the agent gave (a site may silently drop a file of a name it already has), with
+     * the extension of the file when the given name has none; otherwise the name of the file.
+     */
+    private static function uploadName(?string $given, string $path): string {
+        $given = trim(basename(str_replace('\\', '/',$given ?? '')));
+        if ($given === '') {
+            return basename($path);
+        }
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        return pathinfo($given, PATHINFO_EXTENSION) === '' && $extension !== '' ? $given . '.' . $extension : $given;
     }
 
     /**

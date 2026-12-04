@@ -17,6 +17,8 @@ use OpenCCK\Infrastructure\Browser\BrowserClient;
 use OpenCCK\Test\Support\FakeChannel;
 use OpenCCK\Test\Support\FakeHttpClient;
 
+use function Mercurius\I18n\t;
+
 final class BrowserToolTest extends AsyncTestCase {
     private FakeChannel $channel;
 
@@ -112,6 +114,30 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'upload'], $context)->isError, 'no path');
         self::assertTrue($tool->execute(['action' => 'upload', 'path' => '../../etc/passwd'], $context)->isError);
         self::assertCount(3, $http->requested, 'a bad path never reaches the browser');
+    }
+
+    /**
+     * spec: brief/internet.md#загрузка-файла-в-браузер — the name the site sees can be chosen, and a page that did not
+     *       change after an upload is told (found on F: a site silently dropped a file of a name it already had)
+     */
+    public function testAnUploadTakesANameAndTellsAPageThatDidNotChange(): void {
+        $page = json_encode(['url' => 'https://syntx.ai/ru/video/kling', 'title' => 'Kling', 'text' => '0/10', 'elements' => [], 'uploaded' => 'frame2-b.jpg', 'size' => 8, 'unchanged' => true], JSON_THROW_ON_ERROR);
+        $http = new FakeHttpClient([
+            'http://browser:3000/upload?profile=p1%2Fmain&ref=66&name=frame2-b.jpg' => [200, ['content-type' => 'application/json'], $page],
+        ]);
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $sandbox->files[1]['video/pro_frame2.jpg'] = 'JPGBYTES';
+        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), new FakeChannel(), '42', null, null, $sandbox);
+        $context = new ToolContext(1, 1, new Member(1, MemberKind::Human, Role::admin(), null), new NullCancellation(), new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+
+        $done = $tool->execute(['action' => 'upload', 'path' => 'video/pro_frame2.jpg', 'ref' => 66, 'name' => 'frame2-b'], $context);
+
+        self::assertFalse($done->isError, $done->content);
+        self::assertSame('POST http://browser:3000/upload?profile=p1%2Fmain&ref=66&name=frame2-b.jpg', $http->requested[0], 'a name without an extension keeps that of the file');
+        self::assertStringContainsString(t('tool.browser.upload_unchanged'), $done->content);
+        $properties = $tool->definition()->parameters['properties'] ?? null;
+        self::assertIsArray($properties);
+        self::assertArrayHasKey('name', $properties, 'the definition offers the name');
     }
 
     /**
