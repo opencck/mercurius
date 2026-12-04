@@ -38,6 +38,8 @@ final class SlackModule implements AppModuleInterface {
         private readonly ChatDispatcher $dispatcher,
         private readonly Deduplicator $deduplicator,
         private readonly LoggerInterface $logger,
+        /** @var (\Closure(string): void)|null told the id of the bot's user once it is known */
+        private readonly ?\Closure $onConnected = null,
         private readonly float $retryBase = 5.0,
     ) {}
 
@@ -53,6 +55,9 @@ final class SlackModule implements AppModuleInterface {
                 }
             }
             $this->logger->info('Slack bot connected');
+            if ($this->onConnected !== null) {
+                ($this->onConnected)($this->slack->parser->botUserId());
+            }
             try {
                 $this->slack->run(
                     function (IncomingMessage $message): void {

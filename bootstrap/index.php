@@ -123,7 +123,14 @@ $app = (new App($logger))
     ));
 // spec: brief/channels.md#slack-подключение — Socket Mode, when the Slack tokens are set
 if ($slackGateway !== null) {
-    $app->addHandler(fn(App $app): \OpenCCK\Infrastructure\Module\SlackModule => new \OpenCCK\Infrastructure\Module\SlackModule($slackGateway, $dispatcher, $deduplicator, $app->getLogger()));
+    $app->addHandler(fn(App $app): \OpenCCK\Infrastructure\Module\SlackModule => new \OpenCCK\Infrastructure\Module\SlackModule(
+        $slackGateway,
+        $dispatcher,
+        $deduplicator,
+        $app->getLogger(),
+        // spec: brief/channels.md#slack-каналы-и-треды — in a channel of Slack the bot is addressed by <@its id>
+        static fn(string $bot) => $groupGate->knowMention(\Mercurius\Messenger\Slack\SlackChannel::NAME, '<@' . $bot . '>'),
+    ));
 }
 $app->run($restarter);
 

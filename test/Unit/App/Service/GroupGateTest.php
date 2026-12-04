@@ -431,6 +431,19 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertCount(1, $this->stack->llm->requests);
     }
 
+    public function testASlackMentionAddressesTheBot(): void {
+        // spec: brief/channels.md#slack-каналы-и-треды — a channel of Slack is a group, the bot is addressed by <@U…>
+        $this->stack(new ScriptedLlm([]));
+        $slack = static fn(string $text): IncomingMessage => new IncomingMessage('slack', 'slack:C1', 'U1', null, 'Анна', $text, '1.2', null, false, new DateTimeImmutable(), 'C1:1.2');
+
+        self::assertFalse($this->gate->addressed($slack('<@UBOT> привет')), 'the mention is not known yet');
+        $this->gate->knowMention('slack', '<@UBOT>');
+
+        self::assertTrue($this->gate->addressed($slack('<@UBOT> привет')));
+        self::assertFalse($this->gate->addressed($slack('<@UOTHER> привет')));
+        self::assertFalse($this->gate->addressed($slack('@mrcuribot привет')), 'a Telegram name means nothing in Slack');
+    }
+
     public function testTheAnswerStaysInTheForumTopicOfTheMessage(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('В теме.')]));
         $this->say('x');

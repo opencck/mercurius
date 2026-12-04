@@ -65,6 +65,18 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
     }
 
+    /** @var array<string, string> channel => how a mention of the bot looks in its text (`<@U…>` in Slack) */
+    private array $mentions = [];
+
+    /**
+     * spec: brief/channels.md#slack-каналы-и-треды — a channel of Slack is a group: the bot is addressed by its mention
+     */
+    public function knowMention(string $channel, string $mention): void {
+        if ($mention !== '') {
+            $this->mentions[$channel] = $mention;
+        }
+    }
+
     private ?\OpenCCK\App\Peer\PlaceFeed $feed = null;
 
     /** spec: brief/network.md#чтение-мест-агентами — every message of an approved group goes to the feed of its place */
@@ -183,7 +195,8 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if ($principal === null || $principal->status !== MemberStatus::Active) {
             return null;
         }
-        $text = $this->strip(trim($message->text));
+        $mention = $this->mentions[$message->channel] ?? null;
+        $text = $mention === null ? $this->strip(trim($message->text)) : trim(str_replace($mention, '', $message->text), " \t\n,:");
         // a file without words still reaches a free group's agent: it takes part in everything there
         // (a message not addressed to the agent is here only in the free mode)
         if ($text === '' && !$addressed && $message->attachments === []) {
@@ -366,6 +379,10 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         // a reply to the bot, or a message in a branch the bot started (a forum topic it opened)
         if ($message->replied?->authorId === $this->botId || $message->threadStarterId === $this->botId) {
             return true;
+        }
+        $mention = $this->mentions[$message->channel] ?? null;
+        if ($mention !== null) {
+            return str_contains($message->text, $mention);
         }
         return $this->botUsername !== null && preg_match('~(^|[^\w])@' . preg_quote($this->botUsername, '~') . '\b~iu', $message->text) === 1;
     }
