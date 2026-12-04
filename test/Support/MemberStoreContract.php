@@ -79,4 +79,33 @@ abstract class MemberStoreContract extends AsyncTestCase {
 
         self::assertSame(MemberStatus::Rejected, $this->principals->findByIdentity('telegram', $this->externalId)?->status);
     }
+
+    public function testIdentitiesAreOnePerChannel(): void {
+        $visitor = $this->principals->createVisitor('telegram', $this->externalId, 'Гость');
+        $this->principals->moveIdentity('ws', 'w-' . $this->externalId, $visitor->id);
+
+        self::assertSame(['telegram' => $this->externalId, 'ws' => 'w-' . $this->externalId], $this->principals->identities($visitor->id));
+    }
+
+    public function testMoveIdentityTakesItFromAnother(): void {
+        $first = $this->principals->createVisitor('telegram', $this->externalId, 'Первый');
+        $second = $this->principals->createVisitor('telegram', 'second-' . $this->externalId, 'Второй');
+        $this->principals->moveIdentity('ws', 'w-' . $this->externalId, $first->id);
+
+        $this->principals->moveIdentity('ws', 'w-' . $this->externalId, $second->id);
+
+        self::assertSame($second->id, $this->principals->findByIdentity('ws', 'w-' . $this->externalId)?->id);
+        self::assertSame(['telegram' => $this->externalId], $this->principals->identities($first->id));
+    }
+
+    public function testTheLastIdentityIsNotUnbound(): void {
+        $visitor = $this->principals->createVisitor('telegram', $this->externalId, 'Гость');
+        $this->principals->moveIdentity('ws', 'w-' . $this->externalId, $visitor->id);
+
+        self::assertFalse($this->principals->unbindIdentity($visitor->id, 'slack'), 'none there');
+        self::assertTrue($this->principals->unbindIdentity($visitor->id, 'ws'));
+        self::assertNull($this->principals->findByIdentity('ws', 'w-' . $this->externalId));
+        self::assertFalse($this->principals->unbindIdentity($visitor->id, 'telegram'), 'the last one stays');
+        self::assertSame($visitor->id, $this->principals->findByIdentity('telegram', $this->externalId)?->id);
+    }
 }

@@ -55,6 +55,19 @@ interface MemberRepository {
     public function bindIdentity(int $principalId, string $channel, string $externalId): void;
 
     /**
+     * spec: brief/participants.md#связь-учётных-записей — the accounts of a participant, one per messenger
+     *
+     * @return array<string, string> channel => external id, by channel
+     */
+    public function identities(int $principalId): array;
+
+    /** The account passes to a participant: added when it is nobody's, taken from its holder otherwise. */
+    public function moveIdentity(string $channel, string $externalId, int $to): void;
+
+    /** Unbinds the account of a participant in a channel; false — they have none there, or it is their last one. */
+    public function unbindIdentity(int $principalId, string $channel): bool;
+
+    /**
      * The member of the account from the configuration: an existing one as it is, else a new administrator (a person).
      *
      * spec: brief/participants.md#свои-роли — on the first start TELEGRAM_ADMIN_ID becomes an administrator

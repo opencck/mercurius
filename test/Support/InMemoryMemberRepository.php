@@ -79,6 +79,49 @@ final class InMemoryMemberRepository implements MemberRepository {
         return null;
     }
 
+    public function identities(int $principalId): array {
+        $found = [];
+        ksort($this->identities);
+        foreach ($this->identities as $key => $id) {
+            [$channel, $external] = explode(':', $key, 2) + ['', ''];
+            if ($id === $principalId && !isset($found[$channel])) {
+                $found[$channel] = $external;
+            }
+        }
+        return $found;
+    }
+
+    public function moveIdentity(string $channel, string $externalId, int $to): void {
+        $this->identities[$channel . ':' . $externalId] = $to;
+    }
+
+    public function unbindIdentity(int $principalId, string $channel): bool {
+        $mine = array_keys(array_filter($this->identities, static fn(int $id): bool => $id === $principalId));
+        $there = array_values(array_filter($mine, static fn(string $key): bool => str_starts_with($key, $channel . ':')));
+        if ($there === [] || count($mine) === count($there)) {
+            return false;
+        }
+        foreach ($there as $key) {
+            unset($this->identities[$key]);
+        }
+        return true;
+    }
+
+    /** spec: brief/participants.md#связь-учётных-записей — a merged participant is gone, their accounts pass on */
+    public function absorb(int $from, int $into, Role $role, MemberStatus $status): void {
+        foreach ($this->identities as $key => $id) {
+            if ($id === $from) {
+                $this->identities[$key] = $into;
+            }
+        }
+        $kept = $this->principals[$into] ?? null;
+        if ($kept === null) {
+            return;
+        }
+        $this->principals[$kept->id] = new Member($kept->id, $kept->kind, $role, $kept->displayName, $status);
+        unset($this->principals[$from]);
+    }
+
     public function ensureOwner(string $channel, string $externalId, ?string $displayName): Member {
         $owner = $this->findByIdentity($channel, $externalId) ?? ($this->ownerId !== null ? $this->principals[$this->ownerId] : $this->add(Role::admin(), $displayName, MemberStatus::Active));
         $this->ownerId = $owner->id;

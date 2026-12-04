@@ -104,6 +104,36 @@ final class PostgresMemberRepository implements MemberRepository {
         $this->db->execute('INSERT INTO channel_identities (channel, external_id, principal_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING', [$channel, $externalId, $principalId]);
     }
 
+    public function identities(int $principalId): array {
+        $found = [];
+        foreach ($this->db->execute('SELECT channel, external_id FROM channel_identities WHERE principal_id = ? ORDER BY channel, external_id', [$principalId]) as $row) {
+            $channel = $row['channel'] ?? null;
+            $id = $row['external_id'] ?? null;
+            if (is_string($channel) && is_string($id) && !isset($found[$channel])) {
+                $found[$channel] = $id;
+            }
+        }
+        return $found;
+    }
+
+    public function moveIdentity(string $channel, string $externalId, int $to): void {
+        $this->db->execute(
+            'INSERT INTO channel_identities (channel, external_id, principal_id) VALUES (?, ?, ?)
+             ON CONFLICT (channel, external_id) DO UPDATE SET principal_id = EXCLUDED.principal_id',
+            [$channel, $externalId, $to],
+        );
+    }
+
+    public function unbindIdentity(int $principalId, string $channel): bool {
+        // the last account stays: without one the participant could not write at all
+        $row = $this->db->execute(
+            'DELETE FROM channel_identities WHERE principal_id = ? AND channel = ?
+             AND (SELECT count(*) FROM channel_identities WHERE principal_id = ? AND channel <> ?) > 0 RETURNING 1 AS gone',
+            [$principalId, $channel, $principalId, $channel],
+        )->fetchRow();
+        return $row !== null;
+    }
+
     public function ensureOwner(string $channel, string $externalId, ?string $displayName): Member {
         $tx = $this->db->beginTransaction();
         try {

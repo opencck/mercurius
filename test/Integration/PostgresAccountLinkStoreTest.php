@@ -19,8 +19,8 @@ final class PostgresAccountLinkStoreTest extends AccountLinkStoreContract {
         parent::setUp();
         $this->db = TestDatabase::connect();
         $this->links = new PostgresAccountLinkRepository($this->db);
-        [$this->first] = TestDatabase::conversation($this->db);
-        [$this->second] = TestDatabase::conversation($this->db);
+        [$this->first] = TestDatabase::conversation($this->db, 'a');
+        [$this->second] = TestDatabase::conversation($this->db, 'b');
         $this->salt = bin2hex(random_bytes(6));
     }
 
