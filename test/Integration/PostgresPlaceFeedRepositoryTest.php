@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Integration;
+
+use Amp\PHPUnit\AsyncTestCase;
+use DateTimeImmutable;
+use OpenCCK\Domain\Peer\PlaceFeedEntry;
+use OpenCCK\Infrastructure\Repository\PostgresPlaceFeedRepository;
+use OpenCCK\Test\Support\TestDatabase;
+
+/**
+ * @group integration
+ */
+final class PostgresPlaceFeedRepositoryTest extends AsyncTestCase {
+    public function testTheFeedOfAPlaceIsPagedEditedAndKeepsTheFilesOfTheBot(): void {
+        $db = TestDatabase::connect();
+        $feed = new PostgresPlaceFeedRepository($db);
+        $chat = '-feed' . bin2hex(random_bytes(4));
+        $file = ['kind' => 'photo', 'name' => 'photo-1.jpg', 'mime' => 'image/jpeg', 'size' => 3, 'fileId' => 'AgAC', 'duration' => null, 'width' => 10, 'height' => 20, 'kept' => false];
+        foreach (['1' => '2026-12-01T10:00:00Z', '2' => '2026-12-02T10:00:00Z', '3' => '2026-12-03T10:00:00Z'] as $id => $at) {
+            $feed->put(new PlaceFeedEntry(0, 'telegram', $chat, '7', (string) $id, PlaceFeedEntry::PERSON, 'Аня', 'm' . $id, $id === 3 ? '2' : null, $id === 3 ? [$file] : [], new DateTimeImmutable($at)));
+        }
+
+        $page = $feed->page('telegram', $chat, '7', null, null, null, 2);
+        self::assertSame(['m2', 'm3'], array_map(static fn(PlaceFeedEntry $e): string => $e->text, $page));
+        self::assertSame([$file], $page[1]->files);
+        self::assertSame('2', $page[1]->replyTo);
+        self::assertSame(['m1'], array_map(static fn(PlaceFeedEntry $e): string => $e->text, $feed->page('telegram', $chat, '7', null, null, $page[0]->id, 5)));
+        self::assertSame(['m2'], array_map(static fn(PlaceFeedEntry $e): string => $e->text, $feed->page('telegram', $chat, '7', new DateTimeImmutable('2026-12-02T00:00:00Z'), new DateTimeImmutable('2026-12-02T23:00:00Z'), null, 5)));
+
+        $feed->edit('telegram', $chat, '3', 'Готово');
+        $feed->keep($page[1]->id, 0, "\x89PNG\x00");
+        self::assertSame('Готово', $feed->find($page[1]->id)?->text);
+        self::assertSame("\x89PNG\x00", $feed->kept($page[1]->id, 0));
+
+        $feed->remove('telegram', $chat, '3');
+        self::assertNull($feed->find($page[1]->id));
+        self::assertNull($feed->kept($page[1]->id, 0));
+        $db->execute('DELETE FROM place_feed WHERE chat_id = ?', [$chat]);
+        $db->close();
+    }
+}

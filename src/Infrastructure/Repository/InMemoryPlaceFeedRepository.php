@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Infrastructure\Repository;
+
+use Closure;
+use DateTimeImmutable;
+use OpenCCK\Domain\Peer\PlaceFeedEntry;
+use OpenCCK\Domain\Repository\PlaceFeedRepository;
+
+/** spec: brief/network.md#чтение-мест-агентами */
+final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
+    /** @var array<int, PlaceFeedEntry> */
+    public array $entries = [];
+    /** @var array<string, string> "<entry>:<file>" => bytes */
+    private array $files = [];
+    private int $next = 1;
+    /** @var Closure(): DateTimeImmutable */
+    private readonly Closure $now;
+
+    /** @param (Closure(): DateTimeImmutable)|null $now */
+    public function __construct(?Closure $now = null) {
+        $this->now = $now ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
+    }
+
+    public function put(PlaceFeedEntry $entry): int {
+        $known = $this->of($entry->channel, $entry->chatId, $entry->messageId);
+        $id = $known !== null ? $known->id : $this->next++;
+        $this->entries[$id] = $entry->withId($id);
+        return $id;
+    }
+
+    public function edit(string $channel, string $chatId, string $messageId, string $text): void {
+        $known = $this->of($channel, $chatId, $messageId);
+        if ($known !== null) {
+            $this->entries[$known->id] = $known->withText($text);
+        }
+    }
+
+    public function remove(string $channel, string $chatId, string $messageId): void {
+        $known = $this->of($channel, $chatId, $messageId);
+        if ($known !== null) {
+            $this->drop($known->id);
+        }
+    }
+
+    public function keep(int $entryId, int $fileNo, string $bytes): void {
+        if (isset($this->entries[$entryId])) {
+            $this->files[$entryId . ':' . $fileNo] = $bytes;
+        }
+    }
+
+    public function kept(int $entryId, int $fileNo): ?string {
+        return $this->files[$entryId . ':' . $fileNo] ?? null;
+    }
+
+    public function find(int $id): ?PlaceFeedEntry {
+        return $this->entries[$id] ?? null;
+    }
+
+    public function page(string $channel, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
+        $found = array_filter($this->entries, static fn(PlaceFeedEntry $e): bool => $e->channel === $channel && $e->chatId === $chatId && $e->threadId === $threadId
+            && ($since === null || $e->at >= $since) && ($until === null || $e->at <= $until) && ($beforeId === null || $e->id < $beforeId));
+        usort($found, static fn(PlaceFeedEntry $a, PlaceFeedEntry $b): int => [$a->at, $a->id] <=> [$b->at, $b->id]);
+        return array_slice($found, -max(1, $limit));
+    }
+
+    public function prune(int $days): void {
+        if ($days <= 0) {
+            return;
+        }
+        $edge = ($this->now)()->modify('-' . $days . ' days');
+        foreach ($this->entries as $id => $entry) {
+            if ($entry->at < $edge) {
+                $this->drop($id);
+            }
+        }
+    }
+
+    private function of(string $channel, string $chatId, string $messageId): ?PlaceFeedEntry {
+        foreach ($this->entries as $entry) {
+            if ($entry->channel === $channel && $entry->chatId === $chatId && $entry->messageId === $messageId) {
+                return $entry;
+            }
+        }
+        return null;
+    }
+
+    private function drop(int $id): void {
+        unset($this->entries[$id]);
+        foreach (array_keys($this->files) as $key) {
+            if (str_starts_with($key, $id . ':')) {
+                unset($this->files[$key]);
+            }
+        }
+    }
+}
