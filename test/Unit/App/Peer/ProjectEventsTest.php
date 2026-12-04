@@ -141,7 +141,7 @@ final class ProjectEventsTest extends AsyncTestCase {
         $streams = new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository();
         $this->events->useStreams($streams);
         $commands = new \OpenCCK\App\Peer\StreamCommands($streams, $this->stack->principals, new \Psr\Log\NullLogger(), $this->projects);
-        $inTopic = new \Mercurius\Messenger\IncomingMessage('telegram', '-100500', '42', 'owner', 'Owner', '/stream give helper', '1', null, false, new \DateTimeImmutable(), '1', '4', raw: ['is_topic_message' => true]);
+        $inTopic = new \Mercurius\Messenger\IncomingMessage('telegram', '-100500', '42', 'owner', 'Owner', '/stream give helper', '1', null, false, new \DateTimeImmutable(), '1', '4', ...\OpenCCK\Test\Support\TelegramFields::of(['is_topic_message' => true]));
         self::assertStringContainsString('дан поток', $commands->handle($this->owner, $inTopic, '/stream', 'give helper'));
         $stream = $streams->of($this->agent->id)[0];
 

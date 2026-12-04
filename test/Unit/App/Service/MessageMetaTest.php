@@ -6,16 +6,25 @@ namespace OpenCCK\Test\Unit\App\Service;
 
 use DateTimeImmutable;
 use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Messenger\RepliedMessage;
 use OpenCCK\App\Service\MessageMeta;
+use OpenCCK\Test\Support\TelegramFields;
 use PHPUnit\Framework\TestCase;
 
 /**
- * What the agent learns about a message besides its text: its number, topic and what it answers.
+ * What the agent learns about a message besides its text: its number, topic and what it answers — from the fields the
+ * channel normalized, never from the raw update.
+ *
+ * spec: brief/channels.md#входящее-сообщение-без-сырых-полей
  */
 final class MessageMetaTest extends TestCase {
-    /** @param array<string, mixed> $raw */
+    /** @param array<string, mixed> $raw a piece of the Telegram message, normalized by the adapter */
     private static function message(array $raw, ?int $thread = null): IncomingMessage {
-        return new IncomingMessage('telegram', '-100', '7', 'u7', 'User', 'и что это?', '55', null, false, new DateTimeImmutable(), '1', $thread === null ? null : (string) $thread, raw: $raw);
+        return new IncomingMessage('telegram', '-100', '7', 'u7', 'User', 'и что это?', '55', null, false, new DateTimeImmutable(), '1', $thread === null ? null : (string) $thread, ...TelegramFields::of($raw));
+    }
+
+    protected function tearDown(): void {
+        \Mercurius\I18n\Lang::reset();
     }
 
     public function testAPlainMessageGetsNoHeader(): void {
@@ -84,7 +93,7 @@ final class MessageMetaTest extends TestCase {
         self::assertStringNotContainsString(str_repeat('a', 40), $reply);
     }
     public function testAMessageWithoutTextSaysWhatItWas(): void {
-        $bare = static fn(array $raw): IncomingMessage => new IncomingMessage('telegram', '-100', '7', null, 'User', '', '55', null, false, new DateTimeImmutable(), '1', raw: $raw);
+        $bare = static fn(array $raw): IncomingMessage => new IncomingMessage('telegram', '-100', '7', null, 'User', '', '55', null, false, new DateTimeImmutable(), '1', ...TelegramFields::of($raw));
 
         self::assertSame('и что это?', MessageMeta::content(self::message(['sticker' => ['emoji' => '👍']])), 'text wins');
         self::assertSame('[стикер 👍]', MessageMeta::content($bare(['sticker' => ['emoji' => '👍']])));
@@ -92,5 +101,32 @@ final class MessageMetaTest extends TestCase {
         self::assertSame('[фото]', MessageMeta::content($bare(['photo' => [['file_id' => 'x']]])));
         self::assertSame('[файл report.pdf]', MessageMeta::content($bare(['document' => ['file_name' => 'report.pdf']])));
         self::assertSame('[сообщение без текста]', MessageMeta::content($bare([])));
+    }
+
+    /** The kind and detail come from the summary of the channel; the words — from the language of the agent. */
+    public function testVoiceWithoutTextIsDescribedFromTheSummary(): void {
+        $voice = new IncomingMessage('slack', 'x:C1', '7', null, 'User', '', '55', null, false, new DateTimeImmutable(), '1', contentSummary: 'voice 5');
+
+        self::assertSame('[голосовое сообщение, 5 с]', MessageMeta::content($voice));
+        \Mercurius\I18n\Lang::use(new \Mercurius\I18n\CatalogTranslator('en', \Mercurius\I18n\Catalogs::bundled()));
+        self::assertSame('[voice message, 5 s]', MessageMeta::content($voice));
+        \Mercurius\I18n\Lang::use(new \Mercurius\I18n\CatalogTranslator('zh', \Mercurius\I18n\Catalogs::bundled()));
+        self::assertSame('[语音消息，5 秒]', MessageMeta::content($voice));
+    }
+
+    public function testAnUnknownKindIsAMessageWithoutText(): void {
+        $odd = new IncomingMessage('slack', 'x:C1', '7', null, 'User', '', '55', null, false, new DateTimeImmutable(), '1', contentSummary: 'hologram big');
+
+        self::assertSame('[сообщение без текста]', MessageMeta::content($odd));
+    }
+
+    /** A reply the channel normalized, with no raw update at all: the agent sees its own message whole. */
+    public function testAReplyToTheAgentIsQuotedWhole(): void {
+        $message = new IncomingMessage('slack', 'x:C1', '7', null, 'User', 'а это?', '55', null, false, new DateTimeImmutable(), '1',
+            replied: new RepliedMessage('50', '999', 'Bot', "первая строка\nвторая"));
+
+        self::assertSame("оно отвечает на сообщение #50, которое написал ты (агент): «первая строка\nвторая»", MessageMeta::reply($message, '999'));
+        self::assertSame('50', MessageMeta::repliedToAgent($message, '999'));
+        self::assertNull(MessageMeta::repliedToAgent($message, '1'));
     }
 }

@@ -107,19 +107,11 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      *         stay silent, the speaker's own words (facts of memory are looked up by them)
      */
     public function route(IncomingMessage $message): ?array {
-        // spec: brief/channels.md#форум-темы--проекты — Telegram says with every message whether the group is a forum
-        /** @var mixed $chat */
-        $chat = $message->raw['chat'] ?? null;
-        $forum = is_array($chat) && ($chat['is_forum'] ?? false) === true;
+        // spec: brief/channels.md#форум-темы--проекты — the channel says with every message whether the group has topics
+        $forum = $message->isForum;
         // spec: brief/channels.md#как-сделано-группы — a group turned into a supergroup is the same group under a new number
-        /** @var mixed $movedFrom */
-        $movedFrom = $message->raw['migrate_from_chat_id'] ?? null;
-        /** @var mixed $movedTo */
-        $movedTo = $message->raw['migrate_to_chat_id'] ?? null;
-        if (is_int($movedFrom) || is_int($movedTo)) {
-            $old = is_int($movedFrom) ? (string) $movedFrom : $message->chatId;
-            $new = is_int($movedTo) ? (string) $movedTo : $message->chatId;
-            $this->moved($message->channel, $old, $new);
+        if ($message->moved !== null) {
+            $this->moved($message->channel, $message->moved->from, $message->moved->to);
             return null;
         }
         $group = $this->groups->find($message->channel, $message->chatId);
@@ -141,10 +133,8 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if ($forum !== $group->forum) {
             $this->groups->setForum($message->channel, $message->chatId, $forum);
         }
-        /** @var mixed $opened */
-        $opened = $message->raw['forum_topic_created'] ?? null;
-        if (is_array($opened)) {
-            $this->topicOpened($message, $opened);
+        if ($message->topicOpened !== null) {
+            $this->topicOpened($message, $message->topicOpened);
             return null;
         }
         // spec: brief/channels.md#группа — a bot or a visitor the participants named is not heard, not even in the talk
@@ -214,26 +204,9 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if ($context !== []) {
             $prefix .= "\n" . UntrustedWrapper::wrap('group-chat', t('service.group_gate.poslednie_soobscheniya_gruppy') . implode("\n", array_slice($context, -self::RECENT)));
         }
-        return [$principal, new IncomingMessage(
-            $message->channel,
-            $message->chatId,
-            $message->userId,
-            $message->userName,
-            $message->displayName,
-            $prefix . "\n\n" . $text,
-            $message->messageId,
-            $message->replyToMessageId,
-            false,
-            $message->receivedAt,
-            $message->updateId,
-            $message->threadId,
-            $message->isEdited,
-            $message->raw,
-            // spec: brief/internet.md#приём — in a group files come when the message is addressed to the agent, and always in
-            //      the free mode, where the agent takes part in everything (only such messages reach this point)
-            $message->attachments,
-            $message->repliedAttachments,
-        ), $group->mode === Group::FREE && !$addressed, $own];
+        // spec: brief/internet.md#приём — in a group files come when the message is addressed to the agent, and always in
+        //      the free mode, where the agent takes part in everything (only such messages reach this point)
+        return [$principal, MessageCopy::withText($message, $prefix . "\n\n" . $text, false), $group->mode === Group::FREE && !$addressed, $own];
     }
 
     /**
@@ -311,18 +284,14 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     /**
      * Someone opened a forum topic: it becomes a draft project of whoever opened it (the owner's projects have no
      * owner id). A stranger's topic is left alone.
-     *
-     * @param array<array-key, mixed> $opened
      */
-    private function topicOpened(IncomingMessage $message, array $opened): void {
+    private function topicOpened(IncomingMessage $message, string $name): void {
         $thread = MessageMeta::topicKey($message);
         $principal = $this->principals->findByIdentity($message->channel, $message->userId);
         if ($this->forum === null || $thread === '' || $principal === null || $principal->status !== MemberStatus::Active) {
             return;
         }
-        /** @var mixed $name */
-        $name = $opened['name'] ?? '';
-        $this->forum->opened($message->channel, $message->chatId, $thread, is_string($name) ? $name : '', \OpenCCK\Domain\Project\Project::scopeOf($principal));
+        $this->forum->opened($message->channel, $message->chatId, $thread, $name, \OpenCCK\Domain\Project\Project::scopeOf($principal));
     }
 
     private function runOfReply(IncomingMessage $message): ?int {
@@ -394,13 +363,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if (preg_match('~^/\w+(@\w+)?(\s|$)~u', ltrim($message->text)) === 1 && !$this->commandToAnother(ltrim($message->text))) {
             return true;
         }
-        /** @var mixed $reply */
-        $reply = $message->raw['reply_to_message'] ?? null;
-        /** @var mixed $sender */
-        $sender = is_array($reply) ? ($reply['from'] ?? null) : null;
-        /** @var mixed $from */
-        $from = is_array($sender) ? ($sender['id'] ?? null) : null;
-        if ((is_int($from) || is_string($from)) && (string) $from === $this->botId) {
+        if ($message->replied?->authorId === $this->botId) {
             return true;
         }
         return $this->botUsername !== null && preg_match('~(^|[^\w])@' . preg_quote($this->botUsername, '~') . '\b~iu', $message->text) === 1;
@@ -520,10 +483,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     }
 
     private static function title(IncomingMessage $message): string {
-        /** @var mixed $chat */
-        $chat = $message->raw['chat'] ?? null;
-        /** @var mixed $title */
-        $title = is_array($chat) ? ($chat['title'] ?? null) : null;
-        return is_string($title) && $title !== '' ? mb_substr($title, 0, 200) : t('service.group_gate.bez_nazvaniya');
+        $title = $message->chatTitle;
+        return $title !== null && $title !== '' ? mb_substr($title, 0, 200) : t('service.group_gate.bez_nazvaniya');
     }
 }

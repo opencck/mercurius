@@ -38,7 +38,7 @@ final class GroupGateTest extends AsyncTestCase {
     /** @param array<array-key, mixed> $extra */
     private function say(string $text, string $userId = '42', array $extra = [], ?string $thread = null): void {
         $id = (string) ++$this->id;
-        $this->stack->chat->handle(new IncomingMessage('telegram', self::GROUP, $userId, 'u' . $userId, 'User ' . $userId, $text, $id, null, false, new DateTimeImmutable(), $id, $thread, raw: $extra + ['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']]));
+        $this->stack->chat->handle(new IncomingMessage('telegram', self::GROUP, $userId, 'u' . $userId, 'User ' . $userId, $text, $id, null, false, new DateTimeImmutable(), $id, $thread, ...\OpenCCK\Test\Support\TelegramFields::of($extra + ['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']])));
         delay(0.02);
     }
 
@@ -121,7 +121,7 @@ final class GroupGateTest extends AsyncTestCase {
 
     private function message(string $text, string $userId, bool $bot = false, string $userName = ''): IncomingMessage {
         $id = (string) ++$this->id;
-        return new IncomingMessage('telegram', self::GROUP, $userId, $userName === '' ? 'u' . $userId : $userName, 'User ' . $userId, $text, $id, null, false, new DateTimeImmutable(), $id, raw: ['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']], fromBot: $bot);
+        return new IncomingMessage('telegram', self::GROUP, $userId, $userName === '' ? 'u' . $userId : $userName, 'User ' . $userId, $text, $id, null, false, new DateTimeImmutable(), $id, ...\OpenCCK\Test\Support\TelegramFields::of(['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']]), fromBot: $bot);
     }
 
     public function testABotIsAVisitorAnsweredOnlyWhenAddressedAndNotForEver(): void {
@@ -498,12 +498,12 @@ final class GroupGateTest extends AsyncTestCase {
         $photo = [new \Mercurius\Messenger\Attachment(\Mercurius\Messenger\AttachmentKind::Photo, 'ph', 'photo-9.jpg', 'image/jpeg', 4, null, 800, 600)];
 
         $id = (string) ++$this->id;
-        $this->stack->chat->handle(new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', '', $id, null, false, new DateTimeImmutable(), $id, raw: ['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']], attachments: $photo));
+        $this->stack->chat->handle(new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', '', $id, null, false, new DateTimeImmutable(), $id, ...\OpenCCK\Test\Support\TelegramFields::of(['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']]), attachments: $photo));
         delay(0.02);
         self::assertCount(0, $this->stack->llm->requests, 'a photo nobody addressed to the agent is not taken');
 
         $id = (string) ++$this->id;
-        $this->stack->chat->handle(new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', '@mrcuribot что тут?', $id, null, false, new DateTimeImmutable(), $id, raw: ['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']], attachments: $photo));
+        $this->stack->chat->handle(new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', '@mrcuribot что тут?', $id, null, false, new DateTimeImmutable(), $id, ...\OpenCCK\Test\Support\TelegramFields::of(['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']]), attachments: $photo));
         $this->stack->scheduler->awaitIdle();
 
         $prompt = array_slice($this->stack->llm->requests[0]->messages ?? [], -1)[0]->content ?? '';
@@ -521,7 +521,7 @@ final class GroupGateTest extends AsyncTestCase {
         $photo = [new \Mercurius\Messenger\Attachment(\Mercurius\Messenger\AttachmentKind::Photo, 'ph', 'photo-9.jpg', 'image/jpeg', 4, null, 800, 600)];
 
         $id = (string) ++$this->id;
-        $this->stack->chat->handle(new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', '', $id, null, false, new DateTimeImmutable(), $id, raw: ['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']], attachments: $photo));
+        $this->stack->chat->handle(new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', '', $id, null, false, new DateTimeImmutable(), $id, ...\OpenCCK\Test\Support\TelegramFields::of(['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']]), attachments: $photo));
         $this->stack->scheduler->awaitIdle();
 
         $prompt = array_slice($this->stack->llm->requests[0]->messages ?? [], -1)[0]->content ?? '';
@@ -551,7 +551,7 @@ final class GroupGateTest extends AsyncTestCase {
 
     private function moved(string $from, string $to): void {
         $id = (string) ++$this->id;
-        $this->gate->route(new IncomingMessage('telegram', $to, '42', 'u42', 'Owner', '', $id, null, false, new DateTimeImmutable(), $id, raw: ['chat' => ['id' => (int) $to, 'title' => 'Дом', 'type' => 'supergroup'], 'migrate_from_chat_id' => (int) $from]));
+        $this->gate->route(new IncomingMessage('telegram', $to, '42', 'u42', 'Owner', '', $id, null, false, new DateTimeImmutable(), $id, ...\OpenCCK\Test\Support\TelegramFields::of(['chat' => ['id' => (int) $to, 'title' => 'Дом', 'type' => 'supergroup'], 'migrate_from_chat_id' => (int) $from])));
     }
 
     /** @return list<string> ids of the cards sent to the owner */
@@ -628,7 +628,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertSame('какой кофе пьёт владелец?', $routed[3]);
 
         $id = (string) ++$this->id;
-        $forwarded = new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', '@mrcuribot какой кофе пьёт владелец?', $id, null, false, new DateTimeImmutable(), $id, raw: ['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup'], 'forward_date' => 1]);
+        $forwarded = new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', '@mrcuribot какой кофе пьёт владелец?', $id, null, false, new DateTimeImmutable(), $id, ...\OpenCCK\Test\Support\TelegramFields::of(['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup'], 'forward_date' => 1]));
         $routed = $this->gate->route($forwarded);
         self::assertNotNull($routed);
         self::assertSame('', $routed[3], 'a forwarded message is someone else\'s words');

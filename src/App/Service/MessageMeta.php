@@ -14,12 +14,13 @@ use function Mercurius\I18n\t;
  * (author and a piece of its text). The owner asked "which message am I replying to?" and the agent could not tell.
  *
  * spec: brief/channels.md#группа — the agent sees where and to what a message answers
+ * spec: brief/channels.md#входящее-сообщение-без-сырых-полей — read from the fields the channel normalized, not the raw update
  * ref: references/hermes-agent/gateway/inbound_reply_context.py@e96221fa:L60-L81 (reply_pointer) — the whole replied-to
  * text, not a preview, and "your previous message" for a reply to the agent; it goes into the turn's message, never the
  * system prompt. We add the message and topic numbers: the agent is asked about them in groups.
  */
 final class MessageMeta {
-    /** A Telegram message is at most 4096 characters; the cap only guards against a malformed update. */
+    /** The cap of the agent's own quoted message: it only guards against a malformed update. */
     private const QUOTE = 4096;
 
     /** Text from outside as one inert line of at most 240 characters: no line breaks, no control characters. */
@@ -38,33 +39,16 @@ final class MessageMeta {
         if ($text !== '') {
             return $text;
         }
-        $raw = $message->raw;
-        $field = static function (string $kind, string $key) use ($raw): string {
-            /** @var mixed $part */
-            $part = $raw[$kind] ?? null;
-            /** @var mixed $value */
-            $value = is_array($part) ? ($part[$key] ?? null) : null;
-            return is_string($value) || is_int($value) ? self::inline((string) $value, 80) : '';
+        // the channel says `<kind> <detail>`; the words are in the language of the agent
+        [$kind, $detail] = array_pad(explode(' ', $message->contentSummary ?? '', 2), 2, '');
+        $detail = self::inline($detail, 80);
+        $describe = match ($kind) {
+            'voice' => sprintf(t('service.message_meta.voice'), (int) $detail),
+            'sticker', 'audio', 'document', 'poll' => trim(t('service.message_meta.' . $kind) . ' ' . $detail),
+            'video_note', 'photo', 'video', 'animation', 'location', 'contact' => t('service.message_meta.' . $kind),
+            default => t('service.message_meta.empty'),
         };
-        $kinds = [
-            'sticker' => fn(): string => trim(t('service.message_meta.sticker') . ' ' . $field('sticker', 'emoji')),
-            'voice' => fn(): string => sprintf(t('service.message_meta.voice'), (int) $field('voice', 'duration')),
-            'video_note' => fn(): string => t('service.message_meta.video_note'),
-            'audio' => fn(): string => trim(t('service.message_meta.audio') . ' ' . $field('audio', 'title')),
-            'photo' => fn(): string => t('service.message_meta.photo'),
-            'video' => fn(): string => t('service.message_meta.video'),
-            'animation' => fn(): string => t('service.message_meta.animation'),
-            'document' => fn(): string => trim(t('service.message_meta.document') . ' ' . $field('document', 'file_name')),
-            'location' => fn(): string => t('service.message_meta.location'),
-            'contact' => fn(): string => t('service.message_meta.contact'),
-            'poll' => fn(): string => trim(t('service.message_meta.poll') . ' ' . $field('poll', 'question')),
-        ];
-        foreach ($kinds as $kind => $describe) {
-            if (isset($raw[$kind])) {
-                return '[' . $describe() . ']';
-            }
-        }
-        return '[' . t('service.message_meta.empty') . ']';
+        return '[' . $describe . ']';
     }
 
     /**
@@ -73,7 +57,7 @@ final class MessageMeta {
      * spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the participant's own words
      */
     public static function forwarded(IncomingMessage $message): bool {
-        return isset($message->raw['forward_origin']) || isset($message->raw['forward_from']) || isset($message->raw['forward_from_chat']) || isset($message->raw['forward_date']);
+        return $message->forwarded;
     }
 
     /** A header line, or '' when there is nothing beyond the text (a plain private message). */
@@ -94,8 +78,9 @@ final class MessageMeta {
     }
 
     /**
-     * The forum topic a message belongs to, '' when none. Outside a forum Telegram gives replies a thread id too (the
-     * root of the reply chain); only `is_topic_message` marks a real topic, so an ordinary group stays one conversation.
+     * The forum topic a message belongs to, '' when none. A thread may be only the root of a chain of replies (Telegram
+     * gives one outside a forum too); the channel says whether it is a conversation of its own, so an ordinary group
+     * stays one conversation.
      *
      * ref: references/hermes-agent/gateway/session.py@e96221fa:L722-L768 (build_session_key) — the session key is the
      *      chat and its thread; a thread is shared by everyone in it
@@ -104,7 +89,7 @@ final class MessageMeta {
         if ($message->isPrivateChat || $message->threadId === null) {
             return '';
         }
-        return ($message->raw['is_topic_message'] ?? false) === true ? $message->threadId : '';
+        return $message->threadIsConversation ? $message->threadId : '';
     }
 
     /** "тема «Name» (#id)" for a message in a forum topic. */
@@ -112,14 +97,7 @@ final class MessageMeta {
         if ($message->threadId === null) {
             return null;
         }
-        /** @var mixed $created */
-        $created = self::reply_($message)['forum_topic_created'] ?? null;
-        $name = null;
-        if (is_array($created)) {
-            /** @var mixed $value */
-            $value = $created['name'] ?? null;
-            $name = is_string($value) ? self::inline($value, 128) : null;
-        }
+        $name = $message->topicName === null ? null : self::inline($message->topicName, 128);
         return $name === null ? sprintf(t('service.message_meta.tema'), $message->threadId) : sprintf(t('service.message_meta.tema_2'), $name, $message->threadId);
     }
 
@@ -128,43 +106,28 @@ final class MessageMeta {
      * not a reply. A weak model mixed up "#292; ответ на #291" and named the number of the message itself.
      */
     public static function reply(IncomingMessage $message, string $botId, ?int $run = null): ?string {
-        $reply = self::reply_($message);
-        if ($reply === [] || isset($reply['forum_topic_created'])) {
+        $reply = $message->replied;
+        if ($reply === null) {
             return null;
         }
-        /** @var mixed $id */
-        $id = $reply['message_id'] ?? null;
-        /** @var mixed $from */
-        $from = $reply['from'] ?? null;
-        $author = t('service.message_meta.neizvestno_kto');
-        $own = false;
-        if (is_array($from)) {
-            /** @var mixed $fromId */
-            $fromId = $from['id'] ?? null;
-            /** @var mixed $first */
-            $first = $from['first_name'] ?? null;
-            $own = (is_int($fromId) || is_string($fromId)) && (string) $fromId === $botId;
-            $author = $own
-                ? t('service.message_meta.ty_agent') . ($run === null ? '' : t('service.message_meta.v_zapuske') . $run)
-                : (is_string($first) ? self::inline($first, 64) : t('service.message_meta.uchastnik'));
-        }
-        /** @var mixed $text */
-        $text = $reply['text'] ?? ($reply['caption'] ?? null);
+        $own = $reply->authorId !== null && $reply->authorId === $botId;
+        $author = match (true) {
+            $own => t('service.message_meta.ty_agent') . ($run === null ? '' : t('service.message_meta.v_zapuske') . $run),
+            $reply->authorId === null => t('service.message_meta.neizvestno_kto'),
+            default => $reply->authorName !== null ? self::inline($reply->authorName, 64) : t('service.message_meta.uchastnik'),
+        };
+        $text = $reply->text;
         // ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L6362-L6393 (_reply_context) — the
         //      piece the member selected (Telegram's quote) first: they ask about it, not about the rest of the message
-        /** @var mixed $quote */
-        $quote = $message->raw['quote'] ?? null;
-        /** @var mixed $selected */
-        $selected = is_array($quote) ? ($quote['text'] ?? null) : null;
-        if (is_string($selected) && trim($selected) !== '') {
-            $text = $selected;
+        if ($message->quote !== null && trim($message->quote) !== '') {
+            $text = $message->quote;
             $author .= ', ' . t('service.message_meta.selected');
         }
         // the agent's own message is quoted whole (it wrote it); what someone else wrote is one short inert line
-        $piece = !is_string($text) ? '' : ($own ? mb_substr(trim($text), 0, self::QUOTE) : self::inline($text));
+        $piece = $text === null ? '' : ($own ? mb_substr(trim($text), 0, self::QUOTE) : self::inline($text));
         return sprintf(
             t('service.message_meta.ono_otvechaet_na_soobschenie_kotoroe'),
-            is_int($id) || is_string($id) ? (string) $id : '?',
+            $reply->messageId,
             $author,
             $piece === '' ? '' : ': «' . SecretMasker::mask($piece) . '»',
         );
@@ -172,20 +135,7 @@ final class MessageMeta {
 
     /** The id of the message this one answers, when it is the agent's own; null otherwise. */
     public static function repliedToAgent(IncomingMessage $message, string $botId): ?string {
-        $reply = self::reply_($message);
-        /** @var mixed $from */
-        $from = $reply['from'] ?? null;
-        /** @var mixed $fromId */
-        $fromId = is_array($from) ? ($from['id'] ?? null) : null;
-        /** @var mixed $id */
-        $id = $reply['message_id'] ?? null;
-        return (is_int($fromId) || is_string($fromId)) && (string) $fromId === $botId && (is_int($id) || is_string($id)) ? (string) $id : null;
-    }
-
-    /** @return array<array-key, mixed> */
-    private static function reply_(IncomingMessage $message): array {
-        /** @var mixed $reply */
-        $reply = $message->raw['reply_to_message'] ?? null;
-        return is_array($reply) ? $reply : [];
+        $reply = $message->replied;
+        return $reply !== null && $reply->authorId !== null && $reply->authorId === $botId ? $reply->messageId : null;
     }
 }

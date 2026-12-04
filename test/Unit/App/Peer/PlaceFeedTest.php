@@ -30,7 +30,7 @@ final class PlaceFeedTest extends TestCase {
 
     /** @param list<Attachment> $attachments */
     private static function said(string $text, string $chat = '-100', array $attachments = [], string $id = '5'): IncomingMessage {
-        return new IncomingMessage('telegram', $chat, '7', 'anya', 'Аня', $text, $id, '3', $chat === '42', new DateTimeImmutable('2026-12-04T09:00:00Z'), 'u' . $id, '12', false, ['is_topic_message' => true], $attachments);
+        return new IncomingMessage('telegram', $chat, '7', 'anya', 'Аня', $text, $id, '3', $chat === '42', new DateTimeImmutable('2026-12-04T09:00:00Z'), 'u' . $id, '12', false, ['is_topic_message' => true], $attachments, threadIsConversation: true);
     }
 
     /** @return list<PlaceFeedEntry> */

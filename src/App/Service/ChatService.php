@@ -840,24 +840,7 @@ final class ChatService implements MessageHandler {
 
     /** The same message with another text; everything else, the files included, stays. */
     private static function withText(IncomingMessage $message, string $text): IncomingMessage {
-        return new IncomingMessage(
-            $message->channel,
-            $message->chatId,
-            $message->userId,
-            $message->userName,
-            $message->displayName,
-            $text,
-            $message->messageId,
-            $message->replyToMessageId,
-            $message->isPrivateChat,
-            $message->receivedAt,
-            $message->updateId,
-            $message->threadId,
-            $message->isEdited,
-            $message->raw,
-            $message->attachments,
-            $message->repliedAttachments,
-        );
+        return MessageCopy::withText($message, $text);
     }
 
     /** spec: brief/operations.md#команды-и-отчёты-владельца — reports for the owner; a long one goes as a file */
