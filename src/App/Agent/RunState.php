@@ -47,6 +47,9 @@ final class RunState {
     /** an answer that denied an ability without self_info, shown back once with a reminder to look */
     public ?string $selfCheck = null;
     public bool $selfCheckRetried = false;
+    /** an answer that promised to come back later with nothing set to wake the agent, shown back once */
+    public ?string $laterPromise = null;
+    public bool $laterRetried = false;
     /** A call that broke mid-stream was repeated once. */
     public bool $streamRetried = false;
     /** The last call delivered at least one stream event before it failed. */

@@ -208,6 +208,52 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertNotEmpty($asked);
     }
 
+    /**
+     * spec: brief/agent-loop.md#обещание-вернуться-позже — an answer that promises to come back later, with nothing set to
+     * wake the agent, is shown back once: wait now, set a job, or do not promise (found on F: «through a few minutes I
+     * will check the balance» and no run ever came)
+     */
+    public function testAPromiseToComeBackLaterWithoutAJobIsShownBack(): void {
+        $job = new FakeTool('job_create', DangerClass::Write);
+        $this->registry->register($job);
+        $llm = new ScriptedLlm([
+            ScriptedLlm::text('Клип запущен, результата пока нет. Через несколько минут проверю баланс и ленту и пришлю видео.'),
+            ScriptedLlm::calls(new ToolCall('c1', 'job_create', '{"q":"через 5 минут проверить клип"}')),
+            ScriptedLlm::text('Клип запущен. Через 5 минут проверю его по заданию и пришлю сюда.'),
+        ]);
+
+        $run = $this->execute($llm, $this->start('запускай'));
+
+        self::assertCount(1, $job->calls, 'the agent set a job after the reminder');
+        self::assertSame(RunStatus::Done, $run->status);
+        self::assertSame('Клип запущен. Через 5 минут проверю его по заданию и пришлю сюда.', $this->observer->final, 'a promise backed by a job passes');
+        $nudged = array_filter($llm->requests[1]->messages, static fn(Message $m): bool => $m->content === \Mercurius\I18n\t('agent.agent_loop.later_promise'));
+        self::assertCount(1, $nudged);
+        self::assertCount(3, $llm->requests);
+    }
+
+    public function testWordsAboutTimeWithoutAPromiseAreNotShownBack(): void {
+        $this->registry->register(new FakeTool('job_create', DangerClass::Write));
+        $llm = new ScriptedLlm([ScriptedLlm::text('Генерация клипа обычно занимает несколько минут. Видео готово, вот ссылка.')]);
+
+        $this->execute($llm, $this->start('что с клипом?'));
+
+        self::assertCount(1, $llm->requests);
+    }
+
+    public function testAPromiseIsShownBackOnlyOnce(): void {
+        $this->registry->register(new FakeTool('job_create', DangerClass::Write));
+        $llm = new ScriptedLlm([
+            ScriptedLlm::text('Позже проверю и напишу.'),
+            ScriptedLlm::text('Позже проверю и напишу.'),
+        ]);
+
+        $this->execute($llm, $this->start('ну что?'));
+
+        self::assertCount(2, $llm->requests);
+        self::assertSame('Позже проверю и напишу.', $this->observer->final);
+    }
+
     public function testAModelOfAProseFamilyIsToldToActThroughTools(): void {
         // spec: brief/agent-loop.md#инструменты — the rule goes with a request that has tools, by the model of that call
         $this->registry->register(new FakeTool('spending'));

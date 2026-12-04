@@ -77,6 +77,12 @@ final class AgentLoop {
     /** an empty answer whose input cost this much (USD) is retried once: each retry bills the whole input again */
     private const COSTLY_EMPTY_USD = 0.25;
     public const TEXT_ACTION_NOTE = 'agent.agent_loop.text_action';
+    /** the tool that wakes the agent later: a promise to come back stands on it */
+    private const JOB_CREATE = 'job_create';
+    /** a verb of the agent's own future action, Russian and English */
+    private const LATER_ACT = '~(?<![\p{L}])(проверю|посмотрю|гляну|загляну|вернусь|напишу|отпишусь|сообщу|пришлю|скачаю|доделаю|продолжу|запущу|дам знать)(?![\p{L}])|\b(i\'ll|i will|i\'m going to|will)\s+(check|look|come back|get back|let you know|send|report|follow up)\b~u';
+    /** a word of a later time */
+    private const LATER_TIME = '~(?<![\p{L}])(позже|потом|через\s+(\d+|несколько|пару|минуту|полчаса|час)|когда\s+(будет|появится|закончится|заверш|придёт|придет)|как только|чуть позже)(?![\p{L}])|\b(later|in a (few|couple of) minutes|in \d+ minutes|once it|when it\b|shortly|soon)~u';
     /** how the system note of done actions begins (now and before), in both languages */
     private const ACTION_MARKERS = ['[Сделано в этом запуске', '[Done in this run', '[Служебная заметка системы', '[System note'];
     private const SELF_INFO = 'self_info';
@@ -402,6 +408,18 @@ final class AgentLoop {
             return Step::next();
         }
         $state->selfCheck = null;
+        // spec: brief/agent-loop.md#обещание-вернуться-позже — after this answer the run ends and nothing wakes the agent:
+        //       a promise to come back later stands only on a job set in this run
+        // ref: references/hermes-agent/agent/prompt_builder.py@e96221fa:L344-L353 (TOOL_USE_ENFORCEMENT_GUIDANCE) — «never end
+        //      your turn with a promise of future action»; hermes says it in the prompt, here the loop also catches it
+        if (!$state->laterRetried && self::promisesLater($text) && !$this->called($state->run->id, self::JOB_CREATE)) {
+            $state->laterRetried = true;
+            $state->laterPromise = $text;
+            $state->partial = '';
+            $this->logger->notice('A promise to come back later without a job: shown back', ['run' => $state->run->id]);
+            return Step::next();
+        }
+        $state->laterPromise = null;
         $state->partial = '';
         $state->finalText = $text;
         $this->saveAnswer($state, $text);
@@ -425,6 +443,7 @@ final class AgentLoop {
         $state->selfCheck = null;
         $state->textAction = null;
         $state->silenceAfterActions = false;
+        $state->laterPromise = null;
 
         $outcome = $this->validator->validate($response->toolCalls, $state->policy, $this->transcript->callIds($state->run->id));
         if ($outcome->truncated) {
@@ -549,6 +568,9 @@ final class AgentLoop {
         }
         if ($state->silenceAfterActions) {
             return [Message::assistant('[SILENT]'), Message::user(\Mercurius\I18n\t('agent.agent_loop.silent_after_actions'))];
+        }
+        if ($state->laterPromise !== null) {
+            return [Message::assistant($state->laterPromise), Message::user(\Mercurius\I18n\t('agent.agent_loop.later_promise'))];
         }
         if ($state->partial !== '') {
             return [Message::assistant($state->partial), Message::user(\Mercurius\I18n\t(self::CONTINUE_NOTE))];
@@ -787,6 +809,20 @@ final class AgentLoop {
             }
         } catch (Throwable) {
             return true;
+        }
+        return false;
+    }
+
+    /**
+     * The answer promises that the agent itself will come back to the work later: in one sentence a verb of the agent's
+     * own future action and a word of a later time («через несколько минут проверю», «напишу, когда будет готово»,
+     * «I'll check back later»). Words about how long something takes are not a promise.
+     */
+    private static function promisesLater(string $text): bool {
+        foreach (preg_split('~(?<=[.!?…])\s+|\n+~u', mb_strtolower($text)) ?: [] as $sentence) {
+            if (preg_match(self::LATER_ACT, $sentence) === 1 && preg_match(self::LATER_TIME, $sentence) === 1) {
+                return true;
+            }
         }
         return false;
     }
