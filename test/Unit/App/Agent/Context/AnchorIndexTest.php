@@ -29,6 +29,22 @@ final class AnchorIndexTest extends TestCase {
         self::assertSame('', AnchorIndex::build('просто разговор без идентификаторов'));
     }
 
+    /**
+     * An error line or a link with Cyrillic past the length cap is cut between letters, not inside one: a cut
+     * letter made the summary invalid UTF-8, the database refused to store it, and every run of the conversation
+     * crashed at compaction.
+     */
+    public function testErrorsAndLinksWithCyrillicAreCutBetweenLetters(): void {
+        $text = 'Ошибка: RuntimeException не удалось записать файл в каталог проекта, причина неизвестна совсем никак' . "\n"
+            . 'Ссылка https://пример.рф/' . str_repeat('страница', 20) . "\n";
+
+        $index = AnchorIndex::build($text);
+
+        self::assertTrue(mb_check_encoding($index, 'UTF-8'));
+        self::assertStringContainsString('RuntimeException не удалось', $index);
+        self::assertStringContainsString('https://пример.рф/страница', $index);
+    }
+
     public function testAnOldIndexInASummaryIsCutOffBeforeANewOneIsAdded(): void {
         $summary = "Сводка.\n\n" . AnchorIndex::HEADING . "\nfiles: a/b.php";
 

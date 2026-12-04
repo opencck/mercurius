@@ -15,13 +15,16 @@ namespace OpenCCK\App\Agent\Context;
 final class AnchorIndex {
     public const HEADING = '## Якоря (собраны без модели, дословно)';
     private const BUDGET = 7_000;
-    /** label => [pattern, cap] */
+    /**
+     * label => [pattern, cap]. Every pattern is in Unicode mode: a length cap without it counts bytes and cuts a
+     * Cyrillic letter in half, and a summary with half a letter is not valid UTF-8 — the database refuses to store it.
+     */
     private const PATTERNS = [
         'issues' => ['~(?<![\w#])#\d{3,6}\b~u', 120],
-        'commits' => ['~\b[0-9a-f]{9,40}\b~', 40],
+        'commits' => ['~\b[0-9a-f]{9,40}\b~u', 40],
         'files' => ['~\b[\w./-]+/[\w.-]+\.(?:php|py|ts|tsx|js|rs|md|yaml|yml|json|toml|sh|sql|env|conf)\b~u', 80],
-        'errors' => ['~\b(?:[A-Z][a-zA-Z]*(?:Error|Exception)|ENOSPC|EACCES|SIGKILL)\b[^\n]{0,90}~', 40],
-        'urls' => ['~https?://[^\s)"\'<>]{10,110}~', 30],
+        'errors' => ['~\b(?:[A-Z][a-zA-Z]*(?:Error|Exception)|ENOSPC|EACCES|SIGKILL)\b[^\n]{0,90}~u', 40],
+        'urls' => ['~https?://[^\s)"\'<>]{10,110}~u', 30],
     ];
 
     public static function build(string $text): string {
