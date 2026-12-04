@@ -546,7 +546,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     }
 
     /**
-     * The name the site sees: the one the agent gave (a site may silently drop a file of a name it already has), with
+     * The name the site sees: the one the agent gave (another try of a file a site silently dropped), with
      * the extension of the file when the given name has none; otherwise the name of the file.
      */
     private static function uploadName(?string $given, string $path): string {

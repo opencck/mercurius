@@ -118,7 +118,7 @@ final class BrowserToolTest extends AsyncTestCase {
 
     /**
      * spec: brief/internet.md#загрузка-файла-в-браузер — the name the site sees can be chosen, and a page that did not
-     *       change after an upload is told (found on F: a site silently dropped a file of a name it already had)
+     *       change after an upload is told (found on F: a site silently dropped a file)
      */
     public function testAnUploadTakesANameAndTellsAPageThatDidNotChange(): void {
         $page = json_encode(['url' => 'https://syntx.ai/ru/video/kling', 'title' => 'Kling', 'text' => '0/10', 'elements' => [], 'uploaded' => 'frame2-b.jpg', 'size' => 8, 'unchanged' => true], JSON_THROW_ON_ERROR);
