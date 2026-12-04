@@ -321,6 +321,7 @@ $channel->useFeed($placeFeed);
 $givenUsage = null;
 $givenMetrics = null;
 $peerModelAdmin = null;
+$placeFiles = null;
 if ($a2aServer !== null) {
     $a2aServer->useListeners($agentListeners);
     $a2aServer->useDirectory($peerDirectory);
@@ -335,6 +336,16 @@ if ($a2aServer !== null) {
     //      group or the owner's private chat
     $agentPlaces = new \OpenCCK\App\Peer\AgentPlaces($placeStreams, $projectRepository, $projectChannels, $isPlace);
     $a2aServer->useAgentPlaces($agentPlaces);
+    // spec: brief/network.md#чтение-мест-агентами — the feed of a place for agents that read it: a file of a person comes
+    //       from the messenger when asked; the links are signed by a key of this start
+    $placeFiles = new \OpenCCK\App\Peer\PlaceFiles(
+        $placeFeedRepository,
+        static fn(string $fileId, int $max): ?string => $channel->download($fileId, $max),
+        random_bytes(32),
+        $a2aServer->entrances() ? $a2aServer->self : null,
+        static fn(): int => time(),
+    );
+    $a2aServer->usePlaceFiles($placeFiles);
     // spec: brief/network.md#сообщения-агента-в-места — what an agent of the network wrote into a place is a note in the
     //      conversation of the place, as a message sent there on request is
     $agentPosts = new \OpenCCK\App\Peer\AgentPosts(

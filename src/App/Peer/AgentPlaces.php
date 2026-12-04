@@ -14,9 +14,11 @@ use OpenCCK\Domain\Repository\ProjectRepository;
 /**
  * Where an agent of the network may write and ask: the places of its streams that keep writing (a stream of a whole
  * chat also covers its topics) and the chats and topics of the projects it has at the level write or above. A place
- * is only a chat the agent itself could write to: an approved group or the owner's private chat.
+ * is only a chat the agent itself could write to: an approved group or the owner's private chat. To read, any stream of
+ * the place is enough, and a project at the level read.
  *
  * spec: brief/network.md#сообщения-агента-в-места
+ * spec: brief/network.md#чтение-мест-агентами
  */
 final class AgentPlaces {
     /**
@@ -29,37 +31,44 @@ final class AgentPlaces {
         private readonly Closure $open,
     ) {}
 
-    /** @return list<AgentPlace> */
-    public function of(Member $agent): array {
+    /**
+     * The places the agent may write to; with $reading, also those it only reads (their write is false).
+     *
+     * @return list<AgentPlace>
+     */
+    public function of(Member $agent, bool $reading = false): array {
         $found = [];
-        foreach ($this->writable($agent) as $stream) {
-            $place = $this->place($stream->channel, $stream->chatId, $stream->threadId, $stream->title, AgentPlace::VIA_STREAM);
+        foreach ($this->streamsOf($agent, $reading) as $stream) {
+            $place = $this->place($stream->channel, $stream->chatId, $stream->threadId, $stream->title, AgentPlace::VIA_STREAM, $stream->write);
             $found[$stream->channel . ':' . $place->id] ??= $place;
         }
         foreach ($this->projects->all(200, \OpenCCK\Domain\Project\Project::scopeOf($agent)) as $project) {
-            if (!($this->channels->levelOf($project, $agent)?->atLeast(ProjectLevel::Write) ?? false)) {
+            $level = $this->channels->levelOf($project, $agent);
+            $write = $level?->atLeast(ProjectLevel::Write) ?? false;
+            if (!$write && !($reading && $level !== null)) {
                 continue;
             }
-            foreach ($this->projectPlaces($project->id, $project->name) as $place) {
-                $found[$place->channel . ':' . $place->id] ??= $place;
+            foreach ($this->projectPlaces($project->id, $project->name, $write) as $place) {
+                $known = $found[$place->channel . ':' . $place->id] ?? null;
+                $found[$place->channel . ':' . $place->id] = $known === null || (!$known->write && $place->write) ? $place : $known;
             }
         }
         return array_values($found);
     }
 
-    /** A place by its number, "<chat>" or "<chat>/<topic>"; null — the agent may not write there. */
-    public function find(Member $agent, string $placeId): ?AgentPlace {
+    /** A place by its number, "<chat>" or "<chat>/<topic>"; null — the agent may not write (with $reading — read) there. */
+    public function find(Member $agent, string $placeId, bool $reading = false): ?AgentPlace {
         [$chat, $thread] = array_pad(explode('/', trim($placeId), 2), 2, '');
         if ($chat === '') {
             return null;
         }
-        foreach ($this->writable($agent) as $stream) {
+        foreach ($this->streamsOf($agent, $reading) as $stream) {
             if ($stream->chatId === $chat && ($stream->threadId === $thread || $stream->threadId === '')) {
                 $title = $stream->threadId === $thread ? $stream->title : $stream->title . ' / ' . $thread;
-                return $this->place($stream->channel, $chat, $thread, $title, AgentPlace::VIA_STREAM);
+                return $this->place($stream->channel, $chat, $thread, $title, AgentPlace::VIA_STREAM, $stream->write);
             }
         }
-        foreach ($this->of($agent) as $place) {
+        foreach ($this->of($agent, $reading) as $place) {
             if ($place->id === AgentPlace::idOf($chat, $thread)) {
                 return $place;
             }
@@ -84,22 +93,22 @@ final class AgentPlaces {
     }
 
     /** @return list<PlaceStream> */
-    private function writable(Member $agent): array {
-        return array_values(array_filter($this->streams->of($agent->id), fn(PlaceStream $s): bool => $s->write && ($this->open)($s->channel, $s->chatId)));
+    private function streamsOf(Member $agent, bool $reading): array {
+        return array_values(array_filter($this->streams->of($agent->id), fn(PlaceStream $s): bool => ($reading || $s->write) && ($this->open)($s->channel, $s->chatId)));
     }
 
     /** @return list<AgentPlace> */
-    private function projectPlaces(int $projectId, string $name): array {
+    private function projectPlaces(int $projectId, string $name, bool $write = true): array {
         $found = [];
         foreach ($this->projects->placesOf($projectId) as $at) {
             if (($this->open)($at['channel'], $at['chatId'])) {
-                $found[] = new AgentPlace(AgentPlace::idOf($at['chatId'], $at['threadId']), $name, $at['channel'], $at['chatId'], $at['threadId'], $projectId, AgentPlace::VIA_PROJECT);
+                $found[] = new AgentPlace(AgentPlace::idOf($at['chatId'], $at['threadId']), $name, $at['channel'], $at['chatId'], $at['threadId'], $projectId, AgentPlace::VIA_PROJECT, $write);
             }
         }
         return $found;
     }
 
-    private function place(string $channel, string $chatId, string $threadId, string $title, string $via): AgentPlace {
-        return new AgentPlace(AgentPlace::idOf($chatId, $threadId), $title, $channel, $chatId, $threadId, $this->projects->active($channel, $chatId, $threadId)?->id, $via);
+    private function place(string $channel, string $chatId, string $threadId, string $title, string $via, bool $write): AgentPlace {
+        return new AgentPlace(AgentPlace::idOf($chatId, $threadId), $title, $channel, $chatId, $threadId, $this->projects->active($channel, $chatId, $threadId)?->id, $via, $write);
     }
 }

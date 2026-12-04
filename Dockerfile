@@ -2,11 +2,14 @@
 # The base is pinned by digest: a rebuild gives the same image; a newer base is taken on purpose, by changing it here.
 FROM php:8.2-cli-bookworm@sha256:2867ae7fa1f7f248b94897c81d9154255526aec97b8493de708178700ebc147a AS base
 
+# gd makes a picture of the feed of a place small enough for the model of a client of MCP
+# (spec: brief/network.md#чтение-мест-агентами).
 # No pecl-ev: amphp/postgres over ext-pgsql refuses to run on the ev loop driver.
 # Revolt falls back to its stream_select driver, which is enough at the current load.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq-dev libzip-dev git unzip \
-    && docker-php-ext-install pgsql pcntl sockets zip \
+    && apt-get install -y --no-install-recommends libpq-dev libzip-dev libjpeg62-turbo-dev libpng-dev libwebp-dev git unzip \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install pgsql pcntl sockets zip gd \
     && docker-php-ext-enable opcache \
     && rm -rf /var/lib/apt/lists/*
 

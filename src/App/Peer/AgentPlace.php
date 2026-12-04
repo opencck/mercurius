@@ -25,15 +25,17 @@ final readonly class AgentPlace {
         public ?int $project,
         /** where the right comes from: VIA_STREAM or VIA_PROJECT */
         public string $via,
+        /** the agent may write here; a place it only reads is false (spec: brief/network.md#чтение-мест-агентами) */
+        public bool $write = true,
     ) {}
 
     public static function idOf(string $chatId, string $threadId): string {
         return $threadId === '' ? $chatId : $chatId . '/' . $threadId;
     }
 
-    /** @return array{place: string, title: string, channel: string, project: ?int, via: string, ask: bool} */
+    /** @return array{place: string, title: string, channel: string, project: ?int, via: string, write: bool, ask: bool} */
     public function toArray(): array {
-        return ['place' => $this->id, 'title' => $this->title, 'channel' => $this->channel, 'project' => $this->project, 'via' => $this->via, 'ask' => $this->asks()];
+        return ['place' => $this->id, 'title' => $this->title, 'channel' => $this->channel, 'project' => $this->project, 'via' => $this->via, 'write' => $this->write, 'ask' => $this->write && $this->asks()];
     }
 
     /**

@@ -595,4 +595,34 @@ final class AgentNetworkTest extends AsyncTestCase {
 ", $leader->channel->texts('send')));
         self::assertSame([['7', 'report.pdf', 'PDF-BYTES']], array_map(static fn(array $f): array => array_slice($f, 0, 3), $leader->channel->files), 'the file of the answer comes to the chat');
     }
+
+    /**
+     * spec: brief/network.md#чтение-мест-агентами — an agent reads the feed of a place it was given, even with a stream
+     * only to read, and takes its files; another place is refused
+     */
+    public function testAnAgentReadsTheFeedOfItsPlaceAndTakesItsFiles(): void {
+        $this->follower(new ScriptedLlm([]));
+        $this->placesAtTheFollower();
+        $feed = new \OpenCCK\Infrastructure\Repository\InMemoryPlaceFeedRepository();
+        $photo = ['kind' => 'photo', 'name' => 'frame.png', 'mime' => 'image/png', 'size' => 4, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => true];
+        $entry = $feed->put(new \OpenCCK\Domain\Peer\PlaceFeedEntry(0, 'telegram', '-100500', '7', '11', 'bot', '', 'кадр 2', null, [$photo], new \DateTimeImmutable('2026-12-04T10:00:00Z')));
+        $feed->keep($entry, 0, 'PNG!');
+        $feed->put(new \OpenCCK\Domain\Peer\PlaceFeedEntry(0, 'telegram', '-100600', '', '12', 'person', 'Чужой', 'не ваше', null, [], new \DateTimeImmutable('2026-12-04T10:00:00Z')));
+        $this->server->usePlaceFiles(new \OpenCCK\App\Peer\PlaceFiles($feed, static fn(): ?string => null, str_repeat('k', 32), null, static fn(): int => time()));
+        $leader = $this->leaderAgent();
+
+        [, $read] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ReadPlace', 'params' => ['place' => '-100500/7', 'since' => '2026-12-01T00:00:00Z', 'limit' => 10]]);
+        self::assertSame('кадр 2', self::dig($read, 'result', 'entries', 0, 'text'), (string) json_encode($read));
+        self::assertSame('frame.png', self::dig($read, 'result', 'entries', 0, 'files', 0, 'name'));
+
+        [, $file] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'GetPlaceFile', 'params' => ['place' => '-100500/7', 'entry' => $entry, 'file' => 0]]);
+        self::assertSame(base64_encode('PNG!'), self::dig($file, 'result', 'raw'), (string) json_encode($file));
+
+        [, $foreign] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 3, 'method' => 'ReadPlace', 'params' => ['place' => '-100600']]);
+        self::assertSame(A2aServer::ERR_INVALID_PARAMS, self::dig($foreign, 'error', 'code'));
+        [, $badTime] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 4, 'method' => 'ReadPlace', 'params' => ['place' => '-100500/7', 'since' => 'вчера']]);
+        self::assertSame(A2aServer::ERR_INVALID_PARAMS, self::dig($badTime, 'error', 'code'));
+        [, $wrongFile] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 5, 'method' => 'GetPlaceFile', 'params' => ['place' => '-100500/7', 'entry' => $entry + 1, 'file' => 0]]);
+        self::assertSame(A2aServer::ERR_INVALID_PARAMS, self::dig($wrongFile, 'error', 'code'));
+    }
 }

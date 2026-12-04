@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Peer;
+
+use DateTimeImmutable;
+use OpenCCK\App\Peer\AgentPlace;
+use OpenCCK\App\Peer\PlaceFiles;
+use OpenCCK\Domain\Peer\PlaceFeedEntry;
+use OpenCCK\Infrastructure\Repository\InMemoryPlaceFeedRepository;
+use PHPUnit\Framework\TestCase;
+
+/** spec: brief/network.md#чтение-мест-агентами */
+final class PlaceFilesTest extends TestCase {
+    private InMemoryPlaceFeedRepository $feed;
+    private int $now = 1_800_000_000;
+    /** @var list<string> */
+    private array $downloads = [];
+
+    protected function setUp(): void {
+        $this->feed = new InMemoryPlaceFeedRepository();
+    }
+
+    private function files(?string $base = 'https://agent.example'): PlaceFiles {
+        return new PlaceFiles($this->feed, function (string $fileId, int $max): ?string {
+            $this->downloads[] = $fileId;
+            return $fileId === 'AgACvoice' ? 'OggS-voice' : null;
+        }, str_repeat('k', 32), $base, fn(): int => $this->now);
+    }
+
+    private static function place(string $chat = '-100', string $thread = '7'): AgentPlace {
+        return new AgentPlace(AgentPlace::idOf($chat, $thread), 'Youtube', 'telegram', $chat, $thread, null, AgentPlace::VIA_STREAM, false);
+    }
+
+    /**
+     * @param positive-int $width
+     * @param positive-int $height
+     */
+    private static function png(int $width, int $height): string {
+        $image = imagecreatetruecolor($width, $height);
+        self::assertNotFalse($image);
+        ob_start();
+        imagepng($image);
+        return (string) ob_get_clean();
+    }
+
+    /** @param list<array{kind: string, name: string, mime: ?string, size: ?int, fileId: string, duration: ?int, width: ?int, height: ?int, kept: bool}> $files */
+    private function put(string $messageId, string $author, string $text, array $files = [], string $chat = '-100', string $thread = '7'): int {
+        return $this->feed->put(new PlaceFeedEntry(0, 'telegram', $chat, $thread, $messageId, $author, $author === PlaceFeedEntry::BOT ? '' : 'Аня', $text, null, $files, new DateTimeImmutable('2026-12-04T10:0' . $messageId . ':00Z')));
+    }
+
+    public function testThePageShowsWhoWroteWhatAndTheFilesByNumber(): void {
+        $this->put('1', PlaceFeedEntry::PERSON, 'сделай кадр', [['kind' => 'voice', 'name' => 'voice-1.ogg', 'mime' => 'audio/ogg', 'size' => 10, 'fileId' => 'AgACvoice', 'duration' => 3, 'width' => null, 'height' => null, 'kept' => false]]);
+        $this->put('2', PlaceFeedEntry::BOT, 'готово');
+
+        $page = $this->files()->page(self::place(), null, null, null, 50);
+        $entries = $page['entries'];
+
+        self::assertSame('-100/7', $page['place']);
+        self::assertSame(['kind' => 'person', 'name' => 'Аня'], $entries[0]['from'] ?? null);
+        self::assertSame([['no' => 0, 'kind' => 'voice', 'name' => 'voice-1.ogg', 'mimeType' => 'audio/ogg', 'size' => 10, 'duration' => 3]], $entries[0]['files'] ?? null, 'no id of the messenger: it is of no use to an agent');
+        self::assertSame([['kind' => 'bot'], 'готово'], [$entries[1]['from'] ?? null, $entries[1]['text'] ?? null]);
+        self::assertSame($entries[0]['id'] ?? null, $page['before'] ?? null);
+    }
+
+    public function testAFileOfAPersonIsTakenFromTheMessengerAndASmallSoundIsGivenWhole(): void {
+        $entry = $this->put('1', PlaceFeedEntry::PERSON, '', [['kind' => 'voice', 'name' => 'voice-1.ogg', 'mime' => 'audio/ogg', 'size' => 10, 'fileId' => 'AgACvoice', 'duration' => 3, 'width' => null, 'height' => null, 'kept' => false]]);
+
+        $file = $this->files()->file(self::place(), $entry, 0);
+
+        self::assertIsArray($file);
+        self::assertSame(['voice-1.ogg', 'audio/ogg', 10, base64_encode('OggS-voice')], [$file['filename'], $file['mediaType'], $file['size'], $file['raw']]);
+        self::assertSame(base64_encode('OggS-voice'), $file['audio']);
+        self::assertSame(['AgACvoice'], $this->downloads);
+        self::assertStringStartsWith('https://agent.example/files/place/', self::str($file, 'link'));
+        self::assertSame(gmdate('Y-m-d\TH:i:s\Z', $this->now + PlaceFiles::LINK_SECONDS), $file['expires']);
+    }
+
+    public function testAPictureOfTheBotGetsAPreviewTheModelCanSee(): void {
+        $entry = $this->put('1', PlaceFeedEntry::BOT, 'кадр', [['kind' => 'photo', 'name' => 'frame.png', 'mime' => 'image/png', 'size' => 1, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => true]]);
+        $this->feed->keep($entry, 0, self::png(3000, 1000));
+
+        $file = $this->files()->file(self::place(), $entry, 0);
+
+        self::assertIsArray($file);
+        $preview = base64_decode(self::str($file, 'preview'), true);
+        self::assertIsString($preview);
+        $size = getimagesizefromstring($preview);
+        self::assertIsArray($size);
+        self::assertSame([PlaceFiles::PREVIEW_SIDE, 523, 'image/jpeg'], [$size[0], $size[1], $size['mime']]);
+        self::assertLessThanOrEqual(PlaceFiles::PREVIEW_BYTES, strlen($preview));
+    }
+
+    public function testABrokenPictureHasNoPreviewButIsStillGiven(): void {
+        $entry = $this->put('1', PlaceFeedEntry::BOT, '', [['kind' => 'photo', 'name' => 'frame.png', 'mime' => 'image/png', 'size' => 4, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => true]]);
+        $this->feed->keep($entry, 0, 'oops');
+
+        $file = $this->files()->file(self::place(), $entry, 0);
+
+        self::assertIsArray($file);
+        self::assertArrayNotHasKey('preview', $file);
+        self::assertSame(base64_encode('oops'), $file['raw']);
+    }
+
+    public function testAFileOfAnotherPlaceOrAMissingOneIsRefused(): void {
+        $entry = $this->put('1', PlaceFeedEntry::BOT, '', [['kind' => 'photo', 'name' => 'f.png', 'mime' => 'image/png', 'size' => 4, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => true]], chat: '-200');
+        $this->feed->keep($entry, 0, 'PNG!');
+
+        self::assertIsString($this->files()->file(self::place(), $entry, 0), 'the entry is of another place');
+        self::assertIsString($this->files()->file(self::place('-200', '7'), $entry, 3), 'no such file');
+        self::assertIsString($this->files()->file(self::place('-200', '7'), 999, 0), 'no such entry');
+    }
+
+    public function testTheLinkGivesTheFileUntilItExpiresAndAForgedOneNothing(): void {
+        $entry = $this->put('1', PlaceFeedEntry::BOT, '', [['kind' => 'video', 'name' => 'clip.mp4', 'mime' => 'video/mp4', 'size' => 4, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => true]]);
+        $this->feed->keep($entry, 0, 'MP4!');
+        $files = $this->files();
+        $file = $files->file(self::place(), $entry, 0);
+        self::assertIsArray($file);
+        $token = substr(self::str($file, 'link'), strlen('https://agent.example/files/place/'));
+
+        self::assertSame(['name' => 'clip.mp4', 'mediaType' => 'video/mp4', 'bytes' => 'MP4!'], $files->byToken($token));
+        self::assertNull($files->byToken($token . 'x'));
+        self::assertNull($files->byToken(strtr($token, 'A', 'B') === $token ? 'A' . $token : strtr($token, 'A', 'B')));
+        $this->now += PlaceFiles::LINK_SECONDS + 1;
+        self::assertNull($files->byToken($token), 'expired');
+    }
+
+    public function testWithoutAnAddressThereIsNoLink(): void {
+        $entry = $this->put('1', PlaceFeedEntry::BOT, '', [['kind' => 'document', 'name' => 'a.txt', 'mime' => 'text/plain', 'size' => 2, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => true]]);
+        $this->feed->keep($entry, 0, 'hi');
+
+        $file = $this->files(null)->file(self::place(), $entry, 0);
+
+        self::assertIsArray($file);
+        self::assertArrayNotHasKey('link', $file);
+    }
+
+    /** @param array<array-key, mixed> $data */
+    private static function str(array $data, string $key): string {
+        /** @var mixed $value */
+        $value = $data[$key] ?? null;
+        return is_string($value) ? $value : '';
+    }
+}

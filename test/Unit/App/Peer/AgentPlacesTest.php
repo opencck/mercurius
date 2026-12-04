@@ -87,6 +87,28 @@ final class AgentPlacesTest extends AsyncTestCase {
         self::assertIsString($this->places->ofProject($this->agent, 'Нет такого'));
     }
 
+    /** spec: brief/network.md#чтение-мест-агентами — reading needs any stream of the place or a project at the level read */
+    public function testAReadOnlyStreamAndAProjectAtReadArePlacesToReadNotToWrite(): void {
+        $this->streams->grant($this->agent->id, 'telegram', '-100500', '', 'the chat', null, false);
+        $project = $this->projects->create('Сайт', '');
+        $this->projects->activate('telegram', '-100600', $project->id, '3');
+        $this->projects->share($project->id, $this->agent->id, 'read', null);
+
+        $read = $this->places->of($this->agent, true);
+
+        self::assertSame([['-100500', false, false], ['-100600/3', false, false]], array_map(static fn($p): array => [$p->id, $p->write, $p->toArray()['ask']], $read));
+        self::assertFalse($this->places->find($this->agent, '-100500/7', true)?->write, 'a topic of a chat read whole');
+        self::assertNull($this->places->find($this->agent, '-100500/7'), 'still no writing there');
+        self::assertNull($this->places->find($this->agent, '-100999', true));
+    }
+
+    public function testAWritableStreamReadsAsWritable(): void {
+        $this->streams->grant($this->agent->id, 'telegram', '-100500', '7', 'the topic', null);
+
+        self::assertTrue($this->places->of($this->agent, true)[0]->write);
+        self::assertTrue($this->places->of($this->agent, true)[0]->toArray()['write']);
+    }
+
     public function testUnapprovedGroupIsNotAPlace(): void {
         $this->streams->grant($this->agent->id, 'telegram', '-100999', '', 'the chat', null);
         $project = $this->projects->create('Чужой', '');

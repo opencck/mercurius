@@ -63,6 +63,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Peer\AgentRequests $agentRequests
  * @var OpenCCK\App\Peer\AgentListeners $agentListeners
  * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
+ * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
  */
 
 $routes = [];
@@ -79,6 +80,10 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
     $routes[] = ['GET', '/a2a/files/{id:(?:f|m)-[0-9a-f]{24}}', new \OpenCCK\Infrastructure\API\Handler\A2aFilesHandler($a2aServer)];
     // spec: brief/network.md#виды-моделей-и-файлы-соседа — a file of a model call over HTTP, one stream to the disk
     $routes[] = ['POST', '/a2a/model-files', new \OpenCCK\Infrastructure\API\Handler\A2aModelFilesHandler($a2aServer)];
+    // spec: brief/network.md#чтение-мест-агентами — a file of the feed of a place by a signed link, for half an hour
+    if ($placeFiles !== null) {
+        $routes[] = ['GET', '/files/place/{sign:[A-Za-z0-9_-]{1,100}\.[A-Za-z0-9_-]{1,100}}', new \OpenCCK\Infrastructure\API\Handler\PlaceFileHandler($placeFiles)];
+    }
     if ($a2aServer->transport === 'http') {
         $routes[] = ['POST', '/a2a', new \OpenCCK\Infrastructure\API\Handler\A2aHandler($a2aServer)];
     } else {

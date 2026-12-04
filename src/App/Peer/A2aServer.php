@@ -92,6 +92,9 @@ final class A2aServer implements JobRuns {
         'ListPlaces' => ['places', true],
         'PostMessage' => ['post', true],
         'AskMessage' => ['ask', true],
+        // spec: brief/network.md#чтение-мест-агентами — the feed of a place this agent may read, and its files
+        'ReadPlace' => ['read_place', true],
+        'GetPlaceFile' => ['place_file', true],
         // spec: brief/network.md#справочник-сети — the directory of the network, for an agent with the permission peers
         'ListPeers' => ['peers', true],
     ];
@@ -170,7 +173,95 @@ final class A2aServer implements JobRuns {
         if ($this->places === null) {
             return self::error($id, self::ERR_METHOD_NOT_FOUND, 'places are not available');
         }
-        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['places' => array_map(static fn(AgentPlace $p): array => $p->toArray(), $this->places->of($agent))]];
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['places' => array_map(static fn(AgentPlace $p): array => $p->toArray(), $this->places->of($agent, true))]];
+    }
+
+    private ?PlaceFiles $placeFiles = null;
+
+    /** spec: brief/network.md#чтение-мест-агентами */
+    public function usePlaceFiles(PlaceFiles $files): void {
+        $this->placeFiles = $files;
+    }
+
+    /**
+     * ReadPlace {place, since?, until?, before?, limit?}: the messages of a place the agent may read, oldest first.
+     *
+     * @param array<array-key, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function readPlace(Member $agent, mixed $id, array $params): array {
+        $place = $this->readable($agent, $params);
+        if (!$place instanceof AgentPlace) {
+            return self::error($id, $place[0], $place[1]);
+        }
+        $since = self::moment($params, 'since');
+        $until = self::moment($params, 'until');
+        if ($since === false || $until === false) {
+            return self::error($id, self::ERR_INVALID_PARAMS, 'since and until are times in ISO 8601, like 2026-12-04T10:00:00Z');
+        }
+        $before = isset($params['before']) && is_int($params['before']) ? $params['before'] : null;
+        $limit = isset($params['limit']) && is_int($params['limit']) ? $params['limit'] : 50;
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $this->placeFiles()->page($place, $since, $until, $before, $limit)];
+    }
+
+    /**
+     * GetPlaceFile {place, entry, file}: a file of a message of a place the agent may read.
+     *
+     * @param array<array-key, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function placeFile(Member $agent, mixed $id, array $params): array {
+        $place = $this->readable($agent, $params);
+        if (!$place instanceof AgentPlace) {
+            return self::error($id, $place[0], $place[1]);
+        }
+        $entry = isset($params['entry']) && is_int($params['entry']) ? $params['entry'] : null;
+        $file = isset($params['file']) && is_int($params['file']) ? $params['file'] : 0;
+        if ($entry === null) {
+            return self::error($id, self::ERR_INVALID_PARAMS, 'entry is the number of a message from ReadPlace');
+        }
+        $answer = $this->placeFiles()->file($place, $entry, $file);
+        return is_string($answer) ? self::error($id, self::ERR_INVALID_PARAMS, $answer) : ['jsonrpc' => '2.0', 'id' => $id, 'result' => $answer];
+    }
+
+    private function placeFiles(): PlaceFiles {
+        return $this->placeFiles ?? throw new \LogicException('the files of places are not set');
+    }
+
+    /**
+     * The place the agent reads, or [code, why not].
+     *
+     * @param array<array-key, mixed> $params
+     * @return AgentPlace|array{int, string}
+     */
+    private function readable(Member $agent, array $params): AgentPlace|array {
+        if ($this->places === null || $this->placeFiles === null) {
+            return [self::ERR_METHOD_NOT_FOUND, 'reading places is not available'];
+        }
+        $placeId = isset($params['place']) && is_string($params['place']) ? $params['place'] : '';
+        $place = $placeId === '' ? null : $this->places->find($agent, $placeId, true);
+        return $place ?? [self::ERR_INVALID_PARAMS, 'not a place this agent may read (ListPlaces)'];
+    }
+
+    /**
+     * A time of the params: null — not given, false — not a time.
+     *
+     * @param array<array-key, mixed> $params
+     */
+    private static function moment(array $params, string $key): \DateTimeImmutable|null|false {
+        /** @var mixed $value */
+        $value = $params[$key] ?? null;
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (!is_string($value) || preg_match('~^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?(Z|[+-]\d{2}:?\d{2})?$~', $value) !== 1) {
+            return false;
+        }
+        try {
+            return new \DateTimeImmutable($value, new \DateTimeZone('UTC'));
+        } catch (\Exception) {
+            return false;
+        }
     }
 
     private ?AgentPosts $posts = null;
@@ -717,6 +808,8 @@ final class A2aServer implements JobRuns {
             'places' => [200, $this->placesOf($agent, $id)],
             'post' => [200, $this->post($agent, $id, $params)],
             'ask' => [200, $this->ask($agent, $id, $params, $via)],
+            'read_place' => [200, $this->readPlace($agent, $id, $params)],
+            'place_file' => [200, $this->placeFile($agent, $id, $params)],
             default => [200, self::error($id, self::ERR_METHOD_NOT_FOUND, 'method not found: ' . $method)],
         };
     }
