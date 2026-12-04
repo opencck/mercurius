@@ -30,7 +30,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 |--------|---------|--------|-----------|---------|------------|
 | [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `51fb066` | 2026-12-03 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `589ffc3` | 2026-11-21 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
-| [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `8b6a835` | 2026-12-04 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
+| [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `9cf7ecb` | 2026-12-04 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
 | [mercurius-skill-creator](https://github.com/opencck/mercurius-skill-creator) | [../skills/skill-creator/](../skills/skill-creator/) | `c63571b` | 2026-11-21 | — | Встроенный скилл: создание и доработка скиллов агентом |
 | [mercurius-skill-memory-file](https://github.com/opencck/mercurius-skill-memory-file) | [../skills/memory-file/](../skills/memory-file/) | `c5f3f65` | 2026-11-21 | — | Встроенный скилл: сжатие и порядок в `MEMORY.md` участника |
 | [mercurius-telegram-bot-api](https://github.com/opencck/mercurius-telegram-bot-api) | [../services/telegram-bot-api/](../services/telegram-bot-api/) | `04eca20` | 2026-11-22 | `telegram-api` | Локальный сервер Bot API из исходников tdlib (файлы до 2000 МБ) |
@@ -57,8 +57,8 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-12-04 — browser: скрытые поля выбора файла в снимке
 
-- `mercurius-browser` `6924578` → `8b6a835`: поле `input:file` получает номер в снимке и скрытым, со словами своего
-  места; отказ при нескольких полях говорит, где их искать. Найдено на F: у формы ключевых кадров три скрытых поля.
+- `mercurius-browser` `6924578` → `8b6a835` → `9cf7ecb`: поле `input:file` получает номер в снимке и скрытым, со словами своего
+  места (самый широкий текст вокруг до 80 знаков — с названием слота); отказ при нескольких полях говорит, где их искать. Найдено на F: у формы ключевых кадров три скрытых поля.
 
 ### 2026-12-04 — peer, mcp-a2a, i18n: чтение мест агентами
 
