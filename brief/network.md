@@ -985,7 +985,7 @@ Telegram. В hermes чтения чужих чатов соседями нет; 
 |---|---|---|
 | Агент | `agent_card`, `message_send` (с ожиданием итога или без), `task_get`, `task_cancel`, `file_get` | карточка, `SendMessage`, `GetTask`, `CancelTask`, `GetFile`, `/a2a/files` |
 | Проекты | `projects`, `project_subscribe` (с `work` — рабочий проект), `project_unsubscribe` | `ListProjects`, `SubscribeProject`, `UnsubscribeProject` |
-| Места | `streams`, `stream_subscribe`, `stream_unsubscribe`, `places`, `post`, `ask` (итог — `task_get`) | `ListStreams`, `SubscribeStream`, `UnsubscribeStream`, `ListPlaces`, `PostMessage`, `AskMessage` |
+| Места | `streams`, `stream_subscribe`, `stream_unsubscribe`, `places`, `post`, `ask` (итог — `task_get`), `place_read`, `place_file` ([чтение мест](#чтение-мест-агентами)) | `ListStreams`, `SubscribeStream`, `UnsubscribeStream`, `ListPlaces`, `PostMessage`, `AskMessage`, `ReadPlace`, `GetPlaceFile` |
 | События | `events` (курсор, предел) | уведомления `ProjectEvent`, `PlaceEvent`, `TaskStatusUpdate`, `ModelsChanged` |
 | Сеть | `peers` | `ListPeers` |
 | Модели | `models_list`, `model_call`, `model_call_get`, `model_call_cancel`, `models_usage` | `ListModels`, `CallModel`, `GetModelCall`, `CancelModelCall`, `ModelUsage` |

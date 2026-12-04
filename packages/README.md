@@ -12,7 +12,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `0b2faa8` | 2026-11-21 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `72c1746` | 2026-12-01 | Канал связи: адаптеры Telegram и WebSocket |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `932b4b8` | 2026-12-03 | Тексты агента на русском и английском: `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `a297c37` | 2026-12-04 | Тексты агента на русском и английском: `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `ad78a39` | 2026-11-27 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `2c8e999` | 2026-11-21 | План беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -55,12 +55,14 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ## Журнал
 
-### 2026-12-04 — peer, mcp-a2a: чтение мест агентами
+### 2026-12-04 — peer, mcp-a2a, i18n: чтение мест агентами
 
 - `peer` `403b2fb` → `2f78ae6`: инструменты MCP `place_read` (`ReadPlace`) и `place_file` (`GetPlaceFile`): картинка —
   блоком `image`, короткий звук — `audio`, ссылка — ещё и `resource_link`; файл на диск — только у входа со своими
   файлами (`keepsFiles`, у `/mcp` выключено).
 - `mcp/a2a` `b947b4b` → `4a9d215`: `composer.lock` на этот `peer`, новые инструменты в README.
+- `i18n` `8544dd1` → `a297c37`: `self.places` — кто читает места, `ReadPlace`, `GetPlaceFile`, срок ленты;
+  `settings.about.place_feed_days`.
 
 ### 2026-12-04 — i18n: шапки сообщения и вопроса агента
 
