@@ -1018,9 +1018,10 @@ final class A2aServer implements JobRuns {
      */
     private function finishTask(string $taskId, string $state, ?string $text): void {
         $this->peers->updateTask($taskId, $state, null, $text);
-        $task = $this->feed === null ? null : $this->peers->task($taskId);
-        if ($task !== null && !str_starts_with($task->contextId, 'ask-')) {
-            $this->feed?->answered($task->principalId, $task->contextId, $task->id, $text ?? $state);
+        $feed = $this->feed;
+        $task = $feed === null ? null : $this->peers->task($taskId);
+        if ($feed !== null && $task !== null && !str_starts_with($task->contextId, 'ask-')) {
+            $feed->answered($task->principalId, $task->contextId, $task->id, $text ?? $state);
         }
     }
 
