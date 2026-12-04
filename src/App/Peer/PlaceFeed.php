@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Peer;
+
+use Closure;
+use DateTimeImmutable;
+use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Peer\A2a;
+use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\App\Service\MessageMeta;
+use OpenCCK\Domain\Peer\PlaceFeedEntry;
+use OpenCCK\Domain\Repository\PlaceFeedRepository;
+
+/**
+ * Writes the feed of places: what people say there, what the bot sends (with its last edit) and copies of the bot's
+ * files. Only places are written — an approved group and its topics or the owner's private chat; commands never are;
+ * words go with secrets masked, and a message the bot deleted leaves the feed.
+ *
+ * spec: brief/network.md#чтение-мест-агентами
+ *
+ * @psalm-import-type FeedFile from PlaceFeedEntry
+ */
+final class PlaceFeed {
+    /** a file of the bot bigger than this is named in the feed, not copied (the limit of getFile of the Bot API) */
+    public const FILE_MAX = 20 * 1024 * 1024;
+    /** how long the answer "is this chat a place" is trusted: the bot edits its messages often */
+    private const OPEN_SECONDS = 60;
+
+    /** @var array<string, array{bool, int}> "<channel>\0<chat>" => [is a place, until] */
+    private array $open = [];
+
+    /**
+     * @param Closure(string, string): bool $isPlace whether the chat of the channel is a place
+     * @param Closure(string): string $channelOf the channel of a chat the bot sends to
+     * @param Closure(): DateTimeImmutable $now
+     */
+    public function __construct(
+        private readonly PlaceFeedRepository $feed,
+        private readonly Closure $isPlace,
+        private readonly Closure $channelOf,
+        private readonly Closure $now,
+    ) {}
+
+    /** A person wrote (or edited) a message in a chat. */
+    public function heard(IncomingMessage $message): void {
+        if (str_starts_with(ltrim($message->text), '/') || !$this->place($message->channel, $message->chatId)) {
+            return;
+        }
+        $files = [];
+        foreach ($message->attachments as $attachment) {
+            $files[] = ['kind' => $attachment->kind->value, 'name' => $attachment->fileName, 'mime' => $attachment->mimeType, 'size' => $attachment->size, 'fileId' => $attachment->fileId,
+                'duration' => $attachment->duration, 'width' => $attachment->width, 'height' => $attachment->height, 'kept' => false];
+        }
+        $text = $message->attachments === [] ? MessageMeta::content($message) : trim($message->text);
+        $this->feed->put(new PlaceFeedEntry(0, $message->channel, $message->chatId, MessageMeta::topicKey($message), $message->messageId, PlaceFeedEntry::PERSON,
+            mb_substr($message->displayName ?? $message->userName ?? $message->userId, 0, 200), self::words($text), $message->replyToMessageId, $files, $message->receivedAt));
+    }
+
+    /** The bot sent a message. */
+    public function sent(string $chatId, ?string $threadId, string $messageId, string $text, ?string $replyTo): void {
+        $channel = ($this->channelOf)($chatId);
+        if ($this->place($channel, $chatId)) {
+            $this->feed->put(new PlaceFeedEntry(0, $channel, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($text), $replyTo, [], ($this->now)()));
+        }
+    }
+
+    /** The bot sent a file: a copy is kept as long as the feed is, when it is not too big. */
+    public function sentFile(string $chatId, ?string $threadId, string $messageId, string $name, string $bytes, string $kind, ?string $caption): void {
+        $channel = ($this->channelOf)($chatId);
+        if (!$this->place($channel, $chatId)) {
+            return;
+        }
+        $kept = strlen($bytes) <= self::FILE_MAX;
+        $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => strlen($bytes), 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
+        $id = $this->feed->put(new PlaceFeedEntry(0, $channel, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($caption ?? ''), null, [$file], ($this->now)()));
+        if ($kept && $id > 0) {
+            $this->feed->keep($id, 0, $bytes);
+        }
+    }
+
+    /** The bot edited its message: the entry gets the last words. */
+    public function edited(string $chatId, string $messageId, string $text): void {
+        $channel = ($this->channelOf)($chatId);
+        if ($this->place($channel, $chatId)) {
+            $this->feed->edit($channel, $chatId, $messageId, self::words($text));
+        }
+    }
+
+    /** The bot deleted a message (a secret, a status): it leaves the feed. */
+    public function deleted(string $chatId, string $messageId): void {
+        $this->feed->remove(($this->channelOf)($chatId), $chatId, $messageId);
+    }
+
+    public function prune(int $days): void {
+        $this->feed->prune($days);
+    }
+
+    private function place(string $channel, string $chatId): bool {
+        $key = $channel . "\0" . $chatId;
+        $now = ($this->now)()->getTimestamp();
+        if (!isset($this->open[$key]) || $this->open[$key][1] < $now) {
+            if (count($this->open) > 1000) {
+                $this->open = [];
+            }
+            $this->open[$key] = [($this->isPlace)($channel, $chatId), $now + self::OPEN_SECONDS];
+        }
+        return $this->open[$key][0];
+    }
+
+    private static function words(string $text): string {
+        return mb_substr(SecretMasker::forAgents($text), 0, PlaceFeedEntry::TEXT_MAX);
+    }
+}

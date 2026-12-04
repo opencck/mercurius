@@ -319,6 +319,13 @@ final class ChatService implements MessageHandler {
         return $replied === null ? null : $this->runMessages?->runOf($message->channel, $message->chatId, $replied);
     }
 
+    private ?\OpenCCK\App\Peer\PlaceFeed $feed = null;
+
+    /** spec: brief/network.md#чтение-мест-агентами */
+    public function useFeed(\OpenCCK\App\Peer\PlaceFeed $feed): void {
+        $this->feed = $feed;
+    }
+
     public function handle(IncomingMessage $message): void {
         $this->gone = [];
         if (!$message->isPrivateChat && $this->groups !== null) {
@@ -331,6 +338,9 @@ final class ChatService implements MessageHandler {
             $this->proceed($known, $message, $silenceAllowed, $own);
             return;
         }
+        // spec: brief/network.md#чтение-мест-агентами — the owner's private chat is a place too; a secret in it is masked
+        //       here and its message leaves the feed when it is deleted
+        $this->feed?->heard($message);
         $principal = $this->access->resolveMessage($message);
         if ($principal === null || $principal->status === MemberStatus::Rejected) {
             $this->logger->notice('Message from an unknown participant refused', ['channel' => $message->channel, 'user_id' => $message->userId]);

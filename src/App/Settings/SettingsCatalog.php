@@ -50,6 +50,7 @@ final class SettingsCatalog {
         'MEDIA_AUDIO_AUTO_MINUTES' => '10',
         'MEDIA_TEXT_LIMIT' => '20000',
         'MEDIA_INBOX_DAYS' => '30',
+        'PLACE_FEED_DAYS' => '90',
         'MEMORY_NUDGE_TURNS' => '10',
         'MEMORY_FILE_LIMIT' => '4000',
         'MEMORY_RULES_NOTICE' => '0',
@@ -211,6 +212,7 @@ final class SettingsCatalog {
         'A2A_NAME' => ['network', self::TEXT, 'settings.about.a2a_name'],
         'A2A_DESCRIPTION' => ['network', self::TEXT, 'settings.about.a2a_description'],
         'A2A_MODEL_FILES_MAX' => ['network', self::INT, 'settings.about.a2a_model_files_max'],
+        'PLACE_FEED_DAYS' => ['network', self::INT, 'settings.about.place_feed_days'],
     ];
 
     public static function has(string $key): bool {

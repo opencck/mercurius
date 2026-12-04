@@ -65,6 +65,13 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
     }
 
+    private ?\OpenCCK\App\Peer\PlaceFeed $feed = null;
+
+    /** spec: brief/network.md#чтение-мест-агентами — every message of an approved group goes to the feed of its place */
+    public function useFeed(\OpenCCK\App\Peer\PlaceFeed $feed): void {
+        $this->feed = $feed;
+    }
+
     /** spec: brief/channels.md#группа — bots and visitors the participants of a group asked not to hear */
     public function useIgnores(\OpenCCK\Domain\Repository\GroupIgnoreRepository $ignores): void {
         $this->ignores = $ignores;
@@ -144,6 +151,8 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if ($this->ignores?->ignored($message->channel, $message->chatId, $message->userId, $message->userName) === true) {
             return null;
         }
+        // spec: brief/network.md#чтение-мест-агентами — the feed keeps what the group says, asked or not
+        $this->feed?->heard($message);
         $speaker = ($message->displayName ?? $message->userName ?? $message->userId);
         // spec: brief/channels.md#группа — the talk of a topic is its own and survives a restart
         $thread = MessageMeta::topicKey($message);

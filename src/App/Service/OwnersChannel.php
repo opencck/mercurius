@@ -35,12 +35,18 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
     /** @var array<int, string> fiber object id => the owner whose press is being handled in that fiber */
     private array $pressers = [];
     private ?string $mainPresser = null;
+    private ?\OpenCCK\App\Peer\PlaceFeed $feed = null;
 
     public function __construct(
         private readonly Channel $inner,
         private readonly OwnerDirectory $owners,
         private readonly OwnerCardRepository $cards,
     ) {}
+
+    /** spec: brief/network.md#чтение-мест-агентами — what the bot sends, edits and deletes in places goes to their feed */
+    public function useFeed(\OpenCCK\App\Peer\PlaceFeed $feed): void {
+        $this->feed = $feed;
+    }
 
     /**
      * Runs the handling of an owner's press: an edit of a card in it says who decided.
@@ -78,7 +84,11 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
 
     public function send(OutgoingMessage $message): SendResult {
         if ($message->chatId !== self::OWNERS) {
-            return $this->inner->send($message);
+            $sent = $this->inner->send($message);
+            if ($sent->success && $sent->messageId !== null) {
+                $this->feed?->sent($message->chatId, $message->threadId, $sent->messageId, $message->text, $message->replyToMessageId);
+            }
+            return $sent;
         }
         $copies = [];
         $last = null;
@@ -97,7 +107,11 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
     public function edit(string $chatId, string $messageId, string $text, ParseMode $parseMode = ParseMode::Plain, array $buttons = []): SendResult {
         $card = $chatId === self::OWNERS ? (ctype_digit($messageId) ? (int) $messageId : null) : $this->cards->cardOf($chatId, $messageId);
         if ($card === null) {
-            return $this->inner->edit($chatId, $messageId, $text, $parseMode, $buttons);
+            $edited = $this->inner->edit($chatId, $messageId, $text, $parseMode, $buttons);
+            if ($edited->success) {
+                $this->feed?->edited($chatId, $messageId, $text);
+            }
+            return $edited;
         }
         $presser = $this->presser();
         $shown = $presser === null ? $text : $text . "\n\n" . sprintf(t('owners.decided_by'), $presser);
@@ -116,7 +130,11 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
     public function delete(string $chatId, string $messageId): bool {
         $card = $chatId === self::OWNERS ? (ctype_digit($messageId) ? (int) $messageId : null) : null;
         if ($card === null) {
-            return $this->inner->delete($chatId, $messageId);
+            $deleted = $this->inner->delete($chatId, $messageId);
+            if ($deleted) {
+                $this->feed?->deleted($chatId, $messageId);
+            }
+            return $deleted;
         }
         $deleted = false;
         foreach ($this->cards->copies($card) as [$chat, $message]) {
@@ -131,14 +149,22 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
 
     public function sendFile(string $chatId, string $fileName, string $content, ?string $caption = null, ?string $threadId = null): SendResult {
         if ($chatId !== self::OWNERS) {
-            return $this->inner->sendFile($chatId, $fileName, $content, $caption, $threadId);
+            $sent = $this->inner->sendFile($chatId, $fileName, $content, $caption, $threadId);
+            if ($sent->success && $sent->messageId !== null) {
+                $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, 'document', $caption);
+            }
+            return $sent;
         }
         return $this->toEveryOwner(fn(string $chat): SendResult => $this->inner->sendFile($chat, $fileName, $content, $caption));
     }
 
     public function sendMedia(string $chatId, MediaKind $kind, string $fileName, string $content, ?string $caption = null, ?string $threadId = null): SendResult {
         if ($chatId !== self::OWNERS) {
-            return $this->inner->sendMedia($chatId, $kind, $fileName, $content, $caption, $threadId);
+            $sent = $this->inner->sendMedia($chatId, $kind, $fileName, $content, $caption, $threadId);
+            if ($sent->success && $sent->messageId !== null) {
+                $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, $kind->value, $caption);
+            }
+            return $sent;
         }
         return $this->toEveryOwner(fn(string $chat): SendResult => $this->inner->sendMedia($chat, $kind, $fileName, $content, $caption));
     }

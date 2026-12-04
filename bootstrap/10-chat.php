@@ -54,6 +54,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
  * @var Mercurius\Messenger\RoutingChannel $channel
  * @var OpenCCK\App\Service\ChannelRegistry $channelRegistry
+ * @var OpenCCK\App\Peer\PlaceFeed $placeFeed
  * @var OpenCCK\App\Agent\Sandbox\Checkpoints|null $checkpoints
  * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
  * @var OpenCCK\Infrastructure\Config\Config $config
@@ -195,6 +196,7 @@ $scheduler->useGroupSpeakers($groupGate->speakers(...));
 $groupGate->useBots(new \OpenCCK\App\Service\BotLoopGuard());
 $groupIgnores = new \OpenCCK\Infrastructure\Repository\PostgresGroupIgnoreRepository($db);
 $groupGate->useIgnores($groupIgnores);
+$groupGate->useFeed($placeFeed);
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\GroupIgnoreTool($groupIgnores, $conversations, $groupRepository));
 // spec: brief/channels.md#группа — the owner sees the groups with the bot's rights there, asks a group again and deletes
 //       a topic on request
@@ -279,6 +281,7 @@ $chat = new ChatService(
     new \OpenCCK\App\Service\ApiKeyCommands($apiKeys, $principals),
     new \OpenCCK\App\Service\PromptCommands($promptNotes, $evalScores),
 );
+$chat->useFeed($placeFeed);
 // spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods of the owner's days
 $spendingReports = new TraceReports(new PostgresTraceReportRepository($db), $traces);
 if ($givenUsage !== null) {

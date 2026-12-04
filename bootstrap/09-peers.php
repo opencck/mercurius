@@ -17,7 +17,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Peer\A2aServer|null $a2aServer
- * @var Mercurius\Messenger\RoutingChannel $channel
+ * @var OpenCCK\App\Service\OwnersChannel $channel
  * @var OpenCCK\Infrastructure\Config\Config $config
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
@@ -287,6 +287,36 @@ $peerDirectory = new \OpenCCK\App\Peer\PeerDirectory(
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerDirectoryTool($peerDirectory, $peerNetwork));
 // spec: brief/network.md#сообщения-агента-в-места — this agent writes and asks in the places a neighbour gave it
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($peerNetwork, $conversations));
+// spec: brief/network.md#чтение-мест-агентами — a place is an approved group (and its topics) or an owner's private chat
+$isPlace = static function (string $channel, string $chatId) use ($groupRepository, $principals): bool {
+    foreach ($groupRepository->all() as $group) {
+        if ($group->channel === $channel && $group->chatId === $chatId && $group->status === \OpenCCK\Domain\Group\Group::APPROVED) {
+            return true;
+        }
+    }
+    foreach ($principals->owners() as $owner) {
+        if ($principals->externalId($owner->id, $channel) === $chatId) {
+            return true;
+        }
+    }
+    return false;
+};
+// spec: brief/network.md#чтение-мест-агентами — the feed of places: what people and the bot say there, for agents to read
+$placeFeedRepository = new \OpenCCK\Infrastructure\Repository\PostgresPlaceFeedRepository($db);
+$placeFeed = new \OpenCCK\App\Peer\PlaceFeed(
+    $placeFeedRepository,
+    $isPlace,
+    static fn(string $chatId): string => str_starts_with($chatId, \Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX) ? \Mercurius\Messenger\Websocket\WebsocketChannel::NAME : $channel->name(),
+    static fn(): DateTimeImmutable => new DateTimeImmutable(),
+);
+$channel->useFeed($placeFeed);
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($placeFeed, $settingsService, $logger): void {
+    try {
+        $placeFeed->prune(max(0, (int) ($settingsService->current('PLACE_FEED_DAYS') ?? '90')));
+    } catch (\Throwable $e) {
+        $logger->warning('The feed of places was not pruned', ['error' => $e->getMessage()]);
+    }
+}));
 // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what this agent gave to neighbours, for /usage and the metrics
 $givenUsage = null;
 $givenMetrics = null;
@@ -303,19 +333,7 @@ if ($a2aServer !== null) {
     $a2aServer->useStreams($placeStreams);
     // spec: brief/network.md#сообщения-агента-в-места — an agent writes only where the bot itself may: an approved
     //      group or the owner's private chat
-    $agentPlaces = new \OpenCCK\App\Peer\AgentPlaces($placeStreams, $projectRepository, $projectChannels, static function (string $channel, string $chatId) use ($groupRepository, $principals): bool {
-        foreach ($groupRepository->all() as $group) {
-            if ($group->channel === $channel && $group->chatId === $chatId && $group->status === \OpenCCK\Domain\Group\Group::APPROVED) {
-                return true;
-            }
-        }
-        foreach ($principals->owners() as $owner) {
-            if ($principals->externalId($owner->id, $channel) === $chatId) {
-                return true;
-            }
-        }
-        return false;
-    });
+    $agentPlaces = new \OpenCCK\App\Peer\AgentPlaces($placeStreams, $projectRepository, $projectChannels, $isPlace);
     $a2aServer->useAgentPlaces($agentPlaces);
     // spec: brief/network.md#сообщения-агента-в-места — what an agent of the network wrote into a place is a note in the
     //      conversation of the place, as a message sent there on request is
