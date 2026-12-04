@@ -283,6 +283,21 @@ $chat = new ChatService(
     new \OpenCCK\App\Service\PromptCommands($promptNotes, $evalScores),
 );
 $chat->useFeed($placeFeed);
+// spec: brief/participants.md#связь-учётных-записей — /link and /unlink; a merged participant's own memory file is carried over
+$accountLinks = new \OpenCCK\App\Service\AccountLinks(
+    $principals,
+    new \OpenCCK\Infrastructure\Repository\PostgresAccountLinkRepository($db),
+    new \OpenCCK\Infrastructure\Repository\PostgresPrincipalMerge($db),
+    $channel,
+    $ownerDirectory,
+    $contextMemory === null ? null : static fn(int $id): string => $contextMemory->read(new \OpenCCK\App\Agent\MemoryPlace($id, \OpenCCK\App\Agent\ContextMemory::FILE, \OpenCCK\App\Agent\MemoryPlace::PERSON)),
+    $contextMemory === null ? null : static function (int $id, string $text) use ($contextMemory): void {
+        $place = new \OpenCCK\App\Agent\MemoryPlace($id, \OpenCCK\App\Agent\ContextMemory::FILE, \OpenCCK\App\Agent\MemoryPlace::PERSON);
+        $contextMemory->write($place, mb_strcut($contextMemory->read($place) . $text, 0, \OpenCCK\App\Agent\ContextMemory::MAX_BYTES), new \Amp\TimeoutCancellation(10));
+    },
+    $logger,
+);
+$chat->useLinks($accountLinks);
 // spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods of the owner's days
 $spendingReports = new TraceReports(new PostgresTraceReportRepository($db), $traces);
 if ($givenUsage !== null) {
@@ -550,7 +565,7 @@ $chat->useRunVisibility(static function (int $runId, Member $viewer) use ($runs,
 if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $ownerZone, title: 'self-review', promptKey: 'job.self_review.prompt'))->sync($apiOwner, TelegramChannel::NAME, $ownerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SELF_REVIEW_SCHEDULE') ?? '')) {
     $logger->warning('SELF_REVIEW_SCHEDULE is not a schedule (daily:HH:MM, every:<minutes>, weekly:...)');
 }
-$presses = new CallbackRouter($channel, $ownerDirectory, [\OpenCCK\App\Improve\Improvements::PREFIX => $improvements, 'ap' => $approvals, 'pg' => $approvals, 'gn' => $approvals, \OpenCCK\App\Agent\BanList::PREFIX => $banList, 'pv' => $visitors, \OpenCCK\App\Peer\AgentRequests::PREFIX => $agentRequests, 'gr' => $groupGate, MemoryCards::PREFIX => $memoryCards, MemoryCards::FORGET => $memoryCards, ...($rulesNotice === null ? [] : [\OpenCCK\App\Agent\MemoryRulesNotice::PREFIX => $rulesNotice]), HostKeyCards::PREFIX => $hostKeyCards, ...($mcpCards === null ? [] : [\OpenCCK\App\Mcp\McpEntryCards::PREFIX => $mcpCards]), \OpenCCK\App\Mcp\McpElicitations::PREFIX => $mcpElicitations, \OpenCCK\App\Service\OwnershipTransfer::PREFIX => $ownership, \OpenCCK\App\Service\ProjectTransfers::PREFIX => $projectTransfers, \OpenCCK\App\Service\ContextCommands::PREFIX => $contextCommands], ['p' . $apiOwner->id], [MemoryCards::PREFIX, \OpenCCK\App\Mcp\McpElicitations::PREFIX, 'pv', \OpenCCK\App\Agent\BanList::PREFIX, \OpenCCK\App\Service\ProjectTransfers::PREFIX, \OpenCCK\App\Agent\MemoryRulesNotice::PREFIX, \OpenCCK\App\Service\ContextCommands::PREFIX]);
+$presses = new CallbackRouter($channel, $ownerDirectory, [\OpenCCK\App\Improve\Improvements::PREFIX => $improvements, 'ap' => $approvals, 'pg' => $approvals, 'gn' => $approvals, \OpenCCK\App\Agent\BanList::PREFIX => $banList, 'pv' => $visitors, \OpenCCK\App\Peer\AgentRequests::PREFIX => $agentRequests, 'gr' => $groupGate, MemoryCards::PREFIX => $memoryCards, MemoryCards::FORGET => $memoryCards, ...($rulesNotice === null ? [] : [\OpenCCK\App\Agent\MemoryRulesNotice::PREFIX => $rulesNotice]), HostKeyCards::PREFIX => $hostKeyCards, ...($mcpCards === null ? [] : [\OpenCCK\App\Mcp\McpEntryCards::PREFIX => $mcpCards]), \OpenCCK\App\Mcp\McpElicitations::PREFIX => $mcpElicitations, \OpenCCK\App\Service\OwnershipTransfer::PREFIX => $ownership, \OpenCCK\App\Service\ProjectTransfers::PREFIX => $projectTransfers, \OpenCCK\App\Service\ContextCommands::PREFIX => $contextCommands, \OpenCCK\App\Service\AccountLinks::PREFIX => $accountLinks], ['p' . $apiOwner->id], [MemoryCards::PREFIX, \OpenCCK\App\Mcp\McpElicitations::PREFIX, 'pv', \OpenCCK\App\Agent\BanList::PREFIX, \OpenCCK\App\Service\ProjectTransfers::PREFIX, \OpenCCK\App\Agent\MemoryRulesNotice::PREFIX, \OpenCCK\App\Service\ContextCommands::PREFIX]);
 
 $botId = (int) explode(':', $telegram->token(), 2)[0];
 $parser = new UpdateParser($botId, allowBots: true);

@@ -326,6 +326,36 @@ final class ChatService implements MessageHandler {
         $this->feed = $feed;
     }
 
+    private ?AccountLinks $links = null;
+
+    /** spec: brief/participants.md#связь-учётных-записей */
+    public function useLinks(AccountLinks $links): void {
+        $this->links = $links;
+    }
+
+    /**
+     * /link in a private chat, before the account is resolved: a code entered from an account nobody holds yet links it
+     * and makes no visitor of it. The code never reaches the feed of the place.
+     */
+    private function linkCommand(IncomingMessage $message): bool {
+        $text = trim($message->text);
+        if ($this->links === null || !$message->isPrivateChat || !preg_match('~^/link(?:@\S+)?(?:\s+(.*))?$~isu', $text, $m)) {
+            return false;
+        }
+        $code = trim($m[1] ?? '');
+        if ($code !== '') {
+            $this->reply($message, $this->links->redeem($message->channel, $message->userId, $message->displayName ?? $message->userName, $code));
+            return true;
+        }
+        $who = $this->access->resolve($message->channel, $message->userId, $message->displayName ?? $message->userName);
+        if ($who === null || $who->status !== MemberStatus::Active) {
+            // a stranger asking for a code goes the way of every stranger
+            return false;
+        }
+        $this->reply($message, $this->links->issue($who));
+        return true;
+    }
+
     public function handle(IncomingMessage $message): void {
         $this->gone = [];
         if (!$message->isPrivateChat && $this->groups !== null) {
@@ -336,6 +366,10 @@ final class ChatService implements MessageHandler {
             }
             [$known, $message, $silenceAllowed, $own] = $routed;
             $this->proceed($known, $message, $silenceAllowed, $own);
+            return;
+        }
+        // spec: brief/participants.md#связь-учётных-записей — a code is entered in a private chat only
+        if ($this->linkCommand($message)) {
             return;
         }
         // spec: brief/network.md#чтение-мест-агентами — the owner's private chat is a place too; a secret in it is masked
@@ -403,6 +437,13 @@ final class ChatService implements MessageHandler {
             if (!$this->scheduler->stop($this->conversations->openConversation($principal->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)))) {
                 $this->reply($message, t(self::NOTHING_TO_STOP));
             }
+            return;
+        }
+        // spec: brief/participants.md#связь-учётных-записей — accounts are linked and unlinked in a private chat only
+        if (in_array($command, ['/link', '/unlink'], true) && $this->links !== null) {
+            $this->reply($message, !$message->isPrivateChat || $wrapped !== null
+                ? t('link.private_only')
+                : ($command === '/unlink' ? $this->links->unlink($principal, substr($text, strlen($command))) : $this->links->issue($principal)));
             return;
         }
         // spec: brief/participants.md#обзор-владельца — a participant at a glance, from the owner's own chat
