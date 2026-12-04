@@ -64,6 +64,6 @@ abstract class AccountLinkStoreContract extends AsyncTestCase {
 
     public function testTheJournalTakesALine(): void {
         $this->links->log($this->first, 'merge', 'ws', 'p' . $this->salt, $this->second, ['renamed' => ['a (2)']]);
-        $this->expectNotToPerformAssertions();
+        $this->addToAssertionCount(1);
     }
 }
