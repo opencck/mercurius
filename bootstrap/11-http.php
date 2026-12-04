@@ -143,6 +143,8 @@ if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpO
                 static function (float $seconds): void {
                     \Amp\delay($seconds);
                 },
+                // spec: brief/network.md#чтение-мест-агентами — a file of a place comes in blocks and a link, not to a disk
+                keepsFiles: false,
             );
         },
         $agentListeners,
