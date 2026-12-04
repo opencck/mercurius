@@ -17,6 +17,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * Made by the parts before this one:
  *
  * @var Monolog\Logger $logger
+ * @var OpenCCK\App\Settings\SettingsService $settingsService
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
@@ -60,6 +61,8 @@ $wsChannel = new \Mercurius\Messenger\Websocket\WebsocketChannel();
 $channel = new \Mercurius\Messenger\RoutingChannel(new TelegramChannel($telegramApi, logger: $logger), [\Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX => $wsChannel]);
 // the names of the messenger channels of the instance (not the agent network, not jobs)
 $messengerChannels = [TelegramChannel::NAME, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME];
+// spec: brief/channels.md#домашний-канал — where a participant is reached when no chat is given
+$homeChannel = \OpenCCK\App\Service\HomeChannel::choose($settingsService->current('HOME_CHANNEL'), $messengerChannels);
 // spec: brief/channels.md#место-и-вид-чата — whether a place is shared is the word of its channel
 \OpenCCK\App\Service\PlaceKind::use($channel->kindOf(...));
 // spec: brief/participants.md#свои-роли — the chat of the owners: a card or a notice for the owner reaches every owner

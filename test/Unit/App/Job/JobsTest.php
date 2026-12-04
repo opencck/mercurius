@@ -263,6 +263,20 @@ description: Отчёт о диске таблицей
         self::assertTrue($manage->execute(['action' => 'edit', 'id' => $job->id, 'deliver' => 'private'], new ToolContext(1, $topic, $stranger, new NullCancellation()))->isError, 'not their job');
     }
 
+    /** spec: brief/channels.md#домашний-канал — "deliver here" works in any messenger of the instance, not only Telegram */
+    public function testDeliverHereWorksInAWebsocketChat(): void {
+        $scheduler = $this->scheduler(new ScriptedLlm([]));
+        $private = $this->stack->conversations->openConversation($this->owner->id, 'ws', 'ws:owner');
+        $manage = new JobManageTool($this->jobs, $scheduler, screen: new ContentScreen());
+        $manage->usePlaces($this->stack->conversations, $this->stack->principals, ['telegram', 'ws']);
+        $job = $this->jobs->create($this->owner->id, 'telegram', '-100500', 'Курс', 'Узнай курс', 'every:30', $this->now, threadId: '577');
+
+        $turned = $manage->execute(['action' => 'edit', 'id' => $job->id, 'deliver' => 'here'], new ToolContext(1, $private, $this->owner, new NullCancellation()));
+
+        self::assertFalse($turned->isError, $turned->content);
+        self::assertSame(Job::DELIVER_PRIVATE, $this->jobs->find($job->id)?->deliver);
+    }
+
     public function testTheOwnerPicksTheJobsOfOneParticipant(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([]));
         $anna = $this->stack->principals->decideVisitor($this->stack->principals->createVisitor('telegram', '7', 'Анна')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);

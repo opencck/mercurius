@@ -41,6 +41,7 @@ use Mercurius\Memory\App\Proposals;
  * Made by the parts before this one:
  *
  * @var OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount|null $codexAccount
+ * @var string $homeChannel
  * @var OpenCCK\Infrastructure\Llm\Grok\GrokAccount|null $grokAccount
  * @var OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount|null $minimaxAccount
  * @var OpenCCK\Infrastructure\Llm\Copilot\CopilotAccount|null $copilotAccount
@@ -240,7 +241,7 @@ $recipients->useRecorder(static function (string $chat, ?string $thread, string 
         sprintf(\Mercurius\I18n\t('tool.send_message.place_note'), $by->displayName ?? '#' . $by->id, mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($what), 0, 2000)),
     );
 });
-$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($principals, $channel, $messageRelays, TelegramChannel::NAME, $sandbox, $peerNetwork, $recipients));
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($principals, $channel, $messageRelays, $homeChannel, $sandbox, $peerNetwork, $recipients));
 // spec: brief/operations.md#второй-канал-websocket-api — keys of participants for the WebSocket API
 $apiKeys = new \OpenCCK\App\Api\ApiKeys(new \OpenCCK\Infrastructure\Repository\PostgresApiKeyRepository($db), $principals);
 /**
@@ -516,7 +517,7 @@ if ($sandbox !== null && $sshKeys !== null) {
     $chat->useSshKeys(new \OpenCCK\App\Service\SshKeyCommands($channel, $sandbox, $sshKeys, static fn(\OpenCCK\Domain\Entity\Member $who): ?\OpenCCK\Domain\Agent\SandboxLimits => $policies->forPrincipal($who)->sandbox));
 }
 $chat->useProjectArchives(new \OpenCCK\App\Export\ProjectArchiveCommands(
-    new \OpenCCK\App\Export\ProjectArchive(
+    (new \OpenCCK\App\Export\ProjectArchive(
         $projectRepository,
         $projectPolicyStore,
         $projectPrefs,
@@ -534,7 +535,7 @@ $chat->useProjectArchives(new \OpenCCK\App\Export\ProjectArchiveCommands(
         $projectLinks,
         $projectPolicies,
         $jobScheduler,
-    ),
+    ))->useHomeChannel($homeChannel),
     $projectRepository,
     $channel,
     $logger,

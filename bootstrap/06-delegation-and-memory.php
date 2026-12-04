@@ -39,6 +39,7 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
  * Made by the parts before this one:
  *
  * @var OpenCCK\Infrastructure\Config\AgentSettings $agentSettings
+ * @var string $homeChannel
  * @var OpenCCK\App\Agent\ApprovalService $approvals
  * @var Mercurius\Messenger\RoutingChannel $channel
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
@@ -245,7 +246,7 @@ if ($contextMemory !== null) {
         $ownerDirectory,
         static fn(): bool => $settingsService->current('MEMORY_RULES_NOTICE') === '1',
         $logger,
-        \Mercurius\Messenger\Telegram\TelegramChannel::NAME,
+        $homeChannel,
     );
     $scheduler->useAfterRun($rulesNotice->afterRun(...));
 }

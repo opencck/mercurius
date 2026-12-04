@@ -27,6 +27,8 @@ use Mercurius\Memory\Domain\ContentScreen;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
+ * @var string $homeChannel
+ * @var list<string> $messengerChannels
  * @var Mercurius\Messenger\RoutingChannel $channel
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var OpenCCK\App\Agent\Model\ReasoningEfforts $reasoningEfforts
@@ -111,7 +113,8 @@ if ($contextMemory !== null) {
     });
 }
 // spec: brief/scheduler.md#задания-проекта — a job of a project runs in the name of the project's owner and reports to them
-$participantInbox = new \OpenCCK\App\Service\ParticipantInbox($channel, $principals, TelegramChannel::NAME, $logger);
+$participantInbox = new \OpenCCK\App\Service\ParticipantInbox($channel, $principals, $homeChannel, $logger);
+$jobScheduler->useHomeChannel($homeChannel);
 $jobScheduler->useProjects($projectRepository);
 $jobScheduler->useInbox(static fn(Member $to, string $text): bool => $participantInbox->tell($to, $text));
 $jobText = new ContentScreen(static fn(string $text): bool => SecretMasker::mask($text) !== $text);
@@ -120,7 +123,7 @@ $jobManage = new JobManageTool($jobRepository, $jobScheduler, $projectRepository
     $approvals->forgetArea('job:' . $jobId);
 });
 // spec: brief/scheduler.md#место-итога-задания — a job reports where its setter chose
-$jobManage->usePlaces($conversations, $principals);
+$jobManage->usePlaces($conversations, $principals, $messengerChannels);
 $tools->register($jobManage);
 // spec: brief/scheduler.md#разрешения-задания — a job run is not asked by a card: what it lacked is one list after the run
 $loop->useAreas(new \OpenCCK\App\Job\JobAreas($conversations, $projectRepository));

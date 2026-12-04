@@ -44,6 +44,14 @@ final class ProjectArchive {
     /** the folder of a project packed at most this big */
     public const FOLDER_BYTES = 30_000_000;
 
+    /** spec: brief/channels.md#домашний-канал — the messenger the jobs of an imported project report to */
+    private string $home = \OpenCCK\App\Service\HomeChannel::PREFERRED;
+
+    public function useHomeChannel(string $home): self {
+        $this->home = $home;
+        return $this;
+    }
+
     /**
      * @param Closure(int): ?SandboxLimits $limitsOf
      */
@@ -203,9 +211,9 @@ final class ProjectArchive {
         } catch (InvalidArgumentException) {
             return false;
         }
-        $chat = $this->principals->externalId($who->id, \Mercurius\Messenger\Telegram\TelegramChannel::NAME) ?? '';
+        $chat = $this->principals->externalId($who->id, $this->home) ?? '';
         // an imported text comes from outside: its runs carry that mark until the owner trusts the job
-        $job = $this->jobs->create($who->id, \Mercurius\Messenger\Telegram\TelegramChannel::NAME, $chat, $title, $prompt, (string) $parsed, null, 'project import');
+        $job = $this->jobs->create($who->id, $this->home, $chat, $title, $prompt, (string) $parsed, null, 'project import');
         $this->jobs->setProject($job->id, $project->id);
         $this->jobs->setDelivery($job->id, Job::DELIVER_DEFAULT, '', '');
         if (self::text($row, 'hook_filter') !== '') {

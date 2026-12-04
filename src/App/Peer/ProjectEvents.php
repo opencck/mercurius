@@ -149,7 +149,7 @@ final class ProjectEvents {
                 'place' => $place === null ? null : ['channel' => $place->channel, 'chat' => $place->chatId, 'thread' => $place->threadId],
                 'run' => null,
                 'from' => sprintf('%s (#%d)', $author->displayName ?? '—', $author->id),
-                ...$this->who($author, $place->channel ?? 'telegram'),
+                ...$this->who($author, $place->channel ?? \OpenCCK\App\Service\HomeChannel::PREFERRED),
                 'text' => self::cut($text),
                 'status' => 'posted',
                 'at' => gmdate('Y-m-d\TH:i:s\Z'),

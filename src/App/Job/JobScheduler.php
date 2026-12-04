@@ -406,6 +406,13 @@ final class JobScheduler implements JobRuns {
         $this->projects = $projects;
     }
 
+    /** spec: brief/channels.md#домашний-канал — the messenger of a participant's private chat */
+    private string $home = \OpenCCK\App\Service\HomeChannel::PREFERRED;
+
+    public function useHomeChannel(string $home): void {
+        $this->home = $home;
+    }
+
     /**
      * spec: brief/scheduler.md#задания-проекта — a report goes to the owner of the project, a person or an agent
      *
@@ -542,7 +549,7 @@ final class JobScheduler implements JobRuns {
         }
         if ($job->deliver === Job::DELIVER_PRIVATE) {
             $setter = $this->principals->find($job->principalId);
-            $private = $setter === null || $setter->isAgent() ? null : $this->principals->externalId($setter->id, \Mercurius\Messenger\Telegram\TelegramChannel::NAME);
+            $private = $setter === null || $setter->isAgent() ? null : $this->principals->externalId($setter->id, $this->home);
             return $private === null ? null : [$private, null];
         }
         try {

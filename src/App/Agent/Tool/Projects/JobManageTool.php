@@ -311,10 +311,15 @@ final class JobManageTool implements Tool {
     private ?\OpenCCK\Domain\Repository\MemberRepository $principals = null;
 
     /** spec: brief/scheduler.md#место-итога-задания — the place of the call, and the participants the owner picks by */
-    public function usePlaces(\OpenCCK\Domain\Repository\ConversationRepository $conversations, \OpenCCK\Domain\Repository\MemberRepository $principals): void {
+    /** @param list<string>|null $channels the messenger channels of the instance; null — any channel with a chat */
+    public function usePlaces(\OpenCCK\Domain\Repository\ConversationRepository $conversations, \OpenCCK\Domain\Repository\MemberRepository $principals, ?array $channels = null): void {
         $this->conversations = $conversations;
         $this->principals = $principals;
+        $this->channels = $channels;
     }
+
+    /** @var list<string>|null */
+    private ?array $channels = null;
 
     /**
      * Sets where a job reports: as by default, here (the chat or topic of this conversation) or the setter's private
@@ -338,7 +343,8 @@ final class JobManageTool implements Tool {
             return null;
         }
         $meta = $this->conversations?->meta($context->conversationId);
-        if ($meta === null || $meta->channel !== \Mercurius\Messenger\Telegram\TelegramChannel::NAME) {
+        // spec: brief/channels.md#домашний-канал — a chat of any messenger of the instance, not the agent network
+        if ($meta === null || $meta->chatId === '' || ($this->channels !== null && !in_array($meta->channel, $this->channels, true))) {
             return t('tool.job_manage.deliver_here_unknown');
         }
         // a private chat of the setter is their private place: a person's private chat and their inbox are one

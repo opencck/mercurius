@@ -49,7 +49,7 @@ final class MemoryRulesNotice implements CallbackHandler {
         private readonly Closure $enabled,
         private readonly LoggerInterface $logger,
         /** the channel of private chats, where a person's own file is told */
-        private readonly string $channelName = 'telegram',
+        private readonly string $channelName = \OpenCCK\App\Service\HomeChannel::PREFERRED,
     ) {}
 
     public function afterRun(Run $run, Member $principal): void {
