@@ -43,8 +43,8 @@
 |-------|------|--------|
 | [opencck/mercurius-llm](https://github.com/opencck/mercurius-llm) | [packages/llm/](../packages/llm/) | `0907de0` |
 | [opencck/mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [packages/connectors/](../packages/connectors/) | `6920581` |
-| [opencck/mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [packages/messenger/](../packages/messenger/) | `64df240` |
-| [opencck/mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [packages/messenger-telegram/](../packages/messenger-telegram/) | `5a770e7` |
+| [opencck/mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [packages/messenger/](../packages/messenger/) | `c9fc481` |
+| [opencck/mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [packages/messenger-telegram/](../packages/messenger-telegram/) | `9f048f3` |
 
 ## Как проверить и обновить
 
