@@ -75,7 +75,7 @@ final class ChannelRunObserver implements RunObserver {
         $this->startedAt = ($this->clock)();
         $this->channel->typing($this->chatId);
         // spec: brief/agent-loop.md#канал — a channel that cannot edit gets no status message, only what is final
-        if (!$this->channel->capabilities()->canEdit) {
+        if (!$this->capabilities()->canEdit) {
             if ($notice !== null) {
                 $this->channel->send(new OutgoingMessage($this->chatId, $notice, $this->replyTo, threadId: $this->threadId));
             }
@@ -97,7 +97,7 @@ final class ChannelRunObserver implements RunObserver {
             return;
         }
         $messageId = $this->messageId;
-        $parts = (new TextSplitter($this->channel->capabilities()->maxMessageLength))->split(trim($text));
+        $parts = (new TextSplitter($this->capabilities()->maxMessageLength))->split(trim($text));
         $first = array_shift($parts) ?? trim($text);
         // a commentary sitting out a flood counts as kept: it is not sent a second time
         $kept = $messageId !== null && $this->delivered(fn(): SendResult => $this->channel->edit($this->chatId, $messageId, $first, ParseMode::Markdown)) !== false;
@@ -109,7 +109,7 @@ final class ChannelRunObserver implements RunObserver {
         foreach ($parts as $part) {
             $this->sendPart($run, $part, ParseMode::Markdown);
         }
-        $result = $this->channel->capabilities()->canEdit ? $this->channel->send(new OutgoingMessage($this->chatId, self::PLACEHOLDER, threadId: $this->threadId)) : null;
+        $result = $this->capabilities()->canEdit ? $this->channel->send(new OutgoingMessage($this->chatId, self::PLACEHOLDER, threadId: $this->threadId)) : null;
         $this->messageId = $result !== null && $result->success ? $result->messageId : null;
         $this->lastEdit = 0.0;
     }
@@ -170,7 +170,7 @@ final class ChannelRunObserver implements RunObserver {
             $finalText = $this->mark . "\n\n" . $finalText;
         }
         $mode = $reason === StopReason::Answered ? ParseMode::Markdown : ParseMode::Plain;
-        $splitter = new TextSplitter($this->channel->capabilities()->maxMessageLength);
+        $splitter = new TextSplitter($this->capabilities()->maxMessageLength);
         $parts = $splitter->split($finalText);
         // spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — more than 8 parts go as a file: a flood
         //       of messages is hard to read and hits the messenger's limits; the references have no such rule
@@ -296,6 +296,11 @@ final class ChannelRunObserver implements RunObserver {
         }
     }
 
+    /** What the channel of this chat can do: a chat of the WebSocket API has its own limits. */
+    private function capabilities(): \Mercurius\Messenger\Capabilities {
+        return \OpenCCK\App\Service\ChannelLimits::of($this->channel, $this->chatId);
+    }
+
     /** A group or a channel: the channel of the chat tells it. spec: brief/channels.md#место-и-вид-чата */
     private function shared(): bool {
         return \OpenCCK\App\Service\PlaceKind::shared($this->chatId);
@@ -391,7 +396,7 @@ final class ChannelRunObserver implements RunObserver {
             return;
         }
         // While streaming the text is cut, not split: continuations would multiply with every edit.
-        $limit = $this->channel->capabilities()->maxMessageLength;
+        $limit = $this->capabilities()->maxMessageLength;
         $result = $this->channel->edit($this->chatId, $messageId, mb_strlen($text) > $limit ? mb_substr($text, 0, $limit - 2) . ' ' . self::PLACEHOLDER : $text, $mode);
         if (!$result->success) {
             $this->logger->notice('Run status was not shown', ['chat' => $this->chatId, 'message' => $messageId, 'kind' => $result->errorKind?->value]);

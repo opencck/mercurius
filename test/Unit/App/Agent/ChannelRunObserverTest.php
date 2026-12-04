@@ -228,4 +228,32 @@ final class ChannelRunObserverTest extends AsyncTestCase {
         self::assertSame(['Итог'], $channel->texts('edit'));
         self::assertNotContains('Итог', $channel->texts('send'));
     }
+
+    private static function longText(mixed $text): bool {
+        return is_string($text) && mb_strlen($text) > 9000;
+    }
+
+    /** spec: brief/channels.md#возможности-канала — an answer in a chat of the WebSocket API is cut by its own limit */
+    public function testAWebsocketAnswerIsSplitByTheWebsocketLimit(): void {
+        $ws = new \Mercurius\Messenger\Websocket\WebsocketChannel();
+        $client = new class implements \Mercurius\Messenger\Websocket\Connection {
+            /** @var list<array<array-key, mixed>> */
+            public array $frames = [];
+            public function send(string $frame): bool {
+                /** @var mixed $decoded */
+                $decoded = json_decode($frame, true);
+                $this->frames[] = is_array($decoded) ? $decoded : [];
+                return true;
+            }
+        };
+        $ws->attach('ws:p1', $client);
+        $routing = new \Mercurius\Messenger\RoutingChannel(new FakeChannel(), ['ws:' => $ws]);
+        $observer = new ChannelRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);
+        $observer->start();
+
+        $observer->finished(self::finishedRun(), str_repeat('слово ', 1700), StopReason::Answered);
+
+        $texts = array_values(array_filter($client->frames, static fn(array $f): bool => in_array($f['type'] ?? null, ['message', 'edit'], true) && self::longText($f['text'] ?? null)));
+        self::assertCount(1, $texts, 'one piece of 10 200 characters, not three by the limit of Telegram');
+    }
 }

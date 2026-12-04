@@ -88,8 +88,11 @@ final class FakeChannel implements Channel, \Mercurius\Messenger\ForumChannel, \
         $this->log[] = ['typing', $chatId, ''];
     }
 
+    /** capabilities a test sets; null — the ones from the constructor */
+    public ?Capabilities $caps = null;
+
     public function capabilities(): Capabilities {
-        return new Capabilities($this->canEdit, $this->maxLength, true);
+        return $this->caps ?? new Capabilities($this->canEdit, $this->maxLength, true);
     }
 
     /** Whether the link preview was off for the first sent message that contains $needle. */

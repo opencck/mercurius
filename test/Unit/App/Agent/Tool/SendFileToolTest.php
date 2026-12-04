@@ -107,4 +107,17 @@ final class SendFileToolTest extends AsyncTestCase {
 
         self::assertTrue($result->isError);
     }
+
+    /** spec: brief/channels.md#возможности-канала — the file limit is that of the chat's channel too */
+    public function testTheLimitIsTheChannelsUploadLimit(): void {
+        $this->sandbox->files[7]['video/clip.mp4'] = str_repeat('v', 160);
+        $topic = $this->conversations->openConversation(7, 'telegram', '-100500', '119');
+        $this->channel->uploadLimit = 1000;
+        $this->channel->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, uploadLimitBytes: 150);
+
+        $refused = $this->tool->execute(['path' => 'video/clip.mp4'], $this->context($topic));
+
+        self::assertTrue($refused->isError);
+        self::assertStringContainsString('150', $refused->content);
+    }
 }

@@ -61,7 +61,7 @@ final class ProjectArchiveCommands {
             try {
                 $path = $this->archive->export($project, $password, new TimeoutCancellation(self::TIMEOUT));
                 $size = (int) filesize($path);
-                $sent = $size <= $this->sendLimit
+                $sent = $size <= min($this->sendLimit, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chatId)->uploadLimitBytes - ExportCommands::MARGIN)
                     ? $this->channel->sendFile($chatId, basename($path), (string) file_get_contents($path), sprintf(t('project.archive.exported'), $project->name))
                     : null;
                 if ($sent === null || !$sent->success) {
@@ -86,17 +86,18 @@ final class ProjectArchiveCommands {
         if ($file === null || $password === '') {
             return t('project.archive.import_usage');
         }
-        if ($file->size !== null && $file->size > ImportCommands::DOWNLOAD_LIMIT) {
+        $limit = min(ImportCommands::DOWNLOAD_LIMIT, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chatId)->downloadLimitBytes);
+        if ($file->size !== null && $file->size > $limit) {
             return t('import.too_large');
         }
         if ($this->busy) {
             return t('export.busy');
         }
         $this->busy = true;
-        async(function () use ($who, $chatId, $password, $file): void {
+        async(function () use ($who, $chatId, $password, $file, $limit): void {
             $path = null;
             try {
-                $bytes = $this->channel->download($file->fileId, ImportCommands::DOWNLOAD_LIMIT);
+                $bytes = $this->channel->download($file->fileId, $limit);
                 if ($bytes === null) {
                     $this->say($chatId, t('import.too_large'));
                     return;

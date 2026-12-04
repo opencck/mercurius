@@ -222,10 +222,22 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testALocalServerStillGivesTheAgentFilesUpTo25Mb(): void {
+        // a local Bot API server gives files up to 2000 MB
+        $this->channel->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 2_000_000_000);
         $intake = new AttachmentIntake($this->channel, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), maxFile: 200_000_000);
 
         $result = $intake->intake($this->owner, self::policy(), self::message([self::document('film.mp4', 'big', 30_000_000)]), new NullCancellation());
 
         self::assertStringContainsString('25 МБ', $result->text, 'the application holds a file in memory: larger ones need streaming');
+    }
+
+    /** spec: brief/channels.md#возможности-канала — a file is not asked of a channel that does not give one so big */
+    public function testAFileOverTheDownloadLimitOfTheChannelIsNotAsked(): void {
+        $this->channel->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 5_000_000);
+        $this->channel->downloads['f1'] = 'x';
+
+        $result = $this->take(self::document('six.zip', 'f1', 6_000_000));
+
+        self::assertStringContainsString('5 МБ', $result->text);
     }
 }

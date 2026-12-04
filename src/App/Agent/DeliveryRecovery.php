@@ -54,7 +54,7 @@ final class DeliveryRecovery {
 
     private function redeliver(Delivery $delivery): void {
         $mode = ParseMode::tryFrom($delivery->parseMode) ?? ParseMode::Plain;
-        $parts = (new TextSplitter($this->channel->capabilities()->maxMessageLength))->split($delivery->text);
+        $parts = (new TextSplitter(\OpenCCK\App\Service\ChannelLimits::of($this->channel, $delivery->chatId)->maxMessageLength))->split($delivery->text);
         $left = array_slice($parts, $delivery->sent);
         if ($left === []) {
             $this->deliveries->delivered($delivery->id);

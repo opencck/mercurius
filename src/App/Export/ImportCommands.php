@@ -86,14 +86,14 @@ final class ImportCommands {
                 return t('import.no_file');
             }
             $path = $this->folder . '/' . $name;
-        } elseif ($file->size !== null && $file->size > self::DOWNLOAD_LIMIT) {
+        } elseif ($file->size !== null && $file->size > $this->limit($chatId)) {
             return t('import.too_large');
         }
         $this->busy = true;
         $this->prepared = null;
         async(function () use ($chatId, $password, $path, $file): void {
             try {
-                $path ??= $this->download($file);
+                $path ??= $this->download($file, $this->limit($chatId));
                 if ($path === null) {
                     $this->say($chatId, t('import.too_large'));
                     return;
@@ -176,11 +176,16 @@ final class ImportCommands {
         return t('import.part_started');
     }
 
-    private function download(?Attachment $file): ?string {
+    /** spec: brief/channels.md#возможности-канала — no more than the channel of the chat gives */
+    private function limit(string $chatId): int {
+        return min(self::DOWNLOAD_LIMIT, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chatId)->downloadLimitBytes);
+    }
+
+    private function download(?Attachment $file, int $limit): ?string {
         if ($file === null) {
             return null;
         }
-        $bytes = $this->channel->download($file->fileId, self::DOWNLOAD_LIMIT);
+        $bytes = $this->channel->download($file->fileId, $limit);
         if ($bytes === null) {
             return null;
         }

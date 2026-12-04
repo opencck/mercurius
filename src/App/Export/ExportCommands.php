@@ -25,6 +25,8 @@ use function Mercurius\I18n\t;
 final class ExportCommands {
     /** Telegram's cloud Bot API takes files up to 50 MB; a margin for the form around the file */
     public const SEND_LIMIT = 45 * 1024 * 1024;
+    /** room left under the upload limit of the channel */
+    public const MARGIN = 5 * 1024 * 1024;
     private const TIMEOUT = 3600;
 
     private bool $busy = false;
@@ -70,7 +72,8 @@ final class ExportCommands {
         $name = basename($path);
         $this->logger->info('Export ready', ['file' => $name, 'bytes' => $size]);
         $where = 'storage/app/exports/' . $name;
-        if ($size <= $this->sendLimit) {
+        // spec: brief/channels.md#возможности-канала — with a margin under what the channel of the chat takes
+        if ($size <= min($this->sendLimit, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chatId)->uploadLimitBytes - self::MARGIN)) {
             $sent = $this->channel->sendFile($chatId, $name, (string) file_get_contents($path), sprintf(t('export.ready'), $where), $threadId);
             if ($sent->success) {
                 return;

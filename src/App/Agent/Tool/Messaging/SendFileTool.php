@@ -130,10 +130,11 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
         $kind = self::kind($name, Args::string($args, 'as'));
         if ($this->channel instanceof FileUploads && $this->sandbox instanceof StreamsFiles) {
             // spec: brief/channels.md#личные-сообщения-участникам — a file of any size goes as a stream; the only limit is
-            //       the messenger's (50 MB of the cloud Bot API, 2000 MB of a local one)
+            //       the messenger's (for Telegram: 50 MB of the cloud Bot API, 2000 MB of a local one)
             $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'send-' . bin2hex(random_bytes(8));
             try {
-                $limit = $this->channel->uploadLimit();
+                // spec: brief/channels.md#возможности-канала — and no more than the channel of this chat takes
+                $limit = min($this->channel->uploadLimit(), \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chat)->uploadLimitBytes);
                 try {
                     $size = $this->sandbox->fetchTo($this->holder($args, $context), $limits, $path, $limit, $local, $context->cancellation);
                 } catch (SandboxFailure $e) {
