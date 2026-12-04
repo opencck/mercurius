@@ -149,3 +149,7 @@
 	path = packages/messenger-telegram
 	url = https://github.com/opencck/mercurius-messenger-telegram.git
 	branch = master
+[submodule "packages/messenger-slack"]
+	path = packages/messenger-slack
+	url = https://github.com/opencck/mercurius-messenger-slack.git
+	branch = master

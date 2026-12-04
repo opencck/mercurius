@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3c812069174dae9dfae94a07d50f7db0",
+    "content-hash": "3e171d39ede7625c0aaec380db0be8f4",
     "packages": [
         {
             "name": "amphp/amp",
@@ -3224,6 +3224,81 @@
                 "bot",
                 "chat",
                 "messenger"
+            ],
+            "transport-options": {
+                "symlink": false,
+                "relative": true
+            }
+        },
+        {
+            "name": "opencck/mercurius-messenger-slack",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "packages/messenger-slack",
+                "reference": "2d635e317545f162a29805e0d621f147d805d8e6"
+            },
+            "require": {
+                "amphp/amp": "^3",
+                "amphp/http-client": "^5",
+                "amphp/websocket-client": "^2",
+                "ext-json": "*",
+                "ext-mbstring": "*",
+                "opencck/mercurius-messenger": "dev-master",
+                "php": ">=8.2",
+                "psr/log": "^3",
+                "revolt/event-loop": "^1"
+            },
+            "require-dev": {
+                "amphp/phpunit-util": "^3",
+                "phpstan/phpstan": "^2",
+                "phpunit/phpunit": "^9.6",
+                "psalm/plugin-phpunit": "^0.22.2",
+                "vimeo/psalm": "^6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Mercurius\\Messenger\\Slack\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Mercurius\\Messenger\\Slack\\Test\\": "test/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "php -d zend.assertions=1 -d assert.exception=1 vendor/bin/phpunit --exclude-group integration"
+                ],
+                "test-integration": [
+                    "php -d zend.assertions=1 -d assert.exception=1 vendor/bin/phpunit --group integration"
+                ],
+                "phpstan": [
+                    "phpstan analyse --no-progress --memory-limit=1G"
+                ],
+                "psalm": [
+                    "psalm --no-progress --show-info=false"
+                ],
+                "check": [
+                    "@test",
+                    "@phpstan",
+                    "@psalm"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Async Slack adapter (Socket Mode, Web API, Block Kit buttons, files) for the mercurius-messenger channel model on AMPHP v3",
+            "keywords": [
+                "agent",
+                "amphp",
+                "async",
+                "bot",
+                "chat",
+                "messenger",
+                "slack",
+                "socket-mode"
             ],
             "transport-options": {
                 "symlink": false,
@@ -8199,6 +8274,7 @@
         "opencck/mercurius-mcp-client": 20,
         "opencck/mercurius-memory": 20,
         "opencck/mercurius-messenger": 20,
+        "opencck/mercurius-messenger-slack": 20,
         "opencck/mercurius-messenger-telegram": 20,
         "opencck/mercurius-peer": 20,
         "opencck/mercurius-search": 20,

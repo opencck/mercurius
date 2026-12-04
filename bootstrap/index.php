@@ -96,10 +96,11 @@ require __DIR__ . '/11-http.php';
  * @var Mercurius\Memory\App\LossGuard $lossGuard
  * @var Closure(): bool $sleeps
  * @var non-empty-string $version
+ * @var Mercurius\Messenger\Slack\SlackGateway|null $slackGateway
  */
 
 // The services run until the process is asked to stop (SIGTERM, or /restart); modules stop in reverse order.
-(new App($logger))
+$app = (new App($logger))
     ->addHandler(fn(App $app): Server => new Server($app->getLogger(), $config->httpHost, $config->httpPort, $health, $version, $routes))
     // Before Telegram: modules stop in reverse order, so intake stops first, then runs pause.
     ->addHandler(fn(App $app): AgentModule => new AgentModule($scheduler, $app->getLogger(), $approvals, background: $background, deliveries: new \OpenCCK\App\Agent\DeliveryRecovery($deliveryRepository, $channel, $app->getLogger())))
@@ -119,7 +120,11 @@ require __DIR__ . '/11-http.php';
                 $groupGate->knowBotName($me['username']);
             }
         },
-    ))
-    ->run($restarter);
+    ));
+// spec: brief/channels.md#slack-подключение — Socket Mode, when the Slack tokens are set
+if ($slackGateway !== null) {
+    $app->addHandler(fn(App $app): \OpenCCK\Infrastructure\Module\SlackModule => new \OpenCCK\Infrastructure\Module\SlackModule($slackGateway, $dispatcher, $deduplicator, $app->getLogger()));
+}
+$app->run($restarter);
 
 $db->close();

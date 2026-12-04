@@ -67,7 +67,7 @@ $applied = (new Migrator($db, $logger))->migrate(Migrator::loadDirectories(...\O
 $logger->info('Migrations checked', ['applied' => $applied]);
 // spec: brief/participants.md#свои-роли — a running instance moves to roles with the permission owner before anything reads a role
 // spec: brief/participants.md#связь-учётных-записей — the owner's accounts from .env, one per messenger
-$ownerAccounts = new \OpenCCK\App\Service\OwnerAccounts([TelegramChannel::NAME => $telegram->ownerId]);
+$ownerAccounts = new \OpenCCK\App\Service\OwnerAccounts([TelegramChannel::NAME => $telegram->ownerId, \Mercurius\Messenger\Slack\SlackChannel::NAME => \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SLACK_ADMIN_ID') ?? '']);
 [$firstOwnerChannel, $firstOwnerId] = $ownerAccounts->first() ?? [TelegramChannel::NAME, $telegram->ownerId];
 $upgraded = (new \OpenCCK\App\Service\OwnerRoleUpgrade($db))->run($firstOwnerChannel, $firstOwnerId);
 if ($upgraded > 0) {
