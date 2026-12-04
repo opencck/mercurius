@@ -35,6 +35,34 @@ final class ProjectEvents {
 
     private ?\OpenCCK\Domain\Repository\PlaceStreamRepository $streams = null;
 
+    private ?PeopleSigns $people = null;
+
+    /** spec: brief/network.md#кто-пишет-в-ленте — an event names who wrote by the sign the feed of places uses */
+    public function usePeople(PeopleSigns $people): void {
+        $this->people = $people;
+    }
+
+    /**
+     * fromId (and owner) of an event: an agent of the network is agent-<n>, a person the sign of their number in the
+     * messenger of the place.
+     *
+     * @return array<string, mixed>
+     */
+    private function who(Member|int $who, string $channel): array {
+        $member = $who instanceof Member ? $who : $this->principals->find($who);
+        if ($this->people === null || $member === null) {
+            return [];
+        }
+        if ($member->kind === \OpenCCK\Domain\Entity\MemberKind::Agent) {
+            return ['fromId' => 'agent-' . $member->id];
+        }
+        $user = $this->principals->externalId($member->id, $channel);
+        if ($user === null) {
+            return [];
+        }
+        return ['fromId' => $this->people->of($channel, $user)] + ($this->people->owner($channel, $user) ? ['owner' => true] : []);
+    }
+
     /** spec: brief/network.md#потоки-мест-для-агентов — what is said in a place reaches the agents subscribed to its stream */
     public function useStreams(\OpenCCK\Domain\Repository\PlaceStreamRepository $streams): void {
         $this->streams = $streams;
@@ -90,6 +118,7 @@ final class ProjectEvents {
                 'place' => ['channel' => $meta->channel, 'chat' => $meta->chatId, 'thread' => $meta->threadId],
                 'run' => $run->id,
                 'from' => sprintf('%s (#%d)', $name ?? '—', $run->principalId),
+                ...$this->who($run->principalId, $meta->channel),
                 'text' => self::cut($asked),
                 'answer' => self::cut($answered),
                 'status' => $run->status->value,
@@ -120,6 +149,7 @@ final class ProjectEvents {
                 'place' => $place === null ? null : ['channel' => $place->channel, 'chat' => $place->chatId, 'thread' => $place->threadId],
                 'run' => null,
                 'from' => sprintf('%s (#%d)', $author->displayName ?? '—', $author->id),
+                ...$this->who($author, $place->channel ?? 'telegram'),
                 'text' => self::cut($text),
                 'status' => 'posted',
                 'at' => gmdate('Y-m-d\TH:i:s\Z'),

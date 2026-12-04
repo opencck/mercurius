@@ -337,14 +337,21 @@ if ($a2aServer !== null) {
     $agentPlaces = new \OpenCCK\App\Peer\AgentPlaces($placeStreams, $projectRepository, $projectChannels, $isPlace);
     $a2aServer->useAgentPlaces($agentPlaces);
     // spec: brief/network.md#чтение-мест-агентами — the feed of a place for agents that read it: a file of a person comes
-    //       from the messenger when asked; the links are signed by a key of this start
+    //       from the messenger when asked
+    // spec: brief/network.md#кто-пишет-в-ленте — the key of the links and of the signs of people is steady (from the master
+    //       key of the vault): a person keeps one sign across starts
+    $placeKeySeed = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_KEY') ?? '';
+    $placeKey = $placeKeySeed !== '' ? hash('sha256', 'place-feed:' . $placeKeySeed, true) : random_bytes(32);
+    $placeOwner = static fn(string $channelName, string $userId): bool => $principals->findByIdentity($channelName, $userId)?->isOwner() === true;
     $placeFiles = new \OpenCCK\App\Peer\PlaceFiles(
         $placeFeedRepository,
         static fn(string $fileId, int $max): ?string => $channel->download($fileId, $max),
-        random_bytes(32),
+        $placeKey,
         $a2aServer->entrances() ? $a2aServer->self : null,
         static fn(): int => time(),
+        $placeOwner,
     );
+    $projectEvents->usePeople(new \OpenCCK\App\Peer\PeopleSigns($placeKey, $placeOwner));
     $a2aServer->usePlaceFiles($placeFiles);
     $a2aServer->useFeed($placeFeed);
     // spec: brief/network.md#сообщения-агента-в-места — what an agent of the network wrote into a place is a note in the

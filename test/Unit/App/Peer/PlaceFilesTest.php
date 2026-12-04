@@ -58,7 +58,7 @@ final class PlaceFilesTest extends TestCase {
         $entries = $page['entries'];
 
         self::assertSame('-100/7', $page['place']);
-        self::assertSame(['kind' => 'person', 'name' => 'Аня'], $entries[0]['from'] ?? null);
+        self::assertSame(['kind' => 'person', 'name' => 'Аня'], array_diff_key((array) ($entries[0]['from'] ?? []), ['id' => true]));
         self::assertSame([['no' => 0, 'kind' => 'voice', 'name' => 'voice-1.ogg', 'mimeType' => 'audio/ogg', 'size' => 10, 'duration' => 3]], $entries[0]['files'] ?? null, 'no id of the messenger: it is of no use to an agent');
         self::assertSame([['kind' => 'bot'], 'готово'], [$entries[1]['from'] ?? null, $entries[1]['text'] ?? null]);
         self::assertSame($entries[0]['id'] ?? null, $page['before'] ?? null);
@@ -151,6 +151,37 @@ final class PlaceFilesTest extends TestCase {
         self::assertSame([['вопрос 1', 'ctx-1'], ['вопрос 2', 'ctx-2']], array_map(static fn(array $e): array => [$e['text'] ?? null, $e['context'] ?? null], array_slice($page['entries'], 0, 2)));
         self::assertIsArray($this->files()->file($private, $file, 0));
         self::assertIsString($this->files()->file(new AgentPlace('private', 'private', 'a2a', 'a2a-8', '*', null, 'own', false), $file, 0), 'the private conversation of another agent');
+    }
+
+    /** spec: brief/network.md#кто-пишет-в-ленте — people are told apart by a steady number, not by a name they may share */
+    public function testEveryPersonHasASteadyNumberAndTheOwnerIsMarked(): void {
+        $at = new DateTimeImmutable('2026-12-04T10:00:00Z');
+        foreach ([['1', '111', 'Аня'], ['2', '222', 'Аня'], ['3', '111', 'Аня Новая'], ['4', '42', 'Сергей']] as [$id, $user, $name]) {
+            $this->feed->put(new PlaceFeedEntry(0, 'telegram', '-100', '7', $id, PlaceFeedEntry::PERSON, $name, 'm' . $id, null, [], $at, $user));
+        }
+        $files = new PlaceFiles($this->feed, static fn(): ?string => null, str_repeat('k', 32), null, fn(): int => $this->now, static fn(string $channel, string $user): bool => $user === '42');
+
+        $from = array_map(static fn(array $e): mixed => $e['from'] ?? null, $files->page(self::place(), null, null, null, 10)['entries']);
+
+        self::assertIsArray($from[0]);
+        self::assertIsArray($from[1]);
+        self::assertIsArray($from[2]);
+        self::assertNotSame($from[0]['id'], $from[1]['id'], 'two people of one name are two');
+        self::assertSame($from[0]['id'], $from[2]['id'], 'one person who changed the name is one');
+        $sign = self::str($from[0], 'id');
+        self::assertMatchesRegularExpression('~^u-[0-9a-f]{8}$~', $sign);
+        self::assertStringNotContainsString('111', $sign, 'the number of the messenger is not given away');
+        self::assertIsArray($from[3]);
+        self::assertSame(['kind' => 'person', 'name' => 'Сергей', 'id' => self::str($from[3], 'id'), 'owner' => true], $from[3]);
+        self::assertArrayNotHasKey('owner', $from[0]);
+    }
+
+    public function testAnAgentOfTheNetworkIsNamedByItsNumber(): void {
+        $this->feed->put(new PlaceFeedEntry(0, 'a2a', 'a2a-9', 'ctx-1', 'task-1:in', PlaceFeedEntry::PERSON, 'claude', 'вопрос', null, [], new DateTimeImmutable(), 'agent-9'));
+
+        $page = $this->files()->page(new AgentPlace('private', 'private', 'a2a', 'a2a-9', '*', null, 'own', false), null, null, null, 10);
+
+        self::assertSame(['kind' => 'person', 'name' => 'claude', 'id' => 'agent-9'], $page['entries'][0]['from'] ?? null);
     }
 
     /** @param array<array-key, mixed> $data */

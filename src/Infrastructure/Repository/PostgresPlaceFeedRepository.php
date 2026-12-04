@@ -16,19 +16,19 @@ use OpenCCK\Domain\Repository\PlaceFeedRepository;
  * @psalm-import-type FeedFile from PlaceFeedEntry
  */
 final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
-    private const COLUMNS = "id, channel, chat_id, thread_id, message_id, author, name, text, reply_to, files::text AS files, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS at";
+    private const COLUMNS = "id, user_id, channel, chat_id, thread_id, message_id, author, name, text, reply_to, files::text AS files, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS at";
     private const TIME = 'Y-m-d H:i:s.uP';
 
     public function __construct(private readonly PostgresLink $db) {}
 
     public function put(PlaceFeedEntry $entry): int {
         $row = $this->db->execute(
-            'INSERT INTO place_feed (channel, chat_id, thread_id, message_id, author, name, text, reply_to, files, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
+            'INSERT INTO place_feed (channel, chat_id, thread_id, message_id, author, name, text, reply_to, files, created_at, user_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
              ON CONFLICT (channel, chat_id, message_id) DO UPDATE SET text = EXCLUDED.text, files = EXCLUDED.files
              RETURNING id',
             [$entry->channel, $entry->chatId, $entry->threadId, $entry->messageId, $entry->author, $entry->name, $entry->text, $entry->replyTo,
-                json_encode($entry->files, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), $entry->at->format(self::TIME)],
+                json_encode($entry->files, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), $entry->at->format(self::TIME), $entry->userId],
         )->fetchRow();
         return isset($row['id']) && is_int($row['id']) ? $row['id'] : 0;
     }
@@ -98,6 +98,7 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
             $reply,
             self::files($str('files')),
             new DateTimeImmutable($str('at') !== '' ? $str('at') : 'now'),
+            $str('user_id'),
         );
     }
 

@@ -77,6 +77,32 @@ final class ProjectEventsTest extends AsyncTestCase {
         self::assertStringContainsString('Owner', $params['from']);
     }
 
+    /** spec: brief/network.md#кто-пишет-в-ленте — an event names who wrote by the same steady sign the feed uses */
+    public function testAnEventNamesWhoWroteByTheSignOfTheFeed(): void {
+        $signs = new \OpenCCK\App\Peer\PeopleSigns(str_repeat('k', 32), fn(string $channel, string $user): bool => $user === '42');
+        $this->events->usePeople($signs);
+        $project = $this->projects->create('Поиск', 'работа');
+        $this->projects->activate('telegram', '-100500', $project->id, '4');
+        $this->projects->share($project->id, $this->agent->id, 'read', null);
+        $guest = $this->stack->principals->createVisitor('telegram', '555', 'Гость');
+
+        $this->events->finished($this->exchange($this->owner, '-100500', '4', 'Что с откликами?', 'Три.'));
+        $this->events->finished($this->exchange($guest, '-100500', '4', 'А у меня?', 'Нет.'));
+        $this->events->posted($this->stack->principals->createAgent('claude', Role::user()), 'Сборка готова', null, $project->id);
+
+        $params = array_map(static fn(array $p): array => $p[2], $this->pushed());
+        self::assertCount(3, $params);
+        $owner = $params[0] ?? [];
+        $person = $params[1] ?? [];
+        $agent = $params[2] ?? [];
+        self::assertSame([$signs->of('telegram', '42'), true], [$owner['fromId'] ?? null, $owner['owner'] ?? null]);
+        self::assertSame($signs->of('telegram', '555'), $person['fromId'] ?? null);
+        self::assertArrayNotHasKey('owner', $person);
+        $agentSign = $agent['fromId'] ?? null;
+        self::assertIsString($agentSign);
+        self::assertMatchesRegularExpression('~^agent-\d+$~', $agentSign);
+    }
+
     public function testNothingGoesOutOfAChatWithoutAProjectOrToAStranger(): void {
         $project = $this->projects->create('Поиск', 'работа');
         $this->projects->activate('telegram', '-100500', $project->id, '4');

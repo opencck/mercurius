@@ -55,7 +55,7 @@ final class PlaceFeed {
         }
         $text = $message->attachments === [] ? MessageMeta::content($message) : trim($message->text);
         $this->feed->put(new PlaceFeedEntry(0, $message->channel, $message->chatId, MessageMeta::topicKey($message), $message->messageId, PlaceFeedEntry::PERSON,
-            mb_substr($message->displayName ?? $message->userName ?? $message->userId, 0, 200), self::words($text), $message->replyToMessageId, $files, $message->receivedAt));
+            mb_substr($message->displayName ?? $message->userName ?? $message->userId, 0, 200), self::words($text), $message->replyToMessageId, $files, $message->receivedAt, $message->userId));
     }
 
     /** The bot sent a message. */
@@ -105,7 +105,7 @@ final class PlaceFeed {
         foreach ($files as $file) {
             $described[] = self::copy($file['name'], $file['bytes'], 'document');
         }
-        $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), $context, $taskId . ':in', PlaceFeedEntry::PERSON, mb_substr($agentName, 0, 200), self::words($text), null, $described, ($this->now)()));
+        $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), $context, $taskId . ':in', PlaceFeedEntry::PERSON, mb_substr($agentName, 0, 200), self::words($text), null, $described, ($this->now)(), 'agent-' . $agentId));
         foreach ($files as $no => $file) {
             if ($described[$no]['kept'] && $id > 0) {
                 $this->feed->keep($id, $no, $file['bytes']);

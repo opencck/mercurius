@@ -27,9 +27,10 @@ final class PlaceFiles {
 
     /**
      * @param Closure(string, int): ?string $download a file of the messenger by its id, at most so many bytes
-     * @param string $key signs the links; a new one each start ends the links of the old
+     * @param string $key signs the links and the signs of people; steady, so a person keeps one sign across starts
      * @param string|null $base the address of this Mercurius; null — no links
      * @param Closure(): int $now
+     * @param (Closure(string, string): bool)|null $isOwner whether the user of the channel is an owner of this Mercurius
      */
     public function __construct(
         private readonly PlaceFeedRepository $feed,
@@ -37,7 +38,12 @@ final class PlaceFiles {
         private readonly string $key,
         private readonly ?string $base,
         private readonly Closure $now,
-    ) {}
+        ?Closure $isOwner = null,
+    ) {
+        $this->people = new PeopleSigns($key, $isOwner);
+    }
+
+    private readonly PeopleSigns $people;
 
     /**
      * The newest messages of the place in the period, oldest first; before — the entry to page back from.
@@ -46,7 +52,7 @@ final class PlaceFiles {
      */
     public function page(AgentPlace $place, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $before, int $limit): array {
         $entries = $this->feed->page($place->channel, $place->chatId, $place->threadId, $since, $until, $before, min(self::PAGE_MAX, max(1, $limit)));
-        $view = ['place' => $place->id, 'entries' => array_map(self::entry(...), $entries)];
+        $view = ['place' => $place->id, 'entries' => array_map($this->entry(...), $entries)];
         return $entries === [] ? $view : $view + ['before' => $entries[0]->id];
     }
 
@@ -159,8 +165,31 @@ final class PlaceFiles {
         return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
     }
 
+    /**
+     * Who wrote an entry: people are told apart by a steady sign of their number in the messenger (the number itself is
+     * not given), an agent of the network by its own number, an owner is marked.
+     *
+     * spec: brief/network.md#кто-пишет-в-ленте
+     *
+     * @return array<string, mixed>
+     */
+    private function author(PlaceFeedEntry $entry): array {
+        if ($entry->author === PlaceFeedEntry::BOT) {
+            return ['kind' => 'bot'];
+        }
+        $from = ['kind' => 'person', 'name' => $entry->name];
+        if ($entry->userId === '') {
+            return $from;
+        }
+        $from['id'] = $this->people->of($entry->channel, $entry->userId);
+        if ($this->people->owner($entry->channel, $entry->userId)) {
+            $from['owner'] = true;
+        }
+        return $from;
+    }
+
     /** @return array<string, mixed> */
-    private static function entry(PlaceFeedEntry $entry): array {
+    private function entry(PlaceFeedEntry $entry): array {
         $files = [];
         foreach ($entry->files as $no => $file) {
             $files[] = array_filter(['no' => $no, 'kind' => $file['kind'], 'name' => $file['name'], 'mimeType' => A2a::mediaType($file['mime'] ?? '', $file['name']), 'size' => $file['size'],
@@ -169,7 +198,7 @@ final class PlaceFiles {
         return array_filter([
             'id' => $entry->id,
             'at' => $entry->at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
-            'from' => $entry->author === PlaceFeedEntry::BOT ? ['kind' => 'bot'] : ['kind' => 'person', 'name' => $entry->name],
+            'from' => $this->author($entry),
             'message' => $entry->messageId,
             // spec: brief/network.md#личка-агента-как-место — the conversation (contextId) of an entry of the private place
             'context' => $entry->channel === A2aFeed::CHANNEL ? $entry->threadId : null,

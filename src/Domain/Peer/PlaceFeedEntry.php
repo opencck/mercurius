@@ -34,13 +34,15 @@ final readonly class PlaceFeedEntry {
         public ?string $replyTo,
         public array $files,
         public DateTimeImmutable $at,
+        /** who wrote it: the id of the messenger, agent-<number> for an agent of the network, '' for the bot */
+        public string $userId = '',
     ) {}
 
     public function withId(int $id): self {
-        return new self($id, $this->channel, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $this->text, $this->replyTo, $this->files, $this->at);
+        return new self($id, $this->channel, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $this->text, $this->replyTo, $this->files, $this->at, $this->userId);
     }
 
     public function withText(string $text): self {
-        return new self($this->id, $this->channel, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $text, $this->replyTo, $this->files, $this->at);
+        return new self($this->id, $this->channel, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $text, $this->replyTo, $this->files, $this->at, $this->userId);
     }
 }
