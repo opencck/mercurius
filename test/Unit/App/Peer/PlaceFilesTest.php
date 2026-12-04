@@ -137,6 +137,22 @@ final class PlaceFilesTest extends TestCase {
         self::assertArrayNotHasKey('link', $file);
     }
 
+    /** spec: brief/network.md#личка-агента-как-место */
+    public function testThePrivatePlaceReadsEveryConversationOfTheAgent(): void {
+        foreach (['ctx-1' => '1', 'ctx-2' => '2'] as $context => $n) {
+            $this->feed->put(new PlaceFeedEntry(0, 'a2a', 'a2a-9', $context, 'task-' . $n . ':in', PlaceFeedEntry::PERSON, 'claude', 'вопрос ' . $n, null, [], new DateTimeImmutable('2026-12-04T10:0' . $n . ':00Z')));
+        }
+        $file = $this->feed->put(new PlaceFeedEntry(0, 'a2a', 'a2a-9', 'ctx-2', 'task-2:file:0', PlaceFeedEntry::BOT, '', '', null, [['kind' => 'document', 'name' => 'a.txt', 'mime' => 'text/plain', 'size' => 2, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => true]], new DateTimeImmutable('2026-12-04T10:03:00Z')));
+        $this->feed->keep($file, 0, 'hi');
+        $private = new AgentPlace('private', 'private', 'a2a', 'a2a-9', '*', null, 'own', false);
+
+        $page = $this->files()->page($private, null, null, null, 50);
+
+        self::assertSame([['вопрос 1', 'ctx-1'], ['вопрос 2', 'ctx-2']], array_map(static fn(array $e): array => [$e['text'] ?? null, $e['context'] ?? null], array_slice($page['entries'], 0, 2)));
+        self::assertIsArray($this->files()->file($private, $file, 0));
+        self::assertIsString($this->files()->file(new AgentPlace('private', 'private', 'a2a', 'a2a-8', '*', null, 'own', false), $file, 0), 'the private conversation of another agent');
+    }
+
     /** @param array<array-key, mixed> $data */
     private static function str(array $data, string $key): string {
         /** @var mixed $value */

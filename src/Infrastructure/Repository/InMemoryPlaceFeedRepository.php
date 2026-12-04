@@ -60,7 +60,7 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
     }
 
     public function page(string $channel, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
-        $found = array_filter($this->entries, static fn(PlaceFeedEntry $e): bool => $e->channel === $channel && $e->chatId === $chatId && $e->threadId === $threadId
+        $found = array_filter($this->entries, static fn(PlaceFeedEntry $e): bool => $e->channel === $channel && $e->chatId === $chatId && ($threadId === '*' || $e->threadId === $threadId)
             && ($since === null || $e->at >= $since) && ($until === null || $e->at <= $until) && ($beforeId === null || $e->id < $beforeId));
         usort($found, static fn(PlaceFeedEntry $a, PlaceFeedEntry $b): int => [$a->at, $a->id] <=> [$b->at, $b->id]);
         return array_slice($found, -max(1, $limit));

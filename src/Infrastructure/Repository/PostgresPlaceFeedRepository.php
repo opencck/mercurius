@@ -62,12 +62,12 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         $entries = [];
         $rows = $this->db->execute(
             'SELECT * FROM (SELECT ' . self::COLUMNS . ', created_at AS sort_at FROM place_feed
-               WHERE channel = ? AND chat_id = ? AND thread_id = ?
+               WHERE channel = ? AND chat_id = ? AND (?::text = \'*\' OR thread_id = ?)
                  AND (?::timestamptz IS NULL OR created_at >= ?::timestamptz)
                  AND (?::timestamptz IS NULL OR created_at <= ?::timestamptz)
                  AND (?::bigint IS NULL OR id < ?::bigint)
                ORDER BY created_at DESC, id DESC LIMIT ?) newest ORDER BY sort_at, id',
-            [$channel, $chatId, $threadId, $since?->format(self::TIME), $since?->format(self::TIME), $until?->format(self::TIME), $until?->format(self::TIME), $beforeId, $beforeId, max(1, $limit)],
+            [$channel, $chatId, $threadId, $threadId, $since?->format(self::TIME), $since?->format(self::TIME), $until?->format(self::TIME), $until?->format(self::TIME), $beforeId, $beforeId, max(1, $limit)],
         );
         foreach ($rows as $row) {
             $entries[] = self::entry($row);

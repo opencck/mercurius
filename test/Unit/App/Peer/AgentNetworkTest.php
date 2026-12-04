@@ -625,4 +625,26 @@ final class AgentNetworkTest extends AsyncTestCase {
         [, $wrongFile] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 5, 'method' => 'GetPlaceFile', 'params' => ['place' => '-100500/7', 'entry' => $entry + 1, 'file' => 0]]);
         self::assertSame(A2aServer::ERR_INVALID_PARAMS, self::dig($wrongFile, 'error', 'code'));
     }
+
+    /** spec: brief/network.md#личка-агента-как-место — a task of message_send and its answer are read back as a place */
+    public function testAnAgentReadsItsPrivateConversation(): void {
+        $this->follower(new ScriptedLlm([ScriptedLlm::text('Кадр готов.')]));
+        $this->placesAtTheFollower();
+        $repository = new \OpenCCK\Infrastructure\Repository\InMemoryPlaceFeedRepository();
+        $this->server->usePlaceFiles(new \OpenCCK\App\Peer\PlaceFiles($repository, static fn(): ?string => null, str_repeat('k', 32), null, static fn(): int => time()));
+        $this->server->useFeed(new \OpenCCK\App\Peer\PlaceFeed($repository, static fn(): bool => false, static fn(): string => 'telegram', static fn(): \DateTimeImmutable => new \DateTimeImmutable()));
+        $leader = $this->leaderAgent();
+
+        $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'SendMessage', 'params' => ['message' => ['messageId' => 'm-private', 'contextId' => 'ctx-a', 'role' => 'ROLE_USER', 'parts' => [['text' => 'Сделай кадр']]]]]);
+        $this->follower->scheduler->awaitIdle();
+        delay(0.2);
+        [, $places] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ListPlaces', 'params' => []]);
+        [, $read] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 3, 'method' => 'ReadPlace', 'params' => ['place' => 'private']]);
+
+        self::assertContains('private', array_column((array) self::dig($places, 'result', 'places'), 'place'));
+        self::assertSame(['Сделай кадр', 'ctx-a', 'person'], [self::dig($read, 'result', 'entries', 0, 'text'), self::dig($read, 'result', 'entries', 0, 'context'), self::dig($read, 'result', 'entries', 0, 'from', 'kind')], (string) json_encode($read, JSON_UNESCAPED_UNICODE));
+        self::assertSame(['Кадр готов.', 'bot'], [self::dig($read, 'result', 'entries', 1, 'text'), self::dig($read, 'result', 'entries', 1, 'from', 'kind')]);
+        [, $post] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 4, 'method' => 'PostMessage', 'params' => ['place' => 'private', 'text' => 'x', 'messageId' => 'p1']]);
+        self::assertNotNull(self::dig($post, 'error'), 'nobody posts into a private conversation');
+    }
 }

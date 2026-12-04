@@ -13,6 +13,11 @@ namespace OpenCCK\App\Peer;
 final readonly class AgentPlace {
     public const VIA_STREAM = 'stream';
     public const VIA_PROJECT = 'project';
+    /** spec: brief/network.md#личка-агента-как-место — the agent's own private conversation with this Mercurius */
+    public const VIA_OWN = 'own';
+    public const PRIVATE = 'private';
+    /** the thread of a place that reads every conversation of its chat */
+    public const ANY_THREAD = '*';
 
     public function __construct(
         /** "<chat>" or "<chat>/<topic>" */
@@ -36,6 +41,11 @@ final readonly class AgentPlace {
     /** @return array{place: string, title: string, channel: string, project: ?int, via: string, write: bool, ask: bool} */
     public function toArray(): array {
         return ['place' => $this->id, 'title' => $this->title, 'channel' => $this->channel, 'project' => $this->project, 'via' => $this->via, 'write' => $this->write, 'ask' => $this->write && $this->asks()];
+    }
+
+    /** The private conversation of the agent: its tasks given by message_send and their answers, every context. */
+    public static function privateOf(int $agentId): self {
+        return new self(self::PRIVATE, 'private conversation with the agent (message_send)', A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), self::ANY_THREAD, null, self::VIA_OWN, false);
     }
 
     /**

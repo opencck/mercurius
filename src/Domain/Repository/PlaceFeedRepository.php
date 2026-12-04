@@ -30,7 +30,8 @@ interface PlaceFeedRepository {
     public function find(int $id): ?PlaceFeedEntry;
 
     /**
-     * The newest $limit entries of a place within the period (and before the entry $beforeId), oldest first.
+     * The newest $limit entries of a place within the period (and before the entry $beforeId), oldest first; the thread
+     * '*' reads every thread of the chat.
      *
      * @return list<PlaceFeedEntry>
      */

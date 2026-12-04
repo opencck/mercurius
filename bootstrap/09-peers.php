@@ -346,6 +346,7 @@ if ($a2aServer !== null) {
         static fn(): int => time(),
     );
     $a2aServer->usePlaceFiles($placeFiles);
+    $a2aServer->useFeed($placeFeed);
     // spec: brief/network.md#сообщения-агента-в-места — what an agent of the network wrote into a place is a note in the
     //      conversation of the place, as a message sent there on request is
     $agentPosts = new \OpenCCK\App\Peer\AgentPosts(

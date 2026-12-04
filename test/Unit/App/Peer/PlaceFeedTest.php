@@ -92,4 +92,19 @@ final class PlaceFeedTest extends TestCase {
 
         self::assertSame(PlaceFeedEntry::TEXT_MAX, mb_strlen($this->entries()[0]->text));
     }
+
+    /** spec: brief/network.md#личка-агента-как-место */
+    public function testTheTaskOfAnAgentAndTheAnswerGoToItsPrivateConversation(): void {
+        $this->feed->asked(9, 'claude', 'ctx-1', 'task-1', 'сделай кадр', [['name' => 'ref.png', 'bytes' => 'PNG', 'mediaType' => 'image/png']]);
+        $this->feed->answerFile(9, 'ctx-1', 'task-1', 'frame.jpg', 'JPEG');
+        $this->feed->answered(9, 'ctx-1', 'task-1', 'Готово, ключ sk-ant-api03-' . str_repeat('b', 90));
+
+        $entries = $this->entries();
+        self::assertSame([['a2a', 'a2a-9', 'ctx-1', 'task-1:in', 'person', 'claude', 'сделай кадр'], ['a2a', 'a2a-9', 'ctx-1', 'task-1:file:0', 'bot', '', '']],
+            array_map(static fn(PlaceFeedEntry $e): array => [$e->channel, $e->chatId, $e->threadId, $e->messageId, $e->author, $e->name, $e->text], array_slice($entries, 0, 2)));
+        self::assertSame("PNG", $this->repository->kept($entries[0]->id, 0));
+        self::assertSame("JPEG", $this->repository->kept($entries[1]->id, 0));
+        self::assertSame(['task-1:out', 'task-1:in'], [$entries[2]->messageId, $entries[2]->replyTo]);
+        self::assertStringNotContainsString(str_repeat('b', 90), $entries[2]->text);
+    }
 }

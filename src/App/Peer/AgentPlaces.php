@@ -53,11 +53,18 @@ final class AgentPlaces {
                 $found[$place->channel . ':' . $place->id] = $known === null || (!$known->write && $place->write) ? $place : $known;
             }
         }
+        // spec: brief/network.md#личка-агента-как-место — every agent reads its own private conversation, nobody gives it
+        if ($reading) {
+            $found['own'] = AgentPlace::privateOf($agent->id);
+        }
         return array_values($found);
     }
 
     /** A place by its number, "<chat>" or "<chat>/<topic>"; null — the agent may not write (with $reading — read) there. */
     public function find(Member $agent, string $placeId, bool $reading = false): ?AgentPlace {
+        if (trim($placeId) === AgentPlace::PRIVATE) {
+            return $reading ? AgentPlace::privateOf($agent->id) : null;
+        }
         [$chat, $thread] = array_pad(explode('/', trim($placeId), 2), 2, '');
         if ($chat === '') {
             return null;

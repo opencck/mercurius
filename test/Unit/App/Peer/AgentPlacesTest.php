@@ -96,7 +96,7 @@ final class AgentPlacesTest extends AsyncTestCase {
 
         $read = $this->places->of($this->agent, true);
 
-        self::assertSame([['-100500', false, false], ['-100600/3', false, false]], array_map(static fn($p): array => [$p->id, $p->write, $p->toArray()['ask']], $read));
+        self::assertSame([['-100500', false, false], ['-100600/3', false, false], ['private', false, false]], array_map(static fn($p): array => [$p->id, $p->write, $p->toArray()['ask']], $read));
         self::assertFalse($this->places->find($this->agent, '-100500/7', true)?->write, 'a topic of a chat read whole');
         self::assertNull($this->places->find($this->agent, '-100500/7'), 'still no writing there');
         self::assertNull($this->places->find($this->agent, '-100999', true));
@@ -107,6 +107,16 @@ final class AgentPlacesTest extends AsyncTestCase {
 
         self::assertTrue($this->places->of($this->agent, true)[0]->write);
         self::assertTrue($this->places->of($this->agent, true)[0]->toArray()['write']);
+    }
+
+    /** spec: brief/network.md#личка-агента-как-место — its own private conversation is a place every agent reads, writes nowhere */
+    public function testThePrivateConversationOfTheAgentIsAPlaceToReadOnly(): void {
+        $read = $this->places->of($this->agent, true);
+
+        self::assertSame([['private', 'a2a', 'a2a-' . $this->agent->id, '*', false, false]], array_map(static fn($p): array => [$p->id, $p->channel, $p->chatId, $p->threadId, $p->write, $p->toArray()['ask']], $read));
+        self::assertSame('private', $this->places->find($this->agent, 'private', true)?->id);
+        self::assertNull($this->places->find($this->agent, 'private'), 'no post or ask there: message_send writes there');
+        self::assertSame([], $this->places->of($this->agent));
     }
 
     public function testUnapprovedGroupIsNotAPlace(): void {

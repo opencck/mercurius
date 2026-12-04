@@ -30,6 +30,10 @@ final class PostgresPlaceFeedRepositoryTest extends AsyncTestCase {
         self::assertSame(['m1'], array_map(static fn(PlaceFeedEntry $e): string => $e->text, $feed->page('telegram', $chat, '7', null, null, $page[0]->id, 5)));
         self::assertSame(['m2'], array_map(static fn(PlaceFeedEntry $e): string => $e->text, $feed->page('telegram', $chat, '7', new DateTimeImmutable('2026-12-02T00:00:00Z'), new DateTimeImmutable('2026-12-02T23:00:00Z'), null, 5)));
 
+        $feed->put(new PlaceFeedEntry(0, 'telegram', $chat, '8', '4', PlaceFeedEntry::PERSON, 'Аня', 'другая тема', null, [], new DateTimeImmutable('2026-12-03T11:00:00Z')));
+        self::assertSame(['m3', 'другая тема'], array_map(static fn(PlaceFeedEntry $e): string => $e->text, $feed->page('telegram', $chat, '*', null, null, null, 2)), 'the thread * reads every thread');
+        self::assertCount(3, $feed->page('telegram', $chat, '7', null, null, null, 10), 'one thread is only its own');
+
         $feed->edit('telegram', $chat, '3', 'Готово');
         $feed->keep($page[1]->id, 0, "\x89PNG\x00");
         self::assertSame('Готово', $feed->find($page[1]->id)?->text);

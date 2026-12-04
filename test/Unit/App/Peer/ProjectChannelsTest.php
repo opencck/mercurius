@@ -136,8 +136,8 @@ final class ProjectChannelsTest extends AsyncTestCase {
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
         $server->useAgentPlaces(new \OpenCCK\App\Peer\AgentPlaces(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram'));
 
-        self::assertSame(['places' => [['place' => '-100600/3', 'title' => 'Job Hunt', 'channel' => 'telegram', 'project' => $this->project->id, 'via' => 'project', 'write' => true, 'ask' => true]]], $this->call($server, $this->agent, 'ListPlaces')['result'] ?? null);
-        self::assertSame(['places' => []], $this->call($server, $this->other, 'ListPlaces')['result'] ?? null);
+        self::assertSame(['places' => [['place' => '-100600/3', 'title' => 'Job Hunt', 'channel' => 'telegram', 'project' => $this->project->id, 'via' => 'project', 'write' => true, 'ask' => true], \OpenCCK\App\Peer\AgentPlace::privateOf($this->agent->id)->toArray()]], $this->call($server, $this->agent, 'ListPlaces')['result'] ?? null);
+        self::assertSame(['places' => [\OpenCCK\App\Peer\AgentPlace::privateOf($this->other->id)->toArray()]], $this->call($server, $this->other, 'ListPlaces')['result'] ?? null, 'only its own private conversation');
     }
 
     /** spec: brief/network.md#сообщения-агента-в-места — PostMessage posts into a place or says why not */

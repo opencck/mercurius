@@ -177,6 +177,12 @@ final class A2aServer implements JobRuns {
     }
 
     private ?PlaceFiles $placeFiles = null;
+    private ?PlaceFeed $feed = null;
+
+    /** spec: brief/network.md#личка-агента-как-место — tasks of agents and their answers go to their private conversation */
+    public function useFeed(PlaceFeed $feed): void {
+        $this->feed = $feed;
+    }
 
     /** spec: brief/network.md#чтение-мест-агентами */
     public function usePlaceFiles(PlaceFiles $files): void {
@@ -887,6 +893,8 @@ final class A2aServer implements JobRuns {
             $metadata = $message['metadata'] ?? null;
             /** @var mixed $named a task may name the project it belongs to; without it the working project of the agent is taken */
             $named = is_array($metadata) ? ($metadata['project'] ?? null) : null;
+            // spec: brief/network.md#личка-агента-как-место — the task goes to the private conversation of the agent
+            $this->feed?->asked($agent->id, $agent->displayName ?? '#' . $agent->id, $contextId, $taskId, $text, $files);
             $this->start($agent, $taskId, $contextId, $text . $this->keep($agent, $taskId, $files), $via, $lead['tokens'], is_string($named) || is_int($named) ? (string) $named : null);
         }
         $task = $this->peers->task($taskId);
@@ -1003,6 +1011,12 @@ final class A2aServer implements JobRuns {
      * spec: brief/network.md#как-устроен-вход-mcp — and into the sessions of /mcp of the same key
      */
     private function tell(A2aTask $task, string $state): void {
+        // spec: brief/network.md#личка-агента-как-место — the answer goes after its task; a question in a place is not
+        //       the private conversation
+        if ($this->feed !== null && !str_starts_with($task->contextId, 'ask-')) {
+            $ended = $this->peers->task($task->id);
+            $this->feed->answered($task->principalId, $task->contextId, $task->id, ($ended !== null ? $ended->result : null) ?? $state);
+        }
         if ($this->links === null && $this->listeners === null) {
             return;
         }
@@ -1145,6 +1159,9 @@ final class A2aServer implements JobRuns {
             return false;
         }
         $this->files->answer($task->principalId, $task->id, $name, $bytes);
+        if (!str_starts_with($task->contextId, 'ask-')) {
+            $this->feed?->answerFile($task->principalId, $task->contextId, $task->id, $name, $bytes);
+        }
         return true;
     }
 

@@ -57,7 +57,7 @@ final class PlaceFiles {
      */
     public function file(AgentPlace $place, int $entryId, int $fileNo): array|string {
         $entry = $this->feed->find($entryId);
-        if ($entry === null || $entry->channel !== $place->channel || $entry->chatId !== $place->chatId || $entry->threadId !== $place->threadId) {
+        if ($entry === null || $entry->channel !== $place->channel || $entry->chatId !== $place->chatId || ($place->threadId !== AgentPlace::ANY_THREAD && $entry->threadId !== $place->threadId)) {
             return 'no such message in this place (place_read gives the numbers)';
         }
         $file = $entry->files[$fileNo] ?? null;
@@ -171,6 +171,8 @@ final class PlaceFiles {
             'at' => $entry->at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
             'from' => $entry->author === PlaceFeedEntry::BOT ? ['kind' => 'bot'] : ['kind' => 'person', 'name' => $entry->name],
             'message' => $entry->messageId,
+            // spec: brief/network.md#личка-агента-как-место — the conversation (contextId) of an entry of the private place
+            'context' => $entry->channel === A2aFeed::CHANNEL ? $entry->threadId : null,
             'text' => $entry->text,
             'replyTo' => $entry->replyTo,
             'files' => $files,

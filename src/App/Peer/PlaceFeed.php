@@ -93,6 +93,54 @@ final class PlaceFeed {
         $this->feed->remove(($this->channelOf)($chatId), $chatId, $messageId);
     }
 
+    /**
+     * An agent of the network gave a task (message_send): its words and files go to its private conversation.
+     *
+     * spec: brief/network.md#личка-агента-как-место
+     *
+     * @param list<array{name: string, bytes: string, mediaType?: string}> $files
+     */
+    public function asked(int $agentId, string $agentName, string $context, string $taskId, string $text, array $files): void {
+        $described = [];
+        foreach ($files as $file) {
+            $described[] = self::copy($file['name'], $file['bytes'], 'document');
+        }
+        $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), $context, $taskId . ':in', PlaceFeedEntry::PERSON, mb_substr($agentName, 0, 200), self::words($text), null, $described, ($this->now)()));
+        foreach ($files as $no => $file) {
+            if ($described[$no]['kept'] && $id > 0) {
+                $this->feed->keep($id, $no, $file['bytes']);
+            }
+        }
+    }
+
+    /** The answer of a task of an agent ended: it goes to the private conversation after its question. */
+    public function answered(int $agentId, string $context, string $taskId, string $text): void {
+        $this->feed->put(new PlaceFeedEntry(0, A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), $context, $taskId . ':out', PlaceFeedEntry::BOT, '', self::words($text), $taskId . ':in', [], ($this->now)()));
+    }
+
+    /** A file the agent put into the answer of a task (send_file): an entry of its own, kept as a copy. */
+    public function answerFile(int $agentId, string $context, string $taskId, string $name, string $bytes): void {
+        $file = self::copy($name, $bytes, 'document');
+        $this->fileNo[$taskId] = ($this->fileNo[$taskId] ?? -1) + 1;
+        if (count($this->fileNo) > 1000) {
+            $this->fileNo = [$taskId => $this->fileNo[$taskId]];
+        }
+        $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), $context, $taskId . ':file:' . $this->fileNo[$taskId], PlaceFeedEntry::BOT, '', '', $taskId . ':in', [$file], ($this->now)()));
+        if ($file['kept'] && $id > 0) {
+            $this->feed->keep($id, 0, $bytes);
+        }
+    }
+
+    /** @var array<string, int> task => the number of its last file */
+    private array $fileNo = [];
+
+    /** @return FeedFile */
+    private static function copy(string $name, string $bytes, string $kind): array {
+        $mime = A2a::mediaType('', $name);
+        $kind = str_starts_with($mime, 'image/') ? 'photo' : (str_starts_with($mime, 'audio/') ? 'audio' : (str_starts_with($mime, 'video/') ? 'video' : $kind));
+        return ['kind' => $kind, 'name' => $name, 'mime' => $mime, 'size' => strlen($bytes), 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => strlen($bytes) <= self::FILE_MAX];
+    }
+
     public function prune(int $days): void {
         $this->feed->prune($days);
     }
