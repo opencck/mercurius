@@ -70,6 +70,10 @@ if ($slackBotToken !== null && $slackAppToken !== null) {
     $slackGateway = new \Mercurius\Messenger\Slack\SlackGateway($slackApi, $slackAppToken, $logger);
 }
 unset($slackBotToken, $slackAppToken);
+// SLACK_MODE=webhook with SLACK_SIGNING_SECRET — Slack comes over HTTP (POST /slack/events) instead of Socket Mode
+$slackSigningSecret = $slackGateway !== null && strtolower(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SLACK_MODE') ?? '') === 'webhook'
+    ? \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SLACK_SIGNING_SECRET')
+    : null;
 $channel = new \Mercurius\Messenger\RoutingChannel(new TelegramChannel($telegramApi, logger: $logger), [\Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX => $wsChannel, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackChannel::PREFIX => $slackGateway->channel])]);
 // the names of the messenger channels of the instance (not the agent network, not jobs)
 $messengerChannels = [TelegramChannel::NAME, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackChannel::NAME])];

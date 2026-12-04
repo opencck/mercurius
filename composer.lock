@@ -3236,7 +3236,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/messenger-slack",
-                "reference": "2d635e317545f162a29805e0d621f147d805d8e6"
+                "reference": "4d39c4d09e457fd456a1293666c841b42ed572f4"
             },
             "require": {
                 "amphp/amp": "^3",

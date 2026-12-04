@@ -40,6 +40,8 @@ final class SlackModule implements AppModuleInterface {
         private readonly LoggerInterface $logger,
         /** @var (\Closure(string): void)|null told the id of the bot's user once it is known */
         private readonly ?\Closure $onConnected = null,
+        /** false — Slack comes over HTTP (/slack/events): the module only learns who the bot is */
+        private readonly bool $socket = true,
         private readonly float $retryBase = 5.0,
     ) {}
 
@@ -57,6 +59,9 @@ final class SlackModule implements AppModuleInterface {
             $this->logger->info('Slack bot connected');
             if ($this->onConnected !== null) {
                 ($this->onConnected)($this->slack->parser->botUserId());
+            }
+            if (!$this->socket) {
+                return;
             }
             try {
                 $this->slack->run(

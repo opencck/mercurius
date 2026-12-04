@@ -97,6 +97,7 @@ require __DIR__ . '/11-http.php';
  * @var Closure(): bool $sleeps
  * @var non-empty-string $version
  * @var Mercurius\Messenger\Slack\SlackGateway|null $slackGateway
+ * @var string|null $slackSigningSecret
  */
 
 // The services run until the process is asked to stop (SIGTERM, or /restart); modules stop in reverse order.
@@ -130,6 +131,7 @@ if ($slackGateway !== null) {
         $app->getLogger(),
         // spec: brief/channels.md#slack-каналы-и-треды — in a channel of Slack the bot is addressed by <@its id>
         static fn(string $bot) => $groupGate->knowMention(\Mercurius\Messenger\Slack\SlackChannel::NAME, '<@' . $bot . '>'),
+        $slackSigningSecret === null,
     ));
 }
 $app->run($restarter);

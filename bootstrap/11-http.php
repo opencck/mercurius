@@ -39,6 +39,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Service\AccountLinks $accountLinks
  * @var list<string> $messengerChannels
+ * @var Mercurius\Messenger\Slack\SlackGateway|null $slackGateway
+ * @var string|null $slackSigningSecret
  * @var Mercurius\Messenger\Telegram\UpdateParser $parser
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
  * @var OpenCCK\App\Agent\Tool\Messaging\Recipients $recipients
@@ -72,6 +74,26 @@ $routes = [];
 $webhookSecret = $telegram->webhookSecret();
 if ($webhookSecret !== null) {
     $routes[] = ['POST', '/telegram/webhook', new TelegramWebhookHandler(new WebhookProcessor($webhookSecret, $parser, $dispatcher, $deduplicator, $logger))];
+}
+
+// spec: brief/channels.md#slack-подключение — Slack over HTTP: the same envelopes as Socket Mode, the same dispatcher
+if ($slackGateway !== null && $slackSigningSecret !== null) {
+    $routes[] = ['POST', '/slack/events', new \OpenCCK\Infrastructure\API\Handler\SlackWebhookHandler(new \Mercurius\Messenger\Slack\SlackWebhook(
+        $slackSigningSecret,
+        $slackGateway->handler(
+            static function (\Mercurius\Messenger\IncomingMessage $m) use ($dispatcher, $deduplicator): void {
+                if (!$deduplicator->isDuplicate($m->dedupeKey())) {
+                    $dispatcher->dispatch($m);
+                }
+            },
+            static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher, $deduplicator): void {
+                if (!$deduplicator->isDuplicate($c->dedupeKey())) {
+                    $dispatcher->dispatchCallback($c);
+                }
+            },
+        ),
+        $logger,
+    ))];
 }
 
 // spec: brief/network.md#одно-соединение-и-агент-без-адреса — without an address or a token there are no entrances
