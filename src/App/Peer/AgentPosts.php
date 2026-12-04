@@ -277,7 +277,7 @@ final class AgentPosts {
             $body,
             '0',
             null,
-            !str_starts_with($place->chatId, '-'),
+            !\OpenCCK\App\Service\PlaceKind::shared($place->chatId),
             $now,
             'ask-' . $taskId,
             $place->threadId === '' ? null : $place->threadId,

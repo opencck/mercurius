@@ -67,7 +67,7 @@ final class RelayService {
         }
         $body = sprintf(t('relay.answer'), MessageMeta::inline($name), $relay->originRunId ?? 0, MessageMeta::inline($relay->question))
             . "\n" . UntrustedWrapper::wrap('direct-reply', trim($text . "\n\n" . $taken));
-        $shared = str_starts_with($meta->chatId, '-');
+        $shared = PlaceKind::shared($meta->chatId);
         $relayed = new IncomingMessage(
             $meta->channel,
             $meta->chatId,

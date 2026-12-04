@@ -136,12 +136,12 @@ final class TraceReports {
         $chat = match (true) {
             $row['chatId'] === null => t('service.trace_reports.service_calls'),
             $row['chat'] !== null => $row['chat'],
-            str_starts_with($row['chatId'], '-') => sprintf(t('service.trace_reports.group'), $row['chatId']),
+            PlaceKind::shared($row['chatId']) => sprintf(t('service.trace_reports.group'), $row['chatId']),
             default => sprintf(t('service.trace_reports.private_chat'), $row['person'] ?? $row['chatId']),
         };
         $thread = $row['thread'];
         $topic = $row['project'] ?? ($thread === '' ? t('service.trace_reports.general_topic') : sprintf(t('service.trace_reports.topic'), $thread));
-        $shared = $row['chatId'] !== null && ($thread !== '' || str_starts_with($row['chatId'], '-'));
+        $shared = $row['chatId'] !== null && PlaceKind::shared($row['chatId'], $thread);
         return match ($by) {
             'topic' => $shared ? $chat . ' / ' . $topic : $chat,
             'chat' => $chat,

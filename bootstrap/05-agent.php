@@ -75,6 +75,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var Amp\Http\Client\HttpClient $telegramHttp
  * @var OpenCCK\App\Vault\Vault $vault
+ * @var list<string> $messengerChannels
  */
 
 // Agent: runs, tools, scheduler.
@@ -198,10 +199,10 @@ $webSearchTool->follow(static function () use ($modelLists, $modelHttp, $searchK
 });
 $tools->register($webSearchTool);
 // spec: brief/participants.md#выдача-прав-и-владение — rights are given only in the owner's private chat: the owner's own
-//      chat in Telegram or over the WebSocket API, not a group, a channel, a job or a neighbour's task
-$ownerPrivateChat = static function (int $conversationId) use ($conversations): bool {
+//      chat in a messenger or over the WebSocket API, not a group, a channel, a job or a neighbour's task
+$ownerPrivateChat = static function (int $conversationId) use ($conversations, $messengerChannels): bool {
     $meta = $conversations->meta($conversationId);
-    return $meta !== null && in_array($meta->channel, [TelegramChannel::NAME, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME], true) && !str_starts_with($meta->chatId, '-');
+    return $meta !== null && in_array($meta->channel, $messengerChannels, true) && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId);
 };
 $tools->register(new SetParticipantPolicyTool($principals, $policies, $ownerPrivateChat));
 // spec: brief/network.md#участник-просит-инструмент — a participant without a tool asks the owner for it

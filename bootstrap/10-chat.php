@@ -544,7 +544,7 @@ $chat->useProjectArchives(new \OpenCCK\App\Export\ProjectArchiveCommands(
 $chat->useRunVisibility(static function (int $runId, Member $viewer) use ($runs, $conversations): bool {
     $run = $runs->find($runId);
     $meta = $run === null ? null : $conversations->meta($run->conversationId);
-    return $run !== null && $meta !== null && ($run->principalId === $viewer->id || str_starts_with($meta->chatId, '-'));
+    return $run !== null && $meta !== null && ($run->principalId === $viewer->id || \OpenCCK\App\Service\PlaceKind::shared($meta->chatId));
 });
 if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $ownerZone, title: 'self-review', promptKey: 'job.self_review.prompt'))->sync($apiOwner, TelegramChannel::NAME, $ownerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SELF_REVIEW_SCHEDULE') ?? '')) {
     $logger->warning('SELF_REVIEW_SCHEDULE is not a schedule (daily:HH:MM, every:<minutes>, weekly:...)');

@@ -58,5 +58,9 @@ $logger->info('Telegram route', ['proxy' => $telegram->route() === null ? 'direc
 // spec: brief/operations.md#второй-канал-websocket-api — chats ws:… go to the WebSocket API, the rest to Telegram
 $wsChannel = new \Mercurius\Messenger\Websocket\WebsocketChannel();
 $channel = new \Mercurius\Messenger\RoutingChannel(new TelegramChannel($telegramApi, logger: $logger), [\Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX => $wsChannel]);
+// the names of the messenger channels of the instance (not the agent network, not jobs)
+$messengerChannels = [TelegramChannel::NAME, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME];
+// spec: brief/channels.md#место-и-вид-чата — whether a place is shared is the word of its channel
+\OpenCCK\App\Service\PlaceKind::use($channel->kindOf(...));
 // spec: brief/participants.md#свои-роли — the chat of the owners: a card or a notice for the owner reaches every owner
 $channel = new \OpenCCK\App\Service\OwnersChannel($channel, $ownerDirectory, new \OpenCCK\Infrastructure\Repository\PostgresOwnerCardRepository($db), $logger);

@@ -157,7 +157,7 @@ final class RunScheduler {
      * spec: brief/agent-loop.md#запуск-начатый-внешними-данными
      */
     private function othersSpoke(\OpenCCK\Domain\Agent\ConversationMeta $meta, Member $principal): bool {
-        if (!str_starts_with($meta->chatId, '-')) {
+        if (!\OpenCCK\App\Service\PlaceKind::shared($meta->chatId)) {
             return false;
         }
         if (!$principal->isOwner() || $this->speakers === null) {
@@ -252,7 +252,7 @@ final class RunScheduler {
         $policy = $policy->withMcpContext(match (true) {
             $members !== null => 'project:' . $members->id,
             $owners => \OpenCCK\App\Service\ConversationPlace::OWNERS,
-            $meta !== null && !str_starts_with($meta->chatId, '-') => 'member:' . $principal->id,
+            $meta !== null && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) => 'member:' . $principal->id,
             default => null,
         // spec: brief/agent-loop.md#папка-контекста — a project works in its own folder, by its own user
         }, open: true, holder: $members === null ? null : $this->holders?->forProject($members));
@@ -262,7 +262,7 @@ final class RunScheduler {
         }
         $channel = $meta->channel;
         $chatId = $meta->chatId;
-        if (!str_starts_with($chatId, '-')) {
+        if (!\OpenCCK\App\Service\PlaceKind::shared($chatId)) {
             return $policy;
         }
         $visitor = null;

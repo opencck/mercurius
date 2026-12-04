@@ -55,6 +55,6 @@ final readonly class AgentPlace {
      * spec: brief/network.md#сообщения-агента-в-места
      */
     public function asks(): bool {
-        return str_starts_with($this->chatId, '-');
+        return \OpenCCK\App\Service\PlaceKind::shared($this->chatId);
     }
 }

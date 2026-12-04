@@ -191,7 +191,7 @@ final class PostgresProjectRepository implements ProjectRepository {
     public function active(string $channel, string $chatId, string $threadId = ''): ?Project {
         // spec: brief/participants.md#контекст-беседы-в-личном-чате — a private chat works in the project of its open
         //       conversation first; a group and a topic only by the binding of the chat
-        if ($threadId === '' && !str_starts_with($chatId, '-')) {
+        if (!\OpenCCK\App\Service\PlaceKind::shared($chatId, $threadId)) {
             $row = $this->db->execute(
                 "SELECT p.id, p.name, p.goal, p.status, p.card, extract(epoch FROM p.updated_at)::bigint AS updated, p.owner_id, p.skill
                  FROM conversations c JOIN projects p ON c.context = 'project:' || p.id

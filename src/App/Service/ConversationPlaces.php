@@ -31,7 +31,8 @@ final class ConversationPlaces {
 
     /** Only a private chat has a context of its conversation: a group and a topic take the project of the chat. */
     public static function isPrivate(string $chatId, string $threadId = ''): bool {
-        return $threadId === '' && !str_starts_with($chatId, '-');
+        // spec: brief/channels.md#место-и-вид-чата — the channel of the chat tells whether others read it
+        return !PlaceKind::shared($chatId, $threadId);
     }
 
     /**

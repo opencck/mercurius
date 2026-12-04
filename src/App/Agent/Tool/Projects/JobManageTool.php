@@ -342,7 +342,7 @@ final class JobManageTool implements Tool {
             return t('tool.job_manage.deliver_here_unknown');
         }
         // a private chat of the setter is their private place: a person's private chat and their inbox are one
-        if (!str_starts_with($meta->chatId, '-') && $job->principalId === $context->principal->id) {
+        if (!\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) && $job->principalId === $context->principal->id) {
             $this->jobs->setDelivery($job->id, Job::DELIVER_PRIVATE, '', '');
             return null;
         }

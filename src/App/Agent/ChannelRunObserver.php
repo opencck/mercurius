@@ -296,9 +296,9 @@ final class ChannelRunObserver implements RunObserver {
         }
     }
 
-    /** A group or a channel: Telegram gives them negative ids. */
+    /** A group or a channel: the channel of the chat tells it. spec: brief/channels.md#место-и-вид-чата */
     private function shared(): bool {
-        return str_starts_with($this->chatId, '-');
+        return \OpenCCK\App\Service\PlaceKind::shared($this->chatId);
     }
 
     /**
