@@ -413,13 +413,13 @@ final class JobScheduler implements JobRuns {
         $this->home = $home;
     }
 
-    /** @var (\Closure(string, string, string, string): mixed)|null */
+    /** @var (\Closure(int, string, string, string): mixed)|null */
     private ?\Closure $mirror = null;
 
     /**
      * spec: brief/channels.md#поток-проекта-в-нескольких-местах — the outcome of a job goes to every place of its project
      *
-     * @param \Closure(string, string, string, string): mixed $mirror channel, chat, topic and the report written there
+     * @param \Closure(int, string, string, string): mixed $mirror the project, the chat, the topic and the report written there
      */
     public function useMirror(\Closure $mirror): void {
         $this->mirror = $mirror;
@@ -639,8 +639,12 @@ final class JobScheduler implements JobRuns {
         $result = $this->channel->send(new OutgoingMessage($chatId, SecretMasker::mask($report), threadId: $threadId));
         if ($result->success) {
             if ($project !== null && $this->mirror !== null) {
-                $place = $topic !== null && $topic['chatId'] === $chatId ? $topic['channel'] : $job->channel;
-                ($this->mirror)($place, $chatId, $threadId ?? '', $report);
+                // a copy never makes a delivered report fail: it would be sent again on the next tick
+                try {
+                    ($this->mirror)($project->id, $chatId, $threadId ?? '', $report);
+                } catch (\Throwable $e) {
+                    $this->logger->warning('Job report was not copied to the places of the project', ['job' => $job->id, 'error' => $e->getMessage()]);
+                }
             }
             return null;
         }

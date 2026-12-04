@@ -212,7 +212,7 @@ final class ProjectEvents {
     }
 
     /** Whether the message of the run carried a secret the chat kept in the vault: the note of that is in its text. */
-    private static function carriedSecret(string $asked): bool {
+    public static function carriedSecret(string $asked): bool {
         $note = trim(explode('%s', t('service.chat.soobschenie_soderzhalo_sekret_ono_udalen'))[0]);
         return $note !== '' && str_contains($asked, $note);
     }

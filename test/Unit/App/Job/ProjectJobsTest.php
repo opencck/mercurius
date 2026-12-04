@@ -182,8 +182,8 @@ final class ProjectJobsTest extends AsyncTestCase {
     public function testTheOutcomeOfAProjectJobIsMirroredFromItsTopic(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
         $mirrored = [];
-        $scheduler->useMirror(static function (string $channel, string $chat, string $thread, string $text) use (&$mirrored): void {
-            $mirrored[] = [$channel, $chat, $thread, $text];
+        $scheduler->useMirror(static function (int $project, string $chat, string $thread, string $text) use (&$mirrored): void {
+            $mirrored[] = [$project, $chat, $thread, $text];
         });
         $project = $this->projects->create('Поиск', 'работа');
         $this->projects->activate('telegram', '-100500', $project->id, '4');
@@ -194,7 +194,7 @@ final class ProjectJobsTest extends AsyncTestCase {
 
         // spec: brief/channels.md#поток-проекта-в-нескольких-местах — the other places of the project get the outcome
         self::assertCount(1, $mirrored);
-        self::assertSame(['telegram', '-100500', '4'], array_slice($mirrored[0], 0, 3));
+        self::assertSame([$project->id, '-100500', '4'], array_slice($mirrored[0], 0, 3));
         self::assertStringContainsString('Готово.', $mirrored[0][3]);
     }
 

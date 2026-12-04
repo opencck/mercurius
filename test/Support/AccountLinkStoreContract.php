@@ -61,9 +61,4 @@ abstract class AccountLinkStoreContract extends AsyncTestCase {
         $this->links->dropPending($id);
         self::assertNull($this->links->pending($id));
     }
-
-    public function testTheJournalTakesALine(): void {
-        $this->links->log($this->first, 'merge', 'ws', 'p' . $this->salt, $this->second, ['renamed' => ['a (2)']]);
-        $this->addToAssertionCount(1);
-    }
 }

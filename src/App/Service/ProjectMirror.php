@@ -8,9 +8,10 @@ use Amp\Future;
 use Mercurius\Messenger\Channel;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
-use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
-use OpenCCK\Domain\Entity\MemberStatus;
 use Mercurius\Llm\Role as MessageRole;
+use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\App\Peer\ProjectEvents;
+use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\GroupTalkRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -55,24 +56,32 @@ final class ProjectMirror {
      * @return list<Future<void>> one delivery per place
      */
     public function heard(IncomingMessage $message): array {
-        $thread = MessageMeta::topicKey($message);
-        $label = self::messengerOf($message->channel) . (($title = $message->topicName ?? $message->chatTitle) === null || $title === '' ? '' : ', ' . $title);
-        $this->labels[self::key($message->channel, $message->chatId, $thread)] = $label;
-        $text = trim($message->text);
-        if ($message->isPrivateChat || $message->isEdited || $message->fromBot || str_starts_with($text, '/') || SecretMasker::carriesSecret($message->text)) {
+        // the message is handled on whatever happens here: a copy never stops the place it came from
+        try {
+            $thread = MessageMeta::topicKey($message);
+            // a name and a title are the sender's words: one line, so they cannot fake another speaker there
+            $title = MessageMeta::inline($message->topicName ?? $message->chatTitle ?? '', 80);
+            $label = self::messengerOf($message->channel) . ($title === '' ? '' : ', ' . $title);
+            $this->labels[self::key($message->channel, $message->chatId, $thread)] = $label;
+            $text = trim($message->text);
+            if ($message->isPrivateChat || $message->isEdited || $message->fromBot || str_starts_with($text, '/') || SecretMasker::carriesSecret($message->text)) {
+                return [];
+            }
+            $who = $this->principals->findByIdentity($message->channel, $message->userId);
+            if ($who === null || $who->status !== MemberStatus::Active) {
+                return [];
+            }
+            $files = array_map(static fn(\Mercurius\Messenger\Attachment $a): string => sprintf(t('mirror.file'), MessageMeta::inline($a->fileName, 120)), $message->attachments);
+            $body = trim($text . ($files === [] ? '' : "\n" . implode("\n", $files)));
+            if ($body === '') {
+                return [];
+            }
+            $name = MessageMeta::inline($who->displayName ?? $message->displayName ?? ('#' . $who->id), 80);
+            return $this->spread($message->channel, $message->chatId, $thread, null, static fn(): string => sprintf(t('mirror.said'), $name, $label, $body));
+        } catch (Throwable $e) {
+            $this->logger->warning('Words were not copied to the places of the project', ['channel' => $message->channel, 'error' => $e->getMessage()]);
             return [];
         }
-        $who = $this->principals->findByIdentity($message->channel, $message->userId);
-        if ($who === null || $who->status !== MemberStatus::Active) {
-            return [];
-        }
-        $files = array_map(static fn(\Mercurius\Messenger\Attachment $a): string => sprintf(t('mirror.file'), $a->fileName), $message->attachments);
-        $body = trim($text . ($files === [] ? '' : "\n" . implode("\n", $files)));
-        if ($body === '') {
-            return [];
-        }
-        $name = $who->displayName ?? $message->displayName ?? ('#' . $who->id);
-        return $this->spread($message->channel, $message->chatId, $thread, static fn(): string => sprintf(t('mirror.said'), $name, $label, $body));
     }
 
     /**
@@ -92,18 +101,28 @@ final class ProjectMirror {
                 return [];
             }
             $answer = '';
+            $asked = '';
             foreach ($this->transcript->runMessages($run->id) as $message) {
+                if ($message->role === MessageRole::User && $asked === '') {
+                    $asked = $message->content;
+                }
                 if ($message->role === MessageRole::Assistant && $message->toolCalls === [] && trim($message->content) !== '') {
                     $answer = $message->content;
                 }
             }
-            if (trim($answer) === '') {
+            // a silent turn showed nothing in its place and shows nothing elsewhere; the marker itself is never shown
+            $answer = trim($answer);
+            if (str_starts_with($answer, '[SILENT]')) {
+                $answer = trim(substr($answer, strlen('[SILENT]')));
+            }
+            // spec: brief/network.md#потоки-мест-для-агентов — an exchange about a secret does not leave its place
+            if ($answer === '' || ProjectEvents::carriedSecret($asked)) {
                 return [];
             }
             $who = $this->principals->find($run->principalId);
-            $name = $who->displayName ?? ('#' . $run->principalId);
+            $name = MessageMeta::inline($who->displayName ?? ('#' . $run->principalId), 80);
             $label = $this->labels[self::key($meta->channel, $meta->chatId, $meta->threadId)] ?? self::messengerOf($meta->channel);
-            return $this->spread($meta->channel, $meta->chatId, $meta->threadId, static fn(): string => sprintf(t('mirror.answer'), $name, $label, SecretMasker::mask(trim($answer))));
+            return $this->spread($meta->channel, $meta->chatId, $meta->threadId, null, static fn(): string => sprintf(t('mirror.answer'), $name, $label, SecretMasker::mask($answer)));
         } catch (Throwable $e) {
             $this->logger->warning('The answer was not copied to the places of the project', ['run' => $runId, 'error' => $e->getMessage()]);
             return [];
@@ -115,18 +134,40 @@ final class ProjectMirror {
      *
      * @return list<Future<void>>
      */
-    public function posted(string $channel, string $chatId, string $threadId, string $text): array {
-        $label = $this->labels[self::key($channel, $chatId, $threadId)] ?? self::messengerOf($channel);
-        return $this->spread($channel, $chatId, $threadId, static fn(): string => sprintf(t('mirror.job'), $label, SecretMasker::mask(trim($text))));
+    public function posted(int $projectId, string $chatId, string $threadId, string $text): array {
+        try {
+            // the place is found among the places of the job's project: a private chat or a place of another project
+            // is not where the report came from, and its messenger is the one of that place
+            $place = null;
+            foreach ($this->projects->placesOf($projectId) as $candidate) {
+                if ($candidate['chatId'] === $chatId && $candidate['threadId'] === $threadId) {
+                    $place = $candidate;
+                }
+            }
+            if ($place === null) {
+                return [];
+            }
+            $channel = $place['channel'];
+            $label = $this->labels[self::key($channel, $chatId, $threadId)] ?? self::messengerOf($channel);
+            return $this->spread($channel, $chatId, $threadId, $projectId, static fn(): string => sprintf(t('mirror.job'), $label, SecretMasker::mask(trim($text))));
+        } catch (Throwable $e) {
+            $this->logger->warning('A job report was not copied to the places of the project', ['project' => $projectId, 'error' => $e->getMessage()]);
+            return [];
+        }
     }
 
     /**
+     * @param int|null $projectId the project the copy must come from; null — the one bound to the place
      * @param \Closure(): string $text the copy, made once for every place
      * @return list<Future<void>>
      */
-    private function spread(string $channel, string $chatId, string $threadId, \Closure $text): array {
+    private function spread(string $channel, string $chatId, string $threadId, ?int $projectId, \Closure $text): array {
+        // spec: brief/channels.md#поток-проекта-в-нескольких-местах — a private chat with an active project is not a place
+        if (!PlaceKind::shared($chatId, $threadId)) {
+            return [];
+        }
         $project = $this->projects->active($channel, $chatId, $threadId);
-        if ($project === null) {
+        if ($project === null || ($projectId !== null && $project->id !== $projectId)) {
             return [];
         }
         $others = array_values(array_filter(
@@ -140,9 +181,9 @@ final class ProjectMirror {
         $deliveries = [];
         foreach ($others as $place) {
             $deliveries[] = async(function () use ($place, $copy, $project): void {
-                $max = ChannelLimits::of($this->channel, $place['chatId'])->maxMessageLength;
-                $line = mb_strlen($copy) > $max ? mb_substr($copy, 0, max(1, $max - 1)) . '…' : $copy;
                 try {
+                    $max = ChannelLimits::of($this->channel, $place['chatId'])->maxMessageLength;
+                    $line = mb_strlen($copy) > $max ? mb_substr($copy, 0, max(1, $max - 1)) . '…' : $copy;
                     $result = $this->channel->send(new OutgoingMessage($place['chatId'], $line, threadId: $place['threadId'] === '' ? null : $place['threadId']));
                     if (!$result->success) {
                         $this->logger->warning('A place of the project did not take the copy', ['project' => $project->id, 'channel' => $place['channel'], 'error' => $result->errorKind?->value]);
