@@ -67,6 +67,15 @@ final class PlaceFeed {
     }
 
     /** The bot sent a file: a copy is kept as long as the feed is, when it is not too big. */
+    /** A file the bot sent from the disk: kept in the feed only up to its limit, read only then. */
+    public function sentFileAt(string $chatId, ?string $threadId, string $messageId, string $name, string $path, string $kind, ?string $caption): void {
+        $size = @filesize($path);
+        $bytes = $size !== false && $size <= self::FILE_MAX ? @file_get_contents($path) : false;
+        if ($bytes !== false) {
+            $this->sentFile($chatId, $threadId, $messageId, $name, $bytes, $kind, $caption);
+        }
+    }
+
     public function sentFile(string $chatId, ?string $threadId, string $messageId, string $name, string $bytes, string $kind, ?string $caption): void {
         $channel = ($this->channelOf)($chatId);
         if (!$this->place($channel, $chatId)) {

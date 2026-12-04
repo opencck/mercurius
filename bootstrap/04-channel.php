@@ -59,4 +59,4 @@ $logger->info('Telegram route', ['proxy' => $telegram->route() === null ? 'direc
 $wsChannel = new \Mercurius\Messenger\Websocket\WebsocketChannel();
 $channel = new \Mercurius\Messenger\RoutingChannel(new TelegramChannel($telegramApi, logger: $logger), [\Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX => $wsChannel]);
 // spec: brief/participants.md#свои-роли — the chat of the owners: a card or a notice for the owner reaches every owner
-$channel = new \OpenCCK\App\Service\OwnersChannel($channel, $ownerDirectory, new \OpenCCK\Infrastructure\Repository\PostgresOwnerCardRepository($db));
+$channel = new \OpenCCK\App\Service\OwnersChannel($channel, $ownerDirectory, new \OpenCCK\Infrastructure\Repository\PostgresOwnerCardRepository($db), $logger);

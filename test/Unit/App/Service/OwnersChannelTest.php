@@ -142,4 +142,50 @@ final class OwnersChannelTest extends AsyncTestCase {
         self::assertStringEndsWith(sprintf(t('owners.decided_by'), 'Борис'), $edits[0][2] ?? '');
     }
 
+    /** spec: brief/channels.md#возможности-канала — a chat of the WebSocket API gets the limits of its own channel */
+    public function testCapabilitiesOfAWebsocketChatPassThrough(): void {
+        $routing = new \Mercurius\Messenger\RoutingChannel($this->inner, ['ws:' => new \Mercurius\Messenger\Websocket\WebsocketChannel()]);
+        $channel = new OwnersChannel($routing, new OwnerDirectory($this->members, 'telegram', '100'), new InMemoryOwnerCardRepository());
+
+        self::assertInstanceOf(\Mercurius\Messenger\ChatCapabilities::class, $channel);
+        self::assertSame(\Mercurius\Messenger\Websocket\WebsocketChannel::TEXT_MAX, $channel->capabilitiesOf('ws:p1')->maxMessageLength);
+        self::assertSame(\Mercurius\Messenger\ChatKind::Private, $channel->kindOf('ws:p1'));
+    }
+
+    public function testFilesFromTheDiskGoThroughTheInnerChannel(): void {
+        $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'owners-' . bin2hex(random_bytes(4));
+        file_put_contents($path, 'отчёт');
+        try {
+            self::assertInstanceOf(\Mercurius\Messenger\FileUploads::class, $this->channel);
+            $sent = $this->channel->sendMediaFrom('100', \Mercurius\Messenger\MediaKind::Document, 'a.txt', $path);
+        } finally {
+            unlink($path);
+        }
+
+        self::assertTrue($sent->success);
+        self::assertSame(['a.txt'], $this->inner->streamed);
+        self::assertSame($this->inner->uploadLimit, $this->channel->uploadLimit());
+    }
+
+    public function testKindOfOwnersIsPrivate(): void {
+        self::assertSame(\Mercurius\Messenger\ChatKind::Private, $this->channel->kindOf(OwnersChannel::OWNERS));
+    }
+
+    /** A button the channel refused is a line in the log: the card is lost, and nobody would know why. */
+    public function testARefusedButtonIsLogged(): void {
+        $logger = new class extends \Psr\Log\AbstractLogger {
+            /** @var list<array{mixed, string}> */
+            public array $records = [];
+            public function log($level, \Stringable|string $message, array $context = []): void {
+                $this->records[] = [$level, (string) $message];
+            }
+        };
+        $channel = new OwnersChannel($this->inner, new OwnerDirectory($this->members, 'telegram', '100'), new InMemoryOwnerCardRepository(), $logger);
+        $this->inner->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::BadFormat, 'button data over 64 bytes');
+
+        $channel->send(new OutgoingMessage('100', 'Карточка', buttons: [[new Button('Да', 'ap:1:a')]]));
+
+        self::assertCount(1, $logger->records);
+        self::assertSame(\Psr\Log\LogLevel::WARNING, $logger->records[0][0]);
+    }
 }

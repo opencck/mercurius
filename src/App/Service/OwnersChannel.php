@@ -8,15 +8,27 @@ use Closure;
 use Fiber;
 use Mercurius\Messenger\Capabilities;
 use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\ChatCapabilities;
+use Mercurius\Messenger\ChatKind;
+use Mercurius\Messenger\ChatKinds;
 use Mercurius\Messenger\ContactChannel;
+use Mercurius\Messenger\EphemeralChannel;
+use Mercurius\Messenger\FileUploads;
 use Mercurius\Messenger\ForumChannel;
 use Mercurius\Messenger\LocationChannel;
 use Mercurius\Messenger\MediaKind;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\ParseMode;
 use Mercurius\Messenger\PollChannel;
+use Mercurius\Messenger\ReactionChannel;
+use Mercurius\Messenger\RoutingChannel;
 use Mercurius\Messenger\SendErrorKind;
 use Mercurius\Messenger\SendResult;
+use Mercurius\Messenger\SessionStatus;
+use Mercurius\Messenger\SessionStatusChannel;
+use Mercurius\Messenger\StreamingChannel;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use OpenCCK\Domain\Repository\OwnerCardRepository;
 
 use function Mercurius\I18n\t;
@@ -26,9 +38,26 @@ use function Mercurius\I18n\t;
  * are kept; editing any copy (or the card by its id) edits every copy and adds who decided, when the edit comes from
  * an owner's press. Everything else passes to the channel as it is.
  *
+ * Every optional feature of the channel passes through: what the chat's own channel lacks gets the same failure as
+ * from `RoutingChannel` (null, false or a failed result).
+ *
  * spec: brief/participants.md#свои-роли — cards and notices go to every owner, any presses, every copy shows the decision
+ * spec: brief/channels.md#возможности-канала — the capabilities and features of the chat's own channel
  */
-final class OwnersChannel implements Channel, ForumChannel, PollChannel, ContactChannel, LocationChannel, \Mercurius\Messenger\RightsChannel {
+final class OwnersChannel implements
+    Channel,
+    ForumChannel,
+    PollChannel,
+    ContactChannel,
+    LocationChannel,
+    \Mercurius\Messenger\RightsChannel,
+    FileUploads,
+    ChatCapabilities,
+    ChatKinds,
+    StreamingChannel,
+    ReactionChannel,
+    EphemeralChannel,
+    SessionStatusChannel {
     /** the chat id that means "every owner"; never a chat of Telegram or of the WebSocket API */
     public const OWNERS = 'owners';
 
@@ -41,7 +70,21 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
         private readonly Channel $inner,
         private readonly OwnerDirectory $owners,
         private readonly OwnerCardRepository $cards,
+        private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
+
+    /**
+     * A message the channel refused for its form (button data over the channel's limit) is lost with its card;
+     * the log says so where it happened.
+     *
+     * spec: brief/channels.md#кнопки-в-мессенджерах
+     */
+    private function refused(SendResult $result, string $chatId): SendResult {
+        if (!$result->success && $result->errorKind === SendErrorKind::BadFormat) {
+            $this->logger->warning('The channel refused a message', ['chat_id' => $chatId, 'error' => $result->error]);
+        }
+        return $result;
+    }
 
     /** spec: brief/network.md#чтение-мест-агентами — what the bot sends, edits and deletes in places goes to their feed */
     public function useFeed(\OpenCCK\App\Peer\PlaceFeed $feed): void {
@@ -84,7 +127,7 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
 
     public function send(OutgoingMessage $message): SendResult {
         if ($message->chatId !== self::OWNERS) {
-            $sent = $this->inner->send($message);
+            $sent = $this->refused($this->inner->send($message), $message->chatId);
             if ($sent->success && $sent->messageId !== null) {
                 $this->feed?->sent($message->chatId, $message->threadId, $sent->messageId, $message->text, $message->replyToMessageId);
             }
@@ -93,7 +136,7 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
         $copies = [];
         $last = null;
         foreach ($this->owners->chatIds() as $chat) {
-            $last = $this->inner->send(new OutgoingMessage($chat, $message->text, null, $message->parseMode, null, $message->disableLinkPreview, $message->buttons));
+            $last = $this->refused($this->inner->send(new OutgoingMessage($chat, $message->text, null, $message->parseMode, null, $message->disableLinkPreview, $message->buttons)), $chat);
             if ($last->success && $last->messageId !== null) {
                 $copies[] = [$chat, $last->messageId];
             }
@@ -107,7 +150,7 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
     public function edit(string $chatId, string $messageId, string $text, ParseMode $parseMode = ParseMode::Plain, array $buttons = []): SendResult {
         $card = $chatId === self::OWNERS ? (ctype_digit($messageId) ? (int) $messageId : null) : $this->cards->cardOf($chatId, $messageId);
         if ($card === null) {
-            $edited = $this->inner->edit($chatId, $messageId, $text, $parseMode, $buttons);
+            $edited = $this->refused($this->inner->edit($chatId, $messageId, $text, $parseMode, $buttons), $chatId);
             if ($edited->success) {
                 $this->feed?->edited($chatId, $messageId, $text);
             }
@@ -117,7 +160,7 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
         $shown = $presser === null ? $text : $text . "\n\n" . sprintf(t('owners.decided_by'), $presser);
         $result = SendResult::failed(SendErrorKind::NotFound, 'no copy of the card');
         foreach ($this->cards->copies($card) as [$chat, $message]) {
-            $edited = $this->inner->edit($chat, $message, $shown, $parseMode, $buttons);
+            $edited = $this->refused($this->inner->edit($chat, $message, $shown, $parseMode, $buttons), $chat);
             $result = $result->success ? $result : $edited;
         }
         return $result;
@@ -191,6 +234,79 @@ final class OwnersChannel implements Channel, ForumChannel, PollChannel, Contact
 
     public function capabilities(): Capabilities {
         return $this->inner->capabilities();
+    }
+
+    /** The owners' chats are their private chats: their capabilities are those of the first owner's chat. */
+    public function capabilitiesOf(string $chatId): Capabilities {
+        if ($chatId === self::OWNERS) {
+            $first = $this->owners->chatIds()[0] ?? null;
+            if ($first === null) {
+                return $this->inner->capabilities();
+            }
+            $chatId = $first;
+        }
+        return $this->inner instanceof ChatCapabilities ? $this->inner->capabilitiesOf($chatId) : $this->inner->capabilities();
+    }
+
+    public function kindOf(string $chatId): ?ChatKind {
+        if ($chatId === self::OWNERS) {
+            return ChatKind::Private;
+        }
+        return $this->inner instanceof ChatKinds ? $this->inner->kindOf($chatId) : null;
+    }
+
+    public function sendMediaFrom(string $chatId, MediaKind $kind, string $fileName, string $path, ?string $caption = null, ?string $threadId = null): SendResult {
+        $send = function (string $chat, ?string $thread) use ($kind, $fileName, $path, $caption): SendResult {
+            if ($this->inner instanceof FileUploads) {
+                return $this->inner->sendMediaFrom($chat, $kind, $fileName, $path, $caption, $thread);
+            }
+            $content = @file_get_contents($path);
+            return $content === false
+                ? SendResult::failed(SendErrorKind::NotFound, 'the file to upload is not readable')
+                : $this->inner->sendMedia($chat, $kind, $fileName, $content, $caption, $thread);
+        };
+        if ($chatId === self::OWNERS) {
+            return $this->toEveryOwner(fn(string $chat): SendResult => $send($chat, null));
+        }
+        $sent = $send($chatId, $threadId);
+        if ($sent->success && $sent->messageId !== null) {
+            $this->feed?->sentFileAt($chatId, $threadId, $sent->messageId, $fileName, $path, $kind->value, $caption);
+        }
+        return $sent;
+    }
+
+    public function uploadLimit(): int {
+        return $this->inner instanceof FileUploads ? $this->inner->uploadLimit() : RoutingChannel::IN_MEMORY_MAX;
+    }
+
+    public function startStream(string $chatId, ?string $threadId, string $text): ?string {
+        return $this->inner instanceof StreamingChannel ? $this->inner->startStream($chatId, $threadId, $text) : null;
+    }
+
+    public function appendStream(string $chatId, string $streamId, string $delta): bool {
+        return $this->inner instanceof StreamingChannel && $this->inner->appendStream($chatId, $streamId, $delta);
+    }
+
+    public function stopStream(string $chatId, string $streamId, ?string $finalText = null): bool {
+        return $this->inner instanceof StreamingChannel && $this->inner->stopStream($chatId, $streamId, $finalText);
+    }
+
+    public function react(string $chatId, string $messageId, string $emoji): bool {
+        return $this->inner instanceof ReactionChannel && $this->inner->react($chatId, $messageId, $emoji);
+    }
+
+    public function unreact(string $chatId, string $messageId, string $emoji): bool {
+        return $this->inner instanceof ReactionChannel && $this->inner->unreact($chatId, $messageId, $emoji);
+    }
+
+    public function sendEphemeral(string $chatId, string $userId, string $text, ?string $threadId = null): SendResult {
+        return $this->inner instanceof EphemeralChannel
+            ? $this->inner->sendEphemeral($chatId, $userId, $text, $threadId)
+            : SendResult::failed(SendErrorKind::NotFound, 'no ephemeral messages');
+    }
+
+    public function setStatus(string $chatId, ?string $threadId, SessionStatus $status): bool {
+        return $this->inner instanceof SessionStatusChannel && $this->inner->setStatus($chatId, $threadId, $status);
     }
 
     public function createTopic(string $chatId, string $name): ?string {
