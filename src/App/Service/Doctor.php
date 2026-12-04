@@ -41,11 +41,25 @@ final class Doctor {
         private readonly ?\Closure $unknownSettings = null,
         /** @var (\Closure(): list<\OpenCCK\Domain\Mcp\McpServer>)|null the MCP connections of every context */
         private readonly ?\Closure $mcp = null,
+        /** @var (\Closure(): bool)|null whether Slack knows the bot token (auth.test); null — Slack is off */
+        private readonly ?\Closure $slack = null,
     ) {}
 
     /** @return list<array{string, string, string}> status, what, details */
     public function run(): array {
-        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->audit(), ...$this->services(), ...$this->botApi(), ...$this->mcp()];
+        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->audit(), ...$this->services(), ...$this->botApi(), ...$this->slack(), ...$this->mcp()];
+    }
+
+    /**
+     * spec: brief/channels.md#slack-подключение — the bot token answers auth.test
+     *
+     * @return list<array{string, string, string}>
+     */
+    private function slack(): array {
+        if ($this->slack === null) {
+            return [];
+        }
+        return [($this->slack)() ? [self::OK, 'Slack', t('service.doctor.otvechaet')] : [self::FAIL, 'Slack', t('service.doctor.ne_otvechaet') . 'auth.test) — SLACK_BOT_TOKEN']];
     }
 
     /**

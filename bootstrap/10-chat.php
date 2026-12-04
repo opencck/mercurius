@@ -140,6 +140,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\Infrastructure\Repository\PostgresTraceRepository $traces
  * @var OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository $transcript
  * @var OpenCCK\App\Agent\Trace\Tracer $tracer
+ * @var Mercurius\Messenger\Slack\SlackGateway|null $slackGateway
  * @var OpenCCK\App\Vault\Vault $vault
  * @var OpenCCK\Infrastructure\Llm\Claude\ClaudeSubscription|null $claudeSubscription
  * @var OpenCCK\Infrastructure\Llm\Antigravity\AntigravitySubscription|null $antigravitySubscription
@@ -212,13 +213,14 @@ $messageRelays = new \OpenCCK\Infrastructure\Repository\PostgresMessageRelayRepo
 $recipients->usePlaces(static function () use ($groupRepository, $projectRepository): array {
     $places = [];
     $titles = [];
-    $groups = array_values(array_filter($groupRepository->all(), static fn(\OpenCCK\Domain\Group\Group $g): bool => $g->channel === TelegramChannel::NAME && $g->status === \OpenCCK\Domain\Group\Group::APPROVED));
-    $supers = array_map(static fn(\OpenCCK\Domain\Group\Group $g): string => $g->title, array_filter($groups, static fn(\OpenCCK\Domain\Group\Group $g): bool => str_starts_with($g->chatId, '-100')));
+    // spec: brief/channels.md#slack-каналы-и-треды — the approved groups of every messenger: a channel of Slack is one
+    $groups = array_values(array_filter($groupRepository->all(), static fn(\OpenCCK\Domain\Group\Group $g): bool => $g->status === \OpenCCK\Domain\Group\Group::APPROVED));
+    $supers = array_map(static fn(\OpenCCK\Domain\Group\Group $g): string => $g->title, array_filter($groups, static fn(\OpenCCK\Domain\Group\Group $g): bool => $g->channel === TelegramChannel::NAME && str_starts_with($g->chatId, '-100')));
     $count = array_count_values(array_map(static fn(\OpenCCK\Domain\Group\Group $g): string => mb_strtolower($g->title), $groups));
     foreach ($groups as $group) {
         // a group Telegram turned into a supergroup stays in the list under its old number: it cannot be written
         // to any more, the supergroup of the same title is the place
-        if (!str_starts_with($group->chatId, '-100') && in_array($group->title, $supers, true)) {
+        if ($group->channel === TelegramChannel::NAME && !str_starts_with($group->chatId, '-100') && in_array($group->title, $supers, true)) {
             continue;
         }
         $titles[$group->chatId] = $group->title;
@@ -228,7 +230,7 @@ $recipients->usePlaces(static function () use ($groupRepository, $projectReposit
     }
     foreach ($projectRepository->all(200) as $project) {
         foreach ($projectRepository->topicsOf($project->id) as $topic) {
-            if ($topic['channel'] !== TelegramChannel::NAME || !isset($titles[$topic['chatId']]) || $topic['threadId'] === '') {
+            if (!isset($titles[$topic['chatId']]) || $topic['threadId'] === '') {
                 continue;
             }
             $places[] = ['chat' => $topic['chatId'], 'thread' => $topic['threadId'], 'label' => $titles[$topic['chatId']] . ' / ' . $project->name, 'names' => [$project->name]];
@@ -239,7 +241,8 @@ $recipients->usePlaces(static function () use ($groupRepository, $projectReposit
 // what the agent sent to a place on a request from another chat is a note in the conversation of that place
 $recipients->useRecorder(static function (string $chat, ?string $thread, string $what, \OpenCCK\Domain\Entity\Member $by) use ($conversations, $transcript): void {
     $transcript->appendUser(
-        $conversations->openConversation($by->id, TelegramChannel::NAME, $chat, $thread ?? ''),
+        // the messenger of the place is told by its chat: slack:… is Slack's
+        $conversations->openConversation($by->id, str_starts_with($chat, \Mercurius\Messenger\Slack\SlackChannel::PREFIX) ? \Mercurius\Messenger\Slack\SlackChannel::NAME : TelegramChannel::NAME, $chat, $thread ?? ''),
         null,
         sprintf(\Mercurius\I18n\t('tool.send_message.place_note'), $by->displayName ?? '#' . $by->id, mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($what), 0, 2000)),
     );
@@ -271,7 +274,7 @@ $chat = new ChatService(
     new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
     new JobCommands($jobRepository, $jobScheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
-    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...)),
+    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...)),
     new \OpenCCK\App\Service\SettingsCommands($settingsService, $restarter),
     new \OpenCCK\App\Service\PeerCommands($peerNetwork, $peerRepository, $peerModelAdmin),
     $groupGate,
