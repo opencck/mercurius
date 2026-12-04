@@ -175,9 +175,12 @@ final class AgentPosts {
      *
      * @param list<array{name: string, bytes: string, mediaType?: string}> $files
      */
-    public function deliver(Member $agent, AgentPlace $place, string $text, array $files): ?string {
+    public function deliver(Member $agent, AgentPlace $place, string $text, array $files, bool $asks = false): ?string {
         $thread = $place->threadId === '' ? null : $place->threadId;
-        $sent = $this->channel->send(new OutgoingMessage($place->chatId, sprintf(t('peer.post.header'), $agent->displayName ?? '#' . $agent->id) . $text, threadId: $thread));
+        // spec: brief/network.md#сообщения-агента-в-места — the header tells people a question (the agent answers it
+        //       here) from a message (nobody answers it)
+        $header = t($asks ? 'peer.ask.header' : 'peer.post.header');
+        $sent = $this->channel->send(new OutgoingMessage($place->chatId, sprintf($header, $agent->displayName ?? '#' . $agent->id) . $text, threadId: $thread));
         if (!$sent->success) {
             $this->logger->notice('A message of an agent was not delivered', ['agent' => $agent->id, 'error' => $sent->error]);
             return $sent->error ?? 'the messenger refused it';
@@ -251,7 +254,7 @@ final class AgentPosts {
             $taken = $this->posts->find($agent->id, $messageId)['taskId'] ?? null;
             return ($taken === null ? null : $peers->task($taken)) ?? throw new AgentPostRefused('this question is being asked');
         }
-        $why = $this->deliver($agent, $place, $text, $files);
+        $why = $this->deliver($agent, $place, $text, $files, true);
         if ($why !== null) {
             $this->posts->release($agent->id, $messageId);
             throw new AgentPostRefused('the question was not delivered: ' . $why);

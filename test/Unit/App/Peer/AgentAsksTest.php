@@ -100,7 +100,10 @@ final class AgentAsksTest extends AsyncTestCase {
     public function testAskSendsToPlaceAndSubmitsRun(): void {
         $task = $this->ask();
 
-        self::assertSame([['send', '-100500', sprintf(t('peer.post.header'), 'helper') . 'Как дела?']], $this->stack->channel->log);
+        // spec: brief/network.md#сообщения-агента-в-места — people see at once it is a question, which the agent answers here
+        self::assertSame([['send', '-100500', sprintf(t('peer.ask.header'), 'helper') . 'Как дела?']], $this->stack->channel->log);
+        self::assertStringContainsString('❓', t('peer.ask.header'));
+        self::assertNotSame(t('peer.post.header'), t('peer.ask.header'));
         self::assertCount(1, $this->submitted);
         [$who, $message, , $silence, $outside] = $this->submitted[0];
         self::assertSame([$this->agent->id, false, 'agent:helper', '-100500', '7'], [$who->id, $silence, $outside, $message->chatId, $message->threadId]);

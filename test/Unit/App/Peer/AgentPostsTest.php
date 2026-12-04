@@ -93,6 +93,7 @@ final class AgentPostsTest extends AsyncTestCase {
 
         self::assertSame([['send', '-100500', sprintf(t('peer.post.header'), 'helper') . 'Сборка готова']], $this->stack->channel->log);
         self::assertSame(['7'], $this->stack->channel->threads);
+        self::assertStringContainsString('📢', t('peer.post.header'), 'a message, nobody answers it');
     }
 
     public function testPostWritesNoteToPlace(): void {
