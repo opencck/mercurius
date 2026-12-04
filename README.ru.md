@@ -39,7 +39,7 @@ Telegram от [@BotFather](https://t.me/BotFather) и ключ OpenRouter или
 1. Клонировать код и сабмодули пакетов (референсы для запуска не нужны):
    ```sh
    git clone https://github.com/opencck/mercurius.git && cd mercurius
-   git submodule update --init --depth 1 packages/llm packages/connectors packages/messenger packages/search packages/i18n packages/mcp-client packages/memory packages/peer skills/skill-creator skills/memory-file
+   git submodule update --init --depth 1 packages/llm packages/connectors packages/messenger packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/todo skills/skill-creator skills/memory-file
    ```
 2. Скопировать `.env.example` в `.env` (права `600`) и заполнить: как минимум `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_ID`
    (ваш id в Telegram), один ключ провайдера моделей (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `MOONSHOT_API_KEY`, `KIMI_CODE_API_KEY` для подписки Kimi Code или ключ провайдера из списка Hermes, например `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `ZAI_API_KEY`, `DASHSCOPE_API_KEY`, `GROQ_API_KEY` — полный список в `.env.example`), `POSTGRES_PASSWORD`, `SANDBOX_TOKEN`

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "aaa0c64f7c31802fe81753a4375c1ea2",
+    "content-hash": "3c812069174dae9dfae94a07d50f7db0",
     "packages": [
         {
             "name": "amphp/amp",
@@ -3165,7 +3165,78 @@
             "dist": {
                 "type": "path",
                 "url": "packages/messenger",
-                "reference": "b6406d80570637a57b4d9419ff07ced3ab44d703"
+                "reference": "43220f0f473de8af578351ace74537fcdef8544d"
+            },
+            "require": {
+                "amphp/amp": "^3",
+                "ext-json": "*",
+                "ext-mbstring": "*",
+                "php": ">=8.2",
+                "psr/log": "^3",
+                "revolt/event-loop": "^1"
+            },
+            "require-dev": {
+                "amphp/phpunit-util": "^3",
+                "phpstan/phpstan": "^2",
+                "phpunit/phpunit": "^9.6",
+                "psalm/plugin-phpunit": "^0.22.2",
+                "vimeo/psalm": "^6"
+            },
+            "suggest": {
+                "opencck/mercurius-messenger-telegram": "the Telegram Bot API adapter",
+                "phpunit/phpunit": "to run Mercurius\\Messenger\\Testing\\ChannelContract against a channel of your own"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Mercurius\\Messenger\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Mercurius\\Messenger\\Test\\": "test/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "php -d zend.assertions=1 -d assert.exception=1 vendor/bin/phpunit --exclude-group integration"
+                ],
+                "phpstan": [
+                    "phpstan analyse --no-progress --memory-limit=1G"
+                ],
+                "psalm": [
+                    "psalm --no-progress --show-info=false"
+                ],
+                "check": [
+                    "@test",
+                    "@phpstan",
+                    "@psalm"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Unified messaging channel interface for AMPHP v3: a normalized message model, capabilities, optional features, routing, a chat dispatcher and a WebSocket channel; messenger adapters live in their own packages",
+            "keywords": [
+                "agent",
+                "amphp",
+                "async",
+                "bot",
+                "chat",
+                "messenger"
+            ],
+            "transport-options": {
+                "symlink": false,
+                "relative": true
+            }
+        },
+        {
+            "name": "opencck/mercurius-messenger-telegram",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "packages/messenger-telegram",
+                "reference": "5a770e709fec2d5075eeab6055b89d2fd13e78a1"
             },
             "require": {
                 "amphp/amp": "^3",
@@ -3174,6 +3245,7 @@
                 "amphp/sync": "^2",
                 "ext-json": "*",
                 "ext-mbstring": "*",
+                "opencck/mercurius-messenger": "dev-master",
                 "php": ">=8.2",
                 "psr/log": "^3",
                 "revolt/event-loop": "^1"
@@ -3188,12 +3260,12 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "Mercurius\\Messenger\\": "src/"
+                    "Mercurius\\Messenger\\Telegram\\": "src/"
                 }
             },
             "autoload-dev": {
                 "psr-4": {
-                    "Mercurius\\Messenger\\Test\\": "test/"
+                    "Mercurius\\Messenger\\Telegram\\Test\\": "test/"
                 }
             },
             "scripts": {
@@ -3218,7 +3290,7 @@
             "license": [
                 "MIT"
             ],
-            "description": "Unified messaging channel interface with a normalized message model and an async Telegram Bot API adapter (webhook and long polling) on AMPHP v3",
+            "description": "Async Telegram Bot API adapter (webhook and long polling) for the mercurius-messenger channel model on AMPHP v3",
             "keywords": [
                 "agent",
                 "amphp",
@@ -8127,6 +8199,7 @@
         "opencck/mercurius-mcp-client": 20,
         "opencck/mercurius-memory": 20,
         "opencck/mercurius-messenger": 20,
+        "opencck/mercurius-messenger-telegram": 20,
         "opencck/mercurius-peer": 20,
         "opencck/mercurius-search": 20,
         "opencck/mercurius-todo": 20

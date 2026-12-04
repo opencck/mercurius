@@ -145,3 +145,7 @@
 	path = references/bolt-python-support-agent
 	url = https://github.com/slack-samples/bolt-python-support-agent
 	shallow = true
+[submodule "packages/messenger-telegram"]
+	path = packages/messenger-telegram
+	url = https://github.com/opencck/mercurius-messenger-telegram.git
+	branch = master
