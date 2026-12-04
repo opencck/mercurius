@@ -77,6 +77,8 @@ final class AgentLoop {
     /** an empty answer whose input cost this much (USD) is retried once: each retry bills the whole input again */
     private const COSTLY_EMPTY_USD = 0.25;
     public const TEXT_ACTION_NOTE = 'agent.agent_loop.text_action';
+    /** the browser: the pages it leaves open go into the note of the run */
+    private const BROWSER = 'browser';
     /** the tool that wakes the agent later: a promise to come back stands on it */
     private const JOB_CREATE = 'job_create';
     /** a verb of the agent's own future action, Russian and English */
@@ -846,9 +848,49 @@ final class AgentLoop {
             if ($note !== '') {
                 $this->transcript->appendUser($state->run->conversationId, $state->run->id, $note);
             }
+            $pages = $this->pagesNote($state->run->id);
+            if ($pages !== '') {
+                $this->transcript->appendUser($state->run->conversationId, $state->run->id, $pages);
+            }
         } catch (Throwable $e) {
             $this->logger->error('Could not save the final answer', ['run' => $state->run->id, 'error' => $e::class]);
         }
+    }
+
+    /**
+     * The pages the run left open in the browser, the last of each profile, kept with its answer: later runs see earlier
+     * ones without their tool rounds and would not know where the work stopped. Secrets in an address are masked.
+     *
+     * spec: brief/agent-loop.md#страницы-браузера-в-истории
+     */
+    private function pagesNote(int $runId): string {
+        $calls = [];
+        $pages = [];
+        try {
+            foreach ($this->transcript->runEntries($runId) as $entry) {
+                foreach ($entry->message->toolCalls as $call) {
+                    $calls[$call->id] = $call;
+                }
+                $call = $entry->message->toolCallId === null ? null : ($calls[$entry->message->toolCallId] ?? null);
+                if ($call === null || $call->name !== self::BROWSER || preg_match('~https?://[^\s<>"\']+~u', $entry->message->content, $found) !== 1) {
+                    continue;
+                }
+                /** @var mixed $args */
+                $args = json_decode($call->argumentsJson, true);
+                /** @var mixed $profile */
+                $profile = is_array($args) ? ($args['profile'] ?? null) : null;
+                $profile = is_string($profile) && $profile !== '' ? mb_substr($profile, 0, 32) : 'main';
+                unset($pages[$profile]);
+                $pages[$profile] = mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($found[0]), 0, 300);
+            }
+        } catch (Throwable $e) {
+            $this->logger->warning('Pages of the run were not listed', ['run' => $runId, 'error' => $e::class]);
+        }
+        $lines = [];
+        foreach (array_slice($pages, -3, null, true) as $profile => $url) {
+            $lines[] = $profile . ' — ' . $url;
+        }
+        return $lines === [] ? '' : sprintf(t('agent.agent_loop.pages_note'), implode('; ', $lines));
     }
 
     /**
