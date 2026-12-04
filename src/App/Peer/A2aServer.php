@@ -825,7 +825,7 @@ final class A2aServer implements JobRuns {
         $stale = $this->peers->stale(($this->now)()->modify(sprintf('-%d seconds', self::STALE_SECONDS)));
         foreach ($stale as $task) {
             ($this->cancels[$task->id] ?? null)?->cancel();
-            $this->peers->updateTask($task->id, A2aTask::FAILED, null, t('peer.a2a_server.zadacha_ne_zakonchilas_za_chas'));
+            $this->finishTask($task->id, A2aTask::FAILED, t('peer.a2a_server.zadacha_ne_zakonchilas_za_chas'));
         }
         return count($stale);
     }
@@ -885,16 +885,16 @@ final class A2aServer implements JobRuns {
             $raced = $this->peers->taskByMessage($agent->id, $messageId);
             return $raced === null ? self::error($id, self::ERR_INVALID_PARAMS, 'task was not created') : self::result($id, $this->view($raced), $v1);
         }
+        // spec: brief/network.md#личка-агента-как-место — the task goes to the private conversation of the agent
+        $this->feed?->asked($agent->id, $agent->displayName ?? '#' . $agent->id, $contextId, $taskId, $text, $files);
         if ($refusal !== null) {
-            $this->peers->updateTask($taskId, A2aTask::REJECTED, null, $refusal);
+            $this->finishTask($taskId, A2aTask::REJECTED, $refusal);
             $this->logger->notice('A2A task refused', ['agent' => $agent->id, 'reason' => $refusal]);
         } else {
             /** @var mixed $metadata */
             $metadata = $message['metadata'] ?? null;
             /** @var mixed $named a task may name the project it belongs to; without it the working project of the agent is taken */
             $named = is_array($metadata) ? ($metadata['project'] ?? null) : null;
-            // spec: brief/network.md#личка-агента-как-место — the task goes to the private conversation of the agent
-            $this->feed?->asked($agent->id, $agent->displayName ?? '#' . $agent->id, $contextId, $taskId, $text, $files);
             $this->start($agent, $taskId, $contextId, $text . $this->keep($agent, $taskId, $files), $via, $lead['tokens'], is_string($named) || is_int($named) ? (string) $named : null);
         }
         $task = $this->peers->task($taskId);
@@ -906,7 +906,7 @@ final class A2aServer implements JobRuns {
         //       it names): the chat of the task is put there before anything looks for the project of the chat
         $misplaced = $this->channels?->place($agent, 'a2a-' . $agent->id . '-' . $contextId, $project);
         if ($misplaced !== null) {
-            $this->peers->updateTask($taskId, A2aTask::REJECTED, null, $misplaced);
+            $this->finishTask($taskId, A2aTask::REJECTED, $misplaced);
             return;
         }
         $conversation = $this->conversations->openConversation($agent->id, self::CHANNEL, 'a2a-' . $agent->id . '-' . $contextId);
@@ -916,7 +916,7 @@ final class A2aServer implements JobRuns {
         $limits = $tokens === null ? $policy->run : new \OpenCCK\Domain\Agent\RunLimits($policy->run->maxTurns, max(1, min($policy->run->tokenBudget, $tokens)), $policy->run->runTimeout, $policy->run->toolTimeout);
         $run = $this->runs->start($conversation, $agent->id, $this->model, $limits);
         if ($run === null) {
-            $this->peers->updateTask($taskId, A2aTask::REJECTED, null, t('peer.a2a_server.v_etom_kontekste_uzhe_idet'));
+            $this->finishTask($taskId, A2aTask::REJECTED, t('peer.a2a_server.v_etom_kontekste_uzhe_idet'));
             return;
         }
         // spec: brief/network.md#незнакомый-агент-стучится — who gave the task and how it came: the agent
@@ -942,7 +942,7 @@ final class A2aServer implements JobRuns {
                 $final = $this->loop->run($run, $this->policyIn($agent, $run->conversationId), $agent, new SilentObserver(), $cancel->getCancellation());
             } catch (Throwable $e) {
                 $this->logger->error('A2A task failed', ['task' => $task->id, 'error' => $e::class]);
-                $this->peers->updateTask($task->id, A2aTask::FAILED, null, t('peer.a2a_server.vnutrennyaya_oshibka_agenta'));
+                $this->finishTask($task->id, A2aTask::FAILED, t('peer.a2a_server.vnutrennyaya_oshibka_agenta'));
                 $this->tell($task, A2aTask::FAILED);
                 return;
             } finally {
@@ -967,7 +967,7 @@ final class A2aServer implements JobRuns {
                 }
             }
             [$state, $text] = $this->outcome($final);
-            $this->peers->updateTask($task->id, $state, null, $text);
+            $this->finishTask($task->id, $state, $text);
             $this->tell($task, $state);
         });
     }
@@ -1010,13 +1010,21 @@ final class A2aServer implements JobRuns {
      *      a task ends; hermes posts to a callback URL, here a notice goes over the connection both sides proved
      * spec: brief/network.md#как-устроен-вход-mcp — and into the sessions of /mcp of the same key
      */
-    private function tell(A2aTask $task, string $state): void {
-        // spec: brief/network.md#личка-агента-как-место — the answer goes after its task; a question in a place is not
-        //       the private conversation
-        if ($this->feed !== null && !str_starts_with($task->contextId, 'ask-')) {
-            $ended = $this->peers->task($task->id);
-            $this->feed->answered($task->principalId, $task->contextId, $task->id, ($ended !== null ? $ended->result : null) ?? $state);
+    /**
+     * A task ends: its state and words are kept, and the end goes to the private conversation of its agent after its
+     * question (a question in a place is not that conversation).
+     *
+     * spec: brief/network.md#личка-агента-как-место
+     */
+    private function finishTask(string $taskId, string $state, ?string $text): void {
+        $this->peers->updateTask($taskId, $state, null, $text);
+        $task = $this->feed === null ? null : $this->peers->task($taskId);
+        if ($task !== null && !str_starts_with($task->contextId, 'ask-')) {
+            $this->feed?->answered($task->principalId, $task->contextId, $task->id, $text ?? $state);
         }
+    }
+
+    private function tell(A2aTask $task, string $state): void {
         if ($this->links === null && $this->listeners === null) {
             return;
         }
@@ -1100,7 +1108,7 @@ final class A2aServer implements JobRuns {
         if ($task->runId !== null) {
             $this->runs->transition($task->runId, \OpenCCK\Domain\Agent\RunStatus::WaitingApproval, \OpenCCK\Domain\Agent\RunStatus::Stopped);
         }
-        $this->peers->updateTask($task->id, A2aTask::CANCELED, null, t('peer.a2a_server.otmeneno_veduschim_agentom'));
+        $this->finishTask($task->id, A2aTask::CANCELED, t('peer.a2a_server.otmeneno_veduschim_agentom'));
         $canceled = $this->peers->task($task->id) ?? $task;
         return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $this->view($canceled)];
     }

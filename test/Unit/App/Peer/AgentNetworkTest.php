@@ -647,4 +647,20 @@ final class AgentNetworkTest extends AsyncTestCase {
         [, $post] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 4, 'method' => 'PostMessage', 'params' => ['place' => 'private', 'text' => 'x', 'messageId' => 'p1']]);
         self::assertNotNull(self::dig($post, 'error'), 'nobody posts into a private conversation');
     }
+
+    /** spec: brief/network.md#личка-агента-как-место — a task that ends without a run (refused) ends in the feed too */
+    public function testARefusedTaskEndsInThePrivateConversation(): void {
+        $this->follower(new ScriptedLlm([]));
+        $this->placesAtTheFollower();
+        $repository = new \OpenCCK\Infrastructure\Repository\InMemoryPlaceFeedRepository();
+        $this->server->usePlaceFiles(new \OpenCCK\App\Peer\PlaceFiles($repository, static fn(): ?string => null, str_repeat('k', 32), null, static fn(): int => time()));
+        $this->server->useFeed(new \OpenCCK\App\Peer\PlaceFeed($repository, static fn(): bool => false, static fn(): string => 'telegram', static fn(): \DateTimeImmutable => new \DateTimeImmutable()));
+        $leader = $this->leaderAgent();
+
+        $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'SendMessage', 'params' => ['message' => ['messageId' => 'm-deep', 'contextId' => 'ctx-d', 'role' => 'ROLE_USER', 'parts' => [['text' => 'Слишком глубоко']]], 'metadata' => ['mercurius' => ['depth' => A2aServer::MAX_DEPTH, 'path' => ['a', 'b', 'c']]]]]);
+        [, $read] = $this->server->handle($leader, ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ReadPlace', 'params' => ['place' => 'private']]);
+
+        self::assertSame(['Слишком глубоко', sprintf(t('peer.a2a_server.tsepochka_delegirovaniya_dlinnee'), A2aServer::MAX_DEPTH)], [self::dig($read, 'result', 'entries', 0, 'text'), self::dig($read, 'result', 'entries', 1, 'text')], (string) json_encode($read, JSON_UNESCAPED_UNICODE));
+        self::assertSame([], $this->follower->llm->requests, 'no run');
+    }
 }
