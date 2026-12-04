@@ -20,6 +20,8 @@
 | [Realtyxxx/hermes-plugin-antigravity-agy](https://github.com/Realtyxxx/hermes-plugin-antigravity-agy) | [hermes-plugin-antigravity-agy/](hermes-plugin-antigravity-agy/) | `main` (автором не поддерживается, `agy` 1.2) | `ec07f86` | 2026-09-28 | 2026-11-26 | [notes/hermes-antigravity-agy.md](../docs/notes/hermes-antigravity-agy.md) |
 | [MoonshotAI/kimi-code](https://github.com/MoonshotAI/kimi-code) | [kimi-code/](kimi-code/) | `main` | `a6ac07d` | 2026-11-28 | 2026-11-28 | [notes/kimi-code.md](../docs/notes/kimi-code.md) |
 | [NousResearch/hermes-labs-plugins](https://github.com/NousResearch/hermes-labs-plugins) | [hermes-labs-plugins/](hermes-labs-plugins/) | `main` | `9ab596a` | 2026-11-29 | 2026-11-30 | — (образец подписки GitHub Copilot: плагин `github-copilot`) |
+| [slackapi/python-slack-sdk](https://github.com/slackapi/python-slack-sdk) | [python-slack-sdk/](python-slack-sdk/) | `main` | `401d15c` | 2026-12-03 | 2026-12-04 | [notes/python-slack-sdk.md](../docs/notes/python-slack-sdk.md) |
+| [slack-samples/bolt-python-support-agent](https://github.com/slack-samples/bolt-python-support-agent) | [bolt-python-support-agent/](bolt-python-support-agent/) | `main` | `113837e` | 2026-12-04 | 2026-12-04 | [notes/slack-support-agent.md](../docs/notes/slack-support-agent.md) |
 
 - **Коммит** — версия, на которую указывает сабмодуль; источник истины — `git submodule status`. Таблица должна с ним совпадать.
 - **Проверено** — дата, когда репозиторий последний раз сверяли с upstream (даже если обновлений не было).
@@ -71,6 +73,18 @@
 - Что это значит для проекта: <что перенять, что устарело в наших выводах или коде>
 - Что обновлено у нас: <конспект, BRIEF.md, код, ссылки> / «ничего не требуется»
 ```
+
+### 2026-12-04 — python-slack-sdk, bolt-python-support-agent: добавлены
+
+- Что это: официальный Python SDK Slack (`slackapi/python-slack-sdk`: клиент Socket Mode, Web API с обработчиками
+  повторов, помощник стриминга, загрузка файлов, проверка подписи) и официальный образец агента поддержки
+  (`slack-samples/bolt-python-support-agent`: три варианта — Claude Agent SDK, OpenAI Agents SDK, Pydantic AI — с
+  манифестом, сессиями, статусом, стримингом, кнопками обратной связи).
+- Зачем проекту: образцы для адаптера Slack на PHP (пакет `opencck/mercurius-messenger-slack`): своего SDK на PHP у
+  Slack нет, поэтому протокол Socket Mode, повторы по `Retry-After` и стрим берём из первоисточника; агентский
+  интерфейс — из образца Slack, адаптер в целом — из Hermes (`plugins/platforms/slack/`). Оба взяты shallow-клоном.
+- Что обновлено у нас: конспекты `docs/notes/python-slack-sdk.md`, `slack-support-agent.md`, `slack-agents.md` (по
+  статьям `docs/slack-*.md`), `hermes-agent-slack.md`, `messengers-capabilities.md`; строки в `brief/knowledge.md`.
 
 ### 2026-12-01 — skill-amphp: `5553260` → `6172ef9`
 

@@ -56,7 +56,7 @@ reviewed: 2026-11-16
 
 Результат отправки — `SendResult(success, message_id, error, raw_response, retryable, retry_after, continuation_message_ids, error_kind)` (`base.py@e96221fa:L1570-L1585`). `error_kind` — платформо-независимая классификация: `too_long`, `bad_format`, `forbidden`, `not_found`, `rate_limited`, `transient`, `unknown` (`base.py@e96221fa:L1592-L1598`). Серверную задержку `retry_after` база спит сама не дольше 60 с; более длинный штраф возвращается как типизированный отказ, и ожидание берёт на себя журнал доставки — иначе 97-минутный FloodWait замораживал весь приём (`base.py@e96221fa:L1588-L1591`).
 
-Пошаговая инструкция для нового адаптера — `references/hermes-agent/gateway/platforms/ADDING_A_PLATFORM.md` и `website/docs/developer-guide/adding-platform-adapters.md` (не прочитаны, см. раздел 14).
+Пошаговая инструкция для нового адаптера — `references/hermes-agent/gateway/platforms/ADDING_A_PLATFORM.md` и `website/docs/developer-guide/adding-platform-adapters.md` (первый прочитан — раздел «База адаптеров платформ (`base.py`)»; второй не прочитан, см. раздел 14).
 
 ### 2.3. Нормализованное входящее событие
 
@@ -718,6 +718,62 @@ reviewed: 2026-11-16
 Каталог данных (`configuration.md@e96221fa:L19-L32`, `docker.md@e96221fa:L282-L298`): `config.yaml`, `.env`, `auth.json`, `SOUL.md`, `state.db` (SQLite: сессии, журнал доставки, расход), `sessions/`, `memories/`, `skills/`, `cron/`, `hooks/`, `logs/`, `pairing/`, `sandboxes/`, `home/` (HOME для подпроцессов инструментов), `cache/`.
 
 Замечание про SQLite в контейнере: режим WAL повреждается на bind-mount через границу виртуальной машины (virtiofs, 9p) — hermes определяет тип монтирования и переключает журнал (`docker.md@e96221fa:L300-L311`). К Меркурию с PostgreSQL не относится.
+
+## База адаптеров платформ (`base.py`)
+
+Сверка 2026-12-04 под общую модель мессенджера Меркурия (Telegram, WebSocket, Slack, дальше WhatsApp, MAX). Таблица методов — в разделе 2.2; здесь — как база объявляет возможности, что делает за адаптер и как откатывается. Ссылки — `references/hermes-agent/gateway/platforms/base.py@e96221fa:L…`, если не указан другой файл. Адаптер Slack целиком — [hermes-agent-slack.md](hermes-agent-slack.md).
+
+**Флаги возможностей — атрибуты класса** `BasePlatformAdapter` (L1780), а не методы; шлюз читает их через `getattr` и выбирает путь без ветвлений по платформе:
+
+| Флаг | По умолчанию | Смысл |
+|---|---|---|
+| `supports_code_blocks` (L1785) | `False` | `format_message` рисует ``` как блок кода; прогресс инструментов шлёт голую команду в блоке, иначе — превью |
+| `supports_status_text` (L1787) | `False` | индикатор работы — текстовая строка; шлюз кладёт туда живую фразу (`set_status_text`, L1789-L1797), адаптер показывает её при следующем обновлении индикатора без лишних вызовов API |
+| `supports_async_delivery` (L1802) | `True` | канал может начать новый ход после конца текущего (результат фонового субагента); `False` у API-сервера, чтобы инструменты не обещали доставку |
+| `splits_long_messages` (L1804) | `False` | `send()` сам режет текст через `truncate_message`, шлюз не режет |
+| `typed_command_prefix` (L1806) | `"/"` | что пользователь всегда может напечатать перед командой (`"!"` в Slack, где `/` съедает клиент) |
+| `supports_inchannel_continuable` (L1810) | `False` | плоская доставка cron в канал и продолжение обычным ответом; `False` безопасно откатывается на тред |
+| `interactive_resume` (L1819) | `True` | после рестарта спросить человека «что дальше» или (webhook) доделать молча |
+| `MAX_MESSAGE_LENGTH` | 4096 | читается через `max_message_length_for_chat` (L1905-L1909); длину считает `message_len_fn` (L1900-L1903; Telegram — UTF-16) |
+| `REQUIRES_EDIT_FINALIZE` (L2609) | `False` | поверхности с состоянием «в процессе» (карточки DingTalk) получают финальную правку даже без изменений |
+
+Плюс методы-признаки: `supports_draft_streaming(chat_type, metadata, chat_id)` (L1934-L1940), `supports_exec_approval_buttons()` — истина, если адаптер переопределил `_send_exec_approval_prompt` (L2739-L2742), `streaming_overflow_limit()` (L1947-L1951).
+
+**Обязательный минимум** (`@abstractmethod`): `connect(*, is_reconnect)` (L2593-L2597), `disconnect()` (L2599-L2601), `send(chat_id, content, reply_to, metadata) -> SendResult` (L2603-L2606), `get_chat_info(chat_id)` (L4631-L4634). Всё остальное имеет реализацию в базе и **откатывается на текст или на «не поддерживается»**:
+
+- `edit_message(..., finalize)` → `success=False`, вызывающий шлёт новое сообщение (L2617-L2623); `delete_message` → `False` (L2625-L2634).
+- `send_exec_approval` (L2744-L2764) — шаблонный метод: общий текст и набор вариантов строит база (`render_exec_approval` и `card_shows_whole_command` из `base_exec_approval.py`), если превью не вмещает команду целиком и её нельзя показать отдельно — на карточке остаётся только «Отказать»; адаптер рисует лишь кнопки в `_send_exec_approval_prompt`, по умолчанию «не поддерживается» → шлюз шлёт текст с `/approve` (L2766-L2768).
+- `send_clarify` (L2794-L2821) — по умолчанию нумерованный список и перехват следующего текста (`mark_awaiting_text`); `send_slash_confirm` (L2784-L2792) → текстовые `/approve`, `/always`, `/cancel`; `send_private_notice` → обычный `send` (L2823-L2827).
+- `send_typing` и `stop_typing` — пустые (L2829-L2833); база сама крутит индикатор циклом `_keep_typing` (L3249).
+- `send_image` → ссылка текстом (L2892-L2897); `send_multiple_images` → по одной, успех — если ушла хоть одна (L2856-L2890); `send_video`, `send_document`, `send_voice` → уведомление о неудаче без локального пути (`_send_media_fallback_notice`, L2942-L2952; `send_document` — L3065-L3070).
+- `on_processing_start` — пусто (L3379-L3380); `on_processing_complete` (L3382-L3401) — реакция-итог, если адаптер задал `_OK_EMOJI`/`_FAIL_EMOJI` (L3376-L3377) и имеет `_add_reaction`/`_remove_reaction`; отмена — без реакции.
+- `format_message` → текст как есть (L4641-L4644); `truncate_message` (L4647-L4653) → `base_chunking.chunk_markdown_message` (`base_chunking.py@e96221fa:L38`): блоки кода закрываются и открываются, инлайн-код и ссылки не рвутся, таблица повторяет шапку, метки `(1/3)`.
+
+**Типы.** `ExecApprovalPrompt` (L1548-L1566): `chat_id`, `session_key`, `text`, `actions` — строки `(подпись, выбор, стиль)` с выбором `once/session/always/deny` и стилем `primary/danger/""`, `request_id`. `SendResult` (L1570-L1585): кроме полей из 2.2 — `continuation_message_ids` (id всех кусков; `message_id` — последний, чтобы правка шла в свежий) и `raw_response["partial_overflow"]`, по которому стрим досылает хвост. `EphemeralReply` (L1652-L1667) — подкласс `str` с `ttl_seconds`: системная реплика сама удаляется там, где есть `delete_message`. `MessageHandler` (L1722) — `MessageEvent → str | EphemeralReply | None` (`None` — уже доставлено).
+
+**Входящие.** Адаптер строит событие и источник только через `build_source(...)` (L4587-L4629: там же профиль маршрута и ссылка на адаптер-транспорт) и вызывает `handle_message(event)` (L3870-L3909); тот быстро возвращается: снимает событие без личности, считает ключ сессии, при активной сессии уходит в `_handle_message_while_active`, иначе синхронно ставит охрану и запускает фоновую задачу (`_start_session_processing`, L3799-L3811). Обработчик раннера ставится `set_message_handler` (L2230-L2232); без него каждое входящее теряется — база пишет об этом в лог один раз (L3874-L3882).
+
+**Ключ сессии** (`gateway/session.py@e96221fa:L722-L769`): `<ns>:<platform>:<chat_type>[:<slack scope_id>][:<chat_id>][:<thread_id>][:<user>]`. Для Slack между типом и чатом стоит `scope_id` (пространство) — id каналов уникальны только в нём. Личка: участник перед тредом (только если нет `chat_id`); группа: тред, потом участник — и участник только при `group_sessions_per_user` вне треда и без `shared_session` (групповая личка Slack). Адаптер берёт ключ через `self._event_session_key(event)` (L2427), а не через свободную функцию — так ключ попадает в пространство имён профиля.
+
+**Вспомогательные модули рядом с базой:**
+
+- `base_chunking.py` (135 строк) — разбиение markdown (L38 `chunk_markdown_message`); уже взято в `TextSplitter` (раздел 12.1, № 10).
+- `base_exec_approval.py` (205 строк) — единый текст карточки подтверждения для кнопок и текстового отката: что запускается, почему помечено, «молчание — не запустится» с дедлайном (L1-L13, `render_exec_approval` L127, `card_shows_whole_command` L164, `send_full_command` L193).
+- `base_delivery_ledger.py` (108 строк) — скобка журнала доставки финального ответа: записать обязательство до отправки, закрыть по результату (`ledger_bracket`, L15-L26).
+
+**Чек-лист нового канала** (`gateway/platforms/ADDING_A_PLATFORM.md@e96221fa`, 448 строк): путь плагином — `plugin.yaml` + `adapter.py` + `register(ctx)` → `ctx.register_platform(...)`, ядро не трогается (L5-L15); хуки `env_enablement_fn`, `apply_yaml_config_fn` (L17-L30). Обязательные методы — таблица L106-L116, необязательные — L118-L126, интерактив с откатом на текст — L128-L140 (`send_clarify`, `_send_exec_approval_prompt`, `send_slash_confirm`, `send_model_picker`, `send_choice_picker`; общий формат `callback_data`: `cl:<id>:<idx>`, `appr:<id>:<choice>`, `sc:<choice>:<id>` — L140). Правила (L149-L171): `build_source` вместо `SessionSource(...)`; ключ только через `_event_session_key`; отбрасывать свои сообщения; дедупликация `MessageDeduplicator` атрибутом адаптера (при переподключении раннер переносит живые id); не писать тела сообщений, имена и телефоны в лог на INFO; переподключение с экспоненциальной паузой и джиттером; задать `MAX_MESSAGE_LENGTH`. Встроенный путь (L93-L434) — 16 точек интеграции в ядре (enum, фабрика, авторизация, cron, `send_message`, статус, мастер настройки, редактирование телефонов, тесты): именно от этого и спасает плагинный путь.
+
+**WhatsApp Cloud — как объявлены ограничения** (`plugins/platforms/whatsapp_cloud/adapter.py@e96221fa`): `MAX_MESSAGE_LENGTH = 4096` и `supports_code_blocks` — в общей примеси `WhatsAppBehaviorMixin` (`gateway/platforms/whatsapp_common.py@e96221fa:L53-L60`), `splits_long_messages = True` (L175). Окно 24 часа отдельным флагом **не** объявлено: интерактивные сообщения отправляются только ответом пользователю (комментарий L442-L444), а про ошибку 131047 для отложенных отправок модель предупреждает подсказка платформы (L1140-L1146); шаблоны не отправляются. Кнопки — `interactive.type=button`, ≤3 кнопки, id ≤256, подпись ≤20 (L471-L473); больше трёх вариантов — список (`type=list`, строки: подпись ≤24, описание ≤72, L493-L509); тело ≤1024 (L462, `_EA_CARD_CAP` L517). Карточка подтверждения поэтому сжимается до 1024 символов.
+
+**Что это значит для общей модели мессенджера Меркурия** (мои выводы):
+
+- **Возможности — данные, а не ветвления.** Наш `Capabilities` (`canEdit`, `maxMessageLength`, `supportsButtons`) расширяется по образцу флагов hermes: длина и единица счёта (UTF-16 у Telegram), умеет ли канал править и удалять, кнопки и их лимиты (число в ряду, длина подписи, длина тела карточки — у WhatsApp 3/20/1024, у Slack 5/75/3000), текстовый статус против «печатает», нативный стрим, эфемерные сообщения, треды, реакции, окно ответа (WhatsApp 24 ч). Ядро выбирает путь по ним.
+- **Узкий обязательный интерфейс + необязательные интерфейсы с откатом.** Обязательное — отправить, принять, сведения о чате; правка, кнопки, файлы, статус, стрим — отдельные интерфейсы (как у нас `ForumChannel`, `PollChannel`), а откат на текст живёт в ядре один раз: нет кнопок — нумерованный список и перехват следующего ответа; нет правки — новое сообщение; нет стрима — правка, затем новое сообщение.
+- **Шаблонный метод для карточек.** Текст и набор вариантов подтверждения строит ядро, канал только рисует кнопки и переводит нажатие в общий `IncomingCallback` с коротким id запроса.
+- **Типизированный результат отправки** с классом ошибки, `retry_after`, id всех кусков — уже есть (`SendResult`, `SendErrorKind`); добавить признак «частично доставлено».
+- **Ключ сессии — из чата, треда и участника** в одной функции; для каналов с пространствами (Slack) — с областью перед id чата, даже если пока экземпляр в одном пространстве.
+- **Приём не блокирует адаптер:** `handle_message` быстро ставит охрану сессии и запускает ход отдельно; дедупликация — общий компонент (`Deduplicator`), не самодельный в каждом адаптере.
+- **Новый канал — пакет без правок ядра** (WhatsApp, MAX): регистрация, настройки из env, подсказка в промпт, синтаксис адресата — декларацией пакета, как `register(ctx)` у hermes.
 
 ## 12. Что перенять в Меркурий
 

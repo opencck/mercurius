@@ -137,3 +137,11 @@
 	path = mcp/a2a
 	url = https://github.com/opencck/mercurius-mcp-a2a.git
 	branch = master
+[submodule "references/python-slack-sdk"]
+	path = references/python-slack-sdk
+	url = https://github.com/slackapi/python-slack-sdk
+	shallow = true
+[submodule "references/bolt-python-support-agent"]
+	path = references/bolt-python-support-agent
+	url = https://github.com/slack-samples/bolt-python-support-agent
+	shallow = true
