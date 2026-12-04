@@ -140,7 +140,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
             : sprintf(t('tool.send_message.header'), $context->principal->displayName ?? '#' . $context->principal->id) . $text;
         $sent = $this->channel->send(new OutgoingMessage($chatId, $shown));
         if (!$sent->success) {
-            return ToolResult::error(sprintf(t('tool.send_message.not_sent'), $recipient->displayName ?? '#' . $recipient->id));
+            return ToolResult::error(sprintf(t('tool.send_message.not_sent'), $recipient->displayName ?? '#' . $recipient->id, ucfirst($this->channelName)));
         }
         foreach ($files as $file) {
             $attached = $this->channel->sendFile($chatId, $file['name'], $file['bytes']);

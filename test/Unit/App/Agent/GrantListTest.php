@@ -163,4 +163,32 @@ final class GrantListTest extends TestCase {
         self::assertFalse($this->approvals->hasGrant(1, 'ssh:v2:base:aaa'));
         self::assertStringContainsString('любые изменяющие команды на сервере base', $done[1][0]);
     }
+
+    /**
+     * spec: brief/channels.md#кнопки-в-мессенджерах — the data of a button is a short key that fits every messenger: a
+     * long server name is not put into it
+     */
+    public function testWidenButtonFitsForALongServerName(): void {
+        $server = 'build-' . str_repeat('x', 74);
+        foreach (['aaa', 'bbb', 'ccc'] as $hash) {
+            $this->approvals->addGrant(1, 'ssh:v2:' . $server . ':' . $hash);
+        }
+
+        [, $rows] = $this->list->view('s.' . $server);
+        foreach (self::data($rows) as $data) {
+            self::assertLessThanOrEqual(64, strlen($data), $data);
+        }
+        $widen = array_values(array_filter(self::data($rows), static fn(string $d): bool => str_starts_with($d, 'pg:w:')));
+        self::assertCount(1, $widen);
+
+        $asked = $this->list->press($widen[0]);
+        self::assertNotNull($asked);
+        $yes = array_values(array_filter(self::data($asked[1][1]), static fn(string $d): bool => str_starts_with($d, 'pg:W:')));
+        foreach (self::data($asked[1][1]) as $data) {
+            self::assertLessThanOrEqual(64, strlen($data), $data);
+        }
+        $this->list->press($yes[0]);
+
+        self::assertTrue($this->approvals->hasGrant(1, 'ssh-any:' . $server));
+    }
 }

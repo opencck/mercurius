@@ -92,7 +92,7 @@ final class ForumTopicTool implements Tool, GrantKeyed {
         };
         return match ($done) {
             null => ToolResult::error(t('tool.forum_topic.neizvestnoe_deystvie') . $action),
-            false => ToolResult::error(t('tool.forum_topic.telegram_ne_dal_izmenit_temu')),
+            false => ToolResult::error(sprintf(t('tool.forum_topic.channel_refused_edit'), ucfirst($meta->channel))),
             true => ToolResult::ok(match ($action) {
                 'rename' => sprintf(t('tool.forum_topic.tema_pereimenovana'), $name),
                 'close' => t('tool.forum_topic.tema_zakryta'),

@@ -31,6 +31,8 @@ final class GrantList {
     public const UNUSED_DAYS = 30;
     /** As many exact grants of one server make the offer to replace them by one wide. */
     private const WIDEN_FROM = 3;
+    /** the longest selector put into the data of a button as it is */
+    private const KEY_MAX = 24;
     private const GROUPS = ['servers', 'secrets', 'http', 'models', 'settings', 'messages', 'areas', 'other'];
     private const ALIASES = [
         'серверы' => 'servers', 'секреты' => 'secrets', 'запросы' => 'http', 'модели' => 'models', 'настройки' => 'settings',
@@ -119,19 +121,21 @@ final class GrantList {
             return [$this->revoke((int) $m[1]), $this->view('')];
         }
         if (preg_match('~^pg:l:([^:]*):(\d+)$~', $data, $m) === 1) {
-            return ['', $this->view($m[1], (int) $m[2])];
+            return ['', $this->view($this->selector($m[1]), (int) $m[2])];
         }
         if (preg_match('~^pg:r:(\d+):([^:]*):(\d+)$~', $data, $m) === 1) {
-            return [$this->revoke((int) $m[1]), $this->view($m[2], (int) $m[3])];
+            return [$this->revoke((int) $m[1]), $this->view($this->selector($m[2]), (int) $m[3])];
         }
         if (preg_match('~^pg:a:([^:]+)$~', $data, $m) === 1) {
-            $count = count($this->select($this->approvals->grants(), $m[1]));
-            return ['', [sprintf(t('agent.grants.confirm_all'), self::title($m[1]), $count), [[
+            $selector = $this->selector($m[1]);
+            $count = count($this->select($this->approvals->grants(), $selector));
+            return ['', [sprintf(t('agent.grants.confirm_all'), self::title($selector), $count), [[
                 new Button(sprintf(t('agent.grants.btn_confirm_all'), $count), 'pg:A:' . $m[1]),
                 new Button(t('agent.grants.btn_cancel'), 'pg:l:' . $m[1] . ':0'),
             ]]]];
         }
         if (preg_match('~^pg:A:([^:]+)$~', $data, $m) === 1) {
+            $m[1] = $this->selector($m[1]);
             $count = 0;
             foreach ($this->select($this->approvals->grants(), $m[1]) as $grant) {
                 $count += $this->approvals->revokeGrant($grant->id) === null ? 0 : 1;
@@ -139,13 +143,16 @@ final class GrantList {
             return [sprintf(t('agent.grants.revoked_all'), $count), $this->view('')];
         }
         if (preg_match('~^pg:w:(.+)$~', $data, $m) === 1) {
+            $key = $m[1];
+            $m[1] = $this->serverOf($key);
             $exact = $this->exactOf($m[1]);
             return ['', [sprintf(t('agent.grants.widen_confirm'), count($exact), GrantKeys::label('ssh-any:' . $m[1])), [[
-                new Button(t('agent.grants.widen_yes'), 'pg:W:' . $m[1]),
-                new Button(t('agent.grants.btn_cancel'), 'pg:l:s.' . $m[1] . ':0'),
+                new Button(t('agent.grants.widen_yes'), 'pg:W:' . $key),
+                new Button(t('agent.grants.btn_cancel'), 'pg:l:' . $this->key('s.' . $m[1]) . ':0'),
             ]]]];
         }
         if (preg_match('~^pg:W:(.+)$~', $data, $m) === 1) {
+            $m[1] = $this->serverOf($m[1]);
             $exact = $this->exactOf($m[1]);
             if ($exact === []) {
                 return [t('agent.approval_service.uzhe_otozvano'), $this->view('s.' . $m[1])];
@@ -210,20 +217,21 @@ final class GrantList {
         $shown = array_slice($grants, $page * self::PAGE, self::PAGE);
         $several = count(array_unique(array_map(static fn(Grant $g): int => $g->principalId, $this->approvals->grants()))) > 1;
         $lines = [sprintf(t('agent.grants.list_head'), self::title($selector), count($grants)) . ($pages > 1 ? sprintf(t('agent.grants.list_page'), $page + 1, $pages) : ''), ''];
+        $key = $this->key($selector);
         $revoke = [];
         foreach ($shown as $grant) {
             $lines[] = sprintf('%d. %s%s', $grant->id, $this->describe($grant), $several ? ' — ' . $this->who($grant->principalId) : '');
-            $revoke[] = new Button('✖ ' . $grant->id, sprintf('pg:r:%d:%s:%d', $grant->id, $selector, $page));
+            $revoke[] = new Button('✖ ' . $grant->id, sprintf('pg:r:%d:%s:%d', $grant->id, $key, $page));
         }
         $lines[] = '';
         $lines[] = t('agent.grants.list_hint');
         $rows = array_chunk($revoke, 4);
         $nav = [];
         if ($page > 0) {
-            $nav[] = new Button(t('agent.grants.btn_back'), sprintf('pg:l:%s:%d', $selector, $page - 1));
+            $nav[] = new Button(t('agent.grants.btn_back'), sprintf('pg:l:%s:%d', $key, $page - 1));
         }
         if ($page < $pages - 1) {
-            $nav[] = new Button(t('agent.grants.btn_next'), sprintf('pg:l:%s:%d', $selector, $page + 1));
+            $nav[] = new Button(t('agent.grants.btn_next'), sprintf('pg:l:%s:%d', $key, $page + 1));
         }
         if ($selector !== '') {
             $nav[] = new Button(t('agent.grants.btn_summary'), 'pg:l::0');
@@ -232,13 +240,13 @@ final class GrantList {
             $rows[] = $nav;
         }
         if ($selector !== '' && count($grants) > 1) {
-            $rows[] = [new Button(sprintf(t('agent.grants.btn_revoke_all'), count($grants)), 'pg:a:' . $selector)];
+            $rows[] = [new Button(sprintf(t('agent.grants.btn_revoke_all'), count($grants)), 'pg:a:' . $key)];
         }
         if (str_starts_with($selector, 's.')) {
             $server = substr($selector, 2);
             $exact = $this->exactOf($server);
             if (count($exact) >= self::WIDEN_FROM) {
-                $rows[] = [new Button(mb_substr(sprintf(t('agent.grants.widen_btn'), count($exact)), 0, 60), 'pg:w:' . $server)];
+                $rows[] = [new Button(mb_substr(sprintf(t('agent.grants.widen_btn'), count($exact)), 0, 60), 'pg:w:' . $this->key($server))];
             }
         }
         return [implode("\n", $lines), $rows];
@@ -282,6 +290,50 @@ final class GrantList {
             str_starts_with($selector, 'p.') => $g->key === 'area:project:' . $value || str_starts_with($g->key, 'project:' . $value . '|'),
             default => false,
         }));
+    }
+
+    /** @var array<string, string> key => selector, for the selectors too long for the data of a button */
+    private array $keys = [];
+
+    /**
+     * A selector as the data of a button carries it: as it is while short, otherwise a hash. Every messenger takes
+     * 64 bytes of data; a server name may be longer.
+     *
+     * spec: brief/channels.md#кнопки-в-мессенджерах — the data of a button is a short key
+     */
+    private function key(string $selector): string {
+        if (strlen($selector) <= self::KEY_MAX) {
+            return $selector;
+        }
+        $key = '#' . substr(hash('xxh128', $selector), 0, 12);
+        $this->keys[$key] = $selector;
+        return $key;
+    }
+
+    /** The selector of a key from a button: remembered, or a server of the saved grants (after a restart). */
+    private function selector(string $key): string {
+        if (!str_starts_with($key, '#')) {
+            return $key;
+        }
+        if (isset($this->keys[$key])) {
+            return $this->keys[$key];
+        }
+        foreach ($this->approvals->grants() as $grant) {
+            $server = self::server($grant->key);
+            if ($server !== null && ($this->key('s.' . $server) === $key || $this->key($server) === $key)) {
+                return 's.' . $server;
+            }
+        }
+        return '';
+    }
+
+    /** The server of the data of a widening button: its name, or the key of a long one. */
+    private function serverOf(string $key): string {
+        if (!str_starts_with($key, '#')) {
+            return $key;
+        }
+        $found = $this->selector($key);
+        return str_starts_with($found, 's.') ? substr($found, 2) : $found;
     }
 
     /**

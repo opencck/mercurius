@@ -48,7 +48,7 @@ final class PromptBuilder {
             $who,
             $role,
             $openedAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC',
-        ) . ($channel === 'ws' ? "\n" . t('agent.prompt_builder.channel_ws') : '')
+        ) . ($channel === \Mercurius\Messenger\Websocket\WebsocketChannel::NAME ? "\n" . t('agent.prompt_builder.channel_ws') : '')
             . ($instance === '' ? '' : "\n\n" . $instance)
             . ($core === '' ? '' : "\n\n" . UntrustedWrapper::wrap('memory', t('agent.prompt_builder.pamyat_sloy_1_spravochnye_dannye') . $core))
             . ($project === '' ? '' : "\n\n" . UntrustedWrapper::wrap('project', t('agent.prompt_builder.proekt_etogo_chata_spravochnye_dannye') . $project))

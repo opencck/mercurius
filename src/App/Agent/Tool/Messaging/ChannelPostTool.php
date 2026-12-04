@@ -110,20 +110,20 @@ final class ChannelPostTool implements Tool, GrantKeyed {
         if ($action === 'publish') {
             $sent = $this->channel->send(new OutgoingMessage($target->chatId, $text, parseMode: ParseMode::Markdown));
             if (!$sent->success || $sent->messageId === null) {
-                return ToolResult::error(t('tool.channel_post.telegram_ne_prinyal_post'));
+                return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_post'), ucfirst($target->channel)));
             }
             $this->channels->savePost($target->channel, $target->chatId, $sent->messageId, $text, new DateTimeImmutable(), false);
             return ToolResult::ok(sprintf(t('tool.channel_post.opublikovano_v_post'), $target->title, $sent->messageId));
         }
         if ($action === 'edit') {
             if (!$this->channel->edit($target->chatId, $id, $text, ParseMode::Markdown)->success) {
-                return ToolResult::error(t('tool.channel_post.telegram_ne_dal_izmenit_post'));
+                return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_edit'), ucfirst($target->channel)));
             }
             $this->channels->savePost($target->channel, $target->chatId, $id, $text, new DateTimeImmutable(), true);
             return ToolResult::ok(sprintf(t('tool.channel_post.post_v_izmenen'), $id, $target->title));
         }
         if (!$this->channel->delete($target->chatId, $id)) {
-            return ToolResult::error(t('tool.channel_post.telegram_ne_dal_udalit_post'));
+            return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_delete'), ucfirst($target->channel)));
         }
         $this->channels->deletePost($target->channel, $target->chatId, $id);
         return ToolResult::ok(sprintf(t('tool.channel_post.post_v_udalen'), $id, $target->title));

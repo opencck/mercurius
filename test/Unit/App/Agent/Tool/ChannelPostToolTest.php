@@ -69,4 +69,14 @@ final class ChannelPostToolTest extends AsyncTestCase {
         self::assertStringContainsString('«Блог» (-1002): публикация, правка', $list);
         self::assertStringContainsString('«Старый» (-1003): недоступен', $list);
     }
+
+    /** spec: brief/channels.md#мессенджеры-общая-модель — a refusal names the messenger of the channel */
+    public function testARefusalNamesTheMessengerOfTheChannel(): void {
+        $this->chat->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Forbidden, 'no');
+
+        $refused = $this->tool->execute(['action' => 'publish', 'channel' => 'Блог', 'text' => 'Привет'], $this->context);
+
+        self::assertTrue($refused->isError);
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.channel_post.channel_refused_post'), 'Telegram'), $refused->content);
+    }
 }
