@@ -9,6 +9,7 @@ use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Test\Support\FakeTool;
+use OpenCCK\Test\Support\ServiceToolStub;
 use PHPUnit\Framework\TestCase;
 
 final class ToolRegistryTest extends TestCase {
@@ -39,6 +40,39 @@ final class ToolRegistryTest extends TestCase {
         self::assertFalse($registry->allows($this->policy(null), 'docs'));
         $state['up'] = true;
         self::assertSame(['a', 'docs'], $registry->names($this->policy(null)));
+    }
+
+    /**
+     * spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить — what the run is not offered, and why
+     */
+    public function testWhatTheRunLacksAndWhy(): void {
+        $registry = new ToolRegistry();
+        $registry->register(new FakeTool('a'));
+        $registry->register(new FakeTool('b'));
+        $registry->register(new ServiceToolStub());
+        $registry->withServices(static fn(string $name): bool => false);
+        $registry->registerIn('project:1', new FakeTool('mcp_x_read'));
+        $registry->registerIn('project:2', new FakeTool('mcp_y_read'));
+
+        self::assertSame(['docs' => ['service:media-docs']], $registry->unavailable($this->policy(null)), 'the owner lacks only what is off');
+        self::assertSame(
+            ['b' => ['rights'], 'docs' => ['service:media-docs', 'rights']],
+            $registry->unavailable($this->policy(['a'])),
+        );
+        $inProject = new ParticipantPolicy(['a'], new RunLimits(30, 1000, 900, 120), null, true, mcpContext: 'project:1');
+        self::assertArrayHasKey('mcp_x_read', $registry->unavailable($inProject), 'a tool of the run\'s own context');
+        self::assertArrayNotHasKey('mcp_y_read', $registry->unavailable($inProject), 'never a tool of another context');
+    }
+
+    public function testTheListOfWhatIsMissingIsOfferedToAnyRunWithTools(): void {
+        $registry = new ToolRegistry();
+        $registry->register(new FakeTool('a'));
+        $registry->register(new OfferedWithToolsStub());
+
+        self::assertContains('unavailable_stub', $registry->names($this->policy(null)), 'the owner');
+        self::assertContains('unavailable_stub', $registry->names($this->policy(['a'])), 'a participant with one tool');
+        self::assertSame([], $registry->names($this->policy([])), 'a run that only talks gets no tool');
+        self::assertArrayNotHasKey('unavailable_stub', $registry->unavailable($this->policy([])), 'nor is it listed as missing');
     }
 
     public function testDuplicateNameIsRejected(): void {
@@ -152,14 +186,10 @@ final class ToolRegistryTest extends TestCase {
     }
 }
 
-/** A tool of the media-docs module. */
-final class ServiceToolStub implements \OpenCCK\App\Agent\Tool\Tool, \OpenCCK\App\Agent\Tool\NeedsService {
-    public function service(): string {
-        return 'media-docs';
-    }
-
+/** A tool offered to every run that has tools at all. */
+final class OfferedWithToolsStub implements \OpenCCK\App\Agent\Tool\Tool, \OpenCCK\App\Agent\Tool\OfferedWithTools {
     public function definition(): \Mercurius\Llm\ToolDefinition {
-        return new \Mercurius\Llm\ToolDefinition('docs', 'docs', ['type' => 'object', 'properties' => []]);
+        return new \Mercurius\Llm\ToolDefinition('unavailable_stub', 'what is missing', ['type' => 'object', 'properties' => []]);
     }
 
     public function danger(array $args): \OpenCCK\Domain\Agent\DangerClass {
@@ -171,10 +201,10 @@ final class ServiceToolStub implements \OpenCCK\App\Agent\Tool\Tool, \OpenCCK\Ap
     }
 
     public function timeout(): int {
-        return 30;
+        return 10;
     }
 
     public function execute(array $args, \OpenCCK\App\Agent\Tool\ToolContext $context): \OpenCCK\App\Agent\Tool\ToolResult {
-        return \OpenCCK\App\Agent\Tool\ToolResult::ok('docs');
+        return \OpenCCK\App\Agent\Tool\ToolResult::ok('');
     }
 }

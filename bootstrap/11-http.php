@@ -307,6 +307,11 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         return sprintf(\Mercurius\I18n\t('self.mcp'), $context) . "\n" . ($lines === [] ? \Mercurius\I18n\t('self.mcp.none') : implode("\n", $lines));
     },
 ]));
+// spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить — what the one the agent talks to lacks and how it could come
+$tools->register(new \OpenCCK\App\Agent\Tool\Self\UnavailableToolsTool($tools, static fn(string $context): array => array_map(
+    static fn(\OpenCCK\Domain\Mcp\McpServer $s): array => ['name' => $s->name, 'status' => $s->status, 'note' => $s->note],
+    $mcpServers->inContext($context),
+)));
 
 // spec: brief/operations.md#второй-канал-websocket-api — participants with a key talk to the agent over WebSocket
 $apiSocket = new \OpenCCK\Infrastructure\API\Handler\ApiSocketHandler(new \OpenCCK\App\Api\ApiGateway($wsChannel, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {

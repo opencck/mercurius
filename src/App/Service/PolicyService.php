@@ -65,6 +65,15 @@ final class PolicyService {
         'peer_models' => Permission::Peers,
     ];
 
+    /**
+     * The permission of a role a tool comes only with; null — a plain tool, given by the list of tools.
+     *
+     * spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить — such a tool is not asked for, the role is changed
+     */
+    public static function permissionOf(string $tool): ?Permission {
+        return self::POWER_TOOLS[$tool] ?? null;
+    }
+
     /** permissions whose tools a role gets with the permission itself, whatever its list of tools says */
     private const BRINGS_TOOLS = [Permission::Mail, Permission::Peers];
 

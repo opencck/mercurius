@@ -141,12 +141,52 @@ final class ToolRegistry {
      */
     public function allows(ParticipantPolicy $policy, string $name): bool {
         $tool = $this->get($name, $policy);
+        return $tool !== null && $this->off($tool) === [] && $this->granted($policy, $name, $tool);
+    }
+
+    /**
+     * Every tool the run is not offered — the common ones and those of its own context of MCP connections, never of
+     * another — with why: `service:<module>` (its module is not up), `model` (its category of models is empty),
+     * `rights` (not in the rights of the run).
+     *
+     * spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить
+     * @return array<string, list<string>>
+     */
+    public function unavailable(ParticipantPolicy $policy): array {
+        $context = $policy->mcpContext;
+        $tools = $this->tools + ($context === null ? [] : $this->scoped[$context] ?? []);
+        $missing = [];
+        foreach ($tools as $name => $tool) {
+            $why = $this->off($tool);
+            if (!$this->granted($policy, $name, $tool)) {
+                $why[] = 'rights';
+            }
+            // the tools about tools are not missing: they come with the rest or are no use alone
+            if ($why !== [] && !($tool instanceof OfferedWithTools || $tool instanceof RequestsAccess || $tool instanceof ToolSearchTool)) {
+                $missing[$name] = $why;
+            }
+        }
+        return $missing;
+    }
+
+    /** @return list<string> why the agent itself does not offer the tool now, whoever asks */
+    private function off(Tool $tool): array {
+        $why = [];
         if ($tool instanceof NeedsService && ($this->services === null || !($this->services)($tool->service()))) {
-            return false;
+            $why[] = 'service:' . $tool->service();
         }
         if ($tool instanceof Available && !$tool->available()) {
             // spec: brief/models.md#категории-моделей — a tool of an empty category is not offered
-            return false;
+            $why[] = 'model';
+        }
+        return $why;
+    }
+
+    /** Whether the rights of the run let it have the tool. */
+    private function granted(ParticipantPolicy $policy, string $name, Tool $tool): bool {
+        if ($tool instanceof OfferedWithTools) {
+            // spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить — to the owner and to a run with tools
+            return $policy->tools !== [];
         }
         if ($tool instanceof RequestsAccess) {
             // a worker cannot ask the owner (spec: brief/orchestration.md#часть-1--синхронное-делегирование)
@@ -156,13 +196,13 @@ final class ToolRegistry {
             // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — the bridge shows only the tools the participant may use, so anyone may search
             return true;
         }
-        if ($tool !== null && !isset($this->tools[$name]) && $policy->mcpOpen) {
+        if (!isset($this->tools[$name]) && $policy->mcpOpen) {
             // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a connection of the run's context
             //       was approved by the owner of that context: whoever works in the place uses it, without a place on
             //       their list; a narrowed run (a worker, the self-review, a stranger in the group) goes by its list
             return true;
         }
-        return $tool !== null && $policy->allowsTool($name);
+        return $policy->allowsTool($name);
     }
 
     /** @return list<string> every registered tool */

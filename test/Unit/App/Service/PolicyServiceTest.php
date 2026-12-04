@@ -79,6 +79,13 @@ final class PolicyServiceTest extends TestCase {
         }
     }
 
+    /** spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить — a tool the owner gives only with a permission */
+    public function testThePermissionAToolComesWith(): void {
+        self::assertSame(Permission::Participants, PolicyService::permissionOf('set_participant_policy'));
+        self::assertSame(Permission::Mail, PolicyService::permissionOf('mcp_mail_mail_send'));
+        self::assertNull(PolicyService::permissionOf('read_file'));
+    }
+
     public function testUpdateIsStoredAndCapped(): void {
         $user = $this->principal(Role::user());
         $policy = $this->service->update($user, ['tools' => ['http_request'], 'max_turns' => 100]);
