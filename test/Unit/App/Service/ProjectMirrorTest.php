@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Service;
+
+use Amp\PHPUnit\AsyncTestCase;
+use DateTimeImmutable;
+use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Messenger\SendErrorKind;
+use Mercurius\Messenger\SendResult;
+use OpenCCK\App\Service\ProjectMirror;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Domain\Repository\GroupTalkRepository;
+use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use OpenCCK\Test\Support\InMemoryProjectRepository;
+
+use function Amp\Future\await;
+use function Mercurius\I18n\t;
+
+/**
+ * spec: brief/channels.md#поток-проекта-в-нескольких-местах
+ */
+final class ProjectMirrorTest extends AsyncTestCase {
+    private InMemoryProjectRepository $projects;
+    private InMemoryMemberRepository $members;
+    private FakeChannel $channel;
+    /** @var \ArrayObject<int, array{string, string, string, string}> */
+    private \ArrayObject $observed;
+    private ProjectMirror $mirror;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->projects = new InMemoryProjectRepository();
+        $this->members = new InMemoryMemberRepository();
+        $this->channel = new FakeChannel();
+        $this->observed = new \ArrayObject();
+        $talk = new class ($this->observed) implements GroupTalkRepository {
+            /** @param \ArrayObject<int, array{string, string, string, string}> $observed */
+            public function __construct(private readonly \ArrayObject $observed) {}
+
+            public function add(string $channel, string $chatId, string $threadId, string $line, string $userId = ''): void {
+                $this->observed->append([$channel, $chatId, $threadId, $line]);
+            }
+
+            public function speakers(string $channel, string $chatId, string $threadId, int $seconds): array {
+                return [];
+            }
+
+            public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds): array {
+                return [];
+            }
+
+            public function forget(string $channel, string $chatId): void {}
+        };
+        $this->mirror = new ProjectMirror($this->projects, $this->members, $this->channel, $talk);
+        $anna = $this->members->createVisitor('telegram', '10', 'Анна');
+        $this->members->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
+    }
+
+    private function project(string ...$threads): void {
+        $project = $this->projects->create('Сайт', '');
+        foreach ($threads as $thread) {
+            $this->projects->activate('telegram', '-100', $project->id, $thread);
+        }
+    }
+
+    private function said(string $text, string $thread = '5', string $user = '10', bool $edited = false, bool $bot = false): IncomingMessage {
+        return new IncomingMessage('telegram', '-100', $user, null, 'Анна', $text, (string) mt_rand(), null, false, new DateTimeImmutable(), (string) mt_rand(), $thread, $edited, fromBot: $bot, isForum: true, threadIsConversation: true, topicName: 'Тема ' . $thread);
+    }
+
+    /** @return list<array{string, string}> chat and text of what was sent */
+    private function sent(): array {
+        return array_values(array_map(static fn(array $e): array => [$e[1], $e[2]], array_filter($this->channel->log, static fn(array $e): bool => $e[0] === 'send')));
+    }
+
+    public function testWordsGoToTheOtherPlaces(): void {
+        $this->project('5', '6', '7');
+
+        await($this->mirror->heard($this->said('привет')));
+
+        $copy = sprintf(t('mirror.said'), 'Анна', 'Telegram, Тема 5', 'привет');
+        self::assertSame([['-100', $copy], ['-100', $copy]], $this->sent());
+        self::assertSame(['6', '7'], array_values(array_filter($this->channel->threads, static fn(?string $t): bool => $t !== null)));
+    }
+
+    public function testTheCopyIsObservedThere(): void {
+        $this->project('5', '6');
+
+        await($this->mirror->heard($this->said('привет')));
+
+        self::assertSame([['telegram', '-100', '6', sprintf(t('mirror.said'), 'Анна', 'Telegram, Тема 5', 'привет')]], $this->observed->getArrayCopy());
+    }
+
+    public function testCommandsEditsBotsAndStrangersStay(): void {
+        $this->project('5', '6');
+
+        self::assertSame([], $this->mirror->heard($this->said('/help')));
+        self::assertSame([], $this->mirror->heard($this->said('правка', edited: true)));
+        self::assertSame([], $this->mirror->heard($this->said('бот', bot: true)));
+        self::assertSame([], $this->mirror->heard($this->said('кто я', user: '99')));
+        self::assertSame([], $this->sent());
+    }
+
+    public function testASecretStays(): void {
+        $this->project('5', '6');
+
+        self::assertSame([], $this->mirror->heard($this->said('ключ sk-ant-api03-' . str_repeat('a', 90))));
+    }
+
+    public function testOnePlaceSendsNothing(): void {
+        $this->project('5');
+
+        self::assertSame([], $this->mirror->heard($this->said('привет')));
+    }
+
+    public function testAFailedPlaceDoesNotHoldTheOthers(): void {
+        $this->project('5', '6', '7');
+        $this->channel->sendResults = [SendResult::failed(SendErrorKind::Forbidden, 'gone')];
+
+        await($this->mirror->heard($this->said('привет')));
+
+        self::assertCount(1, $this->sent(), 'the second place got it');
+        self::assertCount(1, $this->observed, 'only the delivered copy is observed');
+    }
+
+    public function testTheOutcomeOfARunGoesElsewhere(): void {
+        $this->project('5', '6');
+        $runs = new \OpenCCK\Test\Support\InMemoryRunRepository();
+        $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
+        $transcript = new \OpenCCK\Test\Support\InMemoryTranscriptRepository();
+        $mirror = new ProjectMirror($this->projects, $this->members, $this->channel, null, $runs, $conversations, $transcript);
+        $conversation = $conversations->openConversation(1, 'telegram', '-100', '5');
+        $run = $runs->start($conversation, 1, 'a/m', new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120));
+        self::assertNotNull($run);
+        $transcript->appendAssistant($conversation, $run->id, 'думаю', [new \OpenCCK\Domain\Agent\StoredToolCall('c1', 0, 'x', [], '{}', \OpenCCK\Domain\Agent\DangerClass::Read, \OpenCCK\Domain\Agent\ToolCallStatus::Pending)]);
+        $transcript->appendAssistant($conversation, $run->id, 'ответ', []);
+
+        await($mirror->finished($run->id));
+
+        self::assertSame([['-100', sprintf(t('mirror.answer'), 'Анна', 'Telegram', 'ответ')]], $this->sent(), 'the outcome, not the work');
+    }
+
+    public function testAJobOutcomeGoesElsewhere(): void {
+        $this->project('5', '6');
+
+        await($this->mirror->posted('telegram', '-100', '5', 'готово'));
+
+        self::assertSame([['-100', sprintf(t('mirror.job'), 'Telegram', 'готово')]], $this->sent());
+        self::assertSame(['6'], array_values(array_filter($this->channel->threads, static fn(?string $t): bool => $t !== null)));
+    }
+}

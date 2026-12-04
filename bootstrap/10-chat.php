@@ -139,6 +139,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\Infrastructure\Repository\PostgresTraceRepository $traces
  * @var OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository $transcript
+ * @var OpenCCK\App\Agent\Trace\Tracer $tracer
  * @var OpenCCK\App\Vault\Vault $vault
  * @var OpenCCK\Infrastructure\Llm\Claude\ClaudeSubscription|null $claudeSubscription
  * @var OpenCCK\Infrastructure\Llm\Antigravity\AntigravitySubscription|null $antigravitySubscription
@@ -301,6 +302,22 @@ $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $ownerAccounts,
 );
 $chat->useLinks($accountLinks);
+// spec: brief/channels.md#поток-проекта-в-нескольких-местах — a project with several places gets everything in each
+$projectMirror = new \OpenCCK\App\Service\ProjectMirror(
+    $projectRepository,
+    $principals,
+    $channel,
+    new \OpenCCK\Infrastructure\Repository\PostgresGroupTalkRepository($db),
+    $runs,
+    $conversations,
+    $transcript,
+    $logger,
+);
+$chat->useMirror($projectMirror);
+$tracer->onRunFinished(static function (int $run) use ($projectMirror): void {
+    $projectMirror->finished($run);
+});
+$jobScheduler->useMirror($projectMirror->posted(...));
 // spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods of the owner's days
 $spendingReports = new TraceReports(new PostgresTraceReportRepository($db), $traces);
 if ($givenUsage !== null) {

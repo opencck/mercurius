@@ -413,6 +413,18 @@ final class JobScheduler implements JobRuns {
         $this->home = $home;
     }
 
+    /** @var (\Closure(string, string, string, string): mixed)|null */
+    private ?\Closure $mirror = null;
+
+    /**
+     * spec: brief/channels.md#поток-проекта-в-нескольких-местах — the outcome of a job goes to every place of its project
+     *
+     * @param \Closure(string, string, string, string): mixed $mirror channel, chat, topic and the report written there
+     */
+    public function useMirror(\Closure $mirror): void {
+        $this->mirror = $mirror;
+    }
+
     /**
      * spec: brief/scheduler.md#задания-проекта — a report goes to the owner of the project, a person or an agent
      *
@@ -626,6 +638,10 @@ final class JobScheduler implements JobRuns {
         // spec: brief/channels.md#форум-темы--проекты — the report goes back into the topic the job was set in
         $result = $this->channel->send(new OutgoingMessage($chatId, SecretMasker::mask($report), threadId: $threadId));
         if ($result->success) {
+            if ($project !== null && $this->mirror !== null) {
+                $place = $topic !== null && $topic['chatId'] === $chatId ? $topic['channel'] : $job->channel;
+                ($this->mirror)($place, $chatId, $threadId ?? '', $report);
+            }
             return null;
         }
         $kind = $result->errorKind ?? \Mercurius\Messenger\SendErrorKind::Unknown;

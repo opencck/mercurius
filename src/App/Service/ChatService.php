@@ -327,6 +327,12 @@ final class ChatService implements MessageHandler {
     }
 
     private ?AccountLinks $links = null;
+    private ?ProjectMirror $mirror = null;
+
+    /** spec: brief/channels.md#поток-проекта-в-нескольких-местах */
+    public function useMirror(ProjectMirror $mirror): void {
+        $this->mirror = $mirror;
+    }
 
     /** spec: brief/participants.md#связь-учётных-записей */
     public function useLinks(AccountLinks $links): void {
@@ -359,6 +365,11 @@ final class ChatService implements MessageHandler {
 
     public function handle(IncomingMessage $message): void {
         $this->gone = [];
+        // spec: brief/channels.md#поток-проекта-в-нескольких-местах — the words of a person in one place of a project reach
+        //       its other places; each place is written to on its own, nobody waits for them here
+        if (!$message->isPrivateChat && $this->mirror !== null) {
+            $this->mirror->heard($message);
+        }
         if (!$message->isPrivateChat && $this->groups !== null) {
             // spec: brief/channels.md#группа — a group decides who is answered and when
             $routed = $this->groups->route($message);
