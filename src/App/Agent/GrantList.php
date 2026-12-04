@@ -121,13 +121,16 @@ final class GrantList {
             return [$this->revoke((int) $m[1]), $this->view('')];
         }
         if (preg_match('~^pg:l:([^:]*):(\d+)$~', $data, $m) === 1) {
-            return ['', $this->view($this->selector($m[1]), (int) $m[2])];
+            return ['', $this->view($this->selector($m[1]) ?? '', (int) $m[2])];
         }
         if (preg_match('~^pg:r:(\d+):([^:]*):(\d+)$~', $data, $m) === 1) {
-            return [$this->revoke((int) $m[1]), $this->view($this->selector($m[2]), (int) $m[3])];
+            return [$this->revoke((int) $m[1]), $this->view($this->selector($m[2]) ?? '', (int) $m[3])];
         }
         if (preg_match('~^pg:a:([^:]+)$~', $data, $m) === 1) {
             $selector = $this->selector($m[1]);
+            if ($selector === null) {
+                return [t('agent.approval_service.uzhe_otozvano'), $this->view('')];
+            }
             $count = count($this->select($this->approvals->grants(), $selector));
             return ['', [sprintf(t('agent.grants.confirm_all'), self::title($selector), $count), [[
                 new Button(sprintf(t('agent.grants.btn_confirm_all'), $count), 'pg:A:' . $m[1]),
@@ -135,7 +138,12 @@ final class GrantList {
             ]]]];
         }
         if (preg_match('~^pg:A:([^:]+)$~', $data, $m) === 1) {
-            $m[1] = $this->selector($m[1]);
+            $selector = $this->selector($m[1]);
+            // a key no grant answers any more selects nothing: an empty selector would be every grant
+            if ($selector === null) {
+                return [t('agent.approval_service.uzhe_otozvano'), $this->view('')];
+            }
+            $m[1] = $selector;
             $count = 0;
             foreach ($this->select($this->approvals->grants(), $m[1]) as $grant) {
                 $count += $this->approvals->revokeGrant($grant->id) === null ? 0 : 1;
@@ -144,7 +152,11 @@ final class GrantList {
         }
         if (preg_match('~^pg:w:(.+)$~', $data, $m) === 1) {
             $key = $m[1];
-            $m[1] = $this->serverOf($key);
+            $server = $this->serverOf($key);
+            if ($server === null) {
+                return [t('agent.approval_service.uzhe_otozvano'), $this->view('')];
+            }
+            $m[1] = $server;
             $exact = $this->exactOf($m[1]);
             return ['', [sprintf(t('agent.grants.widen_confirm'), count($exact), GrantKeys::label('ssh-any:' . $m[1])), [[
                 new Button(t('agent.grants.widen_yes'), 'pg:W:' . $key),
@@ -152,7 +164,11 @@ final class GrantList {
             ]]]];
         }
         if (preg_match('~^pg:W:(.+)$~', $data, $m) === 1) {
-            $m[1] = $this->serverOf($m[1]);
+            $server = $this->serverOf($m[1]);
+            if ($server === null) {
+                return [t('agent.approval_service.uzhe_otozvano'), $this->view('')];
+            }
+            $m[1] = $server;
             $exact = $this->exactOf($m[1]);
             if ($exact === []) {
                 return [t('agent.approval_service.uzhe_otozvano'), $this->view('s.' . $m[1])];
@@ -310,8 +326,11 @@ final class GrantList {
         return $key;
     }
 
-    /** The selector of a key from a button: remembered, or a server of the saved grants (after a restart). */
-    private function selector(string $key): string {
+    /**
+     * The selector of a key from a button: remembered, or a server of the saved grants (after a restart); null — no
+     * grant answers the key any more.
+     */
+    private function selector(string $key): ?string {
         if (!str_starts_with($key, '#')) {
             return $key;
         }
@@ -324,16 +343,16 @@ final class GrantList {
                 return 's.' . $server;
             }
         }
-        return '';
+        return null;
     }
 
     /** The server of the data of a widening button: its name, or the key of a long one. */
-    private function serverOf(string $key): string {
+    private function serverOf(string $key): ?string {
         if (!str_starts_with($key, '#')) {
             return $key;
         }
         $found = $this->selector($key);
-        return str_starts_with($found, 's.') ? substr($found, 2) : $found;
+        return $found === null ? null : (str_starts_with($found, 's.') ? substr($found, 2) : $found);
     }
 
     /**

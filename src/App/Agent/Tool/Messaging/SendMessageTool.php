@@ -114,7 +114,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
         $agent = $this->agent($args);
         if ($agent !== null && $this->network !== null) {
             try {
-                $task = $this->network->delegate($context->principal, $agent, Args::string($args, 'text') ?? '', $this->channelName, $this->principals->externalId($context->principal->id, $this->channelName) ?? '', 0, [], $files);
+                $task = $this->network->delegate($context->principal, $agent, Args::string($args, 'text') ?? '', $this->channelName, \OpenCCK\App\Service\HomeChannel::chatOf($this->channelName, $this->principals->externalId($context->principal->id, $this->channelName)) ?? '', 0, [], $files);
             } catch (\DomainException $e) {
                 return ToolResult::error($e->getMessage());
             }
@@ -129,7 +129,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
             $known = $this->places?->places() ?? [];
             return ToolResult::error($place ?? ($known === [] ? $recipient : $recipient . ' ' . sprintf(t('tool.send_message.places'), implode('; ', $known))));
         }
-        $chatId = $this->principals->externalId($recipient->id, $this->channelName);
+        $chatId = \OpenCCK\App\Service\HomeChannel::chatOf($this->channelName, $this->principals->externalId($recipient->id, $this->channelName));
         if ($chatId === null) {
             return ToolResult::error(sprintf(t('tool.send_message.no_chat'), $recipient->displayName ?? '#' . $recipient->id));
         }

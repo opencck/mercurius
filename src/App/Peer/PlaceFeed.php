@@ -66,23 +66,33 @@ final class PlaceFeed {
         }
     }
 
-    /** The bot sent a file: a copy is kept as long as the feed is, when it is not too big. */
-    /** A file the bot sent from the disk: kept in the feed only up to its limit, read only then. */
+    /**
+     * A file the bot sent from the disk: named with its size; read and kept only up to the limit of the feed.
+     *
+     * spec: brief/network.md#чтение-мест-агентами — what the bot sends in places goes to their feed
+     */
     public function sentFileAt(string $chatId, ?string $threadId, string $messageId, string $name, string $path, string $kind, ?string $caption): void {
         $size = @filesize($path);
-        $bytes = $size !== false && $size <= self::FILE_MAX ? @file_get_contents($path) : false;
-        if ($bytes !== false) {
-            $this->sentFile($chatId, $threadId, $messageId, $name, $bytes, $kind, $caption);
+        if ($size === false) {
+            return;
         }
+        $bytes = $size <= self::FILE_MAX ? @file_get_contents($path) : false;
+        $this->record($chatId, $threadId, $messageId, $name, $bytes === false ? null : $bytes, $size, $kind, $caption);
     }
 
+    /** The bot sent a file: a copy is kept as long as the feed is, when it is not too big. */
     public function sentFile(string $chatId, ?string $threadId, string $messageId, string $name, string $bytes, string $kind, ?string $caption): void {
+        $this->record($chatId, $threadId, $messageId, $name, $bytes, strlen($bytes), $kind, $caption);
+    }
+
+    /** @param string|null $bytes the file, when it is to be kept; null — only named */
+    private function record(string $chatId, ?string $threadId, string $messageId, string $name, ?string $bytes, int $size, string $kind, ?string $caption): void {
         $channel = ($this->channelOf)($chatId);
         if (!$this->place($channel, $chatId)) {
             return;
         }
-        $kept = strlen($bytes) <= self::FILE_MAX;
-        $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => strlen($bytes), 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
+        $kept = $bytes !== null && $size <= self::FILE_MAX;
+        $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => $size, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
         $id = $this->feed->put(new PlaceFeedEntry(0, $channel, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($caption ?? ''), null, [$file], ($this->now)()));
         if ($kept && $id > 0) {
             $this->feed->keep($id, 0, $bytes);

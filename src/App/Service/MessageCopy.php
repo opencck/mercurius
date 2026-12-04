@@ -44,6 +44,7 @@ final class MessageCopy {
             replied: $message->replied,
             moved: $message->moved,
             contentSummary: $message->contentSummary,
+            threadStarterId: $message->threadStarterId,
         );
     }
 }

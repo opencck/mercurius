@@ -10,8 +10,8 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 |-------|---------|--------|-----------|------------|
 | [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `6380c89` | 2026-12-03 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `0b2faa8` | 2026-11-21 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
-| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `c9fc481` | 2026-12-04 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
-| [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `9f048f3` | 2026-12-04 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
+| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `37563e5` | 2026-12-04 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
+| [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `d7e8942` | 2026-12-04 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
 | [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `92eae41` | 2026-12-04 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
@@ -58,9 +58,9 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-12-04 — messenger, messenger-telegram, i18n: ядро без допущений Telegram
 
-- `messenger` `64df240` → `c9fc481`: `ChatKinds` (вид чата по id) и `ChatCapabilities` (возможности чата);
+- `messenger` `64df240` → `c9fc481` → `37563e5`: `ChatKinds` (вид чата по id) и `ChatCapabilities` (возможности чата), `threadStarterId` (кто начал ветку), пределы файлов WebSocket;
   `RoutingChannel` их передаёт, чаты WebSocket — личные.
-- `messenger-telegram` `5a770e7` → `9f048f3`: вид чата Telegram по id, предел скачивания по серверу (20 МБ облако,
+- `messenger-telegram` `5a770e7` → `9f048f3` → `d7e8942`: вид чата Telegram по id, автор темы форума, предел скачивания по серверу (20 МБ облако,
   2000 МБ свой), текст и цитата из пробелов — пустые.
 - `i18n` `b15bb9a` → `07888c1` → `92eae41`: настройка `HOME_CHANNEL` и группа `channels`; отказы называют мессенджер
   чата, тексты без слова Telegram.

@@ -633,4 +633,21 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertNotNull($routed);
         self::assertSame('', $routed[3], 'a forwarded message is someone else\'s words');
     }
+
+    /**
+     * spec: brief/channels.md#группа — in a topic the bot opened every message answers the bot: Telegram gives the
+     * root of the topic as the replied message, and its author is the bot
+     */
+    public function testAMessageInATopicTheBotOpenedIsAddressedToIt(): void {
+        $this->stack(new ScriptedLlm([]));
+        $root = ['message_id' => 13, 'from' => ['id' => (int) self::BOT, 'is_bot' => true, 'first_name' => 'Bot'], 'forum_topic_created' => ['name' => 'Проект']];
+        $inBotTopic = new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', 'что дальше?', '20', null, false, new DateTimeImmutable(), '20', '13',
+            ...\OpenCCK\Test\Support\TelegramFields::of(['message_thread_id' => 13, 'is_topic_message' => true, 'reply_to_message' => $root]));
+        $root['from']['id'] = 7;
+        $inOtherTopic = new IncomingMessage('telegram', self::GROUP, '42', 'u42', 'User 42', 'что дальше?', '21', null, false, new DateTimeImmutable(), '21', '13',
+            ...\OpenCCK\Test\Support\TelegramFields::of(['message_thread_id' => 13, 'is_topic_message' => true, 'reply_to_message' => $root]));
+
+        self::assertTrue($this->gate->addressed($inBotTopic));
+        self::assertFalse($this->gate->addressed($inOtherTopic));
+    }
 }

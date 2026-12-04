@@ -191,4 +191,16 @@ final class GrantListTest extends TestCase {
 
         self::assertTrue($this->approvals->hasGrant(1, 'ssh-any:' . $server));
     }
+
+    /** A key of a button no grant answers any more (after a restart) never selects every grant. */
+    public function testAStaleKeyRevokesNothing(): void {
+        $this->many();
+        $before = count($this->approvals->grants());
+
+        $fresh = new \OpenCCK\App\Agent\GrantList($this->approvals, new \OpenCCK\Test\Support\InMemoryMemberRepository());
+        $fresh->press('pg:A:#0123456789ab');
+        $fresh->press('pg:W:#0123456789ab');
+
+        self::assertCount($before, $this->approvals->grants());
+    }
 }

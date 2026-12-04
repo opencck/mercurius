@@ -549,7 +549,7 @@ final class JobScheduler implements JobRuns {
         }
         if ($job->deliver === Job::DELIVER_PRIVATE) {
             $setter = $this->principals->find($job->principalId);
-            $private = $setter === null || $setter->isAgent() ? null : $this->principals->externalId($setter->id, $this->home);
+            $private = $setter === null || $setter->isAgent() ? null : \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->principals->externalId($setter->id, $this->home));
             return $private === null ? null : [$private, null];
         }
         try {

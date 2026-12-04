@@ -87,6 +87,25 @@ final class PlaceFeedTest extends TestCase {
         self::assertNull($this->repository->kept($entry->id, 0));
     }
 
+    /** A file the bot sent from the disk over the limit of the feed is named with its size, never read. */
+    public function testABigFileFromTheDiskIsNamedWithItsSize(): void {
+        $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'feed-' . bin2hex(random_bytes(4));
+        $handle = fopen($path, 'wb');
+        self::assertNotFalse($handle);
+        ftruncate($handle, PlaceFeed::FILE_MAX + 1);
+        fclose($handle);
+        try {
+            $this->feed->sentFileAt('-100', '12', '10', 'film.mp4', $path, 'video', 'фильм');
+        } finally {
+            unlink($path);
+        }
+
+        $entry = $this->entries()[0];
+        self::assertSame(PlaceFeed::FILE_MAX + 1, $entry->files[0]['size']);
+        self::assertFalse($entry->files[0]['kept']);
+        self::assertNull($this->repository->kept($entry->id, 0));
+    }
+
     public function testALongTextIsCut(): void {
         $this->feed->sent('-100', null, '9', str_repeat('я', PlaceFeedEntry::TEXT_MAX + 50), null);
 

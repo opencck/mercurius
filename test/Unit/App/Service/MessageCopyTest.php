@@ -23,7 +23,7 @@ final class MessageCopyTest extends TestCase {
             'telegram', '-100', '7', 'u7', 'User', 'было', '55', '50', false, new DateTimeImmutable('@1000'), '1', '12', true,
             ['k' => 'v'], fromBot: true, chatKind: ChatKind::Channel, chatTitle: 'Дом', isForum: true, threadIsConversation: true,
             topicName: 'Тема', topicOpened: 'Новая', forwarded: true, quote: 'кусок', replied: new RepliedMessage('50', '9', 'Анна', 'текст'),
-            moved: new ChatMove('-1', '-100'), contentSummary: 'photo',
+            moved: new ChatMove('-1', '-100'), contentSummary: 'photo', threadStarterId: '555',
         );
 
         $copy = MessageCopy::withText($message, 'стало');

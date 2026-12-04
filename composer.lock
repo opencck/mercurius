@@ -3236,7 +3236,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/messenger-telegram",
-                "reference": "9f048f32ba8063193814f507d7e49433e8a1eca4"
+                "reference": "d7e89425ef25297798ee9e34e096733532a48d26"
             },
             "require": {
                 "amphp/amp": "^3",

@@ -26,4 +26,24 @@ final class HomeChannel {
         }
         return $connected[0];
     }
+
+    /** @var array<string, string> channel name => the prefix of its chat ids (`ws` => `ws:`) */
+    private static array $prefixes = [];
+
+    /** @param array<string, string> $prefixes the prefixes of the routing channel, by the name of each channel */
+    public static function usePrefixes(array $prefixes): void {
+        self::$prefixes = $prefixes;
+    }
+
+    /**
+     * The private chat of an identity in a channel: the identity itself in Telegram, `ws:<identity>` over the
+     * WebSocket API. Null — no identity there.
+     */
+    public static function chatOf(string $channel, ?string $externalId): ?string {
+        if ($externalId === null || $externalId === '') {
+            return null;
+        }
+        $prefix = self::$prefixes[$channel] ?? '';
+        return $prefix === '' || str_starts_with($externalId, $prefix) ? $externalId : $prefix . $externalId;
+    }
 }

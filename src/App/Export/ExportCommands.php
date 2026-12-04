@@ -25,8 +25,8 @@ use function Mercurius\I18n\t;
 final class ExportCommands {
     /** Telegram's cloud Bot API takes files up to 50 MB; a margin for the form around the file */
     public const SEND_LIMIT = 45 * 1024 * 1024;
-    /** room left under the upload limit of the channel */
-    public const MARGIN = 5 * 1024 * 1024;
+    /** room left under the upload limit of the channel (multipart framing) */
+    public const MARGIN = 2 * 1024 * 1024;
     private const TIMEOUT = 3600;
 
     private bool $busy = false;

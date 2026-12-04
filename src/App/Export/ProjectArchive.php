@@ -211,7 +211,7 @@ final class ProjectArchive {
         } catch (InvalidArgumentException) {
             return false;
         }
-        $chat = $this->principals->externalId($who->id, $this->home) ?? '';
+        $chat = \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->principals->externalId($who->id, $this->home)) ?? '';
         // an imported text comes from outside: its runs carry that mark until the owner trusts the job
         $job = $this->jobs->create($who->id, $this->home, $chat, $title, $prompt, (string) $parsed, null, 'project import');
         $this->jobs->setProject($job->id, $project->id);

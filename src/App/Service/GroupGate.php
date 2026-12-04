@@ -363,7 +363,8 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if (preg_match('~^/\w+(@\w+)?(\s|$)~u', ltrim($message->text)) === 1 && !$this->commandToAnother(ltrim($message->text))) {
             return true;
         }
-        if ($message->replied?->authorId === $this->botId) {
+        // a reply to the bot, or a message in a branch the bot started (a forum topic it opened)
+        if ($message->replied?->authorId === $this->botId || $message->threadStarterId === $this->botId) {
             return true;
         }
         return $this->botUsername !== null && preg_match('~(^|[^\w])@' . preg_quote($this->botUsername, '~') . '\b~iu', $message->text) === 1;
