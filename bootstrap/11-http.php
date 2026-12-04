@@ -37,6 +37,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresJobRepository $jobRepository
  * @var OpenCCK\App\Job\JobScheduler $jobScheduler
  * @var Monolog\Logger $logger
+ * @var OpenCCK\App\Service\AccountLinks $accountLinks
  * @var Mercurius\Messenger\Telegram\UpdateParser $parser
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
  * @var OpenCCK\App\Agent\Tool\Messaging\Recipients $recipients
@@ -192,12 +193,14 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — whether the entrance /mcp is on, and where
     'network' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => $networkText . "\n\n" . \Mercurius\I18n\t('self.project_events') . \Mercurius\I18n\t('self.streams') . \Mercurius\I18n\t('self.places') .\Mercurius\I18n\t('self.peer_directory') . \Mercurius\I18n\t('self.peer_models')
         . ($mcpHttpUrl !== null ? sprintf(\Mercurius\I18n\t('self.mcp_http'), $mcpHttpUrl) : \Mercurius\I18n\t('self.mcp_http_off')),
-    'channels' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($config, $recipients): string {
+    'channels' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($config, $recipients, $accountLinks): string {
         $host = $config->appUrl === null ? null : parse_url($config->appUrl, PHP_URL_HOST);
         $places = $recipients->places();
         return sprintf(\Mercurius\I18n\t('self.channels'), is_string($host) ? 'wss://' . $host . '/api/ws' : '—')
             // spec: brief/channels.md#сообщение-в-группу-или-тему-по-просьбе — the places are counted at the call
-            . "\n\n" . ($places === [] ? \Mercurius\I18n\t('self.channels.no_places') : sprintf(\Mercurius\I18n\t('self.channels.places'), implode('; ', $places)));
+            . "\n\n" . ($places === [] ? \Mercurius\I18n\t('self.channels.no_places') : sprintf(\Mercurius\I18n\t('self.channels.places'), implode('; ', $places)))
+            // spec: brief/participants.md#связь-учётных-записей — the person's linked accounts; the owner sees everyone's
+            . "\n\n" . $accountLinks->identities($c->principal);
     },
     'commands' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t(ChatService::GREETING),
     'tools' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($tools): string {
