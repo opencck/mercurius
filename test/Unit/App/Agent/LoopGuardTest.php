@@ -83,6 +83,32 @@ final class LoopGuardTest extends TestCase {
         self::assertFalse(LoopGuard::isPoll('memory_search'));
     }
 
+    public function testAnActionOfTheBrowserIsNotAPoll(): void {
+        // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — looking at a page watches the world, a
+        //       click acts: the same click with the same page after it is no progress, whatever was looked at between
+        self::assertTrue(LoopGuard::isPoll('browser', ['action' => 'screenshot']));
+        self::assertTrue(LoopGuard::isPoll('browser', ['action' => 'wait', 'text' => 'Готово']));
+        self::assertTrue(LoopGuard::isPoll('browser', ['action' => 'open', 'url' => 'https://example.com']));
+        self::assertFalse(LoopGuard::isPoll('browser', ['action' => 'click', 'x' => 776, 'y' => 154]));
+        self::assertFalse(LoopGuard::isPoll('browser', ['action' => 'upload', 'path' => 'a.png']));
+        self::assertTrue(LoopGuard::isPoll('browser'), 'by the name alone the browser stays offered');
+    }
+
+    public function testTheSameClickAmongFreshScreenshotsIsStopped(): void {
+        // found on F: a click at one point, then a screenshot and a look with new file names, thirty times over
+        $guard = new LoopGuard();
+        $click = LoopGuard::signature('browser', ['action' => 'click', 'x' => 776, 'y' => 154], 'the same page');
+        $verdicts = [];
+        for ($i = 0; $i < 5; $i++) {
+            $verdicts[] = $guard->observe($click, LoopGuard::isPoll('browser', ['action' => 'click']));
+            $guard->observe(LoopGuard::signature('browser', ['action' => 'screenshot', 'send' => false], 'shot-' . $i), true);
+            $guard->observe(LoopGuard::signature('media', ['action' => 'look', 'path' => 'shot-' . $i], 'no dialog'), false);
+        }
+
+        self::assertSame(GuardVerdict::Warn, $verdicts[2]);
+        self::assertSame(GuardVerdict::Halt, $verdicts[4]);
+    }
+
     public function testSignatureIgnoresKeyOrder(): void {
         self::assertSame(
             LoopGuard::signature('t', ['a' => 1, 'b' => 2], 'r'),

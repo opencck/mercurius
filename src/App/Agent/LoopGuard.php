@@ -54,8 +54,20 @@ final class LoopGuard {
         return sha1($name . "\0" . CanonicalJson::encode($args) . "\0" . $result);
     }
 
-    /** Tools that wait for the outside world: an unchanged answer is not a loop while it is not in a row. */
-    public static function isPoll(string $tool): bool {
+    /** what the browser does to a page, not looks at it: the same action with the same page after it is no progress */
+    private const BROWSER_ACTS = ['click', 'type', 'select', 'scroll', 'back', 'upload'];
+
+    /**
+     * Tools that wait for the outside world: an unchanged answer is not a loop while it is not in a row. With the
+     * arguments of a call, an action of the browser is not a poll: a click at one point with screenshots between them
+     * (each with a new name) went thirty times on F.
+     *
+     * @param array<string, mixed>|null $args the call's arguments; null — the tool as a whole (it stays offered)
+     */
+    public static function isPoll(string $tool, ?array $args = null): bool {
+        if ($tool === 'browser' && $args !== null && in_array($args['action'] ?? null, self::BROWSER_ACTS, true)) {
+            return false;
+        }
         return in_array($tool, self::POLLS, true) || str_starts_with($tool, 'mcp_');
     }
 

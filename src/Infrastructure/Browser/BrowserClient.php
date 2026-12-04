@@ -59,6 +59,42 @@ final class BrowserClient {
         return $data;
     }
 
+    /**
+     * A file goes into the page: its bytes stream from $localFile as the body, where it goes and its name in the
+     * query; the answer is the page after it, as after a click.
+     *
+     * spec: brief/internet.md#загрузка-файла-в-браузер
+     *
+     * @param array{profile: string, ref?: int, x?: int, y?: int, name: string} $query
+     * @return array<array-key, mixed>
+     * @throws RuntimeException with a message for the model
+     */
+    public function uploadFrom(array $query, string $localFile, Cancellation $cancellation): array {
+        $url = rtrim($this->baseUrl, '/') . '/upload?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        try {
+            $request = new Request($url, 'POST', \Amp\Http\Client\StreamedContent::fromFile($localFile, 'application/octet-stream'));
+            $request->setHeader('authorization', 'Bearer ' . $this->token);
+            // the service picks the parser by the type: its body is the file itself
+            $request->setHeader('content-type', 'application/octet-stream');
+            $request->setTransferTimeout(self::DOWNLOAD_TIMEOUT);
+            $request->setInactivityTimeout(115);
+            $request->setBodySizeLimit(20_000_000);
+            $response = $this->http->request($request, $cancellation);
+            $text = $response->getBody()->buffer($cancellation);
+        } catch (Throwable $e) {
+            throw new RuntimeException(t('browser.browser_client.brauzer_ne_otvetil') . (new \ReflectionClass($e))->getShortName());
+        }
+        /** @var mixed $data */
+        $data = json_decode($text, true, 16);
+        if (!is_array($data)) {
+            throw new RuntimeException(sprintf(t('browser.browser_client.brauzer_otvetil_neponyatno_http'), $response->getStatus()));
+        }
+        if ($response->getStatus() !== 200) {
+            throw new RuntimeException(isset($data['error']) && is_string($data['error']) ? $data['error'] : sprintf('HTTP %d', $response->getStatus()));
+        }
+        return $data;
+    }
+
     /** a file of any size streams through; an hour is enough for gigabytes inside the host */
     private const DOWNLOAD_TIMEOUT = 3600;
 

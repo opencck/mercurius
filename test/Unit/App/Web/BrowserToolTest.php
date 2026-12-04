@@ -75,6 +75,46 @@ final class BrowserToolTest extends AsyncTestCase {
     }
 
     /**
+     * spec: brief/internet.md#загрузка-файла-в-браузер — a file of the sandbox goes into a field of the page (found on F: a
+     *       reference picture for a generator could not be given, the agent pressed «upload» thirty times)
+     */
+    public function testAFileOfTheSandboxIsUploadedIntoThePage(): void {
+        $page = json_encode(['url' => 'https://syntx.ai/ru/image/banana', 'title' => 'Banana', 'text' => 'smith.png загружен', 'elements' => [], 'uploaded' => 'smith.png', 'size' => 8], JSON_THROW_ON_ERROR);
+        $http = new FakeHttpClient([
+            'http://browser:3000/upload?profile=p1%2Fmain&ref=5&name=smith.png' => [200, ['content-type' => 'application/json'], $page],
+            'http://browser:3000/upload?profile=p1%2Fmain&name=smith.png' => [200, ['content-type' => 'application/json'], $page],
+            'http://browser:3000/upload?profile=p1%2Fmain&x=776&y=154&name=smith.png' => [409, ['content-type' => 'application/json'], '{"error":"окно выбора файла не открылось за 10 с"}'],
+        ]);
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $sandbox->files[1]['refs/smith.png'] = 'PNGBYTES';
+        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), new FakeChannel(), '42', null, null, $sandbox);
+        $context = new ToolContext(1, 1, new Member(1, MemberKind::Human, Role::admin(), null), new NullCancellation(), new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+
+        self::assertSame(DangerClass::Write, $tool->danger(['action' => 'upload', 'path' => 'refs/smith.png']));
+        $careful = new BrowserTool(new BrowserClient(new HttpClient(new FakeHttpClient(), []), 'http://browser:3000', 'token-token-token'), new FakeChannel(), '42', confirm: true);
+        self::assertSame(DangerClass::Irreversible, $careful->danger(['action' => 'upload', 'path' => 'refs/smith.png']), 'a site may take the file at once: as a click');
+        self::assertContains('upload', BrowserTool::ACTIONS, 'the definition offers it: its enum is ACTIONS');
+
+        $done = $tool->execute(['action' => 'upload', 'path' => 'refs/smith.png', 'ref' => 5], $context);
+        self::assertFalse($done->isError, $done->content);
+        self::assertSame('POST http://browser:3000/upload?profile=p1%2Fmain&ref=5&name=smith.png', $http->requested[0]);
+        self::assertSame('PNGBYTES', $http->bodies[0], 'the bytes of the file are the body');
+        self::assertSame('application/octet-stream', $http->headers[0]['content-type'] ?? null);
+        self::assertStringContainsString('smith.png', $done->content);
+        self::assertStringContainsString('syntx.ai/ru/image/banana', $done->content, 'the page after it, as after a click');
+
+        self::assertFalse($tool->execute(['action' => 'upload', 'path' => 'refs/smith.png'], $context)->isError, 'the only file field of the page');
+        $missed = $tool->execute(['action' => 'upload', 'path' => 'refs/smith.png', 'x' => 776, 'y' => 154], $context);
+        self::assertTrue($missed->isError);
+        self::assertStringContainsString('окно выбора файла не открылось', $missed->content);
+
+        self::assertTrue($tool->execute(['action' => 'upload', 'path' => 'refs/none.png'], $context)->isError, 'no such file');
+        self::assertTrue($tool->execute(['action' => 'upload'], $context)->isError, 'no path');
+        self::assertTrue($tool->execute(['action' => 'upload', 'path' => '../../etc/passwd'], $context)->isError);
+        self::assertCount(3, $http->requested, 'a bad path never reaches the browser');
+    }
+
+    /**
      * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — one call waits for a long job of a site (a video in
      *       minutes) instead of sleeps and screenshots in turn; the tool may last the wait, not the limit of a command
      */
@@ -321,6 +361,30 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertCount(1, $kept);
         self::assertStringStartsWith('screenshots/shot-', $kept[0]);
         self::assertStringContainsString($kept[0], $shot->content, 'the agent learns where to send it on from');
+    }
+
+    /**
+     * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — a conversation with another agent is not a chat of the
+     *       messenger: the screenshot stays in the sandbox (found on F: every screenshot of an A2A task went to Telegram
+     *       as «chat not found»)
+     */
+    public function testAScreenshotInATaskOfAnotherAgentIsKeptNotSentToTheMessenger(): void {
+        $http = new FakeHttpClient(['http://browser:3000/screenshot' => [200, [], json_encode(['url' => 'https://syntx.ai/', 'png' => base64_encode('SHOT')], JSON_THROW_ON_ERROR)]]);
+        $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
+        $task = $conversations->openConversation(1, 'a2a', 'a2a-3-ctx-ceab44827c00a42c', '');
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $this->channel = new FakeChannel();
+        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->channel, '42', null, $conversations, $sandbox);
+        $context = new ToolContext(1, $task, new Member(1, MemberKind::Human, Role::admin(), null), new NullCancellation(), new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true));
+
+        $shot = $tool->execute(['action' => 'screenshot'], $context);
+
+        self::assertFalse($shot->isError, $shot->content);
+        self::assertSame([], $this->channel->files, 'nothing goes to the messenger');
+        $kept = array_keys($sandbox->files[1] ?? []);
+        self::assertCount(1, $kept);
+        self::assertStringContainsString($kept[0], $shot->content);
+        self::assertStringContainsString('send_file', $shot->content, 'the agent learns how to give it to the one who asked');
     }
 
     public function testTheAgentLooksAtAScreenshotWithTheVisionModel(): void {

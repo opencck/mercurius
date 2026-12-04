@@ -197,7 +197,7 @@ final class ToolRound {
                 // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — the same call written several times in one
                 //       answer is one slip of the model, not a loop: the guard counts it once
                 $signature = $call->args === null ? null : LoopGuard::signature($call->call->name, $call->args, $result->content);
-                $verdict = $signature === null || isset($observed[$signature]) ? GuardVerdict::Ok : $state->guard->observe($signature, LoopGuard::isPoll($call->call->name));
+                $verdict = $signature === null || isset($observed[$signature]) ? GuardVerdict::Ok : $state->guard->observe($signature, LoopGuard::isPoll($call->call->name, $call->args));
                 if ($signature !== null) {
                     $observed[$signature] = true;
                 }

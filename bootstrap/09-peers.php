@@ -340,7 +340,8 @@ if ($a2aServer !== null) {
         $transcript,
         $conversations,
         static function (Member $who, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
-            $scheduler->submit($who, $message, $conversation, $silence, $outside);
+            // spec: brief/network.md#сообщения-агента-в-места — a question is a run of its own, never a note in the run going there
+            $scheduler->submitApart($who, $message, $conversation, $outside);
         },
         $a2aServer->notifyTask(...),
     );

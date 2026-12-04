@@ -38,7 +38,9 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     /** set by the code when the call works in the profiles of another participant (a project of theirs); a model cannot set it */
     private const HOLDER = 'holder';
     public const NAME = 'browser';
-    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'close', 'script', 'reset'];
+    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'upload', 'close', 'script', 'reset'];
+    /** the most a file given to a page may weigh, as the browser service takes */
+    public const UPLOAD_MAX = 512 * 1024 * 1024;
     /** a wait lasts up to ten minutes: a video of a site is made in minutes */
     public const WAIT_MAX = 600;
     /** what a reset takes: the caches (the sign-ins stay) or the whole profile */
@@ -117,6 +119,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             . t('tool.browser.tekst_submit_nazhat_enter_screenshot')
             . t('tool.browser.more_actions')
             . t('tool.browser.download_about')
+            . t('tool.browser.upload_about')
             . t('tool.browser.wait_about')
             . t('tool.browser.vhodami_po_umolchaniyu_main_nazhatiya')
             . t('tool.browser.script_about')
@@ -161,6 +164,9 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             'close' => DangerClass::Write,
             // spec: brief/internet.md#скачивание-из-браузера — a file lands in the participant's own sandbox
             'download' => DangerClass::Write,
+            // spec: brief/internet.md#загрузка-файла-в-браузер — a file given to a field is like a text typed into it, but a
+            //       site may take it at once (no button to press after): so it waits for a card where a click would
+            'upload' => $this->confirm || isset($args[self::HOLDER]) ? DangerClass::Irreversible : DangerClass::Write,
             // spec: brief/internet.md#сброс-профиля-браузера-и-маршруты-выхода — the cache goes freely; the whole profile takes
             //       the sign-ins with it, which a card confirms
             'reset' => Args::string($args, 'kind') === 'profile' ? DangerClass::Irreversible : DangerClass::Write,
@@ -199,12 +205,15 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             return sprintf(t('tool.browser.secret_describe'), $secret, Args::string($args, 'site') ?? '');
         }
         $internal = $action === 'open' ? $this->internalHost($args) : null;
+        if ($action === 'upload') {
+            return sprintf(t('tool.browser.upload_describe'), Args::string($args, 'path') ?? '');
+        }
         return 'browser ' . $action . ' ' . mb_substr(Args::string($args, 'url') ?? (string) (Args::int($args, 'ref') ?? ''), 0, 300)
             . ($internal === null ? '' : sprintf(t('tool.address_internal'), $internal));
     }
 
     public function readsOutside(array $args): bool {
-        return in_array(Args::string($args, 'action'), ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'script'], true);
+        return in_array(Args::string($args, 'action'), ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'script', 'upload'], true);
     }
 
     /**
@@ -318,6 +327,9 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         }
         if ($action === 'wait') {
             return $this->waitFor($args, $profile, $context);
+        }
+        if ($action === 'upload') {
+            return $this->upload($args, $profile, $context);
         }
         try {
             $body = match ($action) {
@@ -433,6 +445,13 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
                 // the chat still gets it
             }
         }
+        // a conversation of another channel (a task of an agent of the network) has no chat of this messenger: the
+        // screenshot stays in the sandbox, send_file gives it to the one who asked
+        if ($meta !== null && $meta->channel !== $this->channel->name()) {
+            return $kept === null
+                ? ToolResult::error(t('tool.browser.snimok_ne_otpravlen'))
+                : ToolResult::ok(sprintf(t('tool.browser.shot_kept_only'), $url, $kept));
+        }
         $sent = $this->channel->sendFile($chat, 'screenshot.png', $png, mb_substr(t('tool.browser.snimok') . $url, 0, 900), $thread);
         if (!$sent->success) {
             return ToolResult::error(t('tool.browser.snimok_ne_otpravlen') . ($kept === null ? '' : sprintf(t('tool.browser.kept'), $kept)));
@@ -477,6 +496,51 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             @unlink($local);
         }
         return ToolResult::ok(sprintf(t('tool.browser.downloaded'), $path, number_format($file['size'] / 1_000_000, 1, '.', ''), $file['mime']));
+    }
+
+    /**
+     * A file of the participant's sandbox goes into a field of the page: a file field by its number, the only one of
+     * the page (hidden or not), or the window of choosing a file that a button (a number or a point) opens. The file
+     * streams sandbox → a local file → the browser, never whole in memory.
+     *
+     * spec: brief/internet.md#загрузка-файла-в-браузер
+     * В референсах загрузки в браузер нет: hermes Chromium не ведёт.
+     *
+     * @param array<string, mixed> $args
+     */
+    private function upload(array $args, string $profile, ToolContext $context): ToolResult {
+        $limits = $context->policy?->sandbox;
+        if ($this->sandbox === null || $limits === null) {
+            return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));
+        }
+        $path = self::savedAs(Args::string($args, 'path'));
+        if (!is_string($path)) {
+            return ToolResult::error(t('tool.browser.upload_no_path'));
+        }
+        $query = ['profile' => $profile];
+        [$ref, $x, $y] = [Args::int($args, 'ref'), Args::int($args, 'x'), Args::int($args, 'y')];
+        if ($ref !== null) {
+            $query['ref'] = $ref;
+        } elseif ($x !== null && $y !== null) {
+            $query += ['x' => $x, 'y' => $y];
+        }
+        $query['name'] = basename($path);
+        $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'upload-' . bin2hex(random_bytes(8));
+        try {
+            $holder = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context);
+            if ($this->sandbox instanceof \OpenCCK\App\Agent\Sandbox\StreamsFiles) {
+                $this->sandbox->fetchTo($holder, $limits, $path, self::UPLOAD_MAX, $local, $context->cancellation);
+            } else {
+                file_put_contents($local, $this->sandbox->fetch($holder, $limits, $path, self::UPLOAD_MAX, $context->cancellation));
+            }
+            $data = $this->browser->uploadFrom($query, $local, $context->cancellation);
+        } catch (RuntimeException|\OpenCCK\App\Agent\Sandbox\SandboxFailure $e) {
+            return ToolResult::error(t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage()));
+        } finally {
+            @unlink($local);
+        }
+        return ToolResult::ok(sprintf(t('tool.browser.uploaded'), $path) . "
+" . self::page($data));
     }
 
     /**

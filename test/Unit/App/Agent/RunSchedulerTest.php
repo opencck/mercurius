@@ -49,6 +49,35 @@ final class RunSchedulerTest extends AsyncTestCase {
         self::assertSame('и ещё X', $messages[4]->content);
     }
 
+    /**
+     * spec: brief/network.md#сообщения-агента-в-места — a question of an agent is a run of its own: it does not join the
+     *       run of someone else going in the place (found on F: «nothing to generate» of the agent's question came into
+     *       the owner's run and the owner's request was left undone)
+     */
+    public function testAQuestionOfAnAgentWaitsAndStartsARunOfItsOwn(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}')), ScriptedLlm::text('сделал'), ScriptedLlm::text('ответ агенту')]));
+        $stack->registry->register(new FakeTool('slow', delay: 0.3));
+        $stack->say('сгенерируй кадр');
+        delay(0.1);
+        $run = $stack->runs->find(1);
+        self::assertNotNull($run);
+        $agent = $stack->principals->createAgent('claude', \OpenCCK\Domain\Entity\Role::user());
+
+        $stack->scheduler->submitApart($agent, $stack->message('[ask task-0123456789abcdef] только запиши описание'), $run->conversationId, 'agent:claude');
+        $stack->scheduler->awaitIdle();
+
+        self::assertCount(2, $stack->runs->runs, 'the question started a run of its own');
+        self::assertSame($agent->id, $stack->runs->runs[2]->principalId);
+        foreach ($stack->llm->requests[1]->messages as $message) {
+            self::assertStringNotContainsString('только запиши описание', $message->content, 'the run of the owner never saw it');
+        }
+        $asked = $stack->llm->requests[2]->messages;
+        $last = end($asked);
+        self::assertNotFalse($last);
+        self::assertStringContainsString('только запиши описание', $last->content);
+        self::assertNotNull($stack->runs->runs[2]->outside, 'the words of an agent are data from outside');
+    }
+
     public function testADeliveryToAConversationClosedByNewIsDropped(): void {
         // spec: brief/orchestration.md#часть-3--фоновое-делегирование — /new is a clean start: no old report runs in it
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ок'), ScriptedLlm::text('не должно')]));

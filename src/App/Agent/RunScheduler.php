@@ -335,10 +335,29 @@ final class RunScheduler {
         $this->tainted[$conversationId] = array_values(array_unique([...($this->tainted[$conversationId] ?? []), $source]));
     }
 
-    /** @param string|null $outside where the text came from when it is not the agent's own (a worker's report) */
+    /**
+     * @param \Closure(int): void $onDelivered
+     * @param string|null $outside where the text came from when it is not the agent's own (a worker's report)
+     */
     public function deliver(Member $principal, int $conversationId, string $text, \Closure $onDelivered, ?string $outside = null): void {
+        $this->deliverRun($principal, $conversationId, $text, $onDelivered, $outside, null);
+    }
+
+    /**
+     * A question of an agent of the network in a place: a run of its own once the place is free — never a steering
+     * note in the run of someone else going there, never merged with the messages of people within the debounce. Its
+     * words are the agent's, data from outside: the run is marked and no facts are looked up by them.
+     *
+     * spec: brief/network.md#сообщения-агента-в-места — a question is a run of its own
+     */
+    public function submitApart(Member $principal, IncomingMessage $message, int $conversationId, ?string $outside = null): void {
+        $this->deliverRun($principal, $conversationId, trim($message->text), static function (int $runId): void {}, $outside, $message);
+    }
+
+    /** @param \Closure(int): void $onDelivered */
+    private function deliverRun(Member $principal, int $conversationId, string $text, \Closure $onDelivered, ?string $outside, ?IncomingMessage $message): void {
         $id = $this->nextDelivery++;
-        $this->deliveries[$id] = async(function () use ($id, $principal, $conversationId, $text, $onDelivered, $outside): void {
+        $this->deliveries[$id] = async(function () use ($id, $principal, $conversationId, $text, $onDelivered, $outside, $message): void {
             try {
                 while (!$this->shuttingDown) {
                     if (isset($this->active[$conversationId])) {
@@ -360,8 +379,14 @@ final class RunScheduler {
                         $this->logger->info('Delivery dropped: the conversation was closed', ['conversation' => $conversationId]);
                         return;
                     }
+                    if ($message !== null) {
+                        // a question is asked: the answer goes to the topic it came from and is never silent
+                        $this->threads[$conversationId] = $message->threadId;
+                        $this->silence[$conversationId] = false;
+                        $this->audience()->remember($conversationId, $message->isPrivateChat);
+                    }
                     // A delivered report is the agent's own text, often quoting the web: no recall on it.
-                    $runId = $this->start($principal, $conversationId, $text, null, mayJoin: false, recall: false, outside: $outside === null ? [] : [$outside]);
+                    $runId = $this->start($principal, $conversationId, $text, $message?->messageId, mayJoin: false, recall: false, outside: $outside === null ? [] : [$outside]);
                     if ($runId !== null) {
                         $onDelivered($runId);
                         return;
