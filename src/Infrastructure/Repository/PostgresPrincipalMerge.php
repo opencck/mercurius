@@ -103,6 +103,26 @@ final class PostgresPrincipalMerge implements PrincipalMerge {
         );
         $tx->execute('DELETE FROM project_members f USING project_members t WHERE f.principal_id = ? AND t.principal_id = ? AND f.project_id = t.project_id', [$from, $into]);
         $tx->execute('DELETE FROM project_members WHERE principal_id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)', [$from, $into]);
+        // the spend of a period counts for both: a merge does not reset a limit
+        $tx->execute(
+            'UPDATE peer_model_usage t SET tokens = t.tokens + f.tokens, usd = t.usd + f.usd, reserved_tokens = t.reserved_tokens + f.reserved_tokens,
+             reserved_usd = t.reserved_usd + f.reserved_usd FROM peer_model_usage f WHERE t.principal_id = ? AND f.principal_id = ? AND t.period_start = f.period_start',
+            [$into, $from],
+        );
+        // a ban both had stays once; a grant or a limit of models both had — the staying one's
+        $tx->execute(
+            'UPDATE approval_bans f SET removed_at = now() FROM approval_bans t WHERE f.principal_id = ? AND t.principal_id = ?
+             AND f.removed_at IS NULL AND t.removed_at IS NULL AND f.area = t.area AND f.key = t.key',
+            [$from, $into],
+        );
+        $tx->execute(
+            "DELETE FROM peer_model_grants f USING peer_model_grants t WHERE f.principal_id = ? AND t.principal_id = ?
+             AND coalesce(f.role, '') = coalesce(t.role, '') AND f.provider = t.provider AND coalesce(f.model, '') = coalesce(t.model, '')",
+            [$from, $into],
+        );
+        $tx->execute('DELETE FROM peer_model_limits f USING peer_model_limits t WHERE f.principal_id = ? AND t.principal_id = ?', [$from, $into]);
+        // the code of the one who leaves is spent: one code per participant
+        $tx->execute('DELETE FROM link_codes WHERE principal_id = ?', [$from]);
         foreach (self::YIELD as $table => $keys) {
             $same = implode('', array_map(static fn(string $k): string => sprintf(' AND f.%s = t.%s', $k, $k), $keys));
             $tx->execute(sprintf('DELETE FROM %s f USING %s t WHERE f.principal_id = ? AND t.principal_id = ?%s', $table, $table, $same), [$from, $into]);

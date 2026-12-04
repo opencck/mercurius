@@ -50,7 +50,7 @@ final class PostgresAccountLinkRepository implements AccountLinkRepository {
     }
 
     public function pending(int $id): ?array {
-        $row = $this->db->execute('SELECT principal_id, channel, external_id, display_name FROM link_pending WHERE id = ?', [$id])->fetchRow();
+        $row = $this->db->execute("SELECT principal_id, channel, external_id, display_name FROM link_pending WHERE id = ? AND created_at > now() - interval '1 day'", [$id])->fetchRow();
         $principal = $row['principal_id'] ?? null;
         $channel = $row['channel'] ?? null;
         $external = $row['external_id'] ?? null;

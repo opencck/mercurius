@@ -64,8 +64,8 @@ $channel = new \Mercurius\Messenger\RoutingChannel(new TelegramChannel($telegram
 $messengerChannels = [TelegramChannel::NAME, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME];
 // spec: brief/channels.md#домашний-канал — where a participant is reached when no chat is given
 $homeChannel = \OpenCCK\App\Service\HomeChannel::choose($settingsService->current('HOME_CHANNEL'), $messengerChannels);
-$ownerDirectory->useHome($homeChannel, $ownerAccounts->in($homeChannel));
 \OpenCCK\App\Service\HomeChannel::usePrefixes([\Mercurius\Messenger\Websocket\WebsocketChannel::NAME => \Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX]);
+$ownerDirectory->useHome($homeChannel, $ownerAccounts->in($homeChannel));
 // spec: brief/channels.md#место-и-вид-чата — whether a place is shared is the word of its channel
 \OpenCCK\App\Service\PlaceKind::use($channel->kindOf(...));
 // spec: brief/participants.md#свои-роли — the chat of the owners: a card or a notice for the owner reaches every owner

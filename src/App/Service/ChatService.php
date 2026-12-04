@@ -339,7 +339,8 @@ final class ChatService implements MessageHandler {
      */
     private function linkCommand(IncomingMessage $message): bool {
         $text = trim($message->text);
-        if ($this->links === null || !$message->isPrivateChat || !preg_match('~^/link(?:@\S+)?(?:\s+(.*))?$~isu', $text, $m)) {
+        // the code is the first word after the command; what follows it (a thanks on the next line) is not part of it
+        if ($this->links === null || !$message->isPrivateChat || !preg_match('~^/link(?:@\S+)?(?:\s+(\S+))?(?:\s|$)~iu', $text, $m)) {
             return false;
         }
         $code = trim($m[1] ?? '');
@@ -441,9 +442,20 @@ final class ChatService implements MessageHandler {
         }
         // spec: brief/participants.md#связь-учётных-записей — accounts are linked and unlinked in a private chat only
         if (in_array($command, ['/link', '/unlink'], true) && $this->links !== null) {
-            $this->reply($message, !$message->isPrivateChat || $wrapped !== null
-                ? t('link.private_only')
-                : ($command === '/unlink' ? $this->links->unlink($principal, substr($text, strlen($command))) : $this->links->issue($principal)));
+            $code = $command === '/link' ? trim((preg_split('~\s+~u', trim(substr($text, strlen($command))), 2) ?: [''])[0]) : '';
+            if ((!$message->isPrivateChat || $wrapped !== null) && $code !== '') {
+                // a code shown to a group is spent: anyone there could enter it and take the issuer's account
+                $this->links->burn($code);
+                $this->reply($message, t('link.code_burned'));
+                return;
+            }
+            $this->reply($message, match (true) {
+                !$message->isPrivateChat || $wrapped !== null => t('link.private_only'),
+                $command === '/unlink' => $this->links->unlink($principal, substr($text, strlen($command))),
+                // a /link line of several commands in one message: its code is entered as well
+                $code !== '' => $this->links->redeem($message->channel, $message->userId, $message->displayName ?? $message->userName, $code),
+                default => $this->links->issue($principal),
+            });
             return;
         }
         // spec: brief/participants.md#обзор-владельца — a participant at a glance, from the owner's own chat

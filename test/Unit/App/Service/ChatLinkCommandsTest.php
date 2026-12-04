@@ -35,24 +35,52 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
         return $m[0] ?? '';
     }
 
+    private function sayInWs(string $text): void {
+        $this->stack->chat->handle(new \Mercurius\Messenger\IncomingMessage('ws', 'ws:w1', 'w1', null, 'Ws', $text, (string) mt_rand(), null, true, new \DateTimeImmutable(), (string) mt_rand()));
+    }
+
     public function testAStrangerWithACodeIsNotAVisitor(): void {
         $anna = $this->stack->principals->createVisitor('telegram', '10', 'Анна');
         $this->stack->principals->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
         $code = $this->code('10');
 
-        $this->stack->say('/link ' . $code, '77');
+        $this->sayInWs('/link ' . $code);
 
-        self::assertSame($anna->id, $this->stack->principals->findByIdentity('telegram', '77')?->id, 'the account is Anna’s, no visitor was made');
+        self::assertSame($anna->id, $this->stack->principals->findByIdentity('ws', 'w1')?->id, 'the account is Anna’s, no visitor was made');
         $sent = $this->stack->channel->texts('send');
-        self::assertSame(sprintf(t('link.linked'), 'Telegram'), end($sent));
+        self::assertSame(sprintf(t('link.linked'), 'WebSocket API'), end($sent));
         self::assertCount(2, $this->stack->principals->all(), 'the owner and Anna only');
     }
 
     public function testLinkInAGroupIsRefused(): void {
-        $this->stack->sayInGroup('/link ABCDEFGH');
+        $this->stack->sayInGroup('/link');
 
         $sent = $this->stack->channel->texts('send');
         self::assertSame(t('link.private_only'), end($sent));
+    }
+
+    public function testACodeShownInAGroupIsBurned(): void {
+        $anna = $this->stack->principals->createVisitor('telegram', '10', 'Анна');
+        $this->stack->principals->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
+        $code = $this->code('10');
+
+        $this->stack->sayInGroup('/link ' . $code, '10');
+        $sent = $this->stack->channel->texts('send');
+        self::assertSame(t('link.code_burned'), end($sent));
+
+        $this->sayInWs('/link ' . $code);
+        $sent = $this->stack->channel->texts('send');
+        self::assertSame(t('link.bad_code'), end($sent));
+    }
+
+    public function testOnlyTheFirstWordIsTheCode(): void {
+        $anna = $this->stack->principals->createVisitor('telegram', '10', 'Анна');
+        $this->stack->principals->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
+        $code = $this->code('10');
+
+        $this->sayInWs('/link ' . $code . "\nспасибо");
+
+        self::assertSame($anna->id, $this->stack->principals->findByIdentity('ws', 'w1')?->id);
     }
 
     public function testUnlinkTheLastAccount(): void {

@@ -98,6 +98,25 @@ final class PostgresPrincipalMergeTest extends AsyncTestCase {
         self::assertSame([['n', 'into'], ['other', 'v']], $cookies);
     }
 
+    public function testMergeSettlesBansGrantsLimitsUsageAndCodes(): void {
+        foreach ([$this->from, $this->into] as $who) {
+            $this->db->execute("INSERT INTO approval_bans (principal_id, area, key) VALUES (?, 'tool', 'x')", [$who]);
+            $this->db->execute("INSERT INTO peer_model_grants (principal_id, provider) VALUES (?, 'openrouter')", [$who]);
+            $this->db->execute("INSERT INTO peer_model_limits (principal_id, tokens) VALUES (?, 100)", [$who]);
+            $this->db->execute("INSERT INTO peer_model_usage (principal_id, period_start, tokens, usd) VALUES (?, '2026-12-01', 10, 1)", [$who]);
+            $this->db->execute("INSERT INTO link_codes (principal_id, code_hash, expires_at) VALUES (?, ?, now() + interval '10 minutes')", [$who, 'h' . $who]);
+        }
+
+        $this->merge->merge($this->from, $this->into, Role::user(), MemberStatus::Active);
+
+        $usage = $this->db->execute('SELECT tokens, usd::text AS usd FROM peer_model_usage WHERE principal_id = ?', [$this->into])->fetchRow();
+        self::assertSame(20, $usage['tokens'] ?? null, 'the spend of the period is counted for both');
+        $bans = $this->db->execute('SELECT count(*) AS n FROM approval_bans WHERE principal_id = ? AND removed_at IS NULL', [$this->into])->fetchRow();
+        self::assertSame(1, $bans['n'] ?? null);
+        $codes = $this->db->execute('SELECT count(*) AS n FROM link_codes WHERE principal_id = ?', [$this->into])->fetchRow();
+        self::assertSame(1, $codes['n'] ?? null, 'the code of the one who stays stays');
+    }
+
     public function testAnAgentIsNotMerged(): void {
         $agent = (new PostgresMemberRepository($this->db))->createAgent('peer-' . bin2hex(random_bytes(3)), Role::user());
 

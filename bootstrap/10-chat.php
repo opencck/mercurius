@@ -298,6 +298,7 @@ $accountLinks = new \OpenCCK\App\Service\AccountLinks(
         $contextMemory->write($place, mb_strcut($contextMemory->read($place) . $text, 0, \OpenCCK\App\Agent\ContextMemory::MAX_BYTES), new \Amp\TimeoutCancellation(10));
     },
     $logger,
+    $ownerAccounts,
 );
 $chat->useLinks($accountLinks);
 // spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods of the owner's days

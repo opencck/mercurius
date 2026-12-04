@@ -55,7 +55,16 @@ final class AccountLinks implements CallbackHandler {
         private readonly ?Closure $readPersonal = null,
         private readonly ?Closure $appendPersonal = null,
         private readonly LoggerInterface $logger = new NullLogger(),
+        /** the owner's accounts from .env: never unlinked, and their participant is never merged away */
+        private readonly ?OwnerAccounts $configured = null,
     ) {}
+
+    /**
+     * A code shown where others read it is spent at once: anyone there could enter it and take the issuer's account.
+     */
+    public function burn(string $code): void {
+        $this->links->take(self::hash($code));
+    }
 
     /** The answer to /link without a code: a new code; the former one stops working. */
     public function issue(Member $who): string {
@@ -88,7 +97,22 @@ final class AccountLinks implements CallbackHandler {
         if ($issuer->kind !== MemberKind::Human || ($holder !== null && $holder->kind !== MemberKind::Human)) {
             return t('link.agent');
         }
-        if ($issuer->isOwner() || $holder?->isOwner() === true) {
+        // an account the owner refused stays refused: a member's code does not let it in
+        $heldByOwner = $holder !== null && $holder->isOwner();
+        if ($holder !== null && $holder->status === MemberStatus::Rejected) {
+            return t('link.rejected');
+        }
+        // the owner's account joins nobody: whoever got the owner to type their code would get every right of the
+        // owner; the owner issues the code and enters it in the account to join
+        if ($heldByOwner && !$issuer->isOwner()) {
+            return t('link.owner_issues');
+        }
+        // one account per messenger: the owner's cards, their chats and /unlink know one there
+        $mine = $this->principals->identities($issuer->id);
+        if (isset($mine[$channel])) {
+            return sprintf(t('link.same_messenger'), self::messenger($channel), $channel);
+        }
+        if ($issuer->isOwner() || $heldByOwner) {
             $request = $this->links->pend($issuer->id, $channel, $externalId, $name);
             $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->owners), sprintf(t('link.owner_card'), self::nameOf($issuer), self::messenger($channel), $externalId), buttons: [[
                 new Button(t('link.owner_yes'), sprintf('%s:%d:y', self::PREFIX, $request)),
@@ -134,6 +158,10 @@ final class AccountLinks implements CallbackHandler {
         if (!isset($mine[$channel])) {
             return sprintf(t('link.unlink_none'), self::messenger($channel));
         }
+        // the account from .env would make a new, empty owner at its next message
+        if ($this->configured?->owns($channel, $mine[$channel]) === true) {
+            return sprintf(t('link.unlink_config'), self::messenger($channel));
+        }
         if (!$this->principals->unbindIdentity($who->id, $channel)) {
             return t('link.unlink_last');
         }
@@ -171,7 +199,8 @@ final class AccountLinks implements CallbackHandler {
         if ($holder->id === $issuer->id) {
             return t('link.already');
         }
-        [$stays, $leaves] = $holder->isOwner() && !$issuer->isOwner() ? [$holder, $issuer] : [$issuer, $holder];
+        // the participant of the accounts from .env stays: the start, the A2A key and the jobs of the owner hold its number
+        [$stays, $leaves] = $this->anchored($holder) && !$this->anchored($issuer) ? [$holder, $issuer] : [$issuer, $holder];
         $read = $this->readPersonal;
         $memory = $read === null ? '' : self::quietly(static fn(): string => $read($leaves->id), '');
         try {
@@ -183,6 +212,10 @@ final class AccountLinks implements CallbackHandler {
         $append = $this->appendPersonal;
         if (trim($memory) !== '' && $append !== null) {
             self::quietly(static fn() => $append($stays->id, "\n\n" . $memory), null);
+        }
+        if ($this->owners instanceof OwnerDirectory) {
+            // a former owner may have been merged: whose personal secrets are hidden is read anew
+            $this->owners->forget();
         }
         $this->links->log($stays->id, 'merge', $channel, $externalId, $leaves->id, $report);
         $this->logger->notice('Participants were merged', ['from' => $leaves->id, 'into' => $stays->id, 'renamed' => count($report['renamed'])]);
@@ -213,6 +246,19 @@ final class AccountLinks implements CallbackHandler {
         if ($message !== null) {
             self::quietly(fn() => $this->channel->edit($callback->chatId, $message, $outcome), null);
         }
+    }
+
+    /** Whether a participant holds an account from .env. */
+    private function anchored(Member $member): bool {
+        if ($this->configured === null) {
+            return false;
+        }
+        foreach ($this->principals->identities($member->id) as $channel => $id) {
+            if ($this->configured->owns($channel, $id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The higher of two roles: one with the permission owner, else the one first in the owners' order. */
