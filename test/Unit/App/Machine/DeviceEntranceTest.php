@@ -1,0 +1,231 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Machine;
+
+use Amp\Future;
+use Amp\PHPUnit\AsyncTestCase;
+use Mercurius\Device\DeviceKey;
+use Mercurius\Device\Handshake;
+use Mercurius\Device\Policy;
+use OpenCCK\App\Machine\DeviceEntrance;
+use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\App\Machine\HandshakeLimiter;
+use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Test\Support\InMemoryMachineRepository;
+use OpenCCK\Test\Support\MemoryDeviceChannel;
+use Psr\Log\NullLogger;
+
+use function Amp\async;
+
+/**
+ * The entrance of machines: who gets in, who waits for the owner, who is refused — and that nothing but the
+ * handshake is read before "ready".
+ *
+ * spec: brief/connections.md#регистрация-машины
+ */
+final class DeviceEntranceTest extends AsyncTestCase {
+    private const AUDIENCE = 'https://agent.example';
+    private const OWNER = 1;
+    private const MEMBER = 2;
+
+    private static ?DeviceKey $server = null;
+    private InMemoryMachineRepository $repo;
+    private EnrollCodes $codes;
+    private MachineHub $hub;
+    /** @var list<Machine> */
+    private array $pending = [];
+    /** @var list<Machine> */
+    private array $connected = [];
+
+    private static function server(): DeviceKey {
+        return self::$server ??= DeviceKey::generate();
+    }
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->repo = new InMemoryMachineRepository();
+        $this->codes = new EnrollCodes($this->repo);
+        $this->hub = new MachineHub();
+        $this->pending = [];
+        $this->connected = [];
+    }
+
+    private function entrance(): DeviceEntrance {
+        return new DeviceEntrance(
+            $this->repo,
+            $this->codes,
+            $this->hub,
+            self::server(),
+            self::AUDIENCE,
+            new Policy(),
+            static fn(int $principal): bool => $principal === self::OWNER,
+            function (Machine $m): void {
+                $this->pending[] = $m;
+            },
+            function (Machine $m): void {
+                $this->connected[] = $m;
+            },
+            new NullLogger(),
+            stepTimeout: 0.5,
+        );
+    }
+
+    /**
+     * A fake device: hello, check the challenge, sign, read the outcome.
+     *
+     * @param array<string, mixed> $override
+     * @return array{array<string, mixed>, Future<mixed>, MemoryDeviceChannel} [the outcome, the entrance, the device side]
+     */
+    private function connect(DeviceKey $key, array $override = [], ?string $audience = null): array {
+        [$entranceSide, $device] = MemoryDeviceChannel::pair();
+        $admitted = async(fn() => $this->entrance()->admit($entranceSide, '203.0.113.7'));
+        $nonce = base64_encode(random_bytes(32));
+        $device->sendText(json_encode($override + [
+            'type' => 'hello', 'protocol' => ['min' => 1, 'max' => 1], 'client' => 'mercurius-connect/test', 'role' => 'machine',
+            'key' => $key->publicKey, 'nonce' => $nonce, 'info' => ['os' => 'linux', 'arch' => 'amd64', 'host' => 'box', 'user' => 'me'], 'capabilities' => [],
+        ], JSON_THROW_ON_ERROR));
+        $challenge = self::decode($device->text());
+        if (($challenge['type'] ?? null) !== 'challenge') {
+            return [$challenge, $admitted, $device];
+        }
+        self::assertIsString($challenge['nonce']);
+        self::assertIsString($challenge['key']);
+        self::assertIsString($challenge['signature']);
+        self::assertTrue(DeviceKey::verify($challenge['key'], Handshake::serverData(self::AUDIENCE, $nonce, $challenge['nonce'], $key->fingerprint()), $challenge['signature']));
+        $sig = $key->sign(Handshake::clientData($audience ?? self::AUDIENCE, $challenge['nonce'], $nonce, self::server()->fingerprint()));
+        $device->sendText(json_encode(['type' => 'auth', 'signature' => $sig], JSON_THROW_ON_ERROR));
+        return [self::decode($device->text()), $admitted, $device];
+    }
+
+    /** @param Future<mixed> $admitted */
+    private static function machine(Future $admitted): Machine {
+        $result = $admitted->await();
+        self::assertIsArray($result);
+        $m = $result[0] ?? null;
+        self::assertInstanceOf(Machine::class, $m);
+        return $m;
+    }
+
+    /** @return array<string, mixed> */
+    private static function decode(string $json): array {
+        $v = json_decode($json, true, 8, JSON_THROW_ON_ERROR);
+        self::assertIsArray($v);
+        /** @var array<string, mixed> $v */
+        return $v;
+    }
+
+    public function testTheOwnersCodeLetsTheMachineInAtOnce(): void {
+        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+        [$out, $admitted] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
+
+        self::assertSame('ready', $out['type']);
+        self::assertSame('active', $out['status']);
+        $m = self::machine($admitted);
+        self::assertSame(Machine::ACTIVE, $m->status);
+        self::assertSame('box', $m->name);
+        self::assertSame([], $this->pending);
+        self::assertCount(1, $this->connected);
+        self::assertTrue($this->hub->online($m->id));
+    }
+
+    public function testAParticipantsCodeWaitsForTheOwner(): void {
+        $code = $this->codes->issue(self::MEMBER, 10, 'chat-2', '5');
+        [$out, $admitted] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
+
+        self::assertSame('ready', $out['type']);
+        self::assertSame('pending', $out['status']);
+        $m = self::machine($admitted);
+        self::assertSame([Machine::PENDING, 10, 'chat-2', '5'], [$m->status, $m->projectId, $m->chatId, $m->threadId]);
+        self::assertCount(1, $this->pending);
+    }
+
+    public function testACodeServesOneKeyOnly(): void {
+        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+        $this->connect(DeviceKey::generate(), ['enroll' => $code]);
+        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
+
+        self::assertSame(['denied', 'enroll'], [$out['type'], $out['code']]);
+    }
+
+    public function testAKnownKeyComesBackWithoutACode(): void {
+        $key = DeviceKey::generate();
+        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+        [, $first] = $this->connect($key, ['enroll' => $code]);
+        $this->hub->close(self::machine($first)->id);
+
+        [$out] = $this->connect($key);
+        self::assertSame(['ready', 'active'], [$out['type'], $out['status']]);
+    }
+
+    public function testRefusals(): void {
+        [$out] = $this->connect(DeviceKey::generate());
+        self::assertSame('enroll', $out['code'], 'an unknown key without a code');
+
+        $key = DeviceKey::generate();
+        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+        [, $admitted] = $this->connect($key, ['enroll' => $code]);
+        $m = self::machine($admitted);
+        [$out] = $this->connect($key);
+        self::assertSame('linked', $out['code'], 'the same key twice');
+        $this->repo->setStatus($m->id, Machine::REVOKED);
+        $this->hub->close($m->id);
+        [$out] = $this->connect($key);
+        self::assertSame('revoked', $out['code']);
+
+        [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $this->codes->issue(self::OWNER, null, 'c', null)]);
+        self::assertSame('role', $out['code'], 'the chat role is not open yet');
+
+        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::OWNER, null, 'c', null)], 'https://other.example');
+        self::assertSame('auth', $out['code'], 'a signature for another server');
+    }
+
+    public function testPendingMachinesOfAParticipantAreCapped(): void {
+        for ($i = 0; $i < DeviceEntrance::MAX_PENDING; $i++) {
+            $this->repo->add(self::MEMBER, null, 'm' . $i, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], Machine::PENDING, 'c', null);
+        }
+        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::MEMBER, null, 'c', null)]);
+
+        self::assertSame('pending_limit', $out['code']);
+    }
+
+    public function testAnOversizedHelloClosesWithoutParsing(): void {
+        [$entranceSide, $device] = MemoryDeviceChannel::pair();
+        $admitted = async(fn() => $this->entrance()->admit($entranceSide, '203.0.113.7'));
+        $device->sendText(str_repeat('x', Handshake::MAX_MESSAGE + 1));
+
+        self::assertNull($admitted->await());
+        self::assertSame(4002, $device->code);
+    }
+
+    public function testABinaryMessageBeforeReadyIsRefused(): void {
+        [$entranceSide, $device] = MemoryDeviceChannel::pair();
+        $admitted = async(fn() => $this->entrance()->admit($entranceSide, '203.0.113.7'));
+        $device->sendBinary("\x01\x00\x00\x00\x00\x01x");
+
+        self::assertNull($admitted->await());
+        self::assertSame(4002, $device->code);
+    }
+
+    public function testSilenceEndsTheHandshake(): void {
+        [$entranceSide] = MemoryDeviceChannel::pair();
+        // a timeout does not hold the event loop; the server always has other work, the test holds it here
+        async(static fn() => \Amp\delay(1))->ignore();
+
+        self::assertNull($this->entrance()->admit($entranceSide, '203.0.113.7'));
+        self::assertTrue($entranceSide->isClosed());
+    }
+
+    public function testHandshakesAreLimitedPerAddressAndInTotal(): void {
+        $limiter = new HandshakeLimiter(total: 3, perAddress: 2);
+        self::assertTrue($limiter->acquire('a'));
+        self::assertTrue($limiter->acquire('a'));
+        self::assertFalse($limiter->acquire('a'), 'the third from one address');
+        self::assertTrue($limiter->acquire('b'));
+        self::assertFalse($limiter->acquire('c'), 'over the total');
+        $limiter->release('a');
+        self::assertTrue($limiter->acquire('c'));
+    }
+}

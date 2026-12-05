@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Infrastructure\Machine;
+
+use Amp\Cancellation;
+use Amp\CancelledException;
+use Amp\TimeoutCancellation;
+use Amp\Websocket\WebsocketClient;
+use Mercurius\Device\Channel;
+use Mercurius\Device\Frame;
+use Mercurius\Device\Handshake;
+use Mercurius\Device\Policy;
+use Throwable;
+
+use function Amp\async;
+
+/**
+ * A WebSocket of a device as the transport of the handshake and the session, with the duties the package leaves to
+ * the application: the two messages of the handshake are small (16 KiB) whoever sent them, later ones are capped by
+ * kind (text — 1 MiB, binary — a frame of the policy), and a send that the device does not take within the time
+ * closes the connection instead of holding the writer.
+ *
+ * spec: brief/connections.md#рукопожатие-и-опознание-устройства
+ */
+final class WebsocketDeviceChannel implements Channel {
+    /** hello and auth: two messages before anyone is known */
+    private const HANDSHAKE_MESSAGES = 2;
+    private int $received = 0;
+
+    public function __construct(
+        private readonly WebsocketClient $socket,
+        private readonly Policy $policy,
+        private readonly float $sendTimeout = 10.0,
+    ) {}
+
+    public function sendText(string $text): void {
+        $this->send(fn() => $this->socket->sendText($text));
+    }
+
+    public function sendBinary(string $bytes): void {
+        $this->send(fn() => $this->socket->sendBinary($bytes));
+    }
+
+    /** @param \Closure(): void $send */
+    private function send(\Closure $send): void {
+        try {
+            async($send)->await(new TimeoutCancellation($this->sendTimeout));
+        } catch (CancelledException) {
+            $this->socket->close();
+            throw new \RuntimeException('the device does not take what is sent');
+        }
+    }
+
+    public function receive(?Cancellation $cancellation = null): ?array {
+        try {
+            $message = $this->socket->receive($cancellation);
+            if ($message === null) {
+                return null;
+            }
+            $binary = $message->isBinary();
+            $limit = $this->received++ < self::HANDSHAKE_MESSAGES
+                ? Handshake::MAX_MESSAGE
+                : ($binary ? Frame::HEADER + $this->policy->frame : Policy::MAX_TEXT);
+            return [$binary, $message->buffer($cancellation, $limit)];
+        } catch (CancelledException $e) {
+            throw $e;
+        } catch (Throwable) {
+            // over the limit or broken: the connection goes, nothing is parsed
+            $this->close(4002, 'too_big');
+            return null;
+        }
+    }
+
+    public function close(int $code, string $reason): void {
+        if (!$this->socket->isClosed()) {
+            $this->socket->close($code, $reason);
+        }
+    }
+}

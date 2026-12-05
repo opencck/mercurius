@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Infrastructure\API\Handler;
+
+use Amp\Http\Server\Request;
+use Amp\Http\Server\Response;
+use Amp\Http\Server\Middleware\Forwarded;
+use Amp\Socket\InternetAddress;
+use Amp\Websocket\Server\Rfc6455Acceptor;
+use Amp\Websocket\Server\WebsocketAcceptor;
+use Amp\Websocket\Server\WebsocketClientHandler;
+use Amp\Websocket\WebsocketClient;
+use Mercurius\Device\Handshake;
+use Mercurius\Device\Policy;
+use Mercurius\Device\ProtocolError;
+use OpenCCK\App\Machine\DeviceEntrance;
+use OpenCCK\App\Machine\HandshakeLimiter;
+use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\Infrastructure\Machine\WebsocketDeviceChannel;
+use Psr\Log\LoggerInterface;
+
+/**
+ * GET /connect/ws — the entrance of machines. Only a client that speaks the device subprotocol is upgraded; the
+ * handshake runs under a cap of handshakes in total and per address; a machine that got in is served until its
+ * connection ends, and its place in the hub is freed then whatever happened.
+ *
+ * spec: brief/connections.md#рукопожатие-и-опознание-устройства
+ */
+final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHandler {
+    public function __construct(
+        private readonly DeviceEntrance $entrance,
+        private readonly MachineHub $hub,
+        private readonly HandshakeLimiter $limiter,
+        private readonly Policy $policy,
+        private readonly LoggerInterface $logger,
+        private readonly Rfc6455Acceptor $upgrade = new Rfc6455Acceptor(),
+    ) {}
+
+    public function handleHandshake(Request $request): Response {
+        $offered = array_map('trim', explode(',', $request->getHeader('sec-websocket-protocol') ?? ''));
+        if (!in_array(Handshake::SUBPROTOCOL, $offered, true)) {
+            return new Response(400, ['content-type' => 'application/json'], '{"error":"subprotocol ' . Handshake::SUBPROTOCOL . ' required"}');
+        }
+        $response = $this->upgrade->handleHandshake($request);
+        if ($response->getStatus() === 101) {
+            $response->setHeader('sec-websocket-protocol', Handshake::SUBPROTOCOL);
+        }
+        return $response;
+    }
+
+    public function handleClient(WebsocketClient $client, Request $request, Response $response): void {
+        $address = self::address($request);
+        if (!$this->limiter->acquire($address)) {
+            $this->logger->notice('Machine handshakes over the limit', ['address' => $address]);
+            $client->close(1013, 'busy');
+            return;
+        }
+        $channel = new WebsocketDeviceChannel($client, $this->policy);
+        try {
+            $admitted = $this->entrance->admit($channel, $address);
+        } finally {
+            $this->limiter->release($address);
+        }
+        if ($admitted === null) {
+            return;
+        }
+        [$machine, $session] = $admitted;
+        try {
+            $session->run();
+        } catch (ProtocolError $e) {
+            $this->logger->notice('Machine broke the protocol', ['machine' => $machine->id, 'reason' => $e->reason]);
+        } finally {
+            $this->hub->detach($machine->id, $session);
+            $this->logger->info('Machine disconnected', ['machine' => $machine->id]);
+        }
+    }
+
+    /** The client behind the trusted proxy, without the port: handshakes are counted per address. */
+    private static function address(Request $request): string {
+        if ($request->hasAttribute(Forwarded::class)) {
+            /** @var mixed $forwarded */
+            $forwarded = $request->getAttribute(Forwarded::class);
+            if ($forwarded instanceof Forwarded) {
+                return $forwarded->getFor()->getAddress();
+            }
+        }
+        $peer = $request->getClient()->getRemoteAddress();
+        return $peer instanceof InternetAddress ? $peer->getAddress() : $peer->toString();
+    }
+}
