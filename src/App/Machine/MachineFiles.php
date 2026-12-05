@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Machine;
+
+use Amp\Cancellation;
+use Amp\CancelledException;
+use Mercurius\Device\ResetError;
+use Mercurius\Device\RpcError;
+use Mercurius\Device\Session;
+use Mercurius\Device\SessionClosed;
+use Mercurius\Device\Stream;
+use OpenCCK\Domain\Machine\Machine;
+use Psr\Log\LoggerInterface;
+use Throwable;
+
+use function Amp\File\openFile;
+use function Mercurius\I18n\t;
+
+/**
+ * Files between a machine and a local file of the app, through a stream of the session: never whole in memory,
+ * checked by size and sha256 on this side too. The server opens its end of the stream before it asks; the machine
+ * answers first and the bytes go after the answer. A commands and a transfer share the connection: control goes before
+ * data, so a command answers while a file goes.
+ *
+ * spec: brief/connections.md#файлы-машины
+ * ref: references/yamux/stream.go@98ba9c9:L276-L314 (sendWindowUpdate) — the window of a stream paces the transfer;
+ *      the sum and the answer-then-data order are ours
+ */
+final class MachineFiles {
+    public const MAX_DEFAULT = 256 << 20;
+    /** seconds for an answer, plus one per 16 MB of the limit: the machine sums a file before it answers */
+    private const ANSWER_TIMEOUT = 60.0;
+    private const CHUNK = 32_768;
+
+    /** @var \WeakMap<Session, int> the next stream number this side opens, by session: odd ones are the server's */
+    private \WeakMap $next;
+
+    public function __construct(
+        private readonly MachineHub $hub,
+        private readonly LoggerInterface $logger,
+        /** bytes a file may have, either way */
+        public readonly int $maxBytes = self::MAX_DEFAULT,
+    ) {
+        /** @var \WeakMap<Session, int> $next */
+        $next = new \WeakMap();
+        $this->next = $next;
+    }
+
+    /**
+     * @return array{entries: list<array{name: string, type: string, size: int, mtime: int}>, cut: bool}
+     * @throws MachineFailure
+     */
+    public function list(Machine $machine, string $path, Cancellation $cancellation): array {
+        /** @var mixed $answer */
+        $answer = $this->ask($this->session($machine), 'file.list', ['path' => $path], $cancellation);
+        $entries = [];
+        /** @var mixed $raw */
+        $raw = is_array($answer) ? ($answer['entries'] ?? null) : null;
+        if (!is_array($raw)) {
+            throw new MachineFailure(t('machine.console.bad_answer'));
+        }
+        /** @var mixed $e */
+        foreach (array_slice($raw, 0, 1000) as $e) {
+            if (is_array($e) && is_string($e['name'] ?? null) && in_array($e['type'] ?? null, ['f', 'd', 'l'], true)) {
+                $entries[] = ['name' => mb_substr((string) $e['name'], 0, 255), 'type' => (string) $e['type'], 'size' => is_int($e['size'] ?? null) ? (int) $e['size'] : 0, 'mtime' => is_int($e['mtime'] ?? null) ? (int) $e['mtime'] : 0];
+            }
+        }
+        return ['entries' => $entries, 'cut' => is_array($answer) && ($answer['cut'] ?? false) === true];
+    }
+
+    /**
+     * A file of the machine into $localFile.
+     *
+     * @return array{size: int, sha256: string}
+     * @throws MachineFailure
+     */
+    public function receive(Machine $machine, string $path, string $localFile, Cancellation $cancellation): array {
+        $session = $this->session($machine);
+        $stream = $this->open($session);
+        /** @var mixed $answer */
+        $answer = $this->ask($session, 'file.read', ['path' => $path, 'stream' => $stream->id, 'max' => $this->maxBytes], $cancellation, $stream);
+        $size = is_array($answer) ? ($answer['size'] ?? null) : null;
+        $sum = is_array($answer) ? ($answer['sha256'] ?? null) : null;
+        if (!is_int($size) || $size < 0 || !is_string($sum) || preg_match('/^[0-9a-f]{64}$/', $sum) !== 1) {
+            $stream->reset('bad answer');
+            throw new MachineFailure(t('machine.console.bad_answer'));
+        }
+        if ($size > $this->maxBytes) {
+            $stream->reset('too big');
+            throw new MachineFailure(sprintf(t('machine.files.too_big'), $this->maxBytes >> 20));
+        }
+        $got = 0;
+        try {
+            $file = openFile($localFile, 'w');
+            $hash = hash_init('sha256');
+            try {
+                while (($chunk = $stream->read($cancellation)) !== null) {
+                    $got += strlen($chunk);
+                    if ($got > $size) {
+                        throw new MachineFailure(t('machine.files.broken'));
+                    }
+                    hash_update($hash, $chunk);
+                    $file->write($chunk);
+                }
+            } finally {
+                $file->close();
+            }
+            if ($got !== $size || hash_final($hash) !== $sum) {
+                throw new MachineFailure(t('machine.files.broken'));
+            }
+            // both ends closed: the session forgets the stream and its slot is free again
+            $stream->closeWrite();
+        } catch (ResetError|SessionClosed) {
+            throw new MachineFailure(t('machine.files.broken'));
+        } catch (Throwable $e) {
+            // a cancel, a full disk, a broken transfer: the machine stops sending and frees its slot
+            $stream->reset('failed');
+            throw $e;
+        }
+        return ['size' => $got, 'sha256' => $sum];
+    }
+
+    /**
+     * $localFile onto the machine at $path: the machine writes it under a temporary name and renames it only when the
+     * size and the sum match.
+     *
+     * @return int the size written
+     * @throws MachineFailure
+     */
+    public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation): int {
+        $size = (int) @filesize($localFile);
+        if ($size > $this->maxBytes) {
+            throw new MachineFailure(sprintf(t('machine.files.too_big'), $this->maxBytes >> 20));
+        }
+        $sum = (string) hash_file('sha256', $localFile);
+        $session = $this->session($machine);
+        $stream = $this->open($session);
+        $this->ask($session, 'file.write', ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite], $cancellation, $stream);
+        try {
+            $file = openFile($localFile, 'r');
+            try {
+                while (($chunk = $file->read($cancellation, self::CHUNK)) !== null) {
+                    $stream->write($chunk, $cancellation);
+                }
+            } finally {
+                $file->close();
+            }
+            $stream->closeWrite();
+            $outcome = '';
+            while (($chunk = $stream->read($cancellation)) !== null) {
+                $outcome .= $chunk;
+                if (strlen($outcome) > 1024) {
+                    throw new MachineFailure(t('machine.console.bad_answer'));
+                }
+            }
+        } catch (ResetError $e) {
+            throw new MachineFailure(sprintf(t('machine.console.refused'), mb_substr($e->reason, 0, 64)), true);
+        } catch (SessionClosed) {
+            throw new MachineFailure(sprintf(t('machine.console.dropped'), $machine->name));
+        } catch (Throwable $e) {
+            // the machine drops its temporary file and frees its slot
+            $stream->reset('failed');
+            throw $e;
+        }
+        try {
+            /** @var mixed $result */
+            $result = json_decode($outcome, true, 4, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            $result = null;
+        }
+        if (!is_array($result) || ($result['size'] ?? null) !== $size) {
+            throw new MachineFailure(t('machine.files.broken'));
+        }
+        return $size;
+    }
+
+    /** @throws MachineFailure */
+    private function session(Machine $machine): Session {
+        return $this->hub->session($machine->id) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
+    }
+
+    /** @throws MachineFailure */
+    private function open(Session $session): Stream {
+        $id = isset($this->next[$session]) ? (int) $this->next[$session] : 1;
+        $this->next[$session] = $id + 2;
+        try {
+            return $session->openStream($id);
+        } catch (\OverflowException) {
+            throw new MachineFailure(t('machine.console.busy'));
+        } catch (Throwable $e) {
+            $this->logger->warning('A stream to a machine did not open', ['error' => $e::class]);
+            throw new MachineFailure(t('machine.files.broken'));
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @throws MachineFailure
+     */
+    private function ask(Session $session, string $method, array $params, Cancellation $cancellation, ?Stream $stream = null): mixed {
+        try {
+            return $session->request($method, $params, self::ANSWER_TIMEOUT + (float) ($this->maxBytes >> 24), $cancellation);
+        } catch (RpcError $e) {
+            $stream?->reset('refused');
+            $refused = $e->getCode() === -32010;
+            throw new MachineFailure(sprintf(t($refused ? 'machine.console.refused' : 'machine.console.failed'), mb_substr($e->getMessage(), 0, 300)), $refused);
+        } catch (SessionClosed) {
+            throw new MachineFailure(t('machine.files.broken'));
+        } catch (CancelledException $e) {
+            $stream?->reset('cancelled');
+            throw $e;
+        }
+    }
+}

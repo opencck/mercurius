@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Machine;
+
+/**
+ * What a path on a machine names, by its spelling: a place of secrets (taking a file from it waits for the card, Б25)
+ * or a place a program starts from or a system folder (writing there is on the "never" list, Б26). Spelled the way the
+ * agent asked; the client checks the real path inside its own `files` folders.
+ *
+ * spec: brief/connections.md#файлы-машины
+ * ref: references/hermes-agent/tools/file_tools_write_guards.py@e96221fa:L33-L37 (_SENSITIVE_PATH_PREFIXES) — system
+ *      folders a write is refused in; here also the places of autostart and the shell profiles of the user
+ */
+final class MachinePaths {
+    /** parts of a path where keys, tokens and saved passwords live */
+    private const SECRET_PARTS = [
+        '/.ssh/', '/.aws/', '/.kube/', '/.gnupg/', '/.azure/', '/.config/gcloud/', '/.docker/config.json',
+        '/.git-credentials', '/.netrc', '/_netrc', '/.pgpass', '/.npmrc', '/.pypirc', '/.config/gh/hosts.yml',
+        '/login data', '/cookies', '/web data', '/key4.db', '/logins.json', '/microsoft/credentials/',
+        '/microsoft/protect/', '/microsoft/vault/', '/etc/shadow', '/etc/sudoers', '/system32/config/',
+        '/.password-store/', '/keychains/', '/.mercurius-connect/',
+    ];
+    private const SECRET_ENDINGS = ['.pem', '.key', '.kdbx', '.pfx', '.p12', '.ppk', '.keystore', '.jks', '/.env', '/id_rsa', '/id_ed25519', '/id_ecdsa', '/id_dsa'];
+    /** places a program starts from by itself, or where a file changes how the system or the shell works */
+    private const NEVER_PARTS = [
+        '/.ssh/', '/.config/autostart/', '/library/launchagents/', '/library/launchdaemons/', '/.config/systemd/',
+        '/start menu/programs/startup/', '/documents/windowspowershell/', '/documents/powershell/', '/.git/hooks/',
+        '/.local/bin/', '/var/spool/cron/', '/.config/fish/',
+    ];
+    private const NEVER_PREFIXES = ['/etc/', '/boot/', '/usr/', '/bin/', '/sbin/', '/lib/', '/lib64/', '/var/', '/system/', '/library/', '/private/etc/', '/private/var/'];
+    private const NEVER_NAMES = ['.bashrc', '.bash_profile', '.bash_login', '.bash_logout', '.profile', '.zshrc', '.zprofile', '.zshenv', '.zlogin', '.gitconfig', '.npmrc', '.pam_environment', '.xprofile', '.xinitrc', 'crontab'];
+
+    public static function secret(string $path): bool {
+        if (self::short($path)) {
+            return true;
+        }
+        $p = self::normal($path);
+        foreach (self::SECRET_PARTS as $part) {
+            // a folder holds secrets at any depth; a file is a secret by its whole name
+            $folder = str_ends_with($part, '/');
+            if (str_contains($p . '/', $folder ? $part : $part . '/') || str_ends_with($p, rtrim($part, '/'))) {
+                return true;
+            }
+        }
+        foreach (self::SECRET_ENDINGS as $end) {
+            if (str_ends_with($p, $end)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return string|null what the place is, when a write there is on the "never" list */
+    public static function never(string $path): ?string {
+        if (self::short($path)) {
+            return '8.3';
+        }
+        $p = self::normal($path);
+        foreach (self::NEVER_PARTS as $part) {
+            if (str_contains($p . '/', $part)) {
+                return trim($part, '/');
+            }
+        }
+        $bare = (string) preg_replace('~^[a-z]:~', '', $p);
+        if (preg_match('~^[a-z]:/(windows|program files|program files \(x86\)|programdata)(/|$)~', $p, $m) === 1) {
+            return $m[1];
+        }
+        foreach (self::NEVER_PREFIXES as $prefix) {
+            if (!preg_match('~^[a-z]:~', $p) && str_starts_with($bare . '/', $prefix)) {
+                return trim($prefix, '/');
+            }
+        }
+        $name = basename($p);
+        return in_array($name, self::NEVER_NAMES, true) ? $name : null;
+    }
+
+    /**
+     * The path as the file system reads it: lower case, forward slashes, no "." parts, each part without the trailing
+     * dots and spaces Windows drops and without an alternate stream (`name:stream`).
+     */
+    private static function normal(string $path): string {
+        $p = mb_strtolower(str_replace('\\', '/', trim($path)));
+        $drive = preg_match('~^[a-z]:~', $p) === 1 ? substr($p, 0, 2) : '';
+        $parts = [];
+        foreach (explode('/', substr($p, strlen($drive))) as $part) {
+            $colon = strpos($part, ':');
+            $part = rtrim($colon === false ? $part : substr($part, 0, $colon), '. ');
+            if ($part !== '') {
+                $parts[] = $part;
+            }
+        }
+        return $drive . '/' . implode('/', $parts);
+    }
+
+    /** A short 8.3 name (`progra~1`) stands for a long one this side cannot know: it is taken as the worst. */
+    private static function short(string $path): bool {
+        return preg_match('#(^|[/\\\\])[^/\\\\]*~\d#', $path) === 1;
+    }
+}

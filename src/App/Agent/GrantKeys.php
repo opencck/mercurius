@@ -19,7 +19,7 @@ use function Mercurius\I18n\t;
  */
 final class GrantKeys {
     /** Keys of what stays apart: a wider grant or a grant of an area never covers them. */
-    private const STRICT = ['ssh-never:', 'ssh-sudo:', 'file-write-never:', self::OWNERS_AREA, 'machine-never:', 'machine-sudo:', self::HELD_MACHINE];
+    private const STRICT = ['ssh-never:', 'ssh-sudo:', 'file-write-never:', self::OWNERS_AREA, 'machine-never:', 'machine-sudo:', self::HELD_MACHINE, self::MACHINE_SECRET];
     /**
      * a call on a machine of another participant: its holder decides, so no grant of the tool or of an area the owner
      * of the agent gave covers it
@@ -27,6 +27,12 @@ final class GrantKeys {
      * spec: brief/connections.md#команды-на-машине
      */
     public const HELD_MACHINE = 'machine-held:';
+    /**
+     * a file taken from a place of secrets on a machine: only the grant of this very file lets it go
+     *
+     * spec: brief/connections.md#файлы-машины
+     */
+    public const MACHINE_SECRET = 'machine-secret:';
     /** a call in the owners' area of the sandbox: it reaches every member's folder, only its own grant lets it run */
     public const OWNERS_AREA = 'owners-area:';
 

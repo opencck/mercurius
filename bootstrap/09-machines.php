@@ -32,6 +32,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  * @var string $homeChannel
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
+ * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Vault\Vault $vault
@@ -103,3 +104,15 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepos
 //       PowerShell with their own
 $machineConsole = new \OpenCCK\App\Machine\MachineConsole($machineRepository, $machineHub, $commandAudit, $sshClassifier, new \OpenCCK\CommandPolicy\CmdCommandClassifier(), new \OpenCCK\CommandPolicy\PowerShellCommandClassifier(), $logger);
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineRunTool($machineConsole, $machineRepository, $machineHub, $principals));
+// spec: brief/connections.md#файлы-машины — files between a machine and the sandbox folder, up to MACHINE_FILE_MAX_MB
+$machineFileMax = max(1, min(4096, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MACHINE_FILE_MAX_MB') ?? 256))) << 20;
+$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineFileTool(
+    new \OpenCCK\App\Machine\MachineFiles($machineHub, $logger, $machineFileMax),
+    new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
+    $machineRepository,
+    $machineHub,
+    $principals,
+    $commandAudit,
+    $sandbox,
+    $logger,
+));

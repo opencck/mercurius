@@ -18,11 +18,11 @@ use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Agent\Tool\WideGrant;
 use OpenCCK\App\Machine\MachineConsole;
 use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\CommandPolicy\Classification;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
 
@@ -76,27 +76,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
      * calls go into the arguments the card shows and the grant is keyed by.
      */
     public function prepare(array $args, Member $principal, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
-        $place = $policy->mcpContext ?? '';
-        $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
-        $asked = trim(Args::string($args, 'machine') ?? '');
-        $found = array_values(array_filter(
-            $this->machines->inContext($principal->id, $projectId),
-            static fn(Machine $m): bool => (string) $m->id === $asked || strcasecmp($m->name, $asked) === 0,
-        ));
-        if ($found === []) {
-            return sprintf(t('tool.machine_run.not_found'), $asked);
-        }
-        if (count($found) > 1) {
-            return sprintf(t('tool.machine_run.ambiguous'), $asked, implode(', ', array_map(static fn(Machine $m): string => '#' . $m->id, $found)));
-        }
-        $m = $found[0];
-        if ($m->status !== Machine::ACTIVE) {
-            return sprintf(t('tool.machine_run.pending'), $m->name, $m->id);
-        }
-        if (!$this->hub->online($m->id)) {
-            return sprintf(t('machine.console.not_online'), $m->name, $m->id);
-        }
-        return ['machine_id' => $m->id, 'machine_name' => $m->name, 'fingerprint' => $m->fingerprint, 'holder' => $m->principalId, 'caller' => $principal->id] + $args;
+        return (new MachineTarget($this->machines, $this->hub))->fix($args, Args::string($args, 'machine') ?? '', $principal, $policy);
     }
 
     public function danger(array $args): DangerClass {
