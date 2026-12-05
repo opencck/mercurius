@@ -89,6 +89,12 @@ final class TelegramModule implements AppModuleInterface {
             // Presses on buttons (approvals, visitors, grants) come as callback queries.
             // spec: brief/channels.md#группа — the owner's card comes as soon as the bot is added (my_chat_member);
             // spec: brief/channels.md#канал-паблик — the bot's rights in a channel and its posts
+            // spec: brief/channels.md#доставка-после-перезапуска — while the app restarts, every pending update is retried
+            //      with a doubling pause, and the next try may come minutes after the app is up again; a webhook set anew
+            //      starts with no pause and sends what waited at once. Pending updates are kept (drop_pending_updates false)
+            // ref: https://github.com/tdlib/telegram-bot-api/blob/master/telegram-bot-api/WebhookActor.cpp
+            //      (load_updates: delay_ = 1, wakeup_at_ = now; on_update_error: next_delay * 2 up to WEBHOOK_MAX_RESEND_TIMEOUT)
+            $this->api->deleteWebhook(false, $this->running?->getCancellation());
             $this->api->setWebhook($url, $secret, ['message', 'callback_query', 'my_chat_member', 'channel_post', 'edited_channel_post']);
             $this->logger->info('Telegram webhook registered', ['url' => $url]);
             return;

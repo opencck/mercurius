@@ -61,7 +61,8 @@ final class TelegramModuleTest extends AsyncTestCase {
         delay(0.2);
         $module->stop();
 
-        self::assertSame(['getMe', 'getMe', 'getMe', 'setWebhook'], $http->methods);
+        // the webhook is set anew, so updates that waited out the restart come at once and not after the retry pause
+        self::assertSame(['getMe', 'getMe', 'getMe', 'deleteWebhook', 'setWebhook'], $http->methods);
         self::assertSame('mercurius_bot', $known);
     }
 

@@ -153,3 +153,7 @@
 	path = packages/messenger-slack
 	url = https://github.com/opencck/mercurius-messenger-slack.git
 	branch = master
+[submodule "skills/context-compact"]
+	path = skills/context-compact
+	url = https://github.com/opencck/mercurius-skill-context-compact.git
+	branch = master
