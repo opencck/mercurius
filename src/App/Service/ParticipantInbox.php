@@ -50,7 +50,8 @@ final class ParticipantInbox {
             if ($to->kind === MemberKind::Agent) {
                 return $this->toAgent !== null && ($this->toAgent)($to, $text);
             }
-            $chat = HomeChannel::chatOf($this->channelName, $this->principals->externalId($to->id, $this->channelName));
+            // spec: brief/channels.md#домашний-канал — where the person wrote from last, else at home
+            $chat = HomeChannel::personChat($this->principals, $to->id, $this->channelName)[1] ?? null;
             return $chat !== null && $this->channel->send(new OutgoingMessage($chat, $text, buttons: $buttons))->success;
         } catch (Throwable $e) {
             $this->logger->warning('A participant was not told', ['principal' => $to->id, 'error' => $e::class]);

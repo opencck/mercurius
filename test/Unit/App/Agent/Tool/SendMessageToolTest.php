@@ -83,6 +83,27 @@ final class SendMessageToolTest extends AsyncTestCase {
         self::assertCount(1, $this->relays->relays);
     }
 
+    public function testAPersonIsWrittenToInTheMessengerTheyUsedLastOrTheOneAskedFor(): void {
+        \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
+        try {
+            $this->stack(new ScriptedLlm([]));
+            $conversation = $this->stack->conversations->openConversation(1, 'telegram', '42', '');
+            $this->stack->principals->moveIdentity('slack', 'U77', $this->roman->id);
+            $this->stack->principals->seen('slack', 'U77', new \DateTimeImmutable());
+
+            $this->tool->execute(['to' => 'Roman', 'text' => 'Где ты?', 'expect_reply' => false], $this->context($conversation));
+            $this->tool->execute(['to' => 'Roman', 'text' => 'А в Telegram?', 'messenger' => 'telegram', 'expect_reply' => false], $this->context($conversation));
+            $missing = $this->tool->execute(['to' => 'Roman', 'text' => 'А в WhatsApp?', 'messenger' => 'whatsapp'], $this->context($conversation));
+
+            self::assertCount(1, $this->sentTo('slack:U77'), 'the messenger Roman wrote from last');
+            self::assertCount(1, $this->sentTo('77'));
+            self::assertTrue($missing->isError);
+            self::assertStringContainsString('Whatsapp', $missing->content);
+        } finally {
+            \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
+        }
+    }
+
     public function testTheAnswerOfSomeoneElseComesBackUnlessToldNot(): void {
         $this->stack(new ScriptedLlm([]));
         $conversation = $this->stack->conversations->openConversation(1, 'telegram', '-100', '');

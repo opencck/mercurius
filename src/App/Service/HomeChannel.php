@@ -48,6 +48,34 @@ final class HomeChannel {
     }
 
     /**
+     * The private chat to write a person in: the messenger asked for, else the one they wrote from last, else the home
+     * one, else any messenger of theirs (not the agent network, not MCP). Null — no account there (or none at all).
+     *
+     * spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
+     *
+     * @return array{0: string, 1: string}|null the channel and the chat
+     */
+    public static function personChat(\OpenCCK\Domain\Repository\MemberRepository $principals, int $principalId, string $home, ?string $messenger = null): ?array {
+        $mine = $principals->identities($principalId);
+        if ($messenger !== null && trim($messenger) !== '') {
+            $channel = strtolower(trim($messenger));
+            $chat = self::chatOf($channel, $mine[$channel] ?? null);
+            return $chat === null ? null : [$channel, $chat];
+        }
+        $order = [...$principals->lastSeen($principalId), $home, ...array_keys($mine)];
+        foreach (array_unique($order) as $channel) {
+            if (in_array($channel, ['a2a', 'mcp'], true)) {
+                continue;
+            }
+            $chat = self::chatOf($channel, $mine[$channel] ?? null);
+            if ($chat !== null) {
+                return [$channel, $chat];
+            }
+        }
+        return null;
+    }
+
+    /**
      * The messenger of a chat by the prefix of its id; a chat without a prefix is of Telegram, as the routing channel
      * takes it. A card pressed in one messenger may decide about a chat of another.
      */

@@ -45,6 +45,24 @@ final class ParticipantInboxTest extends TestCase {
         self::assertFalse(HomeChannel::isPrivateChatOf('slack', 'slack:U1', ''));
     }
 
+    public function testAPersonIsWrittenToWhereTheyWroteLastOrWhereAsked(): void {
+        // spec: brief/channels.md#домашний-канал — the messenger written from last, unless another one is asked for
+        HomeChannel::usePrefixes(['slack' => 'slack:']);
+        $members = new InMemoryMemberRepository();
+        $anna = $members->createVisitor('telegram', '77', 'Анна');
+        $members->moveIdentity('slack', 'U7', $anna->id);
+
+        self::assertSame(['telegram', '77'], HomeChannel::personChat($members, $anna->id, 'telegram'), 'nobody wrote: the home channel');
+        $members->seen('slack', 'U7', new \DateTimeImmutable('2026-12-05 10:00 UTC'));
+        self::assertSame(['slack', 'slack:U7'], HomeChannel::personChat($members, $anna->id, 'telegram'));
+        self::assertSame(['telegram', '77'], HomeChannel::personChat($members, $anna->id, 'telegram', 'telegram'), 'asked for Telegram');
+        self::assertSame(['slack', 'slack:U7'], HomeChannel::personChat($members, $anna->id, 'telegram', 'Slack'));
+        self::assertNull(HomeChannel::personChat($members, $anna->id, 'telegram', 'whatsapp'), 'no account there');
+
+        $bob = $members->createVisitor('slack', 'U8', 'Боб');
+        self::assertSame(['slack', 'slack:U8'], HomeChannel::personChat($members, $bob->id, 'telegram'), 'no account at home: any of theirs');
+    }
+
     public function testTheMessengerOfAChatIsKnownByItsPrefix(): void {
         HomeChannel::usePrefixes(['ws' => 'ws:', 'slack' => 'slack:']);
 
