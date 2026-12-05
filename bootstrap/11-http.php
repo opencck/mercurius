@@ -69,6 +69,9 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
  * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
  * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
+ * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
+ * @var OpenCCK\App\Machine\MachineHub $machineHub
+ * @var string|null $machinesOff
  */
 
 $routes = [];
@@ -334,6 +337,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         $word = static fn(bool $on): string => \Mercurius\I18n\t($on ? 'service.server_commands.inherit_on_word' : 'service.server_commands.inherit_off_word');
         return \Mercurius\I18n\t('self.secrets') . "\n\n" . sprintf(\Mercurius\I18n\t('self.secrets_here'), $names === [] ? '—' : implode(', ', $names), $word($now['owner']), $word($now['agent']));
     },
+    // spec: brief/connections.md#наблюдаемость-машин — whether machines can connect and the machines of the caller's context
+    'machines' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => (new \OpenCCK\App\Agent\Tool\Self\MachinesTopic($machineRepository, $machineHub, $machinesOff))->text($c),
     // spec: brief/agent-loop.md#прокси-для-команд-песочницы — whether the door is open and where it leads, as of now
     'proxy' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \OpenCCK\Infrastructure\Proxy\DoorSettings::about($_ENV),
     // spec: brief/agent-loop.md#ресурсы-сервера-и-песочницы — the server and the sandbox of the one who asks, at the call
@@ -374,6 +379,12 @@ $routes[] = ['POST', '/hooks/{id:\d+}', new JobHookHandler(new HookReceiver($job
 
 // Prometheus: GET /metrics behind METRICS_TOKEN; without the token the endpoint does not exist.
 /** @var (\Closure(): array{calls: list<array{state: string, error: ?string, calls: int, tokens: int}>, refusals: array<string, int>})|null $givenMetrics */
-$routes[] = ['GET', '/metrics', new MetricsHandler(new MetricsText(new PostgresMetricsRepository($db), $serviceModules->states(...), $mcpServers->all(...), $givenMetrics), $traceSettings->metricsToken())];
+$routes[] = ['GET', '/metrics', new MetricsHandler(new MetricsText(new PostgresMetricsRepository($db), $serviceModules->states(...), $mcpServers->all(...), $givenMetrics, static function () use ($machineRepository, $machineHub): array {
+    $status = [];
+    foreach ($machineRepository->live() as $m) {
+        $status[$m->status] = ($status[$m->status] ?? 0) + 1;
+    }
+    return ['status' => $status, 'online' => count($machineHub->onlineIds())];
+}), $traceSettings->metricsToken())];
 
 $health = new HealthService([new DatabaseHealthCheck($db)], 2.0, $logger);

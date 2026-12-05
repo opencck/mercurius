@@ -42,6 +42,9 @@ use Mercurius\Memory\App\Proposals;
  *
  * @var OpenCCK\App\Machine\MachineCards $machineCards
  * @var OpenCCK\App\Machine\MachineCommands $machineCommands
+ * @var OpenCCK\App\Machine\MachineHub $machineHub
+ * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
+ * @var string|null $machinesOff
  * @var OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount|null $codexAccount
  * @var string $homeChannel
  * @var OpenCCK\Domain\Repository\RunFeedbackRepository $runFeedbackStore
@@ -277,7 +280,7 @@ $chat = new ChatService(
     new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
     new JobCommands($jobRepository, $jobScheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
-    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...)),
+    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...), static fn(): array => ['off' => $machinesOff, 'online' => count($machineHub->onlineIds()), 'live' => count($machineRepository->live())]),
     new \OpenCCK\App\Service\SettingsCommands($settingsService, $restarter),
     new \OpenCCK\App\Service\PeerCommands($peerNetwork, $peerRepository, $peerModelAdmin),
     $groupGate,

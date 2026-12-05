@@ -133,4 +133,14 @@ final class DoctorTest extends AsyncTestCase {
         self::assertStringNotContainsString('docs (member:1)', $text);
         self::assertStringContainsString(sprintf(\Mercurius\I18n\t('service.doctor.mcp_ok'), 1), Doctor::render((new Doctor([], null, dirname(__DIR__, 4) . '/migrations', sys_get_temp_dir(), mcp: static fn(): array => [$ok]))->run()));
     }
+
+    /** spec: brief/connections.md#наблюдаемость-машин — whether machines can connect, and how many are on the line */
+    public function testTheEntranceOfMachinesIsReported(): void {
+        $on = new Doctor([], null, dirname(__DIR__, 4) . '/migrations', sys_get_temp_dir(), machines: static fn(): array => ['off' => null, 'online' => 1, 'live' => 2]);
+        $off = new Doctor([], null, dirname(__DIR__, 4) . '/migrations', sys_get_temp_dir(), machines: static fn(): array => ['off' => 'APP_URL', 'online' => 0, 'live' => 1]);
+
+        self::assertStringContainsString('✅ ' . \Mercurius\I18n\t('service.doctor.machines') . ': ' . sprintf(\Mercurius\I18n\t('service.doctor.machines_on'), 1, 2), Doctor::render($on->run()));
+        self::assertStringContainsString('⚠️ ' . \Mercurius\I18n\t('service.doctor.machines') . ': ' . sprintf(\Mercurius\I18n\t('service.doctor.machines_off'), 'APP_URL'), Doctor::render($off->run()));
+        self::assertStringNotContainsString(\Mercurius\I18n\t('service.doctor.machines'), self::results([]), 'without machines, no line');
+    }
 }

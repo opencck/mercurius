@@ -133,4 +133,14 @@ final class MetricsHandlerTest extends AsyncTestCase {
 
         self::assertStringContainsString('mercurius_mcp_connection{context="project:3",name="github",state="error"} 1', $text);
     }
+
+    /** spec: brief/connections.md#наблюдаемость-машин — machines by state and how many are on the line */
+    public function testMachinesByStateAndOnline(): void {
+        $text = (new MetricsText(self::figures(), machines: static fn(): array => ['status' => ['active' => 2, 'pending' => 1], 'online' => 1]))->render();
+
+        self::assertStringContainsString('mercurius_machines{status="active"} 2', $text);
+        self::assertStringContainsString('mercurius_machines{status="pending"} 1', $text);
+        self::assertStringContainsString('mercurius_machines_online 1', $text);
+        self::assertStringNotContainsString('mercurius_machines', (new MetricsText(self::figures()))->render(), 'no entrance, no gauge');
+    }
 }

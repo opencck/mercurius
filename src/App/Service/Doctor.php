@@ -43,11 +43,35 @@ final class Doctor {
         private readonly ?\Closure $mcp = null,
         /** @var (\Closure(): bool)|null whether Slack knows the bot token (auth.test); null — Slack is off */
         private readonly ?\Closure $slack = null,
+        /** @var (\Closure(): array{off: ?string, online: int, live: int})|null the entrance of machines; null — not built */
+        private readonly ?\Closure $machines = null,
     ) {}
 
     /** @return list<array{string, string, string}> status, what, details */
     public function run(): array {
-        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->audit(), ...$this->services(), ...$this->botApi(), ...$this->slack(), ...$this->mcp()];
+        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->audit(), ...$this->services(), ...$this->botApi(), ...$this->slack(), ...$this->mcp(), ...$this->machines()];
+    }
+
+    /**
+     * spec: brief/connections.md#наблюдаемость-машин — whether machines can connect (and which setting is missing), how
+     *       many are on the line; a missing setting with machines kept is a warning: they cannot come back
+     *
+     * @return list<array{string, string, string}>
+     */
+    private function machines(): array {
+        if ($this->machines === null) {
+            return [];
+        }
+        try {
+            $now = ($this->machines)();
+        } catch (Throwable) {
+            return [];
+        }
+        $what = t('service.doctor.machines');
+        if ($now['off'] !== null) {
+            return [[$now['live'] > 0 ? self::WARN : self::OK, $what, sprintf(t('service.doctor.machines_off'), $now['off'])]];
+        }
+        return [[self::OK, $what, sprintf(t('service.doctor.machines_on'), $now['online'], $now['live'])]];
     }
 
     /**

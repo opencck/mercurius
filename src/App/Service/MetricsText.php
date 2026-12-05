@@ -33,6 +33,8 @@ final class MetricsText {
          *      the calls of the models given to neighbours and the refusals by reason
          */
         private readonly ?\Closure $given = null,
+        /** @var (\Closure(): array{status: array<string, int>, online: int})|null machines kept by state and those on the line */
+        private readonly ?\Closure $machines = null,
     ) {}
 
     public function render(): string {
@@ -112,6 +114,20 @@ final class MetricsText {
             }
         }
         $this->given($out);
+        // spec: brief/connections.md#наблюдаемость-машин — machines by state and how many are on the line now
+        try {
+            $machines = $this->machines === null ? null : ($this->machines)();
+        } catch (\Throwable) {
+            $machines = null;
+        }
+        if ($machines !== null) {
+            self::head($out, 'mercurius_machines', 'gauge', 'Machines of users kept, by state');
+            foreach ($machines['status'] as $status => $count) {
+                $out[] = self::line('mercurius_machines', ['status' => $status], $count);
+            }
+            self::head($out, 'mercurius_machines_online', 'gauge', 'Machines connected now');
+            $out[] = self::line('mercurius_machines_online', [], $machines['online']);
+        }
         return implode("\n", $out) . "\n";
     }
 
