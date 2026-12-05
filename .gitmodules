@@ -165,3 +165,9 @@
 	path = references/yamux
 	url = https://github.com/hashicorp/yamux
 	shallow = true
+[submodule "clients/connect"]
+	path = clients/connect
+	url = git@github.com:opencck/mercurius-connect.git
+[submodule "packages/device"]
+	path = packages/device
+	url = git@github.com:opencck/mercurius-device.git

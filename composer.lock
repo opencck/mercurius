@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3e171d39ede7625c0aaec380db0be8f4",
+    "content-hash": "c139692879f4c492e44556be370d4898",
     "packages": [
         {
             "name": "amphp/amp",
@@ -2884,6 +2884,72 @@
                 "socket",
                 "socks5",
                 "vless"
+            ],
+            "transport-options": {
+                "symlink": false,
+                "relative": true
+            }
+        },
+        {
+            "name": "opencck/mercurius-device",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "packages/device",
+                "reference": "bebbc61ea6f49de21ca753283c9b0d2660e5737b"
+            },
+            "require": {
+                "amphp/amp": "^3",
+                "ext-json": "*",
+                "ext-mbstring": "*",
+                "ext-openssl": "*",
+                "php": ">=8.2"
+            },
+            "require-dev": {
+                "amphp/phpunit-util": "^3",
+                "phpstan/phpstan": "^2",
+                "phpunit/phpunit": "^9.6",
+                "psalm/plugin-phpunit": "^0.22.2",
+                "vimeo/psalm": "^6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Mercurius\\Device\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Mercurius\\Device\\Test\\": "test/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "php -d zend.assertions=1 -d assert.exception=1 vendor/bin/phpunit"
+                ],
+                "phpstan": [
+                    "phpstan analyse --no-progress --memory-limit=1G"
+                ],
+                "psalm": [
+                    "psalm --no-progress --show-info=false"
+                ],
+                "check": [
+                    "@test",
+                    "@phpstan",
+                    "@psalm"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Server side of the Mercurius device protocol for AMPHP: ECDSA P-256 device keys and handshake, binary stream frames with credit windows, and a JSON-RPC session over one WebSocket",
+            "keywords": [
+                "amphp",
+                "ecdsa",
+                "flow-control",
+                "json-rpc",
+                "multiplexing",
+                "websocket"
             ],
             "transport-options": {
                 "symlink": false,
@@ -8269,6 +8335,7 @@
     "stability-flags": {
         "amphp/ssh": 20,
         "opencck/mercurius-connectors": 20,
+        "opencck/mercurius-device": 20,
         "opencck/mercurius-i18n": 20,
         "opencck/mercurius-llm": 20,
         "opencck/mercurius-mcp-client": 20,
