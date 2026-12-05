@@ -67,7 +67,7 @@ $slackAppToken = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SLACK_APP_TOKEN
 if ($slackBotToken !== null && $slackAppToken !== null) {
     $slackProxy = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SLACK_PROXY') ?? \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'DEFAULT_PROXY');
     $slackApi = new \Mercurius\Messenger\Slack\SlackApi(HttpClients::create($slackProxy === null || strtolower($slackProxy) === 'direct' ? null : $slackProxy, $logger), $slackBotToken, $logger);
-    $slackGateway = new \Mercurius\Messenger\Slack\SlackGateway($slackApi, $slackAppToken, $logger);
+    $slackGateway = new \Mercurius\Messenger\Slack\SlackGateway($slackApi, $slackAppToken, $logger, replyInThread: $settingsService->current('SLACK_REPLY_IN_THREAD') !== '0');
 }
 unset($slackBotToken, $slackAppToken);
 // SLACK_MODE=webhook with SLACK_SIGNING_SECRET — Slack comes over HTTP (POST /slack/events) instead of Socket Mode

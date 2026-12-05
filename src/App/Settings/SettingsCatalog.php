@@ -52,6 +52,7 @@ final class SettingsCatalog {
         'MEDIA_INBOX_DAYS' => '30',
         'PLACE_FEED_DAYS' => '90',
         'HOME_CHANNEL' => '',
+        'SLACK_REPLY_IN_THREAD' => '1',
         'MEMORY_NUDGE_TURNS' => '10',
         'MEMORY_FILE_LIMIT' => '4000',
         'MEMORY_RULES_NOTICE' => '0',
@@ -215,6 +216,8 @@ final class SettingsCatalog {
         'A2A_MODEL_FILES_MAX' => ['network', self::INT, 'settings.about.a2a_model_files_max'],
         'PLACE_FEED_DAYS' => ['network', self::INT, 'settings.about.place_feed_days'],
         'HOME_CHANNEL' => ['channels', self::TEXT, 'settings.about.home_channel'],
+        // spec: brief/channels.md#slack-каналы-и-треды — a message of a channel of Slack is answered in its thread
+        'SLACK_REPLY_IN_THREAD' => ['channels', self::INT, 'settings.about.slack_reply_in_thread'],
     ];
 
     public static function has(string $key): bool {
