@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Machine;
+
+use Amp\NullCancellation;
+use OpenCCK\App\Agent\Tool\Machines\MachineConnectTool;
+use OpenCCK\App\Agent\Tool\ToolContext;
+use OpenCCK\App\Machine\ConnectRelease;
+use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\Domain\Agent\DangerClass;
+use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\RunLimits;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Entity\Permission;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\InMemoryConversationRepository;
+use OpenCCK\Test\Support\InMemoryMachineRepository;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * spec: brief/connections.md#регистрация-машины — the command goes to the private chat past the model; the model gets
+ *       only that it was sent and until when
+ */
+final class MachineConnectToolTest extends TestCase {
+    private const KEY = 'SHA256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+    private InMemoryMachineRepository $machines;
+    private InMemoryMemberRepository $principals;
+    private InMemoryConversationRepository $conversations;
+    private FakeChannel $channel;
+    private Member $owner;
+    private Member $roman;
+
+    protected function setUp(): void {
+        $this->machines = new InMemoryMachineRepository();
+        $this->principals = new InMemoryMemberRepository();
+        $this->conversations = new InMemoryConversationRepository();
+        $this->channel = new FakeChannel();
+        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
+        // spec: brief/connections.md#права-и-принадлежность — a participant connects machines with the permission machines
+        $role = Role::define('maker', 'Maker', 25, [Permission::Tools, Permission::Machines]);
+        $this->roman = $this->principals->decideVisitor($roman->id, $role, MemberStatus::Active) ?? $roman;
+    }
+
+    protected function tearDown(): void {
+        Role::reset();
+    }
+
+    private function tool(?string $server = 'https://agent.example', ?string $key = self::KEY): MachineConnectTool {
+        return new MachineConnectTool(new EnrollCodes($this->machines), $this->conversations, $this->principals, $this->channel, 'telegram', $server, $key, new ConnectRelease('84e5892', null, []));
+    }
+
+    private function context(Member $who, int $conversation): ToolContext {
+        return new ToolContext(1, $conversation, $who, new NullCancellation(), approved: true);
+    }
+
+    /** @return list<array{string, string, string}> */
+    private function sends(): array {
+        return array_values(array_filter($this->channel->log, static fn(array $e): bool => $e[0] === 'send'));
+    }
+
+    public function testTheCommandGoesToThePrivateChatAndTheModelDoesNotSeeTheCode(): void {
+        $conversation = $this->conversations->openConversation($this->owner->id, 'telegram', '42');
+        $tool = $this->tool();
+        $args = $tool->prepare(['os' => 'linux', 'arch' => 'amd64'], $this->owner, $this->policy('member:' . $this->owner->id), new NullCancellation());
+
+        $result = $tool->execute($args, $this->context($this->owner, $conversation));
+
+        self::assertFalse($result->isError, $result->content);
+        $sends = $this->sends();
+        self::assertCount(1, $sends);
+        self::assertSame('42', $sends[0][1]);
+        self::assertSame(1, preg_match('/--code \'([A-Z2-7]{32})\'/', $sends[0][2], $m));
+        self::assertStringContainsString('https://agent.example', $sends[0][2], 'the person checks the address (Б2)');
+        self::assertStringNotContainsString($m[1] ?? '?', $result->content, 'the code never reaches the model (Б1)');
+        self::assertMatchesRegularExpression('/\d\d:\d\d UTC/', $result->content, 'the model knows until when');
+        self::assertSame(1, $this->machines->liveCodesOf($this->owner->id));
+    }
+
+    public function testAskedInAProjectGroupTheCommandStillGoesToThePrivateChat(): void {
+        $conversation = $this->conversations->openConversation($this->roman->id, 'telegram', '-100', '7');
+        $tool = $this->tool();
+        $args = $tool->prepare(['os' => 'windows', 'arch' => 'amd64'], $this->roman, $this->policy('project:5'), new NullCancellation());
+
+        $result = $tool->execute($args, $this->context($this->roman, $conversation));
+
+        self::assertFalse($result->isError, $result->content);
+        $sends = $this->sends();
+        self::assertCount(2, $sends);
+        self::assertSame('77', $sends[0][1], 'the command — to the private chat of who asked (Б13)');
+        self::assertStringContainsString('--code', $sends[0][2]);
+        self::assertSame('-100', $sends[1][1]);
+        self::assertStringNotContainsString('--code', $sends[1][2], 'the group gets only a notice');
+        // the code is bound to the project and to the chat where it was asked
+        $code = $this->codeIn($sends[0][2]);
+        self::assertSame(['principalId' => $this->roman->id, 'projectId' => 5, 'chatId' => '-100', 'threadId' => '7'], (new EnrollCodes($this->machines))->spend($code));
+    }
+
+    public function testGivingACodeIsIrreversibleAndGrantedPerContext(): void {
+        $tool = $this->tool();
+        $args = $tool->prepare(['os' => 'linux', 'arch' => 'amd64'], $this->roman, $this->policy('project:5'), new NullCancellation());
+
+        self::assertSame(DangerClass::Irreversible, $tool->danger($args));
+        self::assertSame('machine-connect:project:5', $tool->grantKey($args));
+        self::assertFalse($tool->untrusted());
+    }
+
+    public function testWithoutTheEntranceTheToolSaysWhy(): void {
+        $conversation = $this->conversations->openConversation($this->owner->id, 'telegram', '42');
+
+        $noUrl = $this->tool(null)->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->owner, $conversation));
+        $noVault = $this->tool('https://agent.example', null)->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->owner, $conversation));
+
+        self::assertTrue($noUrl->isError);
+        self::assertStringContainsString('APP_URL', $noUrl->content);
+        self::assertTrue($noVault->isError);
+        self::assertStringContainsString('SECRETS_KEY', $noVault->content);
+        self::assertSame([], $this->sends());
+    }
+
+    public function testASixthLiveCodeIsRefused(): void {
+        $conversation = $this->conversations->openConversation($this->owner->id, 'telegram', '42');
+        $tool = $this->tool();
+        for ($i = 0; $i < EnrollCodes::MAX_LIVE; $i++) {
+            self::assertFalse($tool->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->owner, $conversation))->isError);
+        }
+
+        $sixth = $tool->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->owner, $conversation));
+
+        self::assertTrue($sixth->isError);
+        self::assertCount(EnrollCodes::MAX_LIVE, $this->sends());
+    }
+
+    public function testWithoutThePermissionTheCodeIsNotGiven(): void {
+        $conversation = $this->conversations->openConversation($this->roman->id, 'telegram', '77');
+        $plain = $this->principals->setRole($this->roman->id, Role::user(), MemberStatus::Active);
+        self::assertNotNull($plain);
+
+        $result = $this->tool()->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:' . $plain->id], $this->context($plain, $conversation));
+
+        self::assertTrue($result->isError);
+        self::assertSame([], $this->sends());
+    }
+
+    private function policy(string $context): ParticipantPolicy {
+        return (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext($context);
+    }
+
+    private function codeIn(string $text): string {
+        self::assertSame(1, preg_match('/--code \'([A-Z2-7]{32})\'/', $text, $m));
+        return $m[1] ?? '';
+    }
+}

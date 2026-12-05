@@ -19,6 +19,7 @@ declare(strict_types=1);
  *   07  servers, skills, MCP   SSH with the command policy, skills, MCP servers, the built-in mail
  *   08  jobs and projects      jobs by schedule and by event, self-improvement, groups, forum topics, channels
  *   09  peers                  the agent network over A2A: keys, client and server, connections, unknown agents
+ *   09  machines               machines of users: the registry, the entrance /connect/ws, their tools and cards
  *   10  chat                   visitors and groups, chat commands, the evaluation gate, export and import
  *   11  http                   routes: the Telegram webhook, A2A, the WebSocket API, job hooks, metrics, health
  *
@@ -58,6 +59,8 @@ require __DIR__ . '/07-servers-skills-mcp.php';
 require __DIR__ . '/08-jobs-and-projects.php';
 // 09 — the agent network over A2A
 require __DIR__ . '/09-peers.php';
+// 09 — machines of users: the registry, the entrance, their tools and cards
+require __DIR__ . '/09-machines.php';
 // 10 — visitors and groups, chat commands, the evaluation gate, export and import, Telegram updates
 require __DIR__ . '/10-chat.php';
 // 11 — HTTP routes and health

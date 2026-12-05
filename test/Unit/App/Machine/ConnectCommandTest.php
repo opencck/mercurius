@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Machine;
+
+use OpenCCK\App\Machine\ConnectCommand;
+use OpenCCK\App\Machine\ConnectRelease;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * spec: brief/connections.md#регистрация-машины — the command downloads, checks the hash, then runs; nothing from a pipe
+ */
+final class ConnectCommandTest extends TestCase {
+    private const SERVER = 'https://agent.example';
+    private const KEY = 'SHA256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    private const CODE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    private const COMMIT = '84e5892aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+    private static function release(?string $version = null): ConnectRelease {
+        return new ConnectRelease(self::COMMIT, $version, $version === null ? [] : [
+            'linux-amd64' => str_repeat('a', 64),
+            'darwin-arm64' => str_repeat('b', 64),
+            'windows-amd64' => str_repeat('c', 64),
+        ]);
+    }
+
+    public function testWithoutAReleaseTheClientIsBuiltFromTheSourceOfThisVersion(): void {
+        $cmd = ConnectCommand::for('linux', 'amd64', self::SERVER, self::KEY, self::CODE, self::release());
+
+        self::assertSame("go install github.com/opencck/mercurius-connect/cmd/mercurius-connect@" . self::COMMIT . " && mercurius-connect join --server 'https://agent.example' --server-key '" . self::KEY . "' --code '" . self::CODE . "'", $cmd);
+        $win = ConnectCommand::for('windows', 'amd64', self::SERVER, self::KEY, self::CODE, self::release());
+        self::assertStringStartsWith('go install github.com/opencck/mercurius-connect/cmd/mercurius-connect@' . self::COMMIT . '; if ($?) { mercurius-connect join', $win);
+    }
+
+    public function testLinuxDownloadsChecksAndRuns(): void {
+        $cmd = ConnectCommand::for('linux', 'amd64', self::SERVER, self::KEY, self::CODE, self::release('v0.1.0'));
+
+        self::assertSame(
+            "curl -fsSLo mercurius-connect 'https://github.com/opencck/mercurius-connect/releases/download/v0.1.0/mercurius-connect-linux-amd64'"
+            . " && echo '" . str_repeat('a', 64) . "  mercurius-connect' | sha256sum -c -"
+            . " && chmod +x mercurius-connect"
+            . " && ./mercurius-connect join --server 'https://agent.example' --server-key '" . self::KEY . "' --code '" . self::CODE . "'",
+            $cmd,
+        );
+    }
+
+    public function testMacUsesShasum(): void {
+        $cmd = ConnectCommand::for('macos', 'arm64', self::SERVER, self::KEY, self::CODE, self::release('v0.1.0'));
+
+        self::assertStringContainsString('mercurius-connect-darwin-arm64', $cmd);
+        self::assertStringContainsString("| shasum -a 256 -c -", $cmd);
+    }
+
+    public function testWindowsComparesTheHashWithoutInvokeExpression(): void {
+        $cmd = ConnectCommand::for('windows', 'amd64', self::SERVER, self::KEY, self::CODE, self::release('v0.1.0'));
+
+        self::assertStringContainsString("Invoke-WebRequest -Uri 'https://github.com/opencck/mercurius-connect/releases/download/v0.1.0/mercurius-connect-windows-amd64.exe' -OutFile mercurius-connect.exe", $cmd);
+        self::assertStringContainsString("(Get-FileHash mercurius-connect.exe -Algorithm SHA256).Hash -ne '" . strtoupper(str_repeat('c', 64)) . "'", $cmd);
+        self::assertStringContainsString(".\\mercurius-connect.exe join --server 'https://agent.example'", $cmd);
+        self::assertStringNotContainsStringIgnoringCase('iex', $cmd);
+        self::assertStringNotContainsStringIgnoringCase('Invoke-Expression', $cmd);
+    }
+
+    public function testATargetWithoutAHashFallsBackToTheSource(): void {
+        $cmd = ConnectCommand::for('linux', 'arm64', self::SERVER, self::KEY, self::CODE, self::release('v0.1.0'));
+
+        self::assertStringStartsWith('go install ', $cmd);
+    }
+
+    public function testOnlyTheExpectedValuesGetIn(): void {
+        $this->expectException(\InvalidArgumentException::class);
+        ConnectCommand::for('linux', 'amd64', "https://a.example/'; rm -rf ~; '", self::KEY, self::CODE, self::release());
+    }
+
+    public function testTheReleaseFileIsRead(): void {
+        $file = tempnam(sys_get_temp_dir(), 'release');
+        self::assertIsString($file);
+        file_put_contents($file, json_encode(['commit' => self::COMMIT, 'version' => 'v0.1.0', 'sha256' => ['linux-amd64' => str_repeat('a', 64), 'bad' => 'x']], JSON_THROW_ON_ERROR));
+        try {
+            $r = ConnectRelease::fromFile($file);
+            self::assertNotNull($r);
+            self::assertSame([self::COMMIT, 'v0.1.0', ['linux-amd64' => str_repeat('a', 64)]], [$r->commit, $r->version, $r->sha256]);
+        } finally {
+            unlink($file);
+        }
+        self::assertNull(ConnectRelease::fromFile('/nonexistent/connect.json'));
+    }
+}

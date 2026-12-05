@@ -37,4 +37,6 @@ enum Permission: string {
     case Peers = 'peers';
     /** asks the owner to give models to the participants of A2A, take them back, set aliases, limits and names; each change is the owner's card */
     case Share = 'share';
+    /** connects machines of their own — computers and servers running the client — and works on them */
+    case Machines = 'machines';
 }

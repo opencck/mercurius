@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Machine;
+
+use Mercurius\Messenger\Button;
+use Mercurius\Messenger\CallbackHandler;
+use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\IncomingCallback;
+use Mercurius\Messenger\OutgoingMessage;
+use OpenCCK\App\Agent\TakesOwnPresses;
+use OpenCCK\App\Service\OwnerDirectory;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Domain\Repository\MachineRepository;
+use OpenCCK\Domain\Repository\MemberRepository;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+
+use function Mercurius\I18n\t;
+
+/**
+ * The cards and the news of machines. A participant's machine waits for the owner: a card with «Allow» and «Refuse».
+ * A machine that got in is announced in the chat it was connected from, with «Disconnect» — for the owner and for the
+ * holder of the machine. Host, user and client are the machine's own words: plain text, never markup.
+ *
+ * spec: brief/connections.md#регистрация-машины
+ * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — a newcomer waits for the owner's approval; as
+ *      AgentRequests, a button in the owner's chat instead of a code typed back
+ */
+final class MachineCards implements CallbackHandler, TakesOwnPresses {
+    public const PREFIX = 'mc';
+    private const DATA = '/^mc:(\d+):([arx])$/';
+
+    public function __construct(
+        private readonly MachineRepository $machines,
+        private readonly MachineHub $hub,
+        private readonly MemberRepository $principals,
+        private readonly Channel $channel,
+        private readonly OwnerDirectory|string $owner,
+        private readonly LoggerInterface $logger = new NullLogger(),
+    ) {}
+
+    /** A machine of a participant waits: the owner decides. */
+    public function pending(Machine $m): void {
+        $text = sprintf(t('machine.card'), $this->who($m->principalId), self::about($m), $m->fingerprint);
+        $sent = $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->owner), $text, disableLinkPreview: true, buttons: [[
+            new Button(t('machine.allow'), sprintf('%s:%d:a', self::PREFIX, $m->id)),
+            new Button(t('machine.refuse'), sprintf('%s:%d:r', self::PREFIX, $m->id)),
+        ]]));
+        if (!$sent->success) {
+            $this->logger->warning('Machine card was not delivered', ['machine' => $m->id]);
+        }
+    }
+
+    /** A new machine got in: the chat where it was asked for hears of it. */
+    public function enrolled(Machine $m): void {
+        $text = sprintf(t($m->status === Machine::PENDING ? 'machine.waits' : 'machine.connected'), self::about($m), $m->fingerprint, $m->id);
+        $this->news($m, $text);
+    }
+
+    public function ownPress(IncomingCallback $callback): bool {
+        if (preg_match(self::DATA, $callback->data, $match) !== 1 || $match[2] !== 'x') {
+            return false;
+        }
+        $machine = $this->machines->byId((int) $match[1]);
+        $presser = $this->principals->findByIdentity($callback->channel, $callback->userId);
+        return $machine !== null && $presser !== null && $presser->id === $machine->principalId;
+    }
+
+    public function handleCallback(IncomingCallback $callback): void {
+        if (preg_match(self::DATA, $callback->data, $match) !== 1) {
+            $this->channel->answerCallback($callback->callbackId);
+            return;
+        }
+        $machine = $this->machines->byId((int) $match[1]);
+        $by = $this->principals->findByIdentity($callback->channel, $callback->userId)?->id;
+        $status = $match[2] === 'a' ? Machine::ACTIVE : Machine::REVOKED;
+        if ($machine === null || !$this->machines->setStatus($machine->id, $status, $by)) {
+            $this->channel->answerCallback($callback->callbackId, t('machine.decided'));
+            return;
+        }
+        if ($status === Machine::REVOKED) {
+            $this->hub->close($machine->id);
+        }
+        $outcome = sprintf(t(match ($match[2]) {
+            'a' => 'machine.allowed',
+            'r' => 'machine.refused',
+            default => 'machine.disconnected',
+        }), $machine->name, $machine->id);
+        $this->channel->answerCallback($callback->callbackId, mb_substr($outcome, 0, 190));
+        if ($callback->messageId !== null) {
+            $this->channel->edit($callback->chatId, $callback->messageId, $outcome);
+        }
+        if ($match[2] !== 'x') {
+            // the chat where the machine was asked for learns the owner's decision
+            $this->news($machine, $match[2] === 'a' ? sprintf(t('machine.connected'), self::about($machine), $machine->fingerprint, $machine->id) : $outcome, $match[2] === 'a');
+        }
+        $this->logger->info('Machine decided', ['machine' => $machine->id, 'status' => $status, 'by' => $by]);
+    }
+
+    /**
+     * One line of a machine for lists: number, name, what it is, the state. Host and user are its own words.
+     *
+     * spec: brief/connections.md#наблюдаемость-машин
+     */
+    public static function line(Machine $m, bool $online): string {
+        return sprintf(t('machine.line'), $m->id, $m->name, self::about($m), t('machine.status.' . $m->status), $online ? t('machine.online') : t('machine.offline'));
+    }
+
+    private static function about(Machine $m): string {
+        return sprintf('%s/%s, %s@%s', $m->info['os'], $m->info['arch'], $m->info['user'], $m->info['host']);
+    }
+
+    private function who(int $principalId): string {
+        $p = $this->principals->find($principalId);
+        return $p->displayName ?? '#' . $principalId;
+    }
+
+    private function news(Machine $m, string $text, bool $withButton = true): void {
+        $buttons = $withButton ? [[new Button(t('machine.disconnect'), sprintf('%s:%d:x', self::PREFIX, $m->id))]] : [];
+        $sent = $this->channel->send(new OutgoingMessage($m->chatId, $text, threadId: $m->threadId, disableLinkPreview: true, buttons: $buttons));
+        if (!$sent->success) {
+            $this->logger->warning('Machine news were not delivered', ['machine' => $m->id]);
+        }
+    }
+}

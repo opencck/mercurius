@@ -86,6 +86,22 @@ final class PolicyServiceTest extends TestCase {
         self::assertNull(PolicyService::permissionOf('read_file'));
     }
 
+    /** spec: brief/connections.md#права-и-принадлежность — the permission machines brings the tools of machines */
+    public function testMachinesComeWithTheirPermission(): void {
+        self::assertSame(Permission::Machines, PolicyService::permissionOf('machine_connect'));
+        self::assertSame(Permission::Machines, PolicyService::permissionOf('machines'));
+        $this->repository->save(2, ['tools' => ['machine_connect', 'web_search']]);
+        self::assertSame(['web_search'], $this->service->forPrincipal($this->principal(Role::user()))->tools, 'not without the permission');
+        $maker = Role::define('maker', '', 15, [Permission::Tools, Permission::Machines]);
+        try {
+            $tools = $this->service->forPrincipal($this->principal($maker, 3))->tools ?? [];
+            self::assertContains('machine_connect', $tools);
+            self::assertContains('machines', $tools);
+        } finally {
+            Role::reset();
+        }
+    }
+
     public function testUpdateIsStoredAndCapped(): void {
         $user = $this->principal(Role::user());
         $policy = $this->service->update($user, ['tools' => ['http_request'], 'max_turns' => 100]);

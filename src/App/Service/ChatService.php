@@ -219,6 +219,13 @@ final class ChatService implements MessageHandler {
         $this->sshKeys = $keys;
     }
 
+    private ?\OpenCCK\App\Machine\MachineCommands $machines = null;
+
+    /** spec: brief/connections.md#регистрация-машины — /machine: the list, disconnecting, renaming */
+    public function useMachines(\OpenCCK\App\Machine\MachineCommands $machines): void {
+        $this->machines = $machines;
+    }
+
     private ?ContextCommands $contexts = null;
     private ?ConversationPlaces $places = null;
     private ?FolderTree $tree = null;
@@ -780,6 +787,11 @@ final class ChatService implements MessageHandler {
                 $command === '/server' => $this->servers->server(substr($text, strlen($command))),
                 default => $this->servers->audit(),
             });
+            return;
+        }
+        // spec: brief/connections.md#права-и-принадлежность — machines are handled by whoever may connect them
+        if (in_array($command, ['/machine', '/machines'], true) && $this->machines !== null) {
+            $this->reply($message, $principal->role->may(Permission::Machines) ? $this->machines->handle($principal, substr($text, strlen($command))) : t(self::OWNER_ONLY));
             return;
         }
         // spec: brief/servers.md#ключи-ssh-в-песочнице — one's own key goes into ~/.ssh past the model; the file leaves the chat

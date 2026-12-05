@@ -68,6 +68,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Peer\AgentListeners $agentListeners
  * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
  * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
+ * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
  */
 
 $routes = [];
@@ -121,6 +122,19 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
             clientFactory: new \Amp\Websocket\Server\Rfc6455ClientFactory(heartbeatQueue: new \Amp\Websocket\PeriodicHeartbeatQueue(heartbeatPeriod: 10, queuedPingLimit: 3), parserFactory: $a2aParser),
         )];
     }
+}
+
+// spec: brief/connections.md#рукопожатие-и-опознание-устройства — the entrance of machines: a text message up to 1 MiB,
+//       a binary one up to a frame of the policy; the server pings every 10 s, three unanswered — closed
+if ($deviceHandler !== null) {
+    $deviceParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: \Mercurius\Device\Policy::MAX_TEXT + \Mercurius\Device\Frame::HEADER, frameSizeLimit: \Mercurius\Device\Policy::MAX_TEXT + \Mercurius\Device\Frame::HEADER);
+    $routes[] = ['GET', '/connect/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
+        $http,
+        $logger,
+        $deviceHandler,
+        $deviceHandler,
+        clientFactory: new \Amp\Websocket\Server\Rfc6455ClientFactory(heartbeatQueue: new \Amp\Websocket\PeriodicHeartbeatQueue(heartbeatPeriod: 10, queuedPingLimit: 3), parserFactory: $deviceParser),
+    )];
 }
 
 // spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — the entrance /mcp for clients of MCP in a browser:

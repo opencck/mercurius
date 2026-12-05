@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Machine;
+
+use Mercurius\Device\Policy;
+use Mercurius\Device\Session;
+use OpenCCK\App\Machine\MachineCommands;
+use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Test\Support\InMemoryMachineRepository;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use OpenCCK\Test\Support\MemoryDeviceChannel;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * spec: brief/connections.md#регистрация-машины — /machine closes the live connection and forbids the key
+ */
+final class MachineCommandsTest extends TestCase {
+    private InMemoryMachineRepository $machines;
+    private MachineHub $hub;
+    private MachineCommands $commands;
+    private Member $owner;
+    private Member $roman;
+
+    protected function setUp(): void {
+        $this->machines = new InMemoryMachineRepository();
+        $this->hub = new MachineHub();
+        $principals = new InMemoryMemberRepository();
+        $this->owner = $principals->ensureOwner('telegram', '42', 'Owner');
+        $roman = $principals->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $this->commands = new MachineCommands($this->machines, $this->hub);
+    }
+
+    private function add(Member $holder, string $name): Machine {
+        return $this->machines->add($holder->id, null, $name, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => $name, 'user' => 'u'], Machine::ACTIVE, '42', null);
+    }
+
+    public function testTheListShowsStateAndLine(): void {
+        $desk = $this->add($this->owner, 'desk');
+        $this->add($this->roman, 'laptop');
+        [$entrance] = MemoryDeviceChannel::pair();
+        $this->hub->attach($desk->id, new Session($entrance, new Policy(), static fn() => null));
+
+        $mine = $this->commands->handle($this->roman, '');
+        $all = $this->commands->handle($this->owner, '');
+
+        self::assertStringContainsString('laptop', $mine);
+        self::assertStringNotContainsString('desk', $mine, 'a participant sees their own machines');
+        self::assertStringContainsString('desk', $all);
+        self::assertStringContainsString('laptop', $all, 'the owner sees every machine');
+    }
+
+    public function testRevokingClosesTheConnection(): void {
+        $desk = $this->add($this->roman, 'desk');
+        [$entrance] = MemoryDeviceChannel::pair();
+        $session = new Session($entrance, new Policy(), static fn() => null);
+        $this->hub->attach($desk->id, $session);
+
+        $this->commands->handle($this->roman, '- ' . $desk->id);
+
+        self::assertSame(Machine::REVOKED, $this->machines->byId($desk->id)?->status);
+        self::assertTrue($session->isClosed());
+    }
+
+    public function testSomeoneElsesMachineIsNotTouched(): void {
+        $desk = $this->add($this->owner, 'desk');
+
+        $this->commands->handle($this->roman, '- ' . $desk->id);
+        $this->commands->handle($this->roman, 'name ' . $desk->id . ' mine');
+
+        $kept = $this->machines->byId($desk->id);
+        self::assertNotNull($kept);
+        self::assertSame(Machine::ACTIVE, $kept->status);
+        self::assertSame('desk', $kept->name);
+    }
+
+    public function testRenaming(): void {
+        $desk = $this->add($this->roman, 'desk');
+
+        $this->commands->handle($this->roman, 'name ' . $desk->id . ' work-pc');
+
+        self::assertSame('work-pc', $this->machines->byId($desk->id)?->name);
+        self::assertStringContainsString('/machine', $this->commands->handle($this->roman, 'name ' . $desk->id . ' "; drop'), 'a bad name gets the usage');
+    }
+}
