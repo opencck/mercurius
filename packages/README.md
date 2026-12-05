@@ -35,6 +35,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 | [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `7fc0913` | 2026-12-04 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
 | [mercurius-skill-creator](https://github.com/opencck/mercurius-skill-creator) | [../skills/skill-creator/](../skills/skill-creator/) | `c63571b` | 2026-11-21 | — | Встроенный скилл: создание и доработка скиллов агентом |
 | [mercurius-skill-memory-file](https://github.com/opencck/mercurius-skill-memory-file) | [../skills/memory-file/](../skills/memory-file/) | `c5f3f65` | 2026-11-21 | — | Встроенный скилл: сжатие и порядок в `MEMORY.md` участника |
+| [mercurius-skill-context-compact](https://github.com/opencck/mercurius-skill-context-compact) | [../skills/context-compact/](../skills/context-compact/) | `a587a5d` | 2026-12-05 | — | Встроенный скилл: шаблон резюме при сжатии беседы ([шаблон пересказа](../brief/agent-loop.md#шаблон-пересказа-скилл-context-compact)) |
 | [mercurius-telegram-bot-api](https://github.com/opencck/mercurius-telegram-bot-api) | [../services/telegram-bot-api/](../services/telegram-bot-api/) | `04eca20` | 2026-11-22 | `telegram-api` | Локальный сервер Bot API из исходников tdlib (файлы до 2000 МБ) |
 | [mercurius-claude-code](https://github.com/opencck/mercurius-claude-code) | [../services/claude-code/](../services/claude-code/) | `fa1f61b` | 2026-11-26 | `claude-code` | Claude по подписке владельца: официальный Claude Code как клиент одного вызова модели; пока каркас — здоровье, вход, окружение CLI |
 | [mercurius-antigravity](https://github.com/opencck/mercurius-antigravity) | [../services/antigravity/](../services/antigravity/) | `cf000c6` | 2026-11-27 | `antigravity` | Модели плана Google Antigravity владельца: официальный `agy` как клиент одного вызова модели за Chat Completions. Условия Google такое использование запрещают — выключен по умолчанию; проверен на подставном `agy` |
@@ -56,6 +57,12 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-05 — встроенный скилл context-compact
+
+- Новый репозиторий `mercurius-skill-context-compact` (`a587a5d`), сабмодуль `skills/context-compact`: шаблон
+  резюме при сжатии беседы; приложение берёт тело его `SKILL.md` как указания резюме, без сабмодуля — встроенный текст.
+  Разделы — по образцу hermes, следующий шаг только из плана — по образцу `compact-ready`.
 
 ### 2026-12-05 — i18n: режимы канала Slack
 

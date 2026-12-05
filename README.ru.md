@@ -39,7 +39,7 @@ Telegram от [@BotFather](https://t.me/BotFather) и ключ OpenRouter или
 1. Клонировать код и сабмодули пакетов (референсы для запуска не нужны):
    ```sh
    git clone https://github.com/opencck/mercurius.git && cd mercurius
-   git submodule update --init --depth 1 packages/llm packages/connectors packages/messenger packages/messenger-slack packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/todo skills/skill-creator skills/memory-file
+   git submodule update --init --depth 1 packages/llm packages/connectors packages/messenger packages/messenger-slack packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/todo skills/skill-creator skills/memory-file skills/context-compact
    ```
 2. Скопировать `.env.example` в `.env` (права `600`) и заполнить: как минимум `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_ID`
    (ваш id в Telegram), один ключ провайдера моделей (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `MOONSHOT_API_KEY`, `KIMI_CODE_API_KEY` для подписки Kimi Code или ключ провайдера из списка Hermes, например `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `ZAI_API_KEY`, `DASHSCOPE_API_KEY`, `GROQ_API_KEY` — полный список в `.env.example`), `POSTGRES_PASSWORD`, `SANDBOX_TOKEN`
@@ -65,6 +65,7 @@ Telegram от [@BotFather](https://t.me/BotFather) и ключ OpenRouter или
 | [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`, `CLAUDE_CODE_UID`, `CLAUDE_CODE_GID` | Claude по подписке владельца через официальный Claude Code: модели `claude:<модель>`. Вход — `/claude login` в личном чате владельца (или токен `claude setup-token` в `CLAUDE_CODE_OAUTH_TOKEN`), затем модели добавляются в списки категорий. Оплата сверх плана — отказ, пока её не разрешит `CLAUDE_CODE_EXTRA_USAGE` |
 | [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | распознавание речи на своей машине (faster-whisper); хватает профиля и токена: пока модуль отвечает, а модель речи не названа, речь распознаётся им |
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | встроенный скилл: как агент держит `MEMORY.md` участника в пределе |
+| [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | встроенный скилл: шаблон резюме при сжатии беседы |
 | [`mercurius-skill-creator`](https://github.com/opencck/mercurius-skill-creator) | `skills/skill-creator` | — | — | встроенный скилл: как агент создаёт и дорабатывает свои скиллы (грузится при старте, без сервиса) |
 | [`mercurius-mcp-ssh`](https://github.com/opencck/mercurius-mcp-ssh) | `mcp/ssh` | — | — | MCP из поставки, ставится в песочницу при старте: SSH-сервер — запись `.mcp.json` |
 | [`mercurius-mail-mcp`](https://github.com/opencck/mercurius-mail-mcp) | `mcp/mail` | — | — | MCP из поставки, ставится в песочницу при старте: почтовый ящик (IMAP и SMTP) — запись `.mcp.json` |

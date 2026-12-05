@@ -169,6 +169,39 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(4, $compaction->uptoId);
     }
 
+    public function testTheInstructionsOfTheSummaryComeFromTheSkillWhenItIsThere(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('резюме'), ScriptedLlm::text('резюме')]);
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, instructions: 'Шаблон из скилла');
+
+        $compactor->ensure($this->run, 'system', 40, 4000);
+
+        self::assertSame('Шаблон из скилла', $this->llm->requests[0]->messages[0]->content);
+    }
+
+    public function testWithoutTheSkillTheBuiltInInstructionsAreUsed(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('резюме')]);
+
+        $this->compactor()->ensure($this->run, 'system', 40, 4000);
+
+        self::assertSame(\Mercurius\I18n\t(SummaryPrompt::SYSTEM), $this->llm->requests[0]->messages[0]->content);
+    }
+
+    public function testTheSkillIsReadFromItsFolder(): void {
+        $dir = sys_get_temp_dir() . '/compact-skill-' . bin2hex(random_bytes(4));
+        mkdir($dir . '/context-compact', 0777, true);
+        file_put_contents($dir . '/context-compact/SKILL.md', "---\nname: context-compact\ndescription: Пересказ середины беседы при сжатии контекста\n---\n\n# Пересказ\n\nРазделы: цель, сделано.\n");
+        try {
+            self::assertSame("# Пересказ\n\nРазделы: цель, сделано.", SummaryPrompt::fromSkills($dir));
+            self::assertNull(SummaryPrompt::fromSkills($dir . '/none'));
+        } finally {
+            unlink($dir . '/context-compact/SKILL.md');
+            rmdir($dir . '/context-compact');
+            rmdir($dir);
+        }
+    }
+
     public function testUserMessagesOfTheCompactedPartStayVerbatim(): void {
         $this->longRun();
         $this->llm = new ScriptedLlm([ScriptedLlm::text('резюме')]);

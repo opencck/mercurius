@@ -57,6 +57,8 @@ final class ContextCompactor {
      * @param (Closure(): string)|null $cheapModelOf the model of the cheap role as of now
      * @param (Closure(int): array{?int, ?int})|null $limitsOf the conversation's own limit of tokens and percent of
      *        compaction (its project's, its participant's or the agent's); null in either — the default
+     * @param string|null $instructions instructions of the summary from the built-in skill `context-compact`; null —
+     *        the built-in text
      */
     public function __construct(
         private readonly LlmClient $llm,
@@ -72,6 +74,7 @@ final class ContextCompactor {
         private readonly ?Closure $cheapModelOf = null,
         private readonly AgentEvents $events = new NullEvents(),
         private readonly ?Closure $limitsOf = null,
+        private readonly ?string $instructions = null,
     ) {
         $this->clock = $clock ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
     }
@@ -180,13 +183,15 @@ final class ContextCompactor {
         // Masked whole: the earlier summary may carry what a user typed.
         $text = SecretMasker::mask(($previous === null ? '' : t('context.context_compactor.prezhnee_rezyume_obnovi_ego') . $previous . "\n\n") . t('context.context_compactor.novaya_chast_perepiski') . $this->render($middle));
         $maxTokens = ContextBudget::summaryTokens(ContextBudget::tokens($text), $this->windowOfRun($run));
-        $reserved = ContextBudget::tokens(\Mercurius\I18n\t(SummaryPrompt::SYSTEM) . $text) + $maxTokens;
+        // spec: brief/agent-loop.md#шаблон-пересказа-скилл-context-compact — the template lives in the skill
+        $system = $this->instructions ?? \Mercurius\I18n\t(SummaryPrompt::SYSTEM);
+        $reserved = ContextBudget::tokens($system . $text) + $maxTokens;
         if (!$this->runs->reserve($run->id, $reserved)) {
             $this->logger->warning('No budget for a context summary', ['run' => $run->id]);
             return null;
         }
         $model = $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
-        $request = new ChatRequest($model, [Message::system(\Mercurius\I18n\t(SummaryPrompt::SYSTEM)), Message::user($text)], [], $maxTokens);
+        $request = new ChatRequest($model, [Message::system($system), Message::user($text)], [], $maxTokens);
         $started = microtime(true);
         $usage = new Usage();
         $error = null;
