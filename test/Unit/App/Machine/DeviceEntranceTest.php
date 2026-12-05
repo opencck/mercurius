@@ -39,6 +39,8 @@ final class DeviceEntranceTest extends AsyncTestCase {
     private array $pending = [];
     /** @var list<Machine> */
     private array $connected = [];
+    /** the news of a new machine fail, as a database or a messenger can */
+    private bool $newsFail = false;
 
     private static function server(): DeviceKey {
         return self::$server ??= DeviceKey::generate();
@@ -66,6 +68,9 @@ final class DeviceEntranceTest extends AsyncTestCase {
                 $this->pending[] = $m;
             },
             function (Machine $m): void {
+                if ($this->newsFail) {
+                    throw new \RuntimeException('news failed');
+                }
                 $this->connected[] = $m;
             },
             new NullLogger(),
@@ -148,6 +153,26 @@ final class DeviceEntranceTest extends AsyncTestCase {
         [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
 
         self::assertSame(['denied', 'enroll'], [$out['type'], $out['code']]);
+    }
+
+    /** A failure after the machine took its place frees the place: otherwise it is "already connected" until a restart. */
+    public function testAFailureAfterAttachFreesThePlace(): void {
+        $key = DeviceKey::generate();
+        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+        $this->newsFail = true;
+        [, $first] = $this->connect($key, ['enroll' => $code]);
+        try {
+            $first->await();
+        } catch (\RuntimeException) {
+            // the failure may travel on; the place must be free either way
+        }
+        $m = $this->repo->byFingerprint($key->fingerprint());
+        self::assertNotNull($m);
+        self::assertFalse($this->hub->online($m->id));
+
+        $this->newsFail = false;
+        [$out] = $this->connect($key);
+        self::assertSame('ready', $out['type']);
     }
 
     public function testAKnownKeyComesBackWithoutACode(): void {

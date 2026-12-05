@@ -28,9 +28,9 @@ final class ConnectCommandTest extends TestCase {
     public function testWithoutAReleaseTheClientIsBuiltFromTheSourceOfThisVersion(): void {
         $cmd = ConnectCommand::for('linux', 'amd64', self::SERVER, self::KEY, self::CODE, self::release());
 
-        self::assertSame("go install github.com/opencck/mercurius-connect/cmd/mercurius-connect@" . self::COMMIT . " && mercurius-connect join --server 'https://agent.example' --server-key '" . self::KEY . "' --code '" . self::CODE . "'", $cmd);
+        self::assertSame("go install github.com/opencck/mercurius-connect/cmd/mercurius-connect@" . self::COMMIT . " && \"$(go env GOPATH)/bin/mercurius-connect\" join --server 'https://agent.example' --server-key '" . self::KEY . "' --code '" . self::CODE . "'", $cmd);
         $win = ConnectCommand::for('windows', 'amd64', self::SERVER, self::KEY, self::CODE, self::release());
-        self::assertStringStartsWith('go install github.com/opencck/mercurius-connect/cmd/mercurius-connect@' . self::COMMIT . '; if ($?) { mercurius-connect join', $win);
+        self::assertStringStartsWith('go install github.com/opencck/mercurius-connect/cmd/mercurius-connect@' . self::COMMIT . '; if ($?) { & "$(go env GOPATH)\bin\mercurius-connect.exe" join', $win);
     }
 
     public function testLinuxDownloadsChecksAndRuns(): void {

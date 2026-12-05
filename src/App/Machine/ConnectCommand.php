@@ -28,9 +28,10 @@ final class ConnectCommand {
         $sum = $release->sha256[$target] ?? null;
         if ($release->version === null || $sum === null) {
             $install = sprintf('go install %s/cmd/mercurius-connect@%s', self::REPO, $release->commit);
+            // go install puts the binary into GOPATH/bin, which a fresh Go install does not add to PATH: run it by its path
             return $os === 'windows'
-                ? sprintf('%s; if ($?) { mercurius-connect %s }', $install, $join)
-                : sprintf('%s && mercurius-connect %s', $install, $join);
+                ? sprintf('%s; if ($?) { & "$(go env GOPATH)\\bin\\mercurius-connect.exe" %s }', $install, $join)
+                : sprintf('%s && "$(go env GOPATH)/bin/mercurius-connect" %s', $install, $join);
         }
         $url = sprintf('https://%s/releases/download/%s/mercurius-connect-%s%s', self::REPO, $release->version, $target, $os === 'windows' ? '.exe' : '');
         if ($os === 'windows') {

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool\Self;
 
 use OpenCCK\App\Agent\Tool\ToolContext;
-use OpenCCK\App\Machine\MachineCards;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Domain\Repository\MachineRepository;
 
@@ -14,7 +13,7 @@ use function Mercurius\I18n\t;
 /**
  * The topic machines of self_info: what a connected machine is and how one is connected, whether the entrance is on
  * (and which setting it lacks), the machines of the caller's context and whether they are on the line. Counted at the
- * call; host and user are the machine's own words, as in the tool machines.
+ * call. Host and user are the machine's own words: they are left to the tool machines, whose answer is outside data.
  *
  * spec: brief/connections.md#наблюдаемость-машин
  */
@@ -31,7 +30,17 @@ final class MachinesTopic {
         $place = $context->policy->mcpContext ?? '';
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $list = $this->machines->inContext($context->principal->id, $projectId);
-        $lines = $list === [] ? t('tool.machines.none') : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)), $list));
+        // only the cleaned name, the OS and the state: host and user are the machine's own words, and self_info is not
+        // read as outside data — they come through the tool machines, which is
+        $lines = $list === [] ? t('tool.machines.none') : implode("\n", array_map(fn($m): string => sprintf(
+            '%d. %s — %s/%s; %s, %s',
+            $m->id,
+            $m->name,
+            preg_replace('/[^a-z0-9]/', '', strtolower($m->info['os'])) ?? '',
+            preg_replace('/[^a-z0-9]/', '', strtolower($m->info['arch'])) ?? '',
+            t('machine.status.' . $m->status),
+            $this->hub->online($m->id) ? t('machine.online') : t('machine.offline'),
+        ), $list));
         return t('self.machines') . "\n\n" . $state . "\n\n" . $lines;
     }
 }

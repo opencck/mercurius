@@ -63,6 +63,8 @@ if ($machinesOff === null) {
 $connectRelease = ConnectRelease::fromFile(PATH_ROOT . '/clients/connect.json');
 if ($connectRelease === null) {
     $logger->warning('clients/connect.json is missing or broken: machines cannot be connected');
+    // no command to give: self_info and doctor say so instead of «on»
+    $machinesOff ??= 'clients/connect.json';
 }
 
 $deviceHandler = null;

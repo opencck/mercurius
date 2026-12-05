@@ -46,6 +46,8 @@ COPY src ./src
 COPY migrations ./migrations
 COPY skills ./skills
 COPY bin/doctor.php bin/proxy-door.php ./bin/
+# the client of machines the connect command installs: its commit, version and hashes, pinned here
+COPY clients/connect.json ./clients/connect.json
 # the names of the settings that go into the archive of the agent
 COPY .env.example ./
 

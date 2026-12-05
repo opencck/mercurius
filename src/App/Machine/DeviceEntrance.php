@@ -115,14 +115,23 @@ final class DeviceEntrance {
                 $this->hub->detach($machine->id, $session);
                 return $this->deny($channel, 'revoked', 'this machine was disconnected', Session::CLOSE_DENIED, $address, $hello->fingerprint);
             }
-            $channel->sendText(Handshake::ready((string) $fresh->id, $fresh->name, $fresh->status));
-            $this->machines->seen($fresh->id, $hello->client, $hello->info, $hello->capabilities);
-            $this->logger->info('Machine connected', ['machine' => $fresh->id, 'status' => $fresh->status, 'fingerprint' => $hello->fingerprint, 'new' => $new]);
-            if ($new) {
-                ($this->onEnrolled)($fresh);
-                if ($fresh->status === Machine::PENDING) {
-                    ($this->onPending)($fresh);
+            try {
+                $channel->sendText(Handshake::ready((string) $fresh->id, $fresh->name, $fresh->status));
+                $this->machines->seen($fresh->id, $hello->client, $hello->info, $hello->capabilities);
+                $this->logger->info('Machine connected', ['machine' => $fresh->id, 'status' => $fresh->status, 'fingerprint' => $hello->fingerprint, 'new' => $new]);
+                if ($new) {
+                    ($this->onEnrolled)($fresh);
+                    if ($fresh->status === Machine::PENDING) {
+                        ($this->onPending)($fresh);
+                    }
                 }
+            } catch (\Throwable $e) {
+                // the caller never gets the session, so its finally would not free the place: free it here, or the
+                // machine stays "already connected" until a restart
+                $this->hub->detach($fresh->id, $session);
+                $session->close();
+                $channel->close(Session::CLOSE_PROTOCOL, 'failed');
+                throw $e;
             }
             return [$fresh, $session];
         } catch (CancelledException) {

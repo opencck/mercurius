@@ -60,6 +60,10 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
         $channel = new WebsocketDeviceChannel($client, $this->policy);
         try {
             $admitted = $this->entrance->admit($channel, $address);
+        } catch (\Throwable $e) {
+            // the entrance has freed the place and closed the connection; the reason goes to the log, not the device
+            $this->logger->warning('Machine admission failed', ['address' => $address, 'error' => $e::class]);
+            return;
         } finally {
             $this->limiter->release($address);
         }
