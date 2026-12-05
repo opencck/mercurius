@@ -145,7 +145,9 @@ final class AccountLinks implements CallbackHandler {
         if ($chat !== null) {
             $this->tell($chat, $answer);
         }
-        $this->settled($callback, $answer);
+        // the card (its copies are with every owner) says what was decided; the person gets the result as a message,
+        // so a chat that holds both does not read it twice
+        $this->settled($callback, $answer === t('link.failed') ? $answer : t('link.card_approved'));
     }
 
     /** The answer to /unlink <messenger>. */
@@ -249,7 +251,6 @@ final class AccountLinks implements CallbackHandler {
         }
     }
 
-    /** Whether a participant holds an account from .env. */
     /** The place of the participant's first account in the order of .env; PHP_INT_MAX — none of theirs is there. */
     private function anchor(Member $member): int {
         if ($this->configured === null) {

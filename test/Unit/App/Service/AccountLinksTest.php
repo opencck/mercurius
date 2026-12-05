@@ -140,6 +140,10 @@ final class AccountLinksTest extends TestCase {
 
         self::assertSame($owner->id, $this->members->findByIdentity('ws', 'w9')?->id);
         self::assertContains(['send', 'ws:w9', sprintf(t('link.linked'), 'WebSocket API')], $this->channel->log);
+        // the card says what was decided; the result itself comes once, as a message, not twice in one chat
+        self::assertSame([t('link.card_approved')], $this->channel->texts('edit'));
+        $chats = array_map(static fn(array $e): string => $e[1], array_filter($this->channel->log, static fn(array $e): bool => $e[0] === 'send' && $e[2] === sprintf(t('link.linked'), 'WebSocket API')));
+        self::assertSame(array_values(array_unique($chats)), array_values($chats), 'once in each chat of the person');
     }
 
     public function testADeclinedCardBurnsTheCode(): void {
