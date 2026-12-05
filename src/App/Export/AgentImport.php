@@ -108,7 +108,9 @@ final class AgentImport {
             ($this->run)(array_merge(['psql'], $connection, ['-v', 'ON_ERROR_STOP=1', '-q', '-c', 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;']), $env);
             ($this->run)(array_merge(['pg_restore'], $connection, ['--no-owner', '--exit-on-error', $pending . '/db.dump']), $env);
             // app/... of the export; its exports and imports stay as they are here
-            ($this->run)(['tar', '-xzf', $pending . '/app.tar.gz', '--strip-components=1', '--exclude=app/import', '--exclude=app/exports', '-C', $this->storage], []);
+            // the placeholders of git (.keep) stay as they are: storage/app is 1777 with the sticky bit, the app's user cannot
+            // replace a .keep of the host's user there, and tar failed the whole import on it
+            ($this->run)(['tar', '-xzf', $pending . '/app.tar.gz', '--strip-components=1', '--exclude=app/import', '--exclude=app/exports', '--exclude=.keep', '-C', $this->storage], []);
             // spec: brief/operations.md#экспорт-и-импорт-агента — the archive has no dependencies of the installed MCPs:
             //       the next start builds them again
             touch($this->storage . '/' . self::RESTORED_FLAG);

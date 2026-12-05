@@ -92,6 +92,9 @@ final class AgentImportTest extends AsyncTestCase {
         $programs = array_map(static fn(array $c): string => $c[0], self::commands());
         self::assertSame(['tar', 'psql', 'pg_restore', 'tar'], $programs);
         self::assertContains('DROP SCHEMA public CASCADE; CREATE SCHEMA public;', self::commands()[1]);
+        // spec: brief/operations.md#экспорт-и-импорт-агента — the placeholders of git stay: storage/app is 1777 with the
+        // sticky bit, a .keep of the host's user cannot be replaced, and tar failed the whole import on it
+        self::assertContains('--exclude=.keep', self::commands()[3]);
         foreach (self::commands() as $command) {
             self::assertNotContains('секрет базы', $command, 'no password in a command line');
         }
