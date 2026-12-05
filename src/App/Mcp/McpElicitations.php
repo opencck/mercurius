@@ -115,9 +115,10 @@ final class McpElicitations implements CallbackHandler {
         }
         [$answer, $chat, $member, $fields] = $this->waiting[(int) $m[1]];
         // a member's card is pressed by them in their private chat; the owners' card — by an owner in their own chat
+        $private = \OpenCCK\App\Service\HomeChannel::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId);
         $theirs = $member !== null
-            ? $callback->chatId === $chat && $callback->userId === $chat
-            : $callback->chatId === $callback->userId && ($this->isOwner)($callback->userId);
+            ? $callback->chatId === $chat && $private
+            : $private && ($this->isOwner)($callback->userId);
         if (!$theirs) {
             $this->channel->answerCallback($callback->callbackId, t('mcp.elicit.not_yours'));
             return;

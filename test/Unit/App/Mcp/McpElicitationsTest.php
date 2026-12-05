@@ -59,6 +59,31 @@ final class McpElicitationsTest extends AsyncTestCase {
         self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $answer->await(), 'a member who is not an owner decided nothing');
     }
 
+    public function testAPressInAPrivateChatOfSlackIsTheMembersAndTheOwners(): void {
+        \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
+        try {
+            $e = new McpElicitations($this->channel, static fn(string $context): ?array => match ($context) {
+                'member:7' => ['slack:U7', 7],
+                'owners' => ['owners', null],
+                default => null,
+            }, static fn(string $user): bool => $user === 'U100', 0.3);
+
+            $member = async(fn(): array => $e->ask('member:7', 'ssh', self::consent()));
+            delay(0.01);
+            $data = end($this->channel->buttons)[0][0]->data ?? '';
+            $e->handleCallback(new IncomingCallback('slack', 'slack:1.1', 'slack:U7', 'U7', null, '1', $data, 'u1'));
+            self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $member->await());
+
+            $owners = async(fn(): array => $e->ask('owners', 'ssh', self::consent()));
+            delay(0.01);
+            $data = end($this->channel->buttons)[0][0]->data ?? '';
+            $e->handleCallback(new IncomingCallback('slack', 'slack:1.2', 'slack:U100', 'U100', null, '1', $data, 'u2'));
+            self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $owners->await());
+        } finally {
+            \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
+        }
+    }
+
     public function testAPressInAGroupByTheMemberIsNotTaken(): void {
         $e = $this->elicitations(0.2);
         $answer = async(fn(): array => $e->ask('member:7', 'ssh', self::consent()));

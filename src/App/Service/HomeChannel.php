@@ -46,4 +46,15 @@ final class HomeChannel {
         $prefix = self::$prefixes[$channel] ?? '';
         return $prefix === '' || str_starts_with($externalId, $prefix) ? $externalId : $prefix . $externalId;
     }
+
+    /**
+     * Whether a chat is the private chat of a person in a channel: `42` of `42` in Telegram, `slack:U1` of `U1` in
+     * Slack, `ws:p1` of `p1` over the WebSocket API. A press on a card of a person is taken only there.
+     *
+     * spec: brief/channels.md#slack-личка-и-вкладка-агента — a private chat is named by its person in every messenger
+     */
+    public static function isPrivateChatOf(string $channel, string $chatId, string $userId): bool {
+        $own = self::chatOf($channel, $userId);
+        return $own !== null && $own === $chatId;
+    }
 }

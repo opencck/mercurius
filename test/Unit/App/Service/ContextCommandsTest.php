@@ -54,4 +54,24 @@ final class ContextCommandsTest extends TestCase {
         $answer = $commands->command($owner, 'telegram', '42', 'global');
         self::assertSame(sprintf(t('place.switched'), t('place.name_global')), $answer);
     }
+
+    public function testAPressInAPrivateChatOfSlackIsThePersons(): void {
+        \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
+        try {
+            $conversations = new InMemoryConversationRepository();
+            $projects = new InMemoryProjectRepository();
+            $projects->useConversations($conversations);
+            $members = new InMemoryMemberRepository();
+            $owner = $members->ensureOwner('slack', 'U1', 'Owner');
+            $channel = new FakeChannel();
+            $commands = new ContextCommands(new ConversationPlaces($conversations, $projects), $channel, $members);
+
+            $commands->handleCallback(new IncomingCallback('slack', 'slack:8.5', 'slack:U1', 'U1', null, '1', 'cx:g', 'u1'));
+
+            self::assertNotSame(t('place.not_yours'), end($channel->answers)[1] ?? null);
+            self::assertSame('owners', $conversations->meta($conversations->openConversation($owner->id, 'slack', 'slack:U1'))?->context);
+        } finally {
+            \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
+        }
+    }
 }

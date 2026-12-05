@@ -56,7 +56,7 @@ final class ContextCommands implements CallbackHandler {
             return;
         }
         // a private chat is the member's own: its id is theirs
-        if ($who === null || $callback->userId !== $callback->chatId) {
+        if ($who === null || !HomeChannel::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId)) {
             $this->channel->answerCallback($callback->callbackId, t('place.not_yours'));
             return;
         }

@@ -209,7 +209,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов — the owner of a mailbox confirms what is sent from it
      */
     public function ownPress(IncomingCallback $callback): bool {
-        if (preg_match('/^ap:(\d+):[asgwdnm]$/', $callback->data, $match) !== 1 || $callback->userId !== $callback->chatId) {
+        if (preg_match('/^ap:(\d+):[asgwdnm]$/', $callback->data, $match) !== 1 || !\OpenCCK\App\Service\HomeChannel::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId)) {
             return false;
         }
         $approval = $this->approvals->find((int) $match[1]);
