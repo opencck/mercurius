@@ -91,8 +91,11 @@ final class SendMessageToolTest extends AsyncTestCase {
             $this->stack->principals->moveIdentity('slack', 'U77', $this->roman->id);
             $this->stack->principals->seen('slack', 'U77', new \DateTimeImmutable());
 
-            $this->tool->execute(['to' => 'Roman', 'text' => 'Где ты?', 'expect_reply' => false], $this->context($conversation));
-            $this->tool->execute(['to' => 'Roman', 'text' => 'А в Telegram?', 'messenger' => 'telegram', 'expect_reply' => false], $this->context($conversation));
+            $home = $this->tool->execute(['to' => 'Roman', 'text' => 'Где ты?', 'expect_reply' => false], $this->context($conversation));
+            $asked = $this->tool->execute(['to' => 'Roman', 'text' => 'А в Telegram?', 'messenger' => 'telegram', 'expect_reply' => false], $this->context($conversation));
+            // the agent sees where the message went: asked for Telegram, it would see Slack and send again
+            self::assertStringContainsString('Slack', $home->content);
+            self::assertStringContainsString('Telegram', $asked->content);
             $missing = $this->tool->execute(['to' => 'Roman', 'text' => 'А в WhatsApp?', 'messenger' => 'whatsapp'], $this->context($conversation));
 
             self::assertCount(1, $this->sentTo('slack:U77'), 'the messenger Roman wrote from last');

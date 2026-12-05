@@ -58,6 +58,11 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ## Журнал
 
+### 2026-12-05 — i18n: мессенджер в ответе send_message
+
+- `mercurius-i18n` `2eb6f03` → `4837f88`: `tool.send_message.sent` и `sent_waiting` называют мессенджер, описание
+  `messenger` велит передать мессенджер, названный собеседником.
+
 ### 2026-12-05 — встроенный скилл context-compact
 
 - Новый репозиторий `mercurius-skill-context-compact` (`a587a5d`), сабмодуль `skills/context-compact`: шаблон

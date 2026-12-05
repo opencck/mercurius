@@ -159,7 +159,11 @@ final class SendMessageTool implements Tool, GrantKeyed {
         if ($waits) {
             $this->relays->create($channelName, $chatId, $recipient->id, $context->conversationId, $context->principal->id, $context->runId, mb_substr($text, 0, 1000));
         }
-        return ToolResult::ok(sprintf(t($waits ? 'tool.send_message.sent_waiting' : 'tool.send_message.sent'), $recipient->displayName ?? '#' . $recipient->id));
+        // spec: brief/channels.md#домашний-канал — the result names the messenger: without it the agent asked for Telegram
+        //      did not see the message went to Slack, where the person wrote from last
+        // ref: references/hermes-agent/tools/send_message_tool.py@e96221fa:L284-L286 — the result says which platform
+        //      the home channel was
+        return ToolResult::ok(sprintf(t($waits ? 'tool.send_message.sent_waiting' : 'tool.send_message.sent'), $recipient->displayName ?? '#' . $recipient->id, \OpenCCK\App\Service\AccountLinks::messenger($channelName)));
     }
 
     /**
