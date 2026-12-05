@@ -21,6 +21,10 @@ final class InMemoryGroupRepository implements GroupRepository {
         $this->with($channel, $chatId, static fn(Group $g): Group => new Group($g->channel, $g->chatId, $g->title, $g->status, $g->mode, $forum, $g->dailyTokens, $g->card));
     }
 
+    public function setTitle(string $channel, string $chatId, string $title): void {
+        $this->with($channel, $chatId, static fn(Group $g): Group => new Group($g->channel, $g->chatId, $title, $g->status, $g->mode, $g->forum, $g->dailyTokens, $g->card));
+    }
+
     public function create(string $channel, string $chatId, string $title): bool {
         if (isset($this->groups[$channel . ':' . $chatId])) {
             return false;

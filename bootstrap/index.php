@@ -130,7 +130,10 @@ if ($slackGateway !== null) {
         $deduplicator,
         $app->getLogger(),
         // spec: brief/channels.md#slack-каналы-и-треды — in a channel of Slack the bot is addressed by <@its id>
-        static fn(string $bot) => $groupGate->knowMention(\Mercurius\Messenger\Slack\SlackChannel::NAME, '<@' . $bot . '>'),
+        static function (string $bot) use ($groupGate): void {
+            $groupGate->knowMention(\Mercurius\Messenger\Slack\SlackChannel::NAME, '<@' . $bot . '>');
+            $groupGate->knowBot(\Mercurius\Messenger\Slack\SlackChannel::NAME, $bot);
+        },
         $slackSigningSecret === null,
     ));
 }

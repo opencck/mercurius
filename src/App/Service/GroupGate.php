@@ -71,6 +71,14 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     /**
      * spec: brief/channels.md#slack-каналы-и-треды — a channel of Slack is a group: the bot is addressed by its mention
      */
+    /** @var array<string, string> channel => the bot's own id there (the bot of Telegram is botId) */
+    private array $botIds = [];
+
+    /** spec: brief/channels.md#slack-каналы-и-треды — a thread the bot started or answered in is addressed to it */
+    public function knowBot(string $channel, string $id): void {
+        $this->botIds[$channel] = $id;
+    }
+
     public function knowMention(string $channel, string $mention): void {
         if ($mention !== '') {
             $this->mentions[$channel] = $mention;
@@ -134,6 +142,10 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
                 $this->card($message->channel, $message->chatId, $title);
             }
             return null;
+        }
+        // the name the chat shows now: a group renamed, or a channel whose name was not known before
+        if ($message->chatTitle !== null && $message->chatTitle !== '' && $message->chatTitle !== $group->title) {
+            $this->groups->setTitle($message->channel, $message->chatId, self::title($message));
         }
         if ($group->status === Group::REFUSED) {
             if (!isset($this->left[$group->chatId])) {
@@ -380,7 +392,8 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             return true;
         }
         // a reply to the bot, or a message in a branch the bot started (a forum topic it opened)
-        if ($message->replied?->authorId === $this->botId || $message->threadStarterId === $this->botId) {
+        $bot = $this->botIds[$message->channel] ?? $this->botId;
+        if ($message->replied?->authorId === $bot || $message->threadStarterId === $bot) {
             return true;
         }
         $mention = $this->mentions[$message->channel] ?? null;

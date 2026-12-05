@@ -17,6 +17,26 @@ use PHPUnit\Framework\TestCase;
 final class PlaceKindTest extends TestCase {
     protected function tearDown(): void {
         PlaceKind::use(\OpenCCK\Test\Support\TelegramIds::kinds());
+        PlaceKind::useTopics(null);
+    }
+
+    public function testAThreadIsAPlaceOfItsOwnOnlyWhereTheMessengerHasTopics(): void {
+        // spec: brief/channels.md#slack-каналы-и-треды — a project is bound to a channel of Slack as a whole
+        PlaceKind::useTopics(static fn(string $chatId): bool => !str_starts_with($chatId, 'slack:'));
+
+        self::assertSame('7', PlaceKind::placeThread('-100500', '7'), 'a forum topic of Telegram is a place');
+        self::assertSame('', PlaceKind::placeThread('slack:C1', '4.0'), 'a thread of Slack is its channel');
+
+        $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
+        $shop = $projects->create('Shop', 'goal', 1);
+        $projects->activate('slack', 'slack:C1', $shop->id);
+        self::assertSame($shop->id, $projects->active('slack', 'slack:C1', '4.0')?->id);
+        $projects->activate('slack', 'slack:C1', null, '4.0');
+        self::assertNull($projects->active('slack', 'slack:C1'), 'unbinding in a thread unbinds the channel');
+    }
+
+    public function testWithoutAWordOfTheChannelEveryThreadIsAPlace(): void {
+        self::assertSame('5', PlaceKind::placeThread('1001', '5'));
     }
 
     private static function slackLike(): void {

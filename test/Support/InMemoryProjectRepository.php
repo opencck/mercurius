@@ -179,6 +179,7 @@ final class InMemoryProjectRepository implements ProjectRepository {
     }
 
     public function active(string $channel, string $chatId, string $threadId = ''): ?Project {
+        $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
         $context = $threadId === '' && !str_starts_with($chatId, '-') ? $this->conversations?->openContext($channel, $chatId) : null;
         if ($context !== null && preg_match('/^project:(\d+)$/', $context, $m) === 1 && isset($this->projects[(int) $m[1]])) {
             return $this->projects[(int) $m[1]];
@@ -210,6 +211,7 @@ final class InMemoryProjectRepository implements ProjectRepository {
     }
 
     public function activate(string $channel, string $chatId, ?int $projectId, string $threadId = ''): void {
+        $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
         if ($projectId === null) {
             unset($this->chats[$channel . ':' . $chatId . ':' . $threadId]);
             return;

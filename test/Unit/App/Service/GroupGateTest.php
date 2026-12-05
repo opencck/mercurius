@@ -453,6 +453,30 @@ final class GroupGateTest extends AsyncTestCase {
         }
     }
 
+    public function testAThreadOfTheBotInSlackIsAddressedWithoutAMention(): void {
+        $this->stack(new ScriptedLlm([]));
+        $thread = static fn(?string $starter): IncomingMessage => new IncomingMessage('slack', 'slack:C1', 'U1', null, 'Анна', 'а ещё?', '5.0', '4.0', false, new DateTimeImmutable(), 'C1:5.0', '4.0', threadStarterId: $starter);
+
+        self::assertFalse($this->gate->addressed($thread('UBOT')), 'the bot of Slack is not known yet');
+        $this->gate->knowBot('slack', 'UBOT');
+
+        self::assertTrue($this->gate->addressed($thread('UBOT')));
+        self::assertFalse($this->gate->addressed($thread('U2')));
+    }
+
+    public function testAGroupTakesTheNameItShowsNow(): void {
+        $this->stack(new ScriptedLlm([]));
+        $slack = static fn(?string $title): IncomingMessage => new IncomingMessage('slack', 'slack:C9', 'U1', null, 'Анна', 'привет', '1.' . mt_rand(), null, false, new DateTimeImmutable(), 'C9:' . mt_rand(), chatTitle: $title);
+
+        $this->stack->chat->handle($slack(null));
+        delay(0.02);
+        self::assertSame(\Mercurius\I18n\t('service.group_gate.bez_nazvaniya'), $this->groups->find('slack', 'slack:C9')?->title);
+
+        $this->stack->chat->handle($slack('mercurius-test'));
+        delay(0.02);
+        self::assertSame('mercurius-test', $this->groups->find('slack', 'slack:C9')?->title);
+    }
+
     public function testASlackMentionAddressesTheBot(): void {
         // spec: brief/channels.md#slack-каналы-и-треды — a channel of Slack is a group, the bot is addressed by <@U…>
         $this->stack(new ScriptedLlm([]));

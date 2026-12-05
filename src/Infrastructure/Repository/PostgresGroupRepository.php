@@ -90,4 +90,8 @@ final class PostgresGroupRepository implements GroupRepository {
     public function setForum(string $channel, string $chatId, bool $forum): void {
         $this->db->execute('UPDATE chat_groups SET forum = ? WHERE channel = ? AND chat_id = ? AND forum <> ?', [$forum, $channel, $chatId, $forum]);
     }
+
+    public function setTitle(string $channel, string $chatId, string $title): void {
+        $this->db->execute('UPDATE chat_groups SET title = ? WHERE channel = ? AND chat_id = ? AND title <> ?', [$title, $channel, $chatId, $title]);
+    }
 }

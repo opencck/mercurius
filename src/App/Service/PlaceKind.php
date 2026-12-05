@@ -33,6 +33,29 @@ final class PlaceKind {
         return (self::$kindOf === null ? null : (self::$kindOf)($chatId)) ?? ChatKind::Private;
     }
 
+    /** @var (Closure(string): bool)|null */
+    private static ?Closure $topics = null;
+
+    /**
+     * What tells whether the branches of a chat are places of their own (forum topics of Telegram) or answers inside it
+     * (threads of Slack): the capabilities of the channel of the chat.
+     *
+     * @param (Closure(string): bool)|null $topics
+     */
+    public static function useTopics(?Closure $topics): void {
+        self::$topics = $topics;
+    }
+
+    /**
+     * The branch a place is bound by: a forum topic is a place of its own, a thread of a channel without topics is the
+     * channel itself. Without a word of the channel every branch is a place, as before.
+     *
+     * spec: brief/channels.md#slack-каналы-и-треды — a project is bound to a channel of Slack as a whole
+     */
+    public static function placeThread(string $chatId, string $threadId): string {
+        return $threadId === '' || self::$topics === null || (self::$topics)($chatId) ? $threadId : '';
+    }
+
     /** A group, a channel, or a branch of a chat (a forum topic, a thread): others read it. */
     public static function shared(string $chatId, string $threadId = ''): bool {
         return $threadId !== '' || self::kindOf($chatId) !== ChatKind::Private;

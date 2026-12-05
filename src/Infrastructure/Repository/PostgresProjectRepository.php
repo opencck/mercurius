@@ -189,6 +189,7 @@ final class PostgresProjectRepository implements ProjectRepository {
     }
 
     public function active(string $channel, string $chatId, string $threadId = ''): ?Project {
+        $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
         // spec: brief/participants.md#контекст-беседы-в-личном-чате — a private chat works in the project of its open
         //       conversation first; a group and a topic only by the binding of the chat
         if (!\OpenCCK\App\Service\PlaceKind::shared($chatId, $threadId)) {
@@ -212,6 +213,7 @@ final class PostgresProjectRepository implements ProjectRepository {
     }
 
     public function activate(string $channel, string $chatId, ?int $projectId, string $threadId = ''): void {
+        $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
         if ($projectId === null) {
             $this->db->execute('DELETE FROM chat_projects WHERE channel = ? AND chat_id = ? AND thread_id = ?', [$channel, $chatId, $threadId]);
             return;

@@ -83,5 +83,7 @@ $homeChannel = \OpenCCK\App\Service\HomeChannel::choose($settingsService->curren
 $ownerDirectory->useHome($homeChannel, $ownerAccounts->in($homeChannel));
 // spec: brief/channels.md#место-и-вид-чата — whether a place is shared is the word of its channel
 \OpenCCK\App\Service\PlaceKind::use($channel->kindOf(...));
+// spec: brief/channels.md#slack-каналы-и-треды — a forum topic is a place of its own, a thread of Slack is its channel
+\OpenCCK\App\Service\PlaceKind::useTopics(static fn(string $chatId): bool => $channel->capabilitiesOf($chatId)->topics);
 // spec: brief/participants.md#свои-роли — the chat of the owners: a card or a notice for the owner reaches every owner
 $channel = new \OpenCCK\App\Service\OwnersChannel($channel, $ownerDirectory, new \OpenCCK\Infrastructure\Repository\PostgresOwnerCardRepository($db), $logger);
