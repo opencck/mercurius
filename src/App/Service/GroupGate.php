@@ -258,12 +258,15 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     }
 
     public function handleCallback(IncomingCallback $callback): void {
-        if (!OwnerDirectory::isOwner($this->ownerChatId, $callback->chatId) || preg_match('/^gr:(-?\d+):([mfrn]|u[1-9]\d{0,9})$/', $callback->data, $m) !== 1) {
+        // the chat of the card: a number of Telegram or an id with the prefix of its messenger (slack:C…)
+        if (!OwnerDirectory::isOwner($this->ownerChatId, $callback->chatId) || preg_match('/^gr:(-?\d+|[a-z]+:[\w.-]+):([mfrn]|u[1-9]\d{0,9})$/', $callback->data, $m) !== 1) {
             $this->channel->answerCallback($callback->callbackId);
             return;
         }
+        // spec: brief/channels.md#slack-каналы-и-треды — the owner presses in their own chat, the group is of its messenger
+        $channel = HomeChannel::channelOfChat($m[1]);
         if ($m[2] === 'n' || $m[2][0] === 'u') {
-            $this->setLimit($callback, $m[1], $m[2]);
+            $this->setLimit($callback, $channel, $m[1], $m[2]);
             return;
         }
         [$status, $mode, $outcome] = match ($m[2]) {
@@ -272,14 +275,14 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             default => [Group::REFUSED, Group::MENTION, t('service.group_gate.vyhozhu_iz_gruppy')],
         };
         // a card of the number the group had before it became a supergroup decides for its new number
-        $chatId = $this->groups->find($callback->channel, $m[1]) === null ? ($this->groups->formerly($callback->channel, $m[1])->chatId ?? $m[1]) : $m[1];
-        $group = $this->groups->decide($callback->channel, $chatId, $status, $mode);
+        $chatId = $this->groups->find($channel, $m[1]) === null ? ($this->groups->formerly($channel, $m[1])->chatId ?? $m[1]) : $m[1];
+        $group = $this->groups->decide($channel, $chatId, $status, $mode);
         if ($group === null) {
             $this->channel->answerCallback($callback->callbackId, t('service.group_gate.group_unknown'));
             return;
         }
         $this->channel->answerCallback($callback->callbackId, $outcome);
-        $this->groups->setCard($callback->channel, $chatId, null);
+        $this->groups->setCard($channel, $chatId, null);
         // spec: brief/channels.md#группа — free needs the bot to see the talk: the owner is told at once when it does not
         if ($mode === Group::FREE && $this->channel instanceof RightsChannel && $this->channel->rights($chatId)?->seesAll() === false) {
             $outcome .= ' ' . t('service.group_gate.free_but_hidden');
@@ -351,9 +354,9 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
     }
 
-    private function setLimit(IncomingCallback $callback, string $chatId, string $action): void {
+    private function setLimit(IncomingCallback $callback, string $channel, string $chatId, string $action): void {
         $tokens = $action === 'n' ? 0 : (int) substr($action, 1);
-        $group = $this->groups->setDailyTokens($callback->channel, $chatId, $tokens);
+        $group = $this->groups->setDailyTokens($channel, $chatId, $tokens);
         $outcome = $tokens === 0 ? t('service.group_gate.limit_lifted') : sprintf(t('service.group_gate.limit_raised'), $tokens);
         $this->channel->answerCallback($callback->callbackId, $outcome);
         if ($group !== null && $callback->messageId !== null) {
@@ -475,7 +478,11 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      *
      * spec: brief/channels.md#группа
      */
-    private function rightsNote(string $chatId): string {
+    private function rightsNote(string $channel, string $chatId): string {
+        // the note speaks of the rights of an administrator of Telegram and of its topics: other messengers have neither
+        if ($channel !== \Mercurius\Messenger\Telegram\TelegramChannel::NAME) {
+            return '';
+        }
         $rights = $this->rights($chatId);
         if ($rights === null) {
             return "\n\n" . t('service.group_gate.rights_unknown');
@@ -488,7 +495,9 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     }
 
     private function card(string $channel, string $chatId, string $title): void {
-        $result = $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), sprintf(t('service.group_gate.menya_dobavili_v_gruppu_rabotat'), $title) . $this->rightsNote($chatId), buttons: [[
+        // a group of another messenger is named with it: the owner reads the card in their own chat
+        $named = $channel === \Mercurius\Messenger\Telegram\TelegramChannel::NAME ? $title : AccountLinks::messenger($channel) . ': ' . $title;
+        $result = $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), sprintf(t('service.group_gate.menya_dobavili_v_gruppu_rabotat'), $named) . $this->rightsNote($channel, $chatId), buttons: [[
             new Button(t('service.group_gate.po_upominaniyu'), sprintf('gr:%s:m', $chatId)),
             new Button(t('service.group_gate.svobodno'), sprintf('gr:%s:f', $chatId)),
             new Button(t('service.group_gate.vyyti'), sprintf('gr:%s:r', $chatId)),

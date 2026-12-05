@@ -431,6 +431,28 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertCount(1, $this->stack->llm->requests);
     }
 
+    public function testAChannelOfSlackIsDecidedFromTheOwnersChatInTelegram(): void {
+        // spec: brief/channels.md#slack-каналы-и-треды — the card names the channel and its messenger; the button finds the
+        //      group in its own messenger, not in the one it was pressed in
+        \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
+        try {
+            $this->stack(new ScriptedLlm([]));
+            $this->gate->knowMention('slack', '<@UBOT>');
+            $this->stack->chat->handle(new IncomingMessage('slack', 'slack:C9', 'U1', null, 'Анна', '<@UBOT> привет', '1.2', null, false, new DateTimeImmutable(), 'C9:1.2', chatTitle: 'mercurius-test'));
+            delay(0.02);
+
+            $cards = array_values(array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'mercurius-test')));
+            self::assertCount(1, $cards);
+            self::assertStringContainsString('Slack', $cards[0]);
+            self::assertStringNotContainsString(\Mercurius\I18n\t('service.group_gate.rights_unknown'), $cards[0], 'the rights of an administrator of Telegram mean nothing in Slack');
+
+            $this->press('gr:slack:C9:m');
+            self::assertSame(Group::APPROVED, $this->groups->find('slack', 'slack:C9')?->status);
+        } finally {
+            \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
+        }
+    }
+
     public function testASlackMentionAddressesTheBot(): void {
         // spec: brief/channels.md#slack-каналы-и-треды — a channel of Slack is a group, the bot is addressed by <@U…>
         $this->stack(new ScriptedLlm([]));

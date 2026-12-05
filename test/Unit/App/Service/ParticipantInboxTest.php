@@ -45,6 +45,14 @@ final class ParticipantInboxTest extends TestCase {
         self::assertFalse(HomeChannel::isPrivateChatOf('slack', 'slack:U1', ''));
     }
 
+    public function testTheMessengerOfAChatIsKnownByItsPrefix(): void {
+        HomeChannel::usePrefixes(['ws' => 'ws:', 'slack' => 'slack:']);
+
+        self::assertSame('slack', HomeChannel::channelOfChat('slack:C1'));
+        self::assertSame('ws', HomeChannel::channelOfChat('ws:p1'));
+        self::assertSame('telegram', HomeChannel::channelOfChat('-100500'), 'a chat without a prefix is of Telegram, as the routing channel takes it');
+    }
+
     public function testATelegramIdentityIsItsChat(): void {
         $members = new InMemoryMemberRepository();
         $owner = $members->ensureOwner('telegram', '42', 'Owner');

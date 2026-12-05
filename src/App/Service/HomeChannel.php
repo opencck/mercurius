@@ -48,6 +48,19 @@ final class HomeChannel {
     }
 
     /**
+     * The messenger of a chat by the prefix of its id; a chat without a prefix is of Telegram, as the routing channel
+     * takes it. A card pressed in one messenger may decide about a chat of another.
+     */
+    public static function channelOfChat(string $chatId): string {
+        foreach (self::$prefixes as $channel => $prefix) {
+            if ($prefix !== '' && str_starts_with($chatId, $prefix)) {
+                return $channel;
+            }
+        }
+        return \Mercurius\Messenger\Telegram\TelegramChannel::NAME;
+    }
+
+    /**
      * Whether a chat is the private chat of a person in a channel: `42` of `42` in Telegram, `slack:U1` of `U1` in
      * Slack, `ws:p1` of `p1` over the WebSocket API. A press on a card of a person is taken only there.
      *
