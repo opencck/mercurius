@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Domain\Machine;
+
+/**
+ * A machine a participant connected: their computer or server running mercurius-connect, known by its key.
+ * Where it was connected — the participant's private context or a project — is where it works.
+ *
+ * spec: brief/connections.md#регистрация-машины
+ */
+final class Machine {
+    /** waits for the owner's card: tools do not reach it */
+    public const PENDING = 'pending';
+    public const ACTIVE = 'active';
+    /** for good: it comes back only with a new code */
+    public const REVOKED = 'revoked';
+
+    public const ROLE_MACHINE = 'machine';
+    public const ROLE_CHAT = 'chat';
+
+    /**
+     * @param array{os: string, arch: string, host: string, user: string} $info what the machine said about itself — text of the machine
+     * @param list<string> $capabilities what is switched on locally
+     */
+    public function __construct(
+        public readonly int $id,
+        public readonly int $principalId,
+        public readonly ?int $projectId,
+        public readonly string $name,
+        public readonly string $role,
+        public readonly string $fingerprint,
+        public readonly string $publicKey,
+        public readonly array $info,
+        public readonly array $capabilities,
+        public readonly string $status,
+        /** the chat it was connected from: news about it go there */
+        public readonly string $chatId,
+        public readonly ?string $threadId,
+        /** the client and its version, as the machine named it */
+        public readonly string $client,
+        /** unix time of the last connection */
+        public readonly ?int $lastSeenAt,
+    ) {}
+}

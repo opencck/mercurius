@@ -1,0 +1,122 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Support;
+
+use Amp\PHPUnit\AsyncTestCase;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Domain\Repository\MachineRepository;
+
+/**
+ * Behaviour of the registry of machines and their connect codes, run on the in-memory fake locally and on PostgreSQL
+ * on the server.
+ *
+ * spec: brief/connections.md#регистрация-машины
+ */
+abstract class MachineRepositoryContract extends AsyncTestCase {
+    protected MachineRepository $machines;
+    /** two participants that exist in the store under test */
+    protected int $first;
+    protected int $second;
+    /** a project that exists in the store under test */
+    protected int $project;
+    /** a value unique to the run */
+    protected string $salt;
+
+    private function add(int $principal, ?int $project, string $name, string $status = Machine::ACTIVE): Machine {
+        return $this->machines->add($principal, $project, $name . $this->salt, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), "-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----\n", ['os' => 'linux', 'arch' => 'amd64', 'host' => 'box', 'user' => 'me'], $status, 'chat-1', null);
+    }
+
+    public function testAddedMachineIsFoundByFingerprintAndNumber(): void {
+        $m = $this->add($this->first, null, 'laptop');
+
+        self::assertGreaterThan(0, $m->id);
+        self::assertSame($m->id, $this->machines->byFingerprint($m->fingerprint)?->id);
+        $found = $this->machines->byId($m->id);
+        self::assertNotNull($found);
+        self::assertSame(['laptop' . $this->salt, Machine::ACTIVE, Machine::ROLE_MACHINE, 'linux', 'chat-1', null], [$found->name, $found->status, $found->role, $found->info['os'], $found->chatId, $found->projectId]);
+        self::assertNull($this->machines->byFingerprint('SHA256:' . bin2hex(random_bytes(32))));
+    }
+
+    /**
+     * @param list<Machine> $list
+     * @return list<int>
+     */
+    private static function ids(array $list): array {
+        $out = [];
+        foreach ($list as $m) {
+            $out[] = $m->id;
+        }
+        return $out;
+    }
+
+    public function testContextsDoNotSeeEachOther(): void {
+        $own = $this->add($this->first, null, 'own');
+        $project = $this->add($this->first, $this->project, 'proj');
+        $other = $this->add($this->second, null, 'other');
+
+        self::assertContains($own->id, self::ids($this->machines->inContext($this->first, null)));
+        self::assertNotContains($project->id, self::ids($this->machines->inContext($this->first, null)));
+        self::assertNotContains($other->id, self::ids($this->machines->inContext($this->first, null)));
+        self::assertContains($project->id, self::ids($this->machines->inContext($this->first, $this->project)));
+        self::assertNotContains($own->id, self::ids($this->machines->inContext($this->first, $this->project)));
+    }
+
+    public function testStatusMovesForwardOnly(): void {
+        $m = $this->add($this->first, null, 'p', Machine::PENDING);
+
+        self::assertTrue($this->machines->setStatus($m->id, Machine::ACTIVE, $this->second));
+        self::assertTrue($this->machines->setStatus($m->id, Machine::REVOKED));
+        self::assertFalse($this->machines->setStatus($m->id, Machine::ACTIVE), 'a revoked machine does not come back');
+        self::assertFalse($this->machines->setStatus($m->id, Machine::REVOKED), 'revoked once');
+        self::assertSame(Machine::REVOKED, $this->machines->byId($m->id)?->status);
+    }
+
+    public function testPendingAreCounted(): void {
+        $before = $this->machines->pendingOf($this->second);
+        $this->add($this->second, null, 'w1', Machine::PENDING);
+        $this->add($this->second, null, 'w2', Machine::PENDING);
+        $this->add($this->second, null, 'ok');
+
+        self::assertSame($before + 2, $this->machines->pendingOf($this->second));
+    }
+
+    public function testRenameAndSeen(): void {
+        $m = $this->add($this->first, null, 'old');
+
+        self::assertTrue($this->machines->rename($m->id, 'new' . $this->salt));
+        $this->machines->seen($m->id, 'mercurius-connect/v1', ['os' => 'windows', 'arch' => 'arm64', 'host' => 'h', 'user' => 'u'], ['exec']);
+        $found = $this->machines->byId($m->id);
+        self::assertSame(['new' . $this->salt, 'mercurius-connect/v1', 'windows', ['exec']], [$found?->name, $found?->client, $found?->info['os'] ?? null, $found?->capabilities]);
+        self::assertNotNull($found?->lastSeenAt);
+    }
+
+    public function testACodeIsSpentOnce(): void {
+        $hash = hash('sha256', 'code-a' . $this->salt);
+        $this->machines->addCode($hash, $this->first, $this->project, 'chat-9', '7', 900);
+
+        $spent = $this->machines->spendCode($hash);
+        self::assertSame(['principalId' => $this->first, 'projectId' => $this->project, 'chatId' => 'chat-9', 'threadId' => '7'], $spent);
+        self::assertNull($this->machines->spendCode($hash), 'spent once');
+        self::assertNull($this->machines->spendCode(hash('sha256', 'never issued' . $this->salt)));
+    }
+
+    public function testAnExpiredCodeIsNotSpent(): void {
+        $hash = hash('sha256', 'code-b' . $this->salt);
+        $this->machines->addCode($hash, $this->first, null, 'chat-1', null, 0);
+
+        self::assertNull($this->machines->spendCode($hash));
+    }
+
+    public function testLiveCodesAreCounted(): void {
+        $before = $this->machines->liveCodesOf($this->second);
+        $this->machines->addCode(hash('sha256', 'c1' . $this->salt), $this->second, null, 'c', null, 900);
+        $this->machines->addCode(hash('sha256', 'c2' . $this->salt), $this->second, null, 'c', null, 0);
+        $spent = hash('sha256', 'c3' . $this->salt);
+        $this->machines->addCode($spent, $this->second, null, 'c', null, 900);
+        $this->machines->spendCode($spent);
+
+        self::assertSame($before + 1, $this->machines->liveCodesOf($this->second), 'expired and spent codes do not count');
+    }
+}
