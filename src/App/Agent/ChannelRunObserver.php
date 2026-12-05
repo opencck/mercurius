@@ -41,6 +41,8 @@ final class ChannelRunObserver implements RunObserver {
     /** @var array{string, string}|null the step shown as running: id and title */
     private ?array $step = null;
     private bool $started = false;
+    /** the messenger was told the session works: it is told the end too */
+    private bool $working = false;
     private string $text = '';
     private string $shown = '';
     private float $lastEdit = 0.0;
@@ -83,7 +85,10 @@ final class ChannelRunObserver implements RunObserver {
         $this->channel->typing($this->chatId);
         // spec: brief/channels.md#slack-ответ-статус-и-стрим — a messenger with sessions shows that the agent works, and a
         //      native stream shows the steps and the answer instead of a status message edited again and again
-        $this->status(\Mercurius\Messenger\SessionStatus::Working);
+        //      a run that may stay silent (a free group nobody addressed) shows its work from its first step or text
+        if (!$this->silenceAllowed) {
+            $this->working();
+        }
         if ($this->channel instanceof \Mercurius\Messenger\StreamingChannel && $this->threadId !== null) {
             $this->stream = $this->channel->startStream($this->chatId, $this->threadId, '');
             if ($this->stream !== null) {
@@ -118,6 +123,7 @@ final class ChannelRunObserver implements RunObserver {
         if (trim($text) === '' || str_starts_with(ltrim($text), '[SILENT]') || !$this->started) {
             return;
         }
+        $this->working();
         $stream = $this->stream;
         if ($stream !== null && $this->channel instanceof \Mercurius\Messenger\StreamingChannel) {
             $this->closeStep();
@@ -150,6 +156,7 @@ final class ChannelRunObserver implements RunObserver {
         $this->text = '';
         // ref: references/hermes-agent/gateway/display_config.py@e96221fa:L36-L37 (live_status "verb") — paths and arguments
         //      stay out of a shared chat; a group is told only which tool runs
+        $this->working();
         $what = $this->shared() ? sprintf(t('agent.channel_run_observer.running_tool'), $name) : sprintf(t('agent.channel_run_observer.vypolnyayu'), $name, $argsPreview);
         if ($this->stream !== null) {
             $this->openStep('c', $what);
@@ -167,6 +174,9 @@ final class ChannelRunObserver implements RunObserver {
         $head = ltrim($this->text);
         // A silent answer is not shown while it streams either: "[SILENT]" or the start of it.
         $silent = str_starts_with($head, '[SILENT]') || ($head !== '' && strncmp('[SILENT]', $head, strlen($head)) === 0);
+        if (!$silent && trim($this->text) !== '') {
+            $this->working();
+        }
         if (!$silent && trim($this->text) !== '' && $this->text !== $this->shown) {
             $this->show($this->text . ' ' . self::PLACEHOLDER, ParseMode::Markdown);
         }
@@ -189,6 +199,7 @@ final class ChannelRunObserver implements RunObserver {
 
     public function waiting(Run $run, string $text): void {
         $this->text = '';
+        $this->working();
         if ($this->stream !== null) {
             $this->openStep('w', $text);
             return;
@@ -200,7 +211,9 @@ final class ChannelRunObserver implements RunObserver {
         try {
             $this->finish($run, $finalText, $reason);
         } finally {
-            $this->status(\Mercurius\Messenger\SessionStatus::Idle);
+            if ($this->working) {
+                $this->status(\Mercurius\Messenger\SessionStatus::Idle);
+            }
         }
     }
 
@@ -400,6 +413,14 @@ final class ChannelRunObserver implements RunObserver {
         $this->step = null;
         if ($step !== null && $this->stream !== null && $this->channel instanceof \Mercurius\Messenger\StreamingChannel) {
             $this->channel->streamStep($this->chatId, $this->stream, $step[0], $step[1], \Mercurius\Messenger\StepState::Done);
+        }
+    }
+
+    /** The messenger shows that the session works, once a run. */
+    private function working(): void {
+        if (!$this->working) {
+            $this->working = true;
+            $this->status(\Mercurius\Messenger\SessionStatus::Working);
         }
     }
 

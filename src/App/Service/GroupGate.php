@@ -169,7 +169,12 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $this->feed?->heard($message);
         $speaker = ($message->displayName ?? $message->userName ?? $message->userId);
         // spec: brief/channels.md#группа — the talk of a topic is its own and survives a restart
-        $thread = MessageMeta::topicKey($message);
+        // spec: brief/channels.md#slack-каналы-и-треды — a message that opens its own thread (a top-level message of a Slack
+        //      channel) is the main line of the channel for the talk: it hears what was said there and is heard by the next
+        //      one; its conversation is still its thread
+        // ref: references/hermes-agent/plugins/platforms/slack/adapter.py@e96221fa:L4392-L4455 (_hydrate_thread_context) —
+        //      hermes brings in the history of a thread only; the main line of the channel is ours
+        $thread = $message->threadId === $message->messageId ? '' : MessageMeta::topicKey($message);
         $context = $this->talk->recent($message->channel, $message->chatId, $thread, self::RECENT, self::RECENT_SECONDS);
         $this->remember($message->channel, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $speaker, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', mb_substr(MessageMeta::content($message), 0, 500)));
         if ($group->status !== Group::APPROVED) {

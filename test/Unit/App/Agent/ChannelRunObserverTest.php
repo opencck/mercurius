@@ -253,7 +253,22 @@ final class ChannelRunObserverTest extends AsyncTestCase {
         $observer->finished(self::finishedRun(), '[SILENT]', StopReason::Answered);
 
         self::assertSame([], $channel->texts('send'));
-        self::assertContains(['stop', null, null], $channel->stream);
+        self::assertNotContains(['status', 'working'], $channel->stream, 'a message the agent may let pass shows no work');
+        self::assertNotContains(['status', 'idle'], $channel->stream);
+    }
+
+    public function testAFreeRunShowsItsWorkFromItsFirstStep(): void {
+        // spec: brief/channels.md#slack-ответ-статус-и-стрим — in a free group the status comes with the first step or text:
+        //      a message the agent stays silent on leaves no «working» behind
+        $channel = new FakeChannel();
+        $channel->streaming = true;
+        $observer = new ChannelRunObserver($channel, '-100500', null, 0.0, fn(): float => $this->now, threadId: '4.0', silenceAllowed: true, feedback: 'fb');
+
+        $observer->start();
+        $observer->toolStarted(self::finishedRun(), 'web_search', '{}');
+        $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
+
+        self::assertContains(['status', 'working'], $channel->stream);
         self::assertSame(['status', 'idle'], end($channel->stream));
     }
 

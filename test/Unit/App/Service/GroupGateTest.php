@@ -205,6 +205,22 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertStringNotContainsString('в теме 13 про воду', $prompt, 'another topic is another talk');
     }
 
+    public function testAMessageThatOpensItsOwnThreadHearsTheTalkOfTheChannel(): void {
+        // spec: brief/channels.md#slack-каналы-и-треды — a top-level message of a Slack channel is the root of its thread,
+        //      yet the talk it hears is the main line of the channel: otherwise each message comes without context
+        $this->stack(new ScriptedLlm([ScriptedLlm::text('a')]));
+        $this->say('первое');
+        $this->press('gr:' . self::GROUP . ':m');
+        $root = function (string $text): void {
+            $this->say($text, thread: (string) ($this->id + 1), extra: ['is_topic_message' => true]);
+        };
+        $root('каеф, всё работает');
+        $root('@mrcuribot что расскажешь?');
+
+        $prompt = array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '';
+        self::assertStringContainsString('каеф, всё работает', $prompt);
+    }
+
     public function testABurstOfTalkInAFreeGroupIsOneRunAndAnAddressIsNotKeptWaiting(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('[SILENT]'), ScriptedLlm::text('ок')]), quiet: 0.3);
         $this->say('первое');
