@@ -22,6 +22,8 @@
 | [NousResearch/hermes-labs-plugins](https://github.com/NousResearch/hermes-labs-plugins) | [hermes-labs-plugins/](hermes-labs-plugins/) | `main` | `9ab596a` | 2026-11-29 | 2026-11-30 | — (образец подписки GitHub Copilot: плагин `github-copilot`) |
 | [slackapi/python-slack-sdk](https://github.com/slackapi/python-slack-sdk) | [python-slack-sdk/](python-slack-sdk/) | `main` | `401d15c` | 2026-12-03 | 2026-12-04 | [notes/python-slack-sdk.md](../docs/notes/python-slack-sdk.md) |
 | [slack-samples/bolt-python-support-agent](https://github.com/slack-samples/bolt-python-support-agent) | [bolt-python-support-agent/](bolt-python-support-agent/) | `main` | `113837e` | 2026-12-04 | 2026-12-04 | [notes/slack-support-agent.md](../docs/notes/slack-support-agent.md) |
+| [jpillora/chisel](https://github.com/jpillora/chisel) | [chisel/](chisel/) | `master` (тег `v1.13.0`) | `5ee6c74` | 2026-10-12 | 2026-12-05 | [notes/chisel.md](../docs/notes/chisel.md) |
+| [hashicorp/yamux](https://github.com/hashicorp/yamux) | [yamux/](yamux/) | `master` | `98ba9c9` | 2026-10-12 | 2026-12-05 | [notes/yamux.md](../docs/notes/yamux.md) |
 
 - **Коммит** — версия, на которую указывает сабмодуль; источник истины — `git submodule status`. Таблица должна с ним совпадать.
 - **Проверено** — дата, когда репозиторий последний раз сверяли с upstream (даже если обновлений не было).
@@ -75,6 +77,19 @@
 - Что это значит для проекта: <что перенять, что устарело в наших выводах или коде>
 - Что обновлено у нас: <конспект, BRIEF.md, код, ссылки> / «ничего не требуется»
 ```
+
+### 2026-12-05 — chisel, yamux: добавлены
+
+- Что это: `jpillora/chisel` (MIT, Go) — туннель TCP поверх WebSocket одним бинарником: клиент звонит наружу,
+  закрепляет отпечаток ключа сервера, возвращается после разрыва с растущей паузой, сервер держит белый список
+  направлений по пользователям; `hashicorp/yamux` (MPL-2.0, Go) — мультиплексор потоков поверх одного соединения
+  с окнами потоков и описанием протокола (`spec.md`).
+- Зачем проекту: образцы для подсистемы подключённых машин ([спецификация](../brief/connections.md#протокол)):
+  клиент на Go, звонящий к серверу Меркурия по WSS, и управление потоком наших двоичных кадров. Код не
+  подключается зависимостью: SSH внутри WebSocket, как у chisel, не берём — у нас свой протокол; из yamux берём
+  правила окон, а не библиотеку (на стороне сервера PHP). Оба взяты shallow-клоном.
+- Что обновлено у нас: конспекты `docs/notes/chisel.md`, `docs/notes/yamux.md`; строки в `brief/knowledge.md`;
+  раздел `brief/connections.md`.
 
 ### 2026-12-04 — python-slack-sdk, bolt-python-support-agent: добавлены
 

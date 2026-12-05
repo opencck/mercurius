@@ -157,3 +157,11 @@
 	path = skills/context-compact
 	url = https://github.com/opencck/mercurius-skill-context-compact.git
 	branch = master
+[submodule "references/chisel"]
+	path = references/chisel
+	url = https://github.com/jpillora/chisel
+	shallow = true
+[submodule "references/yamux"]
+	path = references/yamux
+	url = https://github.com/hashicorp/yamux
+	shallow = true
