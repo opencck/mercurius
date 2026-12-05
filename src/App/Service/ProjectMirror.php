@@ -35,6 +35,11 @@ use function Mercurius\I18n\t;
  * spec: brief/channels.md#поток-проекта-в-нескольких-местах
  */
 final class ProjectMirror {
+    /** files of one message copied to the other places */
+    private const FILES_MAX = 5;
+    /** the largest file copied, bytes */
+    private const FILE_MAX = 20_000_000;
+
     /** @var array<string, string> place => how it was called the last time someone wrote there */
     private array $labels = [];
 
@@ -77,7 +82,7 @@ final class ProjectMirror {
                 return [];
             }
             $name = MessageMeta::inline($who->displayName ?? $message->displayName ?? ('#' . $who->id), 80);
-            return $this->spread($message->channel, $message->chatId, $thread, null, static fn(): string => sprintf(t('mirror.said'), $name, $label, $body));
+            return $this->spread($message->channel, $message->chatId, $thread, null, static fn(): string => sprintf(t('mirror.said'), $name, $label, $body), $message->attachments);
         } catch (Throwable $e) {
             $this->logger->warning('Words were not copied to the places of the project', ['channel' => $message->channel, 'error' => $e->getMessage()]);
             return [];
@@ -159,9 +164,10 @@ final class ProjectMirror {
     /**
      * @param int|null $projectId the project the copy must come from; null — the one bound to the place
      * @param \Closure(): string $text the copy, made once for every place
+     * @param list<\Mercurius\Messenger\Attachment> $attachments files of the person: taken once and sent after the line
      * @return list<Future<void>>
      */
-    private function spread(string $channel, string $chatId, string $threadId, ?int $projectId, \Closure $text): array {
+    private function spread(string $channel, string $chatId, string $threadId, ?int $projectId, \Closure $text, array $attachments = []): array {
         // spec: brief/channels.md#поток-проекта-в-нескольких-местах — a private chat with an active project is not a place
         if (!PlaceKind::shared($chatId, $threadId)) {
             return [];
@@ -170,17 +176,20 @@ final class ProjectMirror {
         if ($project === null || ($projectId !== null && $project->id !== $projectId)) {
             return [];
         }
+        // a thread of a channel without topics is that channel: the copy does not go back where it came from
+        $here = PlaceKind::placeThread($chatId, $threadId);
         $others = array_values(array_filter(
             $this->projects->placesOf($project->id),
-            static fn(array $p): bool => ($p['channel'] !== $channel || $p['chatId'] !== $chatId || $p['threadId'] !== $threadId) && PlaceKind::shared($p['chatId'], $p['threadId']),
+            static fn(array $p): bool => ($p['channel'] !== $channel || $p['chatId'] !== $chatId || $p['threadId'] !== $here) && PlaceKind::shared($p['chatId'], $p['threadId']),
         ));
         if ($others === []) {
             return [];
         }
         $copy = $text();
+        $files = $this->take($chatId, $attachments);
         $deliveries = [];
         foreach ($others as $place) {
-            $deliveries[] = async(function () use ($place, $copy, $project): void {
+            $deliveries[] = async(function () use ($place, $copy, $project, $files): void {
                 try {
                     $max = ChannelLimits::of($this->channel, $place['chatId'])->maxMessageLength;
                     $line = mb_strlen($copy) > $max ? mb_substr($copy, 0, max(1, $max - 1)) . '…' : $copy;
@@ -190,12 +199,48 @@ final class ProjectMirror {
                         return;
                     }
                     $this->talk?->add($place['channel'], $place['chatId'], $place['threadId'], $line);
+                    foreach ($files as [$name, $bytes]) {
+                        if (strlen($bytes) > ChannelLimits::of($this->channel, $place['chatId'])->uploadLimitBytes) {
+                            continue;
+                        }
+                        $sent = $this->channel->sendFile($place['chatId'], $name, $bytes, null, $place['threadId'] === '' ? null : $place['threadId']);
+                        if (!$sent->success) {
+                            $this->logger->notice('A file did not reach a place of the project', ['project' => $project->id, 'channel' => $place['channel'], 'error' => $sent->errorKind?->value]);
+                        }
+                    }
                 } catch (Throwable $e) {
                     $this->logger->warning('A place of the project did not take the copy', ['project' => $project->id, 'channel' => $place['channel'], 'error' => $e->getMessage()]);
                 }
             });
         }
         return $deliveries;
+    }
+
+    /**
+     * The files of a message, taken from its messenger once for every place: up to five, each up to 20 MB; a file that
+     * cannot be taken stays only a line of the copy.
+     *
+     * @param list<\Mercurius\Messenger\Attachment> $attachments
+     * @return list<array{string, string}> name and bytes
+     */
+    private function take(string $chatId, array $attachments): array {
+        $files = [];
+        $limit = min(self::FILE_MAX, ChannelLimits::of($this->channel, $chatId)->downloadLimitBytes);
+        foreach (array_slice($attachments, 0, self::FILES_MAX) as $attachment) {
+            if ($attachment->size !== null && $attachment->size > $limit) {
+                continue;
+            }
+            try {
+                $bytes = $this->channel->download($attachment->fileId, $limit);
+            } catch (Throwable $e) {
+                $this->logger->notice('A file of a place was not taken', ['error' => $e::class]);
+                continue;
+            }
+            if ($bytes !== null && $bytes !== '') {
+                $files[] = [$attachment->fileName, $bytes];
+            }
+        }
+        return $files;
     }
 
     private static function key(string $channel, string $chatId, string $threadId): string {

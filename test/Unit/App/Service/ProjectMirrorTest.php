@@ -86,6 +86,52 @@ final class ProjectMirrorTest extends AsyncTestCase {
         self::assertSame(['6', '7'], array_values(array_filter($this->channel->threads, static fn(?string $t): bool => $t !== null)));
     }
 
+    public function testAFileGoesToTheOtherPlacesAsAFile(): void {
+        // spec: brief/channels.md#поток-проекта-в-нескольких-местах — a file of a person reaches the other places itself
+        $this->project('5', '6');
+        $this->channel->downloads['f1'] = 'PDF';
+        $message = new IncomingMessage('telegram', '-100', '10', null, 'Анна', 'смотри', '1', null, false, new DateTimeImmutable(), '1', '5', isForum: true, threadIsConversation: true, topicName: 'Тема 5', attachments: [new \Mercurius\Messenger\Attachment(\Mercurius\Messenger\AttachmentKind::Document, 'f1', 'plan.pdf', 'application/pdf', 3)]);
+
+        await($this->mirror->heard($message));
+
+        self::assertSame([['-100', 'plan.pdf', 'PDF']], $this->channel->files);
+        self::assertSame(['6'], $this->channel->fileThreads);
+        self::assertCount(1, $this->sent(), 'the line says who sent it and where from');
+    }
+
+    public function testAFileThatCannotBeTakenStaysALine(): void {
+        $this->project('5', '6');
+        $message = new IncomingMessage('telegram', '-100', '10', null, 'Анна', '', '1', null, false, new DateTimeImmutable(), '1', '5', isForum: true, threadIsConversation: true, topicName: 'Тема 5', attachments: [new \Mercurius\Messenger\Attachment(\Mercurius\Messenger\AttachmentKind::Document, 'gone', 'plan.pdf', 'application/pdf', 3)]);
+
+        await($this->mirror->heard($message));
+
+        self::assertSame([], $this->channel->files);
+        self::assertStringContainsString('plan.pdf', $this->sent()[0][1] ?? '');
+    }
+
+    public function testAThreadOfASlackChannelIsItsChannel(): void {
+        // a message in a thread of a channel bound to the project goes to the other places, not back into its channel
+        \OpenCCK\App\Service\PlaceKind::useTopics(static fn(string $chatId): bool => !str_starts_with($chatId, 'slack:'));
+        $telegram = \OpenCCK\Test\Support\TelegramIds::kinds();
+        \OpenCCK\App\Service\PlaceKind::use(static fn(string $chatId): \Mercurius\Messenger\ChatKind => str_starts_with($chatId, 'slack:C') ? \Mercurius\Messenger\ChatKind::Group : $telegram($chatId));
+        try {
+            $project = $this->projects->create('Сайт', '');
+            $this->projects->activate('telegram', '-100', $project->id, '6');
+            $this->projects->activate('slack', 'slack:C1', $project->id);
+            $anna = $this->members->findByIdentity('telegram', '10');
+            self::assertNotNull($anna);
+            $this->members->moveIdentity('slack', 'U1', $anna->id);
+            $message = new IncomingMessage('slack', 'slack:C1', 'U1', null, 'Анна', 'привет', '4.1', '4.0', false, new DateTimeImmutable(), 'C1:4.1', '4.0', threadIsConversation: true, chatTitle: 'общий');
+
+            await($this->mirror->heard($message));
+
+            self::assertSame(['-100'], array_column($this->sent(), 0));
+        } finally {
+            \OpenCCK\App\Service\PlaceKind::useTopics(null);
+            \OpenCCK\App\Service\PlaceKind::use($telegram);
+        }
+    }
+
     public function testTheCopyIsObservedThere(): void {
         $this->project('5', '6');
 
