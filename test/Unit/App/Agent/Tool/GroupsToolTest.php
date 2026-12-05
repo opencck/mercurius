@@ -57,6 +57,18 @@ final class GroupsToolTest extends AsyncTestCase {
         self::assertStringContainsString('администратор', $list, 'the bot sees only what is addressed to it: it must be an administrator');
     }
 
+    public function testAChannelOfSlackSeesAllAndSaysItsMessenger(): void {
+        // spec: brief/channels.md#slack-каналы-и-треды — a channel of Slack is a group: by mention or free, the bot sees all
+        $this->groups->create('slack', 'slack:C1', 'mercurius-test');
+        $this->groups->decide('slack', 'slack:C1', \OpenCCK\Domain\Group\Group::APPROVED, \OpenCCK\Domain\Group\Group::MENTION);
+
+        $line = array_values(array_filter(explode("\n", $this->call(['action' => 'list'])), static fn(string $l): bool => str_contains($l, 'mercurius-test')))[0] ?? '';
+
+        self::assertStringContainsString('Slack', $line);
+        self::assertStringContainsString(\Mercurius\I18n\t('tool.groups.sees_all'), $line);
+        self::assertStringNotContainsString(\Mercurius\I18n\t('tool.groups.rights_unknown'), $line, 'the rights of Telegram mean nothing in Slack');
+    }
+
     public function testAskingAgainForgetsTheDecisionAndSendsACardFoundByPartOfTheTitle(): void {
         $answer = $this->call(['action' => 'ask', 'group' => '368']);
 

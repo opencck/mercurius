@@ -114,9 +114,15 @@ final class GroupsTool implements Tool, GrantKeyed {
             $g->mode === Group::FREE => t('tool.groups.free'),
             default => t('tool.groups.mention'),
         };
-        $line = sprintf('«%s» (%s) — %s%s', $g->title, $g->chatId, $state, $g->forum ? t('tool.groups.forum') : '');
+        $messenger = $g->channel === \Mercurius\Messenger\Telegram\TelegramChannel::NAME ? '' : \OpenCCK\App\Service\AccountLinks::messenger($g->channel) . ': ';
+        $line = sprintf('%s«%s» (%s) — %s%s', $messenger, $g->title, $g->chatId, $state, $g->forum ? t('tool.groups.forum') : '');
         if ($g->status === Group::REFUSED) {
             return $line;
+        }
+        // spec: brief/channels.md#slack-каналы-и-треды — the rights of an administrator are of Telegram; a bot in a channel
+        //      of Slack gets every message there (message.channels, message.groups)
+        if ($g->channel !== \Mercurius\Messenger\Telegram\TelegramChannel::NAME) {
+            return $line . '; ' . t('tool.groups.sees_all');
         }
         $rights = $this->gate->rights($g->chatId);
         $notes = $rights === null ? [t('tool.groups.rights_unknown')] : array_values(array_filter([
