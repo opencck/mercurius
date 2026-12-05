@@ -128,7 +128,7 @@ final class MemoryCommands {
         if ($this->sleeps !== null && !($this->sleeps)()) {
             return ($alert === null ? '' : $alert . "\n\n") . t('service.memory_commands.sleep_off');
         }
-        return $this->consolidation === null ? t('service.memory_commands.proverka_pamyati_ne_nastroena') : $this->consolidation->run(true);
+        return $this->consolidation === null ? t('service.memory_commands.proverka_pamyati_ne_nastroena') : $this->consolidation->run(true, answered: true);
     }
 
     /**

@@ -128,6 +128,18 @@ final class ConsolidationTest extends AsyncTestCase {
         self::assertStringContainsString('противоречат друг другу (отрицание)', $text);
     }
 
+    public function testAPassByTheOwnersCommandIsReportedOnlyAsTheAnswer(): void {
+        // spec: brief/memory.md#консолидация-dreaming — /dream answers with the report; told as well, the owner got it twice
+        $this->add('Бэкапы базы делаются каждую ночь на pve-02 в 3:00');
+        $copy = $this->add('Каждую ночь в 3:00 делаются бэкапы базы на pve-02', 0.5, provenance: Fact::AGENT);
+
+        $answer = $this->consolidation->run(true, answered: true);
+
+        self::assertSame([], $this->told);
+        self::assertStringContainsString(sprintf('предложил забыть #%d', $copy->id), $answer);
+        self::assertSame(ConsolidationJournal::DONE, $this->journal->passes[0]['status'], 'the answer is the delivery');
+    }
+
     public function testAReportThatWasNotDeliveredIsShownNextTime(): void {
         // spec: brief/memory.md#консолидация-dreaming — a finding counts as shown only once the report reached the owner
         $this->add('Встреча с командой проходит по понедельникам в 11:00');
