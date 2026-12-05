@@ -58,6 +58,11 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ## Журнал
 
+### 2026-12-05 — llm: расход мышления Gemini
+
+- `mercurius-llm` `6380c89` → `14b6c36`: мысли, которые совместимый адрес Gemini считает только в `total_tokens`,
+  идут в выход и в `reasoning_tokens`; бриф — живая проверка Gemini ключом.
+
 ### 2026-12-05 — memory: отчёт /dream один раз
 
 - `mercurius-memory` `ad78a39` → `554b296`: `Consolidation::run(answered: true)` — отчёт прохода по команде владельца
