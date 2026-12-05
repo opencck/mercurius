@@ -23,6 +23,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Service\OwnersChannel $channel
+ * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
+ * @var OpenCCK\CommandPolicy\SshCommandClassifier $sshClassifier
  * @var OpenCCK\Infrastructure\Config\Config $config
  * @var OpenCCK\Domain\Entity\Member $configOwner
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
@@ -97,3 +99,7 @@ if ($connectRelease !== null) {
     ));
 }
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepository, $machineHub));
+// spec: brief/connections.md#команды-на-машине — bash with the policy of SSH (and its rules the owner took off), CMD and
+//       PowerShell with their own
+$machineConsole = new \OpenCCK\App\Machine\MachineConsole($machineRepository, $machineHub, $commandAudit, $sshClassifier, new \OpenCCK\CommandPolicy\CmdCommandClassifier(), new \OpenCCK\CommandPolicy\PowerShellCommandClassifier(), $logger);
+$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineRunTool($machineConsole, $machineRepository, $machineHub, $principals));

@@ -1,0 +1,229 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Machine;
+
+use Amp\NullCancellation;
+use Amp\PHPUnit\AsyncTestCase;
+use Mercurius\Device\Policy;
+use Mercurius\Device\RpcError;
+use Mercurius\Device\Session;
+use OpenCCK\App\Agent\Tool\Machines\MachineRunTool;
+use OpenCCK\App\Agent\Tool\ToolContext;
+use OpenCCK\App\Machine\MachineConsole;
+use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\CommandPolicy\CmdCommandClassifier;
+use OpenCCK\CommandPolicy\PowerShellCommandClassifier;
+use OpenCCK\CommandPolicy\SshCommandClassifier;
+use OpenCCK\Domain\Agent\DangerClass;
+use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\RunLimits;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Test\Support\InMemoryCommandAuditRepository;
+use OpenCCK\Test\Support\InMemoryMachineRepository;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use OpenCCK\Test\Support\MemoryDeviceChannel;
+use Psr\Log\NullLogger;
+
+use function Amp\async;
+
+/**
+ * spec: brief/connections.md#команды-на-машине — the class of the shell decides; the journal comes before the command;
+ *       the output is masked, kept in a window and is data
+ */
+final class MachineRunToolTest extends AsyncTestCase {
+    private InMemoryMachineRepository $machines;
+    private InMemoryMemberRepository $principals;
+    private InMemoryCommandAuditRepository $audit;
+    private MachineHub $hub;
+    private MachineRunTool $tool;
+    private Member $owner;
+    private Member $roman;
+    /** @var list<array{string, mixed}> what the machine was asked */
+    private array $asked = [];
+    /** @var \Closure(mixed): mixed */
+    private \Closure $answer;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->machines = new InMemoryMachineRepository();
+        $this->principals = new InMemoryMemberRepository();
+        $this->audit = new InMemoryCommandAuditRepository();
+        $this->hub = new MachineHub();
+        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $this->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $this->answer = static fn(mixed $p): mixed => ['exit' => 0, 'stdout' => "line\nkey sk-or-v1-0123456789abcdef0123456789abcdef", 'stderr' => '', 'cut' => false, 'timedOut' => false, 'ms' => 7];
+        $console = new MachineConsole($this->machines, $this->hub, $this->audit, new SshCommandClassifier(), new CmdCommandClassifier(), new PowerShellCommandClassifier(), new NullLogger());
+        $this->tool = new MachineRunTool($console, $this->machines, $this->hub, $this->principals);
+    }
+
+    private function machine(Member $holder, ?int $project = null, string $name = 'desk', bool $online = true): Machine {
+        $m = $this->machines->add($holder->id, $project, $name, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => $name, 'user' => 'u'], Machine::ACTIVE, '42', null);
+        if ($online) {
+            [$server, $device] = MemoryDeviceChannel::pair();
+            $session = new Session($server, new Policy(), static fn() => null);
+            $machine = new Session($device, new Policy(), function (string $method, mixed $params): mixed {
+                $this->asked[] = [$method, $params];
+                return $method === 'exec' ? ($this->answer)($params) : null;
+            });
+            async($session->run(...))->ignore();
+            async($machine->run(...))->ignore();
+            $this->hub->attach($m->id, $session);
+        }
+        return $m;
+    }
+
+    private function policy(string $context): ParticipantPolicy {
+        return (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext($context);
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>|string
+     */
+    private function prepare(array $args, ?Member $who = null, ?string $context = null): array|string {
+        $who ??= $this->owner;
+        return $this->tool->prepare($args, $who, $this->policy($context ?? 'member:' . $who->id), new NullCancellation());
+    }
+
+    /** @param array<string, mixed> $args */
+    private function call(array $args, ?Member $who = null, bool $approved = false): \OpenCCK\App\Agent\Tool\ToolResult {
+        return $this->tool->execute($args, new ToolContext(1, 1, $who ?? $this->owner, new NullCancellation(), $this->policy('member:' . ($who ?? $this->owner)->id), approved: $approved));
+    }
+
+    public function testAReadRunsAtOnceJournalledMaskedAndAsData(): void {
+        $this->machine($this->owner);
+        $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir C:\Work']);
+        self::assertIsArray($args);
+        self::assertSame(DangerClass::Read, $this->tool->danger($args));
+        self::assertTrue($this->tool->untrusted());
+
+        $result = $this->call($args);
+
+        self::assertFalse($result->isError, $result->content);
+        self::assertStringContainsString('line', $result->content);
+        self::assertStringNotContainsString('0123456789abcdef0123456789abcdef', $result->content, 'secrets are masked');
+        self::assertSame(['start', 'done'], array_column($this->audit->records, 'event'));
+        self::assertStringStartsWith('machine:', $this->audit->records[0]['server']);
+        self::assertSame('exec', $this->asked[0][0]);
+        self::assertIsArray($this->asked[0][1]);
+        self::assertSame(['cmd', 'dir C:\Work'], [$this->asked[0][1]['shell'], $this->asked[0][1]['command']]);
+    }
+
+    public function testAChangeWaitsAndItsKeyNamesPolicyMachineAndCommand(): void {
+        $m = $this->machine($this->owner);
+        $args = $this->prepare(['machine' => (string) $m->id, 'shell' => 'powershell', 'command' => 'Remove-Item C:\Work\x.txt']);
+        self::assertIsArray($args);
+
+        self::assertSame(DangerClass::Irreversible, $this->tool->danger($args));
+        $key = (string) $this->tool->grantKey($args);
+        self::assertStringStartsWith('machine:v' . PowerShellCommandClassifier::VERSION . ':powershell:' . $m->id . ':', $key);
+        self::assertSame(['machine-any:' . $m->id], array_slice($this->tool->wideGrant($args) ?? [], 0, 1));
+        // spec: Б17, Б18 — the folder and the environment are part of what is allowed
+        $elsewhere = $this->prepare(['machine' => (string) $m->id, 'shell' => 'powershell', 'command' => 'Remove-Item C:\Work\x.txt', 'cwd' => 'D:\\']);
+        self::assertIsArray($elsewhere);
+        self::assertNotSame($key, $this->tool->grantKey($elsewhere));
+    }
+
+    /** spec: Б17, Б19 — environment and stdin can make a read run code */
+    public function testEnvironmentOrStdinMakeAReadAChange(): void {
+        $this->machine($this->owner);
+        $env = $this->prepare(['machine' => 'desk', 'shell' => 'bash', 'command' => 'ls', 'env' => ['X' => '1']]);
+        $stdin = $this->prepare(['machine' => 'desk', 'shell' => 'bash', 'command' => 'cat', 'stdin' => 'data']);
+        self::assertIsArray($env);
+        self::assertIsArray($stdin);
+
+        self::assertSame(DangerClass::Irreversible, $this->tool->danger($env));
+        self::assertSame(DangerClass::Irreversible, $this->tool->danger($stdin));
+    }
+
+    public function testANeverCommandIsRefusedWithoutApproval(): void {
+        $this->machine($this->owner);
+        $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'format D: /q']);
+        self::assertIsArray($args);
+        self::assertStringStartsWith('machine-never:', (string) $this->tool->grantKey($args));
+
+        $result = $this->call($args);
+
+        self::assertTrue($result->isError);
+        self::assertSame(['refused'], array_column($this->audit->records, 'event'));
+        self::assertSame([], $this->asked);
+    }
+
+    public function testTheLocalPolicyRefusalIsShownAndJournalled(): void {
+        $this->machine($this->owner);
+        $this->answer = static fn(mixed $p): never => throw new RpcError('the shell cmd is off on this machine', -32010);
+        $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir']);
+        self::assertIsArray($args);
+
+        $result = $this->call($args);
+
+        self::assertTrue($result->isError);
+        self::assertStringContainsString('the shell cmd is off', $result->content);
+        self::assertSame(['start', 'refused'], array_column($this->audit->records, 'event'));
+    }
+
+    public function testNoJournalNoCommand(): void {
+        $this->machine($this->owner);
+        $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir']);
+        self::assertIsArray($args);
+        $this->audit->broken = true;
+
+        $result = $this->call($args);
+
+        self::assertTrue($result->isError);
+        self::assertSame([], $this->asked);
+    }
+
+    /** spec: Б24 — what the machine answers is checked and capped */
+    public function testABrokenAnswerIsAFailureAndAHugeOneIsCut(): void {
+        $this->machine($this->owner);
+        $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir']);
+        self::assertIsArray($args);
+        $this->answer = static fn(mixed $p): mixed => ['exit' => 'zero'];
+        self::assertTrue($this->call($args)->isError);
+
+        $this->answer = static fn(mixed $p): mixed => ['exit' => 0, 'stdout' => str_repeat('a', 200_000), 'stderr' => '', 'cut' => false, 'timedOut' => false, 'ms' => 1];
+        $result = $this->call($args);
+        self::assertFalse($result->isError);
+        self::assertLessThan(70_000, strlen($result->content));
+    }
+
+    /** spec: Б20 — the machine is fixed by its number before the card; a machine elsewhere or off the line is explained */
+    public function testTheMachineComesFromTheContextAndMustBeOnTheLine(): void {
+        $this->machine($this->roman, null, 'romans');
+        $this->machine($this->owner, 5, 'build');
+        $this->machine($this->owner, null, 'sleepy', false);
+
+        self::assertIsString($this->prepare(['machine' => 'romans', 'shell' => 'bash', 'command' => 'ls']), 'someone else\'s private machine');
+        self::assertIsString($this->prepare(['machine' => 'build', 'shell' => 'bash', 'command' => 'ls']), 'a project machine outside the project');
+        self::assertIsArray($this->prepare(['machine' => 'build', 'shell' => 'bash', 'command' => 'ls'], null, 'project:5'));
+        self::assertIsString($this->prepare(['machine' => 'sleepy', 'shell' => 'bash', 'command' => 'ls']), 'not on the line');
+    }
+
+    /** spec: Б7 — the output of another participant's machine marks the run; its holder decides */
+    public function testAnotherHoldersMachineIsDecidedByItsHolderAndMarksTheRun(): void {
+        $m = $this->machine($this->roman, 5, 'romans-pc');
+        $mine = $this->machine($this->owner, 5, 'owners-pc');
+        $args = $this->prepare(['machine' => (string) $m->id, 'shell' => 'cmd', 'command' => 'del x'], $this->owner, 'project:5');
+        $own = $this->prepare(['machine' => (string) $mine->id, 'shell' => 'cmd', 'command' => 'del x'], $this->owner, 'project:5');
+        self::assertIsArray($args);
+        self::assertIsArray($own);
+
+        self::assertTrue($this->tool->readsOutside($args));
+        self::assertFalse($this->tool->readsOutside($own));
+        self::assertSame($this->roman->id, $this->tool->decider($args)?->id);
+        self::assertSame($this->owner->id, $this->tool->decider($own)?->id);
+    }
+
+    public function testTheToolIsThereOnlyWhileAMachineIsOnTheLine(): void {
+        self::assertFalse($this->tool->available());
+        $this->machine($this->owner);
+        self::assertTrue($this->tool->available());
+    }
+}

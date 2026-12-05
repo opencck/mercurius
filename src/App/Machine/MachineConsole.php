@@ -1,0 +1,202 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Machine;
+
+use Amp\Cancellation;
+use Amp\CancelledException;
+use Mercurius\Device\RpcError;
+use Mercurius\Device\SessionClosed;
+use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CmdCommandClassifier;
+use OpenCCK\CommandPolicy\PowerShellCommandClassifier;
+use OpenCCK\CommandPolicy\SshCommandClassifier;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Domain\Repository\CommandAuditRepository;
+use OpenCCK\Domain\Repository\MachineRepository;
+use Psr\Log\LoggerInterface;
+use Throwable;
+
+use function Mercurius\I18n\t;
+
+/**
+ * One way to run a command on a machine, as ServerConsole is for servers: classify by the shell, journal the start,
+ * ask the machine (method exec), journal the end, report masked within a window. A command of the "never" list runs
+ * only by its holder's word; a journal that cannot record the start stops the command; the machine's own refusal (its
+ * local policy) comes back as a refusal with its reason.
+ *
+ * spec: brief/connections.md#команды-на-машине
+ * ref: references/ssh-mcp/src/tools/pipeline.ts@e04ebf2:L16-L30 — a failure after an allowed start is journalled with
+ *      the real decision; as ServerConsole, the start itself is a record
+ */
+final class MachineConsole {
+    public const SHELLS = ['bash', 'cmd', 'powershell'];
+    /** bytes kept of each stream: the machine keeps its beginning and end, the console caps what it trusts (Б24) */
+    public const OUTPUT_MAX = 32_768;
+    public const TIMEOUT_MAX = 600;
+    /** errors of exec, as the client names them */
+    private const REFUSED = -32010;
+    private const BUSY = -32011;
+    private const NO_SHELL = -32012;
+
+    public function __construct(
+        private readonly MachineRepository $machines,
+        private readonly MachineHub $hub,
+        private readonly CommandAuditRepository $audit,
+        private readonly SshCommandClassifier $bash,
+        private readonly CmdCommandClassifier $cmd,
+        private readonly PowerShellCommandClassifier $powershell,
+        private readonly LoggerInterface $logger,
+    ) {}
+
+    /**
+     * The class of a command in its shell. Environment pairs and stdin turn a read into a change: they can make a
+     * reader run code (LD_PRELOAD, BASH_ENV; a shell reading its program from stdin) — Б17, Б19.
+     *
+     * @param array<string, string> $env
+     */
+    public function classify(string $shell, string $command, array $env = [], ?string $stdin = null): Classification {
+        $class = match ($shell) {
+            'cmd' => $this->cmd->classify($command),
+            'powershell' => $this->powershell->classify($command),
+            default => $this->bash->classify($command),
+        };
+        if ($class->isRead() && ($env !== [] || $stdin !== null)) {
+            return new Classification(Classification::CHANGE, t('machine.console.env_or_stdin'));
+        }
+        return $class;
+    }
+
+    /** The version of the policy of a shell: a grant names it, a new version drops the grants. */
+    public static function version(string $shell): int {
+        return match ($shell) {
+            'cmd' => CmdCommandClassifier::VERSION,
+            'powershell' => PowerShellCommandClassifier::VERSION,
+            default => SshCommandClassifier::VERSION,
+        };
+    }
+
+    /**
+     * @param array{shell: string, command: string, cwd: ?string, env: array<string, string>, stdin: ?string, timeout: int} $request
+     * @param bool $approved the holder allowed this very call: only then a "never" command runs
+     * @return array{bool, string} success and the text for the model (already masked)
+     */
+    public function run(Member $principal, ?int $runId, Machine $machine, array $request, Cancellation $cancellation, bool $approved = false): array {
+        $class = $this->classify($request['shell'], $request['command'], $request['env'], $request['stdin']);
+        $record = ['principal' => $principal->id, 'run' => $runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask($request['shell'] . ': ' . $request['command']), 'class' => $class->class, 'exit' => null, 'ms' => null, 'error' => null];
+        if ($class->class === Classification::NEVER && !$approved) {
+            $this->journal(['event' => 'refused', 'error' => $class->reason] + $record);
+            return [false, sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), $class->reason)];
+        }
+        $session = $this->hub->session($machine->id);
+        $fresh = $this->machines->byId($machine->id);
+        if ($session === null || $fresh === null || $fresh->status !== Machine::ACTIVE) {
+            return [false, sprintf(t('machine.console.not_online'), $machine->name, $machine->id)];
+        }
+        try {
+            $this->audit->append(['event' => 'start'] + $record);
+        } catch (Throwable $e) {
+            $this->logger->error('Command journal is down; the command did not run', ['machine' => $machine->id, 'error' => $e::class]);
+            return [false, t('server.server_console.zhurnal_komand_nedostupen_komanda_ne')];
+        }
+        $timeout = max(1, min(self::TIMEOUT_MAX, $request['timeout']));
+        $params = ['shell' => $request['shell'], 'command' => $request['command'], 'timeout' => $timeout, 'output' => self::OUTPUT_MAX];
+        if ($request['cwd'] !== null) {
+            $params['cwd'] = $request['cwd'];
+        }
+        if ($request['env'] !== []) {
+            $params['env'] = $request['env'];
+        }
+        if ($request['stdin'] !== null) {
+            $params['stdin'] = $request['stdin'];
+        }
+        try {
+            /** @var mixed $answer */
+            $answer = $session->request('exec', $params, (float) ($timeout + 15), $cancellation);
+        } catch (RpcError $e) {
+            $reason = mb_substr(SecretMasker::mask($e->getMessage()), 0, 300);
+            $this->journal(['event' => $e->getCode() === self::REFUSED ? 'refused' : 'failed', 'error' => $reason] + $record);
+            return [false, match ($e->getCode()) {
+                self::REFUSED => sprintf(t('machine.console.refused'), $reason),
+                self::BUSY => t('machine.console.busy'),
+                self::NO_SHELL => sprintf(t('machine.console.no_shell'), $request['shell']),
+                default => sprintf(t('machine.console.failed'), $reason),
+            }];
+        } catch (SessionClosed) {
+            $this->journal(['event' => 'failed', 'error' => 'connection lost'] + $record);
+            return [false, sprintf(t('machine.console.dropped'), $machine->name)];
+        } catch (CancelledException $e) {
+            $this->journal(['event' => 'failed', 'error' => 'cancelled'] + $record);
+            throw $e;
+        }
+        $result = self::result($answer);
+        if ($result === null) {
+            $this->journal(['event' => 'failed', 'error' => 'bad answer'] + $record);
+            return [false, t('machine.console.bad_answer')];
+        }
+        $journalled = $this->journal(['event' => 'done', 'exit' => $result['exit'], 'ms' => $result['ms']] + $record);
+        return [true, $this->report($result, $timeout, $journalled)];
+    }
+
+    /**
+     * The answer of the machine as far as it is well-formed; each stream capped (Б24).
+     *
+     * @return array{exit: ?int, stdout: string, stderr: string, cut: bool, timedOut: bool, ms: int}|null
+     */
+    private static function result(mixed $answer): ?array {
+        if (!is_array($answer)) {
+            return null;
+        }
+        /** @var mixed $exit */
+        $exit = $answer['exit'] ?? null;
+        /** @var mixed $stdout */
+        $stdout = $answer['stdout'] ?? '';
+        /** @var mixed $stderr */
+        $stderr = $answer['stderr'] ?? '';
+        /** @var mixed $ms */
+        $ms = $answer['ms'] ?? 0;
+        if (($exit !== null && !is_int($exit)) || !is_string($stdout) || !is_string($stderr) || !is_int($ms)) {
+            return null;
+        }
+        $cut = ($answer['cut'] ?? false) === true || strlen($stdout) > self::OUTPUT_MAX || strlen($stderr) > self::OUTPUT_MAX;
+        $stdout = mb_strcut($stdout, 0, self::OUTPUT_MAX);
+        $stderr = mb_strcut($stderr, 0, self::OUTPUT_MAX);
+        return ['exit' => $exit, 'stdout' => $stdout, 'stderr' => $stderr, 'cut' => $cut, 'timedOut' => ($answer['timedOut'] ?? false) === true, 'ms' => max(0, $ms)];
+    }
+
+    /** @param array{principal: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
+    private function journal(array $record): bool {
+        try {
+            $this->audit->append($record);
+            return true;
+        } catch (Throwable $e) {
+            $this->logger->error('Command journal record lost', ['server' => $record['server'], 'event' => $record['event'], 'error' => $e::class]);
+            return false;
+        }
+    }
+
+    /** @param array{exit: ?int, stdout: string, stderr: string, cut: bool, timedOut: bool, ms: int} $r */
+    private function report(array $r, int $timeout, bool $journalled): string {
+        $parts = [sprintf(
+            t('server.server_console.kod_vyhoda_ms'),
+            $r['exit'] === null ? t('server.server_console.net') : (string) $r['exit'],
+            $r['ms'],
+            $r['timedOut'] ? sprintf(t('server.server_console.ostanovlena_po_taymautu_s'), $timeout) : '',
+        )];
+        foreach (['stdout' => $r['stdout'], 'stderr' => $r['stderr']] as $stream => $text) {
+            if ($text !== '') {
+                $parts[] = $stream . ":\n" . SecretMasker::mask($text);
+            }
+        }
+        if ($r['cut']) {
+            $parts[] = t('machine.console.cut');
+        }
+        if (!$journalled) {
+            $parts[] = t('server.server_console.vnimanie_itog_ne_zapisan_v');
+        }
+        return implode("\n\n", $parts);
+    }
+}
