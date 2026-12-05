@@ -10,7 +10,7 @@ use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\ParseMode;
 use Mercurius\Messenger\SendResult;
 
-final class FakeChannel implements Channel, \Mercurius\Messenger\ForumChannel, \Mercurius\Messenger\PollChannel, \Mercurius\Messenger\ContactChannel, \Mercurius\Messenger\LocationChannel, \Mercurius\Messenger\RightsChannel, \Mercurius\Messenger\FileUploads {
+final class FakeChannel implements Channel, \Mercurius\Messenger\ForumChannel, \Mercurius\Messenger\PollChannel, \Mercurius\Messenger\ContactChannel, \Mercurius\Messenger\LocationChannel, \Mercurius\Messenger\RightsChannel, \Mercurius\Messenger\FileUploads, \Mercurius\Messenger\StreamingChannel, \Mercurius\Messenger\SessionStatusChannel {
     /** @var list<array{string, string, string}> [action, chatId or messageId, text] */
     public array $log = [];
     /** @var list<array{string, string, ParseMode}> [action, text, parse mode] */
@@ -82,6 +82,44 @@ final class FakeChannel implements Channel, \Mercurius\Messenger\ForumChannel, \
         $this->modes[] = ['edit', $text, $parseMode];
         $this->buttons[$messageId] = $buttons;
         return SendResult::ok($messageId);
+    }
+
+    /** a native stream and the status of a session, as Slack has them; off by default */
+    public bool $streaming = false;
+    /** whether the final text fits the stream */
+    public bool $streamFits = true;
+    /** @var list<list<string|null>> what the stream and the status got */
+    public array $stream = [];
+
+    public function startStream(string $chatId, ?string $threadId, string $text): ?string {
+        if (!$this->streaming || $threadId === null) {
+            return null;
+        }
+        $this->stream[] = ['start', $chatId, $threadId, $text];
+        return 's1';
+    }
+
+    public function appendStream(string $chatId, string $streamId, string $delta): bool {
+        $this->stream[] = ['append', $delta];
+        return true;
+    }
+
+    public function streamStep(string $chatId, string $streamId, string $stepId, string $title, \Mercurius\Messenger\StepState $state): bool {
+        $this->stream[] = ['step', $stepId, $title, $state->value];
+        return true;
+    }
+
+    public function stopStream(string $chatId, string $streamId, ?string $finalText = null, ?string $feedback = null): bool {
+        $this->stream[] = ['stop', $finalText, $feedback];
+        return $this->streamFits;
+    }
+
+    public function setStatus(string $chatId, ?string $threadId, \Mercurius\Messenger\SessionStatus $status): bool {
+        if (!$this->streaming || $threadId === null) {
+            return false;
+        }
+        $this->stream[] = ['status', $status->value];
+        return true;
     }
 
     public function typing(string $chatId): void {

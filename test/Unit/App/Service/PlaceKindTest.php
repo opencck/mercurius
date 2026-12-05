@@ -57,8 +57,14 @@ final class PlaceKindTest extends TestCase {
         self::assertFalse(PlaceKind::shared('-1005'), 'a minus means nothing to this channel');
     }
 
-    public function testAThreadIsShared(): void {
-        self::assertTrue(PlaceKind::shared('1001', '5'));
+    public function testAThreadIsSharedUnlessTheChannelCallsItsChatPrivate(): void {
+        // spec: brief/channels.md#slack-личка-и-вкладка-агента — a thread of a private chat is still the person's own
+        self::assertFalse(PlaceKind::shared('1001', '5'), 'the channel called the chat private');
+        self::assertTrue(PlaceKind::shared('-1001', '5'));
+        self::assertFalse(PlaceKind::shared('1001'));
+
+        PlaceKind::use(static fn(string $chatId): ?ChatKind => null);
+        self::assertTrue(PlaceKind::shared('1001', '5'), 'the channel cannot tell: a branch is shared, to be safe');
         self::assertFalse(PlaceKind::shared('1001'));
     }
 

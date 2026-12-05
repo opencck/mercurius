@@ -517,7 +517,7 @@ final class RunScheduler {
         $paused = $this->waiting[$run->id] ?? null;
         unset($this->waiting[$run->id]);
         $paused?->settled(\Mercurius\I18n\t('agent.run_scheduler.decided'));
-        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $principal));
+        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $principal), feedback: RunFeedback::PREFIX);
         $observer->start();
         $this->launch($claimed, $principal, $observer);
     }
@@ -1020,7 +1020,7 @@ final class RunScheduler {
         }
         try {
             $this->transcript->appendUser($conversationId, $run->id, $this->withPlan($conversationId, $this->withSkillNote($principal, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($principal, $meta, $text, $own ?? $text) : $text)), $messageId);
-            $observer = new ChannelRunObserver($this->channel, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $principal));
+            $observer = new ChannelRunObserver($this->channel, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $principal), feedback: RunFeedback::PREFIX);
             $observer->start();
         } catch (Throwable $e) {
             // The run exists but will never run: free the conversation.
@@ -1044,7 +1044,7 @@ final class RunScheduler {
             }
         }
         $this->logger->info('Resuming run after restart', ['run' => $run->id]);
-        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $principal));
+        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $principal), feedback: RunFeedback::PREFIX);
         $observer->start(\Mercurius\I18n\t(self::RESUMED));
         $this->launch($run, $principal, $observer);
     }

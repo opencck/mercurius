@@ -150,6 +150,9 @@ $evalScores = new \OpenCCK\Infrastructure\Repository\PostgresEvalScoreRepository
 $promptNotes = new \OpenCCK\App\Improve\PromptNotes($improvementRepository);
 $scheduler->useNotes($promptNotes);
 $traceReview = new \OpenCCK\App\Agent\Tool\Self\TraceReviewTool(new \OpenCCK\Infrastructure\Repository\PostgresTraceReviewRepository($db));
+// spec: brief/channels.md#slack-ответ-статус-и-стрим — the 👍/👎 under the answers
+$runFeedbackStore = new \OpenCCK\Infrastructure\Repository\PostgresRunFeedbackRepository($db);
+$traceReview->useFeedback($runFeedbackStore);
 // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — the review names the skills nobody opened for a month
 $traceReview->useSkills($skillLibrary);
 $tools->register($traceReview);

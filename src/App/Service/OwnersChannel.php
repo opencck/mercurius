@@ -287,8 +287,12 @@ final class OwnersChannel implements
         return $this->inner instanceof StreamingChannel && $this->inner->appendStream($chatId, $streamId, $delta);
     }
 
-    public function stopStream(string $chatId, string $streamId, ?string $finalText = null): bool {
-        return $this->inner instanceof StreamingChannel && $this->inner->stopStream($chatId, $streamId, $finalText);
+    public function streamStep(string $chatId, string $streamId, string $stepId, string $title, \Mercurius\Messenger\StepState $state): bool {
+        return $this->inner instanceof StreamingChannel && $this->inner->streamStep($chatId, $streamId, $stepId, $title, $state);
+    }
+
+    public function stopStream(string $chatId, string $streamId, ?string $finalText = null, ?string $feedback = null): bool {
+        return $this->inner instanceof StreamingChannel && $this->inner->stopStream($chatId, $streamId, $finalText, $feedback);
     }
 
     public function react(string $chatId, string $messageId, string $emoji): bool {

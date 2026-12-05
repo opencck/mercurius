@@ -33,6 +33,13 @@ final class TraceReviewTool implements Tool {
     public function __construct(private readonly TraceReviewRepository $traces) {}
 
     /** spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — the review names the skills nobody opened for a month */
+    private ?\OpenCCK\Domain\Repository\RunFeedbackRepository $feedback = null;
+
+    /** spec: brief/channels.md#slack-ответ-статус-и-стрим — the 👍/👎 of people under the answers */
+    public function useFeedback(\OpenCCK\Domain\Repository\RunFeedbackRepository $feedback): void {
+        $this->feedback = $feedback;
+    }
+
     public function useSkills(\OpenCCK\App\Skill\SkillLibrary $skills): void {
         $this->skills = $skills;
     }
@@ -91,6 +98,15 @@ final class TraceReviewTool implements Tool {
             static fn(array $s): string => sprintf('- #%d: %s → %s', $s['run'], $s['denied'], $s['then']),
             $data['afterRefusal'],
         )));
+        if ($this->feedback !== null) {
+            $since = new DateTimeImmutable('-' . $days . ' days');
+            $votes = $this->feedback->summary($since);
+            $downs = $this->feedback->downs($since, 20);
+            $out[] = sprintf(t('tool.trace_review.feedback'), $votes['up'], $votes['down']) . "\n" . ($downs === [] ? '—' : implode("\n", array_map(
+                static fn(array $d): string => sprintf('- #%d, %s', $d['run'], $d['at']->format('Y-m-d H:i')),
+                $downs,
+            )));
+        }
         if ($this->skills !== null) {
             // ref: references/hermes-agent/agent/curator.py@e96221fa:L31, L205-L240 — skills unused for a while are named
             //      for the owner; hermes archives them itself after 30 days, here the owner turns them off or pins them

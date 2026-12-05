@@ -35,6 +35,11 @@ final class ChannelRunObserver implements RunObserver {
     private const MAX_PARTS = 8;
 
     private ?string $messageId = null;
+    /** the native stream of the run (Slack), when the channel opened one; null — the status message as before */
+    private ?string $stream = null;
+    private int $steps = 0;
+    /** @var array{string, string}|null the step shown as running: id and title */
+    private ?array $step = null;
     private bool $started = false;
     private string $text = '';
     private string $shown = '';
@@ -65,6 +70,8 @@ final class ChannelRunObserver implements RunObserver {
         private readonly ?\OpenCCK\Domain\Repository\DeliveryRepository $deliveries = null,
         /** spec: brief/participants.md#контекст-беседы-в-личном-чате — the first line of the answer outside one's own context */
         private readonly string $mark = '',
+        /** the prefix of the data of the feedback buttons under an answer in a stream (`<prefix>:<run>:up`); null — none */
+        private readonly ?string $feedback = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
@@ -74,6 +81,21 @@ final class ChannelRunObserver implements RunObserver {
         $this->started = true;
         $this->startedAt = ($this->clock)();
         $this->channel->typing($this->chatId);
+        // spec: brief/channels.md#slack-ответ-статус-и-стрим — a messenger with sessions shows that the agent works, and a
+        //      native stream shows the steps and the answer instead of a status message edited again and again
+        $this->status(\Mercurius\Messenger\SessionStatus::Working);
+        if ($this->channel instanceof \Mercurius\Messenger\StreamingChannel && $this->threadId !== null) {
+            $this->stream = $this->channel->startStream($this->chatId, $this->threadId, '');
+            if ($this->stream !== null) {
+                $this->messageId = null;
+                if ($notice !== null && !$this->channel->appendStream($this->chatId, $this->stream, $notice . "\n\n")) {
+                    $this->stream = null;
+                }
+            }
+            if ($this->stream !== null) {
+                return;
+            }
+        }
         // spec: brief/agent-loop.md#канал — a channel that cannot edit gets no status message, only what is final
         if (!$this->capabilities()->canEdit) {
             if ($notice !== null) {
@@ -94,6 +116,15 @@ final class ChannelRunObserver implements RunObserver {
         $this->text = '';
         $this->shown = '';
         if (trim($text) === '' || str_starts_with(ltrim($text), '[SILENT]') || !$this->started) {
+            return;
+        }
+        $stream = $this->stream;
+        if ($stream !== null && $this->channel instanceof \Mercurius\Messenger\StreamingChannel) {
+            $this->closeStep();
+            if ($this->channel->appendStream($this->chatId, $stream, trim($text) . "\n\n")) {
+                return;
+            }
+            $this->sendPart($run, trim($text), ParseMode::Markdown);
             return;
         }
         $messageId = $this->messageId;
@@ -119,11 +150,20 @@ final class ChannelRunObserver implements RunObserver {
         $this->text = '';
         // ref: references/hermes-agent/gateway/display_config.py@e96221fa:L36-L37 (live_status "verb") — paths and arguments
         //      stay out of a shared chat; a group is told only which tool runs
-        $this->show($this->shared() ? sprintf(t('agent.channel_run_observer.running_tool'), $name) : sprintf(t('agent.channel_run_observer.vypolnyayu'), $name, $argsPreview), ParseMode::Plain, force: true);
+        $what = $this->shared() ? sprintf(t('agent.channel_run_observer.running_tool'), $name) : sprintf(t('agent.channel_run_observer.vypolnyayu'), $name, $argsPreview);
+        if ($this->stream !== null) {
+            $this->openStep('c', $what);
+            return;
+        }
+        $this->show($what, ParseMode::Plain, force: true);
     }
 
     public function textDelta(Run $run, string $text): void {
         $this->text .= $text;
+        // the stream gets the answer whole at the end: a draft streamed in pieces may differ from what is final
+        if ($this->stream !== null) {
+            return;
+        }
         $head = ltrim($this->text);
         // A silent answer is not shown while it streams either: "[SILENT]" or the start of it.
         $silent = str_starts_with($head, '[SILENT]') || ($head !== '' && strncmp('[SILENT]', $head, strlen($head)) === 0);
@@ -138,6 +178,10 @@ final class ChannelRunObserver implements RunObserver {
      * spec: brief/agent-loop.md#подтверждения-и-запреты
      */
     public function settled(string $text): void {
+        if ($this->stream !== null) {
+            $this->closeStep();
+            return;
+        }
         if ($this->messageId !== null) {
             $this->channel->edit($this->chatId, $this->messageId, $text);
         }
@@ -145,10 +189,22 @@ final class ChannelRunObserver implements RunObserver {
 
     public function waiting(Run $run, string $text): void {
         $this->text = '';
+        if ($this->stream !== null) {
+            $this->openStep('w', $text);
+            return;
+        }
         $this->show($text, ParseMode::Plain, force: true);
     }
 
     public function finished(Run $run, string $finalText, ?StopReason $reason): void {
+        try {
+            $this->finish($run, $finalText, $reason);
+        } finally {
+            $this->status(\Mercurius\Messenger\SessionStatus::Idle);
+        }
+    }
+
+    private function finish(Run $run, string $finalText, ?StopReason $reason): void {
         // spec: brief/channels.md#группа — in a free group the agent may stay silent
         // ref: references/hermes-agent/gateway/response_filters.py@e96221fa:L241-L256 (silence_allowed) — only a turn nobody
         //      waits for may vanish; someone who asked gets a visible answer
@@ -157,6 +213,12 @@ final class ChannelRunObserver implements RunObserver {
             $finalText = $rest === '' ? t('agent.channel_run_observer.nothing_to_add') : $rest;
         }
         if ($reason === StopReason::Answered && str_starts_with(ltrim($finalText), '[SILENT]')) {
+            $stream = $this->stream;
+            if ($stream !== null && $this->channel instanceof \Mercurius\Messenger\StreamingChannel) {
+                $this->closeStep();
+                $this->channel->stopStream($this->chatId, $stream);
+                $this->stream = null;
+            }
             if ($this->messageId !== null) {
                 $this->channel->delete($this->chatId, $this->messageId);
             }
@@ -170,6 +232,9 @@ final class ChannelRunObserver implements RunObserver {
             $finalText = $this->mark . "\n\n" . $finalText;
         }
         $mode = $reason === StopReason::Answered ? ParseMode::Markdown : ParseMode::Plain;
+        if ($this->stream !== null && $this->streamed($run, $finalText, $mode, $reason)) {
+            return;
+        }
         $splitter = new TextSplitter($this->capabilities()->maxMessageLength);
         $parts = $splitter->split($finalText);
         // spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — more than 8 parts go as a file: a flood
@@ -293,6 +358,55 @@ final class ChannelRunObserver implements RunObserver {
             $write($obligation);
         } catch (\Throwable $e) {
             $this->logger->warning('Delivery obligation was not updated', ['error' => $e::class]);
+        }
+    }
+
+    /**
+     * The answer as the last piece of the stream, with the feedback buttons; false — the stream could not take it (too
+     * long, refused): it goes as messages, as without a stream.
+     */
+    private function streamed(Run $run, string $finalText, ParseMode $mode, ?StopReason $reason): bool {
+        $this->closeStep();
+        $stream = $this->stream;
+        $this->stream = null;
+        if ($stream === null || !$this->channel instanceof \Mercurius\Messenger\StreamingChannel) {
+            return false;
+        }
+        $feedback = $reason === StopReason::Answered && $this->feedback !== null ? $this->feedback . ':' . $run->id : null;
+        if (!$this->channel->stopStream($this->chatId, $stream, $finalText, $feedback)) {
+            $this->logger->info('The answer did not fit the stream; it goes as messages', ['run' => $run->id]);
+            return false;
+        }
+        $obligation = $this->obligation($run, $finalText, $mode);
+        $this->note($obligation, fn(int $id) => $this->deliveries?->delivered($id));
+        $this->logger->info('Run answer delivered', ['run' => $run->id, 'chat' => $this->chatId, 'how' => 'stream']);
+        return true;
+    }
+
+    /** A new step of the run in the stream; the one before it is done. */
+    private function openStep(string $kind, string $title): void {
+        $this->closeStep();
+        if ($this->stream === null || !$this->channel instanceof \Mercurius\Messenger\StreamingChannel) {
+            return;
+        }
+        $id = $kind . ++$this->steps;
+        if ($this->channel->streamStep($this->chatId, $this->stream, $id, $title, \Mercurius\Messenger\StepState::Running)) {
+            $this->step = [$id, $title];
+        }
+    }
+
+    private function closeStep(): void {
+        $step = $this->step;
+        $this->step = null;
+        if ($step !== null && $this->stream !== null && $this->channel instanceof \Mercurius\Messenger\StreamingChannel) {
+            $this->channel->streamStep($this->chatId, $this->stream, $step[0], $step[1], \Mercurius\Messenger\StepState::Done);
+        }
+    }
+
+    /** The state of the session where the messenger shows it; best effort. */
+    private function status(\Mercurius\Messenger\SessionStatus $status): void {
+        if ($this->channel instanceof \Mercurius\Messenger\SessionStatusChannel) {
+            $this->channel->setStatus($this->chatId, $this->threadId, $status);
         }
     }
 

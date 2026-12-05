@@ -192,6 +192,71 @@ final class ChannelRunObserverTest extends AsyncTestCase {
         self::assertStringContainsString('plan.md', implode("\n", $private->texts('edit')), 'the owner\'s chat keeps the details');
     }
 
+    public function testAThreadOfAStreamingChannelShowsTheStepsAndTheAnswerInTheStream(): void {
+        // spec: brief/channels.md#slack-ответ-статус-и-стрим — status, steps and the answer of a run in the stream of Slack
+        $channel = new FakeChannel();
+        $channel->streaming = true;
+        $deliveries = new InMemoryDeliveryRepository();
+        $observer = new ChannelRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, threadId: '4.0', deliveries: $deliveries, feedback: 'fb');
+
+        $observer->start();
+        $observer->toolStarted(self::finishedRun(), 'read_file', '{"path":"a.md"}');
+        $observer->textDelta(self::finishedRun(), 'черновик');
+        $observer->toolStarted(self::finishedRun(), 'web_search', '{"q":"x"}');
+        $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
+
+        self::assertSame([], $channel->texts('send'), 'no status message: the stream shows the run');
+        self::assertSame([
+            ['status', 'working'],
+            ['start', '42', '4.0', ''],
+            ['step', 'c1', sprintf(\Mercurius\I18n\t('agent.channel_run_observer.vypolnyayu'), 'read_file', '{"path":"a.md"}'), 'running'],
+            ['step', 'c1', sprintf(\Mercurius\I18n\t('agent.channel_run_observer.vypolnyayu'), 'read_file', '{"path":"a.md"}'), 'done'],
+            ['step', 'c2', sprintf(\Mercurius\I18n\t('agent.channel_run_observer.vypolnyayu'), 'web_search', '{"q":"x"}'), 'running'],
+            ['step', 'c2', sprintf(\Mercurius\I18n\t('agent.channel_run_observer.vypolnyayu'), 'web_search', '{"q":"x"}'), 'done'],
+            ['stop', 'Ответ', 'fb:1'],
+            ['status', 'idle'],
+        ], $channel->stream);
+        self::assertSame([], $deliveries->undelivered(), 'the answer in the stream is delivered');
+    }
+
+    public function testAnAnswerTheStreamCannotTakeGoesAsMessages(): void {
+        $channel = new FakeChannel();
+        $channel->streaming = true;
+        $channel->streamFits = false;
+        $observer = new ChannelRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, threadId: '4.0', feedback: 'fb');
+
+        $observer->start();
+        $observer->finished(self::finishedRun(), 'Длинный ответ', StopReason::Answered);
+
+        self::assertSame(['Длинный ответ'], $channel->texts('send'));
+        self::assertSame(['status', 'idle'], end($channel->stream));
+    }
+
+    public function testWithoutAThreadTheRunIsShownAsBefore(): void {
+        $channel = new FakeChannel();
+        $channel->streaming = true;
+        $observer = new ChannelRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, feedback: 'fb');
+
+        $observer->start();
+        $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
+
+        self::assertSame([], $channel->stream);
+        self::assertSame(['Ответ'], $channel->texts('edit'), 'the status message becomes the answer');
+    }
+
+    public function testASilentRunClosesItsStreamWithoutAWord(): void {
+        $channel = new FakeChannel();
+        $channel->streaming = true;
+        $observer = new ChannelRunObserver($channel, '-100500', null, 0.0, fn(): float => $this->now, threadId: '4.0', silenceAllowed: true, feedback: 'fb');
+
+        $observer->start();
+        $observer->finished(self::finishedRun(), '[SILENT]', StopReason::Answered);
+
+        self::assertSame([], $channel->texts('send'));
+        self::assertContains(['stop', null, null], $channel->stream);
+        self::assertSame(['status', 'idle'], end($channel->stream));
+    }
+
     public function testEveryDeliveredMessageRemembersItsRun(): void {
         $channel = new FakeChannel(maxLength: 20);
         $messages = new \OpenCCK\Test\Support\InMemoryRunMessageRepository();

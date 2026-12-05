@@ -56,8 +56,18 @@ final class PlaceKind {
         return $threadId === '' || self::$topics === null || (self::$topics)($chatId) ? $threadId : '';
     }
 
-    /** A group, a channel, or a branch of a chat (a forum topic, a thread): others read it. */
+    /**
+     * A group, a channel, or a branch of a chat (a forum topic, a thread): others read it. A thread of a chat the channel
+     * calls private stays private (the threads of a private chat of Slack); a branch of a chat the channel cannot tell
+     * about is shared, to be safe.
+     *
+     * spec: brief/channels.md#slack-личка-и-вкладка-агента
+     */
     public static function shared(string $chatId, string $threadId = ''): bool {
-        return $threadId !== '' || self::kindOf($chatId) !== ChatKind::Private;
+        $said = self::$kindOf === null ? null : (self::$kindOf)($chatId);
+        if ($threadId !== '') {
+            return $said !== ChatKind::Private;
+        }
+        return ($said ?? ChatKind::Private) !== ChatKind::Private;
     }
 }
