@@ -441,7 +441,8 @@ final class ChatService implements MessageHandler {
         // a command ends at any white space: "/claude\tcode" is the command /claude
         $command = $text === '' ? '' : strtolower((preg_split('~\s~u', $text, 2) ?: [''])[0]);
         if ($command === '/start') {
-            $this->reply($message, t(self::GREETING));
+            // spec: brief/channels.md#особенности-мессенджера-в-промпте — Slack takes "/…" itself: commands go through /mercurius
+            $this->reply($message, t(self::GREETING) . ($message->channel === \Mercurius\Messenger\Slack\SlackChannel::NAME ? "\n\n" . t('chat.slack_commands') : ''));
             return;
         }
         if ($command === '/stop') {

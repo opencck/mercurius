@@ -39,6 +39,30 @@ final class PromptBuilderTest extends TestCase {
 
         self::assertStringContainsString('WebSocket API', \OpenCCK\App\Agent\PromptBuilder::system($owner, $at, channel: 'ws'));
         self::assertStringNotContainsString('WebSocket API', \OpenCCK\App\Agent\PromptBuilder::system($owner, $at, channel: 'telegram'));
+        self::assertStringContainsString(\Mercurius\I18n\t('agent.prompt_builder.channel_slack'), \OpenCCK\App\Agent\PromptBuilder::system($owner, $at, channel: 'slack'));
+        self::assertStringContainsString('/mercurius', \OpenCCK\App\Agent\PromptBuilder::system($owner, $at, channel: 'slack'));
+        self::assertStringNotContainsString('/mercurius', \OpenCCK\App\Agent\PromptBuilder::system($owner, $at, channel: 'telegram'));
+    }
+
+    public function testEachMessengerTellsItsOwnWays(): void {
+        $owner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberKind::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Owner');
+        $at = new \DateTimeImmutable('2026-11-18 10:00 UTC');
+        $lines = ['telegram' => 'agent.prompt_builder.channel_telegram', 'slack' => 'agent.prompt_builder.channel_slack', 'ws' => 'agent.prompt_builder.channel_ws'];
+
+        foreach ($lines as $channel => $key) {
+            $prompt = \OpenCCK\App\Agent\PromptBuilder::system($owner, $at, channel: $channel);
+            foreach ($lines as $other => $otherKey) {
+                if ($other === $channel) {
+                    self::assertStringContainsString(\Mercurius\I18n\t($otherKey), $prompt, $channel);
+                } else {
+                    self::assertStringNotContainsString(\Mercurius\I18n\t($otherKey), $prompt, $channel . ' / ' . $other);
+                }
+            }
+        }
+        $none = \OpenCCK\App\Agent\PromptBuilder::system($owner, $at, channel: '');
+        foreach ($lines as $key) {
+            self::assertStringNotContainsString(\Mercurius\I18n\t($key), $none);
+        }
     }
 
     public function testTheAgentKnowsHowANeighbourConnectsToIt(): void {

@@ -39,6 +39,20 @@ final class ChatServiceTest extends AsyncTestCase {
         self::assertSame([], $stack->llm->requests);
     }
 
+    public function testStartInSlackSaysHowToTypeACommand(): void {
+        $stack = new AgentStack();
+        $stack->say('/start');
+        $owner = $stack->principals->findByIdentity('telegram', '42');
+        self::assertNotNull($owner);
+        $stack->principals->bindIdentity($owner->id, 'slack', 'U42');
+
+        $stack->chat->handle(new \Mercurius\Messenger\IncomingMessage('slack', 'slack:D1', 'U42', 'owner', 'Owner', '/start', '1', null, true, new \DateTimeImmutable(), '1'));
+
+        $texts = $stack->channel->texts('send');
+        self::assertSame(\Mercurius\I18n\t(ChatService::GREETING), $texts[0]);
+        self::assertSame(\Mercurius\I18n\t(ChatService::GREETING) . "\n\n" . \Mercurius\I18n\t('chat.slack_commands'), end($texts));
+    }
+
     public function testACodeForClaudeNeverReachesTheModelWhereTheModuleIsOff(): void {
         $stack = new AgentStack();
         $stack->say('/claude code secret-sign-in-code');

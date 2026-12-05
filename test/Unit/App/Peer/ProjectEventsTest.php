@@ -95,9 +95,10 @@ final class ProjectEventsTest extends AsyncTestCase {
         $owner = $params[0] ?? [];
         $person = $params[1] ?? [];
         $agent = $params[2] ?? [];
-        self::assertSame([$signs->of('telegram', '42'), true], [$owner['fromId'] ?? null, $owner['owner'] ?? null]);
+        self::assertSame([$signs->of('telegram', '42'), 'telegram', true], [$owner['fromId'] ?? null, $owner['fromMessenger'] ?? null, $owner['owner'] ?? null]);
         self::assertSame($signs->of('telegram', '555'), $person['fromId'] ?? null);
         self::assertArrayNotHasKey('owner', $person);
+        self::assertArrayNotHasKey('fromMessenger', $agent, 'an agent of the network writes over the network, not a messenger');
         $agentSign = $agent['fromId'] ?? null;
         self::assertIsString($agentSign);
         self::assertMatchesRegularExpression('~^agent-\d+$~', $agentSign);

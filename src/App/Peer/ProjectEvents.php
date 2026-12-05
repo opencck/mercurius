@@ -44,7 +44,7 @@ final class ProjectEvents {
 
     /**
      * fromId (and owner) of an event: an agent of the network is agent-<n>, a person the sign of their number in the
-     * messenger of the place.
+     * messenger of the place, and fromMessenger names that messenger.
      *
      * @return array<string, mixed>
      */
@@ -60,7 +60,7 @@ final class ProjectEvents {
         if ($user === null) {
             return [];
         }
-        return ['fromId' => $this->people->of($channel, $user)] + ($this->people->owner($channel, $user) ? ['owner' => true] : []);
+        return ['fromId' => $this->people->of($channel, $user), 'fromMessenger' => $channel] + ($this->people->owner($channel, $user) ? ['owner' => true] : []);
     }
 
     /** spec: brief/network.md#потоки-мест-для-агентов — what is said in a place reaches the agents subscribed to its stream */

@@ -58,7 +58,7 @@ final class PlaceFilesTest extends TestCase {
         $entries = $page['entries'];
 
         self::assertSame('-100/7', $page['place']);
-        self::assertSame(['kind' => 'person', 'name' => 'Аня'], array_diff_key((array) ($entries[0]['from'] ?? []), ['id' => true]));
+        self::assertSame(['kind' => 'person', 'name' => 'Аня', 'messenger' => 'telegram'], array_diff_key((array) ($entries[0]['from'] ?? []), ['id' => true]));
         self::assertSame([['no' => 0, 'kind' => 'voice', 'name' => 'voice-1.ogg', 'mimeType' => 'audio/ogg', 'size' => 10, 'duration' => 3]], $entries[0]['files'] ?? null, 'no id of the messenger: it is of no use to an agent');
         self::assertSame([['kind' => 'bot'], 'готово'], [$entries[1]['from'] ?? null, $entries[1]['text'] ?? null]);
         self::assertSame($entries[0]['id'] ?? null, $page['before'] ?? null);
@@ -172,7 +172,7 @@ final class PlaceFilesTest extends TestCase {
         self::assertMatchesRegularExpression('~^u-[0-9a-f]{8}$~', $sign);
         self::assertStringNotContainsString('111', $sign, 'the number of the messenger is not given away');
         self::assertIsArray($from[3]);
-        self::assertSame(['kind' => 'person', 'name' => 'Сергей', 'id' => self::str($from[3], 'id'), 'owner' => true], $from[3]);
+        self::assertSame(['kind' => 'person', 'name' => 'Сергей', 'id' => self::str($from[3], 'id'), 'messenger' => 'telegram', 'owner' => true], $from[3]);
         self::assertArrayNotHasKey('owner', $from[0]);
     }
 
