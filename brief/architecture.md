@@ -268,6 +268,7 @@
 | `CLAUDE.md` | Правила работы для Claude: порядок разработки, скиллы и плагины, MCP, сервер, ссылки в коде |
 | `packages/` | Компоненты Меркурия, вынесенные в отдельные репозитории `github.com/opencck/`, — сабмодули (`llm`, `connectors`, `messenger`); индекс версий — `packages/README.md` |
 | `services/`, `mcp/`, `skills/` | Модули: сервисы в своих профилях compose (браузер, медиа, свой сервер Bot API), предустановленные MCP (почта, SSH), встроенный скилл — каждый свой репозиторий `opencck/mercurius-<имя>` сабмодулем, со своим `BRIEF.md` |
+| `clients/` | Программы, которые ставятся на машину пользователя, — каждая свой репозиторий `opencck/mercurius-<имя>` сабмодулем, со своим `BRIEF.md`: `connect` (клиент подключённой машины, Go), `desktop` (клиент для рабочего стола, Electron) — [машины пользователя](connections.md#клиент-и-размещение-кода) |
 | `.claude/skills/` | Скиллы Claude Code. В репозитории — сабмодули `skill-amphp` и `skill-compliance`; `skill-opencck` и `graphify` лежат локально и в git не входят |
 | `SERVER.md.example` | Образец локального `SERVER.md` — сведений о сервере разработки (доступ, экземпляры, домены); сам `SERVER.md` в git не входит |
 | `.env.example`, `.mcp.json.example` | Образцы локальных файлов с секретами; сами `.env` и `.mcp.json` в git не входят |
