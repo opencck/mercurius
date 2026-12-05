@@ -121,12 +121,14 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         $env = self::env($args);
         ksort($env);
         $what = hash('sha256', json_encode([Args::string($args, 'command') ?? '', Args::string($args, 'cwd'), $env, Args::string($args, 'stdin')], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        return sprintf('%s:v%d:%s:%d:%s', $prefix, MachineConsole::version($shell), $shell, Args::int($args, 'machine_id') ?? 0, $what);
+        $key = sprintf('%s:v%d:%s:%d:%s', $prefix, MachineConsole::version($shell), $shell, Args::int($args, 'machine_id') ?? 0, $what);
+        // another holder's machine: only this exact call, granted by its holder, covers it — no tool or area grant
+        return $this->readsOutside($args) ? \OpenCCK\App\Agent\GrantKeys::HELD_MACHINE . $key : $key;
     }
 
     /** Every changing command on this machine; raised rights and the "never" list stay apart. */
     public function wideGrant(array $args): ?array {
-        if ($this->classify($args)->class !== Classification::CHANGE) {
+        if ($this->classify($args)->class !== Classification::CHANGE || $this->readsOutside($args)) {
             return null;
         }
         return ['machine-any:' . (Args::int($args, 'machine_id') ?? 0), sprintf(t('agent.grants.wide_machine'), Args::string($args, 'machine_name') ?? '', Args::int($args, 'machine_id') ?? 0)];
@@ -144,7 +146,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
             Args::int($args, 'machine_id') ?? 0,
             Args::string($args, 'fingerprint') ?? '',
             Args::string($args, 'shell') ?? '',
-            mb_substr(Args::string($args, 'command') ?? '', 0, 300),
+            \OpenCCK\CommandPolicy\CardText::command(Args::string($args, 'command') ?? ''),
         ) . ($cwd === null ? '' : "\n" . sprintf(t('tool.machine_run.describe_cwd'), $cwd))
             . ($env === [] ? '' : "\n" . sprintf(t('tool.machine_run.describe_env'), implode(', ', $env)))
             . ($stdin === null ? '' : "\n" . sprintf(t('tool.machine_run.describe_stdin'), strlen($stdin)));
@@ -187,7 +189,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     /** @param array<string, mixed> $args */
     private function classify(array $args): Classification {
-        return $this->console->classify(Args::string($args, 'shell') ?? 'bash', Args::string($args, 'command') ?? '', self::env($args), Args::string($args, 'stdin'));
+        return $this->console->classify(Args::string($args, 'shell') ?? 'bash', Args::string($args, 'command') ?? '', self::env($args), Args::string($args, 'stdin'), Args::string($args, 'cwd'));
     }
 
     /**

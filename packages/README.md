@@ -14,12 +14,12 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `5d1bed4` | 2026-12-05 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `d7e8942` | 2026-12-04 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `ff21919` | 2026-12-05 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `16fd7c7` | 2026-12-05 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `ad78a39` | 2026-11-27 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `2c8e999` | 2026-11-21 | План беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
 | [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `75c21d3` | 2026-12-04 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями), инструменты сети и моделей для клиентов MCP (`Mcp\NetworkTools`, `Mcp\ModelTools`) |
-| [mercurius-device](https://github.com/opencck/mercurius-device) | [device/](device/) | `79025ad` | 2026-12-05 | Серверная сторона протокола устройств: ключ P-256 и рукопожатие, двоичные кадры потоков с кредитным окном, сессия JSON-RPC в обе стороны |
+| [mercurius-device](https://github.com/opencck/mercurius-device) | [device/](device/) | `0ab1287` | 2026-12-05 | Серверная сторона протокола устройств: ключ P-256 и рукопожатие, двоичные кадры потоков с кредитным окном, сессия JSON-RPC в обе стороны |
 
 Репозиторий `mercurius-command-policy` заведён, код пока в основном репозитории (`src/CommandPolicy/`) — так и сказано в его README (2026-11-20); срока выноса нет. `mercurius-browser-service` не используется: сервис браузера — модуль `mercurius-browser`.
 
@@ -29,7 +29,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
-| [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `39db62f` | 2026-12-05 | Клиент подключённой машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения; команда `mercurius-connect` |
+| [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `efcf467` | 2026-12-05 | Клиент подключённой машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения; команда `mercurius-connect` |
 
 ## Модули: сервисы, MCP, скиллы
 
@@ -73,6 +73,10 @@ compose, по умолчанию выключен ([Модули: сервисы
 - `connect` `fa43d88`, `39db62f`: `$/cancel` отменяет обработчик; метод `exec` (bash, CMD, PowerShell, дерево
   процессов, окно вывода, запрещённые переменные), локальная политика `policy.json`, журнал `actions.log`.
 - `i18n` `ff21919`: тексты `machine_run`, отказов машины и правил «никогда» для Windows.
+- Ревью этапа: `connect` `efcf467` — задание Windows (Job Object) завершает и осиротевших потомков, вывод CMD и
+  PowerShell в UTF-8, каталог на другой машине отклоняется до обращения к ней, `$/cancel` не теряется, больше
+  запрещённых переменных и форм маскирования; `device` `0ab1287` — отмена не подменяется ошибкой отправки
+  `$/cancel`; `i18n` `16fd7c7`.
 
 ### 2026-12-05 — device, connect, i18n: вход машин
 

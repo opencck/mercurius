@@ -284,6 +284,12 @@ final class ToolRound {
         $run = $this->runs->find($state->run->id) ?? $state->run;
         $alone = $this->areas?->unattended($run);
         if ($alone !== null && $this->approvals !== null && !$call->tool instanceof RequestsAccess) {
+            // spec: brief/connections.md#команды-на-машине — what a participant's resource does is decided by them, not by
+            //       the owner's list of what a job lacked: such a call is only refused
+            $holder = $call->tool instanceof Tool\DecidedByParticipant ? $call->tool->decider($call->args) : null;
+            if ($holder !== null && !$holder->isOwner()) {
+                return ToolResult::error(sprintf(t('agent.grants.holder_decides'), $holder->displayName ?? '#' . $holder->id));
+            }
             $keys = GrantKeys::of($call->tool, $call->args, $call->call->name);
             $label = SecretMasker::mask($call->tool instanceof GrantKeyed ? $call->tool->describe($call->args) : $call->call->name);
             $this->approvals->noteNeed($alone, $state->principal->id, $keys->exact, mb_substr($label, 0, 300));

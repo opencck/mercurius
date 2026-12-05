@@ -58,7 +58,7 @@ final class MachineConsole {
      *
      * @param array<string, string> $env
      */
-    public function classify(string $shell, string $command, array $env = [], ?string $stdin = null): Classification {
+    public function classify(string $shell, string $command, array $env = [], ?string $stdin = null, ?string $cwd = null): Classification {
         $class = match ($shell) {
             'cmd' => $this->cmd->classify($command),
             'powershell' => $this->powershell->classify($command),
@@ -66,6 +66,10 @@ final class MachineConsole {
         };
         if ($class->isRead() && ($env !== [] || $stdin !== null)) {
             return new Classification(Classification::CHANGE, t('machine.console.env_or_stdin'));
+        }
+        // a folder on another machine: even a read there sends the user's credentials
+        if ($class->isRead() && $cwd !== null && \OpenCCK\CommandPolicy\WindowsRules::remote($cwd)) {
+            return new Classification(Classification::CHANGE, t('commandpolicy.windows.remote_path'));
         }
         return $class;
     }
@@ -85,7 +89,7 @@ final class MachineConsole {
      * @return array{bool, string} success and the text for the model (already masked)
      */
     public function run(Member $principal, ?int $runId, Machine $machine, array $request, Cancellation $cancellation, bool $approved = false): array {
-        $class = $this->classify($request['shell'], $request['command'], $request['env'], $request['stdin']);
+        $class = $this->classify($request['shell'], $request['command'], $request['env'], $request['stdin'], $request['cwd']);
         $record = ['principal' => $principal->id, 'run' => $runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask($request['shell'] . ': ' . $request['command']), 'class' => $class->class, 'exit' => null, 'ms' => null, 'error' => null];
         if ($class->class === Classification::NEVER && !$approved) {
             $this->journal(['event' => 'refused', 'error' => $class->reason] + $record);

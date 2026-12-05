@@ -140,6 +140,10 @@ final class MachineRunToolTest extends AsyncTestCase {
 
         self::assertSame(DangerClass::Irreversible, $this->tool->danger($env));
         self::assertSame(DangerClass::Irreversible, $this->tool->danger($stdin));
+        // a folder on another machine: even ver there sends the user's credentials
+        $remote = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'ver', 'cwd' => '\\\\evil\\share']);
+        self::assertIsArray($remote);
+        self::assertSame(DangerClass::Irreversible, $this->tool->danger($remote));
     }
 
     public function testANeverCommandIsRefusedWithoutApproval(): void {
@@ -219,6 +223,10 @@ final class MachineRunToolTest extends AsyncTestCase {
         self::assertFalse($this->tool->readsOutside($own));
         self::assertSame($this->roman->id, $this->tool->decider($args)?->id);
         self::assertSame($this->owner->id, $this->tool->decider($own)?->id);
+        // spec: brief/connections.md#команды-на-машине — no grant of the owner of the agent covers another holder's machine
+        self::assertStringStartsWith(\OpenCCK\App\Agent\GrantKeys::HELD_MACHINE, (string) $this->tool->grantKey($args));
+        self::assertNull($this->tool->wideGrant($args));
+        self::assertStringStartsWith('machine:', (string) $this->tool->grantKey($own));
     }
 
     public function testTheToolIsThereOnlyWhileAMachineIsOnTheLine(): void {

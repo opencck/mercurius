@@ -111,6 +111,9 @@ final class PowerShellCommandClassifier {
         if ($raised !== null) {
             return new Classification(Classification::PRIVILEGED, $raised);
         }
+        if (WindowsRules::remote($command)) {
+            return new Classification(Classification::CHANGE, t('commandpolicy.windows.remote_path'));
+        }
         $words = self::words($command);
         if ($words === null) {
             return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.sintaksis_obolochki_prochitat_komandu_ne'));

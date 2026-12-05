@@ -34,6 +34,16 @@ final class GrantKeysTest extends TestCase {
         self::assertSame(['ssh-never:v2:base:abc', 'job:5|ssh-never:v2:base:abc'], $never->candidates('ssh_run', ['job:5']), 'no grant of the tool or of an area covers it');
     }
 
+    /** spec: brief/connections.md#команды-на-машине — no area or tool grant reaches raised rights, "never" or someone else's machine */
+    public function testMachineKeysThatStayApart(): void {
+        foreach (['machine-never:v1:cmd:3:abc', 'machine-sudo:v1:cmd:3:abc', 'machine-held:machine:v1:cmd:3:abc'] as $key) {
+            $keys = GrantKeys::of(new FakeKeyedTool('machine_run', $key), [], 'machine_run');
+            self::assertTrue($keys->strict, $key);
+            self::assertNotContains('tool:machine_run', $keys->candidates('machine_run', ['project:8']));
+            self::assertNotContains('area:project:8', $keys->candidates('machine_run', ['project:8']));
+        }
+    }
+
     public function testAWiderGrantOfTheToolStandsNextToTheExactOne(): void {
         $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
         $keys = GrantKeys::of(new SetModelRoleTool(new \OpenCCK\App\Agent\Model\ModelRoles($stores, $stores)), ['role' => 'cheap', 'model' => 'a/b'], 'set_model_role');

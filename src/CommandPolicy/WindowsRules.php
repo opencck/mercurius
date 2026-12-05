@@ -97,6 +97,14 @@ final class WindowsRules {
         return null;
     }
 
+    /**
+     * A UNC or device path anywhere: `\host\share`, `//host`, `\?\`, `\.\`. Reading there reaches another machine (and
+     * WebDAV the internet) and sends the user's credentials (NTLM) on the way — not a read of this machine.
+     */
+    public static function remote(string $command): bool {
+        return preg_match('~(?:^|[\s:\'"=])[\\\\/][\\\\/]~', $command) === 1;
+    }
+
     private static function flat(string $command): string {
         return strtolower(preg_replace('~\s+~', ' ', $command) ?? $command);
     }

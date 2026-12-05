@@ -50,6 +50,9 @@ final class CmdCommandClassifier {
         'sc' => ['sub' => 'query', 'operands' => 1, 'operand' => '~^[a-z0-9_.-]+$~i'],
     ];
 
+    /** commands of CMD itself, not programs: `dir.exe` would be a file found on PATH */
+    private const INTERNAL = ['dir', 'type', 'set', 'ver', 'vol'];
+
     private readonly WindowsRules $rules;
 
     /** @param list<string> $off rules the holder took off */
@@ -73,12 +76,17 @@ final class CmdCommandClassifier {
         if ($raised !== null) {
             return new Classification(Classification::PRIVILEGED, $raised);
         }
+        if (WindowsRules::remote($command)) {
+            return new Classification(Classification::CHANGE, t('commandpolicy.windows.remote_path'));
+        }
         if (preg_match('~[&|<>()^%!"@=;,`\r\n\x00-\x08\x0b\x0c\x0e-\x1f]~', $command) === 1) {
             return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.sintaksis_obolochki_prochitat_komandu_ne'));
         }
         $words = preg_split('~[ \t]+~', $command) ?: [];
-        $name = strtolower((string) preg_replace('~\.(exe|com)$~i', '', $words[0] ?? ''));
-        if (!isset(self::READERS[$name])) {
+        $spelled = strtolower($words[0] ?? '');
+        $name = (string) preg_replace('~\.(exe|com)$~', '', $spelled);
+        // a command of CMD itself spelled as a file runs whatever file of that name PATH holds
+        if (!isset(self::READERS[$name]) || ($spelled !== $name && in_array($name, self::INTERNAL, true))) {
             return new Classification(Classification::CHANGE, sprintf(t('commandpolicy.command_classifier.ne_v_spiske_chitayuschih_komand'), $words[0] ?? ''));
         }
         $refused = self::refused(array_slice($words, 1), self::READERS[$name]);

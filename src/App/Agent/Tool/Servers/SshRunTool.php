@@ -91,7 +91,7 @@ final class SshRunTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wide
         $class = $this->console->classify(Args::string($args, 'command') ?? '', Args::string($args, 'server'));
         $danger = $class->class === Classification::NEVER ? sprintf(t('tool.ssh_run.never_warning'), $class->reason) . "
 " : '';
-        return $danger . sprintf(t('tool.ssh_run.komanda_na_servere'), Args::string($args, 'server') ?? '', mb_substr(Args::string($args, 'command') ?? '', 0, 300));
+        return $danger . sprintf(t('tool.ssh_run.komanda_na_servere'), Args::string($args, 'server') ?? '', \OpenCCK\CommandPolicy\CardText::command(Args::string($args, 'command') ?? ''));
     }
 
     public function untrusted(): bool {
