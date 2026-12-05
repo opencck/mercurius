@@ -85,6 +85,9 @@ final class AttachmentIntakeTest extends AsyncTestCase {
 
         self::assertStringContainsString('MEDIA_SPEECH_MODELS', $result->text);
         self::assertStringContainsString('MEDIA_VIDEO_MODELS', $result->text);
+        // spec: brief/internet.md#приём — without a model the file still goes on: asked to forward a video, the agent
+        // said it could not because no video model was set
+        self::assertStringContainsString('переслать', $result->text);
     }
 
     public function testATextFileComesInsideTheUntrustedFrame(): void {
