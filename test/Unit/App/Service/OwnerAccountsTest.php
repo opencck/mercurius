@@ -20,25 +20,54 @@ final class OwnerAccountsTest extends TestCase {
         HomeChannel::usePrefixes([]);
     }
 
-    public function testSecondAccountJoinsTheOwner(): void {
+    public function testEachAccountIsAnOwnerOfItsOwnUntilLinked(): void {
         $members = new InMemoryMemberRepository();
         $owner = (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1', 'ws' => '']))->ensure($members, new InMemoryPrincipalMerge($members));
 
         self::assertNotNull($owner);
-        self::assertSame(['slack' => 'U1', 'telegram' => '42'], $members->identities($owner->id));
+        self::assertSame(['telegram' => '42'], $members->identities($owner->id), 'the first account is the participant returned');
+        $second = $members->findByIdentity('slack', 'U1');
+        self::assertNotNull($second);
+        self::assertNotSame($owner->id, $second->id, 'two accounts are two owners until /link joins them');
+        self::assertTrue($second->isOwner());
     }
 
-    public function testAStrangerHoldingTheAccountMergesIn(): void {
+    public function testAStrangerHoldingTheAccountBecomesAnOwner(): void {
         $members = new InMemoryMemberRepository();
         $stranger = $members->createVisitor('slack', 'U1', 'Кто-то');
         $merge = new InMemoryPrincipalMerge($members);
 
-        $owner = (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1']))->ensure($members, $merge);
+        (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1']))->ensure($members, $merge);
 
-        self::assertNotNull($owner);
-        self::assertTrue($owner->isOwner());
-        self::assertSame([[$stranger->id, $owner->id]], $merge->merged);
-        self::assertSame($owner->id, $members->findByIdentity('slack', 'U1')?->id);
+        self::assertSame([], $merge->merged);
+        $holder = $members->findByIdentity('slack', 'U1');
+        self::assertNotNull($holder);
+        self::assertSame($stranger->id, $holder->id);
+        self::assertTrue($holder->isOwner());
+    }
+
+    public function testAnOwnerIsWrittenToWhereTheyWroteLast(): void {
+        HomeChannel::usePrefixes(['slack' => 'slack:']);
+        $members = new InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $members->moveIdentity('slack', 'U1', $owner->id);
+        $directory = new OwnerDirectory($members, 'telegram', '42');
+        self::assertSame(['42'], $directory->chatIds(), 'before anyone wrote — the home channel');
+
+        $members->seen('slack', 'U1', new \DateTimeImmutable('2026-12-05 11:00 UTC'));
+        self::assertSame(['slack:U1'], $directory->chatIds());
+        self::assertSame('slack:U1', $directory->chatId());
+
+        $members->seen('telegram', '42', new \DateTimeImmutable('2026-12-05 12:00 UTC'));
+        self::assertSame(['42'], $directory->chatIds());
+    }
+
+    public function testTwoOwnersAreEachWrittenToInTheirOwnMessenger(): void {
+        HomeChannel::usePrefixes(['slack' => 'slack:']);
+        $members = new InMemoryMemberRepository();
+        (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1']))->ensure($members, new InMemoryPrincipalMerge($members));
+
+        self::assertSame(['42', 'slack:U1'], (new OwnerDirectory($members, 'telegram', '42'))->chatIds());
     }
 
     public function testAnOwnerPressFromAnyMessenger(): void {

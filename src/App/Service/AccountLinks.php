@@ -200,7 +200,8 @@ final class AccountLinks implements CallbackHandler {
             return t('link.already');
         }
         // the participant of the accounts from .env stays: the start, the A2A key and the jobs of the owner hold its number
-        [$stays, $leaves] = $this->anchored($holder) && !$this->anchored($issuer) ? [$holder, $issuer] : [$issuer, $holder];
+        // of two such participants, the one of the first account from .env (the first owner) stays
+        [$stays, $leaves] = $this->anchor($holder) < $this->anchor($issuer) ? [$holder, $issuer] : [$issuer, $holder];
         $read = $this->readPersonal;
         $memory = $read === null ? '' : self::quietly(static fn(): string => $read($leaves->id), '');
         try {
@@ -249,16 +250,20 @@ final class AccountLinks implements CallbackHandler {
     }
 
     /** Whether a participant holds an account from .env. */
-    private function anchored(Member $member): bool {
+    /** The place of the participant's first account in the order of .env; PHP_INT_MAX — none of theirs is there. */
+    private function anchor(Member $member): int {
         if ($this->configured === null) {
-            return false;
+            return PHP_INT_MAX;
         }
-        foreach ($this->principals->identities($member->id) as $channel => $id) {
-            if ($this->configured->owns($channel, $id)) {
-                return true;
+        $mine = $this->principals->identities($member->id);
+        $place = 0;
+        foreach ($this->configured->all() as $channel => $id) {
+            if (($mine[$channel] ?? null) === $id) {
+                return $place;
             }
+            $place++;
         }
-        return false;
+        return PHP_INT_MAX;
     }
 
     /** The higher of two roles: one with the permission owner, else the one first in the owners' order. */

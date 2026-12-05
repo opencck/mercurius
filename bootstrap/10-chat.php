@@ -305,6 +305,8 @@ $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $ownerAccounts,
 );
 $chat->useLinks($accountLinks);
+// spec: brief/channels.md#домашний-канал — the messenger a person wrote from last is where they are reached
+$chat->useSeen($principals->seen(...));
 // spec: brief/channels.md#поток-проекта-в-нескольких-местах — a project with several places gets everything in each
 $projectMirror = new \OpenCCK\App\Service\ProjectMirror(
     $projectRepository,

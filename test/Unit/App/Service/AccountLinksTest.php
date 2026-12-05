@@ -188,6 +188,20 @@ final class AccountLinksTest extends TestCase {
         self::assertSame([[$second->id, $configured->id]], $this->merge->merged, 'the owner from .env is never merged away');
     }
 
+    public function testOfTwoConfiguredOwnersTheFirstAccountStays(): void {
+        HomeChannel::usePrefixes(['ws' => 'ws:', 'slack' => 'slack:']);
+        $links = new AccountLinks($this->members, $this->store, $this->merge, $this->channel, 'owners', configured: new \OpenCCK\App\Service\OwnerAccounts(['telegram' => '1', 'slack' => 'U1']));
+        $telegram = $this->members->ensureOwner('telegram', '1', 'Владелец');
+        $slack = $this->members->ensureOwner('slack', 'U1', 'Владелец в Slack');
+
+        // the code is issued in Slack and entered in Telegram: the participant of the first account still stays
+        $links->redeem('telegram', '1', null, $this->codeOf($links, $slack));
+        $links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:y', 'u1'));
+
+        self::assertSame([[$slack->id, $telegram->id]], $this->merge->merged);
+        self::assertSame(['slack' => 'U1', 'telegram' => '1'], $this->members->identities($telegram->id));
+    }
+
     public function testOneAccountPerMessenger(): void {
         $anna = $this->person('telegram', '10', 'Анна');
 

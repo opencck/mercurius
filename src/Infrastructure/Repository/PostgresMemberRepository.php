@@ -116,6 +116,30 @@ final class PostgresMemberRepository implements MemberRepository {
         return $found;
     }
 
+    public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void {
+        // a minute is precise enough: a burst of messages does not write the row on each one
+        $this->db->execute(
+            "UPDATE channel_identities SET last_seen_at = ? WHERE channel = ? AND external_id = ?
+             AND (last_seen_at IS NULL OR last_seen_at < ?::timestamptz - interval '1 minute' OR last_seen_at > ?::timestamptz)",
+            [$at->format(DATE_ATOM), $channel, $externalId, $at->format(DATE_ATOM), $at->format(DATE_ATOM)],
+        );
+    }
+
+    public function lastSeen(int $principalId): array {
+        $channels = [];
+        foreach ($this->db->execute(
+            'SELECT channel, max(last_seen_at) AS at FROM channel_identities WHERE principal_id = ? AND last_seen_at IS NOT NULL
+             GROUP BY channel ORDER BY at DESC, channel',
+            [$principalId],
+        ) as $row) {
+            $channel = $row['channel'] ?? null;
+            if (is_string($channel)) {
+                $channels[] = $channel;
+            }
+        }
+        return $channels;
+    }
+
     public function moveIdentity(string $channel, string $externalId, int $to): void {
         $this->db->execute(
             'INSERT INTO channel_identities (channel, external_id, principal_id) VALUES (?, ?, ?)

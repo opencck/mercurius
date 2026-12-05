@@ -42,10 +42,15 @@ final class OwnerDirectory {
         $this->homeInitial = HomeChannel::chatOf($home, $configured);
     }
 
-    /** The private chat of an owner: at home, else in the messenger of the configured account, else any they have. */
+    /**
+     * The private chat of an owner: in the messenger they wrote from last, else at home, else in the messenger of the
+     * configured account, else any they have.
+     *
+     * spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
+     */
     private function chatOfOwner(Member $owner): ?string {
         $mine = $this->principals->identities($owner->id);
-        foreach (array_unique([$this->home, $this->channel]) as $channel) {
+        foreach ([...array_diff($this->principals->lastSeen($owner->id), ['a2a', 'mcp']), $this->home, $this->channel] as $channel) {
             if (isset($mine[$channel])) {
                 return HomeChannel::chatOf($channel, $mine[$channel]);
             }

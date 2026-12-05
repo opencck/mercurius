@@ -61,6 +61,16 @@ interface MemberRepository {
      */
     public function identities(int $principalId): array;
 
+    /** The person wrote from this account at this moment; an account of nobody changes nothing. */
+    public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void;
+
+    /**
+     * The channels a participant wrote from, the last one first; channels never written from are not listed.
+     *
+     * @return list<string>
+     */
+    public function lastSeen(int $principalId): array;
+
     /** The account passes to a participant: added when it is nobody's, taken from its holder otherwise. */
     public function moveIdentity(string $channel, string $externalId, int $to): void;
 

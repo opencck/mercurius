@@ -335,6 +335,14 @@ final class ChatService implements MessageHandler {
     }
 
     /** spec: brief/participants.md#связь-учётных-записей */
+    /** @var (\Closure(string, string, \DateTimeImmutable): void)|null */
+    private ?\Closure $seen = null;
+
+    /** @param \Closure(string, string, \DateTimeImmutable): void $seen marks the account (channel, id) a person wrote from */
+    public function useSeen(\Closure $seen): void {
+        $this->seen = $seen;
+    }
+
     public function useLinks(AccountLinks $links): void {
         $this->links = $links;
     }
@@ -365,6 +373,14 @@ final class ChatService implements MessageHandler {
 
     public function handle(IncomingMessage $message): void {
         $this->gone = [];
+        // spec: brief/channels.md#домашний-канал — a person is written to in the messenger they wrote from last
+        if (!$message->fromBot && $this->seen !== null) {
+            try {
+                ($this->seen)($message->channel, $message->userId, $message->receivedAt);
+            } catch (\Throwable $e) {
+                $this->logger->warning('The account a person wrote from was not marked', ['error' => $e::class]);
+            }
+        }
         // spec: brief/channels.md#поток-проекта-в-нескольких-местах — the words of a person in one place of a project reach
         //       its other places; each place is written to on its own, nobody waits for them here
         if (!$message->isPrivateChat && $this->mirror !== null) {

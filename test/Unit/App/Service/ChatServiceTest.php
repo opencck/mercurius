@@ -39,6 +39,19 @@ final class ChatServiceTest extends AsyncTestCase {
         self::assertSame([], $stack->llm->requests);
     }
 
+    public function testEveryMessageOfAPersonMarksTheAccountItCameFrom(): void {
+        $stack = new AgentStack();
+        $seen = [];
+        $stack->chat->useSeen(static function (string $channel, string $user) use (&$seen): void {
+            $seen[] = $channel . ':' . $user;
+        });
+
+        $stack->say('/start');
+        $stack->sayInGroup('привет всем', '77');
+
+        self::assertSame(['telegram:42', 'telegram:77'], $seen);
+    }
+
     public function testStartInSlackSaysHowToTypeACommand(): void {
         $stack = new AgentStack();
         $stack->say('/start');

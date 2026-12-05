@@ -98,6 +98,22 @@ abstract class MemberStoreContract extends AsyncTestCase {
         self::assertSame(['telegram' => $this->externalId], $this->principals->identities($first->id));
     }
 
+    public function testTheMessengerWrittenFromLastComesFirst(): void {
+        // spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
+        $visitor = $this->principals->createVisitor('telegram', $this->externalId, 'Гость');
+        $this->principals->moveIdentity('slack', 's-' . $this->externalId, $visitor->id);
+        self::assertSame([], $this->principals->lastSeen($visitor->id), 'nobody wrote yet');
+
+        $this->principals->seen('telegram', $this->externalId, new \DateTimeImmutable('2026-12-05 10:00 UTC'));
+        $this->principals->seen('slack', 's-' . $this->externalId, new \DateTimeImmutable('2026-12-05 11:00 UTC'));
+        self::assertSame(['slack', 'telegram'], $this->principals->lastSeen($visitor->id));
+
+        $this->principals->seen('telegram', $this->externalId, new \DateTimeImmutable('2026-12-05 12:00 UTC'));
+        self::assertSame(['telegram', 'slack'], $this->principals->lastSeen($visitor->id));
+        $this->principals->seen('slack', 'nobody-' . $this->externalId, new \DateTimeImmutable('2026-12-05 13:00 UTC'));
+        self::assertSame(['telegram', 'slack'], $this->principals->lastSeen($visitor->id), 'an unknown account changes nothing');
+    }
+
     public function testTheLastIdentityIsNotUnbound(): void {
         $visitor = $this->principals->createVisitor('telegram', $this->externalId, 'Гость');
         $this->principals->moveIdentity('ws', 'w-' . $this->externalId, $visitor->id);

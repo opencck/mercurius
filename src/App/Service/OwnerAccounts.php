@@ -7,6 +7,7 @@ namespace OpenCCK\App\Service;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberKind;
 use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\MemberRepository;
 use OpenCCK\Domain\Repository\PrincipalMerge;
 
@@ -48,22 +49,27 @@ final class OwnerAccounts {
         return null;
     }
 
-    /** The participant of the configured accounts, made at the first start; null — no account is configured. */
+    /**
+     * Each configured account is an owner: a participant of its own until the person joins them with /link, so a card
+     * reaches each in its own messenger. Whoever wrote from such an account before becomes that owner.
+     *
+     * spec: brief/participants.md#связь-учётных-записей — the accounts from .env are owners; /link joins them
+     *
+     * @return Member|null the owner of the first account; null — no account is configured
+     */
     public function ensure(MemberRepository $principals, PrincipalMerge $merge): ?Member {
-        $owner = null;
+        $first = null;
         foreach ($this->accounts as $channel => $id) {
-            if ($owner === null) {
-                $owner = $principals->ensureOwner($channel, $id, null);
-                continue;
-            }
             $holder = $principals->findByIdentity($channel, $id);
-            if ($holder === null) {
-                $principals->moveIdentity($channel, $id, $owner->id);
-            } elseif ($holder->id !== $owner->id && $holder->kind === MemberKind::Human) {
-                $merge->merge($holder->id, $owner->id, AccountLinks::higher($owner->role, $holder->role), MemberStatus::Active);
-                $owner = $principals->find($owner->id) ?? $owner;
+            if ($holder === null || $holder->kind !== MemberKind::Human) {
+                $owner = $principals->ensureOwner($channel, $id, null);
+            } elseif (!$holder->isOwner() || $holder->status !== MemberStatus::Active) {
+                $owner = $principals->setRole($holder->id, $holder->isOwner() ? $holder->role : Role::admin(), MemberStatus::Active) ?? $holder;
+            } else {
+                $owner = $holder;
             }
+            $first ??= $owner;
         }
-        return $owner;
+        return $first;
     }
 }

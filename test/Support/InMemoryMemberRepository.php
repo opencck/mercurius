@@ -79,6 +79,27 @@ final class InMemoryMemberRepository implements MemberRepository {
         return null;
     }
 
+    /** @var array<string, \DateTimeImmutable> channel:external id => when written from */
+    private array $seen = [];
+
+    public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void {
+        if (isset($this->identities[$channel . ':' . $externalId])) {
+            $this->seen[$channel . ':' . $externalId] = $at;
+        }
+    }
+
+    public function lastSeen(int $principalId): array {
+        $at = [];
+        foreach ($this->seen as $key => $when) {
+            [$channel] = explode(':', $key, 2);
+            if (($this->identities[$key] ?? null) === $principalId && (!isset($at[$channel]) || $at[$channel] < $when)) {
+                $at[$channel] = $when;
+            }
+        }
+        uksort($at, static fn(string $a, string $b): int => [$at[$b], $a] <=> [$at[$a], $b]);
+        return array_keys($at);
+    }
+
     public function identities(int $principalId): array {
         $found = [];
         ksort($this->identities);
@@ -123,8 +144,9 @@ final class InMemoryMemberRepository implements MemberRepository {
     }
 
     public function ensureOwner(string $channel, string $externalId, ?string $displayName): Member {
-        $owner = $this->findByIdentity($channel, $externalId) ?? ($this->ownerId !== null ? $this->principals[$this->ownerId] : $this->add(Role::admin(), $displayName, MemberStatus::Active));
-        $this->ownerId = $owner->id;
+        // as in Postgres: an account of nobody is a new owner
+        $owner = $this->findByIdentity($channel, $externalId) ?? $this->add(Role::admin(), $displayName, MemberStatus::Active);
+        $this->ownerId ??= $owner->id;
         $this->identities[$channel . ':' . $externalId] ??= $owner->id;
         return $owner;
     }
