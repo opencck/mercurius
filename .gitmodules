@@ -167,7 +167,7 @@
 	shallow = true
 [submodule "clients/connect"]
 	path = clients/connect
-	url = git@github.com:opencck/mercurius-connect.git
+	url = https://github.com/opencck/mercurius-connect.git
 [submodule "packages/device"]
 	path = packages/device
-	url = git@github.com:opencck/mercurius-device.git
+	url = https://github.com/opencck/mercurius-device.git
