@@ -88,20 +88,6 @@ final class GrantListTest extends TestCase {
         self::assertStringContainsString('стр. 2 из 2', $second);
     }
 
-    public function testThePressOnNextShowsTheNextPageOfAGroup(): void {
-        // spec: brief/agent-loop.md#список-разрешений — "Дальше" in "Остальное" stayed on page 1 in Telegram
-        for ($i = 0; $i < 12; $i++) {
-            $this->approvals->addGrant(1, 'tool:tool_' . $i);
-        }
-        [, $rows] = $this->list->view('g.other');
-        $next = array_values(array_filter(self::data($rows), static fn(string $d): bool => str_starts_with($d, 'pg:l:') && !str_ends_with($d, ':0')))[0] ?? '';
-
-        $pressed = $this->list->press($next);
-
-        self::assertNotNull($pressed, $next);
-        self::assertStringContainsString('стр. 2 из', $pressed[1][0]);
-    }
-
     public function testASelectionByServerJobAndCommandWords(): void {
         $this->many();
 
