@@ -21,6 +21,8 @@ final class OwnerDirectory {
     private string $home;
     /** the configured account of the owner in the home channel, as a chat */
     private ?string $homeInitial = null;
+    /** @var list<string> the messengers that are on; empty — not known, every channel counts */
+    private array $connected = [];
 
     public function __construct(
         private readonly MemberRepository $principals,
@@ -36,9 +38,12 @@ final class OwnerDirectory {
      * spec: brief/channels.md#домашний-канал — the owners are written to in the home channel
      *
      * @param string|null $configured the configured account of the owner there; null — none
+     * @param list<string> $connected the messengers that are on: an account in one that is off (Telegram without a
+     *        token) is not where the owner is reached (spec: brief/connections.md#вход-клиента-без-мессенджеров)
      */
-    public function useHome(string $home, ?string $configured): void {
+    public function useHome(string $home, ?string $configured, array $connected = []): void {
         $this->home = $home;
+        $this->connected = $connected;
         $this->homeInitial = HomeChannel::chatOf($home, $configured);
     }
 
@@ -51,16 +56,20 @@ final class OwnerDirectory {
     private function chatOfOwner(Member $owner): ?string {
         $mine = $this->principals->identities($owner->id);
         foreach ([...array_diff($this->principals->lastSeen($owner->id), ['a2a', 'mcp']), $this->home, $this->channel] as $channel) {
-            if (isset($mine[$channel])) {
+            if (isset($mine[$channel]) && $this->on($channel)) {
                 return HomeChannel::chatOf($channel, $mine[$channel]);
             }
         }
         foreach ($mine as $channel => $id) {
-            if (($chat = HomeChannel::chatOf($channel, $id)) !== null && !in_array($channel, ['a2a', 'mcp'], true)) {
+            if ($this->on($channel) && ($chat = HomeChannel::chatOf($channel, $id)) !== null && !in_array($channel, ['a2a', 'mcp'], true)) {
                 return $chat;
             }
         }
         return null;
+    }
+
+    private function on(string $channel): bool {
+        return $this->connected === [] || in_array($channel, $this->connected, true);
     }
 
     /** The configured address until an owner has one. */

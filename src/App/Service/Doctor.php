@@ -179,12 +179,20 @@ final class Doctor {
     private function settings(): array {
         $raw = fn(string $name): ?string => Env::raw($this->env, $name);
         $out = [];
-        $out[] = $raw('TELEGRAM_BOT_TOKEN') !== null && preg_match('~^\d+:[\w-]{30,}$~', (string) $raw('TELEGRAM_BOT_TOKEN')) === 1
-            ? [self::OK, t('service.doctor.token_bota'), t('service.doctor.zadan')]
-            : [self::FAIL, t('service.doctor.token_bota'), t('service.doctor.telegram_bot_token_pust_ili')];
-        $out[] = ctype_digit((string) $raw('TELEGRAM_ADMIN_ID'))
-            ? [self::OK, t('service.doctor.vladelets'), t('service.doctor.telegram_admin_id_zadan')]
-            : [self::FAIL, t('service.doctor.vladelets'), t('service.doctor.telegram_admin_id_chislovoy_id')];
+        // spec: brief/connections.md#вход-клиента-без-мессенджеров — without a bot token and an owner id Telegram is off;
+        //       then the desktop entrance (APP_URL and SECRETS_KEY) or Slack has to reach the agent
+        $telegramOff = $raw('TELEGRAM_BOT_TOKEN') === null && $raw('TELEGRAM_ADMIN_ID') === null;
+        if ($telegramOff) {
+            $reachable = ($raw('APP_URL') !== null && $raw('SECRETS_KEY') !== null) || ($raw('SLACK_BOT_TOKEN') !== null && $raw('SLACK_APP_TOKEN') !== null);
+            $out[] = $reachable ? [self::OK, 'Telegram', t('service.doctor.telegram_off')] : [self::FAIL, 'Telegram', t('service.doctor.no_channel')];
+        } else {
+            $out[] = $raw('TELEGRAM_BOT_TOKEN') !== null && preg_match('~^\d+:[\w-]{30,}$~', (string) $raw('TELEGRAM_BOT_TOKEN')) === 1
+                ? [self::OK, t('service.doctor.token_bota'), t('service.doctor.zadan')]
+                : [self::FAIL, t('service.doctor.token_bota'), t('service.doctor.telegram_bot_token_pust_ili')];
+            $out[] = ctype_digit((string) $raw('TELEGRAM_ADMIN_ID'))
+                ? [self::OK, t('service.doctor.vladelets'), t('service.doctor.telegram_admin_id_zadan')]
+                : [self::FAIL, t('service.doctor.vladelets'), t('service.doctor.telegram_admin_id_chislovoy_id')];
+        }
         $out[] = match (true) {
             $raw('OPENROUTER_API_KEY') !== null => [self::OK, t('service.doctor.modeli'), t('service.doctor.klyuch_openrouter_zadan')],
             $raw('OPENAI_API_KEY') !== null => [self::OK, t('service.doctor.modeli'), t('service.doctor.klyuch_openai_zadan')],
@@ -225,9 +233,10 @@ final class Doctor {
         };
         // the webhook goes to TELEGRAM_WEBHOOK_URL when it is set (a local server, an address of the installation), else APP_URL
         $appUrl = $raw('TELEGRAM_MODE') === 'polling' ? null : ($raw('TELEGRAM_WEBHOOK_URL') ?? $raw('APP_URL'));
-        $out[] = $appUrl !== null
+        $out[] = $telegramOff ? null : ($appUrl !== null
             ? ($raw('TELEGRAM_WEBHOOK_SECRET') !== null ? [self::OK, 'Telegram', t('service.doctor.webhook_na') . $appUrl] : [self::FAIL, 'Telegram', t('service.doctor.app_url_zadan_a_telegram')])
-            : [self::OK, 'Telegram', t('service.doctor.long_polling_app_url_pust')];
+            : [self::OK, 'Telegram', t('service.doctor.long_polling_app_url_pust')]);
+        $out = array_values(array_filter($out, static fn(?array $line): bool => $line !== null));
         $zone = $raw('OWNER_TIMEZONE') ?? '+03:00';
         try {
             new DateTimeZone($zone);

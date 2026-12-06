@@ -82,6 +82,18 @@ final class DoctorTest extends AsyncTestCase {
         self::assertMatchesRegularExpression('~Ошибок: \d+, предупреждений: \d+\.~', $text);
     }
 
+    /** spec: brief/connections.md#вход-клиента-без-мессенджеров */
+    public function testWithoutTelegramTheDesktopEntranceMustWork(): void {
+        $off = self::results(['OPENROUTER_API_KEY' => 'k', 'SECRETS_KEY' => base64_encode(str_repeat('k', 32)), 'APP_URL' => 'https://bot.example']);
+        self::assertStringContainsString('✅ Telegram: ' . \Mercurius\I18n\t('service.doctor.telegram_off'), $off);
+        self::assertStringNotContainsString('❌ Токен бота', $off);
+        self::assertStringNotContainsString('❌ Владелец', $off);
+        self::assertStringNotContainsString('TELEGRAM_WEBHOOK_SECRET', $off);
+
+        $nowhere = self::results(['OPENROUTER_API_KEY' => 'k']);
+        self::assertStringContainsString('❌ Telegram: ' . \Mercurius\I18n\t('service.doctor.no_channel'), $nowhere);
+    }
+
     public function testAGoogleKeyOfTheWrongKindIsNamed(): void {
         // spec: brief/models.md#провайдеры-gemini-и-vertex
         $text = self::results(['GEMINI_API_KEY' => '{"type":"service_account"}', 'VERTEX_CREDENTIALS' => 'AIza-not-json']);

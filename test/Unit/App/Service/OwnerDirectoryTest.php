@@ -51,6 +51,21 @@ final class OwnerDirectoryTest extends AsyncTestCase {
         self::assertSame(['100', '100'], $handler->pressed);
     }
 
+    /** spec: brief/connections.md#вход-клиента-без-мессенджеров — a messenger switched off is not where the owner is reached */
+    public function testAnOwnerIsNotReachedInAMessengerThatIsOff(): void {
+        \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
+        $principals = new InMemoryMemberRepository();
+        $owner = $principals->ensureOwner('telegram', '100', 'Owner');
+        $principals->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
+        $principals->seen('telegram', '100', new \DateTimeImmutable());
+        $directory = new OwnerDirectory($principals, 'ws', 'p' . $owner->id);
+
+        $directory->useHome('ws', null, ['ws']);
+
+        self::assertSame('ws:p' . $owner->id, $directory->chatId(), 'Telegram is off: the desktop client, not the last messenger');
+        self::assertSame(['ws:p' . $owner->id], $directory->chatIds());
+    }
+
     public function testTwoOwnersBothRecognised(): void {
         $principals = new InMemoryMemberRepository();
         $first = $principals->ensureOwner('telegram', '100', 'Первый');

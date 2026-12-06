@@ -112,8 +112,10 @@ $app = (new App($logger))
     ->addHandler(fn(App $app): TraceRetentionModule => new TraceRetentionModule($traces, $traceSettings->retentionDays, $app->getLogger()))
     ->addHandler(fn(App $app): MemoryConsolidationModule => new MemoryConsolidationModule($consolidation, $memorySettings->checkHour, $app->getLogger(), $consolidationJournal, $lossGuard, $sleeps))
     ->addHandler(fn(App $app): SchedulerModule => new SchedulerModule($jobScheduler, $jobRepository, $app->getLogger()))
-    ->addHandler(fn(App $app): \OpenCCK\Infrastructure\Module\PeerModule => new \OpenCCK\Infrastructure\Module\PeerModule($peerNetwork, $a2aServer, $app->getLogger()))
-    ->addHandler(fn(App $app): TelegramModule => new TelegramModule(
+    ->addHandler(fn(App $app): \OpenCCK\Infrastructure\Module\PeerModule => new \OpenCCK\Infrastructure\Module\PeerModule($peerNetwork, $a2aServer, $app->getLogger()));
+// spec: brief/connections.md#вход-клиента-без-мессенджеров — Telegram runs only with a bot token
+if ($telegram->enabled) {
+    $app->addHandler(fn(App $app): TelegramModule => new TelegramModule(
         $telegramApi,
         $telegram,
         new LongPolling($telegramApi, $parser, $dispatcher, $deduplicator, $app->getLogger()),
@@ -125,6 +127,7 @@ $app = (new App($logger))
             }
         },
     ));
+}
 // spec: brief/channels.md#slack-подключение — Socket Mode, when the Slack tokens are set
 if ($slackGateway !== null) {
     $app->addHandler(fn(App $app): \OpenCCK\Infrastructure\Module\SlackModule => new \OpenCCK\Infrastructure\Module\SlackModule(

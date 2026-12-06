@@ -68,7 +68,10 @@ $logger->info('Migrations checked', ['applied' => $applied]);
 // spec: brief/participants.md#свои-роли — a running instance moves to roles with the permission owner before anything reads a role
 // spec: brief/participants.md#связь-учётных-записей — the owner's accounts from .env, one per messenger
 $ownerAccounts = new \OpenCCK\App\Service\OwnerAccounts([TelegramChannel::NAME => $telegram->ownerId, \Mercurius\Messenger\Slack\SlackChannel::NAME => \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SLACK_ADMIN_ID') ?? '']);
-[$firstOwnerChannel, $firstOwnerId] = $ownerAccounts->first() ?? [TelegramChannel::NAME, $telegram->ownerId];
+// spec: brief/connections.md#вход-клиента-без-мессенджеров — with no messenger account at all the first owner has a
+//       neutral identity, and is reached in the private chat of the desktop client (`ws:p<id>`)
+$messengerless = !$telegram->enabled && $ownerAccounts->first() === null;
+[$firstOwnerChannel, $firstOwnerId] = $ownerAccounts->first() ?? ($telegram->enabled ? [TelegramChannel::NAME, $telegram->ownerId] : ['local', 'owner']);
 $upgraded = (new \OpenCCK\App\Service\OwnerRoleUpgrade($db))->run($firstOwnerChannel, $firstOwnerId);
 if ($upgraded > 0) {
     $logger->notice('Owner roles upgraded', ['members' => $upgraded]);
@@ -81,7 +84,13 @@ $principals = new PostgresMemberRepository($db);
 // spec: brief/participants.md#связь-учётных-записей — the configured accounts are the owner's at once; whoever wrote from one
 // before is merged into the owner
 $configOwner = $ownerAccounts->ensure($principals, new \OpenCCK\Infrastructure\Repository\PostgresPrincipalMerge($db))
+    // an instance that already has an owner and switched its messengers off keeps that owner, not a second one
+    ?? ($messengerless ? $principals->owner() : null)
     ?? $principals->ensureOwner($firstOwnerChannel, $firstOwnerId, null);
+if ($messengerless) {
+    $principals->bindIdentity($configOwner->id, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME, 'p' . $configOwner->id);
+    [$firstOwnerChannel, $firstOwnerId] = [\Mercurius\Messenger\Websocket\WebsocketChannel::NAME, 'p' . $configOwner->id];
+}
 $ownerDirectory = new \OpenCCK\App\Service\OwnerDirectory($principals, $firstOwnerChannel, $firstOwnerId);
 // spec: brief/participants.md#несколько-пользователей — the owner reads every secret but a former owner's
 $vault = new Vault(new PostgresSecretRepository($db), $vaultSettings->key(), hidden: $ownerDirectory->isFormerOwner(...));

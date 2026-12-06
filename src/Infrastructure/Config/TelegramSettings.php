@@ -8,6 +8,8 @@ use SensitiveParameter;
 
 /**
  * Telegram bot settings. With a public APP_URL the bot uses a webhook (secret required), otherwise long polling.
+ * Without TELEGRAM_BOT_TOKEN Telegram is off: the agent works through the desktop client and other channels
+ * (spec: brief/connections.md#вход-клиента-без-мессенджеров).
  * The way to Telegram: directly, through a proxy (TELEGRAM_PROXY: http, socks5, socks5h) or through the VLESS of the
  * models (TELEGRAM_PROXY=vless); the cloud Bot API or a local telegram-bot-api server (TELEGRAM_API_URL), which takes
  * files up to 2000 MB.
@@ -22,7 +24,7 @@ final class TelegramSettings {
     private readonly ?string $webhookSecret;
     private readonly ?string $route;
 
-    /** @param non-empty-string $ownerId */
+    /** @param string $ownerId the owner's Telegram id; empty when Telegram is off */
     private function __construct(
         #[SensitiveParameter] string $token,
         public readonly string $ownerId,
@@ -35,6 +37,8 @@ final class TelegramSettings {
         public readonly int $fileLimit = self::CLOUD_FILE_LIMIT,
         /** where a local server keeps files (mounted read-only into the application at the same path) */
         public readonly string $filesRoot = self::LOCAL_FILES,
+        /** false — no bot token: Telegram is switched off */
+        public readonly bool $enabled = true,
     ) {
         $this->token = $token;
         $this->webhookSecret = $webhookSecret;
@@ -46,6 +50,13 @@ final class TelegramSettings {
      * @throws ConfigException
      */
     public static function fromEnv(array $env, ?string $appUrl): self {
+        if (Env::raw($env, 'TELEGRAM_BOT_TOKEN') === null) {
+            // an owner id without a bot is a half-done setup, not a choice: name what is missing
+            if (Env::raw($env, 'TELEGRAM_ADMIN_ID') !== null) {
+                throw ConfigException::invalid('TELEGRAM_BOT_TOKEN', 'the bot token for TELEGRAM_ADMIN_ID, or neither of them to run without Telegram');
+            }
+            return new self('', '', null, null, enabled: false);
+        }
         $token = Env::required($env, 'TELEGRAM_BOT_TOKEN');
         if (!preg_match('/^\d+:[A-Za-z0-9_-]{30,}$/', $token)) {
             throw ConfigException::invalid('TELEGRAM_BOT_TOKEN', 'a bot token like 123456:ABC...');
@@ -151,6 +162,6 @@ final class TelegramSettings {
 
     /** @return array<string, string|int|null> */
     public function __debugInfo(): array {
-        return ['token' => '***', 'ownerId' => $this->ownerId, 'webhookUrl' => $this->webhookUrl, 'webhookSecret' => $this->webhookSecret === null ? null : '***', 'route' => $this->route === null ? null : '***', 'apiUrl' => $this->apiUrl, 'fileLimit' => $this->fileLimit];
+        return ['enabled' => $this->enabled ? 'yes' : 'no', 'token' => '***', 'ownerId' => $this->ownerId, 'webhookUrl' => $this->webhookUrl, 'webhookSecret' => $this->webhookSecret === null ? null : '***', 'route' => $this->route === null ? null : '***', 'apiUrl' => $this->apiUrl, 'fileLimit' => $this->fileLimit];
     }
 }

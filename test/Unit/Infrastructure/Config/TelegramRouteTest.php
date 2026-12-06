@@ -115,4 +115,27 @@ final class TelegramRouteTest extends TestCase {
         $this->expectException(ConfigException::class);
         TelegramSettings::fromEnv(self::BASE + ['TELEGRAM_MODE' => 'webhook'], null);
     }
+
+    /** spec: brief/connections.md#вход-клиента-без-мессенджеров — the bot token is not required any more */
+    public function testWithoutABotTokenTelegramIsOff(): void {
+        $off = TelegramSettings::fromEnv([], 'https://agent.example');
+
+        self::assertFalse($off->enabled);
+        self::assertSame('', $off->ownerId);
+        self::assertNull($off->webhookUrl);
+        self::assertNull($off->webhookSecret());
+        self::assertTrue(TelegramSettings::fromEnv(self::BASE, null)->enabled);
+    }
+
+    public function testAnOwnerIdWithoutATokenIsAMistakeNamedAsSuch(): void {
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('TELEGRAM_BOT_TOKEN');
+        TelegramSettings::fromEnv(['TELEGRAM_ADMIN_ID' => '42'], null);
+    }
+
+    public function testATokenStillNeedsTheOwner(): void {
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('TELEGRAM_ADMIN_ID');
+        TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::BASE['TELEGRAM_BOT_TOKEN']], null);
+    }
 }

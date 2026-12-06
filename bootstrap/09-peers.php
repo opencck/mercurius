@@ -99,7 +99,7 @@ $peerNetwork = new \OpenCCK\App\Peer\PeerNetwork(
     $conversations,
     $transcript,
     $channel,
-    $selfUrl ?? 'local:' . $telegram->ownerId,
+    $selfUrl ?? 'local:' . ($telegram->ownerId === '' ? 'owner' : $telegram->ownerId),
     $logger,
     $agentIdentity,
     static fn(): ?Member => $ownerDirectory->principal(),

@@ -196,13 +196,14 @@ if ($sandbox !== null) {
     });
 }
 if (!$memorySettings->hasSecret()) {
-    $logger->warning('MEMORY_SECRET is not set: the key of forgotten texts comes from the bot token');
+    $logger->warning($telegram->enabled ? 'MEMORY_SECRET is not set: the key of forgotten texts comes from the bot token' : 'MEMORY_SECRET is not set: the key of forgotten texts comes from SECRETS_KEY');
 }
 $proposals = new Proposals(
     $memoryStore,
     $textAnalyzer,
     new ContentScreen(static fn(string $text): bool => SecretMasker::mask($text) !== $text),
-    $memorySettings->key($telegram->token()),
+    // without Telegram the seed is the vault key; neither — the key of forgotten texts is weak, and the warning says so
+    $memorySettings->key($telegram->enabled ? $telegram->token() : (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_KEY') ?? '')),
     // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — «завтра» of a fact gets its date, by the owner's day
     static fn(): DateTimeImmutable => new DateTimeImmutable('now', new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'OWNER_TIMEZONE') ?? '+03:00')),
 );
