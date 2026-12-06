@@ -29,8 +29,8 @@ use function Mercurius\I18n\t;
  *      AgentRequests, a button in the owner's chat instead of a code typed back
  */
 final class MachineCards implements CallbackHandler, TakesOwnPresses {
-    public const PREFIX = 'mc';
-    private const DATA = '/^mc:(\d+):([arx])$/';
+    public const PREFIX = 'ma';
+    private const DATA = '/^ma:(\d+):([arx])$/';
 
     public function __construct(
         private readonly MachineRepository $machines,
@@ -110,6 +110,10 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
     }
 
     private static function about(Machine $m): string {
+        // the web app tells no system of its own: a browser, a PWA or the Mini App (spec: brief/connections.md#веб-приложение)
+        if ($m->role === Machine::ROLE_CHAT && $m->info['os'] === 'web') {
+            return t('machine.web');
+        }
         $about = sprintf('%s/%s, %s@%s', $m->info['os'], $m->info['arch'], $m->info['user'], $m->info['host']);
         // a desktop client shares the list and the revoke of machines, but it is not one the tools work on
         return $m->role === Machine::ROLE_CHAT ? t('machine.desktop') . ', ' . $about : $about;

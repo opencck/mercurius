@@ -77,6 +77,13 @@ compose, по умолчанию выключен ([Модули: сервисы
   Telegram; профиль compose `web`, включён по умолчанию, своя сеть с `app`.
 - `desktop` `b850a01`, `6da083a`: страница на компонентах `mercurius-ui`, зависимость git по https.
 
+### 2026-12-06 — ui, web, desktop, i18n: правки после проверки вживую
+
+- `ui` `2f6fe9b`: оболочка в узком окне — верхняя полоса значков ниже `sm`, имена разделов в `aria-label`, `h-dvh`.
+- `web` `67850bf`, `442b559`: манифест как `application/manifest+json`; `mercurius-ui` `2f6fe9b`.
+- `desktop` `549295c`: `mercurius-ui` `2f6fe9b`.
+- `i18n` `f95969c`: `machine.web` — устройство веб-приложения в карточках и списках.
+
 ### 2026-12-06 — ui: общая библиотека интерфейса
 
 - Новый репозиторий `mercurius-ui`, сабмодуль `clients/ui`, `00f5e60`: компоненты `AppShell`, `SignIn`, `ChatView`,

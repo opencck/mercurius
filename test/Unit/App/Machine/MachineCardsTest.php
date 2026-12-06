@@ -20,6 +20,8 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\MemoryDeviceChannel;
 use PHPUnit\Framework\TestCase;
 
+use function Mercurius\I18n\t;
+
 /**
  * spec: brief/connections.md#регистрация-машины — a participant's machine waits for the owner's card; the news of a
  *       machine carry «Disconnect»; what the machine says about itself is plain text
@@ -72,14 +74,14 @@ final class MachineCardsTest extends TestCase {
         self::assertStringContainsString($m->fingerprint, $sent[0][2]);
         self::assertSame(ParseMode::Plain, $this->channel->modes[0][2]);
         $data = array_map(static fn($b) => $b->data, array_merge(...array_values($this->channel->buttons)[0]));
-        self::assertSame(['mc:' . $m->id . ':a', 'mc:' . $m->id . ':r'], $data);
+        self::assertSame(['ma:' . $m->id . ':a', 'ma:' . $m->id . ':r'], $data);
     }
 
     public function testAllowingMakesTheMachineActiveOnce(): void {
         $m = $this->machine(Machine::PENDING);
 
-        $this->press('mc:' . $m->id . ':a', '42');
-        $this->press('mc:' . $m->id . ':a', '42');
+        $this->press('ma:' . $m->id . ':a', '42');
+        $this->press('ma:' . $m->id . ':a', '42');
 
         self::assertSame(Machine::ACTIVE, $this->machines->byId($m->id)?->status);
         self::assertContains('edit', array_column($this->channel->log, 0));
@@ -91,7 +93,7 @@ final class MachineCardsTest extends TestCase {
         $m = $this->machines->add($this->roman->id, null, 'phone', Machine::ROLE_CHAT, 'SHA256:' . str_repeat('b', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::PENDING, 'ws:p2', null);
         $session = $this->online($m);
 
-        $this->press('mc:' . $m->id . ':a', '42');
+        $this->press('ma:' . $m->id . ':a', '42');
 
         self::assertSame(Machine::ACTIVE, $this->machines->byId($m->id)?->status);
         self::assertTrue($session->isClosed(), 'the waiting connection is closed so the client comes back served');
@@ -101,7 +103,7 @@ final class MachineCardsTest extends TestCase {
         $m = $this->machine(Machine::PENDING);
         $session = $this->online($m);
 
-        $this->press('mc:' . $m->id . ':r', '42');
+        $this->press('ma:' . $m->id . ':r', '42');
 
         self::assertSame(Machine::REVOKED, $this->machines->byId($m->id)?->status);
         self::assertTrue($session->isClosed());
@@ -113,12 +115,12 @@ final class MachineCardsTest extends TestCase {
         $stranger = $this->principals->createVisitor('telegram', '99', 'Stranger');
         $this->principals->decideVisitor($stranger->id, Role::user(), MemberStatus::Active);
 
-        self::assertTrue($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '77', '77', null, '1', 'mc:' . $m->id . ':x', 'u')));
-        self::assertFalse($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '99', '99', null, '1', 'mc:' . $m->id . ':x', 'u')));
-        self::assertFalse($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '77', '77', null, '1', 'mc:' . $m->id . ':a', 'u')), 'only the owner allows');
+        self::assertTrue($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '77', '77', null, '1', 'ma:' . $m->id . ':x', 'u')));
+        self::assertFalse($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '99', '99', null, '1', 'ma:' . $m->id . ':x', 'u')));
+        self::assertFalse($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '77', '77', null, '1', 'ma:' . $m->id . ':a', 'u')), 'only the owner allows');
 
         $session = $this->online($m);
-        $this->press('mc:' . $m->id . ':x', '77');
+        $this->press('ma:' . $m->id . ':x', '77');
 
         self::assertSame(Machine::REVOKED, $this->machines->byId($m->id)?->status);
         self::assertTrue($session->isClosed());
@@ -134,6 +136,16 @@ final class MachineCardsTest extends TestCase {
         self::assertStringContainsString($m->fingerprint, $this->channel->log[0][2]);
         self::assertSame(ParseMode::Plain, $this->channel->modes[0][2]);
         $data = array_map(static fn($b) => $b->data, array_merge(...array_values($this->channel->buttons)[0]));
-        self::assertSame(['mc:' . $m->id . ':x'], $data);
+        self::assertSame(['ma:' . $m->id . ':x'], $data);
+    }
+
+    public function testTheWebAppIsNamedAsSuchAndNotAsADesktopClient(): void {
+        $web = $this->machines->add($this->roman->id, null, 'web', Machine::ROLE_CHAT, 'SHA256:' . str_repeat('c', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::ACTIVE, 'ws:p2', null);
+        $desktop = $this->machines->add($this->roman->id, null, 'pc', Machine::ROLE_CHAT, 'SHA256:' . str_repeat('d', 64), 'key', ['os' => 'linux', 'arch' => 'x64', 'host' => self::HOST, 'user' => 'roman'], Machine::ACTIVE, 'ws:p2', null);
+
+        self::assertStringStartsWith(sprintf('%d. web — %s;', $web->id, t('machine.web')), MachineCards::line($web, true));
+        self::assertStringNotContainsString(t('machine.desktop'), MachineCards::line($web, true));
+        self::assertStringNotContainsString('web/', MachineCards::line($web, true));
+        self::assertStringContainsString(t('machine.desktop') . ', linux/x64', MachineCards::line($desktop, true));
     }
 }
