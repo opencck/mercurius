@@ -28,6 +28,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Amp\Websocket\Parser\Rfc6455ParserFactory $a2aParser
  * @var OpenCCK\App\Peer\A2aServer|null $a2aServer
  * @var OpenCCK\App\Api\ApiKeys $apiKeys
+ * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\App\Service\EffortCommands $effortCommands
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var OpenCCK\Infrastructure\Config\Config $config
@@ -364,7 +365,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\UnavailableToolsTool($tools, s
 // spec: brief/operations.md#второй-канал-websocket-api — participants with a key talk to the agent over WebSocket
 $apiSocket = new \OpenCCK\Infrastructure\API\Handler\ApiSocketHandler(new \OpenCCK\App\Api\ApiGateway($wsChannel, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
     $dispatcher->dispatchCallback($c);
-}));
+}, (new \OpenCCK\App\Api\ApiLists($projectRepository))(...)));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
     $http,

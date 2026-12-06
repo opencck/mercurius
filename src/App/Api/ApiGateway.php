@@ -33,6 +33,8 @@ final class ApiGateway {
         public readonly ApiKeys $keys,
         private readonly Closure $messages,
         private readonly Closure $presses,
+        /** @var (Closure(Member, string): ?list<array<string, mixed>>)|null the lists a client may ask for (projects, chats) */
+        private readonly ?Closure $lists = null,
     ) {
         $keys->onRevoke($this->closeKey(...));
     }
@@ -58,6 +60,17 @@ final class ApiGateway {
             $this->end($session);
             return;
         }
+        // spec: brief/operations.md#второй-канал-websocket-api — a list of the participant's projects or chats
+        $lists = $this->lists;
+        $list = $lists === null ? null : self::listAsked($frame);
+        if ($lists !== null && $list !== null) {
+            /** @var mixed $items */
+            $items = $lists($session->principal, $list);
+            if (is_array($items)) {
+                $session->connection->send(json_encode(['type' => $list, 'items' => $items], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+                return;
+            }
+        }
         try {
             $incoming = $this->channel->receive($session->chatId, $session->userId, $session->principal->displayName, $frame);
         } catch (InvalidArgumentException $e) {
@@ -65,6 +78,22 @@ final class ApiGateway {
             return;
         }
         $incoming instanceof IncomingMessage ? ($this->messages)($incoming) : ($this->presses)($incoming);
+    }
+
+    /** The list a frame asks for: `{"type":"projects"}` or `{"type":"chats"}`; null — another frame. */
+    private static function listAsked(string $frame): ?string {
+        if (strlen($frame) > 200 || !str_contains($frame, '"type"')) {
+            return null;
+        }
+        try {
+            /** @var mixed $data */
+            $data = json_decode($frame, true, 4, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return null;
+        }
+        /** @var mixed $type */
+        $type = is_array($data) ? ($data['type'] ?? null) : null;
+        return $type === 'projects' || $type === 'chats' ? $type : null;
     }
 
     public function close(ApiSession $session): void {

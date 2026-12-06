@@ -332,5 +332,10 @@
   "content_base64":"…"}]}` (до 10 файлов) и `{"type":"callback","data":"…","message_id":"m3"}`. **Клиенту:** `ack` (номер
   его сообщения), `message`, `edit`, `delete`, `answer`, `file`, `location`, `contact`, `poll`, `typing`, `error`. Кадр
   — до 30 МБ; сервер пингует каждые 10 с, три пинга без ответа — соединение закрывается.
+- **Списки** (решение владельца 2026-12-05, сделано 2026-12-06): кадры клиента `{"type":"projects"}` и
+  `{"type":"chats"}`; ответ `{"type":"projects","items":[{id,name,goal,status,access}]}` (`access` — `own`, `full`,
+  `write` или `read`) и `{"type":"chats","items":[{id,kind,title,project?,channel?}]}` — личный чат участника
+  (`kind: private`) и места его проектов (`kind: project`, пока только для показа). Только то, что участник видит по
+  своим правам: владелец агента — все проекты, участник — свои и открытые ему (`ApiLists`).
 - Образец — `api_server.py` hermes (`_check_auth`: ключ Bearer, без него — отказ); у hermes один ключ владельца и
   OpenAI-совместимый HTTP, у нас ключ у каждого участника и кадры того же устройства, что у мессенджера.
