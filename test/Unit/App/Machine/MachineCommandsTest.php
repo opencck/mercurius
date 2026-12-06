@@ -17,6 +17,8 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\MemoryDeviceChannel;
 use PHPUnit\Framework\TestCase;
 
+use function Mercurius\I18n\t;
+
 /**
  * spec: brief/connections.md#регистрация-машины — /machine closes the live connection and forbids the key
  */
@@ -54,6 +56,12 @@ final class MachineCommandsTest extends TestCase {
         self::assertStringNotContainsString('desk', $mine, 'a participant sees their own machines');
         self::assertStringContainsString('desk', $all);
         self::assertStringContainsString('laptop', $all, 'the owner sees every machine');
+    }
+
+    public function testADesktopClientIsListedAsOne(): void {
+        $this->machines->add($this->owner->id, null, 'pc', Machine::ROLE_CHAT, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'pc', 'user' => 'u'], Machine::ACTIVE, 'ws:p1', null);
+
+        self::assertStringContainsString(t('machine.desktop'), $this->commands->handle($this->owner, ''));
     }
 
     public function testRevokingClosesTheConnection(): void {

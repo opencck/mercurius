@@ -70,6 +70,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
  * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
  * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
+ * @var OpenCCK\App\Machine\DeviceChat $deviceChat
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\App\Machine\MachineHub $machineHub
  * @var string|null $machinesOff
@@ -363,9 +364,12 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\UnavailableToolsTool($tools, s
 )));
 
 // spec: brief/operations.md#второй-канал-websocket-api — participants with a key talk to the agent over WebSocket
-$apiSocket = new \OpenCCK\Infrastructure\API\Handler\ApiSocketHandler(new \OpenCCK\App\Api\ApiGateway($wsChannel, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
+$apiGateway = new \OpenCCK\App\Api\ApiGateway($wsChannel, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
     $dispatcher->dispatchCallback($c);
-}, (new \OpenCCK\App\Api\ApiLists($projectRepository))(...)));
+}, (new \OpenCCK\App\Api\ApiLists($projectRepository))(...));
+$apiSocket = new \OpenCCK\Infrastructure\API\Handler\ApiSocketHandler($apiGateway);
+// spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients of /connect/ws ride the same gateway
+$deviceChat->useGateway($apiGateway);
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
     $http,
@@ -383,9 +387,12 @@ $routes[] = ['POST', '/hooks/{id:\d+}', new JobHookHandler(new HookReceiver($job
 $routes[] = ['GET', '/metrics', new MetricsHandler(new MetricsText(new PostgresMetricsRepository($db), $serviceModules->states(...), $mcpServers->all(...), $givenMetrics, static function () use ($machineRepository, $machineHub): array {
     $status = [];
     foreach ($machineRepository->live() as $m) {
+        if ($m->role !== \OpenCCK\Domain\Machine\Machine::ROLE_MACHINE) {
+            continue;
+        }
         $status[$m->status] = ($status[$m->status] ?? 0) + 1;
     }
-    return ['status' => $status, 'online' => count($machineHub->onlineIds())];
+    return ['status' => $status, 'online' => count($machineHub->onlineMachineIds())];
 }), $traceSettings->metricsToken())];
 
 $health = new HealthService([new DatabaseHealthCheck($db)], 2.0, $logger);

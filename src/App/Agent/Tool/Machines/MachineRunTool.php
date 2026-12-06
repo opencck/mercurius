@@ -23,6 +23,7 @@ use OpenCCK\CommandPolicy\Classification;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
 
@@ -68,7 +69,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     /** Offered while at least one machine is on the line; which one the run reaches is checked at the call. */
     public function available(): bool {
-        return $this->hub->onlineIds() !== [];
+        return $this->hub->onlineMachineIds() !== [];
     }
 
     /**
@@ -153,7 +154,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
-        if ($machine === null || $machine->principalId !== Args::int($args, 'holder')) {
+        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->principalId !== Args::int($args, 'holder')) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
         [$ok, $text] = $this->console->run($context->principal, $context->runId, $machine, [

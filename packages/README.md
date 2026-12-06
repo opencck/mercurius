@@ -29,7 +29,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
-| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `1e30363` | 2026-12-06 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
+| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `551dedb` | 2026-12-06 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство с ролью `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
 | [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `00aa3a6` | 2026-12-06 | Клиент подключённой машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, обновление и автозапуск; команда `mercurius-connect` |
 
 ## Модули: сервисы, MCP, скиллы
@@ -67,6 +67,14 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-06 — desktop, i18n: вход клиента для рабочего стола кодом
+
+- `desktop` `551dedb`: строка `mdc1.` от `bin/desktop-code.php` — ключ устройства P-256, закреплённый ключ сервера,
+  `/connect/ws` с ролью `chat`, кадры `chat.frame`/`chat.send`; проверено по образцам рукопожатия `mercurius-connect`;
+  ESLint в `npm run check`. Ревью безопасности — исправлено: ключ устройства забывается только при `revoked`, размер
+  в байтах UTF-8, вход кодом без надёжного хранилища ключа не начинается.
+- `i18n` `a81de6b`: `machine.desktop`, вход клиента в теме `self.channels`.
 
 ### 2026-12-06 — desktop: заготовка клиента для рабочего стола
 

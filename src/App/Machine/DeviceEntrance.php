@@ -51,6 +51,8 @@ final class DeviceEntrance {
         private readonly float $stepTimeout = 10.0,
         /** the published client release: ready names it to the machine, which offers `update` */
         private readonly ?ConnectRelease $release = null,
+        /** serves desktop clients (role "chat"); null — they are refused */
+        private readonly ?DeviceChat $chat = null,
     ) {}
 
     /**
@@ -87,28 +89,36 @@ final class DeviceEntrance {
             $machine = $this->machines->byFingerprint($hello->fingerprint);
             $new = false;
             if ($machine === null) {
-                if ($hello->role !== Machine::ROLE_MACHINE) {
+                // spec: brief/connections.md#вход-клиента-без-мессенджеров — a desktop client comes with a desktop
+                //       code only, and only when the server serves chat devices; a code of one kind never lets the other in
+                if ($hello->role === Machine::ROLE_CHAT && $this->chat === null) {
                     return $this->deny($channel, 'role', 'this role cannot connect here', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
-                $grant = $hello->enroll === null ? null : $this->codes->spend($hello->enroll);
+                $grant = $hello->enroll === null ? null : $this->codes->spend($hello->enroll, $hello->role);
                 if ($grant === null) {
                     return $this->deny($channel, 'enroll', 'unknown device: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
                 $owner = ($this->isOwner)($grant['principalId']);
+                if ($hello->role === Machine::ROLE_CHAT && !$owner) {
+                    // desktop codes are issued by the owner (a command on the server); a participant's own request
+                    // with the owner's card is not open yet
+                    return $this->deny($channel, 'enroll', 'unknown device: ask the owner for a new code', Session::CLOSE_DENIED, $address, $hello->fingerprint);
+                }
                 if (!$owner && $this->machines->pendingOf($grant['principalId']) >= self::MAX_PENDING) {
                     return $this->deny($channel, 'pending_limit', 'too many machines wait for the owner', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
-                $machine = $this->machines->add($grant['principalId'], $grant['projectId'], self::name($hello->info['host']), Machine::ROLE_MACHINE, $hello->fingerprint, $hello->key, $hello->info, $owner ? Machine::ACTIVE : Machine::PENDING, $grant['chatId'], $grant['threadId']);
+                $machine = $this->machines->add($grant['principalId'], $grant['projectId'], self::name($hello->info['host']), $hello->role, $hello->fingerprint, $hello->key, $hello->info, $owner ? Machine::ACTIVE : Machine::PENDING, $grant['chatId'], $grant['threadId']);
                 $new = true;
             } elseif ($machine->status === Machine::REVOKED) {
                 return $this->deny($channel, 'revoked', 'this machine was disconnected: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
             } elseif ($machine->role !== $hello->role) {
                 return $this->deny($channel, 'role', 'this key is registered with another role', Session::CLOSE_DENIED, $address, $hello->fingerprint);
             }
-            $session = new Session($channel, $this->policy, static function (string $method, mixed $params, Session $s): mixed {
+            $chat = $this->chat;
+            $session = new Session($channel, $this->policy, $machine->role === Machine::ROLE_CHAT && $chat !== null ? $chat->handler($machine) : static function (string $method, mixed $params, Session $s): mixed {
                 throw new MethodNotFound();
             });
-            if (!$this->hub->attach($machine->id, $session)) {
+            if (!$this->hub->attach($machine->id, $session, $machine->role === Machine::ROLE_CHAT)) {
                 return $this->deny($channel, 'linked', 'this machine is already connected', Session::CLOSE_LINKED, $address, $hello->fingerprint);
             }
             // revoked between the lookup and now: the place is not kept

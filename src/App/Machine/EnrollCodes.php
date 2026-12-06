@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Machine;
 
+use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
 
 /**
@@ -16,26 +17,32 @@ final class EnrollCodes {
     public const TTL = 900;
     /** live codes a participant may hold at once */
     public const MAX_LIVE = 5;
+    public const TTL_CHAT = 600;
     private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
     public function __construct(private readonly MachineRepository $machines) {}
 
     /** @throws \OverflowException the participant already holds as many live codes as allowed */
-    public function issue(int $principalId, ?int $projectId, string $chatId, ?string $threadId): string {
-        if ($this->machines->liveCodesOf($principalId) >= self::MAX_LIVE) {
+    /**
+     * @param string $role the device the code registers; a desktop code lives 10 minutes
+     *        (spec: brief/connections.md#вход-клиента-без-мессенджеров)
+     */
+    public function issue(int $principalId, ?int $projectId, string $chatId, ?string $threadId, string $role = Machine::ROLE_MACHINE): string {
+        // spec: brief/connections.md#вход-клиента-без-мессенджеров — each kind of device has its own quota
+        if ($this->machines->liveCodesOf($principalId, $role) >= self::MAX_LIVE) {
             throw new \OverflowException('too many live connect codes');
         }
         $code = self::base32(random_bytes(20));
-        $this->machines->addCode(self::hash($code), $principalId, $projectId, $chatId, $threadId, self::TTL);
+        $this->machines->addCode(self::hash($code), $principalId, $projectId, $chatId, $threadId, $role === Machine::ROLE_CHAT ? self::TTL_CHAT : self::TTL, $role);
         return $code;
     }
 
     /** @return array{principalId: int, projectId: ?int, chatId: string, threadId: ?string}|null */
-    public function spend(string $code): ?array {
+    public function spend(string $code, string $role = Machine::ROLE_MACHINE): ?array {
         if (preg_match('/^[A-Z2-7]{32}$/', $code) !== 1) {
             return null;
         }
-        return $this->machines->spendCode(self::hash($code));
+        return $this->machines->spendCode(self::hash($code), $role);
     }
 
     private static function hash(string $code): string {

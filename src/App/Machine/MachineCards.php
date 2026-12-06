@@ -109,7 +109,9 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
     }
 
     private static function about(Machine $m): string {
-        return sprintf('%s/%s, %s@%s', $m->info['os'], $m->info['arch'], $m->info['user'], $m->info['host']);
+        $about = sprintf('%s/%s, %s@%s', $m->info['os'], $m->info['arch'], $m->info['user'], $m->info['host']);
+        // a desktop client shares the list and the revoke of machines, but it is not one the tools work on
+        return $m->role === Machine::ROLE_CHAT ? t('machine.desktop') . ', ' . $about : $about;
     }
 
     private function who(int $principalId): string {

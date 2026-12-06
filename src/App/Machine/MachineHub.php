@@ -18,6 +18,8 @@ use Mercurius\Device\Stream;
 final class MachineHub {
     /** @var array<int, Session> */
     private array $sessions = [];
+    /** @var array<int, true> devices that are desktop clients, not machines: no machine tool works on them */
+    private array $chat = [];
     /** @var \WeakMap<Session, int> the next stream number the server opens, by session: odd ones are the server's */
     private \WeakMap $next;
 
@@ -39,12 +41,18 @@ final class MachineHub {
         return $session->openStream($id);
     }
 
-    public function attach(int $machineId, Session $session): bool {
+    /** @param bool $chat a desktop client (role "chat"): online, but not a machine */
+    public function attach(int $machineId, Session $session, bool $chat = false): bool {
         $current = $this->sessions[$machineId] ?? null;
         if ($current !== null && !$current->isClosed()) {
             return false;
         }
         $this->sessions[$machineId] = $session;
+        if ($chat) {
+            $this->chat[$machineId] = true;
+        } else {
+            unset($this->chat[$machineId]);
+        }
         return true;
     }
 
@@ -71,8 +79,13 @@ final class MachineHub {
         $s?->close();
     }
 
-    /** @return list<int> */
+    /** @return list<int> every device on the line, machines and desktop clients */
     public function onlineIds(): array {
         return array_keys(array_filter($this->sessions, static fn(Session $s): bool => !$s->isClosed()));
+    }
+
+    /** @return list<int> machines on the line: what the machine tools, the doctor and the metrics count */
+    public function onlineMachineIds(): array {
+        return array_values(array_filter($this->onlineIds(), fn(int $id): bool => !isset($this->chat[$id])));
     }
 }

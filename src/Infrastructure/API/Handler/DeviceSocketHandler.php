@@ -15,9 +15,11 @@ use Amp\Websocket\WebsocketClient;
 use Mercurius\Device\Handshake;
 use Mercurius\Device\Policy;
 use Mercurius\Device\ProtocolError;
+use OpenCCK\App\Machine\DeviceChat;
 use OpenCCK\App\Machine\DeviceEntrance;
 use OpenCCK\App\Machine\HandshakeLimiter;
 use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Infrastructure\Machine\WebsocketDeviceChannel;
 use Psr\Log\LoggerInterface;
 
@@ -36,6 +38,8 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
         private readonly Policy $policy,
         private readonly LoggerInterface $logger,
         private readonly Rfc6455Acceptor $upgrade = new Rfc6455Acceptor(),
+        /** serves desktop clients (role "chat") once they are in */
+        private readonly ?DeviceChat $chat = null,
     ) {}
 
     public function handleHandshake(Request $request): Response {
@@ -71,11 +75,19 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
             return;
         }
         [$machine, $session] = $admitted;
+        $chat = $machine->role === Machine::ROLE_CHAT ? $this->chat : null;
         try {
+            if ($machine->role === Machine::ROLE_CHAT && ($chat === null || !$chat->open($machine, $session))) {
+                // spec: brief/connections.md#клиент-для-рабочего-стола — not served (no gateway, the participant
+                //       is no longer active): the device does not stay connected doing nothing
+                $session->close();
+                return;
+            }
             $session->run();
         } catch (ProtocolError $e) {
             $this->logger->notice('Machine broke the protocol', ['machine' => $machine->id, 'reason' => $e->reason]);
         } finally {
+            $chat?->close($session);
             $this->hub->detach($machine->id, $session);
             $this->logger->info('Machine disconnected', ['machine' => $machine->id]);
         }

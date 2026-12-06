@@ -20,13 +20,14 @@ interface MachineRepository {
     public function byId(int $id): ?Machine;
 
     /**
-     * Machines of a context that are not revoked: the participant's own (projectId null) or a project's.
+     * Machines of a context that are not revoked: the participant's own (projectId null) or a project's. Only role
+     * "machine": a desktop client is not something the tools work on.
      *
      * @return list<Machine>
      */
     public function inContext(int $principalId, ?int $projectId): array;
 
-    /** @return list<Machine> every machine that is not revoked */
+    /** @return list<Machine> every device that is not revoked, machines and desktop clients */
     public function live(): array;
 
     /** pending → active or revoked, active → revoked; nothing comes back from revoked */
@@ -45,15 +46,17 @@ interface MachineRepository {
     /** machines of a participant waiting for the owner */
     public function pendingOf(int $principalId): int;
 
-    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds): void;
+    /** @param string $role the kind of device the code registers: Machine::ROLE_MACHINE or ROLE_CHAT */
+    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE): void;
 
     /**
      * Spends a code that is neither spent nor expired, in one step: of two connections with the same code one wins.
+     * A code of another role is not spent.
      *
      * @return array{principalId: int, projectId: ?int, chatId: string, threadId: ?string}|null
      */
-    public function spendCode(string $hash): ?array;
+    public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE): ?array;
 
-    /** codes of a participant neither spent nor expired */
-    public function liveCodesOf(int $principalId): int;
+    /** codes of a participant for this kind of device, neither spent nor expired */
+    public function liveCodesOf(int $principalId, string $role = Machine::ROLE_MACHINE): int;
 }

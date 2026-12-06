@@ -73,6 +73,8 @@ if ($connectRelease === null) {
 }
 
 $deviceHandler = null;
+// spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients (role "chat"); the gateway comes in 11-http
+$deviceChat = new \OpenCCK\App\Machine\DeviceChat($principals, $machineRepository, $logger);
 if ($machineServerKey !== null && $config->appUrl !== null) {
     $deviceEntrance = new DeviceEntrance(
         $machineRepository,
@@ -86,8 +88,9 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         $machineCards->enrolled(...),
         $logger,
         release: $connectRelease,
+        chat: $deviceChat,
     );
-    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEntrance, $machineHub, new HandshakeLimiter(), $devicePolicy, $logger);
+    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEntrance, $machineHub, new HandshakeLimiter(), $devicePolicy, $logger, chat: $deviceChat);
 }
 
 // spec: brief/connections.md#сеть-через-машину — the SOCKS5 door of the sandbox to the network of machines, with

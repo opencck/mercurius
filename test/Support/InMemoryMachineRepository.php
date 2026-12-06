@@ -10,7 +10,7 @@ use OpenCCK\Domain\Repository\MachineRepository;
 final class InMemoryMachineRepository implements MachineRepository {
     /** @var array<int, Machine> */
     private array $machines = [];
-    /** @var array<string, array{principalId: int, projectId: ?int, chatId: string, threadId: ?string, expires: int, used: bool}> */
+    /** @var array<string, array{principalId: int, projectId: ?int, chatId: string, threadId: ?string, expires: int, used: bool, role: string}> */
     private array $codes = [];
     private int $next = 0;
 
@@ -38,7 +38,7 @@ final class InMemoryMachineRepository implements MachineRepository {
     }
 
     public function inContext(int $principalId, ?int $projectId): array {
-        return array_values(array_filter($this->machines, static fn(Machine $m): bool => $m->status !== Machine::REVOKED && ($projectId === null ? $m->principalId === $principalId && $m->projectId === null : $m->projectId === $projectId)));
+        return array_values(array_filter($this->machines, static fn(Machine $m): bool => $m->status !== Machine::REVOKED && $m->role === Machine::ROLE_MACHINE && ($projectId === null ? $m->principalId === $principalId && $m->projectId === null : $m->projectId === $projectId)));
     }
 
     public function live(): array {
@@ -83,21 +83,21 @@ final class InMemoryMachineRepository implements MachineRepository {
         return count(array_filter($this->machines, static fn(Machine $m): bool => $m->principalId === $principalId && $m->status === Machine::PENDING));
     }
 
-    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds): void {
-        $this->codes[$hash] = ['principalId' => $principalId, 'projectId' => $projectId, 'chatId' => $chatId, 'threadId' => $threadId, 'expires' => time() + $ttlSeconds, 'used' => false];
+    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE): void {
+        $this->codes[$hash] = ['principalId' => $principalId, 'projectId' => $projectId, 'chatId' => $chatId, 'threadId' => $threadId, 'expires' => time() + $ttlSeconds, 'used' => false, 'role' => $role];
     }
 
-    public function spendCode(string $hash): ?array {
+    public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE): ?array {
         $c = $this->codes[$hash] ?? null;
-        if ($c === null || $c['used'] || $c['expires'] <= time()) {
+        if ($c === null || $c['used'] || $c['expires'] <= time() || $c['role'] !== $role) {
             return null;
         }
         $this->codes[$hash]['used'] = true;
         return ['principalId' => $c['principalId'], 'projectId' => $c['projectId'], 'chatId' => $c['chatId'], 'threadId' => $c['threadId']];
     }
 
-    public function liveCodesOf(int $principalId): int {
+    public function liveCodesOf(int $principalId, string $role = Machine::ROLE_MACHINE): int {
         $now = time();
-        return count(array_filter($this->codes, static fn(array $c): bool => $c['principalId'] === $principalId && !$c['used'] && $c['expires'] > $now));
+        return count(array_filter($this->codes, static fn(array $c): bool => $c['principalId'] === $principalId && $c['role'] === $role && !$c['used'] && $c['expires'] > $now));
     }
 }

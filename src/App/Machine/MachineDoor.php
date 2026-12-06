@@ -321,7 +321,7 @@ final class MachineDoor {
             return null;
         }
         $machine = $this->machines->byId($key->machineId);
-        if ($machine === null || $machine->status !== Machine::ACTIVE || !self::inContext($machine, $key->context)) {
+        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->status !== Machine::ACTIVE || !self::inContext($machine, $key->context)) {
             return null;
         }
         return $this->net->allowed($machine->id, $key->context, $host, $port) ? $machine : null;

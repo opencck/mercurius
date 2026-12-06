@@ -24,8 +24,8 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
     /** a value unique to the run */
     protected string $salt;
 
-    private function add(int $principal, ?int $project, string $name, string $status = Machine::ACTIVE): Machine {
-        return $this->machines->add($principal, $project, $name . $this->salt, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), "-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----\n", ['os' => 'linux', 'arch' => 'amd64', 'host' => 'box', 'user' => 'me'], $status, 'chat-1', null);
+    private function add(int $principal, ?int $project, string $name, string $status = Machine::ACTIVE, string $role = Machine::ROLE_MACHINE): Machine {
+        return $this->machines->add($principal, $project, $name . $this->salt, $role, 'SHA256:' . bin2hex(random_bytes(32)), "-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----\n", ['os' => 'linux', 'arch' => 'amd64', 'host' => 'box', 'user' => 'me'], $status, 'chat-1', null);
     }
 
     public function testAddedMachineIsFoundByFingerprintAndNumber(): void {
@@ -61,6 +61,23 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         self::assertNotContains($other->id, self::ids($this->machines->inContext($this->first, null)));
         self::assertContains($project->id, self::ids($this->machines->inContext($this->first, $this->project)));
         self::assertNotContains($own->id, self::ids($this->machines->inContext($this->first, $this->project)));
+    }
+
+    public function testADesktopDeviceIsNotAMachineOfTheTools(): void {
+        $desk = $this->add($this->first, null, 'desk', Machine::ACTIVE, Machine::ROLE_CHAT);
+
+        self::assertNotContains($desk->id, self::ids($this->machines->inContext($this->first, null)), 'tools do not see it');
+        self::assertContains($desk->id, self::ids($this->machines->live()), 'the list of devices does');
+    }
+
+    public function testACodeServesOnlyItsRole(): void {
+        $hash = hash('sha256', 'role code' . $this->salt);
+        $this->machines->addCode($hash, $this->first, null, 'ws:p1', null, 600, Machine::ROLE_CHAT);
+
+        self::assertNull($this->machines->spendCode($hash, Machine::ROLE_MACHINE), 'a machine cannot take a desktop code');
+        self::assertSame(1, $this->machines->liveCodesOf($this->first, Machine::ROLE_CHAT));
+        self::assertSame(0, $this->machines->liveCodesOf($this->first, Machine::ROLE_MACHINE) - $this->machines->liveCodesOf($this->first), 'counted apart');
+        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT)['principalId'] ?? null, 'and it is still there for the desktop');
     }
 
     public function testStatusMovesForwardOnly(): void {

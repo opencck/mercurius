@@ -84,7 +84,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
     }
 
     public function available(): bool {
-        return $this->hub->onlineIds() !== [];
+        return $this->hub->onlineMachineIds() !== [];
     }
 
     /** The machine fixed by its number and the place in the sandbox fixed before the card: both are what is allowed. */
@@ -172,7 +172,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
-        if ($machine === null || $machine->principalId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE) {
+        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->principalId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
         $action = Args::string($args, 'action') ?? '';

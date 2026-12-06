@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Machine;
+
+use Amp\PHPUnit\AsyncTestCase;
+use Mercurius\Device\Policy;
+use Mercurius\Device\RpcError;
+use Mercurius\Device\Session;
+use Mercurius\Messenger\IncomingCallback;
+use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Messenger\OutgoingMessage;
+use Mercurius\Messenger\Websocket\WebsocketChannel;
+use OpenCCK\App\Api\ApiGateway;
+use OpenCCK\App\Api\ApiKeys;
+use OpenCCK\App\Machine\DeviceChat;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Test\Support\InMemoryApiKeyRepository;
+use OpenCCK\Test\Support\InMemoryMachineRepository;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use OpenCCK\Test\Support\MemoryDeviceChannel;
+use Psr\Log\NullLogger;
+
+use function Amp\async;
+use function Amp\delay;
+
+/**
+ * A desktop client that came in over /connect/ws talks to the agent through the same WebSocket API as a client with a
+ * key: frames of the agent come as `chat.frame`, frames of the client go as `chat.send`.
+ *
+ * spec: brief/connections.md#клиент-для-рабочего-стола
+ */
+final class DeviceChatTest extends AsyncTestCase {
+    private InMemoryMemberRepository $principals;
+    private InMemoryMachineRepository $machines;
+    private WebsocketChannel $channel;
+    private DeviceChat $chat;
+    private Member $owner;
+    /** @var list<IncomingMessage> */
+    private array $messages = [];
+    /** @var list<IncomingCallback> */
+    private array $presses = [];
+    /** @var list<array{string, mixed}> what the device heard */
+    private array $heard = [];
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->principals = new InMemoryMemberRepository();
+        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->machines = new InMemoryMachineRepository();
+        $this->channel = new WebsocketChannel();
+        $gateway = new ApiGateway(
+            $this->channel,
+            new ApiKeys(new InMemoryApiKeyRepository(), $this->principals),
+            function (IncomingMessage $m): void {
+                $this->messages[] = $m;
+            },
+            function (IncomingCallback $c): void {
+                $this->presses[] = $c;
+            },
+            static fn(Member $who, string $what): ?array => $what === 'projects' ? [['id' => 1, 'name' => 'Site']] : null,
+        );
+        $this->chat = new DeviceChat($this->principals, $this->machines, new NullLogger());
+        $this->chat->useGateway($gateway);
+        $this->heard = [];
+    }
+
+    private function device(int $principal = 0): Machine {
+        return $this->machines->add($principal === 0 ? $this->owner->id : $principal, null, 'desk', Machine::ROLE_CHAT, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'me'], Machine::ACTIVE, 'ws:p1', null);
+    }
+
+    /** @return array{Session, Session} [the server side, the device side] */
+    private function link(Machine $device): array {
+        [$serverEnd, $deviceEnd] = MemoryDeviceChannel::pair();
+        $server = new Session($serverEnd, new Policy(), $this->chat->handler($device));
+        $client = new Session($deviceEnd, new Policy(), function (string $method, mixed $params, Session $s): mixed {
+            $this->heard[] = [$method, $params];
+            return null;
+        });
+        async($server->run(...))->ignore();
+        async($client->run(...))->ignore();
+        return [$server, $client];
+    }
+
+    public function testTheAgentsMessageReachesTheDevice(): void {
+        $device = $this->device();
+        [$server] = $this->link($device);
+        self::assertTrue($this->chat->open($device, $server));
+
+        $this->channel->send(new OutgoingMessage('ws:p' . $this->owner->id, 'hello from the agent'));
+        delay(0.05);
+
+        $first = $this->heard[0] ?? null;
+        self::assertNotNull($first);
+        [$method, $frame] = $first;
+        self::assertSame('chat.frame', $method);
+        self::assertIsArray($frame);
+        self::assertSame(['message', 'hello from the agent'], [$frame['type'] ?? null, $frame['text'] ?? null]);
+    }
+
+    public function testTheDevicesMessageGoesToTheAgentAsTheOwner(): void {
+        $device = $this->device();
+        [$server, $client] = $this->link($device);
+        $this->chat->open($device, $server);
+
+        self::assertTrue($client->request('chat.send', ['type' => 'message', 'text' => 'hi']));
+
+        self::assertCount(1, $this->messages);
+        self::assertSame(['hi', 'p' . $this->owner->id], [$this->messages[0]->text, $this->messages[0]->userId]);
+    }
+
+    public function testAPressOfTheDeviceGoesToTheAgent(): void {
+        $device = $this->device();
+        [$server, $client] = $this->link($device);
+        $this->chat->open($device, $server);
+
+        $client->request('chat.send', ['type' => 'callback', 'data' => 'ok:1', 'message_id' => 'm1']);
+
+        self::assertCount(1, $this->presses);
+        self::assertSame('ok:1', $this->presses[0]->data);
+    }
+
+    public function testListsAnswerThroughTheSameFrame(): void {
+        $device = $this->device();
+        [$server, $client] = $this->link($device);
+        $this->chat->open($device, $server);
+
+        $client->request('chat.send', ['type' => 'projects']);
+        delay(0.05);
+
+        self::assertSame(['chat.frame', ['type' => 'projects', 'items' => [['id' => 1, 'name' => 'Site']]]], $this->heard[0] ?? null);
+    }
+
+    public function testARevokedDeviceIsNotHeard(): void {
+        $device = $this->device();
+        [$server, $client] = $this->link($device);
+        $this->chat->open($device, $server);
+        $this->machines->setStatus($device->id, Machine::REVOKED);
+
+        try {
+            $client->request('chat.send', ['type' => 'message', 'text' => 'still here?'], 1.0);
+            self::fail('a revoked device is answered');
+        } catch (RpcError|\Mercurius\Device\SessionClosed) {
+        }
+        self::assertSame([], $this->messages);
+    }
+
+    public function testAParticipantWhoIsNoLongerActiveIsNotLetIn(): void {
+        $visitor = $this->principals->createVisitor('telegram', '77', 'Roman');
+        $device = $this->device($visitor->id);
+        [$server] = $this->link($device);
+        self::assertSame(MemberStatus::Pending, $visitor->status);
+
+        self::assertFalse($this->chat->open($device, $server));
+    }
+
+    public function testOnlyTheChatMethodIsServed(): void {
+        $device = $this->device();
+        [$server, $client] = $this->link($device);
+        $this->chat->open($device, $server);
+
+        $this->expectException(RpcError::class);
+        $client->request('exec', ['command' => 'id'], 1.0);
+    }
+}

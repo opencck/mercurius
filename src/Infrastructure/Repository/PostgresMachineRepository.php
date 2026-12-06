@@ -34,8 +34,8 @@ final class PostgresMachineRepository implements MachineRepository {
 
     public function inContext(int $principalId, ?int $projectId): array {
         $result = $projectId === null
-            ? $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE principal_id = ? AND project_id IS NULL AND status <> 'revoked' ORDER BY id", [$principalId])
-            : $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE project_id = ? AND status <> 'revoked' ORDER BY id", [$projectId]);
+            ? $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE principal_id = ? AND project_id IS NULL AND status <> 'revoked' AND role = 'machine' ORDER BY id", [$principalId])
+            : $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE project_id = ? AND status <> 'revoked' AND role = 'machine' ORDER BY id", [$projectId]);
         return self::list($result);
     }
 
@@ -68,17 +68,17 @@ final class PostgresMachineRepository implements MachineRepository {
         return isset($row['n']) && is_int($row['n']) ? $row['n'] : 0;
     }
 
-    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds): void {
+    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE): void {
         $this->db->execute(
-            "INSERT INTO machine_codes (hash, principal_id, project_id, chat_id, thread_id, expires_at) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?))",
-            [$hash, $principalId, $projectId, $chatId, $threadId, $ttlSeconds],
+            "INSERT INTO machine_codes (hash, principal_id, project_id, chat_id, thread_id, expires_at, role) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?), ?)",
+            [$hash, $principalId, $projectId, $chatId, $threadId, $ttlSeconds, $role],
         );
     }
 
-    public function spendCode(string $hash): ?array {
+    public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE): ?array {
         $row = $this->db->execute(
-            'UPDATE machine_codes SET used_at = now() WHERE hash = ? AND used_at IS NULL AND expires_at > now() RETURNING principal_id, project_id, chat_id, thread_id',
-            [$hash],
+            'UPDATE machine_codes SET used_at = now() WHERE hash = ? AND role = ? AND used_at IS NULL AND expires_at > now() RETURNING principal_id, project_id, chat_id, thread_id',
+            [$hash, $role],
         )->fetchRow();
         if ($row === null || !isset($row['principal_id']) || !is_int($row['principal_id']) || !isset($row['chat_id']) || !is_string($row['chat_id'])) {
             return null;
@@ -91,8 +91,8 @@ final class PostgresMachineRepository implements MachineRepository {
         ];
     }
 
-    public function liveCodesOf(int $principalId): int {
-        $row = $this->db->execute('SELECT count(*)::int AS n FROM machine_codes WHERE principal_id = ? AND used_at IS NULL AND expires_at > now()', [$principalId])->fetchRow();
+    public function liveCodesOf(int $principalId, string $role = Machine::ROLE_MACHINE): int {
+        $row = $this->db->execute('SELECT count(*)::int AS n FROM machine_codes WHERE principal_id = ? AND role = ? AND used_at IS NULL AND expires_at > now()', [$principalId, $role])->fetchRow();
         return isset($row['n']) && is_int($row['n']) ? $row['n'] : 0;
     }
 

@@ -101,7 +101,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
     }
 
     public function available(): bool {
-        return $this->hub->onlineIds() !== [];
+        return $this->hub->onlineMachineIds() !== [];
     }
 
     public function prepare(array $args, Member $principal, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
@@ -178,7 +178,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
-        if ($machine === null || $machine->principalId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE) {
+        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->principalId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
         $action = Args::string($args, 'action') ?? '';

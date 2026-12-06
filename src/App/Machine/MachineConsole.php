@@ -97,7 +97,7 @@ final class MachineConsole {
         }
         $session = $this->hub->session($machine->id);
         $fresh = $this->machines->byId($machine->id);
-        if ($session === null || $fresh === null || $fresh->status !== Machine::ACTIVE) {
+        if ($session === null || $fresh === null || $fresh->role !== Machine::ROLE_MACHINE || $fresh->status !== Machine::ACTIVE) {
             return [false, sprintf(t('machine.console.not_online'), $machine->name, $machine->id)];
         }
         try {
