@@ -29,6 +29,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
+| [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `00f5e60` | 2026-12-06 | Общие компоненты Vue 3 + Nuxt UI и логика клиентов (кадры, лента, слова), тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
 | [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `551dedb` | 2026-12-06 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство с ролью `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
 | [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `00aa3a6` | 2026-12-06 | Клиент подключённой машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, обновление и автозапуск; команда `mercurius-connect` |
 
@@ -67,6 +68,13 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-06 — ui: общая библиотека интерфейса
+
+- Новый репозиторий `mercurius-ui`, сабмодуль `clients/ui`, `00f5e60`: компоненты `AppShell`, `SignIn`, `ChatView`,
+  `ChatList`, `ProjectList`, логика кадров и ленты из клиента для рабочего стола, тема по `DESIGN.md`, шрифты в
+  пакете; Storybook, vue-tsc, ESLint, vitest — в `npm run check`. `DESIGN.md` перенесён из `mercurius-docs`
+  (`f32208a`: там BRIEF и CLAUDE.md указывают новое место).
 
 ### 2026-12-06 — i18n: экземпляр без Telegram
 
