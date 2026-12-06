@@ -171,3 +171,7 @@
 [submodule "packages/device"]
 	path = packages/device
 	url = https://github.com/opencck/mercurius-device.git
+[submodule "clients/desktop"]
+	path = clients/desktop
+	url = https://github.com/opencck/mercurius-desktop.git
+	branch = master
