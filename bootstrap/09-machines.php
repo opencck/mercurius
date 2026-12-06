@@ -33,6 +33,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
+ * @var OpenCCK\Infrastructure\Media\MediaModels $mediaModels
+ * @var OpenCCK\App\Agent\Media\MediaPrefs $mediaPrefs
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Vault\Vault $vault
@@ -120,8 +122,28 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepos
 //       PowerShell with their own
 $machineConsole = new \OpenCCK\App\Machine\MachineConsole($machineRepository, $machineHub, $commandAudit, $sshClassifier, new \OpenCCK\CommandPolicy\CmdCommandClassifier(), new \OpenCCK\CommandPolicy\PowerShellCommandClassifier(), $logger);
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineRunTool($machineConsole, $machineRepository, $machineHub, $principals));
-// spec: brief/connections.md#файлы-машины — files between a machine and the sandbox folder, up to MACHINE_FILE_MAX_MB
-$machineFileMax = max(1, min(4096, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MACHINE_FILE_MAX_MB') ?? 256))) << 20;
+// spec: brief/connections.md#файлы-машины — files of any size between a machine and the sandbox folder
+// spec: brief/connections.md#экран-и-ввод — the screen of a machine shared with --screen; a vision model of the owner's
+//       media settings looks at the shot, as for the browser
+$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineScreenTool(
+    new \OpenCCK\App\Machine\MachineScreen($machineHub),
+    new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
+    $machineRepository,
+    $machineHub,
+    $principals,
+    $commandAudit,
+    $sandbox,
+    static function (string $png, string $question, \OpenCCK\App\Agent\Tool\ToolContext $context) use ($mediaModels, $mediaPrefs): array {
+        $refs = \OpenCCK\App\Agent\Media\MediaPrefs::candidates($mediaPrefs->settings, 'vision', $mediaPrefs->of($context->principal->id, 'image')->model);
+        if ($refs === []) {
+            return ['text' => null, 'model' => '', 'error' => \Mercurius\I18n\t('tool.browser.shot_no_vision')];
+        }
+        $call = new \OpenCCK\Infrastructure\Media\MediaCall($context->conversationId, $context->runId, $context->cancellation);
+        $answer = $mediaModels->first($refs, static fn(string $ref): \OpenCCK\Infrastructure\Media\MediaAnswer => $mediaModels->look($ref, [['bytes' => $png, 'mime' => 'image/png']], $question, $call));
+        return ['text' => $answer->text, 'model' => $answer->model, 'error' => $answer->error];
+    },
+    $logger,
+));
 if ($machineDoor !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineNetTool(
         $machineNet,
@@ -144,7 +166,7 @@ if ($machineDoor !== null) {
     ));
 }
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineFileTool(
-    new \OpenCCK\App\Machine\MachineFiles($machineHub, $logger, $machineFileMax),
+    new \OpenCCK\App\Machine\MachineFiles($machineHub, $logger),
     new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
     $machineRepository,
     $machineHub,

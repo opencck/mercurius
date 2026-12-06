@@ -54,7 +54,8 @@ use function Mercurius\I18n\t;
  */
 final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedByParticipant, ReadsOutside, Available, LongRunning {
     public const NAME = 'machine_file';
-    private const TIMEOUT = 1800;
+    /** a file of any size: the run's own time is the limit */
+    private const TIMEOUT = 6 * 3600;
 
     public function __construct(
         private readonly MachineFiles $files,
@@ -68,7 +69,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
     ) {}
 
     public function definition(): ToolDefinition {
-        return new ToolDefinition(self::NAME, sprintf(t('tool.machine_file.about'), $this->files->maxBytes >> 20), [
+        return new ToolDefinition(self::NAME, t('tool.machine_file.about'), [
             'type' => 'object',
             'properties' => [
                 'action' => ['type' => 'string', 'enum' => ['list', 'get', 'put']],
@@ -248,14 +249,24 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
     }
 
     private function got(Machine $machine, string $path, string $place, string $local, ToolContext $context): string {
-        $file = $this->files->receive($machine, $path, $local, $context->cancellation);
+        $holder = SandboxTool::holderOf($context);
+        $limits = $this->limits($context);
+        // the quota of the folder is checked before the file comes: a huge file never fills the disk of the app
+        $accept = function (int $size) use ($holder, $limits, $context): ?string {
+            if (!$this->sandbox instanceof \OpenCCK\App\Agent\Sandbox\SandboxUsage) {
+                return null;
+            }
+            $free = $limits->diskBytes - $this->sandbox->usage($holder, $limits, $context->cancellation);
+            return $size > $free ? sprintf(t('tool.machine_file.no_room'), number_format($size, 0, '.', ' '), number_format(max(0, $free), 0, '.', ' ')) : null;
+        };
+        $file = $this->files->receive($machine, $path, $local, $context->cancellation, $accept);
         // the quota of the folder is checked by the sandbox before it takes the file
         $this->streams()->putFrom(SandboxTool::holderOf($context), $this->limits($context), $place, $local, $context->cancellation);
         return sprintf(t('tool.machine_file.got'), $path, $place, number_format($file['size'], 0, '.', ' '), $file['sha256']);
     }
 
     private function put(Machine $machine, string $path, string $place, bool $overwrite, string $local, ToolContext $context): string {
-        $this->streams()->fetchTo(SandboxTool::holderOf($context), $this->limits($context), $place, $this->files->maxBytes, $local, $context->cancellation);
+        $this->streams()->fetchTo(SandboxTool::holderOf($context), $this->limits($context), $place, PHP_INT_MAX, $local, $context->cancellation);
         $size = $this->files->send($machine, $local, $path, $overwrite, $context->cancellation);
         return sprintf(t('tool.machine_file.put_done'), $place, $path, number_format($size, 0, '.', ' '));
     }

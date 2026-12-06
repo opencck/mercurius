@@ -29,16 +29,15 @@ use function Mercurius\I18n\t;
  *      the sum and the answer-then-data order are ours
  */
 final class MachineFiles {
-    public const MAX_DEFAULT = 256 << 20;
-    /** seconds for an answer, plus one per 16 MB of the limit: the machine sums a file before it answers */
-    private const ANSWER_TIMEOUT = 60.0;
+    /** seconds for an answer: the machine sums a whole file before it answers, and files have no size limit */
+    private const ANSWER_TIMEOUT = 3600.0;
+    /** a list answers at once */
+    private const LIST_TIMEOUT = 60.0;
     private const CHUNK = 32_768;
 
     public function __construct(
         private readonly MachineHub $hub,
         private readonly LoggerInterface $logger,
-        /** bytes a file may have, either way */
-        public readonly int $maxBytes = self::MAX_DEFAULT,
     ) {
     }
 
@@ -48,7 +47,7 @@ final class MachineFiles {
      */
     public function list(Machine $machine, string $path, Cancellation $cancellation): array {
         /** @var mixed $answer */
-        $answer = $this->ask($this->session($machine), 'file.list', ['path' => $path], $cancellation);
+        $answer = $this->ask($this->session($machine), 'file.list', ['path' => $path], $cancellation, null, self::LIST_TIMEOUT);
         $entries = [];
         /** @var mixed $raw */
         $raw = is_array($answer) ? ($answer['entries'] ?? null) : null;
@@ -65,25 +64,29 @@ final class MachineFiles {
     }
 
     /**
-     * A file of the machine into $localFile.
+     * A file of the machine into $localFile. $accept, given the size the machine names, may refuse it before a byte
+     * comes (a string — why).
      *
      * @return array{size: int, sha256: string}
      * @throws MachineFailure
      */
-    public function receive(Machine $machine, string $path, string $localFile, Cancellation $cancellation): array {
+    public function receive(Machine $machine, string $path, string $localFile, Cancellation $cancellation, ?\Closure $accept = null): array {
         $session = $this->session($machine);
         $stream = $this->open($session);
         /** @var mixed $answer */
-        $answer = $this->ask($session, 'file.read', ['path' => $path, 'stream' => $stream->id, 'max' => $this->maxBytes], $cancellation, $stream);
+        $answer = $this->ask($session, 'file.read', ['path' => $path, 'stream' => $stream->id, 'max' => 0], $cancellation, $stream);
         $size = is_array($answer) ? ($answer['size'] ?? null) : null;
         $sum = is_array($answer) ? ($answer['sha256'] ?? null) : null;
         if (!is_int($size) || $size < 0 || !is_string($sum) || preg_match('/^[0-9a-f]{64}$/', $sum) !== 1) {
             $stream->reset('bad answer');
             throw new MachineFailure(t('machine.console.bad_answer'));
         }
-        if ($size > $this->maxBytes) {
-            $stream->reset('too big');
-            throw new MachineFailure(sprintf(t('machine.files.too_big'), $this->maxBytes >> 20));
+        // where the file goes says before the bytes come whether it has room (the quota of the folder)
+        /** @var mixed $refusal */
+        $refusal = $accept === null ? null : $accept($size);
+        if (is_string($refusal)) {
+            $stream->reset('no room');
+            throw new MachineFailure($refusal, true);
         }
         $got = 0;
         try {
@@ -125,10 +128,17 @@ final class MachineFiles {
      */
     public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation): int {
         $size = (int) @filesize($localFile);
-        if ($size > $this->maxBytes) {
-            throw new MachineFailure(sprintf(t('machine.files.too_big'), $this->maxBytes >> 20));
+        // in parts, so a file of any size does not hold the event loop
+        $hash = hash_init('sha256');
+        $reader = openFile($localFile, 'r');
+        try {
+            while (($chunk = $reader->read($cancellation, self::CHUNK * 8)) !== null) {
+                hash_update($hash, $chunk);
+            }
+        } finally {
+            $reader->close();
         }
-        $sum = (string) hash_file('sha256', $localFile);
+        $sum = hash_final($hash);
         $session = $this->session($machine);
         $stream = $this->open($session);
         $this->ask($session, 'file.write', ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite], $cancellation, $stream);
@@ -191,9 +201,9 @@ final class MachineFiles {
      * @param array<string, mixed> $params
      * @throws MachineFailure
      */
-    private function ask(Session $session, string $method, array $params, Cancellation $cancellation, ?Stream $stream = null): mixed {
+    private function ask(Session $session, string $method, array $params, Cancellation $cancellation, ?Stream $stream = null, float $timeout = self::ANSWER_TIMEOUT): mixed {
         try {
-            return $session->request($method, $params, self::ANSWER_TIMEOUT + (float) ($this->maxBytes >> 24), $cancellation);
+            return $session->request($method, $params, $timeout, $cancellation);
         } catch (RpcError $e) {
             $stream?->reset('refused');
             $refused = $e->getCode() === -32010;

@@ -59,7 +59,7 @@ final class MachineFileToolTest extends AsyncTestCase {
         $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
         $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
-        $this->tool = new MachineFileTool(new MachineFiles($this->hub, new NullLogger(), 1 << 20), new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->principals, $this->audit, $this->sandbox, new NullLogger());
+        $this->tool = new MachineFileTool(new MachineFiles($this->hub, new NullLogger()), new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->principals, $this->audit, $this->sandbox, new NullLogger());
     }
 
     private function machine(Member $holder, ?int $project = null): Machine {
@@ -203,6 +203,20 @@ final class MachineFileToolTest extends AsyncTestCase {
         $this->machine($this->owner);
         $prepared = $this->tool->prepare(['action' => 'put', 'machine' => 'desk', 'path' => '/home/u/x', 'sandbox_path' => '../p2/secret'], $this->owner, $this->policy($this->owner), new NullCancellation());
         self::assertIsString($prepared);
+    }
+
+    public function testAFileWithoutRoomInTheFolderIsRefusedBeforeItComes(): void {
+        $this->machine($this->owner);
+        $this->disk['/home/u/big.bin'] = str_repeat('b', 4096);
+        $this->sandbox->files[$this->owner->id]['fill'] = str_repeat('f', 1000);
+        $args = $this->prepare(['action' => 'get', 'machine' => 'desk', 'path' => '/home/u/big.bin']);
+        $tight = (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(2048, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $this->owner->id);
+
+        $result = $this->tool->execute($args, new ToolContext(1, 1, $this->owner, new NullCancellation(), $tight));
+
+        self::assertTrue($result->isError);
+        self::assertStringContainsString('4 096', $result->content);
+        self::assertArrayNotHasKey('machines/big.bin', $this->sandbox->files[$this->owner->id]);
     }
 
     public function testTheMachinesRefusalIsShown(): void {

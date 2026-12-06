@@ -31,6 +31,8 @@ final class MachineFilesTest extends AsyncTestCase {
     private Machine $machine;
     /** @var array<string, string> the files of the fake machine */
     private array $disk = [];
+    /** @var array<array-key, mixed> the last file.read the machine was asked */
+    private array $asked = [];
     /** what the fake machine sends instead of the file, to break the sum */
     private ?string $tamper = null;
 
@@ -39,7 +41,7 @@ final class MachineFilesTest extends AsyncTestCase {
         $this->hub = new MachineHub();
         $owner = (new InMemoryMemberRepository())->ensureOwner('telegram', '42', 'Owner');
         $this->machine = (new InMemoryMachineRepository())->add($owner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
-        $this->files = new MachineFiles($this->hub, new NullLogger(), 1 << 20);
+        $this->files = new MachineFiles($this->hub, new NullLogger());
         [$server, $device] = MemoryDeviceChannel::pair();
         $session = new Session($server, new Policy(), static fn() => null);
         $fake = new Session($device, new Policy(), fn(string $method, mixed $params, Session $s): mixed => $this->device($method, $params, $s));
@@ -57,6 +59,9 @@ final class MachineFilesTest extends AsyncTestCase {
         self::assertIsString($params['path']);
         self::assertIsInt($params['stream']);
         $path = $params['path'];
+        if ($method === 'file.read') {
+            $this->asked = $params;
+        }
         $stream = $s->openStream($params['stream']);
         if ($method === 'file.read') {
             if (!isset($this->disk[$path])) {
@@ -154,12 +159,12 @@ final class MachineFilesTest extends AsyncTestCase {
         }
     }
 
-    public function testAFileOverTheLimitIsNotTaken(): void {
-        $this->disk['/home/u/big'] = str_repeat('z', (1 << 20) + 1);
+    public function testAFileOfAnySizeIsTaken(): void {
+        $this->disk['/home/u/big'] = str_repeat('z', 3 << 20);
         $local = $this->local();
         try {
-            $this->expectException(MachineFailure::class);
-            $this->files->receive($this->machine, '/home/u/big', $local, new NullCancellation());
+            self::assertSame(3 << 20, $this->files->receive($this->machine, '/home/u/big', $local, new NullCancellation())['size']);
+            self::assertSame(0, $this->asked['max'] ?? null, 'the machine is asked for no limit');
         } finally {
             @unlink($local);
         }
