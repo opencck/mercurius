@@ -71,6 +71,9 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
  * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
  * @var OpenCCK\App\Machine\DeviceChat $deviceChat
+ * @var Mercurius\Device\DeviceKey|null $machineServerKey
+ * @var OpenCCK\App\Machine\EnrollCodes $enrollCodes
+ * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\App\Machine\MachineHub $machineHub
  * @var string|null $machinesOff
@@ -378,6 +381,34 @@ $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Am
     $apiSocket,
     clientFactory: new \Amp\Websocket\Server\Rfc6455ClientFactory(heartbeatQueue: new \Amp\Websocket\PeriodicHeartbeatQueue(heartbeatPeriod: 10, queuedPingLimit: 3), parserFactory: $apiParser),
 )];
+
+// spec: brief/connections.md#веб-приложение — the web app on the agent's own address: its files go to the web service
+//       (WEB_URL, http://web:8080 by default; "off" — none), `/` falls back to the name and version when it is down
+$webUrl = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WEB_URL') ?? 'http://web:8080';
+$webHome = null;
+$webAppUrl = $config->appUrl ?? '';
+if (strtolower($webUrl) !== 'off' && $webAppUrl !== '') {
+    $webFiles = new \OpenCCK\Infrastructure\API\Handler\WebAppHandler($webAppUrl, $webUrl, new \Amp\Http\Server\RequestHandler\ClosureRequestHandler(
+        static fn(): \Amp\Http\Server\Response => new \Amp\Http\Server\Response(404, ['content-type' => 'text/plain; charset=utf-8'], 'not found'),
+    ), $logger);
+    foreach (['/{file:index\.html|manifest\.webmanifest|sw\.js|favicon\.ico}', '/assets/{name:[A-Za-z0-9][A-Za-z0-9._-]*}', '/icons/{name:[A-Za-z0-9][A-Za-z0-9._-]*}'] as $webPath) {
+        $routes[] = ['GET', $webPath, $webFiles];
+    }
+    $webHome = static fn(\Amp\Http\Server\RequestHandler $about): \Amp\Http\Server\RequestHandler => new \OpenCCK\Infrastructure\API\Handler\WebAppHandler($webAppUrl, $webUrl, $about, $logger);
+}
+// spec: brief/connections.md#вход-клиента-без-мессенджеров — the Mini App asks for a code with the initData Telegram
+//       signed; only with Telegram on and the device entrance working
+if ($telegram->enabled && $deviceHandler !== null && $machineServerKey !== null) {
+    $routes[] = ['POST', '/web/telegram', new \OpenCCK\Infrastructure\API\Handler\MiniAppHandler(new \OpenCCK\App\Api\MiniAppEntrance(
+        $telegram->token(),
+        $principals,
+        $enrollCodes,
+        $machineRepository,
+        $machineServerKey->fingerprint(),
+        static fn(): int => time(),
+        $logger,
+    ))];
+}
 
 // spec: brief/scheduler.md#как-сделано-задания-по-событию-и-проекты — a signed event starts a job by event
 $routes[] = ['POST', '/hooks/{id:\d+}', new JobHookHandler(new HookReceiver($jobRepository, $jobScheduler, $vault, $principals, $logger))];

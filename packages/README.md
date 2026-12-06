@@ -30,7 +30,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
 | [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `00f5e60` | 2026-12-06 | Общие компоненты Vue 3 + Nuxt UI и логика клиентов (кадры, лента, слова), тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
-| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `551dedb` | 2026-12-06 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство с ролью `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
+| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `6da083a` | 2026-12-06 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство с ролью `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
 | [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `00aa3a6` | 2026-12-06 | Клиент подключённой машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, обновление и автозапуск; команда `mercurius-connect` |
 
 ## Модули: сервисы, MCP, скиллы
@@ -41,6 +41,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 | Модуль | Каталог | Коммит | Проверено | Профиль | Назначение |
 |--------|---------|--------|-----------|---------|------------|
+| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `3afbb8e` | 2026-12-06 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA, Telegram Mini App; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
 | [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `51fb066` | 2026-12-03 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `589ffc3` | 2026-11-21 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
 | [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `7fc0913` | 2026-12-04 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
@@ -68,6 +69,13 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-06 — web, desktop: веб-приложение и клиент на общей библиотеке
+
+- Новый модуль `mercurius-web`, сабмодуль `services/web`, `3afbb8e`: браузер, PWA, Telegram Mini App; вход
+  устройством `chat` (WebCrypto, неизвлекаемый ключ в IndexedDB), `initData` из фрагмента адреса, без скрипта
+  Telegram; профиль compose `web`, включён по умолчанию, своя сеть с `app`.
+- `desktop` `b850a01`, `6da083a`: страница на компонентах `mercurius-ui`, зависимость git по https.
 
 ### 2026-12-06 — ui: общая библиотека интерфейса
 

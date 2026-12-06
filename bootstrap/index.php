@@ -101,11 +101,12 @@ require __DIR__ . '/11-http.php';
  * @var non-empty-string $version
  * @var Mercurius\Messenger\Slack\SlackGateway|null $slackGateway
  * @var string|null $slackSigningSecret
+ * @var (Closure(Amp\Http\Server\RequestHandler): Amp\Http\Server\RequestHandler)|null $webHome
  */
 
 // The services run until the process is asked to stop (SIGTERM, or /restart); modules stop in reverse order.
 $app = (new App($logger))
-    ->addHandler(fn(App $app): Server => new Server($app->getLogger(), $config->httpHost, $config->httpPort, $health, $version, $routes))
+    ->addHandler(fn(App $app): Server => new Server($app->getLogger(), $config->httpHost, $config->httpPort, $health, $version, $routes, $webHome))
     // Before Telegram: modules stop in reverse order, so intake stops first, then runs pause.
     ->addHandler(fn(App $app): AgentModule => new AgentModule($scheduler, $app->getLogger(), $approvals, background: $background, deliveries: new \OpenCCK\App\Agent\DeliveryRecovery($deliveryRepository, $channel, $app->getLogger())))
     ->addHandler(fn(App $app): ModelCatalogModule => $modelCatalogModule)
@@ -121,9 +122,18 @@ if ($telegramApi !== null) {
         new LongPolling($telegramApi, $parser, $dispatcher, $deduplicator, $app->getLogger()),
         $app->getLogger(),
         // Telegram out of reach at start: the bot's name comes with the connection, mentions in groups then work
-        static function (array $me) use ($groupGate): void {
+        static function (array $me) use ($groupGate, $telegramApi, $webHome, $config, $logger): void {
             if (isset($me['username']) && is_string($me['username'])) {
                 $groupGate->knowBotName($me['username']);
+            }
+            // spec: brief/connections.md#веб-приложение — the menu button of the bot opens the web app as a Mini App
+            //       (Telegram opens only https pages)
+            if ($webHome !== null && $config->appUrl !== null && str_starts_with($config->appUrl, 'https://')) {
+                try {
+                    $telegramApi->call('setChatMenuButton', ['menu_button' => ['type' => 'web_app', 'text' => 'Mercurius', 'web_app' => ['url' => rtrim($config->appUrl, '/') . '/']]]);
+                } catch (\Throwable $e) {
+                    $logger->notice('The menu button of the web app was not set', ['error' => $e::class]);
+                }
             }
         },
     ));

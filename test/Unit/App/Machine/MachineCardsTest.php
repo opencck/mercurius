@@ -86,6 +86,17 @@ final class MachineCardsTest extends TestCase {
         self::assertNotNull($this->channel->answers[1][1], 'the second press hears it is decided');
     }
 
+    /** spec: brief/connections.md#вход-клиента-без-мессенджеров — an approved desktop client reconnects and is served */
+    public function testAllowingADesktopClientMakesItReconnect(): void {
+        $m = $this->machines->add($this->roman->id, null, 'phone', Machine::ROLE_CHAT, 'SHA256:' . str_repeat('b', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::PENDING, 'ws:p2', null);
+        $session = $this->online($m);
+
+        $this->press('mc:' . $m->id . ':a', '42');
+
+        self::assertSame(Machine::ACTIVE, $this->machines->byId($m->id)?->status);
+        self::assertTrue($session->isClosed(), 'the waiting connection is closed so the client comes back served');
+    }
+
     public function testRefusingRevokesAndClosesTheConnection(): void {
         $m = $this->machine(Machine::PENDING);
         $session = $this->online($m);

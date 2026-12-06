@@ -80,7 +80,8 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
             $this->channel->answerCallback($callback->callbackId, t('machine.decided'));
             return;
         }
-        if ($status === Machine::REVOKED) {
+        // a revoked device goes; an approved desktop client is closed too, so it comes back and is served
+        if ($status === Machine::REVOKED || $machine->role === Machine::ROLE_CHAT) {
             $this->hub->close($machine->id);
         }
         $outcome = sprintf(t(match ($match[2]) {

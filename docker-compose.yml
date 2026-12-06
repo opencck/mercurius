@@ -40,6 +40,7 @@ services:
       internal:
       sandbox:
       browser:
+      webapp:
       web:
         aliases:
           # Another instance on the same host takes its own name (WEB_ALIAS), or the proxy would spread requests.
@@ -278,6 +279,30 @@ services:
     networks:
       - internal
 
+  # The web app (module mercurius-web, profile web — on by default in .env.example): static files behind unprivileged
+  # nginx. Only the app reaches it (network webapp); the app forwards the files of the web app to it and sets the
+  # security headers itself. spec: brief/connections.md#веб-приложение
+  web:
+    profiles: ["web"]
+    build:
+      context: services/web
+    image: mercurius-web:${APP_VERSION:-dev}
+    restart: unless-stopped
+    mem_limit: 64m
+    pids_limit: 32
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - webapp
+
   # The browser of the agent: Chromium under puppeteer-core with a small API. Its own network: it sees the internet
   # and the app's requests, not the database, the sandbox or the executor; every page request is checked against
   # internal addresses (services/browser/guard.js). Module mercurius-browser: COMPOSE_PROFILES=browser. Profiles with logins live in storage/browser.
@@ -485,6 +510,8 @@ services:
 
 networks:
   internal:
+  # The app and the web app only.
+  webapp:
   # The app and the browser only.
   browser:
   # A fixed subnet. The sandbox may reach the host and the LAN (owner's decision): no firewall rule is set for it.

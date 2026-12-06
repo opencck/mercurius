@@ -68,17 +68,17 @@ final class PostgresMachineRepository implements MachineRepository {
         return isset($row['n']) && is_int($row['n']) ? $row['n'] : 0;
     }
 
-    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE): void {
+    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void {
         $this->db->execute(
-            "INSERT INTO machine_codes (hash, principal_id, project_id, chat_id, thread_id, expires_at, role) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?), ?)",
-            [$hash, $principalId, $projectId, $chatId, $threadId, $ttlSeconds, $role],
+            "INSERT INTO machine_codes (hash, principal_id, project_id, chat_id, thread_id, expires_at, role, fingerprint, source) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?), ?, ?, ?)",
+            [$hash, $principalId, $projectId, $chatId, $threadId, $ttlSeconds, $role, $fingerprint, $source],
         );
     }
 
-    public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE): ?array {
+    public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array {
         $row = $this->db->execute(
-            'UPDATE machine_codes SET used_at = now() WHERE hash = ? AND role = ? AND used_at IS NULL AND expires_at > now() RETURNING principal_id, project_id, chat_id, thread_id',
-            [$hash, $role],
+            'UPDATE machine_codes SET used_at = now() WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now() RETURNING principal_id, project_id, chat_id, thread_id',
+            [$hash, $role, $fingerprint ?? ''],
         )->fetchRow();
         if ($row === null || !isset($row['principal_id']) || !is_int($row['principal_id']) || !isset($row['chat_id']) || !is_string($row['chat_id'])) {
             return null;
@@ -89,6 +89,10 @@ final class PostgresMachineRepository implements MachineRepository {
             'chatId' => $row['chat_id'],
             'threadId' => isset($row['thread_id']) && is_string($row['thread_id']) ? $row['thread_id'] : null,
         ];
+    }
+
+    public function dropCodes(int $principalId, string $role, string $source): void {
+        $this->db->execute('DELETE FROM machine_codes WHERE principal_id = ? AND role = ? AND source = ? AND used_at IS NULL', [$principalId, $role, $source]);
     }
 
     public function liveCodesOf(int $principalId, string $role = Machine::ROLE_MACHINE): int {

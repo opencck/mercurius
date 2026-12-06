@@ -155,6 +155,22 @@ final class DeviceEntranceTest extends AsyncTestCase {
         self::assertSame([], $this->hub->onlineMachineIds(), 'a desktop does not switch on the machine tools');
     }
 
+    public function testAParticipantsOwnDesktopWaitsForTheOwner(): void {
+        $key = DeviceKey::generate();
+        $code = $this->codes->issue(self::MEMBER, null, 'ws:p2', null, Machine::ROLE_CHAT, $key->fingerprint(), 'miniapp');
+        [$out, $admitted] = $this->connect($key, ['role' => 'chat', 'enroll' => $code]);
+
+        self::assertSame(['ready', 'pending'], [$out['type'], $out['status'] ?? null]);
+        self::assertSame(Machine::PENDING, self::machine($admitted)->status);
+        self::assertCount(1, $this->pending, 'the owner gets a card');
+    }
+
+    public function testACodeBoundToAnotherKeyDoesNotLetThisOneIn(): void {
+        $code = $this->codes->issue(self::OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT, DeviceKey::generate()->fingerprint(), 'miniapp');
+        [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $code]);
+        self::assertSame('enroll', $out['code']);
+    }
+
     public function testWithoutTheChatServiceADesktopIsRefused(): void {
         $this->servesChat = false;
         [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $this->codes->issue(self::OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT)]);

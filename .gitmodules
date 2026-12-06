@@ -179,3 +179,7 @@
 	path = clients/ui
 	url = https://github.com/opencck/mercurius-ui.git
 	branch = master
+[submodule "services/web"]
+	path = services/web
+	url = https://github.com/opencck/mercurius-web.git
+	branch = master

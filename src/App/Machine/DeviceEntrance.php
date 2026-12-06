@@ -94,16 +94,11 @@ final class DeviceEntrance {
                 if ($hello->role === Machine::ROLE_CHAT && $this->chat === null) {
                     return $this->deny($channel, 'role', 'this role cannot connect here', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
-                $grant = $hello->enroll === null ? null : $this->codes->spend($hello->enroll, $hello->role);
+                $grant = $hello->enroll === null ? null : $this->codes->spend($hello->enroll, $hello->role, $hello->fingerprint);
                 if ($grant === null) {
                     return $this->deny($channel, 'enroll', 'unknown device: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
                 $owner = ($this->isOwner)($grant['principalId']);
-                if ($hello->role === Machine::ROLE_CHAT && !$owner) {
-                    // desktop codes are issued by the owner (a command on the server); a participant's own request
-                    // with the owner's card is not open yet
-                    return $this->deny($channel, 'enroll', 'unknown device: ask the owner for a new code', Session::CLOSE_DENIED, $address, $hello->fingerprint);
-                }
                 if (!$owner && $this->machines->pendingOf($grant['principalId']) >= self::MAX_PENDING) {
                     return $this->deny($channel, 'pending_limit', 'too many machines wait for the owner', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }

@@ -80,6 +80,26 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT)['principalId'] ?? null, 'and it is still there for the desktop');
     }
 
+    public function testACodeBoundToAKeyServesOnlyThatKey(): void {
+        $hash = hash('sha256', 'bound code' . $this->salt);
+        $this->machines->addCode($hash, $this->first, null, 'ws:p1', null, 600, Machine::ROLE_CHAT, 'SHA256:aaaa', 'miniapp');
+
+        self::assertNull($this->machines->spendCode($hash, Machine::ROLE_CHAT, 'SHA256:bbbb'), 'another key');
+        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa')['principalId'] ?? null);
+    }
+
+    public function testEarlierCodesOfASourceAreDropped(): void {
+        $old = hash('sha256', 'old miniapp' . $this->salt);
+        $server = hash('sha256', 'server code' . $this->salt);
+        $this->machines->addCode($old, $this->second, null, 'ws:p2', null, 600, Machine::ROLE_CHAT, 'SHA256:aaaa', 'miniapp');
+        $this->machines->addCode($server, $this->second, null, 'ws:p2', null, 600, Machine::ROLE_CHAT);
+
+        $this->machines->dropCodes($this->second, Machine::ROLE_CHAT, 'miniapp');
+
+        self::assertNull($this->machines->spendCode($old, Machine::ROLE_CHAT, 'SHA256:aaaa'));
+        self::assertNotNull($this->machines->spendCode($server, Machine::ROLE_CHAT), 'a code of the server command stays');
+    }
+
     public function testStatusMovesForwardOnly(): void {
         $m = $this->add($this->first, null, 'p', Machine::PENDING);
 

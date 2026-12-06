@@ -46,16 +46,23 @@ interface MachineRepository {
     /** machines of a participant waiting for the owner */
     public function pendingOf(int $principalId): int;
 
-    /** @param string $role the kind of device the code registers: Machine::ROLE_MACHINE or ROLE_CHAT */
-    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE): void;
+    /**
+     * @param string $role the kind of device the code registers: Machine::ROLE_MACHINE or ROLE_CHAT
+     * @param string|null $fingerprint the one device key the code lets in; null — any
+     * @param string $source where the code came from: server (the command), chat, miniapp
+     */
+    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void;
 
     /**
      * Spends a code that is neither spent nor expired, in one step: of two connections with the same code one wins.
-     * A code of another role is not spent.
+     * A code of another role, or one bound to another key, is not spent.
      *
      * @return array{principalId: int, projectId: ?int, chatId: string, threadId: ?string}|null
      */
-    public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE): ?array;
+    public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array;
+
+    /** Drops the codes of a participant from one source that are not spent yet: a new Mini App code replaces the old. */
+    public function dropCodes(int $principalId, string $role, string $source): void;
 
     /** codes of a participant for this kind of device, neither spent nor expired */
     public function liveCodesOf(int $principalId, string $role = Machine::ROLE_MACHINE): int;

@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 # Сабмодули, нужные для работы; референсы (references/) на сервере не нужны.
 MODULES="packages/llm packages/connectors packages/messenger packages/messenger-slack packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/device packages/todo mcp/mail mcp/ssh mcp/gemini-api services/browser \
-services/telegram-bot-api services/media-video services/media-docs services/claude-code services/antigravity services/whisper services/llama skills/skill-creator skills/memory-file skills/context-compact"
+services/telegram-bot-api services/web services/media-video services/media-docs services/claude-code services/antigravity services/whisper services/llama skills/skill-creator skills/memory-file skills/context-compact"
 PROJECT="$(grep -E '^COMPOSE_PROJECT_NAME=' .env | cut -d= -f2-)"
 PROJECT="${PROJECT:-mercurius}"
 

@@ -41,6 +41,8 @@ final class Server implements AppModuleInterface {
         private readonly HealthService $health,
         private readonly string $version,
         private readonly array $routes = [],
+        /** @var (\Closure(RequestHandler): RequestHandler)|null what `/` answers, given the name-and-version answer as its fallback */
+        private readonly ?\Closure $home = null,
     ) {}
 
     public function start(): void {
@@ -49,11 +51,13 @@ final class Server implements AppModuleInterface {
         $router = new Router($server, $this->logger, $errorHandler);
 
         $router->addRoute('GET', '/health', new HealthHandler($this->health, $this->version));
-        $router->addRoute('GET', '/', new ClosureRequestHandler(fn(): Response => new Response(
+        $about = new ClosureRequestHandler(fn(): Response => new Response(
             HttpStatus::OK,
             ['content-type' => 'application/json; charset=utf-8'],
             json_encode(['name' => 'mercurius', 'version' => $this->version], JSON_THROW_ON_ERROR),
-        )));
+        ));
+        // spec: brief/connections.md#веб-приложение — with the web service on, `/` opens the web app
+        $router->addRoute('GET', '/', $this->home === null ? $about : ($this->home)($about));
         foreach ($this->routes as [$method, $path, $routeHandler]) {
             $router->addRoute($method, $path, $routeHandler instanceof RequestHandler ? $routeHandler : $routeHandler($server));
         }
