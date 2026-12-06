@@ -93,7 +93,7 @@ require __DIR__ . '/11-http.php';
  * @var list<array{non-empty-string, non-empty-string, Amp\Http\Server\RequestHandler|Closure(Amp\Http\Server\HttpServer): Amp\Http\Server\RequestHandler}> $routes
  * @var OpenCCK\App\Agent\RunScheduler $scheduler
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
- * @var Mercurius\Messenger\Telegram\TelegramApi $telegramApi
+ * @var Mercurius\Messenger\Telegram\TelegramApi|null $telegramApi
  * @var OpenCCK\Infrastructure\Config\TraceSettings $traceSettings
  * @var OpenCCK\Infrastructure\Repository\PostgresTraceRepository $traces
  * @var Mercurius\Memory\App\LossGuard $lossGuard
@@ -114,7 +114,7 @@ $app = (new App($logger))
     ->addHandler(fn(App $app): SchedulerModule => new SchedulerModule($jobScheduler, $jobRepository, $app->getLogger()))
     ->addHandler(fn(App $app): \OpenCCK\Infrastructure\Module\PeerModule => new \OpenCCK\Infrastructure\Module\PeerModule($peerNetwork, $a2aServer, $app->getLogger()));
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — Telegram runs only with a bot token
-if ($telegram->enabled) {
+if ($telegramApi !== null) {
     $app->addHandler(fn(App $app): TelegramModule => new TelegramModule(
         $telegramApi,
         $telegram,

@@ -140,7 +140,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $skillProjects
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
- * @var Mercurius\Messenger\Telegram\TelegramApi $telegramApi
+ * @var Mercurius\Messenger\Telegram\TelegramApi|null $telegramApi
  * @var Mercurius\Memory\Domain\TextAnalyzer $textAnalyzer
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\Infrastructure\Repository\PostgresTraceRepository $traces
@@ -170,7 +170,8 @@ $approvals->onDecision($scheduler->resumeRun(...));
 $visitors = new VisitorService($principals, $channel, $ownerDirectory, $logger);
 // spec: brief/channels.md#группа — groups approved by the owner; the bot's name finds mentions
 try {
-    $me = $telegramApi->getMe();
+    // Telegram off: no bot, no name to look up
+    $me = $telegramApi?->getMe() ?? [];
     $botUsername = isset($me['username']) && is_string($me['username']) ? $me['username'] : null;
 } catch (Throwable $e) {
     $logger->warning('Bot name is not known: mentions in groups are not seen', ['error' => $e::class]);

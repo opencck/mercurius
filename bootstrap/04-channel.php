@@ -41,8 +41,9 @@ $telegramLocalFile = static function (string $path, int $maxBytes) use ($telegra
         return null;
     }
 };
-$telegramApi = new TelegramApi($telegram->token(), $telegramHttp, $telegram->apiUrl ?? TelegramApi::DEFAULT_BASE_URL, localFile: $telegramLocalFile);
-if (!$telegram->enabled) {
+// spec: brief/connections.md#вход-клиента-без-мессенджеров — no bot token, no Bot API client: nothing calls Telegram
+$telegramApi = $telegram->enabled ? new TelegramApi($telegram->token(), $telegramHttp, $telegram->apiUrl ?? TelegramApi::DEFAULT_BASE_URL, localFile: $telegramLocalFile) : null;
+if ($telegramApi === null) {
     $logger->notice('Telegram is off: no TELEGRAM_BOT_TOKEN; people reach the agent in the desktop client');
 }
 // Once, when moving to a local server, the bot leaves the cloud Bot API (logOut): updates then go to the local one.
@@ -79,7 +80,7 @@ $slackSigningSecret = $slackGateway !== null && strtolower(\OpenCCK\Infrastructu
     : null;
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — Telegram off: its place in the routing is a channel that
 //       refuses, so a message for a Telegram chat fails instead of going out
-$channel = new \Mercurius\Messenger\RoutingChannel($telegram->enabled ? new TelegramChannel($telegramApi, logger: $logger) : new \OpenCCK\Infrastructure\Channel\OffChannel(TelegramChannel::NAME), [\Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX => $wsChannel, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackChannel::PREFIX => $slackGateway->channel])]);
+$channel = new \Mercurius\Messenger\RoutingChannel($telegramApi !== null ? new TelegramChannel($telegramApi, logger: $logger) : new \OpenCCK\Infrastructure\Channel\OffChannel(TelegramChannel::NAME), [\Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX => $wsChannel, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackChannel::PREFIX => $slackGateway->channel])]);
 // the names of the messenger channels of the instance (not the agent network, not jobs)
 $messengerChannels = [...($telegram->enabled ? [TelegramChannel::NAME] : []), \Mercurius\Messenger\Websocket\WebsocketChannel::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackChannel::NAME])];
 // spec: brief/channels.md#домашний-канал — where a participant is reached when no chat is given
