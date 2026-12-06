@@ -49,6 +49,15 @@ final class SelfInfoToolTest extends AsyncTestCase {
         self::assertStringContainsString('network', \Mercurius\I18n\t('self.channels'));
     }
 
+    /** spec: brief/connections.md#веб-приложение — asked how to open the agent in a browser or in Telegram, it knows */
+    public function testTheChannelsTopicTellsOfTheWebApp(): void {
+        foreach (['ru', 'en', 'zh'] as $lang) {
+            $text = \Mercurius\I18n\Catalogs::bundled()[$lang]['self.channels'] ?? '';
+            self::assertStringContainsString('Mini App', $text, $lang);
+            self::assertStringContainsString('PWA', $text, $lang);
+        }
+    }
+
     public function testThePromptHoldsOnlyThePointer(): void {
         $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
         $prompt = PromptBuilder::system($owner, new \DateTimeImmutable('2026-11-18 10:00 UTC'), instance: \Mercurius\I18n\t('agent.prompt_builder.self_info'));

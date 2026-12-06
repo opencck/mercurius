@@ -49,7 +49,7 @@ final class Doctor {
 
     /** @return list<array{string, string, string}> status, what, details */
     public function run(): array {
-        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->audit(), ...$this->services(), ...$this->botApi(), ...$this->slack(), ...$this->mcp(), ...$this->machines()];
+        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->audit(), ...$this->services(), ...$this->web(), ...$this->botApi(), ...$this->slack(), ...$this->mcp(), ...$this->machines()];
     }
 
     /**
@@ -366,5 +366,29 @@ final class Doctor {
             }
         }
         return $out;
+    }
+
+    /**
+     * spec: brief/connections.md#веб-приложение — the web app is optional: without it / answers with the name and the
+     *       version of the agent, so a silent container is a warning, not a failure
+     *
+     * @return list<array{string, string, string}>
+     */
+    private function web(): array {
+        $url = Env::raw($this->env, 'WEB_URL') ?? 'http://web:8080';
+        if (strtolower($url) === 'off') {
+            return [[self::WARN, 'web', t('service.doctor.web_off')]];
+        }
+        if ($this->http === null) {
+            return [];
+        }
+        try {
+            $response = $this->http->request(new Request(rtrim($url, '/') . '/'), new TimeoutCancellation(5));
+            $response->getBody()->buffer(limit: 100_000);
+            $ok = $response->getStatus() === 200;
+        } catch (Throwable) {
+            $ok = false;
+        }
+        return [$ok ? [self::OK, 'web', t('service.doctor.otvechaet')] : [self::WARN, 'web', t('service.doctor.web_down')]];
     }
 }

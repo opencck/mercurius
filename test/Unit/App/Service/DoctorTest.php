@@ -34,6 +34,22 @@ final class DoctorTest extends AsyncTestCase {
         }
     }
 
+    public function testTheWebAppIsAWarningWhenItDoesNotAnswer(): void {
+        // spec: brief/connections.md#веб-приложение — without the container / still answers with the name of the agent
+        $dir = dirname(__DIR__, 4) . '/migrations';
+        $alive = new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(['http://web:8080/' => [200, [], '<!doctype html>']]), []);
+        $gone = new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient([]), []);
+
+        $up = Doctor::render((new Doctor([], null, $dir, sys_get_temp_dir(), $alive))->run());
+        $down = Doctor::render((new Doctor([], null, $dir, sys_get_temp_dir(), $gone))->run());
+        $off = Doctor::render((new Doctor(['WEB_URL' => 'off'], null, $dir, sys_get_temp_dir(), $gone))->run());
+
+        self::assertStringContainsString('✅ web: ' . \Mercurius\I18n\t('service.doctor.otvechaet'), $up);
+        self::assertStringContainsString('⚠️ web: ' . \Mercurius\I18n\t('service.doctor.web_down'), $down);
+        self::assertStringNotContainsString('❌ web', $down);
+        self::assertStringContainsString('⚠️ web: ' . \Mercurius\I18n\t('service.doctor.web_off'), $off);
+    }
+
     public function testTheLocalBotApiIsCheckedByTheBotNotByThePort(): void {
         // spec: brief/channels.md#здоровье-локального-сервера-bot-api — a hung server answers its root page, not getMe
         $token = '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
