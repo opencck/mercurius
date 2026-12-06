@@ -42,6 +42,11 @@ final class MachineTarget {
             return sprintf(t('tool.machine_run.ambiguous'), $asked, implode(', ', array_map(static fn(Machine $m): string => '#' . $m->id, $found)));
         }
         $m = $found[0];
+        // spec: brief/connections.md#права-и-принадлежность — a machine of a project is for its members with write: a
+        //       reader of the project reaches only a machine of their own
+        if ($policy->readOnly && $m->principalId !== $principal->id) {
+            return sprintf(t('tool.machine_run.read_only'), $m->name, $m->id);
+        }
         if ($m->status !== Machine::ACTIVE) {
             return sprintf(t('tool.machine_run.pending'), $m->name, $m->id);
         }

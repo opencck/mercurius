@@ -24,6 +24,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  *
  * @var OpenCCK\App\Service\OwnersChannel $channel
  * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
+ * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\CommandPolicy\SshCommandClassifier $sshClassifier
  * @var OpenCCK\Infrastructure\Config\Config $config
  * @var OpenCCK\Domain\Entity\Member $configOwner
@@ -100,7 +101,7 @@ $machineDoorHost = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MACHINE_DOOR_
 $machineDoorPort = max(1, min(65535, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MACHINE_DOOR_PORT') ?? 1081)));
 $machineDoor = null;
 if ($deviceHandler !== null) {
-    $machineDoor = new \OpenCCK\App\Machine\MachineDoor($machineNet, $machineRepository, $machineHub, $principals, $commandAudit, $logger);
+    $machineDoor = new \OpenCCK\App\Machine\MachineDoor($machineNet, $machineRepository, $machineHub, $principals, $commandAudit, $logger, \OpenCCK\App\Machine\MachineDoor::projectMembership($projectRepository, $principals));
     try {
         $machineDoor->listen('0.0.0.0:' . $machineDoorPort);
     } catch (\Throwable $e) {

@@ -146,6 +146,26 @@ final class MachineRunToolTest extends AsyncTestCase {
         self::assertSame(DangerClass::Irreversible, $this->tool->danger($remote));
     }
 
+    /** spec: brief/connections.md#файлы-машины — a secrets place waits for its own card, by command as by the file tool */
+    public function testAReadOfASecretsPlaceWaitsForItsOwnCard(): void {
+        $this->machine($this->owner);
+        foreach ([
+            ['bash', 'cat ~/.ssh/id_ed25519'],
+            ['bash', 'base64 "$HOME/.aws/credentials"'],
+            ['bash', "head -n 5 ~/.s''sh/id_rsa"],
+            ['cmd', 'type %USERPROFILE%\\.ssh\\id_rsa'],
+            ['powershell', 'Get-Content $env:USERPROFILE\\.kube\\config'],
+        ] as [$shell, $command]) {
+            $args = $this->prepare(['machine' => 'desk', 'shell' => $shell, 'command' => $command]);
+            self::assertIsArray($args);
+            self::assertSame(DangerClass::Irreversible, $this->tool->danger($args), $command);
+            self::assertStringStartsWith('machine-never:', (string) $this->tool->grantKey($args), $command);
+        }
+        $plain = $this->prepare(['machine' => 'desk', 'shell' => 'bash', 'command' => 'cat ~/notes/todo.txt']);
+        self::assertIsArray($plain);
+        self::assertSame(DangerClass::Read, $this->tool->danger($plain), 'an ordinary file stays a read');
+    }
+
     public function testANeverCommandIsRefusedWithoutApproval(): void {
         $this->machine($this->owner);
         $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'format D: /q']);

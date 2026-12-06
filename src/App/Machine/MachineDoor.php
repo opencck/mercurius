@@ -68,6 +68,22 @@ final class MachineDoor {
         private readonly ?\Closure $clock = null,
     ) {}
 
+    /**
+     * The check of membership the door needs for keys of a project: the owner of the agent, the owner of the project or
+     * a participant it is shared with. Without it every project key is refused.
+     *
+     * spec: brief/connections.md#сеть-через-машину
+     *
+     * @return \Closure(int, int): bool
+     */
+    public static function projectMembership(\OpenCCK\Domain\Repository\ProjectRepository $projects, MemberRepository $principals): \Closure {
+        return static function (int $principalId, int $projectId) use ($projects, $principals): bool {
+            $principal = $principals->find($principalId);
+            $project = $projects->find($projectId);
+            return $principal !== null && $project !== null && $project->levelOf($principal, $projects->memberLevel($projectId, $principalId)) !== null;
+        };
+    }
+
     public function listen(string $address): SocketAddress {
         $server = listen($address);
         $this->servers[] = $server;

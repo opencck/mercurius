@@ -38,6 +38,7 @@ final class MachineDoorTest extends AsyncTestCase {
     private int $port;
     /** @var list<array{string, int}> what the machine was asked to dial */
     private array $dialed = [];
+    private Session $session;
 
     protected function setUp(): void {
         parent::setUp();
@@ -74,6 +75,7 @@ final class MachineDoorTest extends AsyncTestCase {
         });
         async($session->run(...))->ignore();
         async($fake->run(...))->ignore();
+        $this->session = $session;
         $this->hub->attach($this->machine->id, $session);
         $this->door = new MachineDoor($this->net, $this->machines, $this->hub, $principals, $this->audit, new NullLogger());
         $address = (string) $this->door->listen('127.0.0.1:0');
@@ -171,6 +173,42 @@ final class MachineDoorTest extends AsyncTestCase {
         // no check of membership given: the door lets nobody into a project's machines
         $this->expectException(\Throwable::class);
         $this->echoThrough(MachineDoor::LOGIN_PREFIX . $id, $password, 'db.corp:5432');
+    }
+
+    public function testProjectMembershipIsTheOwnersOrAMembersAccess(): void {
+        $principals = new InMemoryMemberRepository();
+        $owner = $principals->ensureOwner('telegram', '42', 'Owner');
+        $member = $principals->setRole($principals->createVisitor('telegram', '7', 'Roman')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $stranger = $principals->setRole($principals->createVisitor('telegram', '8', 'Ivan')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        self::assertNotNull($member);
+        self::assertNotNull($stranger);
+        $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
+        $project = $projects->create('lab', 'goal', $member->id);
+        $other = $projects->create('other', 'goal', $stranger->id);
+        $in = MachineDoor::projectMembership($projects, $principals);
+
+        self::assertTrue($in($owner->id, $project->id), 'the owner of the agent');
+        self::assertTrue($in($member->id, $project->id), 'the owner of the project');
+        self::assertFalse($in($stranger->id, $project->id));
+        self::assertFalse($in($member->id, $other->id));
+        self::assertFalse($in($member->id, 999), 'no such project');
+        self::assertFalse($in(999, $project->id), 'no such participant');
+    }
+
+    public function testAProjectKeyOfAMemberGetsIn(): void {
+        $this->door->stop();
+        $principals = new InMemoryMemberRepository();
+        self::assertSame($this->owner->id, $principals->ensureOwner('telegram', '42', 'Owner')->id);
+        $this->door = new MachineDoor($this->net, $this->machines, $this->hub, $principals, $this->audit, new NullLogger(), static fn(int $p, int $project): bool => $project === 5);
+        $address = (string) $this->door->listen('127.0.0.1:0');
+        $this->port = (int) substr($address, (int) strrpos($address, ':') + 1);
+        $lab = $this->machines->add($this->owner->id, 5, 'lab', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('d', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $this->hub->attach($lab->id, $this->session);
+        $this->net->allow($lab->id, 'project:5', 'db.corp', 5432, null);
+        $password = bin2hex(random_bytes(16));
+        $id = $this->net->addKey(hash('sha256', $password), $this->owner->id, 'project:5', $lab->id, MachineDoorKey::ROUTE, null, null, 'x', null);
+
+        self::assertSame('ping', $this->echoThrough(MachineDoor::LOGIN_PREFIX . $id, $password, 'db.corp:5432'));
     }
 
     public function testTheMachinesRefusalIsJournalled(): void {

@@ -160,6 +160,18 @@ final class MachineFileToolTest extends AsyncTestCase {
         self::assertTrue(GrantKeys::strict($key), $key);
     }
 
+    /** spec: brief/connections.md#права-и-принадлежность — a machine of a project is for its members with write */
+    public function testAReaderOfAProjectDoesNotReachAMachineOfAnotherHolder(): void {
+        $this->machine($this->roman, 5);
+        $reader = (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true, readOnly: true))->withMcpContext('project:5');
+        $writer = (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('project:5');
+        $args = ['action' => 'list', 'machine' => 'desk', 'path' => '/home/u'];
+
+        self::assertIsString($this->tool->prepare($args, $this->owner, $reader, new NullCancellation()), 'a reader of the project');
+        self::assertIsArray($this->tool->prepare($args, $this->owner, $writer, new NullCancellation()), 'a member with write');
+        self::assertIsArray($this->tool->prepare($args, $this->roman, $reader, new NullCancellation()), 'the holder reaches their own machine');
+    }
+
     public function testAnotherHoldersFileWaitsForItsHolder(): void {
         $this->machine($this->roman);
         $this->disk['/home/u/report.txt'] = 'hello';

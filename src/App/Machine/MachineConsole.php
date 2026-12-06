@@ -71,7 +71,28 @@ final class MachineConsole {
         if ($class->isRead() && $cwd !== null && \OpenCCK\CommandPolicy\WindowsRules::remote($cwd)) {
             return new Classification(Classification::CHANGE, t('commandpolicy.windows.remote_path'));
         }
+        // spec: brief/connections.md#файлы-машины — a command on a secrets place brings the same bytes as machine_file
+        //       get: it waits for a card of its own every time, as there (the "never" key is never granted for good),
+        //       whatever class its shell gave it — a broad grant of changes does not cover it
+        if ($class->class !== Classification::NEVER && ($secret = self::secretOperand($command)) !== null) {
+            return new Classification(Classification::NEVER, sprintf(t('machine.console.secret_read'), $secret));
+        }
         return $class;
+    }
+
+    /**
+     * The first word of a command that names a secrets place. Quotes are dropped before the words are split, so
+     * `~/.s''sh` reads as `~/.ssh`; variables of the home folder stay a prefix of the path. A glob is not expanded: a
+     * read runs as the user of the machine anyway, the check catches the plain spellings.
+     */
+    private static function secretOperand(string $command): ?string {
+        $bare = str_replace(['"', "'", '`'], '', $command);
+        foreach (preg_split('~[\s;|&<>()=,]+~', $bare) ?: [] as $word) {
+            if ($word !== '' && (str_contains($word, '/') || str_contains($word, '\\')) && MachinePaths::secret($word)) {
+                return mb_substr($word, 0, 200);
+            }
+        }
+        return null;
     }
 
     /** The version of the policy of a shell: a grant names it, a new version drops the grants. */
