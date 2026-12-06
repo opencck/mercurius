@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Machine;
 
 use Mercurius\Device\Session;
+use Mercurius\Device\Stream;
 
 /**
  * The machines on the line now: one live session per machine. A second connection with the same key is refused while
@@ -17,6 +18,26 @@ use Mercurius\Device\Session;
 final class MachineHub {
     /** @var array<int, Session> */
     private array $sessions = [];
+    /** @var \WeakMap<Session, int> the next stream number the server opens, by session: odd ones are the server's */
+    private \WeakMap $next;
+
+    public function __construct() {
+        /** @var \WeakMap<Session, int> $next */
+        $next = new \WeakMap();
+        $this->next = $next;
+    }
+
+    /**
+     * Opens the server's end of a new stream of a session: one counter for files, network and everything else, so two
+     * users of a session never take the same number.
+     *
+     * @throws \OverflowException every stream of the session is taken
+     */
+    public function openStream(Session $session): Stream {
+        $id = isset($this->next[$session]) ? (int) $this->next[$session] : 1;
+        $this->next[$session] = $id + 2;
+        return $session->openStream($id);
+    }
 
     public function attach(int $machineId, Session $session): bool {
         $current = $this->sessions[$machineId] ?? null;

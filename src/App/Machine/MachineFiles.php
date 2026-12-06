@@ -34,18 +34,12 @@ final class MachineFiles {
     private const ANSWER_TIMEOUT = 60.0;
     private const CHUNK = 32_768;
 
-    /** @var \WeakMap<Session, int> the next stream number this side opens, by session: odd ones are the server's */
-    private \WeakMap $next;
-
     public function __construct(
         private readonly MachineHub $hub,
         private readonly LoggerInterface $logger,
         /** bytes a file may have, either way */
         public readonly int $maxBytes = self::MAX_DEFAULT,
     ) {
-        /** @var \WeakMap<Session, int> $next */
-        $next = new \WeakMap();
-        $this->next = $next;
     }
 
     /**
@@ -183,10 +177,8 @@ final class MachineFiles {
 
     /** @throws MachineFailure */
     private function open(Session $session): Stream {
-        $id = isset($this->next[$session]) ? (int) $this->next[$session] : 1;
-        $this->next[$session] = $id + 2;
         try {
-            return $session->openStream($id);
+            return $this->hub->openStream($session);
         } catch (\OverflowException) {
             throw new MachineFailure(t('machine.console.busy'));
         } catch (Throwable $e) {

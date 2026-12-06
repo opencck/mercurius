@@ -47,6 +47,8 @@ final class ExecutorServer implements RequestHandler {
         private readonly LoggerInterface $logger = new NullLogger(),
         /** long-lived processes; null — the streaming API is off */
         private readonly ?Streams $streams = null,
+        /** forwards of machine ports; null — off */
+        private readonly ?Forwards $forwards = null,
     ) {}
 
     public function handleRequest(HttpRequest $request): Response {
@@ -192,6 +194,15 @@ final class ExecutorServer implements RequestHandler {
             'receive' => $this->streams()->receive($id, $request->string('session'), max(1, $request->int('max_bytes', Streams::RECEIVE_MAX, 1, Streams::RECEIVE_MAX)), (float) $request->int('wait', 20, 0, Streams::WAIT_MAX)),
             'close' => ['closed' => $this->streams()->close($id, $request->string('session'))],
             'close_all' => ['closed' => $this->streams()->closeAll($id)],
+            // spec: brief/connections.md#сеть-через-машину — a relay of the participant on a socket in their folder
+            'forward_open' => $this->forwards()->open($id, $limits, $request->string('name'), $request->string('host'), $request->int('port', 0, 1, 65535), $request->int('ttl', 3600, 60, Forwards::TTL_MAX), [
+                'host' => $request->string('door_host'),
+                'port' => $request->int('door_port', 0, 1, 65535),
+                'login' => $request->string('door_login'),
+                'password' => $request->string('door_password'),
+            ]),
+            'forward_close' => ['closed' => $this->forwards()->close($id, $request->string('forward'))],
+            'forward_list' => ['forwards' => $this->forwards()->of($id)],
             default => throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404),
         };
     }
@@ -222,6 +233,10 @@ final class ExecutorServer implements RequestHandler {
     }
 
     /** @throws SandboxError */
+    private function forwards(): Forwards {
+        return $this->forwards ?? throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404);
+    }
+
     private function streams(): Streams {
         return $this->streams ?? throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404);
     }

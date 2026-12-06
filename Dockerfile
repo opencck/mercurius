@@ -94,6 +94,7 @@ WORKDIR /app
 COPY --from=base /app/vendor ./vendor
 COPY composer.json ./
 COPY bootstrap/sandbox.php ./bootstrap/sandbox.php
+COPY bootstrap/forward-relay.php ./bootstrap/forward-relay.php
 COPY src ./src
 # spec: brief/servers.md#ключи-ssh-в-песочнице — ssh asks this for a key's passphrase; the application puts the value
 #       into the environment of the one command that uses the key, the model never sees it

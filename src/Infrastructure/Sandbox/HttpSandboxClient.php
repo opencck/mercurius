@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/agent-loop.md#песочница — executor behind a token
  */
-final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles {
+final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts {
     private const FILE_TIMEOUT = 60;
     private const EXTRA_SECONDS = 10;
     /** the archive of all working folders: an hour, up to 8 GB */
@@ -148,6 +148,34 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         } catch (SandboxFailure) {
             // already gone
         }
+    }
+
+    public function forwardOpen(int $principalId, SandboxLimits $limits, string $name, string $host, int $port, int $ttlSeconds, #[SensitiveParameter] array $door, Cancellation $cancellation): array {
+        $body = $this->call('forward_open', $principalId, $limits, [
+            'name' => $name,
+            'host' => $host,
+            'port' => $port,
+            'ttl' => $ttlSeconds,
+            'door_host' => $door['host'],
+            'door_port' => $door['port'],
+            'door_login' => $door['login'],
+            'door_password' => $door['password'],
+        ], self::EXTRA_SECONDS, $cancellation);
+        $id = self::string($body, 'id');
+        $socket = self::string($body, 'socket');
+        if ($id === '' || $socket === '') {
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_vernula_neponyatnyy_otvet'));
+        }
+        return ['id' => $id, 'socket' => $socket];
+    }
+
+    public function forwardClose(int $principalId, SandboxLimits $limits, string $id): bool {
+        try {
+            $body = $this->call('forward_close', $principalId, $limits, ['forward' => $id], self::EXTRA_SECONDS, new NullCancellation());
+        } catch (SandboxFailure) {
+            return false;
+        }
+        return ($body['closed'] ?? false) === true;
     }
 
     public function closeAll(int $principalId, SandboxLimits $limits): void {

@@ -38,8 +38,10 @@ $files = new Files($workspace, $users);
 $runner = new CommandRunner($workspace, $users, $files);
 $files->attach($runner);
 $streams = new Streams($runner, $users, $workspace);
+$forwards = new \OpenCCK\Sandbox\Forwards($runner, $users, $workspace);
 // spec: brief/agent-loop.md#песочница — a long-lived process nobody touched for half an hour is killed
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(60, static function () use ($streams, $logger): void {
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(60, static function () use ($streams, $forwards, $logger): void {
+    $forwards->reap();
     $reaped = $streams->reap();
     if ($reaped > 0) {
         $logger->info('Idle streams killed', ['count' => $reaped]);
@@ -49,9 +51,10 @@ $streams = new Streams($runner, $users, $workspace);
 // A few connections per address: participants cannot crowd out the core.
 $server = SocketHttpServer::createForDirectAccess($logger, connectionLimit: 256, connectionLimitPerIp: 16);
 $server->expose(new InternetAddress('0.0.0.0', 9000));
-$server->start(new ExecutorServer($token, $workspace, $runner, $files, $logger, $streams), new DefaultErrorHandler());
+$server->start(new ExecutorServer($token, $workspace, $runner, $files, $logger, $streams, $forwards), new DefaultErrorHandler());
 $logger->info('Sandbox executor listening', ['port' => 9000]);
 
 trapSignal([2, 15]); // SIGINT, SIGTERM
 $streams->stopAll();
+$forwards->stopAll();
 $server->stop();

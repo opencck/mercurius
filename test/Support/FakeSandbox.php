@@ -14,7 +14,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 /**
  * Files in memory per participant; commands answer with $outcome. $failure makes every call fail.
  */
-final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles {
+final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts {
     /** @var array<string, string> the environment of the last command that had one */
     public array $env = [];
     /** @var array<int, array<string, string>> */
@@ -39,6 +39,25 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
     public function put(int $principalId, SandboxLimits $limits, string $path, string $bytes, Cancellation $cancellation): void {
         $this->record(sprintf('put %d %s %d', $principalId, $path, strlen($bytes)));
         $this->files[$principalId][$path] = $bytes;
+    }
+
+    /** @var array<string, array{principal: int, name: string, host: string, port: int, ttl: int, door: array{host: string, port: int, login: string, password: string}}> */
+    public array $forwards = [];
+
+    public function forwardOpen(int $principalId, SandboxLimits $limits, string $name, string $host, int $port, int $ttlSeconds, array $door, Cancellation $cancellation): array {
+        $this->record(sprintf('forward_open %d %s %s:%d', $principalId, $name, $host, $port));
+        $id = 'f' . (count($this->forwards) + 1);
+        $this->forwards[$id] = ['principal' => $principalId, 'name' => $name, 'host' => $host, 'port' => $port, 'ttl' => $ttlSeconds, 'door' => $door];
+        return ['id' => $id, 'socket' => '.machines/' . $name . '.sock'];
+    }
+
+    public function forwardClose(int $principalId, SandboxLimits $limits, string $id): bool {
+        $this->record(sprintf('forward_close %d %s', $principalId, $id));
+        if (($this->forwards[$id]['principal'] ?? null) !== $principalId) {
+            return false;
+        }
+        unset($this->forwards[$id]);
+        return true;
     }
 
     public function fetchTo(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, string $localFile, Cancellation $cancellation): int {

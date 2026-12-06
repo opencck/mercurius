@@ -87,6 +87,22 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
     $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEntrance, $machineHub, new HandshakeLimiter(), $devicePolicy, $logger);
 }
 
+// spec: brief/connections.md#сеть-через-машину — the SOCKS5 door of the sandbox to the network of machines, with
+//       credentials only; it listens while machines can connect
+$machineNet = new \OpenCCK\Infrastructure\Repository\PostgresMachineNetRepository($db);
+$machineDoorHost = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MACHINE_DOOR_HOST') ?? 'app';
+$machineDoorPort = max(1, min(65535, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MACHINE_DOOR_PORT') ?? 1081)));
+$machineDoor = null;
+if ($deviceHandler !== null) {
+    $machineDoor = new \OpenCCK\App\Machine\MachineDoor($machineNet, $machineRepository, $machineHub, $principals, $commandAudit, $logger);
+    try {
+        $machineDoor->listen('0.0.0.0:' . $machineDoorPort);
+    } catch (\Throwable $e) {
+        $logger->warning('The machine door did not open', ['port' => $machineDoorPort, 'error' => $e::class]);
+        $machineDoor = null;
+    }
+}
+
 if ($connectRelease !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineConnectTool(
         $enrollCodes,
@@ -106,6 +122,27 @@ $machineConsole = new \OpenCCK\App\Machine\MachineConsole($machineRepository, $m
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineRunTool($machineConsole, $machineRepository, $machineHub, $principals));
 // spec: brief/connections.md#файлы-машины — files between a machine and the sandbox folder, up to MACHINE_FILE_MAX_MB
 $machineFileMax = max(1, min(4096, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MACHINE_FILE_MAX_MB') ?? 256))) << 20;
+if ($machineDoor !== null) {
+    $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineNetTool(
+        $machineNet,
+        new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
+        $machineRepository,
+        $machineHub,
+        $principals,
+        $sandbox,
+        // a route is a secret of its context: the participant's own, or the project's for the door's host only
+        static function (string $name, string $value, \OpenCCK\Domain\Entity\Member $author, ?int $project) use ($vault, $machineDoorHost): void {
+            if ($project !== null) {
+                $vault->putProject($project, $name, $machineDoorHost, $value, $author);
+                return;
+            }
+            $vault->put($name, 'token', $value, $author, true);
+        },
+        static fn(string $name, \OpenCCK\Domain\Entity\Member $who, ?int $project): bool => $project !== null ? $vault->removeProject($name, $project) : $vault->remove($name, $who),
+        $machineDoorHost,
+        $machineDoorPort,
+    ));
+}
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineFileTool(
     new \OpenCCK\App\Machine\MachineFiles($machineHub, $logger, $machineFileMax),
     new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
