@@ -33,6 +33,8 @@ final class WebsocketDeviceChannel implements Channel {
         private readonly WebsocketClient $socket,
         private readonly Policy $policy,
         private readonly float $sendTimeout = 10.0,
+        /** says why a connection was dropped while reading: the class and text of the failure, never the data */
+        private readonly ?\Psr\Log\LoggerInterface $logger = null,
     ) {}
 
     public function sendText(string $text): void {
@@ -66,8 +68,9 @@ final class WebsocketDeviceChannel implements Channel {
             return [$binary, $message->buffer($cancellation, $limit)];
         } catch (CancelledException $e) {
             throw $e;
-        } catch (Throwable) {
+        } catch (Throwable $e) {
             // over the limit or broken: the connection goes, nothing is parsed
+            $this->logger?->notice('Device connection dropped while reading', ['error' => $e::class, 'reason' => mb_substr($e->getMessage(), 0, 200)]);
             $this->close(4002, 'too_big');
             return null;
         }

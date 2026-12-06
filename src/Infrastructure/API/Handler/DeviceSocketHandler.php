@@ -61,7 +61,7 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
             $client->close(1013, 'busy');
             return;
         }
-        $channel = new WebsocketDeviceChannel($client, $this->policy);
+        $channel = new WebsocketDeviceChannel($client, $this->policy, logger: $this->logger);
         try {
             $admitted = $this->entrance->admit($channel, $address);
         } catch (\Throwable $e) {
@@ -89,7 +89,8 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
         } finally {
             $chat?->close($session);
             $this->hub->detach($machine->id, $session);
-            $this->logger->info('Machine disconnected', ['machine' => $machine->id]);
+            // how the connection ended: the close code and reason of the socket, or "open" — the session ended first
+            $this->logger->info('Machine disconnected', ['machine' => $machine->id, 'socket' => $client->isClosed() ? ($client->getCloseInfo()->getCode() . ' ' . mb_substr($client->getCloseInfo()->getReason(), 0, 60)) : 'open']);
         }
     }
 
