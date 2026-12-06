@@ -28,6 +28,19 @@ final class RequestTest extends TestCase {
         self::assertSame(30, $request->int('missing', 30, 1, 600));
     }
 
+    /** Every operation the executor dispatches passes the parse: a new one listed in only one place never works. */
+    public function testEveryOperationOfTheExecutorIsAccepted(): void {
+        $code = (string) file_get_contents(dirname(__DIR__, 3) . '/src/Sandbox/ExecutorServer.php');
+        $start = (int) strpos($code, 'private function dispatch(');
+        $body = substr($code, $start, (int) strpos($code, 'default =>', $start) - $start);
+        // the arms of the match, not the keys of arrays inside them
+        preg_match_all("/^ {12}'([a-z_]+)' =>/m", $body, $m);
+        self::assertContains('forward_open', $m[1]);
+        foreach ($m[1] as $operation) {
+            self::assertSame($operation, Request::parse($operation, self::json(['principal_id' => 7, 'limits' => self::LIMITS]))->operation);
+        }
+    }
+
     public function testRequestRejectsUnknownOp(): void {
         $this->expectException(SandboxError::class);
         Request::parse('rm', self::json(['principal_id' => 7, 'limits' => self::LIMITS]));
