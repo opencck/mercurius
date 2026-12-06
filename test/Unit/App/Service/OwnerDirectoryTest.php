@@ -66,6 +66,22 @@ final class OwnerDirectoryTest extends AsyncTestCase {
         self::assertSame(['ws:p' . $owner->id], $directory->chatIds());
     }
 
+    /** spec: brief/connections.md#клиент-для-рабочего-стола — cards follow the owner to the desktop client they wrote from last */
+    public function testCardsGoToTheDesktopClientTheOwnerWroteFromLast(): void {
+        \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
+        $principals = new InMemoryMemberRepository();
+        $owner = $principals->ensureOwner('telegram', '100', 'Owner');
+        $principals->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
+        $directory = new OwnerDirectory($principals, 'telegram', '100');
+        $directory->useHome('telegram', '100', ['telegram', 'ws']);
+        $principals->seen('telegram', '100', new \DateTimeImmutable('-1 hour'));
+
+        $principals->seen('ws', 'p' . $owner->id, new \DateTimeImmutable());
+
+        self::assertSame('ws:p' . $owner->id, $directory->chatId());
+        self::assertTrue($directory->isOwnerAccount('p' . $owner->id), 'and a press from there is the owner\'s');
+    }
+
     public function testTwoOwnersBothRecognised(): void {
         $principals = new InMemoryMemberRepository();
         $first = $principals->ensureOwner('telegram', '100', 'Первый');
