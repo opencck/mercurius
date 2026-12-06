@@ -94,14 +94,16 @@ final class DeviceEntrance {
                 if ($hello->role === Machine::ROLE_CHAT && $this->chat === null) {
                     return $this->deny($channel, 'role', 'this role cannot connect here', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
+                // the limit of waiting machines is checked before the code is spent: a refusal leaves the code usable
+                $holder = $hello->enroll === null ? null : $this->codes->holder($hello->enroll, $hello->role, $hello->fingerprint);
+                if ($holder !== null && !($this->isOwner)($holder) && $this->machines->pendingOf($holder) >= self::MAX_PENDING) {
+                    return $this->deny($channel, 'pending_limit', 'too many machines wait for the owner', Session::CLOSE_DENIED, $address, $hello->fingerprint);
+                }
                 $grant = $hello->enroll === null ? null : $this->codes->spend($hello->enroll, $hello->role, $hello->fingerprint);
                 if ($grant === null) {
                     return $this->deny($channel, 'enroll', 'unknown device: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
                 $owner = ($this->isOwner)($grant['principalId']);
-                if (!$owner && $this->machines->pendingOf($grant['principalId']) >= self::MAX_PENDING) {
-                    return $this->deny($channel, 'pending_limit', 'too many machines wait for the owner', Session::CLOSE_DENIED, $address, $hello->fingerprint);
-                }
                 $machine = $this->machines->add($grant['principalId'], $grant['projectId'], self::name($hello->info['host']), $hello->role, $hello->fingerprint, $hello->key, $hello->info, $owner ? Machine::ACTIVE : Machine::PENDING, $grant['chatId'], $grant['threadId']);
                 $new = true;
             } elseif ($machine->status === Machine::REVOKED) {

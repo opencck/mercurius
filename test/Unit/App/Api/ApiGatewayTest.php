@@ -126,7 +126,9 @@ final class ApiGatewayTest extends AsyncTestCase {
         $channel->send(new OutgoingMessage($session->chatId, 'ответ'));
         self::assertContains('ответ', array_column($client->frames, 'text'));
 
+        self::assertTrue($gateway->online($this->owner->id), 'an open client: the owner is reachable here');
         $gateway->close($session);
+        self::assertFalse($gateway->online($this->owner->id));
         $channel->send(new OutgoingMessage($session->chatId, 'потом'));
         self::assertNotContains('потом', array_column($client->frames, 'text'));
     }

@@ -82,6 +82,31 @@ final class OwnerDirectoryTest extends AsyncTestCase {
         self::assertTrue($directory->isOwnerAccount('p' . $owner->id), 'and a press from there is the owner\'s');
     }
 
+    /** spec: brief/connections.md#клиент-для-рабочего-стола — a client that is closed shows no card: it goes to the messenger */
+    public function testACardSkipsAClientThatIsClosedButStaysWhenThereIsNothingElse(): void {
+        \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
+        $principals = new InMemoryMemberRepository();
+        $owner = $principals->ensureOwner('telegram', '100', 'Owner');
+        $principals->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
+        $principals->seen('telegram', '100', new \DateTimeImmutable('-1 hour'));
+        $principals->seen('ws', 'p' . $owner->id, new \DateTimeImmutable());
+        $client = new class {
+            public bool $open = false;
+        };
+        $directory = new OwnerDirectory($principals, 'telegram', '100');
+        $directory->useHome('telegram', '100', ['telegram', 'ws']);
+        $directory->useReach(static fn(string $channel, int $principalId): bool => $channel !== 'ws' || $client->open);
+
+        self::assertSame('100', $directory->chatId(), 'the client is closed: Telegram');
+        $client->open = true;
+        self::assertSame('ws:p' . $owner->id, $directory->chatId(), 'the client is open: there');
+
+        $only = new OwnerDirectory($principals, 'ws', 'p' . $owner->id);
+        $only->useHome('ws', null, ['ws']);
+        $only->useReach(static fn(string $channel, int $principalId): bool => false);
+        self::assertSame('ws:p' . $owner->id, $only->chatId(), 'no messenger at all: the card waits in the client');
+    }
+
     public function testTwoOwnersBothRecognised(): void {
         $principals = new InMemoryMemberRepository();
         $first = $principals->ensureOwner('telegram', '100', 'Первый');

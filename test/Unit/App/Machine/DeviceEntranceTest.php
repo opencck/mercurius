@@ -254,9 +254,15 @@ final class DeviceEntranceTest extends AsyncTestCase {
         for ($i = 0; $i < DeviceEntrance::MAX_PENDING; $i++) {
             $this->repo->add(self::MEMBER, null, 'm' . $i, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], Machine::PENDING, 'c', null);
         }
-        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::MEMBER, null, 'c', null)]);
+        $code = $this->codes->issue(self::MEMBER, null, 'c', null);
+        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
 
         self::assertSame('pending_limit', $out['code']);
+        // the refusal does not burn the code: once the owner decided one machine, the same code lets a new one in
+        $waiting = array_values(array_filter($this->repo->live(), static fn(Machine $m): bool => $m->status === Machine::PENDING));
+        $this->repo->setStatus($waiting[0]->id, Machine::REVOKED);
+        [$again] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
+        self::assertSame('ready', $again['type'], json_encode($again, JSON_THROW_ON_ERROR));
     }
 
     public function testAnOversizedHelloClosesWithoutParsing(): void {

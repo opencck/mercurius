@@ -85,7 +85,10 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         $this->machines->addCode($hash, $this->first, null, 'ws:p1', null, 600, Machine::ROLE_CHAT, 'SHA256:aaaa', 'miniapp');
 
         self::assertNull($this->machines->spendCode($hash, Machine::ROLE_CHAT, 'SHA256:bbbb'), 'another key');
+        self::assertNull($this->machines->peekCode($hash, Machine::ROLE_CHAT, 'SHA256:bbbb'), 'nor is it shown to another key');
+        self::assertSame($this->first, $this->machines->peekCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa'), 'a look does not spend it');
         self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa')['principalId'] ?? null);
+        self::assertNull($this->machines->peekCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa'), 'a spent code is gone');
     }
 
     public function testEarlierCodesOfASourceAreDropped(): void {

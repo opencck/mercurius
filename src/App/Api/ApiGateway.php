@@ -96,6 +96,16 @@ final class ApiGateway {
         return $type === 'projects' || $type === 'chats' ? $type : null;
     }
 
+    /** Whether a participant has a connection open now: a client or the web app that would show a card. */
+    public function online(int $principalId): bool {
+        foreach ($this->sessions as $session) {
+            if ($session->principal->id === $principalId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function close(ApiSession $session): void {
         $this->channel->detach($session->chatId, $session->key);
         foreach ($this->sessions as $id => $open) {

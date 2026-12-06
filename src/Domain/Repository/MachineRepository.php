@@ -61,6 +61,9 @@ interface MachineRepository {
      */
     public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array;
 
+    /** The participant a live code was issued to, without spending it; null — no such code for this role and key. */
+    public function peekCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int;
+
     /** Drops the codes of a participant from one source that are not spent yet: a new Mini App code replaces the old. */
     public function dropCodes(int $principalId, string $role, string $source): void;
 

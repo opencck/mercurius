@@ -23,6 +23,8 @@ final class OwnerDirectory {
     private ?string $homeInitial = null;
     /** @var list<string> the messengers that are on; empty — not known, every channel counts */
     private array $connected = [];
+    /** @var (\Closure(string, int): bool)|null whether an owner is reachable in a channel right now; null — always */
+    private ?\Closure $reach = null;
 
     public function __construct(
         private readonly MemberRepository $principals,
@@ -48,14 +50,34 @@ final class OwnerDirectory {
     }
 
     /**
+     * spec: brief/connections.md#клиент-для-рабочего-стола — a client shows only what comes while it is open: a card for
+     *       an owner whose client is closed goes to the messenger they have, not into a chat nobody reads
+     *
+     * @param \Closure(string, int): bool $reach whether the owner is reachable in that channel right now
+     */
+    public function useReach(\Closure $reach): void {
+        $this->reach = $reach;
+    }
+
+    /**
      * The private chat of an owner: in the messenger they wrote from last, else at home, else in the messenger of the
-     * configured account, else any they have.
+     * configured account, else any they have. A messenger they are not reachable in right now (a closed client) is
+     * passed over while another is there.
      *
      * spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
      */
     private function chatOfOwner(Member $owner): ?string {
         $mine = $this->principals->identities($owner->id);
-        foreach ([...array_diff($this->principals->lastSeen($owner->id), ['a2a', 'mcp']), $this->home, $this->channel] as $channel) {
+        $order = [...array_diff($this->principals->lastSeen($owner->id), ['a2a', 'mcp']), $this->home, $this->channel];
+        $reach = $this->reach;
+        if ($reach !== null) {
+            foreach ($order as $channel) {
+                if (isset($mine[$channel]) && $this->on($channel) && $reach($channel, $owner->id)) {
+                    return HomeChannel::chatOf($channel, $mine[$channel]);
+                }
+            }
+        }
+        foreach ($order as $channel) {
             if (isset($mine[$channel]) && $this->on($channel)) {
                 return HomeChannel::chatOf($channel, $mine[$channel]);
             }

@@ -87,6 +87,14 @@ final class InMemoryMachineRepository implements MachineRepository {
         $this->codes[$hash] = ['principalId' => $principalId, 'projectId' => $projectId, 'chatId' => $chatId, 'threadId' => $threadId, 'expires' => time() + $ttlSeconds, 'used' => false, 'role' => $role, 'fingerprint' => $fingerprint, 'source' => $source];
     }
 
+    public function peekCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int {
+        $c = $this->codes[$hash] ?? null;
+        if ($c === null || $c['used'] || $c['expires'] <= time() || $c['role'] !== $role || ($c['fingerprint'] !== null && $c['fingerprint'] !== $fingerprint)) {
+            return null;
+        }
+        return $c['principalId'];
+    }
+
     public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array {
         $c = $this->codes[$hash] ?? null;
         if ($c === null || $c['used'] || $c['expires'] <= time() || $c['role'] !== $role || ($c['fingerprint'] !== null && $c['fingerprint'] !== $fingerprint)) {

@@ -48,6 +48,11 @@ final class EnrollCodes {
         return $this->machines->spendCode(self::hash($code), $role, $fingerprint);
     }
 
+    /** The participant a code was issued to, the code left as it is. */
+    public function holder(string $code, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int {
+        return $this->machines->peekCode(self::hash($code), $role, $fingerprint);
+    }
+
     private static function hash(string $code): string {
         return hash('sha256', $code);
     }

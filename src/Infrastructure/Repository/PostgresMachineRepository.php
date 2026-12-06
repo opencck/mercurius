@@ -75,6 +75,14 @@ final class PostgresMachineRepository implements MachineRepository {
         );
     }
 
+    public function peekCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int {
+        $row = $this->db->execute(
+            'SELECT principal_id FROM machine_codes WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now()',
+            [$hash, $role, $fingerprint ?? ''],
+        )->fetchRow();
+        return isset($row['principal_id']) && is_int($row['principal_id']) ? $row['principal_id'] : null;
+    }
+
     public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array {
         $row = $this->db->execute(
             'UPDATE machine_codes SET used_at = now() WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now() RETURNING principal_id, project_id, chat_id, thread_id',
