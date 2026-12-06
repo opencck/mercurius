@@ -85,6 +85,7 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         $machineCards->pending(...),
         $machineCards->enrolled(...),
         $logger,
+        release: $connectRelease,
     );
     $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEntrance, $machineHub, new HandshakeLimiter(), $devicePolicy, $logger);
 }

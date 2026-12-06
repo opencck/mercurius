@@ -86,4 +86,11 @@ final class ConnectCommandTest extends TestCase {
         }
         self::assertNull(ConnectRelease::fromFile('/nonexistent/connect.json'));
     }
+
+    public function testAMachineIsToldTheReleaseOfItsSystem(): void {
+        $r = new ConnectRelease('abcdef1', 'v1.2.0', ['windows-amd64' => str_repeat('a', 64)]);
+        self::assertSame(['version' => 'v1.2.0', 'sha256' => str_repeat('a', 64)], $r->forTarget('windows', 'amd64'));
+        self::assertNull($r->forTarget('linux', 'arm64'), 'no binary for that system');
+        self::assertNull((new ConnectRelease('abcdef1', null, []))->forTarget('windows', 'amd64'), 'nothing published');
+    }
 }

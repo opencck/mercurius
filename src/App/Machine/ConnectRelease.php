@@ -46,4 +46,16 @@ final class ConnectRelease {
         }
         return new self($v['commit'], $version, $sums);
     }
+
+    /**
+     * The release a machine of this system should run, for `update`: its version and the hash of its binary; null —
+     * no release published for it.
+     *
+     * spec: brief/connections.md#автозапуск-обновление-и-подпись
+     * @return array{version: string, sha256: string}|null
+     */
+    public function forTarget(string $os, string $arch): ?array {
+        $sum = $this->sha256[$os . '-' . $arch] ?? null;
+        return $this->version === null || $sum === null ? null : ['version' => $this->version, 'sha256' => $sum];
+    }
 }

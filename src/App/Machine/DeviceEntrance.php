@@ -49,6 +49,8 @@ final class DeviceEntrance {
         private readonly LoggerInterface $logger,
         /** seconds for each step of the handshake */
         private readonly float $stepTimeout = 10.0,
+        /** the published client release: ready names it to the machine, which offers `update` */
+        private readonly ?ConnectRelease $release = null,
     ) {}
 
     /**
@@ -116,7 +118,7 @@ final class DeviceEntrance {
                 return $this->deny($channel, 'revoked', 'this machine was disconnected', Session::CLOSE_DENIED, $address, $hello->fingerprint);
             }
             try {
-                $channel->sendText(Handshake::ready((string) $fresh->id, $fresh->name, $fresh->status));
+                $channel->sendText(Handshake::ready((string) $fresh->id, $fresh->name, $fresh->status, $this->release?->forTarget($hello->info['os'], $hello->info['arch'])));
                 $this->machines->seen($fresh->id, $hello->client, $hello->info, $hello->capabilities);
                 $this->logger->info('Machine connected', ['machine' => $fresh->id, 'status' => $fresh->status, 'fingerprint' => $hello->fingerprint, 'new' => $new]);
                 if ($new) {
