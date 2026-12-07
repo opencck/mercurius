@@ -353,7 +353,7 @@ final class ServiceSettingsTest extends TestCase {
         $settings = AgentSettings::fromEnv([]);
 
         self::assertSame(750, $settings->maxTurns);
-        self::assertSame(1_000_000, $settings->tokenBudget);
+        self::assertSame(5_000_000, $settings->tokenBudget);
         self::assertSame(28_800, $settings->runTimeout);
         self::assertSame(120, $settings->toolTimeout);
         self::assertSame(1800, $settings->approvalTimeout);

@@ -31,7 +31,7 @@ final class SettingsCatalog {
         'LLM_HISTORY_LIMIT' => '40',
         'LLM_CONTEXT_WINDOW' => '131072',
         'AGENT_MAX_TURNS' => '750',
-        'AGENT_TOKEN_BUDGET' => '1000000',
+        'AGENT_TOKEN_BUDGET' => '5000000',
         'AGENT_RUN_TIMEOUT' => '28800',
         'AGENT_TOOL_TIMEOUT' => '120',
         'AGENT_APPROVAL_TIMEOUT' => '1800',

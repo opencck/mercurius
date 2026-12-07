@@ -45,7 +45,7 @@ final class AgentSettings {
         return new self(
             // spec: brief/agent-loop.md#значения-по-умолчанию — 750 turns, 1 million tokens, 8 hours; a worker 375 turns
             maxTurns: Env::positiveInt($env, 'AGENT_MAX_TURNS', 750, 10_000),
-            tokenBudget: Env::positiveInt($env, 'AGENT_TOKEN_BUDGET', 1_000_000, 50_000_000),
+            tokenBudget: Env::positiveInt($env, 'AGENT_TOKEN_BUDGET', 5_000_000, 50_000_000),
             runTimeout: Env::positiveInt($env, 'AGENT_RUN_TIMEOUT', 28_800, 86_400),
             toolTimeout: Env::positiveInt($env, 'AGENT_TOOL_TIMEOUT', 120, 600),
             approvalTimeout: Env::positiveInt($env, 'AGENT_APPROVAL_TIMEOUT', 1800, 86_400),

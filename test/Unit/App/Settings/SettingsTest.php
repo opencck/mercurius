@@ -64,8 +64,8 @@ final class SettingsTest extends AsyncTestCase {
     public function testAnUnsetLimitShowsTheValueInEffect(): void {
         $text = $this->settings->text();
         // spec: brief/operations.md#настройки-агента — the agent sees the number it works with, so it can double it
-        // spec: brief/agent-loop.md#значения-по-умолчанию — the default limits: 750 turns, 1 million tokens, 8 hours
-        self::assertStringContainsString('AGENT_TOKEN_BUDGET = 1000000 (по умолчанию)', $text);
+        // spec: brief/agent-loop.md#значения-по-умолчанию — the default limits: 750 turns, 5 million tokens, 8 hours
+        self::assertStringContainsString('AGENT_TOKEN_BUDGET = 5000000 (по умолчанию)', $text);
         self::assertStringContainsString('AGENT_MAX_TURNS = 750 (по умолчанию)', $text);
         self::assertStringContainsString('AGENT_RUN_TIMEOUT = 28800 (по умолчанию)', $text);
         self::assertStringContainsString('AGENT_WORKER_MAX_TURNS = 375 (по умолчанию)', $text);
