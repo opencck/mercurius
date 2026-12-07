@@ -71,6 +71,32 @@ final class ToolCallValidatorTest extends TestCase {
         self::assertNotNull($wrong->calls[0]->error, 'a decimal is not an integer: the schema refuses it');
     }
 
+    /**
+     * spec: brief/agent-loop.md#инструменты — a null of an optional argument is "not given", inside an object too, and a
+     * nested object is brought to its schema like the top (a model sent subtitles with "file": null and was refused)
+     */
+    public function testANullOfAnOptionalArgumentIsNotGivenAndNestedObjectsAreCoerced(): void {
+        $registry = new ToolRegistry();
+        $registry->register(new FakeTool('edit', DangerClass::Read, [
+            'type' => 'object',
+            'properties' => [
+                'output' => ['type' => 'string'],
+                'subtitles' => ['type' => 'object', 'properties' => ['file' => ['type' => 'string'], 'size' => ['type' => 'integer'], 'cues' => ['type' => 'array']], 'additionalProperties' => false],
+                'name' => ['type' => 'string'],
+            ],
+            'required' => ['name'],
+        ]));
+        $validator = new ToolCallValidator($registry);
+        $policy = new ParticipantPolicy(['edit'], new RunLimits(30, 1000, 900, 120), null, true);
+
+        $outcome = $validator->validate([new ToolCall('c1', 'edit', '{"name":"a","output":null,"subtitles":{"file":null,"size":"96","cues":[]}}')], $policy);
+        self::assertNull($outcome->calls[0]->error);
+        self::assertSame(['name' => 'a', 'subtitles' => ['size' => 96, 'cues' => []]], $outcome->calls[0]->args);
+
+        $required = $validator->validate([new ToolCall('c2', 'edit', '{"name":null}')], $policy);
+        self::assertNotNull($required->calls[0]->error, 'a required argument is not dropped');
+    }
+
     public function testUnknownToolReturnsAllowedNames(): void {
         $outcome = $this->validator->validate([new ToolCall('c1', 'nope', '{}')], $this->policy());
 

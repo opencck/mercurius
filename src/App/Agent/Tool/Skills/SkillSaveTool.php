@@ -102,6 +102,14 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         }
         $description = trim(Args::string($args, 'description') ?? '');
         $body = trim(Args::string($args, 'body') ?? '');
+        // spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a body that is a whole SKILL.md: its
+        //       header gives the description and is taken off, so the file does not get two headers
+        if (preg_match('/\A---\R(.*?)\R---\R(.*)\z/s', $body, $m) === 1) {
+            if ($description === '' && preg_match('/^description:[ \t]*(.+)$/m', $m[1], $d) === 1) {
+                $description = trim($d[1], " \t\"'");
+            }
+            $body = trim($m[2]);
+        }
         // spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — each refusal names what to fix: one
         //       answer for four causes sent a model renaming the skill when its description was missing
         $wrong = match (true) {

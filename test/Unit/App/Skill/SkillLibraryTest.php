@@ -273,6 +273,20 @@ final class SkillLibraryTest extends AsyncTestCase {
     }
 
     /**
+     * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a body that is a whole SKILL.md gives its
+     * description from its header, and the header is not doubled (a model sent the whole file twice and was refused)
+     */
+    public function testABodyWithItsOwnHeaderGivesTheDescription(): void {
+        $save = new SkillSaveTool($this->library(), $this->projectOf());
+
+        $saved = $save->execute(['name' => 'changelog', 'body' => "---\nname: changelog\ndescription: Анонсы версий по коммитам\n---\n\n# Changelog\n\nШаги."], $this->context($this->owner));
+
+        self::assertFalse($saved->isError, $saved->content);
+        $file = array_values(array_filter($this->sandbox->files[1], static fn(string $k): bool => str_ends_with($k, 'changelog/SKILL.md'), ARRAY_FILTER_USE_KEY))[0] ?? '';
+        self::assertSame("---\nname: changelog\ndescription: Анонсы версий по коммитам\n---\n\n# Changelog\n\nШаги.\n", $file);
+    }
+
+    /**
      * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — the owner may take a skill despite a critical finding on a
      *       card, except what never passes: planted instructions, hidden text, destruction, secrets sent out, a remote shell
      *       (decision of the owner: their own skill for a VPS read the .env of a project on the server)

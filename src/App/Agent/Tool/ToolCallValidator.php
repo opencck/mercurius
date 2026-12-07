@@ -209,8 +209,23 @@ final class ToolCallValidator {
         if (!is_array($properties)) {
             return $args;
         }
+        $required = isset($parameters['required']) && is_array($parameters['required']) ? $parameters['required'] : [];
         foreach ($args as $key => $value) {
             $schema = $properties[$key] ?? null;
+            // spec: brief/agent-loop.md#инструменты — a null of an optional argument is "not given": models send
+            //       "file": null for what they leave out
+            // ref: references/hermes-agent/tools/arg_coercion.py@e96221fa:L49-L52 — hermes keeps None for the tool to
+            //      decide; here the schema decides, and a string schema does not take null
+            if ($value === null && is_array($schema) && !in_array($key, $required, true) && ($schema['type'] ?? null) !== 'null') {
+                unset($args[$key]);
+                continue;
+            }
+            // a nested object is brought to its schema like the top
+            // ref: references/hermes-agent/tools/arg_coercion.py@e96221fa:L70-L75 — nested fields normalized the same way
+            if (is_array($value) && !array_is_list($value) && is_array($schema) && ($schema['type'] ?? null) === 'object') {
+                $args[$key] = self::coerce($value, $schema);
+                continue;
+            }
             if (!is_string($value) || !is_array($schema) || !isset($schema['type']) || !is_string($schema['type'])) {
                 continue;
             }
