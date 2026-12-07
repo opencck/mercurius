@@ -762,8 +762,20 @@ final class AgentLoop {
     }
 
     private function settle(RunState $state, int $reserved, Usage $usage): void {
-        $this->runs->settle($state->run->id, $reserved, max(0, $usage->totalTokens()), max(0, $usage->promptTokens()));
+        $this->runs->settle($state->run->id, $reserved, self::budgetTokens($usage), max(0, $usage->promptTokens()));
         $state->run = $this->runs->find($state->run->id) ?? $state->run;
+    }
+
+    /**
+     * What a call takes from the token budget of a run: input read from the cache weighs a tenth, the rest in full.
+     * Each turn sends the whole history again; served from the cache it costs providers about a tenth, so counting it
+     * in full would end a long run long before its turns.
+     *
+     * spec: brief/agent-loop.md#лимиты — tokens read from the cache count at a tenth
+     */
+    public static function budgetTokens(Usage $usage): int {
+        $cached = max(0, $usage->cacheReadTokens);
+        return max(0, $usage->inputTokens) + max(0, $usage->cacheWriteTokens) + max(0, $usage->outputTokens) + intdiv($cached + 9, 10);
     }
 
     /** The run waits for the owner: saved as waiting, no final message — the decision resumes it. */

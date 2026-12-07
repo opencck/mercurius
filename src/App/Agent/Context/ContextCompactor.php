@@ -217,7 +217,7 @@ final class ContextCompactor {
             $this->logger->error('Context summary call failed', ['run' => $run->id, 'error' => $e::class]);
             return null;
         } finally {
-            $this->runs->settleAuxiliary($run->id, $reserved, max(0, $usage->totalTokens()));
+            $this->runs->settleAuxiliary($run->id, $reserved, \OpenCCK\App\Agent\AgentLoop::budgetTokens($usage));
             $this->record($run, $model, $error, $started, $usage);
             $this->events->modelCalled($run->id, 'compaction', $request, $response, $error, microtime(true) - $started);
         }
