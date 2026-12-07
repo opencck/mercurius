@@ -103,17 +103,41 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         return $entries;
     }
 
+    /**
+     * spec: brief/agent-loop.md#песочница — a made file goes as it is, by the stream: base64 inside JSON took the
+     * executor past its memory on a video of tens of MB, and it fell
+     */
     public function put(int $principalId, SandboxLimits $limits, string $path, string $bytes, Cancellation $cancellation): void {
-        $this->call('write', $principalId, $limits, ['path' => $path, 'content_base64' => base64_encode($bytes)], self::FILE_TIMEOUT, $cancellation);
+        $this->streamPut($principalId, $limits, $path, \Amp\Http\Client\BufferedContent::fromString($bytes, 'application/octet-stream'), $cancellation);
     }
 
+    /**
+     * spec: brief/agent-loop.md#песочница — a file is read by the stream: the executor keeps no copy of it in memory, the
+     * bytes are gathered here
+     */
     public function fetch(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {
-        $body = $this->call('fetch', $principalId, $limits, ['path' => $path, 'max_bytes' => $maxBytes], self::FILE_TIMEOUT, $cancellation);
-        $bytes = base64_decode(self::string($body, 'content'), true);
-        if ($bytes === false) {
-            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_vernula_neponyatnyy_otvet'));
+        $request = $this->streamFetchRequest($principalId, $limits, $path, $maxBytes);
+        try {
+            $response = $this->http->request($request, $cancellation);
+            $bytes = buffer($response->getBody(), $cancellation);
+        } catch (HttpException) {
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+        }
+        if ($response->getStatus() !== 200) {
+            throw new SandboxFailure(self::error($bytes));
         }
         return $bytes;
+    }
+
+    private function streamFetchRequest(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): Request {
+        $request = new Request($this->url . '/stream/fetch', 'POST', json_encode(self::payload($principalId, $limits, ['path' => $path, 'max_bytes' => $maxBytes]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $request->setHeader('authorization', 'Bearer ' . $this->token);
+        $request->setHeader('content-type', 'application/json');
+        $request->setTransferTimeout(self::STREAM_TIMEOUT);
+        $request->setInactivityTimeout(self::FILE_TIMEOUT);
+        // an answer of an error is a short JSON; the file itself is not larger than asked
+        $request->setBodySizeLimit(max($maxBytes, 65536));
+        return $request;
     }
 
     public function spawn(int $principalId, SandboxLimits $limits, string $command, #[SensitiveParameter] array $env, Cancellation $cancellation): string {
@@ -251,12 +275,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
     private const STREAM_TIMEOUT = 3600;
 
     public function fetchTo(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, string $localFile, Cancellation $cancellation): int {
-        $request = new Request($this->url . '/stream/fetch', 'POST', json_encode(self::payload($principalId, $limits, ['path' => $path, 'max_bytes' => $maxBytes]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        $request->setHeader('authorization', 'Bearer ' . $this->token);
-        $request->setHeader('content-type', 'application/json');
-        $request->setTransferTimeout(self::STREAM_TIMEOUT);
-        $request->setInactivityTimeout(self::FILE_TIMEOUT);
-        $request->setBodySizeLimit($maxBytes);
+        $request = $this->streamFetchRequest($principalId, $limits, $path, $maxBytes);
         $out = \Amp\File\openFile($localFile, 'w');
         try {
             $response = $this->http->request($request, $cancellation);
@@ -274,7 +293,11 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
     }
 
     public function putFrom(int $principalId, SandboxLimits $limits, string $path, string $localFile, Cancellation $cancellation): void {
-        $request = new Request($this->url . '/stream/put', 'POST', \Amp\Http\Client\StreamedContent::fromFile($localFile));
+        $this->streamPut($principalId, $limits, $path, \Amp\Http\Client\StreamedContent::fromFile($localFile), $cancellation);
+    }
+
+    private function streamPut(int $principalId, SandboxLimits $limits, string $path, \Amp\Http\Client\HttpContent $content, Cancellation $cancellation): void {
+        $request = new Request($this->url . '/stream/put', 'POST', $content);
         $request->setHeader('authorization', 'Bearer ' . $this->token);
         $request->setHeader('content-type', 'application/octet-stream');
         $request->setHeader('x-sandbox-call', json_encode(self::payload($principalId, $limits, ['path' => $path]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));

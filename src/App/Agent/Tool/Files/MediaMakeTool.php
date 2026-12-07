@@ -133,13 +133,40 @@ final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
                 $base = preg_replace('~[^a-z0-9-]+~', '-', strtolower(Args::string($args, 'name') ?? '')) ?? '';
                 $base = trim($base, '-') === '' ? ($voice ? 'speech' : 'video') . '-' . gmdate('Ymd-His') : trim($base, '-');
                 $path = ($voice ? 'audio/' : 'video/') . $base . '.' . self::extensionOf($file['type'], $file['name']);
-                $this->sandbox->put(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $file['bytes'], $context->cancellation);
+                $size = $this->save(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $file, $context);
                 $said = $file['voice'] ?? null;
                 $voiced = is_string($said) ? ' ' . sprintf(t('tool.media_make.voice_used'), $said) : '';
-                return ToolResult::ok(sprintf(t('tool.media_make.saved'), $path, $ref, strlen($file['bytes'])) . $voiced);
+                return ToolResult::ok(sprintf(t('tool.media_make.saved'), $path, $ref, $size) . $voiced);
             }
             $errors[] = $ref . ': ' . ($error ?? '');
         }
         return ToolResult::error(sprintf(t('tool.media_make.failed'), implode('; ', $errors)));
+    }
+
+    /**
+     * The made file into the sandbox: from memory, or from the file on the disk by the stream, which is removed after.
+     *
+     * spec: packages/llm/BRIEF.md#видео — a video of any size is not held in memory
+     *
+     * @param array{name: string, type: string, bytes: string, file?: string, voice?: ?string} $file
+     * @return int its size
+     */
+    private function save(int $holder, SandboxLimits $limits, string $path, array $file, ToolContext $context): int {
+        $local = $file['file'] ?? null;
+        if ($local === null) {
+            $this->sandbox->put($holder, $limits, $path, $file['bytes'], $context->cancellation);
+            return strlen($file['bytes']);
+        }
+        try {
+            $size = (int) filesize($local);
+            if ($this->sandbox instanceof \OpenCCK\App\Agent\Sandbox\StreamsFiles) {
+                $this->sandbox->putFrom($holder, $limits, $path, $local, $context->cancellation);
+            } else {
+                $this->sandbox->put($holder, $limits, $path, (string) file_get_contents($local), $context->cancellation);
+            }
+            return $size;
+        } finally {
+            @unlink($local);
+        }
     }
 }

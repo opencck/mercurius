@@ -279,7 +279,10 @@ final class MediaModels {
      *
      * spec: brief/models.md#генерация-видео
      *
-     * @return array{?array{name: string, type: string, bytes: string}, ?string} the file, why not
+     * spec: packages/llm/BRIEF.md#видео — a video of Alibaba goes to a file on the disk by the stream, any size; then
+     *       'bytes' is empty and 'file' is its path, the caller's to remove
+     *
+     * @return array{?array{name: string, type: string, bytes: string, file?: string}, ?string} the file, why not
      */
     public function film(string $ref, string $prompt, ?string $aspectRatio, MediaCall $call, ?int $duration = null, ?string $resolution = null, ?MediaPart $firstFrame = null, ?bool $audio = null): array {
         if (self::ofRegistry($ref)) {
@@ -294,7 +297,7 @@ final class MediaModels {
             if ($account === null) {
                 return [null, sprintf(t('media.models.no_key'), 'DASHSCOPE_API_KEY')];
             }
-            $maker = static fn(HttpClient $http): \Mercurius\Llm\Alibaba\VideoClient => new \Mercurius\Llm\Alibaba\VideoClient($http, $account['key'], $account['url'], pollEvery: $every ?? 15.0);
+            $maker = static fn(HttpClient $http): \Mercurius\Llm\Alibaba\VideoClient => new \Mercurius\Llm\Alibaba\VideoClient($http, $account['key'], $account['url'], pollEvery: $every ?? 15.0, downloadDir: sys_get_temp_dir());
         } elseif ($this->openRouterKey === null) {
             return [null, sprintf(t('media.models.no_key'), 'OPENROUTER_API_KEY')];
         } else {
@@ -320,7 +323,7 @@ final class MediaModels {
             $this->logger->notice('Video model did not make a video', ['model' => $ref, 'error' => mb_substr((string) $error, 0, 200)]);
             return [null, $error];
         }
-        return [['name' => 'video.mp4', 'type' => $result->mime, 'bytes' => $result->bytes], null];
+        return [['name' => 'video.mp4', 'type' => $result->mime, 'bytes' => $result->bytes] + ($result->file === null ? [] : ['file' => $result->file]), null];
     }
 
     /**

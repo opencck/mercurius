@@ -55,7 +55,15 @@ final class PeerMediaRunner implements MediaRunner {
                     self::option($args, 'resolution'),
                     $frame === null ? null : MediaPart::image($frame['mime'], $frame['bytes']),
                 );
-                $files = $file === null ? [] : [$file];
+                if ($file !== null) {
+                    // the network takes the bytes of a file: a video on the disk is read and removed
+                    $bytes = $file['bytes'];
+                    if (isset($file['file'])) {
+                        $bytes = (string) @file_get_contents($file['file']);
+                        @unlink($file['file']);
+                    }
+                    $files = [['name' => $file['name'], 'type' => $file['type'], 'bytes' => $bytes]];
+                }
                 break;
             case 'speech':
                 $sound = self::files($args, 'files')[0] ?? throw new DomainException(t('media.mcp.no_file'));

@@ -87,11 +87,16 @@ final class VideoGenerateTest extends AsyncTestCase {
         $media = new MediaModels(new HttpClient($http, []), null, null, $settings, static fn(string $n): ?string => null, new InMemoryLlmCallRepository(),
             alibaba: static fn(): array => ['key' => 'sk-ali', 'url' => self::ALIBABA . '/compatible-mode/v1'], videoPollEvery: 0.0);
         $sandbox = new FakeSandbox();
+        $before = glob(sys_get_temp_dir() . '/video-*');
 
         $made = (new MediaMakeTool($sandbox, $media, $settings, 'film'))->execute(['prompt' => 'дождь над морем', 'name' => 'rain'], self::context());
 
         self::assertFalse($made->isError, $made->content);
         self::assertSame('WAN', $sandbox->files[1]['video/rain.mp4'] ?? null);
+        // spec: packages/llm/BRIEF.md#видео — a big video goes through a file on the disk, not through memory
+        self::assertStringStartsWith('putfrom ', array_values(array_filter($sandbox->calls, static fn(string $l): bool => str_contains($l, 'video/rain.mp4')))[0] ?? '');
+        self::assertSame($before, glob(sys_get_temp_dir() . '/video-*'), 'the file on the disk is removed');
+        self::assertStringContainsString('3', $made->content, 'the size is said');
         self::assertSame('Bearer sk-ali', $http->headers[0]['authorization'] ?? null);
         self::assertArrayNotHasKey('authorization', $http->headers[2] ?? [], 'the key does not go to the link of the file');
         self::assertStringContainsString('"model":"wan3.0-video"', $http->bodies[0] ?? '');

@@ -49,6 +49,39 @@ final class HttpSandboxClientTest extends AsyncTestCase {
         self::assertSame(['principal_id' => 7, 'call_id' => 'c1', 'limits' => ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1], 'command' => 'ls', 'cwd' => 'src', 'timeout' => 30], $body);
     }
 
+    /**
+     * spec: brief/agent-loop.md#песочница — a made file goes as it is, by the stream: a video of tens of MB in base64
+     * inside JSON took the executor past its memory and it fell
+     */
+    public function testAPutFileGoesAsRawBytesByTheStream(): void {
+        $client = $this->client(static fn(string $path): array => [200, '{"ok":true}']);
+
+        $client->put(7, self::limits(), 'video/a.mp4', "\x00\x01mp4", new NullCancellation());
+
+        [$path, $auth, $body] = $this->http->sent[0];
+        self::assertSame('/stream/put', $path);
+        self::assertSame('Bearer tok-0123456789abcdef', $auth);
+        self::assertSame(['raw' => "\x00\x01mp4"], $body);
+        self::assertSame(['principal_id' => 7, 'call_id' => '', 'limits' => ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1], 'path' => 'video/a.mp4'], json_decode((string) $this->http->calls[0], true));
+    }
+
+    /** spec: brief/agent-loop.md#песочница — a file is read by the stream too, not as base64 inside JSON */
+    public function testAFetchedFileComesAsRawBytesByTheStream(): void {
+        $client = $this->client(static fn(string $path): array => $path === '/stream/fetch' ? [200, "\x00\x01mp4"] : [404, '{"ok":false,"error":"no"}']);
+
+        self::assertSame("\x00\x01mp4", $client->fetch(7, self::limits(), 'video/a.mp4', 100, new NullCancellation()));
+        self::assertSame('/stream/fetch', $this->http->sent[0][0]);
+        self::assertSame(['path' => 'video/a.mp4', 'max_bytes' => 100], array_intersect_key($this->http->sent[0][2], ['path' => 1, 'max_bytes' => 1]));
+    }
+
+    public function testAFetchTheExecutorRefusesKeepsItsWords(): void {
+        $client = $this->client(static fn(string $path): array => [413, '{"ok":false,"error":"Не удалось прочитать a: bigger than 100 bytes"}']);
+
+        $this->expectException(SandboxFailure::class);
+        $this->expectExceptionMessage('bigger than 100 bytes');
+        $client->fetch(7, self::limits(), 'a', 100, new NullCancellation());
+    }
+
     public function testErrorBecomesFailureWithText(): void {
         $client = $this->client(static fn(string $path): array => [404, '{"ok":false,"error":"Не удалось прочитать x"}']);
 
@@ -127,6 +160,8 @@ final class HttpSandboxClientTest extends AsyncTestCase {
 final class SandboxHttpRecorder implements DelegateHttpClient {
     /** @var list<array{string, ?string, array<array-key, mixed>}> path, authorization, body */
     public array $sent = [];
+    /** @var list<?string> the header x-sandbox-call of each request */
+    public array $calls = [];
 
     /** @param Closure(string): array{int, string} $answer */
     public function __construct(private readonly Closure $answer) {}
@@ -137,6 +172,7 @@ final class SandboxHttpRecorder implements DelegateHttpClient {
         /** @var mixed $body */
         $body = str_starts_with($raw, '{') ? json_decode($raw, true, 16, JSON_THROW_ON_ERROR) : ['raw' => $raw];
         $this->sent[] = [$path, $request->getHeader('authorization'), is_array($body) ? $body : []];
+        $this->calls[] = $request->getHeader('x-sandbox-call');
         [$status, $json] = ($this->answer)($path);
         if ($status === 0) {
             throw new SocketException('connection refused');

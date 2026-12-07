@@ -67,7 +67,9 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
     }
 
     public function putFrom(int $principalId, SandboxLimits $limits, string $path, string $localFile, Cancellation $cancellation): void {
-        $this->put($principalId, $limits, $path, (string) file_get_contents($localFile), $cancellation);
+        $bytes = (string) file_get_contents($localFile);
+        $this->record(sprintf('putfrom %d %s %d', $principalId, $path, strlen($bytes)));
+        $this->files[$principalId][$path] = $bytes;
     }
 
     public function fetch(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {
