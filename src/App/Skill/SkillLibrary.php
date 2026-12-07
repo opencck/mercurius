@@ -452,9 +452,10 @@ final class SkillLibrary {
     }
 
     /**
-     * The text of a skill, or one of its files; null when the conversation has no such skill or file.
+     * The text of a skill, or one of its files; null when the conversation has no such skill or file. With it — where
+     * the skill lies: the sandbox folder (owner) and the path in it (dir); null for a built-in one.
      *
-     * @return array{text: string, files: list<string>}|null
+     * @return array{text: string, files: list<string>, dir: ?string, owner: ?int}|null
      */
     public function view(Member $who, ?Project $project, string $name, ?string $file, Cancellation $cancellation): ?array {
         $skill = $this->catalog($who, $project, $cancellation)[$name] ?? null;
@@ -462,14 +463,17 @@ final class SkillLibrary {
             return null;
         }
         $shown = $this->show($skill, $name, $file, $cancellation);
-        if ($shown !== null && $file === null) {
+        if ($shown === null) {
+            return null;
+        }
+        if ($file === null) {
             // ref: references/hermes-agent/tools/skill_usage.py@e96221fa:L1-L6 — a counter bump is best effort
             try {
                 $this->usage?->touch(self::place($skill['owner'], $skill['dir']), $name);
             } catch (Throwable) {
             }
         }
-        return $shown;
+        return $shown + ['dir' => $skill['dir'], 'owner' => $skill['owner']];
     }
 
     /**

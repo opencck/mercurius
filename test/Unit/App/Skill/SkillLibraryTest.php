@@ -273,6 +273,34 @@ final class SkillLibraryTest extends AsyncTestCase {
     }
 
     /**
+     * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a skill read whole says where its file is
+     * in the folder the agent works in, so a line of it is changed in place (a job of a project did not know the path
+     * and wrote its registry to the memory instead)
+     */
+    public function testASkillSaysWhereItsFileIsInTheWorkingFolder(): void {
+        $library = $this->library();
+        $view = new SkillViewTool($library, $this->projectOf());
+        $save = new SkillSaveTool($library, $this->projectOf());
+        self::assertFalse($save->execute(['name' => 'seo', 'description' => 'SEO сайта', 'body' => 'Шаги.', 'where' => 'project', 'project' => 'Сайт'], $this->context($this->owner))->isError);
+
+        $inOwnersChat = $view->execute(['name' => 'seo', 'project' => 'Сайт'], $this->context($this->owner))->content;
+        $project = $this->projects['Сайт'];
+        $inProjectJob = $view->execute(['name' => 'seo', 'project' => 'Сайт'], new ToolContext(1, 1, $this->owner, new NullCancellation(),
+            (new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true))
+                ->withMcpContext('project:' . $project->id, holder: \OpenCCK\Sandbox\Workspace::projectHolder($project->id, $this->owner->id))))->content;
+        $inStrangersChat = $view->execute(['name' => 'seo', 'project' => 'Сайт'], $this->context($this->user))->content;
+
+        self::assertStringContainsString('projects/12/.mercurius/skills/seo/SKILL.md', $inOwnersChat);
+        self::assertStringContainsString('write_file', $inOwnersChat);
+        self::assertStringContainsString(' .mercurius/skills/seo/SKILL.md', $inProjectJob, 'the folder of the project is the root of a job of the project');
+        self::assertStringNotContainsString('projects/12/', $inProjectJob);
+        self::assertStringNotContainsString('SKILL.md', $inStrangersChat, 'not a folder of the reader: no path, only skill_save');
+        $builtin = $view->execute(['name' => 'skill-creator'], $this->context($this->owner))->content;
+        self::assertStringNotContainsString('папке твоего контекста', $builtin, 'a built-in skill has no file');
+        self::assertStringNotContainsString('вне папки', $builtin);
+    }
+
+    /**
      * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a body that is a whole SKILL.md gives its
      * description from its header, and the header is not doubled (a model sent the whole file twice and was refused)
      */

@@ -104,6 +104,33 @@ final class SkillViewTool implements Tool {
             }
             return ToolResult::error($path === null ? sprintf(t('tool.skill_view.aktivnogo_skilla_net'), $name) : sprintf(t('tool.skill_view.no_file'), $name, $path));
         }
-        return ToolResult::ok($skill['files'] === [] ? $skill['text'] : $skill['text'] . sprintf(t('tool.skill_view.files_list'), implode("\n", array_map(static fn(string $p): string => '- ' . $p, $skill['files']))));
+        $text = $skill['files'] === [] ? $skill['text'] : $skill['text'] . sprintf(t('tool.skill_view.files_list'), implode("\n", array_map(static fn(string $p): string => '- ' . $p, $skill['files'])));
+        if ($path === null && $skill['dir'] !== null && $skill['owner'] !== null) {
+            $here = self::inContextFolder($skill['dir'], $skill['owner'], \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context));
+            $text .= $here === null ? t('tool.skill_view.change_elsewhere') : sprintf(t('tool.skill_view.change_here'), $here . '/SKILL.md', $here . '/SKILL.md');
+        }
+        return ToolResult::ok($text);
+    }
+
+    /**
+     * The folder of a skill as the agent sees it from the folder of its context: its own folder as it is; the folder of
+     * a project (a job or a chat of the project works there, its root is the project's folder) without
+     * "projects/<number>/"; null — the skill lies outside the folder of the context, the agent does not write there.
+     *
+     * spec: brief/agent-loop.md#папка-контекста — paths are of the folder of the context
+     * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a skill read whole says where its file is
+     */
+    private static function inContextFolder(string $dir, int $owner, int $holder): ?string {
+        if ($holder === $owner) {
+            return $dir;
+        }
+        if (preg_match('~^projects/(\d+)/(.+)$~', $dir, $m) === 1 && \OpenCCK\Sandbox\Workspace::isProject($holder)) {
+            try {
+                return \OpenCCK\Sandbox\Workspace::projectHolder((int) $m[1], $owner) === $holder ? $m[2] : null;
+            } catch (\OpenCCK\Sandbox\SandboxError) {
+                return null;
+            }
+        }
+        return null;
     }
 }
