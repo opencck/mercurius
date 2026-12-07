@@ -476,7 +476,9 @@ final class JobScheduler implements JobRuns {
             $tools = array_values(array_intersect($tools, self::SELF_REVIEW_TOOLS));
         }
         $limits = $owner->run->min(new RunLimits($owner->run->maxTurns, $this->tokenBudget, $owner->run->runTimeout, $owner->run->toolTimeout));
-        return new ParticipantPolicy($tools, $limits, $owner->sandbox, $owner->mayRequestApproval, false, $owner->irreversible, mcpContext: $owner->mcpContext, mcpOpen: $owner->mcpOpen);
+        // spec: brief/agent-loop.md#папка-контекста — the folder of the project goes with the rest of the policy: without
+        //       it the job worked in the owner's own folder and did not find what the chat of the project left
+        return new ParticipantPolicy($tools, $limits, $owner->sandbox, $owner->mayRequestApproval, false, $owner->irreversible, mcpContext: $owner->mcpContext, mcpOpen: $owner->mcpOpen, holder: $owner->holder);
     }
 
     private function execute(Job $job, int $number, ?string $event, string $source = 'webhook'): ?string {

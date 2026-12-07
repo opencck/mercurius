@@ -131,6 +131,27 @@ final class ProjectJobsTest extends AsyncTestCase {
         self::assertNotContains('mcp_other_search', $tools);
     }
 
+    /**
+     * spec: brief/agent-loop.md#папка-контекста — a job of a project works in the project's folder: its commands find
+     * what the chat of the project left there (a job ran in the owner's own folder and did not find the keys of the project)
+     */
+    public function testAJobOfAProjectWorksInTheFolderOfTheProject(): void {
+        $seen = [];
+        $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::calls(new \Mercurius\Llm\ToolCall('c1', 'where_am_i', '{}')), ScriptedLlm::text('Готово.')]));
+        $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('where_am_i', handler: static function (array $args, ToolContext $context) use (&$seen): \OpenCCK\App\Agent\Tool\ToolResult {
+            $seen[] = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context);
+            return \OpenCCK\App\Agent\Tool\ToolResult::ok('ok');
+        }));
+        $scheduler->useSandboxHolders(new \OpenCCK\App\Service\SandboxHolders(fn(): int => $this->owner->id));
+        $project = $this->projects->create('Мультики', 'шортсы');
+        $job = $this->jobs->create($this->owner->id, 'telegram', '42', 'Выпуск', 'Сделай выпуск', 'every:60', $this->now->modify('-1 minute'));
+        $this->jobs->setProject($job->id, $project->id);
+
+        $scheduler->tick(true);
+
+        self::assertSame([\OpenCCK\Sandbox\Workspace::projectHolder($project->id, $this->owner->id)], $seen);
+    }
+
     /** spec: brief/self-improvement.md#самоулучшение — the self-review keeps its white list: no connections of the owner */
     public function testTheSelfReviewGetsNoConnections(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
