@@ -418,7 +418,7 @@ services:
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
     cpus: ${SANDBOX_CPUS:-2}
     mem_limit: ${SANDBOX_MEMORY:-4g}
-    pids_limit: ${SANDBOX_PIDS:-512}
+    pids_limit: ${SANDBOX_PIDS:-2048}
     cap_drop:
       - ALL
     cap_add:
