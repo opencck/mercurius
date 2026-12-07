@@ -14,7 +14,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `5d1bed4` | 2026-12-05 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `d7e8942` | 2026-12-04 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `92386a8` | 2026-12-06 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `3a4dad7` | 2026-12-07 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `ad78a39` | 2026-11-27 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `2c8e999` | 2026-11-21 | План беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -42,7 +42,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 | Модуль | Каталог | Коммит | Проверено | Профиль | Назначение |
 |--------|---------|--------|-----------|---------|------------|
 | [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `3afbb8e` | 2026-12-06 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA, Telegram Mini App; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
-| [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `51fb066` | 2026-12-03 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
+| [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `7d67ae1` | 2026-12-07 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `589ffc3` | 2026-11-21 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
 | [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `7fc0913` | 2026-12-04 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
 | [mercurius-skill-creator](https://github.com/opencck/mercurius-skill-creator) | [../skills/skill-creator/](../skills/skill-creator/) | `c63571b` | 2026-11-21 | — | Встроенный скилл: создание и доработка скиллов агентом |
@@ -69,6 +69,15 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-07 — media-video, i18n: стиль субтитров и шрифты
+
+- `mercurius-media-video` `51fb066` → `7d67ae1`: файл ASS рисуется своими стилями — `force_style` больше не
+  перекрывает его шрифт, цвета и обводку; у реплик и SRT появились `font`, `bold`, `border`, `border_color`,
+  `shadow`; `fonts` — файлы TTF/OTF запроса, их получает libass через отдельный `fontsdir`
+  ([монтаж](../services/media-video/BRIEF.md#монтаж)).
+- `mercurius-i18n` → `3a4dad7`: описание субтитров `video_edit` называет новые поля.
+- Приложение: `video_edit` передаёт шрифты из песочницы модулю под номерами файлов, как ролики и дорожки.
 
 ### 2026-12-07 — llm: повтор и файл на диске для видео Alibaba
 

@@ -92,6 +92,29 @@ final class VideoEditToolTest extends AsyncTestCase {
         self::assertMatchesRegularExpression('~name="file1"[^\r]*\r\n(?:[^\r]+\r\n)*\r\nBBB~', $body);
     }
 
+    /**
+     * spec: services/media-video/BRIEF.md#монтаж — fonts of the sandbox go to the module as numbered files of the edit,
+     * the look of the cues as it is
+     */
+    public function testFontsOfTheSandboxGoWithTheSubtitles(): void {
+        $tool = $this->tool(['http://media-video:8091/edit' => [200, ['content-type' => 'video/mp4', 'x-media-seconds' => '5', 'x-media-width' => '1080', 'x-media-height' => '1920'], 'MP4']]);
+        $this->sandbox->files[1]['a.mp4'] = 'AAA';
+        $this->sandbox->files[1]['subs.ass'] = '[Script Info]';
+        $this->sandbox->files[1]['.fonts/Baloo2.ttf'] = 'TTF';
+
+        $result = $tool->execute([
+            'clips' => [['file' => 'a.mp4']],
+            'subtitles' => ['file' => 'subs.ass', 'fonts' => ['.fonts/Baloo2.ttf'], 'font' => 'Baloo 2', 'border' => 5, 'border_color' => '#3A2A20', 'shadow' => 2, 'bold' => true],
+            'output' => 'video/s.mp4',
+        ], self::context());
+
+        self::assertFalse($result->isError, $result->content);
+        $body = $this->http->bodies[0];
+        self::assertSame(3, substr_count($body, 'name="file'));
+        self::assertStringContainsString('"subtitles":{"file":1,"fonts":[2],"font":"Baloo 2","border":5,"border_color":"#3A2A20","shadow":2,"bold":true}', $body);
+        self::assertMatchesRegularExpression('~name="file2"[^\r]*\r\n(?:[^\r]+\r\n)*\r\nTTF~', $body);
+    }
+
     public function testTheModuleNamesWhatIsWrongInTheDescription(): void {
         $tool = $this->tool(['http://media-video:8091/edit' => [400, ['content-type' => 'application/json'], '{"error":"clips[0].speed is a number from 0.25 to 4"}']]);
         $this->sandbox->files[1]['a.mp4'] = 'AAA';

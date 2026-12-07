@@ -94,6 +94,9 @@ final class VideoEditTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
                     'file' => $path,
                     'cues' => ['type' => 'array', 'maxItems' => 500, 'items' => ['type' => 'object', 'properties' => ['start' => $number, 'end' => $number, 'text' => ['type' => 'string', 'maxLength' => 500]], 'required' => ['start', 'end', 'text'], 'additionalProperties' => false]],
                     'size' => ['type' => 'integer'], 'color' => ['type' => 'string'], 'position' => ['type' => 'string', 'enum' => ['bottom', 'top', 'center']],
+                    // spec: services/media-video/BRIEF.md#монтаж — the look of cues and the fonts of the sandbox
+                    'font' => ['type' => 'string', 'maxLength' => 64], 'fonts' => ['type' => 'array', 'maxItems' => 4, 'items' => $path],
+                    'bold' => ['type' => 'boolean'], 'border' => ['type' => 'integer'], 'border_color' => ['type' => 'string'], 'shadow' => ['type' => 'integer'],
                 ], 'additionalProperties' => false],
                 'crf' => ['type' => 'integer', 'minimum' => 14, 'maximum' => 40, 'description' => t('tool.video_edit.crf')],
                 'output' => $path + ['description' => t('tool.video_edit.output')],
@@ -201,6 +204,14 @@ final class VideoEditTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
             }
             if ($part === 'subtitles' && is_array($value) && isset($value['file'])) {
                 $value['file'] = $number($value['file'], 'subtitles');
+            }
+            if ($part === 'subtitles' && is_array($value) && isset($value['fonts']) && is_array($value['fonts'])) {
+                $fonts = [];
+                /** @var mixed $font */
+                foreach ($value['fonts'] as $i => $font) {
+                    $fonts[] = $number($font, 'subtitles.fonts[' . $i . ']');
+                }
+                $value['fonts'] = $fonts;
             }
             $recipe = array_replace($recipe, [$part => $value]);
         }
