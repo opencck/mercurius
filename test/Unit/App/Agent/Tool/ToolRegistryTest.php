@@ -154,12 +154,12 @@ final class ToolRegistryTest extends TestCase {
         $policy = $this->policy(null)->withMcpContext('project:3', open: true);
 
         self::assertSame('project:3', $policy->capTo($this->policy(['a']))->mcpContext);
-        self::assertSame('project:3', $policy->narrowedBy($this->policy(['a']), keepApproval: true)->mcpContext);
+        self::assertSame('project:3', $policy->narrowedBy($this->policy(['a']), ownersRun: true)->mcpContext);
         self::assertSame('project:3', $policy->without(['a'])->mcpContext);
         self::assertSame('project:3', $policy->readOnlyCopy()->mcpContext);
         self::assertTrue($policy->without(['a'])->mcpOpen);
         self::assertFalse($policy->capTo($this->policy(['a']))->mcpOpen, 'a narrowing closes the way around the list');
-        self::assertFalse($policy->narrowedBy($this->policy(['a']), keepApproval: true)->mcpOpen);
+        self::assertFalse($policy->narrowedBy($this->policy(['a']), ownersRun: true)->mcpOpen);
     }
 
     /** spec: brief/orchestration.md#права-воркера-задаёт-оркестратор — a list stays a list for connection tools too */

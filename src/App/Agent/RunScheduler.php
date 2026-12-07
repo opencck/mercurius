@@ -277,10 +277,10 @@ final class RunScheduler {
             }
             if ($speaker === null || $speaker->status !== \OpenCCK\Domain\Entity\MemberStatus::Active) {
                 $visitor ??= $this->policies->visitor();
-                $policy = $policy->narrowedBy($visitor, keepApproval: $principal->isOwner());
+                $policy = $policy->narrowedBy($visitor, ownersRun: $principal->isOwner());
                 continue;
             }
-            $policy = $policy->narrowedBy($this->policies->forPrincipal($speaker), keepApproval: $principal->isOwner());
+            $policy = $policy->narrowedBy($this->policies->forPrincipal($speaker), ownersRun: $principal->isOwner());
         }
         return $policy;
     }

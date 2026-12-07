@@ -43,19 +43,23 @@ final class ParticipantPolicyTest extends TestCase {
         self::assertFalse($policy->mayRequestApproval);
     }
 
-    public function testTheOwnerInAGroupKeepsTheCardButNotTheTools(): void {
+    public function testTheOwnerInAGroupKeepsTheCardAndTheLimitsButNotTheTools(): void {
         $owner = new ParticipantPolicy(null, new RunLimits(50, 1000, 100, 100), null, true);
         $weakest = new ParticipantPolicy(['web_search'], new RunLimits(5, 10, 10, 10), null, false);
 
-        $mine = $owner->narrowedBy($weakest, keepApproval: true);
+        $mine = $owner->narrowedBy($weakest, ownersRun: true);
         $theirs = $owner->narrowedBy($weakest);
 
         // spec: brief/channels.md#права-запуска-в-группе — the card goes to the owner with the exact call
         self::assertTrue($mine->mayRequestApproval);
         self::assertSame(['web_search'], $mine->tools);
-        self::assertSame(5, $mine->run->maxTurns);
+        // spec: brief/channels.md#права-запуска-в-группе — turns, tokens and time of the owner's run are not narrowed
+        self::assertSame(50, $mine->run->maxTurns);
+        self::assertSame(1000, $mine->run->tokenBudget);
+        self::assertSame(100, $mine->run->runTimeout);
+        self::assertSame(5, $theirs->run->maxTurns);
         self::assertFalse($theirs->mayRequestApproval);
-        self::assertFalse((new ParticipantPolicy(null, new RunLimits(5, 10, 10, 10), null, false))->narrowedBy($weakest, keepApproval: true)->mayRequestApproval, 'kept, not given');
+        self::assertFalse((new ParticipantPolicy(null, new RunLimits(5, 10, 10, 10), null, false))->narrowedBy($weakest, ownersRun: true)->mayRequestApproval, 'kept, not given');
     }
 
     public function testSandboxLimitsAreCapped(): void {

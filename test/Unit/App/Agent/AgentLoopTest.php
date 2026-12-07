@@ -565,7 +565,9 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertNotFalse($closing);
         self::assertStringContainsString('Лимит исчерпан (исчерпан лимит ходов)', $closing->content);
         self::assertStringStartsWith('Сделал два шага.', (string) $this->observer->final);
-        self::assertStringContainsString('Остановлено: исчерпан лимит ходов. Ходов: 3', (string) $this->observer->final);
+        // spec: brief/agent-loop.md#лимиты — the report names the limits the run had, so nobody guesses them
+        self::assertStringContainsString('Остановлено: исчерпан лимит ходов. Ходов: 3 (лимит 2), токенов: ', (string) $this->observer->final);
+        self::assertStringContainsString(' (лимит 100000)', (string) $this->observer->final);
     }
 
     public function testHungModelCallEndsAtTheDeadline(): void {

@@ -117,17 +117,19 @@ final class ParticipantPolicy {
     }
 
     /**
-     * Narrowed by another participant of a group: tools and limits as capTo. The right to ask for a card may be kept
-     * when the run is the owner's: the card shows the owner the exact call, and nothing runs without the owner's press.
+     * Narrowed by another participant of a group: tools, sandbox and rights as capTo. A run of the owner keeps its own
+     * turns, tokens and time — the others cannot make the owner's work stop halfway — and the right to ask for a card:
+     * the card shows the owner the exact call, and nothing runs without the owner's press.
      *
      * spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active participant
      */
-    public function narrowedBy(self $other, bool $keepApproval = false): self {
+    public function narrowedBy(self $other, bool $ownersRun = false): self {
         $narrowed = $this->capTo($other);
-        if (!$keepApproval || !$this->mayRequestApproval || $narrowed->mayRequestApproval) {
+        if (!$ownersRun) {
             return $narrowed;
         }
-        return new self($narrowed->tools, $narrowed->run, $narrowed->sandbox, true, $narrowed->readOnly, $narrowed->irreversible, $narrowed->dailySpendUsd, $narrowed->mcpContext, holder: $narrowed->holder);
+        $approval = $narrowed->mayRequestApproval || $this->mayRequestApproval;
+        return new self($narrowed->tools, $this->run, $narrowed->sandbox, $approval, $narrowed->readOnly, $narrowed->irreversible, $narrowed->dailySpendUsd, $narrowed->mcpContext, holder: $narrowed->holder);
     }
 
     /**

@@ -284,7 +284,7 @@ final class AgentLoop {
         // spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active participant
         $ceiling = $this->cap === null ? null : ($this->cap)($state->run->id);
         if ($ceiling !== null) {
-            $state->policy = $state->policy->narrowedBy($ceiling, keepApproval: $state->principal->isOwner());
+            $state->policy = $state->policy->narrowedBy($ceiling, ownersRun: $state->principal->isOwner());
         }
         $this->deliverInbox($state);
         $reason = $this->checkLimits($state);
@@ -997,8 +997,11 @@ final class AgentLoop {
             t('agent.agent_loop.ostanovleno_hodov_tokenov_vremya_s'),
             $reason->label(),
             $run->turns,
+            $run->limits->maxTurns,
             $run->tokensUsed,
+            $run->limits->tokenBudget,
             (int) round($this->elapsedMs($state) / 1000),
+            $run->limits->runTimeout,
         );
     }
 
