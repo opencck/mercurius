@@ -28,4 +28,21 @@ final class PostgresGroupTalkRepositoryTest extends AsyncTestCase {
         self::assertSame([], $talk->recent('telegram', '-100', '12', 10, 3600));
         $db->close();
     }
+
+    public function testALineThatReachedTheAgentIsLeftOutForItsAuthorOnly(): void {
+        $db = TestDatabase::connect();
+        $talk = new PostgresGroupTalkRepository($db);
+        $talk->forget('telegram', '-101');
+        $talk->add('telegram', '-101', '', 'Анна: сделай отчёт', '10');
+        $talk->delivered('telegram', '-101', '', '10');
+        $talk->add('telegram', '-101', '', 'Борис: а я за чай', '11');
+        $talk->add('telegram', '-101', '', 'Анна: просто мысль вслух', '10');
+
+        self::assertSame(['Борис: а я за чай', 'Анна: просто мысль вслух'], $talk->recent('telegram', '-101', '', 10, 3600, '10'));
+        self::assertSame(['Анна: сделай отчёт', 'Борис: а я за чай', 'Анна: просто мысль вслух'], $talk->recent('telegram', '-101', '', 10, 3600, '11'));
+        self::assertCount(3, $talk->recent('telegram', '-101', '', 10, 3600));
+
+        $talk->forget('telegram', '-101');
+        $db->close();
+    }
 }

@@ -175,7 +175,10 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         // ref: references/hermes-agent/plugins/platforms/slack/adapter.py@e96221fa:L4392-L4455 (_hydrate_thread_context) —
         //      hermes brings in the history of a thread only; the main line of the channel is ours
         $thread = $message->threadId === $message->messageId ? '' : MessageMeta::topicKey($message);
-        $context = $this->talk->recent($message->channel, $message->chatId, $thread, self::RECENT, self::RECENT_SECONDS);
+        // the talk and the conversation are of one place: what the speaker told the agent there is a turn of that
+        // conversation, the talk does not repeat it (a root message of Slack has its own conversation, its thread)
+        $own = $thread === MessageMeta::topicKey($message) ? $message->userId : '';
+        $context = $this->talk->recent($message->channel, $message->chatId, $thread, self::RECENT, self::RECENT_SECONDS, $own);
         $this->remember($message->channel, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $speaker, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', mb_substr(MessageMeta::content($message), 0, 500)));
         if ($group->status !== Group::APPROVED) {
             return null;
@@ -221,6 +224,12 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
         // spec: brief/memory.md#как-сделано-области-и-факты — the speaker's own words: without the name of the group, the
         //       message answered and the talk of the others, which the agent is told below; a forwarded text is not theirs
+        if ($own !== '') {
+            // ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L5183-L5187
+            //      (_telegram_observe_unmentioned_group_messages) — hermes keeps as observed context only the messages it
+            //      skipped; here every line is kept (the rights of a run count who spoke) and the answered ones are marked
+            $this->talk->delivered($message->channel, $message->chatId, $thread, $own);
+        }
         $own = MessageMeta::forwarded($message) ? '' : $text;
         // a sticker or a voice reply to the agent: it is told what came instead of an empty message
         $text = $text === '' ? MessageMeta::content($message) : $text;

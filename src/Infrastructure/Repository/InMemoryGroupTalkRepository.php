@@ -11,7 +11,7 @@ use OpenCCK\Domain\Repository\GroupTalkRepository;
 final class InMemoryGroupTalkRepository implements GroupTalkRepository {
     private const KEEP = 100;
 
-    /** @var array<string, list<array{int, string, string}>> chat:thread => [time, line, author] */
+    /** @var array<string, list<array{int, string, string, bool}>> chat:thread => [time, line, author, reached the agent] */
     private array $talk = [];
     /** @var Closure(): int */
     private readonly Closure $clock;
@@ -23,15 +23,27 @@ final class InMemoryGroupTalkRepository implements GroupTalkRepository {
 
     public function add(string $channel, string $chatId, string $threadId, string $line, string $userId = ''): void {
         $key = $channel . ':' . $chatId . ':' . $threadId;
-        $this->talk[$key][] = [($this->clock)(), $line, $userId];
+        $this->talk[$key][] = [($this->clock)(), $line, $userId, false];
         $this->talk[$key] = array_slice($this->talk[$key], -self::KEEP);
     }
 
-    public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds): array {
+    public function delivered(string $channel, string $chatId, string $threadId, string $userId): void {
+        $key = $channel . ':' . $chatId . ':' . $threadId;
+        $lines = $this->talk[$key] ?? [];
+        for ($i = count($lines) - 1; $i >= 0; $i--) {
+            if ($lines[$i][2] === $userId) {
+                $lines[$i][3] = true;
+                $this->talk[$key] = array_values($lines);
+                return;
+            }
+        }
+    }
+
+    public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
         $since = ($this->clock)() - $seconds;
         $lines = [];
-        foreach ($this->talk[$channel . ':' . $chatId . ':' . $threadId] ?? [] as [$at, $line]) {
-            if ($at >= $since) {
+        foreach ($this->talk[$channel . ':' . $chatId . ':' . $threadId] ?? [] as [$at, $line, $author, $delivered]) {
+            if ($at >= $since && !($delivered && $reader !== '' && $author === $reader)) {
                 $lines[] = $line;
             }
         }

@@ -17,8 +17,19 @@ interface GroupTalkRepository {
     /** @return list<string> who wrote in the chat or topic in the last $seconds, as the channel names them */
     public function speakers(string $channel, string $chatId, string $threadId, int $seconds): array;
 
-    /** @return list<string> the latest lines not older than $seconds, oldest first */
-    public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds): array;
+    /**
+     * The latest line of this author reached the agent as a turn of their conversation there.
+     *
+     * spec: brief/channels.md#группа — the talk is what was said without asking the agent
+     */
+    public function delivered(string $channel, string $chatId, string $threadId, string $userId): void;
+
+    /**
+     * @param string $reader whose conversation the lines are for: their own lines that reached the agent are left out,
+     *        the conversation holds them; '' — every line
+     * @return list<string> the latest lines not older than $seconds, oldest first
+     */
+    public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array;
 
     /** The bot left the chat: its talk is not kept. */
     public function forget(string $channel, string $chatId): void;

@@ -36,15 +36,25 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
         return $who;
     }
 
-    public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds): array {
+    public function delivered(string $channel, string $chatId, string $threadId, string $userId): void {
+        $this->db->execute(
+            'UPDATE group_talk SET delivered = true WHERE id = (
+                SELECT max(id) FROM group_talk WHERE channel = ? AND chat_id = ? AND thread_id = ? AND user_id = ?
+             )',
+            [$channel, $chatId, $threadId, $userId],
+        );
+    }
+
+    public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
         $lines = [];
         foreach ($this->db->execute(
-            'SELECT line FROM (
+            "SELECT line FROM (
                 SELECT id, line FROM group_talk
                 WHERE channel = ? AND chat_id = ? AND thread_id = ? AND created_at >= now() - make_interval(secs => ?)
+                  AND NOT (delivered AND ? <> '' AND user_id = ?)
                 ORDER BY id DESC LIMIT ?
-             ) t ORDER BY id',
-            [$channel, $chatId, $threadId, $seconds, $limit],
+             ) t ORDER BY id",
+            [$channel, $chatId, $threadId, $seconds, $reader, $reader, $limit],
         ) as $row) {
             $line = $row['line'] ?? null;
             if (is_string($line)) {

@@ -49,7 +49,9 @@ final class ProjectMirrorTest extends AsyncTestCase {
                 return [];
             }
 
-            public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds): array {
+            public function delivered(string $channel, string $chatId, string $threadId, string $userId): void {}
+
+            public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
                 return [];
             }
 

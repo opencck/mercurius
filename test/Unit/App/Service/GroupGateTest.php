@@ -205,6 +205,29 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertStringNotContainsString('в теме 13 про воду', $prompt, 'another topic is another talk');
     }
 
+    public function testWhatTheSpeakerAlreadyToldTheAgentIsNotRepeatedInTheTalk(): void {
+        // spec: brief/channels.md#группа — the talk is what the group said without asking the agent: the words a person
+        //      addressed to it are a turn of their conversation already
+        $this->stack(new ScriptedLlm([ScriptedLlm::text('a'), ScriptedLlm::text('b')]));
+        $talk = new \OpenCCK\Infrastructure\Repository\InMemoryGroupTalkRepository();
+        $this->gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), talk: $talk);
+        $this->stack->useGroups($this->gate);
+        $this->say('первое');
+        $this->press('gr:' . self::GROUP . ':m');
+        $this->say('@mrcuribot сделай серию про свет');
+        $this->say('а я за воду', '99', ['entities' => []]);
+        $this->say('@mrcuribot продолжай');
+
+        $prompt = array_slice($this->stack->llm->requests[1]->messages, -1)[0]->content ?? '';
+        self::assertStringNotContainsString('User 42: @mrcuribot сделай серию про свет', $prompt, 'their own request is a turn above, not talk');
+        self::assertStringContainsString('User 99: а я за воду', $prompt, 'what the others said without asking stays');
+
+        // another person did not have that turn in their conversation: they hear it
+        $other = implode("
+", $talk->recent('telegram', self::GROUP, '', 20, 3600, '99'));
+        self::assertStringContainsString('User 42: @mrcuribot сделай серию про свет', $other);
+    }
+
     public function testAMessageThatOpensItsOwnThreadHearsTheTalkOfTheChannel(): void {
         // spec: brief/channels.md#slack-каналы-и-треды — a top-level message of a Slack channel is the root of its thread,
         //      yet the talk it hears is the main line of the channel: otherwise each message comes without context
