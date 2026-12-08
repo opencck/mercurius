@@ -55,9 +55,14 @@ final class GrantKeys {
         return new self($own ?? self::any($name), $wide !== null && $wide[0] !== $own ? $wide : null, $strict);
     }
 
-    /** The grant for any call of a tool. */
+    /**
+     * The grant for any call of a tool, under its present name: a call by an old name meets the grants and the bans
+     * of the same tool.
+     *
+     * spec: brief/agent-loop.md#запреты
+     */
     public static function any(string $tool): string {
-        return 'tool:' . $tool;
+        return 'tool:' . \OpenCCK\App\Agent\Tool\ToolRegistry::current($tool);
     }
 
     public static function strict(string $key): bool {

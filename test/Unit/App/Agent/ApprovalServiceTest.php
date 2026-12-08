@@ -309,6 +309,22 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertStringContainsString('не проси его снова', $tool);
     }
 
+    public function testABanOfARenamedToolStopsACallByItsOldName(): void {
+        // spec: brief/agent-loop.md#запреты — the old name of a tool is the same tool: its ban is not passed by
+        $stack = new AgentStack(new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 'participants', '{}')),
+            ScriptedLlm::text('Готово.'),
+        ]));
+        $members = new \OpenCCK\Test\Support\FakeTool('members');
+        $stack->registry->register($members);
+        $stack->approvals->addBan(null, '', 'tool:members', null, 1);
+
+        $stack->say('покажи участников');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame([], $members->calls, 'banned under the new name, called by the old one');
+    }
+
     public function testABanOfAnotherMemberOrAreaDoesNotReachThisRunButAPatternDoes(): void {
         $ban = new \OpenCCK\Domain\Agent\Ban(1, 7, '', 'ssh:v1:prod:*');
 
