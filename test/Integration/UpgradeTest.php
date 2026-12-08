@@ -45,11 +45,11 @@ final class UpgradeTest extends AsyncTestCase {
         $migrator = new Migrator($db, new NullLogger());
         $migrator->migrate(MigrationSet::fromFiles($old));
 
-        // what an owner of the previous release had
-        $agentOwner = $db->query("INSERT INTO members (type, role, display_name) VALUES ('human', 'owner', 'Владелец') RETURNING id")->fetchRow()['id'] ?? null;
+        // what an owner of the previous release had, in the names of its schema
+        $agentOwner = $db->query("INSERT INTO principals (kind, role, display_name) VALUES ('human', 'owner', 'Владелец') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agentOwner);
-        $db->execute("INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES ('telegram', '42', ?)", [$agentOwner]);
-        $conversation = $db->execute("INSERT INTO conversations (member_id, channel, chat_id) VALUES (?, 'telegram', '42') RETURNING id", [$agentOwner])->fetchRow()['id'] ?? null;
+        $db->execute("INSERT INTO channel_identities (channel, external_id, principal_id) VALUES ('telegram', '42', ?)", [$agentOwner]);
+        $conversation = $db->execute("INSERT INTO conversations (principal_id, channel, chat_id) VALUES (?, 'telegram', '42') RETURNING id", [$agentOwner])->fetchRow()['id'] ?? null;
         self::assertIsInt($conversation);
         $db->execute("INSERT INTO messages (conversation_id, role, content) VALUES (?, 'user', 'Привет'), (?, 'assistant', 'Здравствуйте')", [$conversation, $conversation]);
         $db->execute("INSERT INTO facts (scope, text, keys, provenance) VALUES ('owner', 'Владелец живёт в Паттайе', ARRAY['паттай'], 'owner')");

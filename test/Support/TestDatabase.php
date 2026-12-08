@@ -44,7 +44,7 @@ final class TestDatabase {
      * @return array{int, int} [memberId, conversationId]
      */
     public static function conversation(PostgresConnection $db, string $chatId = '1'): array {
-        $member = $db->execute("INSERT INTO members (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
+        $member = $db->execute("INSERT INTO members (type, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
         $memberId = $member['id'] ?? null;
         Assert::assertIsInt($memberId);
         $conversation = $db->execute(
