@@ -105,7 +105,7 @@ final class GlossaryCheckTest extends TestCase {
     }
 
     public function testAClassInForceMustExistAndPointToTheSpecification(): void {
-        $classes = ['Member' => "/**\n * A participant.\n *\n * spec: brief/participants.md#участники\n */", 'MemberKind' => '/** Human or agent. */'];
+        $classes = ['Member' => "/**\n * A participant.\n *\n * spec: brief/participants.md#участники-люди-и-агенты — who writes\n */", 'MemberKind' => '/** Human or agent. */'];
 
         self::assertSame(
             ['Л-7: no class MemberType'],
