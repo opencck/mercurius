@@ -52,4 +52,63 @@ final class CheckpointTrimTest extends TestCase {
         $this->sh(Checkpoints::trimScript(5));
         self::assertSame('5', $this->sh("$g rev-list --count HEAD"), 'at the limit nothing changes');
     }
+
+    private function store(): string {
+        $this->dir = $this->tempDir('checkpoint-size');
+        mkdir($this->dir);
+        if ($this->sh('command -v git') === '') {
+            self::markTestSkipped('no git');
+        }
+        $this->sh("git init -q --bare --template= .checkpoints && mkdir -p .checkpoints/info && printf '" . Checkpoints::excludes() . "\n' > .checkpoints/info/exclude");
+        return Checkpoints::GIT;
+    }
+
+    private function snap(string $message, int $maxKb = 100): void {
+        $g = Checkpoints::GIT;
+        $this->sh("$g add -A && { " . Checkpoints::dropScript($maxKb) . "; $g -c user.name=m -c user.email=m@m commit -q -m '$message'; }");
+    }
+
+    /**
+     * spec: brief/scheduler.md#снимки-рабочего-каталога — a large file and an excluded one are not part of a snapshot
+     */
+    public function testALargeFileAndAnExcludedOneLeaveTheSnapshot(): void {
+        $g = $this->store();
+        $this->sh("mkdir -p 'sub dir' .local/lib && echo code > 'sub dir/a.txt' && echo small > grows.bin && echo x > .local/lib/m.py && echo k > .env && head -c 300000 /dev/urandom > 'sub dir/big one.bin'");
+        $this->snap('first');
+
+        self::assertSame("grows.bin
+sub dir/a.txt", $this->sh("$g -c core.quotePath=false ls-tree -r --name-only HEAD"));
+
+        // a file that was small in a snapshot and grew is not carried on
+        $this->sh("head -c 300000 /dev/urandom > grows.bin && echo more >> 'sub dir/a.txt'");
+        $this->snap('second');
+
+        self::assertSame('sub dir/a.txt', $this->sh("$g -c core.quotePath=false ls-tree -r --name-only HEAD"));
+        self::assertFileExists($this->dir . '/grows.bin', 'the file itself stays in the folder');
+    }
+
+    /**
+     * spec: brief/scheduler.md#снимки-рабочего-каталога — a store above its cap loses the older half of its snapshots
+     */
+    public function testAStoreAboveItsCapLosesTheOlderHalf(): void {
+        $g = $this->store();
+        for ($i = 1; $i <= 5; $i++) {
+            $this->sh("head -c 90000 /dev/urandom > f$i.bin");
+            $this->snap("snap $i");
+            $this->sh("rm f$i.bin");
+        }
+        $this->sh(Checkpoints::capScript(100_000));
+        self::assertSame('5', $this->sh("$g rev-list --count HEAD"), 'under the cap nothing changes');
+
+        $this->sh(Checkpoints::capScript(300));
+
+        self::assertSame('3', $this->sh("$g rev-list --count HEAD"));
+        self::assertSame('snap 5', $this->sh("$g log -1 --format=%s HEAD"));
+        self::assertLessThan(330, (int) $this->sh("du -sk .checkpoints | cut -f1"), 'the space is given back at once');
+
+        $this->sh(Checkpoints::capScript(1));
+        $this->sh(Checkpoints::capScript(1));
+        $this->sh(Checkpoints::capScript(1));
+        self::assertSame('1', $this->sh("$g rev-list --count HEAD"), 'the last snapshot always stays');
+    }
 }

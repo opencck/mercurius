@@ -18,15 +18,30 @@ use Throwable;
  * spec: brief/scheduler.md#снимки-рабочего-каталога — snapshots of the working folder before changes, with a rollback
  * ref: references/hermes-agent/tools/checkpoint_manager.py@e96221fa:L1-L48 — a shadow git store with GIT_DIR and
  *      GIT_WORK_TREE, a snapshot once per turn before file-mutating operations, rollback; here one store per participant
- *      inside its own folder (the sandbox keeps folders apart), without the size cap and pruning of hermes
- * ref: references/hermes-agent/tools/checkpoint_manager.py@e96221fa:L100-L170 (DEFAULT_EXCLUDES) — what is left out
+ *      inside its own folder (the sandbox keeps folders apart)
+ * ref: references/hermes-agent/tools/checkpoint_manager.py@e96221fa:L100-L170 (DEFAULT_EXCLUDES) — what is left out;
+ *      here also the caches programs keep in the home folder, which is the working folder itself
  */
 final class Checkpoints {
     public const DIR = '.checkpoints';
     private const EXCLUDES = [
-        '.checkpoints/', 'inbox/', '.media/', 'node_modules/', 'vendor/', 'dist/', 'build/', 'target/', '__pycache__/',
-        '*.pyc', '.cache/', '.venv/', 'venv/', '.git/', '*.iso', '*.mp4', '*.mov', '*.zip', '*.tar', '*.gz',
+        '.checkpoints/', 'inbox/', '.media/', 'node_modules/', 'vendor/', 'dist/', 'build/', 'target/', 'out/', '.next/', '.nuxt/',
+        '__pycache__/', '*.pyc', '*.pyo', '.cache/', '.pytest_cache/', '.mypy_cache/', '.ruff_cache/', '.local/', '.npm/',
+        '.venv/', 'venv/', '.git/', '.hg/', '.svn/',
+        '*.so', '*.so.*', '*.dylib', '*.dll', '*.o', '*.a', '*.jar', '*.class', '*.exe', '*.obj',
+        '*.iso', '*.mp4', '*.mov', '*.mkv', '*.webm', '*.zip', '*.tar', '*.gz', '*.tgz', '*.7z', '*.rar',
+        '.env', '.env.*', '.DS_Store', 'Thumbs.db', '*.log',
     ];
+    /**
+     * A file above this is not part of a snapshot, and a store above its cap loses the older half of its snapshots:
+     * the store counts in the size limit of the working folder, and rendered frames, models and datasets would fill it.
+     *
+     * ref: references/hermes-agent/tools/checkpoint_manager.py@e96221fa:L909-L929 (max_file_size_mb = 10,
+     *      max_total_size_mb = 500), L1788-L1830 (_drop_oversize_from_index) — the same two limits; here the files are
+     *      found in the folder, not in the index, and the store is collected at once: there is no periodic prune
+     */
+    public const MAX_FILE_KB = 10 * 1024;
+    public const MAX_STORE_KB = 500 * 1024;
     private const SECONDS = 60;
     /**
      * Snapshots kept of a working folder; older ones go after a new one is taken.
@@ -65,15 +80,39 @@ final class Checkpoints {
 
     public function take(int $principalId, SandboxLimits $limits, string $reason, Cancellation $cancellation): CommandOutcome {
         $message = self::quote(preg_replace('~[^\w .:-]~u', '', $reason) ?? 'snapshot');
-        return $this->git($principalId, $limits, 'add -A && ' . self::GIT . ' -c user.name=mercurius -c user.email=checkpoint@mercurius commit -q -m ' . $message . ' || true; ' . self::trimScript(self::KEEP), $cancellation);
+        return $this->git($principalId, $limits, 'add -A && { ' . self::dropScript(self::MAX_FILE_KB) . '; ' . self::GIT . ' -c user.name=mercurius -c user.email=checkpoint@mercurius commit -q -m ' . $message . '; } || true; '
+            . self::trimScript(self::KEEP) . '; ' . self::capScript(self::MAX_STORE_KB), $cancellation);
+    }
+
+    /** The lines of the exclude file of the store. */
+    public static function excludes(): string {
+        return implode("\\n", self::EXCLUDES);
+    }
+
+    /**
+     * A shell script for the moment after `add -A`: what the excludes name and what is above $maxKb leaves the index,
+     * so a file that grew or a rule that came later is not carried from snapshot to snapshot.
+     */
+    public static function dropScript(int $maxKb): string {
+        return self::GIT . ' ls-files -ci --exclude-standard -z | xargs -0 -r env ' . self::GIT . ' update-index --force-remove -- ; '
+            . 'find . -path ./' . self::DIR . ' -prune -o -type f -size +' . max(1, $maxKb) . 'k -print0 | xargs -0 -r env ' . self::GIT . ' update-index --force-remove --';
+    }
+
+    /**
+     * A shell script that halves the number of snapshots when the store is above $capKb; one round a snapshot, so a
+     * store comes under its cap over a few runs. The last snapshot always stays.
+     */
+    public static function capScript(int $capKb): string {
+        return 's=$(du -sk ' . self::DIR . ' 2>/dev/null | cut -f1); n=$(' . self::GIT . ' rev-list --count HEAD 2>/dev/null || echo 0); '
+            . 'if [ "${s:-0}" -gt ' . max(1, $capKb) . ' ] && [ "$n" -gt 1 ]; then ' . self::trimScript('$(( (n + 1) / 2 ))') . '; fi';
     }
 
     /**
      * A shell script that keeps the newest $keep snapshots: they are made anew on the same trees, with their messages and
      * dates, the older ones dropped and the store collected. Nothing happens at or under the limit.
      */
-    public static function trimScript(int $keep): string {
-        $keep = max(1, $keep);
+    public static function trimScript(int|string $keep): string {
+        $keep = is_int($keep) ? (string) max(1, $keep) : $keep;
         $who = '-c user.name=mercurius -c user.email=checkpoint@mercurius';
         return 'g() { ' . self::GIT . ' "$@"; }; n=$(g rev-list --count HEAD 2>/dev/null || echo 0); '
             . 'if [ "$n" -gt ' . $keep . ' ]; then p=; for c in $(g rev-list --reverse --max-count=' . $keep . ' HEAD); do '
@@ -123,9 +162,9 @@ final class Checkpoints {
     private function git(int $principalId, SandboxLimits $limits, string $command, Cancellation $cancellation, bool $init = true): CommandOutcome {
         $setup = '';
         if ($init) {
-            $exclude = implode("\\n", self::EXCLUDES);
-            $setup = '[ -d ' . self::DIR . ' ] || { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git init -q --bare --template= ' . self::DIR
-                . ' && mkdir -p ' . self::DIR . "/info && printf '" . $exclude . "\\n' > " . self::DIR . '/info/exclude; } && ';
+            // the excludes are written anew every time: a store made under an older list follows the present one
+            $setup = '{ [ -d ' . self::DIR . ' ] || GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git init -q --bare --template= ' . self::DIR
+                . '; } && mkdir -p ' . self::DIR . "/info && printf '" . self::excludes() . "\\n' > " . self::DIR . '/info/exclude && ';
         }
         $setup .= '{ [ ! -d ' . self::DIR . ' ] || ' . self::CONFIG . '; } && ';
         return $this->sandbox->exec($principalId, $limits, 'checkpoint-' . bin2hex(random_bytes(4)), $setup . self::GIT . ' ' . $command, '.', self::SECONDS, $cancellation);
