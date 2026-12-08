@@ -11,6 +11,7 @@ use Amp\Http\Client\HttpClient;
 use Amp\Http\Client\Request;
 use Closure;
 use Mercurius\Llm\ChatRequest;
+use Mercurius\Llm\FinishReason;
 use Mercurius\Llm\ImageRequest;
 use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\LlmException;
@@ -47,6 +48,8 @@ final class MediaModels {
     public const OPENROUTER = 'https://openrouter.ai/api/v1';
     public const OPENAI = 'https://api.openai.com/v1';
     private const MAX_TOKENS = 800;
+    /** the room of an answer together with the reasoning of a model that thinks first */
+    private const MAX_TOKENS_REASONING = 4000;
     private const RESPONSE_MAX = 1_048_576;
 
     /**
@@ -527,8 +530,29 @@ final class MediaModels {
         try {
             $response = $client->complete(new ChatRequest($model, [Message::user($prompt, $media)], [], self::MAX_TOKENS), $call->cancellation);
             $usage = $response->usage;
+            $room = self::MAX_TOKENS;
+            // spec: brief/internet.md#модели-вложений — a model that reasons before it answers spends the room of the
+            //      answer on the reasoning and returns nothing: it is asked once more with room for both
+            // ref: references/hermes-agent/tools/vision_tools.py@e96221fa:L825-L835 (_call_vision_llm) — one retry on an
+            //      empty answer of a reasoning model; hermes repeats the same call, here the second one gets more room
+            if (trim($response->text) === '' && $response->finishReason === FinishReason::Length) {
+                $room = self::MAX_TOKENS_REASONING;
+                $response = $client->complete(new ChatRequest($model, [Message::user($prompt, $media)], [], $room), $call->cancellation);
+                $usage = new Usage(
+                    $usage->inputTokens + $response->usage->inputTokens,
+                    $usage->outputTokens + $response->usage->outputTokens,
+                    $usage->cacheReadTokens + $response->usage->cacheReadTokens,
+                    $usage->cacheWriteTokens + $response->usage->cacheWriteTokens,
+                    $usage->reasoningTokens + $response->usage->reasoningTokens,
+                    costUsd: $usage->costUsd === null && $response->usage->costUsd === null ? null : ($usage->costUsd ?? 0.0) + ($response->usage->costUsd ?? 0.0),
+                );
+            }
             $text = trim($response->text) === '' ? null : trim($response->text);
-            $error = $text === null ? t('media.models.empty') : null;
+            $error = match (true) {
+                $text !== null => null,
+                $response->finishReason === FinishReason::Length => sprintf(t('media.models.cut'), $room),
+                default => t('media.models.empty'),
+            };
         } catch (CancelledException $e) {
             throw $e;
         } catch (LlmException $e) {
