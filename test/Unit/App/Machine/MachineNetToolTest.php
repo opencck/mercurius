@@ -42,7 +42,7 @@ final class MachineNetToolTest extends AsyncTestCase {
     private MachineHub $hub;
     private FakeSandbox $sandbox;
     private MachineNetTool $tool;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $roman;
     /** @var array<string, string> secrets stored: name => value */
     private array $secrets = [];
@@ -54,7 +54,7 @@ final class MachineNetToolTest extends AsyncTestCase {
         $this->members = new InMemoryMemberRepository();
         $this->hub = new MachineHub();
         $this->sandbox = new FakeSandbox();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $store = function (string $name, string $value, Member $author, ?int $project): void {
@@ -83,18 +83,18 @@ final class MachineNetToolTest extends AsyncTestCase {
      * @return array<string, mixed>|string
      */
     private function prepare(array $args, ?Member $who = null): array|string {
-        $who ??= $this->owner;
+        $who ??= $this->agentOwner;
         return $this->tool->prepare($args, $who, $this->policy($who), new NullCancellation());
     }
 
     /** @param array<string, mixed> $args */
     private function call(array $args, ?Member $who = null): ToolResult {
-        $who ??= $this->owner;
+        $who ??= $this->agentOwner;
         return $this->tool->execute($args, new ToolContext(1, 1, $who, new NullCancellation(), $this->policy($who), approved: true));
     }
 
     public function testOpeningADirectionWaitsForTheCardAndKeepsIt(): void {
-        $m = $this->machine($this->owner);
+        $m = $this->machine($this->agentOwner);
         $args = $this->prepare(['action' => 'allow', 'machine' => 'desk', 'host' => 'DB.corp.', 'port' => 5432]);
         self::assertIsArray($args);
         self::assertSame(DangerClass::Irreversible, $this->tool->danger($args));
@@ -102,20 +102,20 @@ final class MachineNetToolTest extends AsyncTestCase {
 
         self::assertFalse($this->call($args)->isError);
 
-        self::assertTrue($this->net->allowed($m->id, 'member:' . $this->owner->id, 'db.corp', 5432));
+        self::assertTrue($this->net->allowed($m->id, 'member:' . $this->agentOwner->id, 'db.corp', 5432));
     }
 
     public function testAnotherHoldersMachineIsDecidedByItsHolder(): void {
         $this->machine($this->roman);
         $args = $this->prepare(['action' => 'allow', 'machine' => 'desk', 'host' => 'db.corp', 'port' => 5432], $this->roman);
         self::assertIsArray($args);
-        $args['caller'] = $this->owner->id;
+        $args['caller'] = $this->agentOwner->id;
         self::assertStringStartsWith(GrantKeys::HELD_MACHINE, (string) $this->tool->grantKey($args));
         self::assertSame($this->roman->id, $this->tool->decider($args)?->id);
     }
 
     public function testARouteIsASecretWithDoorCredentials(): void {
-        $m = $this->machine($this->owner);
+        $m = $this->machine($this->agentOwner);
         $args = $this->prepare(['action' => 'route', 'machine' => 'desk']);
         self::assertIsArray($args);
         self::assertSame(DangerClass::Read, $this->tool->danger($args));
@@ -127,15 +127,15 @@ final class MachineNetToolTest extends AsyncTestCase {
         self::assertStringContainsString($name, $result->content);
         self::assertMatchesRegularExpression('~^socks5h://d\d+:[0-9a-f]{64}@app:1081$~', $this->secrets[$name] ?? '');
         self::assertStringNotContainsString(substr($this->secrets[$name], 10, 40), $result->content, 'the password stays out of the answer');
-        self::assertCount(1, $this->net->keysOf($this->owner->id, MachineDoorKey::ROUTE));
+        self::assertCount(1, $this->net->keysOf($this->agentOwner->id, MachineDoorKey::ROUTE));
 
         // a new route replaces the old credentials
         $this->call($args);
-        self::assertCount(1, $this->net->keysOf($this->owner->id, MachineDoorKey::ROUTE));
+        self::assertCount(1, $this->net->keysOf($this->agentOwner->id, MachineDoorKey::ROUTE));
     }
 
     public function testAForwardNeedsAnOpenDirection(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $args = $this->prepare(['action' => 'forward', 'machine' => 'desk', 'host' => 'db.corp', 'port' => 5432]);
         self::assertIsArray($args);
         $result = $this->call($args);
@@ -144,8 +144,8 @@ final class MachineNetToolTest extends AsyncTestCase {
     }
 
     public function testAForwardIsASocketInTheFolderAndCloses(): void {
-        $m = $this->machine($this->owner);
-        $this->net->allow($m->id, 'member:' . $this->owner->id, 'db.corp', 5432, null);
+        $m = $this->machine($this->agentOwner);
+        $this->net->allow($m->id, 'member:' . $this->agentOwner->id, 'db.corp', 5432, null);
         $args = $this->prepare(['action' => 'forward', 'machine' => 'desk', 'host' => 'db.corp', 'port' => 5432, 'minutes' => 30]);
         self::assertIsArray($args);
 
@@ -155,18 +155,18 @@ final class MachineNetToolTest extends AsyncTestCase {
         self::assertStringContainsString('.machines/desk-5432.sock', $result->content);
         $forward = array_values($this->sandbox->forwards)[0];
         self::assertSame(['desk-5432', 'db.corp', 5432, 1800, 'app', 1081], [$forward['name'], $forward['host'], $forward['port'], $forward['ttl'], $forward['door']['host'], $forward['door']['port']]);
-        self::assertCount(1, $this->net->keysOf($this->owner->id, MachineDoorKey::FORWARD));
+        self::assertCount(1, $this->net->keysOf($this->agentOwner->id, MachineDoorKey::FORWARD));
 
         $close = $this->prepare(['action' => 'close', 'machine' => 'desk', 'name' => 'desk-5432']);
         self::assertIsArray($close);
         $closed = $this->call($close);
         self::assertFalse($closed->isError, $closed->content);
         self::assertSame([], $this->sandbox->forwards);
-        self::assertSame([], $this->net->keysOf($this->owner->id, MachineDoorKey::FORWARD));
+        self::assertSame([], $this->net->keysOf($this->agentOwner->id, MachineDoorKey::FORWARD));
     }
 
     public function testABadHostIsRefusedBeforeTheCard(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         self::assertIsString($this->prepare(['action' => 'allow', 'machine' => 'desk', 'host' => 'db corp; rm', 'port' => 22]));
         self::assertIsString($this->prepare(['action' => 'allow', 'machine' => 'desk', 'host' => 'db.corp', 'port' => 0]));
     }

@@ -59,8 +59,8 @@ final class SelfInfoToolTest extends AsyncTestCase {
     }
 
     public function testThePromptHoldsOnlyThePointer(): void {
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
-        $prompt = PromptBuilder::system($owner, new \DateTimeImmutable('2026-11-18 10:00 UTC'), instance: \Mercurius\I18n\t('agent.prompt_builder.self_info'));
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $prompt = PromptBuilder::system($agentOwner, new \DateTimeImmutable('2026-11-18 10:00 UTC'), instance: \Mercurius\I18n\t('agent.prompt_builder.self_info'));
 
         self::assertStringContainsString('self_info', $prompt);
         self::assertStringNotContainsString('/peer add', $prompt, 'the details are not in every prompt');

@@ -15,11 +15,11 @@ use Closure;
 final class PeopleSigns {
     /**
      * @param string $key steady across starts, so a person keeps one sign
-     * @param (Closure(string, string): bool)|null $isOwner whether the user of the channel is an owner of this Mercurius
+     * @param (Closure(string, string): bool)|null $isAgentOwner whether the user of the channel is an owner of this Mercurius
      */
     public function __construct(
         private readonly string $key,
-        private readonly ?Closure $isOwner = null,
+        private readonly ?Closure $isAgentOwner = null,
     ) {}
 
     /** The sign of a user of a channel: u-<8 hex>; an agent of the network (agent-<n>) keeps its own. */
@@ -27,7 +27,7 @@ final class PeopleSigns {
         return str_starts_with($userId, 'agent-') ? $userId : 'u-' . substr(hash_hmac('sha256', 'who:' . $channel . "\0" . $userId, $this->key), 0, 8);
     }
 
-    public function owner(string $channel, string $userId): bool {
-        return !str_starts_with($userId, 'agent-') && $this->isOwner !== null && ($this->isOwner)($channel, $userId);
+    public function agentOwner(string $channel, string $userId): bool {
+        return !str_starts_with($userId, 'agent-') && $this->isAgentOwner !== null && ($this->isAgentOwner)($channel, $userId);
     }
 }

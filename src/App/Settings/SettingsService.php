@@ -25,14 +25,14 @@ final class SettingsService {
     /**
      * @param array<array-key, mixed> $env .env as read at the start
      * @param Closure(array<array-key, mixed>): ?string $validate the start checks; a message when the settings would not start
-     * @param Closure(): ?Member $owner the reader of secret values
+     * @param Closure(): ?Member $agentOwner the reader of secret values
      */
     public function __construct(
         private readonly SettingRepository $settings,
         private readonly Vault $vault,
         private readonly array $env,
         private readonly Closure $validate,
-        private readonly Closure $owner,
+        private readonly Closure $agentOwner,
     ) {}
 
     /**
@@ -42,13 +42,13 @@ final class SettingsService {
      */
     public function overlay(): array {
         $env = $this->env;
-        $owner = ($this->owner)();
+        $agentOwner = ($this->agentOwner)();
         foreach ($this->settings->all() as $key => $setting) {
             if (!SettingsCatalog::has($key)) {
                 continue;
             }
             if ($setting['secret']) {
-                $value = $owner === null ? null : $this->vault->reveal(self::VAULT_PREFIX . $key, $owner);
+                $value = $agentOwner === null ? null : $this->vault->reveal(self::VAULT_PREFIX . $key, $agentOwner);
                 if ($value !== null) {
                     $env[$key] = $value;
                 }

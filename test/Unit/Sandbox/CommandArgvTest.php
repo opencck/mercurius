@@ -29,8 +29,8 @@ final class CommandArgvTest extends TestCase {
     }
 
     /** spec: brief/agent-loop.md#раскладка-каталогов — the owners reach the members' files by ACL, the kernel checks every one */
-    public function testAnOwnersCommandHasNoCapabilitiesEither(): void {
-        $argv = self::runner()->argv(Workspace::OWNERS, new SandboxLimits(100, 10, 5, 0, 1), '/workspace');
+    public function testAnAgentOwnersCommandHasNoCapabilitiesEither(): void {
+        $argv = self::runner()->argv(Workspace::AGENT_OWNERS, new SandboxLimits(100, 10, 5, 0, 1), '/workspace');
 
         self::assertContains('--reuid=19999', $argv);
         self::assertContains('HOME=/workspace', $argv);

@@ -37,7 +37,7 @@ final class AddressGuardTest extends TestCase {
 
     public function testComposeServiceNameIsRefused(): void {
         self::assertSame(
-            'Адрес postgres — внутренний: запрос только с разрешения владельца.',
+            'Адрес postgres — внутренний: запрос только с разрешения владельца агента.',
             self::guard(['postgres' => ['93.184.216.34']])->refusal('postgres'),
         );
     }
@@ -45,7 +45,7 @@ final class AddressGuardTest extends TestCase {
     public function testNameResolvingToPrivateAddressIsRefused(): void {
         $guard = self::guard(['evil.example.com' => ['93.184.216.34', '10.0.0.5']]);
 
-        self::assertSame('Адрес evil.example.com — внутренний: запрос только с разрешения владельца.', $guard->refusal('evil.example.com'));
+        self::assertSame('Адрес evil.example.com — внутренний: запрос только с разрешения владельца агента.', $guard->refusal('evil.example.com'));
     }
 
     public function testUnresolvedNameIsRefused(): void {

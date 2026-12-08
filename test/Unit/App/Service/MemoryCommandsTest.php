@@ -43,8 +43,8 @@ final class MemoryCommandsTest extends AsyncTestCase {
     }
 
     public function testOverviewShowsFactsCoreAndPending(): void {
-        $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер pve-01 в Хельсинки', ['pve-01'], 0.8, Fact::OWNER_SAID, null);
-        $this->store->addFact('member:9', Fact::KNOWLEDGE, 'Чужой факт', ['чуж'], 0.8, Fact::OWNER_SAID, null);
+        $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер pve-01 в Хельсинки', ['pve-01'], 0.8, Fact::AGENT_OWNER_SAID, null);
+        $this->store->addFact('member:9', Fact::KNOWLEDGE, 'Чужой факт', ['чуж'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $this->store->setCore('profile', 'Любит короткие ответы');
         // a new fact is written at once: what waits is a change
         $this->proposals->propose(Proposal::CHANGE, $fact->id, 'Кофе без сахара', 'сказал', ['owner'], null, null);
@@ -63,7 +63,7 @@ final class MemoryCommandsTest extends AsyncTestCase {
         for ($i = 1; $i <= 25; $i++) {
             $this->store->addFact('owner', Fact::KNOWLEDGE, 'Заметка номер ' . $i, ['заметк', 'н' . $i], 0.6, Fact::AGENT, null);
         }
-        $coffee = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Пьёт кофе без сахара', ['пьёт', 'коф', 'сахар'], 0.7, Fact::OWNER_SAID, null);
+        $coffee = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Пьёт кофе без сахара', ['пьёт', 'коф', 'сахар'], 0.7, Fact::AGENT_OWNER_SAID, null);
 
         $this->chat->handle($this->stack->message('/memory 2'));
         $second = $this->lastReply();
@@ -79,7 +79,7 @@ final class MemoryCommandsTest extends AsyncTestCase {
     }
 
     public function testForgetRemovesTheFact(): void {
-        $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Секретный план', ['план'], 0.8, Fact::OWNER_SAID, null);
+        $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Секретный план', ['план'], 0.8, Fact::AGENT_OWNER_SAID, null);
 
         $this->chat->handle($this->stack->message('/forget ' . $fact->id));
 
@@ -88,7 +88,7 @@ final class MemoryCommandsTest extends AsyncTestCase {
         self::assertNotSame([], $this->store->tombstones);
     }
 
-    public function testTheOwnerEditsTheTableOfWords(): void {
+    public function testTheAgentOwnerEditsTheTableOfWords(): void {
         // spec: brief/memory.md#словари — the owner sees and edits the table
         $this->chat->handle($this->stack->message('/aliases + прокс, Proxmox'));
         self::assertStringContainsString('#1: прокс, proxmox', $this->lastReply());
@@ -101,9 +101,9 @@ final class MemoryCommandsTest extends AsyncTestCase {
         self::assertStringContainsString(\Mercurius\I18n\t('app.aliases.none'), $this->lastReply());
     }
 
-    public function testTheOwnerKeepsProbesOfMemory(): void {
-        // spec: brief/memory.md#пробы-владельца
-        $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара', (new TextAnalyzer())->keys('Владелец пьёт кофе без сахара'), 0.8, Fact::OWNER_SAID, null);
+    public function testTheAgentOwnerKeepsProbesOfMemory(): void {
+        // spec: brief/memory.md#пробы-владельца-агента
+        $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара', (new TextAnalyzer())->keys('Владелец пьёт кофе без сахара'), 0.8, Fact::AGENT_OWNER_SAID, null);
 
         $this->chat->handle($this->stack->message(sprintf('/probe + какой кофе пьёт владелец #%d', $fact->id)));
         self::assertSame(sprintf(\Mercurius\I18n\t('service.memory_commands.probe_added'), 1, 'какой кофе пьёт владелец', $fact->id), $this->lastReply());
@@ -138,7 +138,7 @@ final class MemoryCommandsTest extends AsyncTestCase {
         $analyzer = new TextAnalyzer();
         $consolidation = new \Mercurius\Memory\App\Consolidation($this->store, $this->proposals, new \Mercurius\Memory\Infrastructure\InMemoryConsolidationJournal(), static fn(Proposal $p): bool => true, static fn(string $t): bool => true);
         $consolidation->useStandingPermission(static fn(): array => ['copy'], $edits = new \Mercurius\Memory\Infrastructure\InMemorySleepEdits());
-        $copy = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Кофе без сахара', ['кофе'], 0.8, Fact::OWNER_SAID, null);
+        $copy = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Кофе без сахара', ['кофе'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $this->store->endFact($copy->id, 'копия');
         $edits->record('copy', null, null, $copy->id, 15);
         $commands = new MemoryCommands($this->store, $this->proposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), $consolidation);
@@ -148,7 +148,7 @@ final class MemoryCommandsTest extends AsyncTestCase {
         self::assertTrue($this->store->fact($copy->id)?->active);
     }
 
-    public function testOnlyTheOwnerAndOnlyInPrivate(): void {
+    public function testOnlyTheAgentOwnerAndOnlyInPrivate(): void {
         $this->chat->handle($this->stack->message('/memory', '42', false));
         self::assertSame(\Mercurius\I18n\t(ChatService::MEMORY_PRIVATE), $this->lastReply());
     }

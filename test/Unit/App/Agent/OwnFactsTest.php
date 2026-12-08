@@ -27,7 +27,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 final class OwnFactsTest extends AsyncTestCase {
     public function testAMemberDecidesAProposalOfTheirOwnMemory(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $vasya = $members->createVisitor('telegram', '77', 'Вася');
         $members->decideVisitor($vasya->id, Role::user(), MemberStatus::Active);
         $petya = $members->createVisitor('telegram', '88', 'Петя');
@@ -57,11 +57,11 @@ final class OwnFactsTest extends AsyncTestCase {
         $router->handleCallback(new IncomingCallback('telegram', 'cb3', '77', '77', 'Вася', '2', sprintf('mp:%d:a', $change->id), 'u3'));
         self::assertNotContains($change->id, array_map(static fn($p): int => $p->id, $store->pending()), 'Vasya decided it');
 
-        $ownersFact = $store->addFact(Audience::OWNER, 'knowledge', 'Владелец живёт в Паттайе', ['патт'], 0.6, 'agent', null);
-        $owners = $proposals->propose('change', $ownersFact->id, 'Владелец живёт в Бангкоке', 'сказал сам', [Audience::OWNER], $owner->id, null);
-        $cards->show($owners);
+        $agentOwnersFact = $store->addFact(Audience::AGENT_OWNER, 'knowledge', 'Владелец живёт в Паттайе', ['патт'], 0.6, 'agent', null);
+        $agentOwners = $proposals->propose('change', $agentOwnersFact->id, 'Владелец живёт в Бангкоке', 'сказал сам', [Audience::AGENT_OWNER], $agentOwner->id, null);
+        $cards->show($agentOwners);
         self::assertSame('42', (array_slice($channel->log, -1)[0] ?? ['', '', ''])[1], 'the owner\'s facts stay with the owner');
-        $router->handleCallback(new IncomingCallback('telegram', 'cb4', '77', '77', 'Вася', '3', sprintf('mp:%d:a', $owners->id), 'u4'));
-        self::assertSame('pending', $store->proposal($owners->id)?->status);
+        $router->handleCallback(new IncomingCallback('telegram', 'cb4', '77', '77', 'Вася', '3', sprintf('mp:%d:a', $agentOwners->id), 'u4'));
+        self::assertSame('pending', $store->proposal($agentOwners->id)?->status);
     }
 }

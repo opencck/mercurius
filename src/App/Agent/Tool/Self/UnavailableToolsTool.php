@@ -62,13 +62,13 @@ final class UnavailableToolsTool implements Tool, OfferedWithTools {
         if ($policy === null) {
             return ToolResult::ok(t('tool.unavailable_tools.none'));
         }
-        $owner = $context->member->isOwner();
+        $isAgentOwner = $context->member->isAgentOwner();
         [$rights, $roles, $off] = [[], [], []];
         foreach ($this->registry->unavailable($policy) as $name => $why) {
             $line = '- ' . $name . ': ' . $this->firstSentence($name, $policy);
             $switched = array_values(array_filter($why, static fn(string $w): bool => $w !== 'rights'));
             if ($switched !== []) {
-                $how = array_map(fn(string $w): string => $owner ? $this->how($w) : t('tool.unavailable_tools.off_short'), $switched);
+                $how = array_map(fn(string $w): string => $isAgentOwner ? $this->how($w) : t('tool.unavailable_tools.off_short'), $switched);
                 $off[] = $line . ' — ' . implode('; ', array_unique($how)) . (in_array('rights', $why, true) ? t('tool.unavailable_tools.also_rights') : '');
                 continue;
             }
@@ -83,14 +83,14 @@ final class UnavailableToolsTool implements Tool, OfferedWithTools {
         foreach ($policy->mcpContext === null ? [] : ($this->connections)($policy->mcpContext) as $server) {
             if ($server['status'] !== 'connected') {
                 $servers[] = '- ' . $server['name'] . ': ' . t('service.mcp_commands.state.' . $server['status'])
-                    . ($owner && $server['note'] !== '' ? ' (' . mb_substr($server['note'], 0, 160) . ')' : '');
+                    . ($isAgentOwner && $server['note'] !== '' ? ' (' . mb_substr($server['note'], 0, 160) . ')' : '');
             }
         }
         $asks = $this->registry->allows($policy, RequestToolTool::NAME);
         $sections = array_filter([
             t('tool.unavailable_tools.rights') . ' ' . t($asks ? 'tool.unavailable_tools.rights_ask' : 'tool.unavailable_tools.rights_tell') => $rights,
             t('tool.unavailable_tools.roles') => $roles,
-            t($owner ? 'tool.unavailable_tools.off_owner' : 'tool.unavailable_tools.off') => $off,
+            t($isAgentOwner ? 'tool.unavailable_tools.off_owner' : 'tool.unavailable_tools.off') => $off,
             t('tool.unavailable_tools.mcp') => $servers,
         ]);
         if ($sections === []) {

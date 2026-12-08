@@ -32,7 +32,7 @@ final class AgentKeysTest extends AsyncTestCase {
     private const ENTRANCE = 'entrance';
 
     private Vault $vault;
-    private Member $owner;
+    private Member $agentOwner;
     private AgentIdentity $main;
     private AgentStack $follower;
     private InMemoryPeerRepository $followerPeers;
@@ -40,7 +40,7 @@ final class AgentKeysTest extends AsyncTestCase {
 
     private function server(string $transport): A2aServer {
         $this->follower = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok')]));
-        $this->follower->members->ensureOwner('telegram', '42', 'Owner');
+        $this->follower->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->followerPeers = new InMemoryPeerRepository();
         $key = AgentIdentity::generate();
         $server = new A2aServer($this->followerPeers, $this->follower->members, $this->follower->loop, $this->follower->runs, $this->follower->transcript, $this->follower->conversations, $this->follower->policies, 'test/model', 'https://follower.example', 'Follower', 'test', new NullLogger(), $key, self::ENTRANCE, transport: $transport);
@@ -51,24 +51,24 @@ final class AgentKeysTest extends AsyncTestCase {
     /** @return array{PeerNetwork, AgentKeys, InMemoryPeerRepository} the leader */
     private function leader(A2aServer $server): array {
         $stack = new AgentStack(new ScriptedLlm([]));
-        $this->owner = $stack->members->ensureOwner('telegram', '7', 'Leader');
+        $this->agentOwner = $stack->members->ensureAgentOwner('telegram', '7', 'Leader');
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->vault->put('follower-entrance', 'token', self::ENTRANCE, $this->owner);
-        $this->main = AgentKeys::loadMain($this->vault, $this->owner);
-        $keys = new AgentKeys($this->vault, fn(): Member => $this->owner, $this->main);
+        $this->vault->put('follower-entrance', 'token', self::ENTRANCE, $this->agentOwner);
+        $this->main = AgentKeys::loadMain($this->vault, $this->agentOwner);
+        $keys = new AgentKeys($this->vault, fn(): Member => $this->agentOwner, $this->main);
         $connect = static function (string $url, string $token) use ($server): InProcessA2aChannel {
             [$mine, $theirs] = InProcessA2aChannel::pair();
             async(static fn() => $server->serveSocket($theirs))->ignore();
             return $mine;
         };
         $peers = new InMemoryPeerRepository();
-        $network = new PeerNetwork($peers, $stack->members, $this->vault, new A2aClient(new HttpClient(new A2aWire($server), []), $this->main, $keys, $connect), $stack->conversations, $stack->transcript, $stack->channel, 'https://leader.example', new NullLogger(), $this->main, fn(): Member => $this->owner, $keys);
+        $network = new PeerNetwork($peers, $stack->members, $this->vault, new A2aClient(new HttpClient(new A2aWire($server), []), $this->main, $keys, $connect), $stack->conversations, $stack->transcript, $stack->channel, 'https://leader.example', new NullLogger(), $this->main, fn(): Member => $this->agentOwner, $keys);
         return [$network, $keys, $peers];
     }
 
     public function testKeysAreMadeOnceAndListed(): void {
         $this->leader($this->server('http'));
-        $keys = new AgentKeys($this->vault, fn(): Member => $this->owner, $this->main);
+        $keys = new AgentKeys($this->vault, fn(): Member => $this->agentOwner, $this->main);
 
         $alt = $keys->get('work');
 
@@ -83,7 +83,7 @@ final class AgentKeysTest extends AsyncTestCase {
     public function testANeighbourKnowsTheAgentByTheKeyChosenForIt(): void {
         $server = $this->server('http');
         [$network, $keys] = $this->leader($server);
-        $network->add($this->owner, 'follower', 'https://follower.example', 'follower-entrance', 'work');
+        $network->add($this->agentOwner, 'follower', 'https://follower.example', 'follower-entrance', 'work');
         $this->followerNetwork->allow('leader', $this->main->fingerprint(), Role::user());
 
         $refused = $this->delegate($network);
@@ -101,7 +101,7 @@ final class AgentKeysTest extends AsyncTestCase {
         [$network, , $peers] = $this->leader($server);
         $this->followerNetwork->allow('leader', $this->main->fingerprint(), Role::user());
 
-        $network->add($this->owner, 'follower', 'https://follower.example', 'follower-entrance');
+        $network->add($this->agentOwner, 'follower', 'https://follower.example', 'follower-entrance');
 
         $card = $server->card();
         self::assertSame('wss://follower.example/a2a/ws', A2aClient::socketUrl(new \OpenCCK\Domain\Peer\Peer('x', '', '', '', $card)));
@@ -139,7 +139,7 @@ final class AgentKeysTest extends AsyncTestCase {
 
     private function delegate(PeerNetwork $network): string {
         try {
-            $task = $network->delegate($this->owner, 'follower', 'задача', 'telegram', '7', 0, []);
+            $task = $network->delegate($this->agentOwner, 'follower', 'задача', 'telegram', '7', 0, []);
             return 'Задача #' . $task->id . ' отдана соседу';
         } catch (\Throwable $e) {
             return $e->getMessage();

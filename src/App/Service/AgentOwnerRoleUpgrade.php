@@ -14,7 +14,7 @@ use Amp\Postgres\PostgresLink;
  *
  * spec: brief/participants.md#свои-роли — the move of running instances
  */
-final class OwnerRoleUpgrade {
+final class AgentOwnerRoleUpgrade {
     /** the advisory lock of the members' roles (PostgresMemberRepository::OWNER_LOCK) */
     private const LOCK = 7_331_002;
 

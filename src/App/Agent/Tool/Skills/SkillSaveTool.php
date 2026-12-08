@@ -69,7 +69,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
 
     /** A global skill is granted only as such: no grant of the tool, a job or a project reaches the owners' area. */
     public function grantKey(array $args): ?string {
-        return Args::string($args, 'where') === 'global' ? \OpenCCK\App\Agent\GrantKeys::OWNERS_AREA . 'skill_save' : null;
+        return Args::string($args, 'where') === 'global' ? \OpenCCK\App\Agent\GrantKeys::AGENT_OWNERS_AREA . 'skill_save' : null;
     }
 
     public function describe(array $args): string {

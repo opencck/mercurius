@@ -30,7 +30,7 @@ final class RoleCatalog {
     private ?\Closure $agents = null;
 
     /** @var (\Closure(list<string>): int)|null active people holding one of these roles */
-    private ?\Closure $owners = null;
+    private ?\Closure $agentOwners = null;
 
     public function __construct(private readonly RoleRepository $roles) {}
 
@@ -49,8 +49,8 @@ final class RoleCatalog {
      *
      * @param \Closure(list<string>): int $count active people holding one of the roles named
      */
-    public function useOwners(\Closure $count): void {
-        $this->owners = $count;
+    public function useAgentOwners(\Closure $count): void {
+        $this->agentOwners = $count;
     }
 
     /**
@@ -62,9 +62,9 @@ final class RoleCatalog {
         $this->agents = $held;
     }
 
-    /** @param list<string> $ownerRoles */
-    private function keepAnOwner(array $ownerRoles): void {
-        if ($this->owners !== null && ($ownerRoles === [] || ($this->owners)(array_values(array_unique($ownerRoles))) === 0)) {
+    /** @param list<string> $agentOwnerRoles */
+    private function keepAnAgentOwner(array $agentOwnerRoles): void {
+        if ($this->agentOwners !== null && ($agentOwnerRoles === [] || ($this->agentOwners)(array_values(array_unique($agentOwnerRoles))) === 0)) {
             throw new InvalidArgumentException(t('roles.last_owner'));
         }
     }
@@ -153,11 +153,11 @@ final class RoleCatalog {
                 // a bad field or value is refused here, before it is kept
                 MemberPolicy::fromArray($policy, new MemberPolicy([], new RunLimits(1, 1, 1, 1), null, false));
         }
-        if (in_array(Permission::Owner->value, $permissions, true) && !$role->isOwner() && $this->agents !== null && ($this->agents)($name)) {
+        if (in_array(Permission::Owner->value, $permissions, true) && !$role->isAgentOwner() && $this->agents !== null && ($this->agents)($name)) {
             throw new InvalidArgumentException(t('roles.agent_owner'));
         }
-        $others = array_values(array_filter(Role::ownerRoles(), static fn(string $r): bool => $r !== $name));
-        $this->keepAnOwner(in_array(Permission::Owner->value, $permissions, true) ? [...$others, $name] : $others);
+        $others = array_values(array_filter(Role::agentOwnerRoles(), static fn(string $r): bool => $r !== $name));
+        $this->keepAnAgentOwner(in_array(Permission::Owner->value, $permissions, true) ? [...$others, $name] : $others);
         $this->roles->save($name, $title, $position, array_values(array_unique($permissions)), $policy);
         $this->load();
         $this->changed();
@@ -166,7 +166,7 @@ final class RoleCatalog {
 
     public function remove(string $name): string {
         $this->existing($name);
-        $this->keepAnOwner(array_values(array_filter(Role::ownerRoles(), static fn(string $r): bool => $r !== $name)));
+        $this->keepAnAgentOwner(array_values(array_filter(Role::agentOwnerRoles(), static fn(string $r): bool => $r !== $name)));
         if (!$this->roles->remove($name)) {
             throw new InvalidArgumentException(sprintf(t('roles.held'), $name));
         }

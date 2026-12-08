@@ -30,7 +30,7 @@ use function Mercurius\I18n\t;
  */
 final class McpFiles {
     /** the holder of the owners' area in the sandbox */
-    public const OWNERS_AREA = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::OWNERS_AREA;
+    public const AGENT_OWNERS_AREA = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::AGENT_OWNERS_AREA;
 
     /** @var array<string, true> context|name of new entries already told about */
     private array $told = [];
@@ -60,7 +60,7 @@ final class McpFiles {
     public function where(string $context): ?array {
         // spec: brief/agent-loop.md#раскладка-каталогов — the owners' context keeps its file in the root
         if ($context === 'owners') {
-            return [self::OWNERS_AREA, McpFile::NAME];
+            return [self::AGENT_OWNERS_AREA, McpFile::NAME];
         }
         if (preg_match('~^member:(\d+)$~', $context, $m) === 1) {
             return [(int) $m[1], McpFile::NAME];
@@ -447,7 +447,7 @@ final class McpFiles {
     }
 
     private function mayWrite(string $context, Member $who): bool {
-        if ($who->isOwner()) {
+        if ($who->isAgentOwner()) {
             return true;
         }
         [$kind, $id] = array_pad(explode(':', $context, 2), 2, '');

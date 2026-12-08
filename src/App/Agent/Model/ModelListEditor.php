@@ -112,7 +112,7 @@ final class ModelListEditor {
      * @throws DomainException with what is wrong
      */
     public function change(Member $who, string $category, string $action, array $models): string {
-        if (!$who->isOwner()) {
+        if (!$who->isAgentOwner()) {
             throw new DomainException(t('model.lists.owner_only'));
         }
         $setting = self::setting($category);

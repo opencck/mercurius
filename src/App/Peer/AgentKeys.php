@@ -28,19 +28,19 @@ final class AgentKeys implements IdentityKeys {
     /** @var array<string, AgentIdentity> */
     private array $loaded = [];
 
-    /** @param Closure(): ?Member $owner the owner holds the keys in the vault */
+    /** @param Closure(): ?Member $agentOwner the owner holds the keys in the vault */
     public function __construct(
         private readonly Vault $vault,
-        private readonly Closure $owner,
+        private readonly Closure $agentOwner,
         private readonly AgentIdentity $main,
     ) {}
 
     /** The main key from the vault, made and kept there on the first start. */
-    public static function loadMain(Vault $vault, Member $owner): AgentIdentity {
-        $pem = $vault->reveal(self::VAULT_NAME, $owner);
+    public static function loadMain(Vault $vault, Member $agentOwner): AgentIdentity {
+        $pem = $vault->reveal(self::VAULT_NAME, $agentOwner);
         if ($pem === null) {
             $pem = AgentIdentity::generate()->privatePem();
-            $vault->put(self::VAULT_NAME, 'private_key', $pem, $owner);
+            $vault->put(self::VAULT_NAME, 'private_key', $pem, $agentOwner);
         }
         return AgentIdentity::fromPem($pem);
     }
@@ -60,31 +60,31 @@ final class AgentKeys implements IdentityKeys {
         if (isset($this->loaded[$name])) {
             return $this->loaded[$name];
         }
-        $owner = ($this->owner)() ?? throw new DomainException(t('peer.peer_network.vladelets_ne_nayden'));
+        $agentOwner = ($this->agentOwner)() ?? throw new DomainException(t('peer.peer_network.vladelets_ne_nayden'));
         $secret = self::VAULT_NAME . '-' . $name;
-        $pem = $this->vault->reveal($secret, $owner);
+        $pem = $this->vault->reveal($secret, $agentOwner);
         if ($pem === null) {
             $made = AgentIdentity::generate();
-            $this->vault->put($secret, 'private_key', $made->privatePem(), $owner);
+            $this->vault->put($secret, 'private_key', $made->privatePem(), $agentOwner);
             return $this->loaded[$name] = $made;
         }
         return $this->loaded[$name] = AgentIdentity::fromPem($pem);
     }
 
     public function exists(string $name): bool {
-        $owner = ($this->owner)();
-        return $name === '' || ($owner !== null && in_array(self::VAULT_NAME . '-' . $name, array_column($this->vault->names($owner), 'name'), true));
+        $agentOwner = ($this->agentOwner)();
+        return $name === '' || ($agentOwner !== null && in_array(self::VAULT_NAME . '-' . $name, array_column($this->vault->names($agentOwner), 'name'), true));
     }
 
     /** @return list<array{name: string, fingerprint: string}> the main key ('') and the named ones */
     public function list(): array {
         $keys = [['name' => '', 'fingerprint' => $this->main->fingerprint()]];
-        $owner = ($this->owner)();
-        if ($owner === null) {
+        $agentOwner = ($this->agentOwner)();
+        if ($agentOwner === null) {
             return $keys;
         }
         $prefix = self::VAULT_NAME . '-';
-        foreach (array_column($this->vault->names($owner), 'name') as $secret) {
+        foreach (array_column($this->vault->names($agentOwner), 'name') as $secret) {
             if (str_starts_with($secret, $prefix)) {
                 $name = substr($secret, strlen($prefix));
                 $keys[] = ['name' => $name, 'fingerprint' => $this->get($name)->fingerprint()];

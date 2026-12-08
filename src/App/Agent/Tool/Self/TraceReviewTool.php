@@ -67,7 +67,7 @@ final class TraceReviewTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->member->isOwner()) {
+        if (!$context->member->isAgentOwner()) {
             return ToolResult::error(t('tool.trace_review.owner_only'));
         }
         $days = max(1, min(30, Args::int($args, 'days') ?? 7));

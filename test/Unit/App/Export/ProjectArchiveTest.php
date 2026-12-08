@@ -39,7 +39,7 @@ final class ProjectArchiveTest extends AsyncTestCase {
         $approvals = new InMemoryApprovalRepository();
         $jobs = new InMemoryJobRepository();
         $members = new InMemoryMemberRepository();
-        $members->ensureOwner('telegram', '42', 'Owner');
+        $members->ensureAgentOwner('telegram', '42', 'Owner');
         $sandbox = new FakeSandbox();
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $links = new InMemoryProjectLinkRepository();
@@ -54,7 +54,7 @@ final class ProjectArchiveTest extends AsyncTestCase {
         $projects->create('Новости', 'дайджест');
         $commands = new \OpenCCK\App\Export\ProjectArchiveCommands($archive, $projects, new \OpenCCK\Test\Support\FakeChannel(), new \Psr\Log\NullLogger(), $folder);
 
-        $reply = $commands->export($members->owner() ?? self::fail('no owner'), '42', 'Новости long-password-123');
+        $reply = $commands->export($members->agentOwner() ?? self::fail('no owner'), '42', 'Новости long-password-123');
 
         self::assertStringContainsString('Новости', $reply);
         self::assertStringNotContainsString('агента', $reply);
@@ -73,7 +73,7 @@ final class ProjectArchiveTest extends AsyncTestCase {
         $approvals->addGrant(1, 'project:' . $project->id . '|http-any:hh.ru');
         $job = $jobs->create(1, 'telegram', '42', 'Утро', 'Собери новости', 'daily:10:00', null);
         $jobs->setProject($job->id, $project->id);
-        $vault->putProject($project->id, 'hh-token', 'hh.ru', 'very-secret-value-123', $members->owner() ?? self::fail('no owner'));
+        $vault->putProject($project->id, 'hh-token', 'hh.ru', 'very-secret-value-123', $members->agentOwner() ?? self::fail('no owner'));
         $agent = $members->createAgent('helper', Role::user());
         $links->subscribe($project->id, $agent->id);
         $sandbox->outcome = new CommandOutcome(0, 'packed', '', false, false, 1);
@@ -86,13 +86,13 @@ final class ProjectArchiveTest extends AsyncTestCase {
         $membersB->createAgent('helper', Role::user());
         $projectsB->create('Новости', 'занято');
         $sandboxB->outcome = new CommandOutcome(0, 'unpacked', '', false, false, 1);
-        $owner = $membersB->owner() ?? self::fail('no owner');
+        $agentOwner = $membersB->agentOwner() ?? self::fail('no owner');
         try {
-            $to->import($path, 'wrong-password-123', $owner, new NullCancellation());
+            $to->import($path, 'wrong-password-123', $agentOwner, new NullCancellation());
             self::fail('a wrong password opens nothing');
         } catch (InvalidArgumentException) {
         }
-        $answer = $to->import($path, 'long-password-123', $owner, new NullCancellation());
+        $answer = $to->import($path, 'long-password-123', $agentOwner, new NullCancellation());
 
         $moved = $projectsB->byName('Новости (импорт)', null);
         self::assertNotNull($moved, 'a taken name gets a mark');
@@ -100,8 +100,8 @@ final class ProjectArchiveTest extends AsyncTestCase {
         self::assertSame(['tools' => ['web_read'], 'max_turns' => 10], $policiesB->find($moved->id));
         self::assertSame(['timezone' => 'Asia/Bangkok', 'quiet' => '22-8'], $prefsB->get($moved->id));
         self::assertSame(['tool:ssh_run'], array_map(static fn(\OpenCCK\Domain\Agent\Ban $b): string => $b->key, array_values(array_filter($approvalsB->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->area === 'project:' . $moved->id))));
-        self::assertTrue($approvalsB->hasGrant($owner->id, 'area:project:' . $moved->id));
-        self::assertTrue($approvalsB->hasGrant($owner->id, 'project:' . $moved->id . '|http-any:hh.ru'), 'the grants of the area come under the new number');
+        self::assertTrue($approvalsB->hasGrant($agentOwner->id, 'area:project:' . $moved->id));
+        self::assertTrue($approvalsB->hasGrant($agentOwner->id, 'project:' . $moved->id . '|http-any:hh.ru'), 'the grants of the area come under the new number');
         $movedJobs = $jobsB->ofProjects([$moved->id]);
         self::assertCount(1, $movedJobs);
         self::assertSame(['Утро', 'daily:10:00', Job::ACTIVE, 'project import'], [$movedJobs[0]->title, $movedJobs[0]->schedule, $movedJobs[0]->status, $movedJobs[0]->origin]);

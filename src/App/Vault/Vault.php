@@ -142,13 +142,13 @@ final class Vault {
      *
      * @return array{string, string}|null the value and its layer
      */
-    public function layered(string $name, ?int $projectId, int $ownerId, bool $owner, bool $agent): ?array {
+    public function layered(string $name, ?int $projectId, int $projectOwnerId, bool $withProjectOwner, bool $agent): ?array {
         $project = $projectId === null ? null : $this->decrypt($this->secrets->findIn($name, $projectId));
         if ($project !== null && $project !== '') {
             return [(string) self::known($project), self::LAYER_PROJECT];
         }
-        $personal = $owner ? $this->secrets->find($name) : null;
-        $owned = $personal !== null && $personal['member'] === $ownerId ? $this->decrypt($personal) : null;
+        $personal = $withProjectOwner ? $this->secrets->find($name) : null;
+        $owned = $personal !== null && $personal['member'] === $projectOwnerId ? $this->decrypt($personal) : null;
         if ($owned !== null && $owned !== '') {
             return [(string) self::known($owned), self::LAYER_OWNER];
         }
@@ -263,7 +263,7 @@ final class Vault {
      * spec: brief/participants.md#несколько-пользователей — the personal stays with the former owner
      */
     private function mayRead(?int $author, Member $reader): bool {
-        return $author === $reader->id || ($reader->isOwner() && ($this->hidden === null || !($this->hidden)($author)));
+        return $author === $reader->id || ($reader->isAgentOwner() && ($this->hidden === null || !($this->hidden)($author)));
     }
 
     /** @param array{id: int, name: string, kind: string, nonce: string, ciphertext: string, member: ?int}|null $secret */

@@ -57,7 +57,7 @@ final class PeerModelMediaTest extends AsyncTestCase {
         $store = new InMemoryPeerModelShares();
         $catalog = new InMemoryModelStores();
         $members = new InMemoryMemberRepository();
-        $members->ensureOwner('telegram', '42', 'Owner');
+        $members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->north = $members->createAgent('north', Role::of('guests'));
         $this->east = $members->createAgent('east', Role::of('guests'));
         $catalog->replace('openrouter', [
@@ -158,9 +158,9 @@ final class PeerModelMediaTest extends AsyncTestCase {
         return $file;
     }
 
-    private function bytesOf(Member $owner, string $ref): string {
+    private function bytesOf(Member $agentOwner, string $ref): string {
         self::assertStringStartsWith(A2a::SCHEME, $ref);
-        $file = $this->files->file($owner->id, substr($ref, strlen(A2a::SCHEME)));
+        $file = $this->files->file($agentOwner->id, substr($ref, strlen(A2a::SCHEME)));
         self::assertNotNull($file);
         return (string) file_get_contents($file['path']);
     }

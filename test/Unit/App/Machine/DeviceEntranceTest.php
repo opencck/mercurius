@@ -30,7 +30,7 @@ use function Amp\async;
  */
 final class DeviceEntranceTest extends AsyncTestCase {
     private const AUDIENCE = 'https://agent.example';
-    private const OWNER = 1;
+    private const AGENT_OWNER = 1;
     private const MEMBER = 2;
 
     private static ?DeviceKey $server = null;
@@ -68,7 +68,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
             self::server(),
             self::AUDIENCE,
             new Policy(),
-            static fn(int $member): bool => $member === self::OWNER,
+            static fn(int $member): bool => $member === self::AGENT_OWNER,
             function (Machine $m): void {
                 $this->pending[] = $m;
             },
@@ -128,8 +128,8 @@ final class DeviceEntranceTest extends AsyncTestCase {
         return $v;
     }
 
-    public function testTheOwnersCodeLetsTheMachineInAtOnce(): void {
-        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+    public function testTheAgentOwnersCodeLetsTheMachineInAtOnce(): void {
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'chat-1', null);
         [$out, $admitted] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
 
         self::assertSame('ready', $out['type']);
@@ -143,19 +143,19 @@ final class DeviceEntranceTest extends AsyncTestCase {
     }
 
     public function testADesktopCodeLetsTheDesktopIn(): void {
-        $code = $this->codes->issue(self::OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT);
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT);
         [$out, $admitted] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $code, 'client' => 'mercurius-desktop/0.1.0']);
 
         self::assertSame('ready', $out['type']);
         self::assertSame('active', $out['status']);
         $m = self::machine($admitted);
-        self::assertSame([Machine::ROLE_CHAT, Machine::ACTIVE, self::OWNER], [$m->role, $m->status, $m->memberId]);
+        self::assertSame([Machine::ROLE_CHAT, Machine::ACTIVE, self::AGENT_OWNER], [$m->role, $m->status, $m->memberId]);
         self::assertSame([], $this->pending);
         self::assertSame([$m->id], $this->hub->onlineIds());
         self::assertSame([], $this->hub->onlineMachineIds(), 'a desktop does not switch on the machine tools');
     }
 
-    public function testAMembersOwnDesktopWaitsForTheOwner(): void {
+    public function testAMembersOwnDesktopWaitsForTheAgentOwner(): void {
         $key = DeviceKey::generate();
         $code = $this->codes->issue(self::MEMBER, null, 'ws:p2', null, Machine::ROLE_CHAT, $key->fingerprint(), 'miniapp');
         [$out, $admitted] = $this->connect($key, ['role' => 'chat', 'enroll' => $code]);
@@ -166,18 +166,18 @@ final class DeviceEntranceTest extends AsyncTestCase {
     }
 
     public function testACodeBoundToAnotherKeyDoesNotLetThisOneIn(): void {
-        $code = $this->codes->issue(self::OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT, DeviceKey::generate()->fingerprint(), 'miniapp');
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT, DeviceKey::generate()->fingerprint(), 'miniapp');
         [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $code]);
         self::assertSame('enroll', $out['code']);
     }
 
     public function testWithoutTheChatServiceADesktopIsRefused(): void {
         $this->servesChat = false;
-        [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $this->codes->issue(self::OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT)]);
+        [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT)]);
         self::assertSame('role', $out['code']);
     }
 
-    public function testAMembersCodeWaitsForTheOwner(): void {
+    public function testAMembersCodeWaitsForTheAgentOwner(): void {
         $code = $this->codes->issue(self::MEMBER, 10, 'chat-2', '5');
         [$out, $admitted] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
 
@@ -189,7 +189,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
     }
 
     public function testACodeServesOneKeyOnly(): void {
-        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'chat-1', null);
         $this->connect(DeviceKey::generate(), ['enroll' => $code]);
         [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
 
@@ -199,7 +199,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
     /** A failure after the machine took its place frees the place: otherwise it is "already connected" until a restart. */
     public function testAFailureAfterAttachFreesThePlace(): void {
         $key = DeviceKey::generate();
-        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'chat-1', null);
         $this->newsFail = true;
         [, $first] = $this->connect($key, ['enroll' => $code]);
         try {
@@ -218,7 +218,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
 
     public function testAKnownKeyComesBackWithoutACode(): void {
         $key = DeviceKey::generate();
-        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'chat-1', null);
         [, $first] = $this->connect($key, ['enroll' => $code]);
         $this->hub->close(self::machine($first)->id);
 
@@ -231,7 +231,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
         self::assertSame('enroll', $out['code'], 'an unknown key without a code');
 
         $key = DeviceKey::generate();
-        $code = $this->codes->issue(self::OWNER, null, 'chat-1', null);
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'chat-1', null);
         [, $admitted] = $this->connect($key, ['enroll' => $code]);
         $m = self::machine($admitted);
         [$out] = $this->connect($key);
@@ -241,12 +241,12 @@ final class DeviceEntranceTest extends AsyncTestCase {
         [$out] = $this->connect($key);
         self::assertSame('revoked', $out['code']);
 
-        [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $this->codes->issue(self::OWNER, null, 'c', null)]);
+        [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'c', null)]);
         self::assertSame('enroll', $out['code'], 'a machine code does not let a desktop in');
-        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::OWNER, null, 'c', null, Machine::ROLE_CHAT)]);
+        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'c', null, Machine::ROLE_CHAT)]);
         self::assertSame('enroll', $out['code'], 'a desktop code does not let a machine in');
 
-        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::OWNER, null, 'c', null)], 'https://other.example');
+        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'c', null)], 'https://other.example');
         self::assertSame('auth', $out['code'], 'a signature for another server');
     }
 

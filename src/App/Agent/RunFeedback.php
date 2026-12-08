@@ -41,7 +41,7 @@ final class RunFeedback implements CallbackHandler {
         }
         $run = $this->runs->find((int) $m[1]);
         $who = $this->members->findByIdentity($callback->channel, $callback->userId);
-        if ($run === null || $who === null || ($who->id !== $run->memberId && !$who->isOwner())) {
+        if ($run === null || $who === null || ($who->id !== $run->memberId && !$who->isAgentOwner())) {
             $this->channel->answerCallback($callback->callbackId, t('feedback.not_yours'));
             return;
         }

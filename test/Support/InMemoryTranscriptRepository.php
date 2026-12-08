@@ -31,7 +31,7 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     /** @var list<array{int, string, int}> lines with a channel message id: conversation, text, unix seconds */
     private array $spoken = [];
     /** @var array<int, int> conversation => its person; a conversation not here belongs to the person of its number */
-    public array $owners = [];
+    public array $agentOwners = [];
 
     public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null): void {
         if ($this->beforeUser !== null) {
@@ -46,7 +46,7 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     public function spokenBy(int $memberId, int $since, int $limit): array {
         $lines = [];
         foreach (array_reverse($this->spoken) as [$conversation, $content, $at]) {
-            if (($this->owners[$conversation] ?? $conversation) === $memberId && $at >= $since && count($lines) < $limit) {
+            if (($this->agentOwners[$conversation] ?? $conversation) === $memberId && $at >= $since && count($lines) < $limit) {
                 $lines[] = [$content, $at];
             }
         }

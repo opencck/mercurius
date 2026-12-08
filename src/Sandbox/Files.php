@@ -219,7 +219,7 @@ final class Files implements FileStore {
     private function checkRoom(int $memberId, SandboxLimits $limits, int $adding): void {
         $this->users->ensure($memberId);
         // the owners' area has no quota of its own: its files lie in the members' folders and in the root
-        if ($memberId !== Workspace::OWNERS && $this->usage($memberId) + $adding > $limits->diskBytes) {
+        if ($memberId !== Workspace::AGENT_OWNERS && $this->usage($memberId) + $adding > $limits->diskBytes) {
             throw new SandboxError(sprintf(
                 t('sandbox.files.rabochiy_katalog_zapolnen_limit_mb'),
                 intdiv($limits->diskBytes, 1024 * 1024),

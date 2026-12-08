@@ -54,7 +54,7 @@ final class McpManager {
     private ?Closure $installs = null;
 
     /**
-     * @param Closure(string): ?Member $owner whose vault holds the token of a connection in this context
+     * @param Closure(string): ?Member $contextHolder whose vault holds the token of a connection in this context
      * @param Closure(string): void $tell writes to the owner
      */
     public function __construct(
@@ -62,7 +62,7 @@ final class McpManager {
         private readonly McpClient $client,
         private readonly Vault $vault,
         private readonly ToolRegistry $registry,
-        private readonly Closure $owner,
+        private readonly Closure $contextHolder,
         private readonly Closure $tell,
         private readonly LoggerInterface $logger,
         private readonly McpBreaker $breaker = new McpBreaker(),
@@ -931,10 +931,10 @@ final class McpManager {
         if ($server->secret === null) {
             return null;
         }
-        $owner = ($this->owner)($server->context);
+        $contextHolder = ($this->contextHolder)($server->context);
         // `secret:VARIABLE` of a stdio server names the variable after the secret
         $secret = explode(':', $server->secret, 2)[0];
-        $token = $owner === null ? null : $this->vault->reveal($secret, $owner);
+        $token = $contextHolder === null ? null : $this->vault->reveal($secret, $contextHolder);
         return $token === null ? null : trim($token);
     }
 

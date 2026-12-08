@@ -49,11 +49,11 @@ final class UnavailableToolsToolTest extends AsyncTestCase {
         return new ToolContext(1, 1, $member, new NullCancellation(), $policy);
     }
 
-    public function testTheOwnerHearsWhatIsOffAndWhereToSwitchItOn(): void {
+    public function testTheAgentOwnerHearsWhatIsOffAndWhereToSwitchItOn(): void {
         $tool = $this->tool($this->registry());
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
 
-        $text = $tool->execute([], $this->context($owner, new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true)))->content;
+        $text = $tool->execute([], $this->context($agentOwner, new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true)))->content;
 
         self::assertSame(DangerClass::Read, $tool->danger([]));
         self::assertStringContainsString('docs', $text);
@@ -61,7 +61,7 @@ final class UnavailableToolsToolTest extends AsyncTestCase {
         self::assertStringNotContainsString('read_file', $text, 'the owner has every tool');
     }
 
-    public function testAMemberHearsWhatToAskTheOwnerForWithoutTheNameOfTheProject(): void {
+    public function testAMemberHearsWhatToAskTheAgentOwnerForWithoutTheNameOfTheProject(): void {
         $tool = $this->tool($this->registry());
         $user = new Member(5, MemberType::Human, Role::user(), 'Ann');
         $policy = new MemberPolicy(['web_fetch'], new RunLimits(30, 1000, 900, 120), null, true, mcpContext: 'project:7');
@@ -84,8 +84,8 @@ final class UnavailableToolsToolTest extends AsyncTestCase {
         $registry = new ToolRegistry();
         $registry->register(new FakeTool('read_file'));
         $tool = $this->tool($registry);
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
 
-        self::assertSame(t('tool.unavailable_tools.none'), $tool->execute([], $this->context($owner, new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true)))->content);
+        self::assertSame(t('tool.unavailable_tools.none'), $tool->execute([], $this->context($agentOwner, new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true)))->content);
     }
 }

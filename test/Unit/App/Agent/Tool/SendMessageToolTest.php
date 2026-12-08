@@ -32,7 +32,7 @@ final class SendMessageToolTest extends AsyncTestCase {
     private function stack(ScriptedLlm $llm): void {
         $this->stack = new AgentStack($llm);
         $this->relays = new InMemoryMessageRelayRepository();
-        $this->stack->members->ensureOwner('telegram', '42', 'Сергей Иванов');
+        $this->stack->members->ensureAgentOwner('telegram', '42', 'Сергей Иванов');
         $roman = $this->stack->members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->stack->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $ivan = $this->stack->members->createVisitor('telegram', '78', 'Сергей Петров');
@@ -43,9 +43,9 @@ final class SendMessageToolTest extends AsyncTestCase {
     }
 
     private function context(int $conversationId): ToolContext {
-        $owner = $this->stack->members->findByIdentity('telegram', '42');
-        self::assertNotNull($owner);
-        return new ToolContext(1, $conversationId, $owner, new NullCancellation(), approved: true);
+        $agentOwner = $this->stack->members->findByIdentity('telegram', '42');
+        self::assertNotNull($agentOwner);
+        return new ToolContext(1, $conversationId, $agentOwner, new NullCancellation(), approved: true);
     }
 
     /** @return list<string> texts sent to the chat */
@@ -59,7 +59,7 @@ final class SendMessageToolTest extends AsyncTestCase {
         return $texts;
     }
 
-    public function testWritingToSomeoneElseWaitsForTheOwnerAndIsGrantedPerPerson(): void {
+    public function testWritingToSomeoneElseWaitsForTheAgentOwnerAndIsGrantedPerPerson(): void {
         $this->stack(new ScriptedLlm([]));
 
         self::assertSame(DangerClass::Irreversible, $this->tool->danger(['to' => 'Roman', 'text' => 'Как дела?']));
@@ -219,13 +219,13 @@ final class SendMessageToolTest extends AsyncTestCase {
     public function testFilesGoToThePersonAfterTheText(): void {
         $this->stack(new ScriptedLlm([]));
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
-        $owner = $this->stack->members->findByIdentity('telegram', '42');
-        self::assertNotNull($owner);
-        $sandbox->files[$owner->id]['screenshots/qr.png'] = 'QRPNG';
+        $agentOwner = $this->stack->members->findByIdentity('telegram', '42');
+        self::assertNotNull($agentOwner);
+        $sandbox->files[$agentOwner->id]['screenshots/qr.png'] = 'QRPNG';
         $tool = new SendMessageTool($this->stack->members, $this->stack->channel, $this->relays, 'telegram', $sandbox);
         $conversation = $this->stack->conversations->openConversation(1, 'telegram', '42', '');
         $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true);
-        $context = new ToolContext(1, $conversation, $owner, new NullCancellation(), $policy, approved: true);
+        $context = new ToolContext(1, $conversation, $agentOwner, new NullCancellation(), $policy, approved: true);
 
         $result = $tool->execute(['to' => 'Roman', 'text' => 'Отсканируй QR', 'files' => ['screenshots/qr.png'], 'expect_reply' => false], $context);
 

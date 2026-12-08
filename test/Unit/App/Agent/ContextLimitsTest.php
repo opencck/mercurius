@@ -43,11 +43,11 @@ final class ContextLimitsTest extends AsyncTestCase {
     }
 
     public function testAProjectOverAMemberOverTheAgentEachValueOnItsOwn(): void {
-        $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
-        $private = $this->stack->conversations->openConversation($owner->id, 'telegram', '42');
+        $agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $private = $this->stack->conversations->openConversation($agentOwner->id, 'telegram', '42');
         $this->stack->conversations->setPrivateChat($private, true);
-        $group = $this->stack->conversations->openConversation($owner->id, 'telegram', '-100');
-        $topic = $this->stack->conversations->openConversation($owner->id, 'telegram', '-200');
+        $group = $this->stack->conversations->openConversation($agentOwner->id, 'telegram', '-100');
+        $topic = $this->stack->conversations->openConversation($agentOwner->id, 'telegram', '-200');
         $resolver = new ContextLimits(
             $this->limits,
             $this->stack->conversations,
@@ -56,15 +56,15 @@ final class ContextLimitsTest extends AsyncTestCase {
         );
 
         self::assertSame([100_000, null], $resolver->of($private), 'the agent\'s');
-        $this->limits->save(ContextLimitRepository::MEMBER, $owner->id, null, 60);
+        $this->limits->save(ContextLimitRepository::MEMBER, $agentOwner->id, null, 60);
         self::assertSame([100_000, 60], $resolver->of($private), 'the member\'s percent, the agent\'s tokens');
         self::assertSame([100_000, null], $resolver->of($group), 'a group without a project is not anyone\'s private chat');
         $this->limits->save(ContextLimitRepository::PROJECT, 7, 50_000, null);
         self::assertSame([50_000, null], $resolver->of($topic), 'the project\'s, not the member\'s');
     }
 
-    public function testTheOwnerOfAProjectSetsItsLimitsAndAMemberOnlySeesThem(): void {
-        $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+    public function testTheAgentOwnerOfAProjectSetsItsLimitsAndAMemberOnlySeesThem(): void {
+        $agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $member = $this->stack->members->createAgent('helper', Role::user());
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Новости', '');
@@ -72,18 +72,18 @@ final class ContextLimitsTest extends AsyncTestCase {
         $edit = new ProjectEditTool($projects, $this->stack->conversations);
         $edit->useLimits($this->limits);
 
-        self::assertSame(sprintf(t('tool.project_edit.context_now'), 'Новости', ContextLimits::describe(null, null)), $edit->execute(['action' => 'context', 'project' => 'Новости'], $this->as($owner, 'a'))->content);
-        self::assertFalse($edit->execute(['action' => 'context', 'project' => 'Новости', 'tokens' => 60_000, 'percent' => 70], $this->as($owner, 'a'))->isError);
+        self::assertSame(sprintf(t('tool.project_edit.context_now'), 'Новости', ContextLimits::describe(null, null)), $edit->execute(['action' => 'context', 'project' => 'Новости'], $this->as($agentOwner, 'a'))->content);
+        self::assertFalse($edit->execute(['action' => 'context', 'project' => 'Новости', 'tokens' => 60_000, 'percent' => 70], $this->as($agentOwner, 'a'))->isError);
         self::assertSame([60_000, 70], $this->limits->get(ContextLimitRepository::PROJECT, $project->id));
         self::assertTrue($edit->execute(['action' => 'context', 'project' => 'Новости', 'percent' => 50], $this->as($member, 'b'))->isError, 'a writer does not set them');
-        self::assertTrue($edit->execute(['action' => 'context', 'project' => 'Новости', 'tokens' => 100], $this->as($owner, 'a'))->isError, 'too few tokens');
-        self::assertTrue($edit->execute(['action' => 'context', 'project' => 'Новости', 'percent' => 99], $this->as($owner, 'a'))->isError);
-        $edit->execute(['action' => 'context', 'project' => 'Новости', 'tokens' => 0], $this->as($owner, 'a'));
+        self::assertTrue($edit->execute(['action' => 'context', 'project' => 'Новости', 'tokens' => 100], $this->as($agentOwner, 'a'))->isError, 'too few tokens');
+        self::assertTrue($edit->execute(['action' => 'context', 'project' => 'Новости', 'percent' => 99], $this->as($agentOwner, 'a'))->isError);
+        $edit->execute(['action' => 'context', 'project' => 'Новости', 'tokens' => 0], $this->as($agentOwner, 'a'));
         self::assertSame([null, 70], $this->limits->get(ContextLimitRepository::PROJECT, $project->id), '0 — back to the agent\'s');
     }
 
     public function testAMemberSetsTheLimitsOfTheirOwnPrivateChats(): void {
-        $who = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $who = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $prefs = new InMemoryMemberPrefRepository();
         $tool = new MyPreferencesTool($prefs, new MemberClock($prefs, new \DateTimeZone('UTC'), null), $this->limits);
 

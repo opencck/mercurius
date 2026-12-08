@@ -88,7 +88,7 @@ final class McpInstaller {
      * @param array{name: string, args: list<string>, env: array<string, string>}|null $sample the entry's name, args after the code's own, env
      * @return string what was done, for the log
      */
-    public function preinstall(Member $owner, McpBundle $bundle, ?array $sample): string {
+    public function preinstall(Member $agentOwner, McpBundle $bundle, ?array $sample): string {
         $install = $this->installs->find($bundle->name);
         if ($install !== null && !$bundle->sameSource($install->source)) {
             return 'the name is taken by ' . $install->source;
@@ -96,7 +96,7 @@ final class McpInstaller {
         if ($install !== null && $install->revision === $bundle->revision && $this->installs->environment($bundle->name) !== McpInstall::RESTORED) {
             return 'at ' . $bundle->revision;
         }
-        $install ??= $this->installs->add($bundle->name, $bundle->source, $owner->id);
+        $install ??= $this->installs->add($bundle->name, $bundle->source, $agentOwner->id);
         $revision = $bundle->revision;
         try {
             $this->sources->link($install);
@@ -112,7 +112,7 @@ final class McpInstaller {
         } catch (DomainException | SandboxFailure | InvalidArgumentException $e) {
             return 'not copied: ' . $e->getMessage();
         }
-        $tools = $this->tryStart($install, ($this->render)($trial, 'member:' . $owner->id));
+        $tools = $this->tryStart($install, ($this->render)($trial, 'member:' . $agentOwner->id));
         if (is_string($tools)) {
             return $tools;
         }
@@ -133,9 +133,9 @@ final class McpInstaller {
             try {
                 $own = McpEntry::fromArray($sample['name'], ['command' => $entry->command, 'args' => [...$entry->args, ...$sample['args']], 'env' => $sample['env']]);
                 if ($this->accept !== null) {
-                    ($this->accept)('member:' . $owner->id, $own, $owner);
+                    ($this->accept)('member:' . $agentOwner->id, $own, $agentOwner);
                 } else {
-                    ($this->persist)('member:' . $owner->id, $own, $owner);
+                    ($this->persist)('member:' . $agentOwner->id, $own, $agentOwner);
                 }
             } catch (Throwable $e) {
                 return 'installed ' . $revision . '; the sample entry was not written: ' . $e->getMessage();
@@ -537,7 +537,7 @@ final class McpInstaller {
         if ($pending === null || $install === null) {
             return sprintf(t('mcp.install.nothing_to_approve'), $name);
         }
-        if ($pending['by'] !== $who->id && !$who->isOwner()) {
+        if ($pending['by'] !== $who->id && !$who->isAgentOwner()) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
         $classes = [];
@@ -582,7 +582,7 @@ final class McpInstaller {
     }
 
     private function mayChange(Member $who, McpInstall $install): bool {
-        return $install->installedBy === $who->id || $who->isOwner();
+        return $install->installedBy === $who->id || $who->isAgentOwner();
     }
 
     /** The name of another install from this source; null — none. */

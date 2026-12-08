@@ -84,7 +84,7 @@ final class SettingsTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wi
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->member->isOwner()) {
+        if (!$context->member->isAgentOwner()) {
             return ToolResult::error(t('tool.settings.nastroyki_menyaet_tolko_vladelets'));
         }
         $action = Args::string($args, 'action') ?? 'list';

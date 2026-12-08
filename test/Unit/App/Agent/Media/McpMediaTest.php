@@ -105,8 +105,8 @@ final class McpMediaTest extends AsyncTestCase {
         };
         $servers = new InMemoryMcpServerRepository();
         $registry = new ProviderRegistry(ModelCatalogView::known());
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
-        $manager = new McpManager($servers, $client, new Vault(new InMemorySecretRepository(), random_bytes(32)), new ToolRegistry(), static fn(string $c): Member => $owner, static function (string $t): void {
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $manager = new McpManager($servers, $client, new Vault(new InMemorySecretRepository(), random_bytes(32)), new ToolRegistry(), static fn(string $c): Member => $agentOwner, static function (string $t): void {
         }, new NullLogger());
         $providers = new McpModelProviders($registry, new InMemoryModelStores(), new NullLogger());
         $manager->useModelProviders($providers);

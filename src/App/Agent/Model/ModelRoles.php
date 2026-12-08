@@ -316,7 +316,7 @@ final class ModelRoles {
      * spec: brief/self-improvement.md#самоулучшение — the history of model roles with a rollback
      */
     public function rollback(int $id, Member $by): string {
-        if (!$by->isOwner()) {
+        if (!$by->isAgentOwner()) {
             return sprintf(t('model.model_roles.rollback_owner_only'), $id);
         }
         foreach ($this->roles->history(200) as $record) {
@@ -387,7 +387,7 @@ final class ModelRoles {
         if (mb_strlen(trim($reason)) < self::MIN_REASON) {
             throw new DomainException(t('model.model_roles.nuzhna_prichina_ne_koroche_10'));
         }
-        if ($fix && !$by->isOwner()) {
+        if ($fix && !$by->isAgentOwner()) {
             throw new DomainException(t('model.model_roles.zafiksirovat_rol_mozhet_tolko_vladelets'));
         }
         try {
@@ -399,7 +399,7 @@ final class ModelRoles {
         // spec: brief/models.md#списки-моделей-по-категориям — the agent chooses among the models the owner allowed for
         //       the role; a model the owner names for a role joins its list, from anyone else it is refused
         if ($this->lists !== null && !$this->lists->allows($role, $ref)) {
-            if ($by->isOwner() && $this->widen !== null && isset(ModelLists::TEXT[$role])) {
+            if ($by->isAgentOwner() && $this->widen !== null && isset(ModelLists::TEXT[$role])) {
                 ($this->widen)($role, (string) $ref, $by);
             } else {
                 $allowed = implode(', ', array_map(static fn(ModelRef $m): string => (string) $m, $this->lists->of($role)));
@@ -410,7 +410,7 @@ final class ModelRoles {
         $old = $this->model($role);
         $holders = count(array_filter(ModelRole::ALL, fn(string $r): bool => (string) $this->model($r) === (string) $old));
         $setBy = $fix ? ModelRole::SET_BY_OWNER : ModelRole::SET_BY_AGENT;
-        if (!$this->roles->set($role, $ref, trim($reason), $setBy, $by->id, $by->isOwner())) {
+        if (!$this->roles->set($role, $ref, trim($reason), $setBy, $by->id, $by->isAgentOwner())) {
             throw new DomainException(sprintf(t('model.model_roles.rol_zafiksiroval_vladelets_izmenit_ee'), $role));
         }
         return new RoleChange($ref, $this->conversations?->move($role, $old, $ref, $holders === 1) ?? 0);

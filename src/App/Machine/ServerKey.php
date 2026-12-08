@@ -18,11 +18,11 @@ use OpenCCK\Domain\Entity\Member;
 final class ServerKey {
     public const VAULT_NAME = 'device-server-key';
 
-    public static function load(Vault $vault, Member $owner): DeviceKey {
-        $pem = $vault->reveal(self::VAULT_NAME, $owner);
+    public static function load(Vault $vault, Member $agentOwner): DeviceKey {
+        $pem = $vault->reveal(self::VAULT_NAME, $agentOwner);
         if ($pem === null) {
             $pem = DeviceKey::generate()->privatePem();
-            $vault->put(self::VAULT_NAME, 'private_key', $pem, $owner);
+            $vault->put(self::VAULT_NAME, 'private_key', $pem, $agentOwner);
         }
         return DeviceKey::fromPem($pem);
     }

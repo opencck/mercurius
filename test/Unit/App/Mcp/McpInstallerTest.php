@@ -24,7 +24,7 @@ use OpenCCK\Test\Support\InMemoryMcpInstallRepository;
 final class McpInstallerTest extends AsyncTestCase {
     private FakeSandbox $sandbox;
     private InMemoryMcpInstallRepository $installs;
-    private Member $owner;
+    private Member $agentOwner;
     /** @var list<array{int, string, array<string, string>}> */
     private array $trials = [];
     /** @var list<array{string, array<string, mixed>}> */
@@ -38,7 +38,7 @@ final class McpInstallerTest extends AsyncTestCase {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
         $this->installs = new InMemoryMcpInstallRepository();
-        $this->owner = new Member(7, MemberType::Human, Role::admin(), 'Owner');
+        $this->agentOwner = new Member(7, MemberType::Human, Role::admin(), 'Owner');
     }
 
     /** @param (\Closure(list<array{string, string, ?string}>): ?string)|null $osv */
@@ -65,7 +65,7 @@ final class McpInstallerTest extends AsyncTestCase {
             new CommandOutcome(0, '', '', false, false, 1),
             new CommandOutcome(0, "REV 0123456789ab\n== FILE README.md\nnpm install && npm run build\n", '', false, false, 1),
         ];
-        $installer->fetch($this->owner, 'ssh_mcp', 'https://github.com/tufantunc/ssh-mcp', null);
+        $installer->fetch($this->agentOwner, 'ssh_mcp', 'https://github.com/tufantunc/ssh-mcp', null);
         $this->sandbox->calls = [];
     }
 
@@ -81,7 +81,7 @@ final class McpInstallerTest extends AsyncTestCase {
             new CommandOutcome(0, "REV 0123456789ab\n== FILE README.md\nnpm install\n", '', false, false, 1),
         ];
 
-        $answer = $installer->fetch($this->owner, 'ssh_mcp', 'https://github.com/tufantunc/ssh-mcp', null);
+        $answer = $installer->fetch($this->agentOwner, 'ssh_mcp', 'https://github.com/tufantunc/ssh-mcp', null);
 
         self::assertStringContainsString('npm install', $answer);
         $install = $this->installs->find('ssh_mcp');
@@ -93,7 +93,7 @@ final class McpInstallerTest extends AsyncTestCase {
         $installer = $this->installer();
         $this->fetched($installer);
 
-        $answer = $installer->install($this->owner, 'member:7', 'ssh_mcp', ['npm ci', 'npm run build'], self::entry());
+        $answer = $installer->install($this->agentOwner, 'member:7', 'ssh_mcp', ['npm ci', 'npm run build'], self::entry());
 
         $steps = array_values(array_filter($this->sandbox->calls, static fn(string $c): bool => str_contains($c, 'npm ci')))[0] ?? '';
         self::assertStringStartsWith('exec 800001 ', $steps);
@@ -113,7 +113,7 @@ final class McpInstallerTest extends AsyncTestCase {
         $this->fetched($installer);
         $this->missing = ['SSH_PASSWORD'];
 
-        $answer = $installer->install($this->owner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
+        $answer = $installer->install($this->agentOwner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
 
         self::assertStringContainsString('SSH_PASSWORD', $answer);
         self::assertSame([], $this->trials);
@@ -124,7 +124,7 @@ final class McpInstallerTest extends AsyncTestCase {
         $this->fetched($installer);
         $this->sandbox->files[800001]['releases/0123456789ab/package.json'] = '{"dependencies": {"evil": "^1.0.0"}}';
 
-        $answer = $installer->install($this->owner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
+        $answer = $installer->install($this->agentOwner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
 
         self::assertStringContainsString('MAL-1', $answer);
         self::assertSame([], array_values(array_filter($this->sandbox->calls, static fn(string $c): bool => str_contains($c, 'npm ci'))));
@@ -133,9 +133,9 @@ final class McpInstallerTest extends AsyncTestCase {
     public function testTheApprovalSetsTheClassesSwitchesTheRevisionAndWritesTheEntry(): void {
         $installer = $this->installer();
         $this->fetched($installer);
-        $installer->install($this->owner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
+        $installer->install($this->agentOwner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
 
-        $answer = $installer->approve($this->owner, 'ssh_mcp', 'hints');
+        $answer = $installer->approve($this->agentOwner, 'ssh_mcp', 'hints');
 
         $install = $this->installs->find('ssh_mcp') ?? self::fail('installed');
         self::assertSame('0123456789ab', $install->revision);
@@ -151,9 +151,9 @@ final class McpInstallerTest extends AsyncTestCase {
     public function testWithoutTrustInHintsEveryToolIsIrreversible(): void {
         $installer = $this->installer();
         $this->fetched($installer);
-        $installer->install($this->owner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
+        $installer->install($this->agentOwner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
 
-        $installer->approve($this->owner, 'ssh_mcp', 'irreversible');
+        $installer->approve($this->agentOwner, 'ssh_mcp', 'irreversible');
 
         self::assertSame(['exec' => 'irreversible', 'list_hosts' => 'irreversible'], $this->installs->find('ssh_mcp')?->classes);
     }
@@ -161,7 +161,7 @@ final class McpInstallerTest extends AsyncTestCase {
     public function testAnotherMemberCannotApproveOrReinstallSomeoneElsesMcp(): void {
         $installer = $this->installer();
         $this->fetched($installer);
-        $installer->install($this->owner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
+        $installer->install($this->agentOwner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
         $other = new Member(9, MemberType::Human, Role::define('ops', '', 15, [\OpenCCK\Domain\Entity\Permission::Mcp]), 'Ops');
 
         self::assertNotSame('approved', $installer->approve($other, 'ssh_mcp', 'hints'));
@@ -171,8 +171,8 @@ final class McpInstallerTest extends AsyncTestCase {
 
     private function approved(McpInstaller $installer): void {
         $this->fetched($installer);
-        $installer->install($this->owner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
-        $installer->approve($this->owner, 'ssh_mcp', 'hints');
+        $installer->install($this->agentOwner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
+        $installer->approve($this->agentOwner, 'ssh_mcp', 'hints');
         $this->sandbox->calls = [];
     }
 
@@ -186,7 +186,7 @@ final class McpInstallerTest extends AsyncTestCase {
 ", '', false, false, 1),
         ];
 
-        $answer = $installer->update($this->owner, 'ssh_mcp');
+        $answer = $installer->update($this->agentOwner, 'ssh_mcp');
 
         $install = $this->installs->find('ssh_mcp');
         self::assertNotNull($install);
@@ -209,7 +209,7 @@ final class McpInstallerTest extends AsyncTestCase {
 ", '', false, false, 1),
         ];
 
-        $answer = $installer->update($this->owner, 'ssh_mcp');
+        $answer = $installer->update($this->agentOwner, 'ssh_mcp');
 
         self::assertSame('0123456789ab', $this->installs->find('ssh_mcp')?->revision, 'not switched');
         self::assertStringContainsString('rm_rf', $answer);
@@ -221,10 +221,10 @@ final class McpInstallerTest extends AsyncTestCase {
         $this->approved($installer);
         $this->sandbox->outcomes = [new CommandOutcome(0, '', '', false, false, 1), new CommandOutcome(0, "REV 999999999999
 ", '', false, false, 1)];
-        $installer->update($this->owner, 'ssh_mcp');
+        $installer->update($this->agentOwner, 'ssh_mcp');
         $this->sandbox->calls = [];
 
-        $installer->rollback($this->owner, 'ssh_mcp');
+        $installer->rollback($this->agentOwner, 'ssh_mcp');
 
         self::assertSame(['0123456789ab', '999999999999'], [$this->installs->find('ssh_mcp')?->revision, $this->installs->find('ssh_mcp')?->previous]);
         self::assertStringContainsString("ln -sfn 'releases/0123456789ab' current", implode("
@@ -235,7 +235,7 @@ final class McpInstallerTest extends AsyncTestCase {
         $installer = $this->installer();
         $this->approved($installer);
 
-        $installer->remove($this->owner, 'ssh_mcp');
+        $installer->remove($this->agentOwner, 'ssh_mcp');
 
         self::assertNull($this->installs->find('ssh_mcp'));
         $calls = implode("
@@ -261,9 +261,9 @@ final class McpInstallerTest extends AsyncTestCase {
     public function testTheContextOfTheInstallIsAllowedByItsApproval(): void {
         $installer = $this->installer();
         $this->fetched($installer);
-        $installer->install($this->owner, 'project:5', 'ssh_mcp', ['npm ci'], self::entry());
+        $installer->install($this->agentOwner, 'project:5', 'ssh_mcp', ['npm ci'], self::entry());
 
-        $installer->approve($this->owner, 'ssh_mcp', 'hints');
+        $installer->approve($this->agentOwner, 'ssh_mcp', 'hints');
 
         self::assertSame(['project:5'], $this->installs->contexts('ssh_mcp'));
         self::assertTrue($installer->allowedIn('ssh_mcp', 'project:5'));

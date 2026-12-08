@@ -345,7 +345,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertNotContains('request_tool', $offered, 'a worker cannot ask the owner for a tool');
     }
 
-    public function testWorkerCannotAskTheOwner(): void {
+    public function testWorkerCannotAskTheAgentOwner(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'отправь', 'tools' => ['push']]]),
             ScriptedLlm::calls(new ToolCall('p1', 'push', '{}')),
@@ -640,7 +640,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertSame(1, substr_count($report, 'Проверка:'), 'the failed part is not checked');
     }
 
-    public function testWorkerDoesAnIrreversibleActionTheOwnerAllowedForGood(): void {
+    public function testWorkerDoesAnIrreversibleActionTheAgentOwnerAllowedForGood(): void {
         // spec: brief/orchestration.md#часть-1--синхронное-делегирование — a saved "always" grant works for a worker too
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'отправь', 'tools' => ['send'], 'role' => 'cheap']]),
@@ -712,9 +712,9 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     public function testWorkerReportOfAnotherTaskIsRefused(): void {
         $stack = $this->stack(new ScriptedLlm());
         $tool = new \OpenCCK\App\Agent\Delegation\WorkerReportTool($stack->runs, $stack->transcript);
-        $owner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Владелец');
+        $agentOwner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Владелец');
 
-        $result = $tool->execute(['run' => 99], new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $owner, new \Amp\NullCancellation()));
+        $result = $tool->execute(['run' => 99], new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $agentOwner, new \Amp\NullCancellation()));
 
         self::assertTrue($result->isError);
     }
@@ -750,7 +750,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         return null;
     }
 
-    public function testGuestInTheSameGroupCannotReadTheOwnersWorker(): void {
+    public function testGuestInTheSameGroupCannotReadTheAgentOwnersWorker(): void {
         $stack = $this->stack(new ScriptedLlm());
         $limits = new RunLimits(30, 1000, 900, 120);
         // The owner's run and its worker in one group conversation.
@@ -761,14 +761,14 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->transcript->appendAssistant(2, $worker->id, 'данные владельца', []);
         $tool = new \OpenCCK\App\Agent\Delegation\WorkerReportTool($stack->runs, $stack->transcript);
         $guest = new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::user(), 'Гость');
-        $owner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Владелец');
+        $agentOwner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Владелец');
 
         $byGuest = $tool->execute(['run' => $worker->id], new \OpenCCK\App\Agent\Tool\ToolContext(99, 1, $guest, new \Amp\NullCancellation()));
-        $byOwner = $tool->execute(['run' => $worker->id], new \OpenCCK\App\Agent\Tool\ToolContext(99, 1, $owner, new \Amp\NullCancellation()));
+        $byAgentOwner = $tool->execute(['run' => $worker->id], new \OpenCCK\App\Agent\Tool\ToolContext(99, 1, $agentOwner, new \Amp\NullCancellation()));
 
         self::assertTrue($byGuest->isError);
-        self::assertFalse($byOwner->isError);
-        self::assertSame('данные владельца', $byOwner->content);
+        self::assertFalse($byAgentOwner->isError);
+        self::assertSame('данные владельца', $byAgentOwner->content);
     }
 
     public function testLongSummaryIsCut(): void {

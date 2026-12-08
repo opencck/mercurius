@@ -36,7 +36,7 @@ final class ApiLists {
     private function projects(Member $member): array {
         $out = [];
         foreach ($this->visible($member) as $p) {
-            $access = $p->ownerId === $member->id ? 'own' : ($member->isOwner() ? 'full' : ($this->projects->memberLevel($p->id, $member->id) ?? 'read'));
+            $access = $p->ownerId === $member->id ? 'own' : ($member->isAgentOwner() ? 'full' : ($this->projects->memberLevel($p->id, $member->id) ?? 'read'));
             $out[] = ['id' => $p->id, 'name' => $p->name, 'goal' => mb_substr($p->goal, 0, 500), 'status' => $p->status, 'access' => $access];
         }
         return $out;
@@ -61,6 +61,6 @@ final class ApiLists {
 
     /** @return list<\OpenCCK\Domain\Project\Project> */
     private function visible(Member $member): array {
-        return $this->projects->all(self::LIMIT, $member->isOwner() ? null : $member->id);
+        return $this->projects->all(self::LIMIT, $member->isAgentOwner() ? null : $member->id);
     }
 }

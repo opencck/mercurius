@@ -39,7 +39,7 @@ final class PairBench {
         foreach ($set['pairs'] as $pair) {
             $ids = [];
             foreach ([$pair['a'], $pair['b']] as $text) {
-                $fact = $facts[$text] ?? $store->addFact('owner', Fact::KNOWLEDGE, $text, $analyzer->keys($text), 0.8, Fact::OWNER_SAID, null);
+                $fact = $facts[$text] ?? $store->addFact('owner', Fact::KNOWLEDGE, $text, $analyzer->keys($text), 0.8, Fact::AGENT_OWNER_SAID, null);
                 $facts[$text] = $fact;
                 $ids[] = $fact->id;
             }

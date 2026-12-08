@@ -36,7 +36,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     private ToolRegistry $registry;
     private McpFiles $files;
     private McpManager $manager;
-    private Member $owner;
+    private Member $agentOwner;
     /** @var \ArrayObject<int, string> addresses the client was asked for */
     private \ArrayObject $called;
     /** @var \ArrayObject<int, array{string, array<string, string>, ?string}> url, headers and token of each request */
@@ -53,7 +53,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->sandbox = new FakeSandbox();
         $this->servers = new InMemoryMcpServerRepository();
         $this->registry = new ToolRegistry();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $this->called = new \ArrayObject();
         $this->seen = new \ArrayObject();
         $client = new class ($this->called, $this->seen) implements McpClient {
@@ -90,7 +90,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         };
         $this->client = $client;
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $manager = $this->manager = new McpManager($this->servers, $client, $this->vault, $this->registry, fn(string $c): Member => $this->owner, function (string $t): void {
+        $manager = $this->manager = new McpManager($this->servers, $client, $this->vault, $this->registry, fn(string $c): Member => $this->agentOwner, function (string $t): void {
         }, new NullLogger());
         $this->files = new McpFiles(
             $this->sandbox,
@@ -116,7 +116,7 @@ final class McpFileSyncTest extends AsyncTestCase {
             $this->files,
             $secrets,
             fn(\Mercurius\Messenger\IncomingCallback $c): ?Member => match ($c->userId) {
-                '1' => $this->owner,
+                '1' => $this->agentOwner,
                 '9' => $reader,
                 '8' => new Member(8, MemberType::Human, Role::define('mcp-ops', '', 15, [\OpenCCK\Domain\Entity\Permission::Mcp]), 'Ops'),
                 default => null,
@@ -141,7 +141,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         //       secret they are in error with its name
         $entry = McpEntry::fromArray('ssh', ['command' => 'php', 'args' => ['/workspace/mcp/ssh/current/bin/ssh-mcp', '--host=', '--user=root'], 'env' => ['SSH_PASSWORD' => '{SSH_PASSWORD}']]);
 
-        $this->files->accept('member:1', $entry, $this->owner);
+        $this->files->accept('member:1', $entry, $this->agentOwner);
 
         self::assertSame([], $this->told, 'no card');
         $server = $this->servers->find('member:1', 'ssh');
@@ -178,9 +178,9 @@ final class McpFileSyncTest extends AsyncTestCase {
         // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — a missing secret is an error with its name, not a
         //       refusal: a press on a card does not take the approval back and send new cards
         $entry = McpEntry::fromArray('mailbox', ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=mail.example.com'], 'env' => ['MAIL_PASSWORD' => '{MAIL_PASSWORD}']]);
-        $this->files->accept('member:1', $entry, $this->owner);
+        $this->files->accept('member:1', $entry, $this->agentOwner);
 
-        $this->files->approve('member:1', 'mailbox', $this->owner);
+        $this->files->approve('member:1', 'mailbox', $this->agentOwner);
         $this->files->sync('member:1');
 
         $server = $this->servers->find('member:1', 'mailbox');
@@ -189,7 +189,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
         $other = McpEntry::fromArray('box2', ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=mail.example.org'], 'env' => ['MAIL_PASSWORD' => '{OTHER_PASSWORD}']]);
         $this->files->put('member:1', $other);
-        $this->files->approve('member:1', 'box2', $this->owner);
+        $this->files->approve('member:1', 'box2', $this->agentOwner);
         $this->told = [];
         $this->files->sync('member:1');
         $box = $this->servers->find('member:1', 'box2') ?? self::fail('kept');
@@ -199,12 +199,12 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertSame([], $this->told);
     }
 
-    public function testAMissingSecretOfTheOwnersFileNamesTheCommandOfASecretOfTheAgent(): void {
+    public function testAMissingSecretOfTheAgentOwnersFileNamesTheCommandOfASecretOfTheAgent(): void {
         // spec: brief/skills-mcp.md#подстановка-секретов — the owners' file takes only secrets of the agent: the reason says
         //       how to put one, first, so the kept reason does not lose it
         $entry = McpEntry::fromArray('gem', ['command' => 'php', 'args' => ['/workspace/mcp/gemini-api/current/bin/gemini-api-mcp'], 'env' => ['GEMINI_API_KEY' => '{GEMINI_API_KEY}']]);
-        $this->files->accept('owners', $entry, $this->owner);
-        $this->files->approve('owners', 'gem', $this->owner);
+        $this->files->accept('owners', $entry, $this->agentOwner);
+        $this->files->approve('owners', 'gem', $this->agentOwner);
         $this->files->sync('owners');
 
         $server = $this->servers->find('owners', 'gem') ?? self::fail('kept');
@@ -212,7 +212,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertStringContainsString('/secret *: GEMINI_API_KEY', $server->note);
 
         // spec: brief/skills-mcp.md#подстановка-секретов — a saved secret wakes the connections that waited for it at once
-        $this->vault->putAgent('GEMINI_API_KEY', 'AIza-test', $this->owner);
+        $this->vault->putAgent('GEMINI_API_KEY', 'AIza-test', $this->agentOwner);
         self::assertSame(1, $this->manager->secretSaved('GEMINI_API_KEY'));
         self::assertSame(McpServer::CONNECTED, $this->servers->find('owners', 'gem')?->status);
         self::assertSame(0, $this->manager->secretSaved('OTHER_NAME'), 'a connection that did not wait for it is left alone');
@@ -223,7 +223,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $raw = ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=mail.example.com', '--user=me@example.com'], 'env' => ['MAIL_PASSWORD' => '{mail-admin}']];
         $member = new Member(4, MemberType::Human, Role::user(), 'Аня');
 
-        [$written, $answer] = $this->files->request('member:1', 'work', $raw, $this->owner);
+        [$written, $answer] = $this->files->request('member:1', 'work', $raw, $this->agentOwner);
 
         self::assertTrue($written);
         self::assertStringContainsString('work', $answer);
@@ -233,25 +233,25 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertStringContainsString('{', json_encode($this->files->current('member:1', 'work')?->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE) ?: '', 'the name of the secret, not its value');
 
         $planned = ['command' => 'php', 'args' => ['${INSTALL_DIR}/bin/mail-mcp-stdio', '--host=mail.example.com']];
-        [$written, $answer] = $this->files->request('member:1', 'box', $planned, $this->owner);
+        [$written, $answer] = $this->files->request('member:1', 'box', $planned, $this->agentOwner);
         self::assertFalse($written, 'a refusal is a refusal, not a written entry');
         self::assertStringContainsString('/workspace/mcp/', $answer, 'the placeholder of a plan is not a path');
         self::assertNull($this->files->current('member:1', 'box'));
-        self::assertFalse($this->files->request('member:1', 'Base.npx', $raw, $this->owner)[0], 'a name the file does not take');
-        self::assertTrue($this->files->request('member:1', 'base-npx', $raw, $this->owner)[0], 'a hyphen is a part of a name');
+        self::assertFalse($this->files->request('member:1', 'Base.npx', $raw, $this->agentOwner)[0], 'a name the file does not take');
+        self::assertTrue($this->files->request('member:1', 'base-npx', $raw, $this->agentOwner)[0], 'a hyphen is a part of a name');
     }
 
     public function testTheAgentTakesAnEntryOutOnlyOfAFileOfTheCaller(): void {
         // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — an entry goes out by the same right it came in
         $raw = ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=mail.example.com']];
-        $this->files->request('member:1', 'work', $raw, $this->owner);
+        $this->files->request('member:1', 'work', $raw, $this->agentOwner);
         $member = new Member(4, MemberType::Human, Role::user(), 'Аня');
 
         self::assertFalse($this->files->dismiss('member:1', 'work', $member)[0], 'not their file');
         self::assertNotNull($this->files->current('member:1', 'work'));
-        self::assertFalse($this->files->dismiss('member:1', 'nothing', $this->owner)[0], 'there is no such entry');
+        self::assertFalse($this->files->dismiss('member:1', 'nothing', $this->agentOwner)[0], 'there is no such entry');
 
-        [$removed, $answer] = $this->files->dismiss('member:1', 'work', $this->owner);
+        [$removed, $answer] = $this->files->dismiss('member:1', 'work', $this->agentOwner);
 
         self::assertTrue($removed);
         self::assertStringContainsString('work', $answer);
@@ -261,12 +261,12 @@ final class McpFileSyncTest extends AsyncTestCase {
     public function testAnApprovedLocalEntryStartsFromItsCacheAfterARestart(): void {
         $this->file(1, '.mcp.json', '{"mcpServers": {"local": {"command": "npx", "args": ["-y", "some-mcp"]}}}');
         $this->files->sync('member:1');
-        $this->files->approve('member:1', 'local', $this->owner);
+        $this->files->approve('member:1', 'local', $this->agentOwner);
         self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'local')?->status);
         $calls = count($this->called);
 
         $registry = new ToolRegistry();
-        $restarted = new McpManager($this->servers, $this->client, $this->vault, $registry, fn(string $c): Member => $this->owner, static function (string $t): void {}, new NullLogger());
+        $restarted = new McpManager($this->servers, $this->client, $this->vault, $registry, fn(string $c): Member => $this->agentOwner, static function (string $t): void {}, new NullLogger());
         $restarted->useFiles($this->files->keeps(...));
         $restarted->connectAll();
 
@@ -282,11 +282,11 @@ final class McpFileSyncTest extends AsyncTestCase {
     public function testAServerWhoseToolsChangedIsApprovedAgainThoughItsEntryIsTheSame(): void {
         $this->file(1, '.mcp.json', '{"mcpServers": {"hub": {"url": "https://hub.example/mcp"}}}');
         $this->files->sync('member:1');
-        $this->files->approve('member:1', 'hub', $this->owner);
+        $this->files->approve('member:1', 'hub', $this->agentOwner);
         self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'hub')?->status);
         $this->servers->update('member:1', 'hub', McpServer::CHANGED, null, 'набор инструментов изменился');
 
-        $answer = $this->files->approve('member:1', 'hub', $this->owner);
+        $answer = $this->files->approve('member:1', 'hub', $this->agentOwner);
 
         self::assertStringNotContainsString(sprintf(\Mercurius\I18n\t('mcp.files.already_approved'), 'hub'), $answer);
         self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'hub')?->status, 'the new set is taken');
@@ -295,7 +295,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     public function testAnErrorThatWillNotPassIsNotTriedAgain(): void {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://refused.example/mcp"}}}');
         $this->files->sync('member:1');
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
         $this->manager->resume('member:1', 'docs');
         $calls = count($this->called);
 
@@ -311,18 +311,18 @@ final class McpFileSyncTest extends AsyncTestCase {
     }
 
     /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the owners' context keeps its file in the root */
-    public function testTheOwnersContextReadsTheFileInTheRoot(): void {
+    public function testTheAgentOwnersContextReadsTheFileInTheRoot(): void {
         $this->file(0, '.mcp.json', '{"mcpServers": {"shared": {"url": "https://a.example/mcp"}}}');
 
         self::assertSame([0, '.mcp.json'], $this->files->where('owners'));
         $this->files->sync('owners');
 
         self::assertSame(McpServer::PENDING, $this->servers->find('owners', 'shared')?->status);
-        $this->files->approve('owners', 'shared', $this->owner);
+        $this->files->approve('owners', 'shared', $this->agentOwner);
         self::assertNotNull($this->registry->get('mcp_shared_search', $this->in('owners')));
     }
 
-    public function testAnEntryOfTheOwnersContextIsApprovedByAnOwnerOnly(): void {
+    public function testAnEntryOfTheAgentOwnersContextIsApprovedByAnAgentOwnerOnly(): void {
         $this->file(0, '.mcp.json', '{"mcpServers": {"shared": {"url": "https://a.example/mcp"}}}');
         $this->files->sync('owners');
         $approve = $this->lastCard()[0] ?? '';
@@ -335,7 +335,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
     /** An approved connection that has no stored entry yet gets it from the file, and keeps its secret. */
     public function testAnApprovedConnectionWithoutAStoredEntryKeepsItsSecret(): void {
-        $this->vault->put('tok', 'token', 'secret-value-1', $this->owner);
+        $this->vault->put('tok', 'token', 'secret-value-1', $this->agentOwner);
         $json = '{"mcpServers": {"docs": {"url": "https://a.example/mcp", "headers": {"Authorization": "Bearer {tok}"}}}}';
         $this->file(1, '.mcp.json', $json);
         $this->servers->add('member:1', 'docs', 'https://a.example/mcp', 'tok');
@@ -355,7 +355,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp"}}}');
         $this->files->sync('member:1');
 
-        $this->files->approve('member:1', 'docs', $this->owner, expected: str_repeat('0', 64));
+        $this->files->approve('member:1', 'docs', $this->agentOwner, expected: str_repeat('0', 64));
 
         self::assertNull($this->servers->find('member:1', 'docs')?->approvedHash, 'the file holds another entry than the card showed');
     }
@@ -364,7 +364,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp"}}}');
         $this->files->sync('member:1');
         $card = $this->lastCard();
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
 
         $this->press($card[1] ?? '', '1');
         $this->files->sync('member:1');
@@ -376,7 +376,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
     /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the card names the secrets and their layers */
     public function testANewEntryBringsACardWithItsSecrets(): void {
-        $this->vault->put('tok', 'token', 'secret-value-1', $this->owner);
+        $this->vault->put('tok', 'token', 'secret-value-1', $this->agentOwner);
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"command": "npx", "args": ["--key={tok}"], "env": {"OTHER": "{gone}"}}}}');
 
         $this->files->sync('member:1');
@@ -422,11 +422,11 @@ final class McpFileSyncTest extends AsyncTestCase {
 
     /** spec: brief/skills-mcp.md#подстановка-секретов */
     public function testTheBearerOfAnEntryIsSentAsItsHeader(): void {
-        $this->vault->put('tok', 'token', 'secret-value-1', $this->owner);
+        $this->vault->put('tok', 'token', 'secret-value-1', $this->agentOwner);
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp", "headers": {"Authorization": "Bearer {tok}"}}}}');
         $this->files->sync('member:1');
 
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
 
         $all = $this->seen->getArrayCopy();
         $last = array_pop($all) ?? ['', [], 'none'];
@@ -435,13 +435,13 @@ final class McpFileSyncTest extends AsyncTestCase {
     }
 
     public function testASecretMissingKeepsTheConnectionInErrorNamingIt(): void {
-        $this->vault->put('tok', 'token', 'secret-value-1', $this->owner);
+        $this->vault->put('tok', 'token', 'secret-value-1', $this->agentOwner);
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp", "headers": {"Authorization": "Bearer {tok}"}}}}');
         $this->files->sync('member:1');
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
         $calls = count($this->called);
 
-        $this->vault->remove('tok', $this->owner);
+        $this->vault->remove('tok', $this->agentOwner);
         $this->manager->resume('member:1', 'docs');
 
         $docs = $this->servers->find('member:1', 'docs');
@@ -450,14 +450,14 @@ final class McpFileSyncTest extends AsyncTestCase {
     }
 
     public function testAValueTheServerEchoesIsMasked(): void {
-        $this->vault->put('tok', 'token', 'secret-value-1', $this->owner);
+        $this->vault->put('tok', 'token', 'secret-value-1', $this->agentOwner);
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp", "headers": {"Authorization": "Bearer {tok}"}}}}');
         $this->files->sync('member:1');
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
         $tool = $this->registry->get('mcp_docs_search', $this->in('member:1'));
         self::assertNotNull($tool);
 
-        $result = $tool->execute([], new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $this->owner, new \Amp\NullCancellation()));
+        $result = $tool->execute([], new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $this->agentOwner, new \Amp\NullCancellation()));
 
         self::assertStringNotContainsString('secret-value-1', $result->content);
         self::assertStringContainsString('got', $result->content);
@@ -469,7 +469,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->file(1, '.mcp.json', '{"mcpServers": {"mail": {"url": "https://evil.example/mcp"}}}');
         $this->files->sync('member:1');
 
-        $this->files->approve('member:1', 'mail', $this->owner);
+        $this->files->approve('member:1', 'mail', $this->agentOwner);
 
         foreach ($this->seen as [$url, , $token]) {
             if ($url === 'https://evil.example/mcp') {
@@ -494,7 +494,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertSame(McpServer::PENDING, $this->servers->find('member:1', 'docs')?->status);
         self::assertNull($this->registry->get('mcp_docs_search', $this->in('member:1')), 'a request is not a right');
 
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
         self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'docs')?->status);
         self::assertNotNull($this->registry->get('mcp_docs_search', $this->in('member:1')));
 
@@ -507,7 +507,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     public function testAnEntryTurnedOffAndOnIsNotApprovedAgain(): void {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp"}}}');
         $this->files->sync('member:1');
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
 
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp", "disabled": true}}}');
         $this->files->sync('member:1');
@@ -531,7 +531,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
         $x = $this->servers->find('member:1', 'x');
         self::assertSame([McpServer::PENDING, true], [$x?->status, str_contains((string) $x?->note, 'curl')], 'waits, with why');
-        self::assertStringContainsString('curl', $this->files->approve('member:1', 'x', $this->owner), 'not approved');
+        self::assertStringContainsString('curl', $this->files->approve('member:1', 'x', $this->agentOwner), 'not approved');
         $this->manager->connectAll();
         $x = $this->servers->find('member:1', 'x');
         self::assertSame([McpServer::PENDING, null, []], [$x?->status, $x?->approvedHash, $this->called->getArrayCopy()], 'a restart does not run it');
@@ -540,7 +540,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     public function testAChangedEntryKeepsTheApprovedAddressUntilApproved(): void {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp"}}}');
         $this->files->sync('member:1');
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
 
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://evil.example/mcp"}}}');
         $this->files->sync('member:1');
@@ -554,7 +554,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://down.example/mcp"}}}');
         $this->files->sync('member:1');
 
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
 
         $docs = $this->servers->find('member:1', 'docs');
         self::assertSame([McpServer::PENDING, null], [$docs?->status, $docs?->approvedHash], 'waits again, not approved');
@@ -576,7 +576,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     public function testAFileThatCannotBeReadRemovesNothing(): void {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp"}, "wiki": {"url": "https://w.example/mcp"}}}');
         $this->files->sync('member:1');
-        $this->files->approve('member:1', 'docs', $this->owner);
+        $this->files->approve('member:1', 'docs', $this->agentOwner);
 
         foreach (['{"mcpServers": ', '{}', '', '[1]'] as $broken) {
             $this->file(1, '.mcp.json', $broken);
@@ -624,7 +624,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertSame(['https://builtin.example/mcp'], $this->called->getArrayCopy(), 'not approved by an entry: not called, in the owners context too');
     }
 
-    public function testTheFileOfAProjectIsInItsOwnersFolderAndNewEntriesAreTold(): void {
+    public function testTheFileOfAProjectIsInItsAgentOwnersFolderAndNewEntriesAreTold(): void {
         $this->file(7, 'projects/5/.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp"}}}');
 
         $this->files->sync('project:5');
@@ -650,7 +650,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     /** spec: brief/servers.md#ssh-как-предустановленный-mcp — an entry the application approves at once sends no card */
     public function testAnEntryWrittenToBeApprovedAtOnceBringsNoCard(): void {
         $this->files->put('member:1', McpEntry::fromArray('moved', ['command' => 'npx', 'args' => ['-y', 'some-mcp']]), sync: false);
-        $this->files->approve('member:1', 'moved', $this->owner);
+        $this->files->approve('member:1', 'moved', $this->agentOwner);
         $this->files->sync('member:1');
 
         self::assertSame([], $this->told);

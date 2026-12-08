@@ -20,13 +20,13 @@ final class ConversationAudience {
     private array $private = [];
 
     /**
-     * @param (\Closure(): list<int>)|null $formerOwners members who owned the agent before: their conversations stay theirs
+     * @param (\Closure(): list<int>)|null $formerAgentOwners members who owned the agent before: their conversations stay theirs
      * @param (\Closure(Member, string, string, string): ?int)|null $project the active project of a chat (channel, chat,
      *        topic) the member may see; null — no projects
      */
     public function __construct(
         private readonly ConversationRepository $conversations,
-        private readonly ?\Closure $formerOwners = null,
+        private readonly ?\Closure $formerAgentOwners = null,
         private readonly ?\Closure $project = null,
     ) {}
 
@@ -50,7 +50,7 @@ final class ConversationAudience {
         }
         // spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the facts of the chat's active project
         $project = $this->project === null ? null : ($this->project)($member, $meta->channel, $meta->chatId, $meta->threadId);
-        return Audience::scopes($member->isOwner(), $member->id, $meta->channel, $meta->chatId, $this->isPrivate($conversationId), $project);
+        return Audience::scopes($member->isAgentOwner(), $member->id, $meta->channel, $meta->chatId, $this->isPrivate($conversationId), $project);
     }
 
     /**
@@ -62,6 +62,6 @@ final class ConversationAudience {
         if ($meta === null) {
             return null;
         }
-        return $member->isOwner() && $this->isPrivate($conversationId) ? HistoryScope::all($this->formerOwners === null ? [] : ($this->formerOwners)()) : HistoryScope::chat($meta->channel, $meta->chatId);
+        return $member->isAgentOwner() && $this->isPrivate($conversationId) ? HistoryScope::all($this->formerAgentOwners === null ? [] : ($this->formerAgentOwners)()) : HistoryScope::chat($meta->channel, $meta->chatId);
     }
 }

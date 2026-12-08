@@ -14,7 +14,7 @@ use OpenCCK\Test\Support\TestDatabase;
 /**
  * The owner's probes in the database: added in order, marked, removed, never more than the limit.
  *
- * spec: brief/memory.md#пробы-владельца
+ * spec: brief/memory.md#пробы-владельца-агента
  *
  * @group integration
  */

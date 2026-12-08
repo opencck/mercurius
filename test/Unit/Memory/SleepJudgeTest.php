@@ -45,7 +45,7 @@ final class SleepJudgeTest extends AsyncTestCase {
     }
 
     private function add(string $text): Fact {
-        return $this->store->addFact('owner', Fact::KNOWLEDGE, $text, $this->analyzer->keys($text), 0.8, Fact::OWNER_SAID, null);
+        return $this->store->addFact('owner', Fact::KNOWLEDGE, $text, $this->analyzer->keys($text), 0.8, Fact::AGENT_OWNER_SAID, null);
     }
 
     /** @param \Closure(Fact, Fact): ?Verdict $say */

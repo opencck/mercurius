@@ -19,13 +19,13 @@ use OpenCCK\Test\Support\TestDatabase;
  */
 final class PostgresServersTest extends AsyncTestCase {
     private PostgresConnection $db;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
         [$id] = TestDatabase::conversation($this->db);
-        $this->owner = new Member(max(1, $id), MemberType::Human, Role::admin(), null);
+        $this->agentOwner = new Member(max(1, $id), MemberType::Human, Role::admin(), null);
     }
 
     protected function tearDown(): void {
@@ -37,17 +37,17 @@ final class PostgresServersTest extends AsyncTestCase {
         $vault = new Vault(new PostgresSecretRepository($this->db), random_bytes(32));
         $key = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\0binary\xff\n-----END OPENSSH PRIVATE KEY-----\n";
 
-        $vault->put('Deploy-Key', 'private_key', $key, $this->owner);
+        $vault->put('Deploy-Key', 'private_key', $key, $this->agentOwner);
 
-        self::assertSame($key, $vault->reveal('deploy-key', $this->owner));
-        self::assertSame([['name' => 'Deploy-Key', 'kind' => 'private_key']], $vault->names($this->owner));
+        self::assertSame($key, $vault->reveal('deploy-key', $this->agentOwner));
+        self::assertSame([['name' => 'Deploy-Key', 'kind' => 'private_key']], $vault->names($this->agentOwner));
         $this->expectException(\DomainException::class);
-        $vault->put('deploy-KEY', 'password', 'x', $this->owner);
+        $vault->put('deploy-KEY', 'password', 'x', $this->agentOwner);
     }
 
     public function testTheJournalChainHoldsAndBreaksWhenChanged(): void {
         $audit = new PostgresCommandAuditRepository($this->db);
-        $record = ['member' => $this->owner->id, 'run' => null, 'server' => 'web', 'command' => 'uptime', 'class' => 'read', 'event' => 'start', 'exit' => null, 'ms' => null, 'error' => null];
+        $record = ['member' => $this->agentOwner->id, 'run' => null, 'server' => 'web', 'command' => 'uptime', 'class' => 'read', 'event' => 'start', 'exit' => null, 'ms' => null, 'error' => null];
 
         $first = $audit->append($record);
         $audit->append(['event' => 'done', 'exit' => 0, 'ms' => 12] + $record);

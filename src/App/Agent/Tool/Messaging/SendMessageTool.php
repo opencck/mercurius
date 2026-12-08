@@ -76,7 +76,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
             return DangerClass::Write;
         }
         $recipient = $this->recipient($args);
-        return $recipient instanceof Member && $recipient->isOwner() ? DangerClass::Write : DangerClass::Irreversible;
+        return $recipient instanceof Member && $recipient->isAgentOwner() ? DangerClass::Write : DangerClass::Irreversible;
     }
 
     public function grantKey(array $args): ?string {
@@ -84,7 +84,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
         if (is_string($recipient)) {
             return $this->agent($args) === null ? $this->places?->grantKey(Args::string($args, 'to')) : null;
         }
-        return !$recipient->isOwner() ? 'message:' . $recipient->id : null;
+        return !$recipient->isAgentOwner() ? 'message:' . $recipient->id : null;
     }
 
     public function describe(array $args): string {
@@ -155,7 +155,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
             }
         }
         // an answer of someone else comes back by default; the owner's private chat is their own conversation
-        $waits = ($args['expect_reply'] ?? true) !== false && $recipient->id !== $context->member->id && !$recipient->isOwner();
+        $waits = ($args['expect_reply'] ?? true) !== false && $recipient->id !== $context->member->id && !$recipient->isAgentOwner();
         if ($waits) {
             $this->relays->create($channelName, $chatId, $recipient->id, $context->conversationId, $context->member->id, $context->runId, mb_substr($text, 0, 1000));
         }
@@ -177,7 +177,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
      * @param list<array{name: string, bytes: string}> $files
      */
     private function toPlace(array $place, string $text, array $files, ToolContext $context): ToolResult {
-        $shown = $context->member->isOwner()
+        $shown = $context->member->isAgentOwner()
             ? $text
             : sprintf(t('tool.send_message.header'), $context->member->displayName ?? '#' . $context->member->id) . $text;
         $sent = $this->channel->send(new OutgoingMessage($place['chat'], $shown, threadId: $place['thread']));

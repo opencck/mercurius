@@ -41,9 +41,9 @@ final class A2aLinksTest extends AsyncTestCase {
      */
     private function agent(string $name, string $answer, array $script = [], bool $addressless = false, float $probe = 5.0): void {
         $stack = new AgentStack(new ScriptedLlm($script === [] ? array_fill(0, 6, ScriptedLlm::text($answer)) : array_map(static fn(string $t) => ScriptedLlm::text($t), $script)));
-        $owner = $stack->members->ensureOwner('telegram', $name, 'Owner ' . $name);
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', $name, 'Owner ' . $name);
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->put('entrance', 'token', 'entrance', $owner);
+        $vault->put('entrance', 'token', 'entrance', $agentOwner);
         $key = AgentIdentity::generate();
         $peers = new InMemoryPeerRepository();
         $links = new A2aLinks();
@@ -63,8 +63,8 @@ final class A2aLinksTest extends AsyncTestCase {
             return $mine;
         };
         $client = new A2aClient(new HttpClient(new A2aWire($server), []), $key, null, $connect, $links, $server->handlerFor(...));
-        $network = new PeerNetwork($peers, $stack->members, $vault, $client, $stack->conversations, $stack->transcript, $stack->channel, $url, new NullLogger(), $key, static fn(): Member => $owner, null, $links);
-        $this->agents[$name] = ['stack' => $stack, 'server' => $server, 'network' => $network, 'links' => $links, 'key' => $key, 'owner' => $owner, 'peers' => $peers, 'requests' => $requests];
+        $network = new PeerNetwork($peers, $stack->members, $vault, $client, $stack->conversations, $stack->transcript, $stack->channel, $url, new NullLogger(), $key, static fn(): Member => $agentOwner, null, $links);
+        $this->agents[$name] = ['stack' => $stack, 'server' => $server, 'network' => $network, 'links' => $links, 'key' => $key, 'owner' => $agentOwner, 'peers' => $peers, 'requests' => $requests];
     }
 
     /** Read anew each time: a connection is counted inside the event loop. */
@@ -268,7 +268,7 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame([], $this->agents['b']['links']->all(), 'the other side sees it closed');
     }
 
-    public function testAMemberTheOwnerGaveTheToolOpensAConnectionToo(): void {
+    public function testAMemberTheAgentOwnerGaveTheToolOpensAConnectionToo(): void {
         $a = $this->agents['a'];
         $guest = $a['stack']->members->createAgent('rekryt', Role::user());
         $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerLinksTool($a['network']);

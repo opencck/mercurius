@@ -29,7 +29,7 @@ final class ChannelRegistry implements MembershipHandler, PostHandler {
     public function __construct(
         private readonly ChannelRepository $channels,
         private readonly Channel $channel,
-        private readonly OwnerDirectory|string $ownerChatId,
+        private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly LoggerInterface $logger,
     ) {}
 
@@ -63,7 +63,7 @@ final class ChannelRegistry implements MembershipHandler, PostHandler {
             default => null,
         };
         if ($text !== null) {
-            $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), $text));
+            $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text));
         }
     }
 

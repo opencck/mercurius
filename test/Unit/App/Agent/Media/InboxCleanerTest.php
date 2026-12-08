@@ -22,7 +22,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 final class InboxCleanerTest extends AsyncTestCase {
     public function testOldDaysOfTheInboxGoForEveryoneWithASandbox(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $visitor = $members->createVisitor('telegram', '55', 'Гость');
         $user = $members->decideVisitor($members->createVisitor('telegram', '56', 'Костя')->id, Role::user(), MemberStatus::Active);
         $sandbox = new FakeSandbox();
@@ -31,7 +31,7 @@ final class InboxCleanerTest extends AsyncTestCase {
         $cleaned = (new InboxCleaner($members, $policies, $sandbox, MediaSettings::fromEnv(['MEDIA_INBOX_DAYS' => '7'])))->run();
 
         self::assertSame(3, $cleaned, 'the owner, the user and the visitor have a home');
-        self::assertContains('exec ' . $owner->id . ' find inbox -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null; true @. t60', $sandbox->calls);
+        self::assertContains('exec ' . $agentOwner->id . ' find inbox -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null; true @. t60', $sandbox->calls);
         self::assertNotNull($user);
         self::assertNotEmpty(array_filter($sandbox->calls, static fn(string $c): bool => str_starts_with($c, 'exec ' . $visitor->id . ' ')));
     }

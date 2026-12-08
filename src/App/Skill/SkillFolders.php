@@ -58,25 +58,25 @@ final class SkillFolders {
         foreach ($people as $id) {
             $moved += $this->move($id, SkillLibrary::LEGACY_MINE, SkillLibrary::MINE, 'skills-' . $day);
         }
-        foreach ($projects as [$project, $owner]) {
-            $moved += $this->move($owner, 'projects/' . $project . '/skills', 'projects/' . $project . '/' . SkillLibrary::MINE, 'projects-' . $project . '-skills-' . $day);
+        foreach ($projects as [$project, $projectOwner]) {
+            $moved += $this->move($projectOwner, 'projects/' . $project . '/skills', 'projects/' . $project . '/' . SkillLibrary::MINE, 'projects-' . $project . '-skills-' . $day);
         }
         return $moved;
     }
 
-    private function move(int $owner, string $old, string $new, string $backup): int {
-        $limits = ($this->limitsOf)($owner);
+    private function move(int $projectOwner, string $old, string $new, string $backup): int {
+        $limits = ($this->limitsOf)($projectOwner);
         if ($limits === null) {
             return 0;
         }
         try {
-            $outcome = $this->sandbox->exec($owner, $limits, 'skills-move-' . $owner, self::moveCommand($old, $new, $backup), '.', 60, new NullCancellation());
+            $outcome = $this->sandbox->exec($projectOwner, $limits, 'skills-move-' . $projectOwner, self::moveCommand($old, $new, $backup), '.', 60, new NullCancellation());
         } catch (SandboxFailure $e) {
-            $this->logger->warning('Skills were not moved', ['member' => $owner, 'from' => $old, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            $this->logger->warning('Skills were not moved', ['member' => $projectOwner, 'from' => $old, 'error' => mb_substr($e->getMessage(), 0, 200)]);
             return 0;
         }
         if (trim($outcome->stdout) === 'moved') {
-            $this->logger->notice('Skills moved to the new layout', ['member' => $owner, 'from' => $old, 'to' => $new]);
+            $this->logger->notice('Skills moved to the new layout', ['member' => $projectOwner, 'from' => $old, 'to' => $new]);
             return 1;
         }
         return 0;

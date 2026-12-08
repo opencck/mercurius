@@ -37,10 +37,10 @@ final class ProjectFolders {
      *
      * @throws RuntimeException|\OpenCCK\App\Agent\Sandbox\SandboxFailure
      */
-    public function remove(int $owner, int $project): void {
-        $limits = ($this->limitsOf)($owner) ?? throw new RuntimeException('no sandbox for the owner of the project');
+    public function remove(int $projectOwner, int $project): void {
+        $limits = ($this->limitsOf)($projectOwner) ?? throw new RuntimeException('no sandbox for the owner of the project');
         // the path is made of the project's number alone
-        $this->sandbox->exec($owner, $limits, 'project-remove-' . $project, sprintf("rm -rf 'projects/%d'", $project), '.', 120, new NullCancellation());
+        $this->sandbox->exec($projectOwner, $limits, 'project-remove-' . $project, sprintf("rm -rf 'projects/%d'", $project), '.', 120, new NullCancellation());
     }
 
     /** @throws RuntimeException|\OpenCCK\App\Agent\Sandbox\SandboxFailure the folder stays where it was */

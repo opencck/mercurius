@@ -76,7 +76,7 @@ final class ServerCommands {
      * spec: brief/skills-mcp.md#подстановка-секретов
      */
     private function agentSecret(Member $member, #[SensitiveParameter] string $rest): string {
-        if (!$member->isOwner()) {
+        if (!$member->isAgentOwner()) {
             return t('service.server_commands.agent_secret_owner_only');
         }
         if ($rest === '') {
@@ -101,7 +101,7 @@ final class ServerCommands {
     }
 
     /**
-     * "inherit" — what a context inherits; "inherit owner|agent on|off" turns a layer on or off. A project inherits its
+     * "inherit" — what a context inherits; "inherit project_owner|agent on|off" (the old word owner is read too) turns a layer on or off. A project inherits its
      * owner's secrets when its owner says so, the agent's when an owner of the agent does; a member's personal context
      * inherits the agent's when an owner of the agent turns it on for them ("inherit agent on <number>", without a
      * number — for oneself).
@@ -115,33 +115,34 @@ final class ServerCommands {
         }
         $parts = preg_split('~\s+~', trim($rest)) ?: [];
         // another member's context is named by number, and only by an owner of the agent
-        $other = $member->isOwner() && isset($parts[3]) && ctype_digit($parts[3]) ? (string) (int) $parts[3] : (string) $member->id;
+        $other = $member->isAgentOwner() && isset($parts[3]) && ctype_digit($parts[3]) ? (string) (int) $parts[3] : (string) $member->id;
         $context = $project === null ? 'member:' . $other : 'project:' . $project->id;
         if (count($parts) === 1) {
             return $this->inheritState($context, $project);
         }
         $layer = $parts[1] ?? '';
         $on = ($parts[2] ?? '') === 'on';
-        if (!in_array($layer, $project === null ? ['agent'] : ['owner', 'agent'], true) || !in_array($parts[2] ?? '', ['on', 'off'], true)) {
+        $layer = $layer === 'owner' ? 'project_owner' : $layer;
+        if (!in_array($layer, $project === null ? ['agent'] : ['project_owner', 'agent'], true) || !in_array($parts[2] ?? '', ['on', 'off'], true)) {
             return t($project === null ? 'service.server_commands.inherit_usage_member' : 'service.server_commands.inherit_usage_project');
         }
         // the owner's own secrets go to their project by their word; the agent's — only by an owner of the agent
         // a project of the owner of the agent has no owner id: its owner is the owner of the agent
-        $owner = $project === null ? null : ($project->ownerId ?? ($this->agentOwner === null ? null : ($this->agentOwner)()));
-        $may = $layer === 'owner' ? ($owner !== null && $owner === $member->id) : $member->isOwner();
+        $projectOwner = $project === null ? null : ($project->ownerId ?? ($this->agentOwner === null ? null : ($this->agentOwner)()));
+        $may = $layer === 'project_owner' ? ($projectOwner !== null && $projectOwner === $member->id) : $member->isAgentOwner();
         if (!$may) {
-            return t($layer === 'owner' ? 'service.server_commands.inherit_owner_only' : 'service.server_commands.inherit_agent_only');
+            return t($layer === 'project_owner' ? 'service.server_commands.inherit_owner_only' : 'service.server_commands.inherit_agent_only');
         }
-        $store->set($context, $layer === 'owner' ? 'owner' : 'agent', $on, $layer === 'owner' ? $member->id : null);
+        $store->set($context, $layer === 'project_owner' ? 'project_owner' : 'agent', $on, $layer === 'project_owner' ? $member->id : null);
         return $this->inheritState($context, $project);
     }
 
     private function inheritState(string $context, ?\OpenCCK\Domain\Project\Project $project): string {
-        $now = $this->inherit?->of($context) ?? ['owner' => false, 'agent' => false];
+        $now = $this->inherit?->of($context) ?? ['projectOwner' => false, 'agent' => false];
         $word = static fn(bool $on): string => t($on ? 'service.server_commands.inherit_on_word' : 'service.server_commands.inherit_off_word');
         return $project === null
             ? sprintf(t('service.server_commands.inherit_state_member'), $context, $word($now['agent']))
-            : sprintf(t('service.server_commands.inherit_state_project'), $project->name, $word($now['owner']), $word($now['agent']));
+            : sprintf(t('service.server_commands.inherit_state_project'), $project->name, $word($now['projectOwner']), $word($now['agent']));
     }
 
     /**

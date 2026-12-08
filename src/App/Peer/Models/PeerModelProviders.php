@@ -37,7 +37,7 @@ final class PeerModelProviders {
     public const PREFIX = 'peer-';
     /** seconds between the readings of the list of a neighbour over HTTP */
     public const REFRESH = 300.0;
-    private const OWNER = 'peer:';
+    private const AGENT_OWNER = 'peer:';
 
     /** @var array<string, string> the provider of each neighbour: by fingerprint */
     private array $names = [];
@@ -83,7 +83,7 @@ final class PeerModelProviders {
      */
     public function renamed(string $fingerprint): void {
         $old = $this->names[$fingerprint] ?? null;
-        $this->registry->remove(self::OWNER . $fingerprint);
+        $this->registry->remove(self::AGENT_OWNER . $fingerprint);
         unset($this->names[$fingerprint]);
         $models = $this->store->all()[$fingerprint]['models'] ?? [];
         if ($old !== null) {
@@ -109,7 +109,7 @@ final class PeerModelProviders {
         }
         $provider = $this->nameFor($fingerprint, $who['name']);
         try {
-            $this->registry->known($provider, ProviderRegistry::PEER, self::OWNER . $fingerprint, sprintf(t('peer.models.provider_about'), $who['name']), array_map(self::offered(...), $models), t('peer.models.no_link'));
+            $this->registry->known($provider, ProviderRegistry::PEER, self::AGENT_OWNER . $fingerprint, sprintf(t('peer.models.provider_about'), $who['name']), array_map(self::offered(...), $models), t('peer.models.no_link'));
             $this->catalog->replace($provider, array_map(self::info(...), $models));
             $this->store->replace($fingerprint, $provider, $models);
         } catch (Throwable $e) {
@@ -124,7 +124,7 @@ final class PeerModelProviders {
 
     /** The connection closed: the provider stays known, unavailable. */
     public function unlinked(string $fingerprint): void {
-        $this->registry->suspend(self::OWNER . $fingerprint, t('peer.models.no_link'));
+        $this->registry->suspend(self::AGENT_OWNER . $fingerprint, t('peer.models.no_link'));
     }
 
     /** The neighbour said its list changed, or a call learnt it did: the list is read anew. */
@@ -135,7 +135,7 @@ final class PeerModelProviders {
     /** The neighbour was removed or revoked: so is its provider; its models in the categories stay names. */
     public function removed(string $fingerprint): void {
         $provider = $this->names[$fingerprint] ?? null;
-        $this->registry->remove(self::OWNER . $fingerprint);
+        $this->registry->remove(self::AGENT_OWNER . $fingerprint);
         unset($this->names[$fingerprint]);
         try {
             $this->store->remove($fingerprint);
@@ -156,8 +156,8 @@ final class PeerModelProviders {
 
     /** The neighbour behind a provider of the registry; null — not a provider of a neighbour. */
     public function fingerprintOf(string $provider): ?string {
-        $owner = $this->registry->source($provider) === ProviderRegistry::PEER ? $this->registry->owner($provider) : null;
-        return $owner !== null && str_starts_with($owner, self::OWNER) ? substr($owner, strlen(self::OWNER)) : null;
+        $holder = $this->registry->source($provider) === ProviderRegistry::PEER ? $this->registry->holder($provider) : null;
+        return $holder !== null && str_starts_with($holder, self::AGENT_OWNER) ? substr($holder, strlen(self::AGENT_OWNER)) : null;
     }
 
     /**
@@ -247,14 +247,14 @@ final class PeerModelProviders {
             return;
         }
         $provider = $this->nameFor($fingerprint, $who['name']);
-        $owner = self::OWNER . $fingerprint;
+        $holder = self::AGENT_OWNER . $fingerprint;
         try {
             $list = ($this->list)($fingerprint);
         } catch (CancelledException $e) {
             throw $e;
         } catch (Throwable $e) {
             $this->logger->notice('The list of a neighbour was not read', ['provider' => $provider, 'error' => mb_substr($e->getMessage(), 0, 200)]);
-            $this->registry->suspend($owner, t('peer.models.no_link'));
+            $this->registry->suspend($holder, t('peer.models.no_link'));
             return;
         }
         if ($list->models === [] && $this->registry->source($provider) === null) {
@@ -266,9 +266,9 @@ final class PeerModelProviders {
             if ($list->models === []) {
                 // one change, not "available" and then "suspended": every change tells the neighbours, and two agents
                 // that tell each other would read each other's empty lists without end
-                $this->registry->known($provider, ProviderRegistry::PEER, $owner, $about, [], t('peer.models.none_given'));
+                $this->registry->known($provider, ProviderRegistry::PEER, $holder, $about, [], t('peer.models.none_given'));
             } else {
-                $this->registry->add($provider, ProviderRegistry::PEER, $owner, $about, array_map(self::offered(...), $list->models), $this->chatClient === null ? null : ($this->chatClient)($provider, $fingerprint));
+                $this->registry->add($provider, ProviderRegistry::PEER, $holder, $about, array_map(self::offered(...), $list->models), $this->chatClient === null ? null : ($this->chatClient)($provider, $fingerprint));
             }
         } catch (\DomainException $e) {
             $this->logger->warning('The name of a neighbour\'s provider is taken', ['provider' => $provider, 'error' => $e->getMessage()]);
@@ -291,7 +291,7 @@ final class PeerModelProviders {
         if (isset($this->names[$fingerprint])) {
             return $this->names[$fingerprint];
         }
-        $free = fn(string $candidate): bool => $this->registry->takenBy(self::PREFIX . $candidate, self::OWNER . $fingerprint) === null
+        $free = fn(string $candidate): bool => $this->registry->takenBy(self::PREFIX . $candidate, self::AGENT_OWNER . $fingerprint) === null
             && !in_array(self::PREFIX . $candidate, $this->names, true);
         return $this->names[$fingerprint] = self::PREFIX . PeerRename::firstFree($name, $fingerprint, $free);
     }

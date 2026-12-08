@@ -120,7 +120,7 @@ final class MiniAppEntrance {
             return [429, ['error' => 'too_many']];
         }
         $this->logger->info('Mini App code issued', ['member' => $person->id, 'device' => $fingerprint]);
-        return [200, ['code' => $code, 'server_key' => $this->serverKey, 'owner' => $person->isOwner()]];
+        return [200, ['code' => $code, 'server_key' => $this->serverKey, 'owner' => $person->isAgentOwner()]];
     }
 
     /**

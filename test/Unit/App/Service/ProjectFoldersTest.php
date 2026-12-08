@@ -93,7 +93,7 @@ final class ProjectFoldersTest extends TestCase {
         self::assertSame(['exec 2 pack'], $this->log->getArrayCopy());
     }
 
-    public function testAFolderThatDidNotUnpackStaysWithItsOwner(): void {
+    public function testAFolderThatDidNotUnpackStaysWithItsAgentOwner(): void {
         $sandbox = $this->sandbox(1, false);
 
         try {

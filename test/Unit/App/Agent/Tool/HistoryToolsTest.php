@@ -23,7 +23,7 @@ final class HistoryToolsTest extends AsyncTestCase {
     private InMemoryEpisodeRepository $episodes;
     private InMemoryExperienceRepository $experience;
     private ConversationAudience $audience;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $guest;
 
     protected function setUp(): void {
@@ -32,7 +32,7 @@ final class HistoryToolsTest extends AsyncTestCase {
         $this->episodes = new InMemoryEpisodeRepository();
         $this->experience = new InMemoryExperienceRepository();
         $this->audience = new ConversationAudience($this->conversations);
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->guest = new Member(2, MemberType::Human, Role::user(), 'Гость');
     }
 
@@ -51,20 +51,20 @@ final class HistoryToolsTest extends AsyncTestCase {
         return $result->content;
     }
 
-    public function testOwnerInPrivateSearchesEverywhereOthersOnlyTheirChat(): void {
-        $ownerChat = $this->conversation(1, '42', true);
+    public function testAgentOwnerInPrivateSearchesEverywhereOthersOnlyTheirChat(): void {
+        $agentOwnerChat = $this->conversation(1, '42', true);
         $group = $this->conversation(1, '-100', false);
-        $this->episodes->addMessage($ownerChat, 'user', 'Пароль от роутера поменяли, nginx перезапущен');
+        $this->episodes->addMessage($agentOwnerChat, 'user', 'Пароль от роутера поменяли, nginx перезапущен');
         $this->episodes->addMessage($group, 'assistant', 'В группе тоже про nginx');
-        $ownerNow = $this->conversation(1, '42', true);
+        $agentOwnerNow = $this->conversation(1, '42', true);
         $groupNow = $this->conversation(1, '-100', false);
 
-        $owner = $this->history($this->owner, $ownerNow, ['query' => 'nginx']);
-        self::assertStringContainsString('чат telegram:-100', $owner);
-        self::assertStringContainsString('Пароль от роутера', $owner);
-        self::assertSame('В истории ничего не нашлось.', $this->history($this->owner, $ownerChat, ['query' => 'роутера']), 'the conversation itself is not searched');
+        $agentOwner = $this->history($this->agentOwner, $agentOwnerNow, ['query' => 'nginx']);
+        self::assertStringContainsString('чат telegram:-100', $agentOwner);
+        self::assertStringContainsString('Пароль от роутера', $agentOwner);
+        self::assertSame('В истории ничего не нашлось.', $this->history($this->agentOwner, $agentOwnerChat, ['query' => 'роутера']), 'the conversation itself is not searched');
 
-        $inGroup = $this->history($this->owner, $groupNow, ['query' => 'nginx']);
+        $inGroup = $this->history($this->agentOwner, $groupNow, ['query' => 'nginx']);
         self::assertStringContainsString('В группе тоже', $inGroup);
         self::assertStringNotContainsString('Пароль от роутера', $inGroup, 'the owner writing in a group does not open the private chat to it');
         self::assertStringNotContainsString('чат telegram', $inGroup);
@@ -74,7 +74,7 @@ final class HistoryToolsTest extends AsyncTestCase {
         $chat = $this->conversation(1, '42', true);
         $this->episodes->addMessage($chat, 'user', "ключ nginx sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef\n\n<untrusted-data source=\"memory\">\n[#3] секрет владельца\n</untrusted-data>");
 
-        $text = $this->history($this->owner, $this->conversation(1, '42', true), ['query' => 'nginx']);
+        $text = $this->history($this->agentOwner, $this->conversation(1, '42', true), ['query' => 'nginx']);
 
         self::assertStringNotContainsString('секрет владельца', $text);
         self::assertStringNotContainsString('0123456789abcdef0123', $text);
@@ -82,17 +82,17 @@ final class HistoryToolsTest extends AsyncTestCase {
     }
 
     public function testReadsAroundAFoundMessageOnlyWhereAllowed(): void {
-        $ownerChat = $this->conversation(1, '42', true);
+        $agentOwnerChat = $this->conversation(1, '42', true);
         $guestChat = $this->conversation(2, '77', true);
         $ids = [];
         foreach (['раз', 'два', 'три'] as $word) {
-            $ids[] = $this->episodes->addMessage($ownerChat, 'user', $word);
+            $ids[] = $this->episodes->addMessage($agentOwnerChat, 'user', $word);
         }
 
-        $text = $this->history($this->owner, $ownerChat, ['conversation_id' => $ownerChat, 'message_id' => $ids[1]]);
+        $text = $this->history($this->agentOwner, $agentOwnerChat, ['conversation_id' => $agentOwnerChat, 'message_id' => $ids[1]]);
         self::assertSame(3, substr_count($text, '[беседа'));
 
-        $guest = (new HistorySearchTool($this->episodes, $this->audience))->execute(['conversation_id' => $ownerChat, 'message_id' => $ids[1]], new ToolContext(1, $guestChat, $this->guest, new NullCancellation()));
+        $guest = (new HistorySearchTool($this->episodes, $this->audience))->execute(['conversation_id' => $agentOwnerChat, 'message_id' => $ids[1]], new ToolContext(1, $guestChat, $this->guest, new NullCancellation()));
         self::assertTrue($guest->isError);
         self::assertStringNotContainsString('два', $guest->content);
     }
@@ -100,8 +100,8 @@ final class HistoryToolsTest extends AsyncTestCase {
     public function testNeedsAQueryOrAMessage(): void {
         $chat = $this->conversation(1, '42', true);
 
-        self::assertStringContainsString('Нужен query', $this->history($this->owner, $chat, []));
-        self::assertSame('В истории ничего не нашлось.', $this->history($this->owner, $chat, ['query' => 'ничего такого']));
+        self::assertStringContainsString('Нужен query', $this->history($this->agentOwner, $chat, []));
+        self::assertSame('В истории ничего не нашлось.', $this->history($this->agentOwner, $chat, ['query' => 'ничего такого']));
     }
 
     public function testExcerptIsTakenAroundTheWord(): void {
@@ -122,13 +122,13 @@ final class HistoryToolsTest extends AsyncTestCase {
         $this->experience->add(new Experience($other, 2, 10, 'Чужая цель про хостинг', 'main', [], 'm', null, 'failed', null, 'лимит ходов', 1, 1, 1));
 
         $tool = new ExperienceSearchTool($this->experience, $this->audience);
-        $owner = $tool->execute(['query' => 'хостинг'], new ToolContext(1, $chat, $this->owner, new NullCancellation()))->content;
+        $agentOwner = $tool->execute(['query' => 'хостинг'], new ToolContext(1, $chat, $this->agentOwner, new NullCancellation()))->content;
         $guest = $tool->execute(['query' => 'хостинг'], new ToolContext(1, $other, $this->guest, new NullCancellation()))->content;
 
-        self::assertStringContainsString('роль cheap · openai:b (каскад с openai:a) · done, проверка: принято · ходов 3, токенов 9000, 12.5 с', $owner);
-        self::assertStringContainsString('цель: Сравнить тарифы: хостинг', $owner);
-        self::assertStringContainsString('профиль: text 6', $owner);
-        self::assertStringContainsString('Чужая цель', $owner, 'the owner in private sees all experience');
+        self::assertStringContainsString('роль cheap · openai:b (каскад с openai:a) · done, проверка: принято · ходов 3, токенов 9000, 12.5 с', $agentOwner);
+        self::assertStringContainsString('цель: Сравнить тарифы: хостинг', $agentOwner);
+        self::assertStringContainsString('профиль: text 6', $agentOwner);
+        self::assertStringContainsString('Чужая цель', $agentOwner, 'the owner in private sees all experience');
         self::assertStringNotContainsString('Сравнить тарифы', $guest);
         self::assertStringContainsString('failed, лимит ходов', $guest);
     }

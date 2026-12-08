@@ -9,13 +9,13 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 use PHPUnit\Framework\TestCase;
 
 final class AccessServiceTest extends TestCase {
-    public function testOwnerIsCreatedOnFirstContact(): void {
+    public function testAgentOwnerIsCreatedOnFirstContact(): void {
         $access = new AccessService(new InMemoryMemberRepository(), 'telegram', '42');
 
         $user = $access->resolve('telegram', '42', 'Owner');
 
         self::assertNotNull($user);
-        self::assertTrue($user->isOwner());
+        self::assertTrue($user->isAgentOwner());
         self::assertSame($user, $access->resolve('telegram', '42', 'Owner'));
     }
 
@@ -25,7 +25,7 @@ final class AccessServiceTest extends TestCase {
         self::assertNull($access->resolve('telegram', '43', 'Stranger'));
     }
 
-    public function testOwnerIdOnAnotherChannelIsNotOwner(): void {
+    public function testAgentOwnerIdOnAnotherChannelIsNotAgentOwner(): void {
         $access = new AccessService(new InMemoryMemberRepository(), 'telegram', '42');
 
         self::assertNull($access->resolve('slack', '42', null));

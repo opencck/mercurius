@@ -55,11 +55,11 @@ final class ProjectTransfers implements CallbackHandler {
 
     /** The member an owner id stands for: null is the owner of the agent. */
     private function holder(?int $id): ?Member {
-        return $id === null ? $this->members->owner() : $this->members->find($id);
+        return $id === null ? $this->members->agentOwner() : $this->members->find($id);
     }
 
     private static function name(?Member $who): string {
-        return $who === null ? '—' : sprintf('%s (#%d)', $who->displayName ?? ($who->isOwner() ? t('tool.project_edit.agent_owner') : '—'), $who->id);
+        return $who === null ? '—' : sprintf('%s (#%d)', $who->displayName ?? ($who->isAgentOwner() ? t('tool.project_edit.agent_owner') : '—'), $who->id);
     }
 
     /**
@@ -72,7 +72,7 @@ final class ProjectTransfers implements CallbackHandler {
         if ($from !== null && $from->id === $to->id) {
             throw new DomainException(sprintf(t('tool.project_edit.share_owner'), self::name($to)));
         }
-        $transfer = $this->projects->offer($project->id, $project->ownerId, $to->isOwner() ? null : $to->id);
+        $transfer = $this->projects->offer($project->id, $project->ownerId, $to->isAgentOwner() ? null : $to->id);
         if ($this->tell !== null) {
             ($this->tell)($to, sprintf(t('service.project_transfers.offer'), self::name($from), $project->name, $project->goal === '' ? '' : ' — ' . mb_substr($project->goal, 0, 200), self::name($from)), [[
                 new Button(t('service.project_transfers.accept'), sprintf('%s:%d:a', self::PREFIX, $transfer->id)),
@@ -89,7 +89,7 @@ final class ProjectTransfers implements CallbackHandler {
      */
     public function waitingFor(Member $who): array {
         $found = [];
-        foreach ($this->projects->offersTo($who->isOwner() ? null : $who->id) as $transfer) {
+        foreach ($this->projects->offersTo($who->isAgentOwner() ? null : $who->id) as $transfer) {
             $project = $this->projects->find($transfer->projectId);
             if ($project !== null) {
                 $found[] = [$transfer, $project];
@@ -111,7 +111,7 @@ final class ProjectTransfers implements CallbackHandler {
         if ($transfer === null || $project === null || $transfer->status !== ProjectTransfer::PENDING) {
             throw new DomainException(t('service.project_transfers.settled'));
         }
-        if ($transfer->toId === null ? !$by->isOwner() : $transfer->toId !== $by->id) {
+        if ($transfer->toId === null ? !$by->isAgentOwner() : $transfer->toId !== $by->id) {
             throw new DomainException(t('service.project_transfers.not_yours'));
         }
         $from = $this->holder($transfer->fromId);
@@ -140,7 +140,7 @@ final class ProjectTransfers implements CallbackHandler {
         if ($same !== null) {
             $this->projects->absorb($project->id, $same->id);
         }
-        $this->projects->setOwner($project->id, $transfer->toId);
+        $this->projects->setProjectOwner($project->id, $transfer->toId);
         if ($transfer->fromId !== null) {
             // the former owner goes on working with the project until the new one decides otherwise
             $this->projects->share($project->id, $transfer->fromId, 'full', $transfer->toId);

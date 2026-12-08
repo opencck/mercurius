@@ -39,8 +39,8 @@ final class MachineFilesTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->hub = new MachineHub();
-        $owner = (new InMemoryMemberRepository())->ensureOwner('telegram', '42', 'Owner');
-        $this->machine = (new InMemoryMachineRepository())->add($owner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
+        $this->machine = (new InMemoryMachineRepository())->add($agentOwner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $this->files = new MachineFiles($this->hub, new NullLogger());
         [$server, $device] = MemoryDeviceChannel::pair();
         $session = new Session($server, new Policy(), static fn() => null);

@@ -58,7 +58,7 @@ final class CommandRunner implements Runner {
         } finally {
             $this->running[$memberId]--;
         }
-        if ($memberId === Workspace::OWNERS) {
+        if ($memberId === Workspace::AGENT_OWNERS) {
             // the area has no quota of its own: its files lie in the members' folders and in the root
             return new CommandResult($result->exitCode, $result->stdout, $result->stderr, $result->timedOut, $result->cancelled, $result->durationMs, false);
         }

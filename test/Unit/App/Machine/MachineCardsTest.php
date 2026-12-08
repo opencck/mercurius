@@ -41,7 +41,7 @@ final class MachineCardsTest extends TestCase {
         $this->members = new InMemoryMemberRepository();
         $this->channel = new FakeChannel();
         $this->hub = new MachineHub();
-        $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $this->cards = new MachineCards($this->machines, $this->hub, $this->members, $this->channel, '42');
@@ -62,7 +62,7 @@ final class MachineCardsTest extends TestCase {
         return $session;
     }
 
-    public function testTheOwnerGetsACardOfAMembersMachineInPlainText(): void {
+    public function testTheAgentOwnerGetsACardOfAMembersMachineInPlainText(): void {
         $m = $this->machine(Machine::PENDING);
 
         $this->cards->pending($m);

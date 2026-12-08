@@ -112,7 +112,7 @@ final class Role {
      * @return list<self> the roles a member may get without becoming an owner, in their order
      */
     public static function grantable(): array {
-        return array_values(array_filter(self::assignable(), static fn(self $r): bool => !$r->isOwner()));
+        return array_values(array_filter(self::assignable(), static fn(self $r): bool => !$r->isAgentOwner()));
     }
 
     /**
@@ -120,21 +120,21 @@ final class Role {
      *
      * @return list<string> the names of the roles with the permission owner, in their order
      */
-    public static function ownerRoles(): array {
-        return array_values(array_map(static fn(self $r): string => $r->value, array_filter(self::assignable(), static fn(self $r): bool => $r->isOwner())));
+    public static function agentOwnerRoles(): array {
+        return array_values(array_map(static fn(self $r): string => $r->value, array_filter(self::assignable(), static fn(self $r): bool => $r->isAgentOwner())));
     }
 
-    public function isOwner(): bool {
+    public function isAgentOwner(): bool {
         return in_array(Permission::Owner, $this->permissions, true);
     }
 
     public function may(Permission $permission): bool {
-        return $this->isOwner() || in_array($permission, $this->permissions, true);
+        return $this->isAgentOwner() || in_array($permission, $this->permissions, true);
     }
 
     /** @return list<Permission> */
     public function permissions(): array {
-        return $this->isOwner() ? Permission::cases() : $this->permissions;
+        return $this->isAgentOwner() ? Permission::cases() : $this->permissions;
     }
 
     /** @return list<Permission> the permissions as the catalog keeps them, without the ones owner implies */

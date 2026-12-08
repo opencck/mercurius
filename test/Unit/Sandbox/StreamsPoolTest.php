@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 final class StreamsPoolTest extends TestCase {
     public function testMcpProcessesCountApartFromMembers(): void {
         self::assertSame(Streams::POOL_MEMBERS, Streams::pool(7));
-        self::assertSame(Streams::POOL_MEMBERS, Streams::pool(Workspace::OWNERS));
+        self::assertSame(Streams::POOL_MEMBERS, Streams::pool(Workspace::AGENT_OWNERS));
         self::assertSame(Streams::POOL_MCP, Streams::pool(Streams::MCP_BASE));
         self::assertSame(Streams::POOL_MCP, Streams::pool(Streams::MCP_BASE + 42));
     }

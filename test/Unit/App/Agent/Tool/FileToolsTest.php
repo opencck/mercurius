@@ -86,7 +86,7 @@ final class FileToolsTest extends TestCase {
     }
 
     /** spec: brief/agent-loop.md#раскладка-каталогов — the root is the owners' area: for owners only */
-    public function testAnOwnerWorksInTheOwnersAreaAndAMemberMayNot(): void {
+    public function testAnAgentOwnerWorksInTheAgentOwnersAreaAndAMemberMayNot(): void {
         /** @var \ArrayObject<int, array{int, string}> $changed */
         $changed = new \ArrayObject();
         $write = new WriteFileTool($this->sandbox);
@@ -123,21 +123,21 @@ final class FileToolsTest extends TestCase {
         self::assertCount($calls, $this->sandbox->calls, 'nothing reached the sandbox');
     }
 
-    public function testTheSharedContextOfAConversationWorksInTheOwnersArea(): void {
+    public function testTheSharedContextOfAConversationWorksInTheAgentOwnersArea(): void {
         // spec: brief/participants.md#контекст-беседы-в-личном-чате — in the shared context the folder is the root
         $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true))->withMcpContext('owners', open: true);
-        $owner = new Member(7, MemberType::Human, Role::admin(), null);
+        $agentOwner = new Member(7, MemberType::Human, Role::admin(), null);
         $write = new WriteFileTool($this->sandbox);
 
-        $prepared = $write->prepare(['path' => 'a.md', 'content' => 'x'], $owner, $policy, new NullCancellation());
+        $prepared = $write->prepare(['path' => 'a.md', 'content' => 'x'], $agentOwner, $policy, new NullCancellation());
         self::assertSame('owners', is_array($prepared) ? ($prepared['area'] ?? null) : null);
         self::assertSame(DangerClass::Irreversible, $write->danger(is_array($prepared) ? $prepared : []), 'a change of the root still waits for a card');
-        self::assertSame('own', ($write->prepare(['path' => 'a.md', 'content' => 'x', 'area' => 'own'], $owner, $policy, new NullCancellation()))['area'] ?? null, 'an asked area stays');
+        self::assertSame('own', ($write->prepare(['path' => 'a.md', 'content' => 'x', 'area' => 'own'], $agentOwner, $policy, new NullCancellation()))['area'] ?? null, 'an asked area stays');
 
         $member = new Member(8, MemberType::Human, Role::user(), null);
         self::assertArrayNotHasKey('area', (array) $write->prepare(['path' => 'a.md', 'content' => 'x'], $member, $policy, new NullCancellation()));
         $own = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true))->withMcpContext('member:7', open: true);
-        self::assertArrayNotHasKey('area', (array) $write->prepare(['path' => 'a.md', 'content' => 'x'], $owner, $own, new NullCancellation()));
+        self::assertArrayNotHasKey('area', (array) $write->prepare(['path' => 'a.md', 'content' => 'x'], $agentOwner, $own, new NullCancellation()));
     }
 
     public function testInAProjectTheFileToolsWorkInItsFolderByItsUser(): void {

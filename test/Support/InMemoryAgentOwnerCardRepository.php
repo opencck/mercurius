@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Support;
 
-use OpenCCK\Domain\Repository\OwnerCardRepository;
+use OpenCCK\Domain\Repository\AgentOwnerCardRepository;
 
-final class InMemoryOwnerCardRepository implements OwnerCardRepository {
+final class InMemoryAgentOwnerCardRepository implements AgentOwnerCardRepository {
     /** @var array<int, list<array{string, string}>> */
     public array $cards = [];
 

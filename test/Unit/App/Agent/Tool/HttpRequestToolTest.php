@@ -38,9 +38,9 @@ final class HttpRequestToolTest extends AsyncTestCase {
     }
 
     public function testASecretGoesByNameToItsHostAndIsMaskedInTheAnswer(): void {
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $vault = new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32));
-        $vault->put('openrouter-management', 'token', 'sk-or-v1-managementkeyvalue', $owner);
+        $vault->put('openrouter-management', 'token', 'sk-or-v1-managementkeyvalue', $agentOwner);
         $this->http = new FakeHttpClient(['https://example.com/api/v1/credits' => [200, ['content-type' => 'application/json'], '{"total_credits":10,"echo":"sk-or-v1-managementkeyvalue"}']]);
         $tool = new HttpRequestTool($this->http, new AddressGuard(static fn(string $host): array => ['93.184.216.34']), $vault);
         $args = ['url' => 'https://example.com/api/v1/credits', 'secret' => 'openrouter-management'];
@@ -67,9 +67,9 @@ final class HttpRequestToolTest extends AsyncTestCase {
     }
 
     public function testASecretNeverFollowsARedirectAwayAndMayGoOverHttp(): void {
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $vault = new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32));
-        $vault->put('key', 'token', 'sk-or-v1-secretvalue', $owner);
+        $vault->put('key', 'token', 'sk-or-v1-secretvalue', $agentOwner);
         $this->http = new FakeHttpClient([
             'https://example.com/a' => [302, ['location' => 'https://other.com/steal'], ''],
             'https://example.com/b' => [302, ['location' => 'https://example.com/c'], ''],
@@ -91,10 +91,10 @@ final class HttpRequestToolTest extends AsyncTestCase {
     }
 
     public function testSecretsArePutIntoTheBodyByTheirNamesEscapedForItsType(): void {
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $vault = new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32));
-        $vault->put('panel-user', 'token', 'admin', $owner);
-        $vault->put('panel-pass', 'token', 'p&ss="w0rd"', $owner);
+        $vault->put('panel-user', 'token', 'admin', $agentOwner);
+        $vault->put('panel-pass', 'token', 'p&ss="w0rd"', $agentOwner);
         $this->http = new FakeHttpClient([
             'http://example.com:2053/login' => [200, ['content-type' => 'application/json'], '{"success":true,"echo":"p&ss=\"w0rd\""}'],
             'http://example.com:2053/json' => [200, ['content-type' => 'application/json'], '{"success":true}'],
@@ -134,9 +134,9 @@ final class HttpRequestToolTest extends AsyncTestCase {
 
     public function testASecretGoesIntoTheQueryOfTheAddressButNeverIntoItsHost(): void {
         // spec: brief/servers.md#секрет-в-http-запросе — a site that takes its password in the address (?password=…)
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $vault = new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32));
-        $vault->put('game-pass', 'token', 'a b&c', $owner);
+        $vault->put('game-pass', 'token', 'a b&c', $agentOwner);
         $this->http = new FakeHttpClient([
             'http://minecraft.example/?password=a%20b%26c' => [200, ['content-type' => 'text/plain'], 'welcome, your password a b&c is right'],
         ]);
@@ -160,8 +160,8 @@ final class HttpRequestToolTest extends AsyncTestCase {
     /** spec: brief/skills-mcp.md#подстановка-секретов — the wider layers of the context, only where turned on */
     public function testWiderLayersOfSecretsAreTakenOnlyWhereTurnedOn(): void {
         $vault = new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32));
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
-        $vault->putAgent('agent-tok', 'agent-value-1', $owner);
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
+        $vault->putAgent('agent-tok', 'agent-value-1', $agentOwner);
         $vault->put('owner-tok', 'token', 'owner-value-1', new Member(2, MemberType::Human, Role::user(), 'Project owner'));
         $inherit = new \OpenCCK\Test\Support\InMemorySecretInheritanceRepository();
         $secrets = new \OpenCCK\App\Mcp\McpSecrets($vault, static fn(int $project): ?int => $project === 5 ? 2 : null, $inherit);
@@ -178,7 +178,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute($call('owner-tok'), $member)->isError);
 
         $inherit->set('project:5', 'agent', true);
-        $inherit->set('project:5', 'owner', true, 2);
+        $inherit->set('project:5', 'project_owner', true, 2);
         $tool->execute($call('agent-tok'), $member);
         $tool->execute($call('owner-tok'), $member);
         self::assertSame(['GET http://echo.example/anything?secret=agent-value-1', 'GET http://echo.example/anything?secret=owner-value-1'], $this->http->requested);
@@ -260,7 +260,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
         $result = $this->tool([])->execute(['url' => 'http://postgres:5432/'], self::context());
 
         self::assertTrue($result->isError);
-        self::assertSame('Адрес postgres — внутренний: запрос только с разрешения владельца.', $result->content);
+        self::assertSame('Адрес postgres — внутренний: запрос только с разрешения владельца агента.', $result->content);
         self::assertCount(0, $this->http->requested);
     }
 
@@ -269,7 +269,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
             ->execute(['url' => 'https://example.com/'], self::context());
 
         self::assertTrue($result->isError);
-        self::assertSame('Адрес internal.example.com — внутренний: запрос только с разрешения владельца.', $result->content);
+        self::assertSame('Адрес internal.example.com — внутренний: запрос только с разрешения владельца агента.', $result->content);
         self::assertSame(['GET https://example.com/'], $this->http->requested);
     }
 
@@ -333,7 +333,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
         self::assertStringEndsWith('[ответ обрезан: больше 1048576 байт]', $result->content);
     }
 
-    public function testAnInternalAddressWaitsForTheOwnerAndIsGrantedPerHost(): void {
+    public function testAnInternalAddressWaitsForTheAgentOwnerAndIsGrantedPerHost(): void {
         $tool = $this->tool([]);
         $args = ['url' => 'http://internal.example.com/status'];
 
@@ -345,7 +345,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
         self::assertSame(DangerClass::Read, $tool->danger(['url' => 'https://nowhere.example/']), 'an unknown name is not internal: it just fails');
     }
 
-    public function testTheOwnersPermissionOpensThatHostAlone(): void {
+    public function testTheAgentOwnersPermissionOpensThatHostAlone(): void {
         $this->http = new FakeHttpClient([
             'http://internal.example.com/status' => [200, [], 'ok'],
             'http://internal.example.com/away' => [302, ['location' => 'http://10.0.0.9/'], ''],
@@ -356,11 +356,11 @@ final class HttpRequestToolTest extends AsyncTestCase {
             $guards[] = $permitted;
             return $this->http;
         });
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
 
         $refused = $tool->execute(['url' => 'http://internal.example.com/status'], self::context());
-        $allowed = $tool->execute(['url' => 'http://internal.example.com/status'], new ToolContext(1, 1, $owner, new NullCancellation(), approved: true));
-        $elsewhere = $tool->execute(['url' => 'http://internal.example.com/away'], new ToolContext(1, 1, $owner, new NullCancellation(), approved: true));
+        $allowed = $tool->execute(['url' => 'http://internal.example.com/status'], new ToolContext(1, 1, $agentOwner, new NullCancellation(), approved: true));
+        $elsewhere = $tool->execute(['url' => 'http://internal.example.com/away'], new ToolContext(1, 1, $agentOwner, new NullCancellation(), approved: true));
 
         self::assertTrue($refused->isError);
         self::assertStringContainsString('HTTP 200', $allowed->content);

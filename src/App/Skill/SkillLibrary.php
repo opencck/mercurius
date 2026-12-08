@@ -39,7 +39,7 @@ final class SkillLibrary {
     /** where the member's skills were before 2026-11-19; SkillFolders moves them */
     public const LEGACY_MINE = 'skills';
     /** the holder of the owners' area: the global skills lie in its root */
-    public const OWNERS = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::OWNERS_AREA;
+    public const AGENT_OWNERS = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::AGENT_OWNERS_AREA;
     /** the copy of the built-in skills in the owners' area, read only */
     public const BUILTIN_COPY = '.mercurius/builtin';
     /** skills read from one folder; more are left out of the index */
@@ -141,14 +141,14 @@ final class SkillLibrary {
      *
      * @return array<string, string>|null
      */
-    private function folder(int $owner, SandboxLimits $limits, string $dir, Cancellation $cancellation): ?array {
+    private function folder(int $folderHolder, SandboxLimits $limits, string $dir, Cancellation $cancellation): ?array {
         if ($this->sandbox === null) {
             return null;
         }
         try {
             // the executor lists at most three levels down (ExecutorServer: depth 1–3); a deeper request is refused
             // whole, and a skill folder would read as empty
-            $entries = $this->sandbox->list($owner, $limits, $dir, 3, $cancellation);
+            $entries = $this->sandbox->list($folderHolder, $limits, $dir, 3, $cancellation);
         } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure) {
             return null;
         }
@@ -158,7 +158,7 @@ final class SkillLibrary {
                 continue;
             }
             try {
-                $text = $this->sandbox->fetch($owner, $limits, $dir . '/' . $entry['path'], self::EDIT_FILE_BYTES, $cancellation);
+                $text = $this->sandbox->fetch($folderHolder, $limits, $dir . '/' . $entry['path'], self::EDIT_FILE_BYTES, $cancellation);
             } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure) {
                 continue;
             }
@@ -197,8 +197,8 @@ final class SkillLibrary {
     }
 
     /** The key of the place of a skill for its use: built in, or the owner and the folder of the skills. */
-    private static function place(?int $owner, ?string $dir): string {
-        return $owner === null || $dir === null ? self::BUILTIN_PLACE : $owner . ':' . dirname($dir);
+    private static function place(?int $folderHolder, ?string $dir): string {
+        return $folderHolder === null || $dir === null ? self::BUILTIN_PLACE : $folderHolder . ':' . dirname($dir);
     }
 
     /**
@@ -326,13 +326,13 @@ final class SkillLibrary {
         }
         // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the global skills of the owners are
         //       everywhere, below the nearer places
-        $global = ['dir' => self::MINE, 'owner' => self::OWNERS, 'label' => t('skill.library.global')];
+        $global = ['dir' => self::MINE, 'owner' => self::AGENT_OWNERS, 'label' => t('skill.library.global')];
         if ($project !== null && $this->levelOf($project, $who) !== null) {
-            $owner = $project->ownerId ?? ($this->ownerId)();
-            if ($owner !== null) {
+            $folderHolder = $project->ownerId ?? ($this->ownerId)();
+            if ($folderHolder !== null) {
                 return [
-                    ['dir' => self::projectDir($project), 'owner' => $owner, 'label' => sprintf(t('skill.library.project'), $project->name)],
-                    ['dir' => self::MINE, 'owner' => $owner, 'label' => $owner === $who->id ? t('skill.library.mine') : t('skill.library.project_owner')],
+                    ['dir' => self::projectDir($project), 'owner' => $folderHolder, 'label' => sprintf(t('skill.library.project'), $project->name)],
+                    ['dir' => self::MINE, 'owner' => $folderHolder, 'label' => $folderHolder === $who->id ? t('skill.library.mine') : t('skill.library.project_owner')],
                     $global,
                 ];
             }
@@ -355,8 +355,8 @@ final class SkillLibrary {
         if (str_starts_with($skill['dir'], 'projects/')) {
             return $project !== null && $this->levelOf($project, $who)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
         }
-        if ($skill['owner'] === self::OWNERS) {
-            return $who->isOwner();
+        if ($skill['owner'] === self::AGENT_OWNERS) {
+            return $who->isAgentOwner();
         }
         return $skill['owner'] === $who->id;
     }
@@ -550,14 +550,14 @@ final class SkillLibrary {
         if ($this->sandbox === null || !$who->role->may(Permission::Skills)) {
             return null;
         }
-        $owner = $who->id;
+        $folderHolder = $who->id;
         $dir = self::MINE;
         if ($where === 'global') {
             // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the global skills are written by the owners
-            if (!$who->isOwner()) {
+            if (!$who->isAgentOwner()) {
                 return null;
             }
-            $owner = self::OWNERS;
+            $folderHolder = self::AGENT_OWNERS;
         } elseif ($where === 'project') {
             // spec: brief/participants.md#доступ-к-проектам-и-передача — a member with the write level writes the skills of the
             //       project; they lie in the sandbox of the project's owner
@@ -565,11 +565,11 @@ final class SkillLibrary {
             if ($project === null || $holder === null || $this->levelOf($project, $who)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true) {
                 return null;
             }
-            $owner = $holder;
+            $folderHolder = $holder;
             $dir = self::projectDir($project);
         }
-        $limits = ($this->limitsOf)($owner);
-        return $limits === null ? null : ['owner' => $owner, 'dir' => $dir, 'limits' => $limits];
+        $limits = ($this->limitsOf)($folderHolder);
+        return $limits === null ? null : ['owner' => $folderHolder, 'dir' => $dir, 'limits' => $limits];
     }
 
     /**
@@ -610,7 +610,7 @@ final class SkillLibrary {
      * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта
      */
     public function publishBuiltins(Cancellation $cancellation): void {
-        $limits = ($this->limitsOf)(self::OWNERS);
+        $limits = ($this->limitsOf)(self::AGENT_OWNERS);
         if ($this->sandbox === null || $limits === null || $this->builtin === []) {
             return;
         }
@@ -624,18 +624,18 @@ final class SkillLibrary {
         ksort($files);
         $version = substr(hash('sha256', serialize($files)), 0, 12);
         try {
-            if (trim($this->sandbox->fetch(self::OWNERS, $limits, self::BUILTIN_COPY . '/VERSION', 100, $cancellation)) === $version) {
+            if (trim($this->sandbox->fetch(self::AGENT_OWNERS, $limits, self::BUILTIN_COPY . '/VERSION', 100, $cancellation)) === $version) {
                 return;
             }
         } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure) {
             // no copy yet
         }
-        $this->sandbox->exec(self::OWNERS, $limits, 'skills-builtin', 'chmod -R u+w ' . self::BUILTIN_COPY . ' 2>/dev/null; rm -rf ' . self::BUILTIN_COPY, '.', 60, $cancellation);
+        $this->sandbox->exec(self::AGENT_OWNERS, $limits, 'skills-builtin', 'chmod -R u+w ' . self::BUILTIN_COPY . ' 2>/dev/null; rm -rf ' . self::BUILTIN_COPY, '.', 60, $cancellation);
         foreach ($files as $path => $text) {
-            $this->sandbox->write(self::OWNERS, $limits, self::BUILTIN_COPY . '/' . $path, $text, $cancellation);
+            $this->sandbox->write(self::AGENT_OWNERS, $limits, self::BUILTIN_COPY . '/' . $path, $text, $cancellation);
         }
-        $this->sandbox->write(self::OWNERS, $limits, self::BUILTIN_COPY . '/VERSION', $version . "\n", $cancellation);
-        $this->sandbox->exec(self::OWNERS, $limits, 'skills-builtin', 'chmod -R a-w ' . self::BUILTIN_COPY, '.', 60, $cancellation);
+        $this->sandbox->write(self::AGENT_OWNERS, $limits, self::BUILTIN_COPY . '/VERSION', $version . "\n", $cancellation);
+        $this->sandbox->exec(self::AGENT_OWNERS, $limits, 'skills-builtin', 'chmod -R a-w ' . self::BUILTIN_COPY, '.', 60, $cancellation);
         $this->logger->info('Built-in skills copied into the owners\' area', ['version' => $version]);
     }
 
@@ -644,13 +644,13 @@ final class SkillLibrary {
      *
      * @return array<string, string> name => description
      */
-    private function read(int $owner, string $dir, Cancellation $cancellation): array {
-        $limits = ($this->limitsOf)($owner);
+    private function read(int $folderHolder, string $dir, Cancellation $cancellation): array {
+        $limits = ($this->limitsOf)($folderHolder);
         if ($this->sandbox === null || $limits === null) {
             return [];
         }
         try {
-            $entries = $this->sandbox->list($owner, $limits, $dir, 2, $cancellation);
+            $entries = $this->sandbox->list($folderHolder, $limits, $dir, 2, $cancellation);
         } catch (Throwable) {
             return []; // no folder yet
         }
@@ -661,7 +661,7 @@ final class SkillLibrary {
             }
             $folder = strtolower($m[1]);
             try {
-                $raw = $this->sandbox->fetch($owner, $limits, $dir . '/' . $m[1] . '/SKILL.md', SkillBundle::READ_BYTES, $cancellation);
+                $raw = $this->sandbox->fetch($folderHolder, $limits, $dir . '/' . $m[1] . '/SKILL.md', SkillBundle::READ_BYTES, $cancellation);
                 $head = SkillBundle::head($raw);
             } catch (Throwable $e) {
                 $this->logger->notice('A skill was not read', ['dir' => $dir . '/' . $m[1], 'error' => $e::class]);

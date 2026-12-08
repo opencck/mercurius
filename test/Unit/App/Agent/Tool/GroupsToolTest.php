@@ -27,12 +27,12 @@ final class GroupsToolTest extends AsyncTestCase {
     private AgentStack $stack;
     private InMemoryGroupRepository $groups;
     private GroupsTool $tool;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([]));
-        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->groups = new InMemoryGroupRepository();
         $gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', '700', 'bot', new NullLogger());
         $this->tool = new GroupsTool($this->groups, $gate, $this->stack->channel);
@@ -43,7 +43,7 @@ final class GroupsToolTest extends AsyncTestCase {
 
     /** @param array<string, mixed> $args */
     private function call(array $args, ?Member $who = null): string {
-        $who ??= $this->owner;
+        $who ??= $this->agentOwner;
         return $this->tool->execute($args, new ToolContext(1, 1, $who, new NullCancellation()))->content;
     }
 
@@ -77,7 +77,7 @@ final class GroupsToolTest extends AsyncTestCase {
         self::assertStringContainsString('Mercurius - 368', $answer);
     }
 
-    public function testATopicIsDeletedWithTheOwnersCardAndAMissingRightIsNamed(): void {
+    public function testATopicIsDeletedWithTheAgentOwnersCardAndAMissingRightIsNamed(): void {
         // spec: brief/channels.md#форум-темы--проекты — a topic is deleted on request, irreversibly, by a bot allowed to
         self::assertSame(\OpenCCK\Domain\Agent\DangerClass::Irreversible, $this->tool->danger(['action' => 'delete_topic']));
         self::assertSame('forum:delete', $this->tool->grantKey(['action' => 'delete_topic', 'group' => '368', 'topic' => '2']));
@@ -91,7 +91,7 @@ final class GroupsToolTest extends AsyncTestCase {
         self::assertStringContainsString('администратор', $this->call(['action' => 'delete_topic', 'group' => '368', 'topic' => '3']));
     }
 
-    public function testOnlyAnOwnerManagesGroups(): void {
+    public function testOnlyAnAgentOwnerManagesGroups(): void {
         $stranger = new Member(9, MemberType::Human, Role::user(), 'Гость');
 
         self::assertStringContainsString('владел', $this->call(['action' => 'ask', 'group' => '368'], $stranger));

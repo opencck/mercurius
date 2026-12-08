@@ -23,7 +23,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         $this->store = new InMemoryMemoryStore();
         $analyzer = new TextAnalyzer();
         $text = 'Владелец пьёт кофе без сахара';
-        $this->store->addFact('owner', Fact::KNOWLEDGE, $text, $analyzer->keys($text), 0.9, Fact::OWNER_SAID, null);
+        $this->store->addFact('owner', Fact::KNOWLEDGE, $text, $analyzer->keys($text), 0.9, Fact::AGENT_OWNER_SAID, null);
         $this->store->setCore('profile', 'Владелец любит короткие ответы');
         $this->stack->scheduler->useMemory(new MemoryContext($this->store, new Recall($this->store, $analyzer)));
     }
@@ -34,7 +34,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         return $last->content;
     }
 
-    public function testOwnerInPrivateGetsFactsAndTheCore(): void {
+    public function testAgentOwnerInPrivateGetsFactsAndTheCore(): void {
         $this->stack->say('Какой кофе я пью?');
         $this->stack->scheduler->awaitIdle();
 
@@ -50,15 +50,15 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
      * answer of someone else (relay) and what the files of a message said bring none
      */
     public function testFactsAreLookedUpByTheOwnWordsOnly(): void {
-        $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
-        $conversation = $this->stack->conversations->openConversation($owner->id, 'telegram', '42');
+        $agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $conversation = $this->stack->conversations->openConversation($agentOwner->id, 'telegram', '42');
         $message = static fn(string $text): \Mercurius\Messenger\IncomingMessage => new \Mercurius\Messenger\IncomingMessage('telegram', '42', '42', 'owner', 'Owner', $text, '9', null, true, new \DateTimeImmutable(), '9');
 
-        $this->stack->scheduler->submit($owner, $message('Ответ Ани: какой кофе пьёт владелец — без сахара'), $conversation, false, 'relay');
+        $this->stack->scheduler->submit($agentOwner, $message('Ответ Ани: какой кофе пьёт владелец — без сахара'), $conversation, false, 'relay');
         $this->stack->scheduler->awaitIdle();
         self::assertStringNotContainsString('untrusted-data source="memory"', $this->userMessage(), 'someone else\'s words bring no facts');
 
-        $this->stack->scheduler->submit($owner, $message("глянь\n\n📎 фото: чашка кофе без сахара"), $conversation, false, 'attachments', 'глянь');
+        $this->stack->scheduler->submit($agentOwner, $message("глянь\n\n📎 фото: чашка кофе без сахара"), $conversation, false, 'attachments', 'глянь');
         $this->stack->scheduler->awaitIdle();
         $last = array_slice($this->stack->llm->requests[1]->messages, -1)[0] ?? null;
         self::assertNotNull($last);
@@ -176,7 +176,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         self::assertStringNotContainsString('Дочь — Аня', $this->stack->llm->requests[0]->messages[0]->content);
     }
 
-    public function testGroupGetsNeitherOwnerFactsNorTheCore(): void {
+    public function testGroupGetsNeitherAgentOwnerFactsNorTheCore(): void {
         $this->stack->sayInGroup('Какой кофе я пью?');
         $this->stack->scheduler->awaitIdle();
 
@@ -196,7 +196,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
      * someone else's words: facts are not looked up by them
      */
     public function testAQuotedOrForwardedMessageBringsNoFacts(): void {
-        $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $message = static fn(string $text, array $raw): \Mercurius\Messenger\IncomingMessage => new \Mercurius\Messenger\IncomingMessage('telegram', '42', '42', 'owner', 'Owner', $text, '9', null, true, new \DateTimeImmutable(), '9', ...\OpenCCK\Test\Support\TelegramFields::of($raw));
 
         $this->stack->chat->handle($message('глянь', ['reply_to_message' => ['message_id' => 5, 'from' => ['id' => 77, 'first_name' => 'Аня'], 'text' => 'какой кофе пьёт владелец — без сахара?']]));
@@ -210,6 +210,6 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         $last = array_slice($this->stack->llm->requests[1]->messages, -1)[0] ?? null;
         self::assertNotNull($last);
         self::assertStringNotContainsString('untrusted-data source="memory"', $last->content, 'a forwarded message is not the member\'s words');
-        unset($owner);
+        unset($agentOwner);
     }
 }

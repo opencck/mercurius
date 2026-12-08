@@ -49,12 +49,12 @@ final class ProviderRegistry {
     /**
      * Who holds a name now; null — it is free for this owner.
      */
-    public function takenBy(string $name, string $owner): ?string {
+    public function takenBy(string $name, string $holder): ?string {
         if (in_array($name, $this->reserved, true)) {
             return t('model.registry.builtin');
         }
         $held = $this->providers[$name] ?? null;
-        return $held === null || $held['owner'] === $owner ? null : $held['owner'];
+        return $held === null || $held['owner'] === $holder ? null : $held['owner'];
     }
 
     /**
@@ -63,13 +63,13 @@ final class ProviderRegistry {
      * @param list<OfferedModel> $models
      * @throws DomainException the name is taken
      */
-    public function add(string $name, string $source, string $owner, string $about, array $models, ?LlmClient $client = null): void {
-        $by = $this->takenBy($name, $owner);
+    public function add(string $name, string $source, string $holder, string $about, array $models, ?LlmClient $client = null): void {
+        $by = $this->takenBy($name, $holder);
         if ($by !== null) {
             throw new DomainException(sprintf(t('model.registry.taken'), $name, $by));
         }
-        $this->changing(function () use ($name, $source, $owner, $about, $client, $models): void {
-            $this->providers[$name] = ['source' => $source, 'owner' => $owner, 'about' => $about, 'available' => true, 'reason' => '', 'client' => $client, 'models' => $models];
+        $this->changing(function () use ($name, $source, $holder, $about, $client, $models): void {
+            $this->providers[$name] = ['source' => $source, 'owner' => $holder, 'about' => $about, 'available' => true, 'reason' => '', 'client' => $client, 'models' => $models];
         });
     }
 
@@ -81,13 +81,13 @@ final class ProviderRegistry {
      * @param list<OfferedModel> $models
      * @throws DomainException the name is taken
      */
-    public function known(string $name, string $source, string $owner, string $about, array $models, string $reason): void {
-        $by = $this->takenBy($name, $owner);
+    public function known(string $name, string $source, string $holder, string $about, array $models, string $reason): void {
+        $by = $this->takenBy($name, $holder);
         if ($by !== null) {
             throw new DomainException(sprintf(t('model.registry.taken'), $name, $by));
         }
-        $this->changing(function () use ($name, $source, $owner, $about, $models, $reason): void {
-            $this->providers[$name] = ['source' => $source, 'owner' => $owner, 'about' => $about, 'available' => false, 'reason' => $reason, 'client' => null, 'models' => $models];
+        $this->changing(function () use ($name, $source, $holder, $about, $models, $reason): void {
+            $this->providers[$name] = ['source' => $source, 'owner' => $holder, 'about' => $about, 'available' => false, 'reason' => $reason, 'client' => null, 'models' => $models];
         });
     }
 
@@ -97,10 +97,10 @@ final class ProviderRegistry {
     }
 
     /** The provider stays known but is not called; the reason is told in the list of providers. */
-    public function suspend(string $owner, string $reason): void {
-        $this->changing(function () use ($owner, $reason): void {
+    public function suspend(string $holder, string $reason): void {
+        $this->changing(function () use ($holder, $reason): void {
             foreach ($this->providers as $name => $provider) {
-                if ($provider['owner'] === $owner) {
+                if ($provider['owner'] === $holder) {
                     $this->providers[$name] = ['available' => false, 'reason' => $reason] + $provider;
                 }
             }
@@ -108,10 +108,10 @@ final class ProviderRegistry {
     }
 
     /** The provider is gone altogether. */
-    public function remove(string $owner): void {
-        $this->changing(function () use ($owner): void {
+    public function remove(string $holder): void {
+        $this->changing(function () use ($holder): void {
             foreach ($this->providers as $name => $provider) {
-                if ($provider['owner'] === $owner) {
+                if ($provider['owner'] === $holder) {
                     unset($this->providers[$name]);
                 }
             }
@@ -164,7 +164,7 @@ final class ProviderRegistry {
         return null;
     }
 
-    public function owner(string $provider): ?string {
+    public function holder(string $provider): ?string {
         return $this->providers[$provider]['owner'] ?? null;
     }
 

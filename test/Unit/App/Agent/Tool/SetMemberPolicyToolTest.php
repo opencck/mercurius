@@ -23,7 +23,7 @@ final class SetMemberPolicyToolTest extends TestCase {
     protected function setUp(): void {
         $members = new InMemoryMemberRepository();
         $members->put(new Member(7, MemberType::Human, Role::user(), 'Гость'), 'telegram', '7');
-        $members->ensureOwner('telegram', '42', 'Владелец');
+        $members->ensureAgentOwner('telegram', '42', 'Владелец');
         $this->policies = new InMemoryPolicyRepository();
         $this->tool = new SetMemberPolicyTool($members, new PolicyService($this->policies, new RunLimits(30, 400_000, 900, 120)));
     }
@@ -49,7 +49,7 @@ final class SetMemberPolicyToolTest extends TestCase {
         }
     }
 
-    public function testRightsAreGivenOnlyWithACardAndOnlyInTheOwnersPrivateChat(): void {
+    public function testRightsAreGivenOnlyWithACardAndOnlyInTheAgentOwnersPrivateChat(): void {
         $members = new InMemoryMemberRepository();
         $members->put(new Member(7, MemberType::Human, Role::user(), 'Гость'), 'telegram', '7');
         // spec: brief/participants.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
@@ -62,14 +62,14 @@ final class SetMemberPolicyToolTest extends TestCase {
         self::assertFalse($tool->execute(['member_id' => 7, 'max_turns' => 5], self::context(Role::admin()))->isError);
     }
 
-    public function testNonOwnerCannotChangePolicies(): void {
+    public function testNonAgentOwnerCannotChangePolicies(): void {
         $result = $this->tool->execute(['member_id' => 7, 'max_turns' => 5], self::context(Role::user()));
 
         self::assertTrue($result->isError);
         self::assertSame([], $this->policies->policies);
     }
 
-    public function testPolicyChangeIsCappedByOwner(): void {
+    public function testPolicyChangeIsCappedByAgentOwner(): void {
         $result = $this->tool->execute(['member_id' => 7, 'tools' => ['http_request'], 'max_turns' => 100], self::context(Role::admin()));
 
         self::assertFalse($result->isError);
@@ -77,7 +77,7 @@ final class SetMemberPolicyToolTest extends TestCase {
         self::assertStringContainsString('"tools":["http_request"]', $result->content);
     }
 
-    public function testOwnerPolicyIsNotEditable(): void {
+    public function testAgentOwnerPolicyIsNotEditable(): void {
         self::assertTrue($this->tool->execute(['member_id' => 1, 'max_turns' => 5], self::context(Role::admin()))->isError);
     }
 

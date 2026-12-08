@@ -28,14 +28,14 @@ use OpenCCK\Test\Support\SshFixture;
 final class SshEntryToolTest extends AsyncTestCase {
     private SshFixture $ssh;
     private SshTarget $target;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         $this->ssh = new SshFixture();
         $server = $this->ssh->entry('project:2', 'web', ['--host=10.0.0.5', '--user=deploy']);
         $this->target = $this->ssh->entries->target($server) ?? self::fail();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
     }
 
     /** @param list<string> $confirmGroups */
@@ -68,7 +68,7 @@ final class SshEntryToolTest extends AsyncTestCase {
 
     private function context(bool $approved = false): ToolContext {
         $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true))->withMcpContext('project:2', open: true);
-        return new ToolContext(5, 1, $this->owner, new NullCancellation(), approved: $approved, policy: $policy);
+        return new ToolContext(5, 1, $this->agentOwner, new NullCancellation(), approved: $approved, policy: $policy);
     }
 
     public function testACommandIsClassifiedJournalledAndRunByTheProcess(): void {
@@ -88,7 +88,7 @@ final class SshEntryToolTest extends AsyncTestCase {
         self::assertSame(['start', 'done'], array_column($this->ssh->audit->records, 'event'));
     }
 
-    public function testNeverIsRefusedWithoutTheOwner(): void {
+    public function testNeverIsRefusedWithoutTheAgentOwner(): void {
         $result = $this->tool('run')->execute(['command' => 'rm -rf /'], $this->context());
 
         self::assertTrue($result->isError);
@@ -108,7 +108,7 @@ final class SshEntryToolTest extends AsyncTestCase {
         self::assertSame(['read', 'change'], [$this->ssh->audit->records[0]['class'], $this->ssh->audit->records[2]['class']]);
     }
 
-    public function testAForbiddenPlaceIsNotWrittenWithoutTheOwner(): void {
+    public function testAForbiddenPlaceIsNotWrittenWithoutTheAgentOwner(): void {
         $tool = $this->tool('write_file');
 
         $result = $tool->execute(['path' => '/root/.ssh/authorized_keys', 'content' => 'k'], $this->context());

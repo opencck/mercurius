@@ -16,7 +16,7 @@ use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\ValidatedCall;
 use OpenCCK\App\Agent\Trace\AgentEvents;
 use OpenCCK\App\Agent\Trace\NullEvents;
-use OpenCCK\App\Service\OwnerDirectory;
+use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Agent\Approval;
 use OpenCCK\Domain\Agent\ApprovalStatus;
 use OpenCCK\Domain\Agent\Run;
@@ -58,7 +58,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         private readonly ApprovalRepository $approvals,
         private readonly MemberRepository $members,
         private readonly Channel $channel,
-        private readonly OwnerDirectory|string $ownerChatId,
+        private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly int $timeoutSeconds,
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly AgentEvents $events = new NullEvents(),
@@ -79,7 +79,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
 
     public function request(Run $run, ValidatedCall $call, Member $member, ?Member $decider = null): void {
         // spec: brief/skills-mcp.md#ящики-участников-и-проектов — the card of a member's own thing goes to that member
-        $chat = $decider === null ? OwnerDirectory::chat($this->ownerChatId) : $this->privateChat($decider);
+        $chat = $decider === null ? AgentOwnerDirectory::chat($this->agentOwnerChatId) : $this->privateChat($decider);
         $args = $call->args ?? [];
         // spec: brief/agent-loop.md#разрешения-навсегда — every action has a key: its own, else "any call of this tool"
         $keys = GrantKeys::of($call->tool, $args, $call->call->name);
@@ -382,7 +382,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      */
     public function askNeeds(string $area, string $title): void {
         $needs = $this->approvals->needs($area);
-        $chat = OwnerDirectory::chat($this->ownerChatId);
+        $chat = AgentOwnerDirectory::chat($this->agentOwnerChatId);
         if ($needs === null || $needs->cardMessageId !== null) {
             return;
         }
@@ -434,7 +434,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      *
      * spec: brief/agent-loop.md#разрешения-навсегда
      */
-    public function allow(Member $owner, string $argument): string {
+    public function allow(Member $agentOwner, string $argument): string {
         $parts = preg_split('~\s+~', trim($argument)) ?: [];
         $outside = strtolower((string) end($parts)) === 'outside';
         if ($outside) {
@@ -452,7 +452,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         if ($key === null) {
             return t('agent.grants.allow_usage');
         }
-        $this->approvals->addGrant($owner->id, $key, null, $outside);
+        $this->approvals->addGrant($agentOwner->id, $key, null, $outside);
         $this->logger->info('Grant saved by command', ['key' => $key, 'outside' => $outside]);
         return sprintf(t('agent.grants.allowed'), GrantKeys::label($key)) . ($outside ? t('agent.grants.saved_outside') : '');
     }

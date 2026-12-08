@@ -28,37 +28,37 @@ abstract class MemberStoreContract extends AsyncTestCase {
         self::assertNull($this->members->externalId($visitor->id, 'slack'));
     }
 
-    public function testAnotherActivePersonBecomesAnOwner(): void {
-        $owner = $this->members->ensureOwner('telegram', 'owner-' . $this->externalId, 'Владелец');
+    public function testAnotherActivePersonBecomesAnAgentOwner(): void {
+        $agentOwner = $this->members->ensureAgentOwner('telegram', 'owner-' . $this->externalId, 'Владелец');
         $next = $this->members->createVisitor('telegram', $this->externalId, 'Второй');
         $this->members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
         $agent = $this->members->createAgent('agent-' . $this->externalId, Role::user());
-        $before = $this->members->countActivePeople(Role::ownerRoles());
+        $before = $this->members->countActivePeople(Role::agentOwnerRoles());
         try {
-            self::assertFalse($this->members->addOwner($agent->id), 'an agent does not own');
-            self::assertFalse($this->members->addOwner($owner->id), 'already an owner');
+            self::assertFalse($this->members->addAgentOwner($agent->id), 'an agent does not own');
+            self::assertFalse($this->members->addAgentOwner($agentOwner->id), 'already an owner');
 
-            self::assertTrue($this->members->addOwner($next->id));
+            self::assertTrue($this->members->addAgentOwner($next->id));
 
-            self::assertTrue($this->members->find($next->id)?->isOwner());
-            self::assertTrue($this->members->find($owner->id)?->isOwner(), 'nobody stops being an owner by it');
-            self::assertSame($before + 1, $this->members->countActivePeople(Role::ownerRoles()));
+            self::assertTrue($this->members->find($next->id)?->isAgentOwner());
+            self::assertTrue($this->members->find($agentOwner->id)?->isAgentOwner(), 'nobody stops being an owner by it');
+            self::assertSame($before + 1, $this->members->countActivePeople(Role::agentOwnerRoles()));
         } finally {
             // the store is shared with other tests on the server
             $this->members->setRole($next->id, Role::user(), MemberStatus::Active);
         }
     }
 
-    public function testTheLastOwnerKeepsTheRole(): void {
-        $owner = $this->members->ensureOwner('telegram', 'owner-' . $this->externalId, 'Владелец');
+    public function testTheLastAgentOwnerKeepsTheRole(): void {
+        $agentOwner = $this->members->ensureAgentOwner('telegram', 'owner-' . $this->externalId, 'Владелец');
         $agent = $this->members->createAgent('agent-' . $this->externalId, Role::user());
-        if ($this->members->countActivePeople(Role::ownerRoles()) > 1) {
+        if ($this->members->countActivePeople(Role::agentOwnerRoles()) > 1) {
             self::markTestSkipped('the shared store has other owners');
         }
 
-        self::assertNull($this->members->setRole($owner->id, Role::user(), MemberStatus::Active));
+        self::assertNull($this->members->setRole($agentOwner->id, Role::user(), MemberStatus::Active));
         self::assertNull($this->members->setRole($agent->id, Role::admin(), MemberStatus::Active), 'an agent is never an owner');
-        self::assertTrue($this->members->find($owner->id)?->isOwner());
+        self::assertTrue($this->members->find($agentOwner->id)?->isAgentOwner());
     }
 
     public function testVisitorIsDecidedOnce(): void {

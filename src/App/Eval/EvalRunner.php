@@ -50,7 +50,7 @@ final class EvalRunner {
         private readonly ConversationRepository $conversations,
         private readonly LlmCallRepository $calls,
         /** the owner the tasks run as */
-        private readonly Member $owner,
+        private readonly Member $agentOwner,
         /** a judge of another kind (a judging service); null — the judge model, when set */
         private readonly ?EvalJudge $judge = null,
     ) {}
@@ -75,16 +75,16 @@ final class EvalRunner {
         $transcript = $this->transcript;
         $conversations = $this->conversations;
         $loop = new AgentLoop($this->llm, $runs, $transcript, $conversations, $this->calls, $registry, new ToolExecutor(), 2000, null, 10);
-        $owner = $this->owner;
+        $agentOwner = $this->agentOwner;
         $limits = new RunLimits(8, 80_000, 240, 30);
         // a conversation of its own every time: no history of an earlier run of the task gets in
         $chat = $task->id . '-' . bin2hex(random_bytes(4));
-        $conversation = $conversations->openConversation($owner->id, 'eval', $chat);
-        $conversations->setMeta($conversation, PromptBuilder::system($owner, new DateTimeImmutable(), notes: $promptNotes), $model, SystemPrompt::VERSION);
-        $run = $runs->start($conversation, $owner->id, $model, $limits) ?? throw new \RuntimeException('run did not start');
+        $conversation = $conversations->openConversation($agentOwner->id, 'eval', $chat);
+        $conversations->setMeta($conversation, PromptBuilder::system($agentOwner, new DateTimeImmutable(), notes: $promptNotes), $model, SystemPrompt::VERSION);
+        $run = $runs->start($conversation, $agentOwner->id, $model, $limits) ?? throw new \RuntimeException('run did not start');
         $transcript->appendUser($conversation, $run->id, $task->prompt);
         try {
-            $final = $loop->run($run, new MemberPolicy(null, $limits, null, false), $owner, new SilentObserver(), new NullCancellation());
+            $final = $loop->run($run, new MemberPolicy(null, $limits, null, false), $agentOwner, new SilentObserver(), new NullCancellation());
             $conversations->close('eval', $chat);
         } catch (Throwable $e) {
             return ['task' => $task->id, 'category' => $task->category, 'score' => 0.0, 'checks' => 0.0, 'judge' => null, 'tokens' => 0, 'calls' => [], 'answer' => '', 'failures' => ['run crashed: ' . $e::class], 'reason' => ''];

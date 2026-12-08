@@ -1,27 +1,10 @@
 {
     "G-01": {
-        "": 1326,
-        "clients/connect": 2,
-        "clients/desktop": 4,
-        "mcp/a2a": 9,
-        "mcp/gemini-api": 5,
-        "mcp/ssh": 3,
-        "packages/connectors": 1,
-        "packages/device": 1,
-        "packages/i18n": 1,
-        "packages/llm": 6,
-        "packages/memory": 16,
-        "packages/peer": 2,
-        "services/antigravity": 15,
-        "services/browser": 9,
-        "services/claude-code": 9,
-        "services/llama": 1,
-        "services/web": 3,
-        "services/whisper": 1,
-        "skills/memory-file": 1
+        "": 17,
+        "packages/memory": 2
     },
     "G-02": {
-        "packages/i18n": 466
+        "packages/i18n": 19
     },
     "G-03": {
         "": 3
@@ -30,8 +13,7 @@
         "": 3
     },
     "G-05": {
-        "": 1610,
-        "packages/memory": 2
+        "": 2
     },
     "G-06": {
         "": 746,

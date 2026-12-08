@@ -65,25 +65,25 @@ final class PartialImport {
      *
      * @return list<string> the names of the skills written
      */
-    public function skills(string $staging, int $owner, Cancellation $cancellation): array {
+    public function skills(string $staging, int $memberId, Cancellation $cancellation): array {
         if ($this->sandbox === null || $this->limitsOf === null) {
             throw new RuntimeException('no sandbox');
         }
-        $limits = ($this->limitsOf)($owner);
+        $limits = ($this->limitsOf)($memberId);
         if ($limits === null) {
             throw new RuntimeException('no sandbox limits of the owner');
         }
         // spec: brief/participants.md#свои-роли — an archive of either version: the old role owner, or a role with the
         //       permission owner; the earliest such person is the owner whose skills come in
-        $ownerRoles = ['owner'];
+        $agentOwnerRoles = ['owner'];
         foreach ($this->table($staging, 'roles') as $row) {
             if (is_string($row['name'] ?? null) && in_array('owner', explode(',', trim($row['permissions'] ?? '', '{}')), true)) {
-                $ownerRoles[] = $row['name'];
+                $agentOwnerRoles[] = $row['name'];
             }
         }
         $from = null;
         foreach ($this->table($staging, 'members') as $row) {
-            if (in_array($row['role'] ?? null, $ownerRoles, true) && ($row['kind'] ?? 'human') === 'human' && is_numeric($row['id'] ?? null)) {
+            if (in_array($row['role'] ?? null, $agentOwnerRoles, true) && ($row['kind'] ?? 'human') === 'human' && is_numeric($row['id'] ?? null)) {
                 $from = $from === null ? (int) $row['id'] : min($from, (int) $row['id']);
             }
         }
@@ -102,7 +102,7 @@ final class PartialImport {
         }
         $existing = [];
         try {
-            foreach ($this->sandbox->list($owner, $limits, \OpenCCK\App\Skill\SkillLibrary::MINE, 1, $cancellation) as $entry) {
+            foreach ($this->sandbox->list($memberId, $limits, \OpenCCK\App\Skill\SkillLibrary::MINE, 1, $cancellation) as $entry) {
                 // paths relative to the listed folder: the first part is the skill
                 $path = str_starts_with($entry['path'], './') ? substr($entry['path'], 2) : $entry['path'];
                 $existing[explode('/', $path)[0]] = true;
@@ -119,7 +119,7 @@ final class PartialImport {
             }
             foreach (self::files($base . '/' . $name) as $relative) {
                 $bytes = (string) file_get_contents($base . '/' . $name . '/' . $relative);
-                $this->sandbox->put($owner, $limits, \OpenCCK\App\Skill\SkillLibrary::MINE . '/' . $name . '/' . $relative, $bytes, $cancellation);
+                $this->sandbox->put($memberId, $limits, \OpenCCK\App\Skill\SkillLibrary::MINE . '/' . $name . '/' . $relative, $bytes, $cancellation);
             }
             $written[] = $name;
         }

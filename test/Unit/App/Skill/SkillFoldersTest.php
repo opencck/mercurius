@@ -41,7 +41,7 @@ final class SkillFoldersTest extends TestCase {
         self::assertDirectoryExists($dir . '/skills');
     }
 
-    public function testEveryMemberAndProjectIsMovedInItsOwnersSandbox(): void {
+    public function testEveryMemberAndProjectIsMovedInItsAgentOwnersSandbox(): void {
         $sandbox = new FakeSandbox();
         $limits = new SandboxLimits(1_000_000_000, 64, 60, 0, 2);
         $folders = new SkillFolders($sandbox, static fn(int $id): ?SandboxLimits => $id === 9 ? null : $limits, static fn(): string => '2026-11-19');

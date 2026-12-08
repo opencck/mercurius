@@ -160,7 +160,7 @@ final class RunScheduler {
         if (!\OpenCCK\App\Service\PlaceKind::shared($meta->chatId)) {
             return false;
         }
-        if (!$member->isOwner() || $this->speakers === null) {
+        if (!$member->isAgentOwner() || $this->speakers === null) {
             return true;
         }
         foreach (($this->speakers)($meta->channel, $meta->chatId, $meta->threadId) as $userId) {
@@ -248,10 +248,10 @@ final class RunScheduler {
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a chat of a project gets the project's
         //       connections, a private chat the member's own; a group without a project none
         // spec: brief/participants.md#контекст-беседы-в-личном-чате — the shared context of the owners has their connections
-        $owners = $members === null && $this->placeOf($meta, $member)->kind === \OpenCCK\App\Service\ConversationPlace::OWNERS;
+        $inAgentOwnersContext = $members === null && $this->placeOf($meta, $member)->kind === \OpenCCK\App\Service\ConversationPlace::AGENT_OWNERS;
         $policy = $policy->withMcpContext(match (true) {
             $members !== null => 'project:' . $members->id,
-            $owners => \OpenCCK\App\Service\ConversationPlace::OWNERS,
+            $inAgentOwnersContext => \OpenCCK\App\Service\ConversationPlace::AGENT_OWNERS,
             $meta !== null && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) => 'member:' . $member->id,
             default => null,
         // spec: brief/agent-loop.md#папка-контекста — a project works in its own folder, by its own user
@@ -277,10 +277,10 @@ final class RunScheduler {
             }
             if ($speaker === null || $speaker->status !== \OpenCCK\Domain\Entity\MemberStatus::Active) {
                 $visitor ??= $this->policies->visitor();
-                $policy = $policy->narrowedBy($visitor, ownersRun: $member->isOwner());
+                $policy = $policy->narrowedBy($visitor, agentOwnersRun: $member->isAgentOwner());
                 continue;
             }
-            $policy = $policy->narrowedBy($this->policies->forMember($speaker), ownersRun: $member->isOwner());
+            $policy = $policy->narrowedBy($this->policies->forMember($speaker), agentOwnersRun: $member->isAgentOwner());
         }
         return $policy;
     }
@@ -298,9 +298,9 @@ final class RunScheduler {
     }
 
     private function jobRunsOf(Run $run): ?JobRuns {
-        foreach ($this->jobRuns as $owner) {
-            if ($owner->owns($run)) {
-                return $owner;
+        foreach ($this->jobRuns as $agentOwner) {
+            if ($agentOwner->owns($run)) {
+                return $agentOwner;
             }
         }
         return null;
@@ -421,7 +421,7 @@ final class RunScheduler {
         // A run being stopped takes no more steering: the message waits and starts the next run.
         $run = isset($this->stopping[$conversationId]) ? null : $this->runs->active($conversationId);
         // spec: brief/agent-loop.md#подтверждения-и-запреты — a text from the owner while the run waits is a denial with that reason
-        if ($run !== null && $run->status === RunStatus::WaitingApproval && $member->isOwner() && $this->approvals?->denyPending($run->id, $text, t('agent.run_scheduler.otkazano_vladelets_otvetil_tekstom'), $member->id) === true) {
+        if ($run !== null && $run->status === RunStatus::WaitingApproval && $member->isAgentOwner() && $this->approvals?->denyPending($run->id, $text, t('agent.run_scheduler.otkazano_vladelets_otvetil_tekstom'), $member->id) === true) {
             $this->resumeRun($run->id);
             return;
         }
@@ -494,9 +494,9 @@ final class RunScheduler {
         if ($run === null || $run->status !== RunStatus::WaitingApproval) {
             return;
         }
-        $owner = $this->jobRunsOf($run);
-        if ($owner !== null) {
-            $owner->continueRun($run, true);
+        $agentOwner = $this->jobRunsOf($run);
+        if ($agentOwner !== null) {
+            $agentOwner->continueRun($run, true);
             return;
         }
         // The fiber that paused the run may still be finishing its last step.
@@ -564,9 +564,9 @@ final class RunScheduler {
                     $this->events->runFinished($run->id, 'failed', 'interrupted by a restart', $run->activeMs);
                     continue;
                 }
-                $owner = $this->jobRunsOf($run);
-                if ($owner !== null) {
-                    $owner->continueRun($run, false);
+                $agentOwner = $this->jobRunsOf($run);
+                if ($agentOwner !== null) {
+                    $agentOwner->continueRun($run, false);
                     continue;
                 }
                 $this->resume($run);
@@ -786,7 +786,7 @@ final class RunScheduler {
         if ($this->memory !== null) {
             try {
                 // spec: brief/participants.md#несколько-пользователей — a member gets their own layer 1, never the owner's
-                $parts[] = $this->memory->core($member->isOwner() ? \Mercurius\Memory\App\Audience::OWNER : \Mercurius\Memory\App\Audience::member($member->id));
+                $parts[] = $this->memory->core($member->isAgentOwner() ? \Mercurius\Memory\App\Audience::AGENT_OWNER : \Mercurius\Memory\App\Audience::member($member->id));
             } catch (Throwable $e) {
                 $this->logger->warning('Memory core is not available', ['error' => $e::class]);
             }
@@ -934,7 +934,7 @@ final class RunScheduler {
         $memory = $this->memory;
         $scopes = $this->audience()->scopes($member, $meta->id);
         // spec: brief/memory.md#факты — the names of the owners and of the one who writes bring no facts by themselves
-        $selfNames = array_values(array_filter(array_map(static fn(Member $m): ?string => $m->displayName, [$member, ...$this->members->owners()]), static fn(?string $n): bool => $n !== null && trim($n) !== ''));
+        $selfNames = array_values(array_filter(array_map(static fn(Member $m): ?string => $m->displayName, [$member, ...$this->members->agentOwners()]), static fn(?string $n): bool => $n !== null && trim($n) !== ''));
         try {
             // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — a slow recall does not hold the answer: after the time
             //       the run starts without it

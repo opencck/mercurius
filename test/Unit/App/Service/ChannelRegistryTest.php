@@ -36,7 +36,7 @@ final class ChannelRegistryTest extends AsyncTestCase {
         $this->registry->handleMembership(new IncomingMembership('telegram', '-1002', 'Блог', $type, '42', 'Owner', $status, 'left', (string) ++$this->update, $rights));
     }
 
-    public function testAnAdminWithTheRightToPostMakesTheChannelAvailableAndTheOwnerIsTold(): void {
+    public function testAnAdminWithTheRightToPostMakesTheChannelAvailableAndTheAgentOwnerIsTold(): void {
         $this->member('administrator', ['can_post_messages' => true, 'can_edit_messages' => true, 'can_delete_messages' => false]);
 
         $channel = $this->channels->find('telegram', '-1002');

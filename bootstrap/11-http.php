@@ -28,7 +28,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Amp\Websocket\Parser\Rfc6455ParserFactory $a2aParser
  * @var OpenCCK\App\Peer\A2aServer|null $a2aServer
  * @var OpenCCK\App\Api\ApiKeys $apiKeys
- * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
+ * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\App\Service\EffortCommands $effortCommands
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
@@ -341,7 +341,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         $names = array_map(static fn(array $s): string => $s['name'], $vault->projectNames((int) $m[1]));
         $now = $secretInheritance->of($context);
         $word = static fn(bool $on): string => \Mercurius\I18n\t($on ? 'service.server_commands.inherit_on_word' : 'service.server_commands.inherit_off_word');
-        return \Mercurius\I18n\t('self.secrets') . "\n\n" . sprintf(\Mercurius\I18n\t('self.secrets_here'), $names === [] ? '—' : implode(', ', $names), $word($now['owner']), $word($now['agent']));
+        return \Mercurius\I18n\t('self.secrets') . "\n\n" . sprintf(\Mercurius\I18n\t('self.secrets_here'), $names === [] ? '—' : implode(', ', $names), $word($now['projectOwner']), $word($now['agent']));
     },
     // spec: brief/connections.md#наблюдаемость-машин — whether machines can connect and the machines of the caller's context
     'machines' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => (new \OpenCCK\App\Agent\Tool\Self\MachinesTopic($machineRepository, $machineHub, $machinesOff))->text($c),
@@ -375,7 +375,7 @@ $apiSocket = new \OpenCCK\Infrastructure\API\Handler\ApiSocketHandler($apiGatewa
 // spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients of /connect/ws ride the same gateway
 $deviceChat->useGateway($apiGateway);
 // spec: brief/connections.md#клиент-для-рабочего-стола — a card for an owner whose client is closed goes to a messenger
-$ownerDirectory->useReach(static fn(string $channel, int $memberId): bool => $channel !== \Mercurius\Messenger\Websocket\WebsocketChannel::NAME || $apiGateway->online($memberId));
+$agentOwnerDirectory->useReach(static fn(string $channel, int $memberId): bool => $channel !== \Mercurius\Messenger\Websocket\WebsocketChannel::NAME || $apiGateway->online($memberId));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
     $http,

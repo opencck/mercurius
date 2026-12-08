@@ -67,7 +67,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         $this->leaderKey = AgentIdentity::generate();
         $this->followerKey = AgentIdentity::generate();
         $follower = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok')]));
-        $follower->members->ensureOwner('telegram', '42', 'Owner');
+        $follower->members->ensureAgentOwner('telegram', '42', 'Owner');
         $peers = new InMemoryPeerRepository();
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
         $server = new A2aServer($peers, $follower->members, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', self::FOLLOWER, 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance');

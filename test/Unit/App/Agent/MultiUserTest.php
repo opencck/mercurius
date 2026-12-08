@@ -23,25 +23,25 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
 final class MultiUserTest extends AsyncTestCase {
     public function testAUserWorksWithTheirOwnProjectsOnly(): void {
         $members = new \OpenCCK\Test\Support\InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $visitor = $members->createVisitor('telegram', '7', 'Сергей');
         $user = $members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($user);
         $projects = new InMemoryProjectRepository();
         $conversations = new InMemoryConversationRepository();
-        $ownerChat = $conversations->openConversation($owner->id, 'telegram', '42');
+        $agentOwnerChat = $conversations->openConversation($agentOwner->id, 'telegram', '42');
         $userChat = $conversations->openConversation($user->id, 'telegram', '7');
         $edit = new ProjectEditTool($projects, $conversations);
         $view = new ProjectTool($projects, $conversations);
-        $asOwner = new ToolContext(1, $ownerChat, $owner, new NullCancellation());
+        $asAgentOwner = new ToolContext(1, $agentOwnerChat, $agentOwner, new NullCancellation());
         $asUser = new ToolContext(2, $userChat, $user, new NullCancellation());
 
-        self::assertFalse($edit->execute(['action' => 'create', 'project' => 'Дом', 'text' => 'ремонт владельца'], $asOwner)->isError);
+        self::assertFalse($edit->execute(['action' => 'create', 'project' => 'Дом', 'text' => 'ремонт владельца'], $asAgentOwner)->isError);
         self::assertFalse($edit->execute(['action' => 'create', 'project' => 'Дом', 'text' => 'дача Сергея'], $asUser)->isError, 'the same name for another owner');
 
         self::assertStringContainsString('дача Сергея', $view->execute(['name' => 'Дом'], $asUser)->content);
         self::assertStringNotContainsString('ремонт владельца', $view->execute([], $asUser)->content . $view->execute(['name' => 'Дом'], $asUser)->content);
-        self::assertStringContainsString('ремонт владельца', $view->execute(['name' => 'Дом'], $asOwner)->content);
+        self::assertStringContainsString('ремонт владельца', $view->execute(['name' => 'Дом'], $asAgentOwner)->content);
 
         // A chat bound to the owner's project gives the user nothing of it.
         $projects->activate('telegram', '7', 1);
@@ -50,7 +50,7 @@ final class MultiUserTest extends AsyncTestCase {
     }
 
     public function testLayerOneIsKeptPerMember(): void {
-        self::assertSame('profile', MemoryContext::section('profile', Audience::OWNER));
+        self::assertSame('profile', MemoryContext::section('profile', Audience::AGENT_OWNER));
         self::assertSame('profile@member:7', MemoryContext::section('profile', Audience::member(7)));
     }
 }

@@ -21,19 +21,19 @@ final class InMemoryMemberRepository implements MemberRepository {
         return $this->members[$id] ?? null;
     }
 
-    public function owner(): ?Member {
+    public function agentOwner(): ?Member {
         ksort($this->members);
         foreach ($this->members as $member) {
-            if ($member->isOwner() && $member->status === MemberStatus::Active) {
+            if ($member->isAgentOwner() && $member->status === MemberStatus::Active) {
                 return $member;
             }
         }
         return null;
     }
 
-    public function owners(): array {
+    public function agentOwners(): array {
         ksort($this->members);
-        return array_values(array_filter($this->members, static fn(Member $p): bool => $p->isOwner() && $p->status === MemberStatus::Active));
+        return array_values(array_filter($this->members, static fn(Member $p): bool => $p->isAgentOwner() && $p->status === MemberStatus::Active));
     }
 
     public function countActivePeople(array $roles): int {
@@ -44,12 +44,12 @@ final class InMemoryMemberRepository implements MemberRepository {
     /** @var array<int, int> */
     private array $former = [];
 
-    public function addOwner(int $to): bool {
+    public function addAgentOwner(int $to): bool {
         $new = $this->members[$to] ?? null;
-        if ($new === null || $new->type !== MemberType::Human || $new->status !== MemberStatus::Active || $new->isOwner()) {
+        if ($new === null || $new->type !== MemberType::Human || $new->status !== MemberStatus::Active || $new->isAgentOwner()) {
             return false;
         }
-        $role = Role::ownerRoles()[0] ?? null;
+        $role = Role::agentOwnerRoles()[0] ?? null;
         if ($role === null) {
             return false;
         }
@@ -57,7 +57,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         return true;
     }
 
-    public function formerOwners(): array {
+    public function formerAgentOwners(): array {
         return $this->former;
     }
 
@@ -143,12 +143,12 @@ final class InMemoryMemberRepository implements MemberRepository {
         unset($this->members[$from]);
     }
 
-    public function ensureOwner(string $channel, string $externalId, ?string $displayName): Member {
+    public function ensureAgentOwner(string $channel, string $externalId, ?string $displayName): Member {
         // as in Postgres: an account of nobody is a new owner
-        $owner = $this->findByIdentity($channel, $externalId) ?? $this->add(Role::admin(), $displayName, MemberStatus::Active);
-        $this->ownerId ??= $owner->id;
-        $this->identities[$channel . ':' . $externalId] ??= $owner->id;
-        return $owner;
+        $agentOwner = $this->findByIdentity($channel, $externalId) ?? $this->add(Role::admin(), $displayName, MemberStatus::Active);
+        $this->ownerId ??= $agentOwner->id;
+        $this->identities[$channel . ':' . $externalId] ??= $agentOwner->id;
+        return $agentOwner;
     }
 
     public function createVisitor(string $channel, string $externalId, ?string $displayName): Member {
@@ -171,12 +171,12 @@ final class InMemoryMemberRepository implements MemberRepository {
 
     public function setRole(int $id, Role $role, MemberStatus $status): ?Member {
         $current = $this->members[$id] ?? null;
-        if ($current === null || ($role->isOwner() && $current->type !== MemberType::Human)) {
+        if ($current === null || ($role->isAgentOwner() && $current->type !== MemberType::Human)) {
             return null;
         }
-        $keeps = $role->isOwner() && $status === MemberStatus::Active;
-        $others = array_filter($this->members, static fn(Member $p): bool => $p->id !== $id && $p->isOwner() && $p->status === MemberStatus::Active);
-        if ($current->isOwner() && $current->status === MemberStatus::Active && !$keeps && $others === []) {
+        $keeps = $role->isAgentOwner() && $status === MemberStatus::Active;
+        $others = array_filter($this->members, static fn(Member $p): bool => $p->id !== $id && $p->isAgentOwner() && $p->status === MemberStatus::Active);
+        if ($current->isAgentOwner() && $current->status === MemberStatus::Active && !$keeps && $others === []) {
             return null;
         }
         return $this->members[$current->id] = new Member($current->id, $current->type, $role, $current->displayName, $status);
@@ -194,7 +194,7 @@ final class InMemoryMemberRepository implements MemberRepository {
     }
 
     public function createAgent(string $name, Role $role): Member {
-        if ($role->isOwner()) {
+        if ($role->isAgentOwner()) {
             throw new \InvalidArgumentException('An agent gets no owner role');
         }
         $existing = $this->findByIdentity('a2a', $name);

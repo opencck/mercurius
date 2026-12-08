@@ -20,7 +20,7 @@ use function Mercurius\I18n\t;
 final class RunFeedbackTest extends TestCase {
     public function testThePersonWhoAskedRatesTheAnswer(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('slack', 'U1', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('slack', 'U1', 'Owner');
         $anna = $members->createVisitor('slack', 'U2', 'Анна');
         $members->setRole($anna->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         $stranger = $members->createVisitor('slack', 'U3', 'Гость');
@@ -37,6 +37,6 @@ final class RunFeedbackTest extends TestCase {
 
         self::assertSame(['up' => 1, 'down' => 1], $store->summary(new DateTimeImmutable('-1 hour')), 'the stranger does not vote');
         self::assertSame([t('feedback.thanks'), t('feedback.not_yours'), t('feedback.thanks')], array_map(static fn(array $a): ?string => $a[1], $channel->answers));
-        unset($owner, $stranger);
+        unset($agentOwner, $stranger);
     }
 }

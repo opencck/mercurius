@@ -50,8 +50,8 @@ final class ImportCommands {
         private readonly ?PartialImport $partial = null,
     ) {}
 
-    /** @param int $owner who asks: the skills of a partial import go into this member's folder */
-    public function start(string $chatId, #[\SensitiveParameter] string $argument, ?Attachment $file, int $owner = 0): string {
+    /** @param int $memberId who asks: the skills of a partial import go into this member's folder */
+    public function start(string $chatId, #[\SensitiveParameter] string $argument, ?Attachment $file, int $memberId = 0): string {
         $argument = trim($argument);
         if ($this->busy) {
             return t('export.busy');
@@ -65,7 +65,7 @@ final class ImportCommands {
             return $this->confirm($chatId);
         }
         if (in_array(strtolower($argument), ['memory', 'skills'], true)) {
-            return $this->part($chatId, strtolower($argument), $owner);
+            return $this->part($chatId, strtolower($argument), $memberId);
         }
         // a password may hold spaces: with a file attached it is the whole argument, otherwise the last word is the name
         $password = $argument;
@@ -143,7 +143,7 @@ final class ImportCommands {
     }
 
     /** A part of the checked archive into the running agent; the archive stays for the other part or the yes. */
-    private function part(string $chatId, string $part, int $owner): string {
+    private function part(string $chatId, string $part, int $memberId): string {
         if ($this->partial === null) {
             return t('import.usage');
         }
@@ -158,12 +158,12 @@ final class ImportCommands {
         }
         $this->busy = true;
         $partial = $this->partial;
-        async(function () use ($chatId, $part, $owner, $partial): void {
+        async(function () use ($chatId, $part, $memberId, $partial): void {
             try {
                 if ($part === 'memory') {
                     $this->say($chatId, sprintf(t('import.memory_done'), $partial->memory($this->import->staging())));
                 } else {
-                    $names = $partial->skills($this->import->staging(), $owner, new TimeoutCancellation(self::TIMEOUT));
+                    $names = $partial->skills($this->import->staging(), $memberId, new TimeoutCancellation(self::TIMEOUT));
                     $this->say($chatId, $names === [] ? t('import.skills_none') : sprintf(t('import.skills_done'), implode(', ', $names)));
                 }
             } catch (Throwable $e) {

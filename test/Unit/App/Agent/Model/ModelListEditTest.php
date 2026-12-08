@@ -40,7 +40,7 @@ final class ModelListEditTest extends AsyncTestCase {
     private ModelLists $lists;
     private ModelRoles $roles;
     private ModelListEditor $editor;
-    private Member $owner;
+    private Member $agentOwner;
     private float $now = 1000.0;
 
     protected function setUp(): void {
@@ -51,9 +51,9 @@ final class ModelListEditTest extends AsyncTestCase {
             new ModelInfo('author/notools', 'author/notools', 100000, 0.000001, 0.000002, ['text'], ['text'], [], 4096),
         ]);
         $members = new InMemoryMemberRepository();
-        $this->owner = $members->ensureOwner('telegram', '42', 'Owner');
-        $owner = $this->owner;
-        $this->settings = new SettingsService(new InMemorySettingRepository(), new Vault(new InMemorySecretRepository(), random_bytes(32)), ['LLM_MAIN_MODELS' => 'author/a'], static fn(array $env): ?string => null, static fn(): Member => $owner);
+        $this->agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
+        $agentOwner = $this->agentOwner;
+        $this->settings = new SettingsService(new InMemorySettingRepository(), new Vault(new InMemorySecretRepository(), random_bytes(32)), ['LLM_MAIN_MODELS' => 'author/a'], static fn(array $env): ?string => null, static fn(): Member => $agentOwner);
         $this->lists = ModelLists::live(fn(string $setting): ?string => $this->settings->current($setting), 'author/a', fn(): float => $this->now);
         $this->roles = new ModelRoles($this->catalog, $this->catalog, ['openrouter'], null, $this->lists);
         $this->roles->seed();
@@ -79,7 +79,7 @@ final class ModelListEditTest extends AsyncTestCase {
         $pauses->pause('kimi:kimi-for-coding-highspeed', 4600, ProviderPauses::PLAN);
         $editor = new ModelListEditor($this->settings, $this->lists, $roles, $pauses);
 
-        $said = $editor->change($this->owner, ModelRole::CHEAP, 'add', ['kimi:kimi-for-coding-highspeed']);
+        $said = $editor->change($this->agentOwner, ModelRole::CHEAP, 'add', ['kimi:kimi-for-coding-highspeed']);
 
         self::assertStringContainsString(sprintf(t('settings.saved_live'), 'LLM_CHEAP_MODELS'), $said);
         self::assertStringContainsString(sprintf(t('model.lists.paused_plan'), 'kimi:kimi-for-coding-highspeed', gmdate('Y-m-d H:i', 4600) . ' UTC'), $said);
@@ -91,25 +91,25 @@ final class ModelListEditTest extends AsyncTestCase {
         $roles = new ModelRoles($this->catalog, $this->catalog, ['openrouter', 'claude'], null, $this->lists);
         $editor = new ModelListEditor($this->settings, $this->lists, $roles);
 
-        $said = $editor->change($this->owner, ModelRole::CHEAP, 'add', ['anthropic/claude-sonnet-4.5']);
+        $said = $editor->change($this->agentOwner, ModelRole::CHEAP, 'add', ['anthropic/claude-sonnet-4.5']);
         self::assertStringContainsString(sprintf(t('settings.saved_live'), 'LLM_CHEAP_MODELS'), $said, 'the model the agent named is added all the same');
         self::assertStringContainsString('claude:claude-sonnet-5-5', $said, 'and the agent learns the subscription has the same model');
         self::assertStringNotContainsString('claude-opus', $said);
 
-        $plain = explode("\n", $editor->change($this->owner, ModelRole::CHEAP, 'add', ['z-ai/glm-5.3-flash']));
+        $plain = explode("\n", $editor->change($this->agentOwner, ModelRole::CHEAP, 'add', ['z-ai/glm-5.3-flash']));
         self::assertSame(sprintf(t('settings.saved_live'), 'LLM_CHEAP_MODELS'), $plain[0]);
         self::assertCount(2, $plain, 'nothing to say about a model the subscription has not, only the model of the role');
-        self::assertCount(2, explode("\n", $editor->change($this->owner, ModelRole::CHEAP, 'add', ['claude:claude-sonnet-5-5'])), 'nor about the model of the subscription itself');
+        self::assertCount(2, explode("\n", $editor->change($this->agentOwner, ModelRole::CHEAP, 'add', ['claude:claude-sonnet-5-5'])), 'nor about the model of the subscription itself');
     }
 
     public function testATextListWorksAtOnceWithoutARestart(): void {
         self::assertSame(['openrouter:author/a'], array_map('strval', $this->lists->of(ModelRole::MAIN)));
 
-        $said = $this->editor->change($this->owner, ModelRole::MAIN, 'add', ['author/b']);
+        $said = $this->editor->change($this->agentOwner, ModelRole::MAIN, 'add', ['author/b']);
 
         self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'LLM_MAIN_MODELS'), $said);
         self::assertSame(['openrouter:author/a', 'openrouter:author/b'], array_map('strval', $this->lists->of(ModelRole::MAIN)), 'the editor sees its own change at once');
-        $this->settings->set($this->owner, 'LLM_MAIN_MODELS', 'author/c');
+        $this->settings->set($this->agentOwner, 'LLM_MAIN_MODELS', 'author/c');
         $this->later();
         self::assertSame(['openrouter:author/c'], array_map('strval', $this->lists->of(ModelRole::MAIN)), '/set too works without /restart');
     }
@@ -125,16 +125,16 @@ final class ModelListEditTest extends AsyncTestCase {
         $this->catalog->replace('mcp-pics', [self::info('talk')]);
         $this->roles->useRegistry($registry);
 
-        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_IMAGE_MODELS'), $this->editor->change($this->owner, 'image', 'set', ['mcp-pics:pic-1']));
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_IMAGE_MODELS'), $this->editor->change($this->agentOwner, 'image', 'set', ['mcp-pics:pic-1']));
         foreach ([['voice', 'mcp-pics:pic-1'], ['image', 'mcp-pics:nothing'], ['image', 'mcp-gone:pic-1']] as [$category, $model]) {
             try {
-                $this->editor->change($this->owner, $category, 'set', [$model]);
+                $this->editor->change($this->agentOwner, $category, 'set', [$model]);
                 self::fail($model . ' went into ' . $category);
             } catch (DomainException $e) {
                 self::assertNotSame('', $e->getMessage());
             }
         }
-        $said = $this->editor->change($this->owner, ModelRole::MAIN, 'add', ['mcp-pics:talk']);
+        $said = $this->editor->change($this->agentOwner, ModelRole::MAIN, 'add', ['mcp-pics:talk']);
         self::assertStringContainsString(t('model.catalog.chat_risk'), $said, 'a text model of an MCP: the owner hears what it sees');
         $tool = new ModelListTool($this->editor);
         self::assertStringContainsString(t('model.catalog.chat_risk'), $tool->describe(['action' => 'add', 'category' => 'main', 'models' => ['mcp-pics:talk']]), 'the card says it too');
@@ -155,7 +155,7 @@ final class ModelListEditTest extends AsyncTestCase {
             new \OpenCCK\App\Agent\Model\OfferedModel('tts-2', 'voice', '', ['text'], null, []),
         ], 'no link');
         $this->roles->useRegistry($registry);
-        $this->settings->set($this->owner, 'MEDIA_IMAGE_MODELS', 'peer-north:pic');
+        $this->settings->set($this->agentOwner, 'MEDIA_IMAGE_MODELS', 'peer-north:pic');
         $this->later();
 
         $lines = explode("\n", $this->editor->show());
@@ -178,13 +178,13 @@ final class ModelListEditTest extends AsyncTestCase {
         $roles = new ModelRoles($this->catalog, $this->catalog, ['openrouter', 'groq'], null, $this->lists);
         $editor = new ModelListEditor($this->settings, $this->lists, $roles);
 
-        $said = $editor->change($this->owner, 'speech', 'add', ['groq:whisper-large-v3-turbo']);
+        $said = $editor->change($this->agentOwner, 'speech', 'add', ['groq:whisper-large-v3-turbo']);
         self::assertStringContainsString('MEDIA_SPEECH_MODELS', $said);
 
         $refused = [];
         foreach ([['image', 'groq:flux'], ['speech', 'groq:qwen/qwen3.8-27b']] as [$category, $model]) {
             try {
-                $editor->change($this->owner, $category, 'add', [$model]);
+                $editor->change($this->agentOwner, $category, 'add', [$model]);
             } catch (\DomainException $e) {
                 $refused[$model] = $e->getMessage();
             }
@@ -206,7 +206,7 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame(['speech — MEDIA_SPEECH_MODELS: —'], $speech($this->editor->show()), 'a module that does not answer is not named');
 
         $this->editor->useLocalSpeech(static fn(): string => 'custom:whisper/small');
-        $this->settings->set($this->owner, 'MEDIA_SPEECH_MODELS', 'openrouter:openai/whisper-1');
+        $this->settings->set($this->agentOwner, 'MEDIA_SPEECH_MODELS', 'openrouter:openai/whisper-1');
         $this->later();
         self::assertSame(['speech — MEDIA_SPEECH_MODELS: openrouter:openai/whisper-1'], $speech($this->editor->show()), 'a list the owner filled comes first');
     }
@@ -222,13 +222,13 @@ final class ModelListEditTest extends AsyncTestCase {
         $this->roles->useRegistry($registry);
 
         try {
-            $this->editor->change($this->owner, ModelRole::MAIN, 'set', ['peer-north:pic']);
+            $this->editor->change($this->agentOwner, ModelRole::MAIN, 'set', ['peer-north:pic']);
             self::fail('a picture model is not a text one');
         } catch (DomainException $e) {
             self::assertNotSame('', $e->getMessage());
         }
-        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_IMAGE_MODELS'), $this->editor->change($this->owner, 'image', 'set', ['peer-north:pic']));
-        $said = $this->editor->change($this->owner, ModelRole::MAIN, 'add', ['peer-north:claude:opus']);
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_IMAGE_MODELS'), $this->editor->change($this->agentOwner, 'image', 'set', ['peer-north:pic']));
+        $said = $this->editor->change($this->agentOwner, ModelRole::MAIN, 'add', ['peer-north:claude:opus']);
         self::assertStringContainsString(t('model.catalog.chat_risk'), $said, 'the neighbour sees the conversation too');
     }
 
@@ -237,24 +237,24 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertContains('fallback', ModelListEditor::categories());
         self::assertSame('LLM_FALLBACK_MODELS', ModelListEditor::setting('fallback'));
 
-        $said = $this->editor->change($this->owner, 'fallback', 'set', ['author/b']);
+        $said = $this->editor->change($this->agentOwner, 'fallback', 'set', ['author/b']);
 
         self::assertSame(sprintf(t('settings.saved_live'), 'LLM_FALLBACK_MODELS'), $said);
         self::assertSame(['openrouter:author/b'], array_map('strval', $this->lists->fallback()));
         self::assertStringContainsString('fallback — LLM_FALLBACK_MODELS: openrouter:author/b', $this->editor->show());
         try {
-            $this->editor->change($this->owner, 'fallback', 'add', ['author/notools']);
+            $this->editor->change($this->agentOwner, 'fallback', 'add', ['author/notools']);
             self::fail('a fallback model answers in a conversation: it must call tools');
         } catch (DomainException) {
         }
-        $this->editor->change($this->owner, 'fallback', 'set', []);
+        $this->editor->change($this->agentOwner, 'fallback', 'set', []);
         self::assertSame([], $this->lists->fallback(), 'the fallback category may be emptied');
     }
 
     public function testAChangeOfATextListSaysWhichModelTheRoleTakesNow(): void {
         // spec: brief/models.md#списки-моделей-по-категориям — seen live: the agent put a model first in the list and told
         //       the owner it is now the main one, while the role kept the model it had
-        $said = $this->editor->change($this->owner, ModelRole::MAIN, 'set', ['author/b', 'author/a']);
+        $said = $this->editor->change($this->agentOwner, ModelRole::MAIN, 'set', ['author/b', 'author/a']);
 
         self::assertStringContainsString(sprintf(t('model.lists.role_now'), ModelRole::MAIN, 'openrouter:author/a'), $said, 'the role keeps its model while it stays in the list');
     }
@@ -262,7 +262,7 @@ final class ModelListEditTest extends AsyncTestCase {
     public function testTheSleepOfMemoryTakesNoModelOfTheKimiSubscription(): void {
         // spec: brief/models.md#подписка-kimi-code-условия-и-лимиты — the subscription is for a living conversation only
         try {
-            $this->editor->change($this->owner, 'sleep', 'set', ['kimi:k3']);
+            $this->editor->change($this->agentOwner, 'sleep', 'set', ['kimi:k3']);
             self::fail('a model of the subscription was taken for the sleep');
         } catch (DomainException $e) {
             self::assertStringContainsString('kimi:k3', $e->getMessage());
@@ -274,22 +274,22 @@ final class ModelListEditTest extends AsyncTestCase {
     public function testTheSearchTakesOnlyAModelItCanCall(): void {
         foreach (['claude:claude-opus-5-5', 'chatgpt:gpt-5', 'z-ai/glm-5.3-flash,claude:claude-opus-5-5'] as $list) {
             try {
-                $this->editor->change($this->owner, 'search', 'set', explode(',', $list));
+                $this->editor->change($this->agentOwner, 'search', 'set', explode(',', $list));
                 self::fail($list . ' was taken');
             } catch (DomainException $e) {
                 self::assertStringContainsString('z-ai/glm-5.3-flash', $e->getMessage(), 'the refusal names what the search takes');
             }
             try {
-                $this->settings->set($this->owner, 'WEB_SEARCH_MODELS', $list);
+                $this->settings->set($this->agentOwner, 'WEB_SEARCH_MODELS', $list);
                 self::fail('/set took ' . $list);
             } catch (DomainException) {
             }
         }
-        self::assertSame(sprintf(t('settings.saved_live'), 'WEB_SEARCH_MODELS'), $this->editor->change($this->owner, 'search', 'set', ['openrouter:z-ai/glm-5.3-flash']));
-        self::assertSame(sprintf(t('settings.saved_live'), 'WEB_SEARCH_MODELS'), $this->settings->set($this->owner, 'WEB_SEARCH_MODELS', 'perplexity/sonar'));
-        $this->settings->set($this->owner, 'WEB_SEARCH_MODELS', '');
+        self::assertSame(sprintf(t('settings.saved_live'), 'WEB_SEARCH_MODELS'), $this->editor->change($this->agentOwner, 'search', 'set', ['openrouter:z-ai/glm-5.3-flash']));
+        self::assertSame(sprintf(t('settings.saved_live'), 'WEB_SEARCH_MODELS'), $this->settings->set($this->agentOwner, 'WEB_SEARCH_MODELS', 'perplexity/sonar'));
+        $this->settings->set($this->agentOwner, 'WEB_SEARCH_MODELS', '');
         try {
-            $this->editor->change($this->owner, 'search', 'set', ['gemini:gemini-3.8-flash']);
+            $this->editor->change($this->agentOwner, 'search', 'set', ['gemini:gemini-3.8-flash']);
             self::fail('a model of a provider without a key was taken for the search');
         } catch (DomainException $e) {
             self::assertStringContainsString('gemini', $e->getMessage());
@@ -300,19 +300,19 @@ final class ModelListEditTest extends AsyncTestCase {
     public function testTheEditorChecksTheModelsOfATextCategory(): void {
         foreach ([['openrouter:author/missing', 'model.model_roles.modeli_net_v_kataloge_provaydera'], ['author/notools', 'model.model_roles.model_ne_vyzyvaet_instrumenty_a']] as [$model, $why]) {
             try {
-                $this->editor->change($this->owner, ModelRole::MAIN, 'add', [$model]);
+                $this->editor->change($this->agentOwner, ModelRole::MAIN, 'add', [$model]);
                 self::fail($model . ' was taken');
             } catch (DomainException $e) {
                 self::assertStringStartsWith(explode('%', t($why))[0], $e->getMessage());
             }
         }
-        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'LLM_CHEAP_MODELS'), $this->editor->change($this->owner, ModelRole::CHEAP, 'set', ['author/notools']), 'the cheap role calls no tools');
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'LLM_CHEAP_MODELS'), $this->editor->change($this->agentOwner, ModelRole::CHEAP, 'set', ['author/notools']), 'the cheap role calls no tools');
         $this->expectException(DomainException::class);
-        $this->editor->change($this->owner, ModelRole::MAIN, 'remove', ['author/a']);
+        $this->editor->change($this->agentOwner, ModelRole::MAIN, 'remove', ['author/a']);
     }
 
-    public function testAModelTheOwnerNamesForARoleJoinsItsList(): void {
-        $change = $this->roles->set(ModelRole::MAIN, 'author/b', 'по просьбе владельца', $this->owner, false);
+    public function testAModelTheAgentOwnerNamesForARoleJoinsItsList(): void {
+        $change = $this->roles->set(ModelRole::MAIN, 'author/b', 'по просьбе владельца', $this->agentOwner, false);
 
         self::assertSame('openrouter:author/b', (string) $change->model);
         self::assertSame('openrouter:author/b', (string) $this->roles->model(ModelRole::MAIN));
@@ -330,35 +330,35 @@ final class ModelListEditTest extends AsyncTestCase {
     public function testTheToolReadsTheProvidersAndTheCatalogWithoutACard(): void {
         // spec: brief/models.md#каталог-провайдеров-для-агента — what to choose from is read, not changed
         $tool = new ModelListTool($this->editor, new \OpenCCK\App\Agent\Model\ModelCatalogView($this->catalog, ['openrouter']));
-        $owner = new ToolContext($this->owner->id, 1, $this->owner, new NullCancellation());
+        $agentOwner = new ToolContext($this->agentOwner->id, 1, $this->agentOwner, new NullCancellation());
 
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'providers']));
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'catalog', 'provider' => 'openrouter']));
         self::assertNull($tool->wideGrant(['action' => 'catalog', 'provider' => 'openrouter']));
-        self::assertStringContainsString('- openrouter:', $tool->execute(['action' => 'providers'], $owner)->content);
-        $catalog = $tool->execute(['action' => 'catalog', 'provider' => 'openrouter', 'query' => 'author/b'], $owner);
+        self::assertStringContainsString('- openrouter:', $tool->execute(['action' => 'providers'], $agentOwner)->content);
+        $catalog = $tool->execute(['action' => 'catalog', 'provider' => 'openrouter', 'query' => 'author/b'], $agentOwner);
         self::assertFalse($catalog->isError, $catalog->content);
         self::assertStringContainsString('openrouter:author/b', $catalog->content);
         self::assertStringNotContainsString('author/c', $catalog->content);
-        self::assertTrue($tool->execute(['action' => 'catalog', 'provider' => 'gemini'], $owner)->isError, 'a provider the agent has not');
+        self::assertTrue($tool->execute(['action' => 'catalog', 'provider' => 'gemini'], $agentOwner)->isError, 'a provider the agent has not');
     }
 
-    public function testTheToolEditsTheListsOfEveryCategoryOnlyForTheOwner(): void {
+    public function testTheToolEditsTheListsOfEveryCategoryOnlyForTheAgentOwner(): void {
         $tool = new ModelListTool($this->editor);
-        $owner = new ToolContext($this->owner->id, 1, $this->owner, new NullCancellation());
+        $agentOwner = new ToolContext($this->agentOwner->id, 1, $this->agentOwner, new NullCancellation());
         $guest = new Member(9, MemberType::Human, Role::user(), null);
 
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'list']));
         self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => 'add', 'category' => 'main', 'models' => ['author/b']]));
-        self::assertStringContainsString('LLM_MAIN_MODELS: openrouter:author/a', $tool->execute(['action' => 'list'], $owner)->content);
+        self::assertStringContainsString('LLM_MAIN_MODELS: openrouter:author/a', $tool->execute(['action' => 'list'], $agentOwner)->content);
 
         $this->catalog->replace('openrouter', [...$this->catalog->models('openrouter'), new ModelInfo('author/eyes', 'eyes', 100000, 0.000001, 0.000002, ['text', 'image'], ['text'])]);
-        $vision = $tool->execute(['action' => 'set', 'category' => 'vision', 'models' => ['openrouter:author/eyes']], $owner);
+        $vision = $tool->execute(['action' => 'set', 'category' => 'vision', 'models' => ['openrouter:author/eyes']], $agentOwner);
         self::assertFalse($vision->isError, $vision->content);
         self::assertSame(sprintf(t('settings.saved_live'), 'MEDIA_VISION_MODELS'), $vision->content, 'a list of media works at once, like a text one');
         self::assertSame('openrouter:author/eyes', $this->settings->current('MEDIA_VISION_MODELS'));
 
-        self::assertFalse($tool->execute(['action' => 'add', 'category' => 'strong', 'models' => ['author/c']], $owner)->isError);
+        self::assertFalse($tool->execute(['action' => 'add', 'category' => 'strong', 'models' => ['author/c']], $agentOwner)->isError);
         self::assertSame(['openrouter:author/a', 'openrouter:author/c'], array_map('strval', $this->lists->of(ModelRole::STRONG)), 'an unfilled list starts from the starting model');
         self::assertTrue($tool->execute(['action' => 'add', 'category' => 'main', 'models' => ['author/b']], new ToolContext(9, 2, $guest, new NullCancellation()))->isError);
     }
@@ -372,25 +372,25 @@ final class ModelListEditTest extends AsyncTestCase {
             new ModelInfo('openai/whisper-1', 'Whisper', null, 0.0001, 0.0, ['audio'], ['transcription']),
         ]);
 
-        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_AUDIO_GEN_MODELS'), $this->editor->change($this->owner, 'voice', 'set', ['heygen/heygen-voice-1-turbo:free']));
-        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_SPEECH_MODELS'), $this->editor->change($this->owner, 'speech', 'set', ['openrouter:openai/whisper-1']));
-        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_VIDEO_GEN_MODELS'), $this->editor->change($this->owner, 'film', 'set', ['alibaba/wan-3.0', 'alibaba:wan3.0-video']), 'a model of Alibaba is checked where it is called');
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_AUDIO_GEN_MODELS'), $this->editor->change($this->agentOwner, 'voice', 'set', ['heygen/heygen-voice-1-turbo:free']));
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_SPEECH_MODELS'), $this->editor->change($this->agentOwner, 'speech', 'set', ['openrouter:openai/whisper-1']));
+        self::assertStringStartsWith(sprintf(t('settings.saved_live'), 'MEDIA_VIDEO_GEN_MODELS'), $this->editor->change($this->agentOwner, 'film', 'set', ['alibaba/wan-3.0', 'alibaba:wan3.0-video']), 'a model of Alibaba is checked where it is called');
         foreach ([['video', 'alibaba/wan-3.0', 'film'], ['voice', 'openai/whisper-1', 'speech'], ['image', 'heygen/heygen-voice-1-turbo:free', 'voice']] as [$category, $model, $its]) {
             try {
-                $this->editor->change($this->owner, $category, 'add', [$model]);
+                $this->editor->change($this->agentOwner, $category, 'add', [$model]);
                 self::fail($model . ' in ' . $category);
             } catch (DomainException $e) {
                 self::assertStringContainsString($its, $e->getMessage(), 'the refusal names the category of the model');
             }
         }
         try {
-            $this->editor->change($this->owner, 'voice', 'add', ['heygen/heygen-voice-2']);
+            $this->editor->change($this->agentOwner, 'voice', 'add', ['heygen/heygen-voice-2']);
             self::fail('a model the catalog has not');
         } catch (DomainException $e) {
             self::assertStringContainsString('heygen/heygen-voice-1-turbo:free', $e->getMessage(), 'a like one of the category is offered');
         }
         try {
-            $this->editor->change($this->owner, ModelRole::CHEAP, 'add', ['heygen/heygen-voice-1-turbo:free']);
+            $this->editor->change($this->agentOwner, ModelRole::CHEAP, 'add', ['heygen/heygen-voice-1-turbo:free']);
             self::fail('a speech model in a text role');
         } catch (DomainException $e) {
             self::assertStringContainsString('voice', $e->getMessage());

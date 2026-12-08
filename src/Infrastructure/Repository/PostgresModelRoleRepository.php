@@ -28,7 +28,7 @@ final class PostgresModelRoleRepository implements ModelRoleRepository {
         return $roles;
     }
 
-    public function set(string $role, ModelRef $model, string $reason, string $setBy, ?int $memberId = null, bool $byOwner = false): bool {
+    public function set(string $role, ModelRef $model, string $reason, string $setBy, ?int $memberId = null, bool $byAgentOwner = false): bool {
         // One statement: a row the owner fixed is changed only by the owner.
         $row = $this->db->execute(
             "INSERT INTO model_roles (role, provider, model, reason, set_by, set_by_member) VALUES (?, ?, ?, ?, ?, ?)
@@ -36,7 +36,7 @@ final class PostgresModelRoleRepository implements ModelRoleRepository {
                 set_by = EXCLUDED.set_by, set_by_member = EXCLUDED.set_by_member, updated_at = now()
              WHERE model_roles.set_by <> 'owner' OR EXCLUDED.set_by = 'owner' OR ?::boolean
              RETURNING role",
-            [$role, $model->provider, $model->model, $reason, $setBy, $memberId, $byOwner],
+            [$role, $model->provider, $model->model, $reason, $setBy, $memberId, $byAgentOwner],
         )->fetchRow();
         if ($row !== null) {
             $this->db->execute(

@@ -44,8 +44,8 @@ final class ProjectPolicies {
 
     /** The ceiling: the rights of the project's owner. */
     public function ceiling(Project $project): MemberPolicy {
-        $owner = $project->ownerId === null ? null : $this->members->find($project->ownerId);
-        return $owner === null ? $this->policies->owner() : $this->policies->forMember($owner);
+        $projectOwner = $project->ownerId === null ? null : $this->members->find($project->ownerId);
+        return $projectOwner === null ? $this->policies->agentOwner() : $this->policies->forMember($projectOwner);
     }
 
     /** The project's rights now: its own capped by its owner's, or its owner's when it has none. */
@@ -175,9 +175,9 @@ final class ProjectPolicies {
                 continue;
             }
             $this->logger->info('Project policy narrowed under its owner', ['project' => $id, 'changes' => count($changes)]);
-            $owner = $project->ownerId === null ? $this->members->owner() : $this->members->find($project->ownerId);
-            if ($owner !== null) {
-                $this->inbox?->tell($owner, sprintf(t('project.policy.narrowed'), $project->name, implode('; ', $changes)));
+            $projectOwner = $project->ownerId === null ? $this->members->agentOwner() : $this->members->find($project->ownerId);
+            if ($projectOwner !== null) {
+                $this->inbox?->tell($projectOwner, sprintf(t('project.policy.narrowed'), $project->name, implode('; ', $changes)));
             }
         }
     }

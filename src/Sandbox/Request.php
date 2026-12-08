@@ -35,7 +35,7 @@ final class Request {
 
         $member = $body['member_id'] ?? null;
         // 0 is the owners' area; members are numbered from 1; a project is negative, with its number and its owner in it
-        if (!is_int($member) || ($member < 0 && (Workspace::projectOf($member) < 1 || Workspace::ownerOf($member) < 1))) {
+        if (!is_int($member) || ($member < 0 && (Workspace::projectOf($member) < 1 || Workspace::memberOf($member) < 1))) {
             throw new SandboxError(t('sandbox.request.ne_ukazan_uchastnik_member_id'));
         }
         $callId = $body['call_id'] ?? '';

@@ -15,7 +15,7 @@ use function Mercurius\I18n\t;
  */
 final class ConversationPlace {
     public const PERSONAL = 'personal';
-    public const OWNERS = 'owners';
+    public const AGENT_OWNERS = 'owners';
     public const PROJECT = 'project';
 
     private function __construct(
@@ -28,8 +28,8 @@ final class ConversationPlace {
         return new self(self::PERSONAL);
     }
 
-    public static function owners(): self {
-        return new self(self::OWNERS);
+    public static function agentOwners(): self {
+        return new self(self::AGENT_OWNERS);
     }
 
     public static function project(Project $project): self {
@@ -39,7 +39,7 @@ final class ConversationPlace {
     /** The value kept in the conversation: null — the member's own. */
     public function context(): ?string {
         return match ($this->kind) {
-            self::OWNERS => self::OWNERS,
+            self::AGENT_OWNERS => self::AGENT_OWNERS,
             self::PROJECT => 'project:' . ($this->project->id ?? 0),
             default => null,
         };
@@ -48,7 +48,7 @@ final class ConversationPlace {
     /** The first line of each answer outside the member's own context. */
     public function mark(): string {
         return match ($this->kind) {
-            self::OWNERS => '🌐 global',
+            self::AGENT_OWNERS => '🌐 global',
             self::PROJECT => '📁 ' . ($this->project->name ?? ''),
             default => '',
         };
@@ -57,7 +57,7 @@ final class ConversationPlace {
     /** The place in words, for the answers of /context and the tool. */
     public function title(): string {
         return match ($this->kind) {
-            self::OWNERS => t('place.name_global'),
+            self::AGENT_OWNERS => t('place.name_global'),
             self::PROJECT => sprintf(t('place.name_project'), $this->project->name ?? ''),
             default => t('place.name_personal'),
         };

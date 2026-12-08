@@ -9,7 +9,7 @@ use SensitiveParameter;
 /**
  * Tracing: how long full prompts and answers are kept, and the token that opens /metrics.
  *
- * spec: brief/operations.md#команды-и-отчёты-владельца
+ * spec: brief/operations.md#команды-и-отчёты-владельца-агента
  */
 final class TraceSettings {
     private readonly ?string $metricsToken;

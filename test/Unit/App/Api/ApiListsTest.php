@@ -27,13 +27,13 @@ final class ApiListsTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
     private InMemoryProjectRepository $projects;
     private ApiGateway $gateway;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $roman;
 
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $this->projects = new InMemoryProjectRepository();
@@ -54,9 +54,9 @@ final class ApiListsTest extends AsyncTestCase {
 
     public function testAMemberSeesOnlyTheirOwnAndSharedProjects(): void {
         $mine = $this->projects->create('Roman work', 'goal', $this->roman->id);
-        $shared = $this->projects->create('Shared', 'goal', $this->owner->id);
-        $this->projects->share($shared->id, $this->roman->id, 'read', $this->owner->id);
-        $this->projects->create('Secret', 'goal', $this->owner->id);
+        $shared = $this->projects->create('Shared', 'goal', $this->agentOwner->id);
+        $this->projects->share($shared->id, $this->roman->id, 'read', $this->agentOwner->id);
+        $this->projects->create('Secret', 'goal', $this->agentOwner->id);
 
         $answer = $this->ask($this->roman, 'projects');
 
@@ -69,10 +69,10 @@ final class ApiListsTest extends AsyncTestCase {
         self::assertSame(['Roman work' => 'own', 'Shared' => 'read'], array_intersect_key($access, ['Roman work' => 1, 'Shared' => 1]));
     }
 
-    public function testTheOwnerSeesEveryProject(): void {
+    public function testTheAgentOwnerSeesEveryProject(): void {
         $this->projects->create('Roman work', 'goal', $this->roman->id);
-        $this->projects->create('Mine', 'goal', $this->owner->id);
-        $answer = $this->ask($this->owner, 'projects');
+        $this->projects->create('Mine', 'goal', $this->agentOwner->id);
+        $answer = $this->ask($this->agentOwner, 'projects');
         self::assertIsArray($answer['items']);
         self::assertCount(2, $answer['items']);
     }
@@ -86,15 +86,15 @@ final class ApiListsTest extends AsyncTestCase {
     }
 
     public function testAProjectChatIsListedOnlyForWhoSeesTheProject(): void {
-        $secret = $this->projects->create('Secret', 'goal', $this->owner->id);
+        $secret = $this->projects->create('Secret', 'goal', $this->agentOwner->id);
         $this->projects->activate('telegram', '-100500', $secret->id);
 
         $roman = $this->ask($this->roman, 'chats');
-        $owner = $this->ask($this->owner, 'chats');
+        $agentOwner = $this->ask($this->agentOwner, 'chats');
 
         self::assertIsArray($roman['items']);
-        self::assertIsArray($owner['items']);
+        self::assertIsArray($agentOwner['items']);
         self::assertCount(1, $roman['items'], 'only the private chat');
-        self::assertContains('Secret', array_column($owner['items'], 'title'));
+        self::assertContains('Secret', array_column($agentOwner['items'], 'title'));
     }
 }

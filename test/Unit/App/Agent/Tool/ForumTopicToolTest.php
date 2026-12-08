@@ -25,8 +25,8 @@ final class ForumTopicToolTest extends AsyncTestCase {
         $topic = $conversations->openConversation(1, 'telegram', '-100500', '77');
         $general = $conversations->openConversation(1, 'telegram', '-100500');
         $tool = new ForumTopicTool($channel, $conversations);
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
-        $in = static fn(int $conversation): ToolContext => new ToolContext(1, $conversation, $owner, new NullCancellation());
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
+        $in = static fn(int $conversation): ToolContext => new ToolContext(1, $conversation, $agentOwner, new NullCancellation());
 
         self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => 'delete']));
         self::assertSame(DangerClass::Write, $tool->danger(['action' => 'close']));

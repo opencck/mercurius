@@ -23,14 +23,14 @@ final class PersonalPlaceTest extends TestCase {
     public function testAWebsocketHomeReachesTheChatOfTheIdentity(): void {
         HomeChannel::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
-        $members->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
+        $members->bindIdentity($agentOwner->id, 'ws', 'p' . $agentOwner->id);
         $channel = new FakeChannel();
 
-        $told = (new PersonalPlace($channel, $members, 'ws'))->tell($owner, 'итог');
+        $told = (new PersonalPlace($channel, $members, 'ws'))->tell($agentOwner, 'итог');
 
         self::assertTrue($told);
-        self::assertSame([['send', 'ws:p' . $owner->id, 'итог']], array_values(array_filter($channel->log, static fn(array $e): bool => $e[0] === 'send')));
+        self::assertSame([['send', 'ws:p' . $agentOwner->id, 'итог']], array_values(array_filter($channel->log, static fn(array $e): bool => $e[0] === 'send')));
     }
 
     public function testAPrivateChatIsOfItsPersonInEveryMessenger(): void {
@@ -73,9 +73,9 @@ final class PersonalPlaceTest extends TestCase {
 
     public function testATelegramIdentityIsItsChat(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
 
-        self::assertSame('42', HomeChannel::chatOf('telegram', $members->externalId($owner->id, 'telegram')));
+        self::assertSame('42', HomeChannel::chatOf('telegram', $members->externalId($agentOwner->id, 'telegram')));
         self::assertNull(HomeChannel::chatOf('ws', null));
     }
 }

@@ -86,11 +86,11 @@ final class JobManageTool implements Tool {
         $id = Args::int($args, 'id');
         $action = Args::string($args, 'action') ?? ($id === null ? 'list' : 'cancel');
         if ($action === 'list') {
-            $list = $this->jobs->list($context->member->isOwner() ? null : $context->member->id);
+            $list = $this->jobs->list($context->member->isAgentOwner() ? null : $context->member->id);
             /** @var list<int> $mine the projects the member works with */
             $mine = [];
             // spec: brief/scheduler.md#задания-проекта — the jobs of a project are seen by everyone who works with it
-            if (!$context->member->isOwner() && $this->projects !== null) {
+            if (!$context->member->isAgentOwner() && $this->projects !== null) {
                 $mine = array_map(static fn(\OpenCCK\Domain\Project\Project $p): int => $p->id, $this->projects->all(100, $context->member->id));
                 $seen = array_map(static fn(Job $j): int => $j->id, $list);
                 foreach ($this->jobs->ofProjects($mine) as $job) {
@@ -107,7 +107,7 @@ final class JobManageTool implements Tool {
             $list = $filtered;
             $lines = array_map(fn(Job $j): string => self::line($j, $this->scheduler), $list);
             // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a one-off job that ran stays in the list for a day, with its outcome
-            foreach ($this->jobs->finished($context->member->isOwner() ? null : $context->member->id, $mine, new DateTimeImmutable('-1 day')) as $job) {
+            foreach ($this->jobs->finished($context->member->isAgentOwner() ? null : $context->member->id, $mine, new DateTimeImmutable('-1 day')) as $job) {
                 $lines[] = self::finishedLine($job);
             }
             return ToolResult::ok($lines === [] ? t('tool.job_manage.zadaniy_net') : implode("\n", $lines));
@@ -141,7 +141,7 @@ final class JobManageTool implements Tool {
 
     /** A job is managed by whoever set it, by the owner of the agent, and by those who change its project. */
     private function manages(Job $job, \OpenCCK\Domain\Entity\Member $who): bool {
-        if ($who->isOwner() || $job->memberId === $who->id) {
+        if ($who->isAgentOwner() || $job->memberId === $who->id) {
             return true;
         }
         $project = $job->projectId === null ? null : $this->projects?->find($job->projectId);
@@ -220,7 +220,7 @@ final class JobManageTool implements Tool {
     }
 
     private function trust(Job $job, bool $trusted, ToolContext $context): ToolResult {
-        if (!$context->member->isOwner()) {
+        if (!$context->member->isAgentOwner()) {
             return ToolResult::error(t('tool.job_manage.trust_owner_only'));
         }
         $this->jobs->setTrusted($job->id, $trusted);
@@ -331,7 +331,7 @@ final class JobManageTool implements Tool {
      * @return string|null why not; null — set
      */
     private function deliverTo(Job $job, string $deliver, ToolContext $context): ?string {
-        if (!$context->member->isOwner() && $job->memberId !== $context->member->id) {
+        if (!$context->member->isAgentOwner() && $job->memberId !== $context->member->id) {
             return t('tool.job_manage.deliver_setter_only');
         }
         if ($deliver === 'default') {
@@ -367,7 +367,7 @@ final class JobManageTool implements Tool {
         $who = trim(Args::string($args, 'member') ?? '');
         $name = trim(Args::string($args, 'project') ?? '');
         if ($who !== '') {
-            if (!$context->member->isOwner()) {
+            if (!$context->member->isAgentOwner()) {
                 return t('tool.job_manage.member_owner_only');
             }
             $found = $this->member($who);

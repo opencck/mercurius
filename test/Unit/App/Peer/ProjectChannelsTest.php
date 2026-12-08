@@ -48,7 +48,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
     private InMemoryProjectRepository $projects;
     private InMemoryProjectLinkRepository $links;
     private ProjectChannels $channels;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $agent;
     private Member $other;
     private Project $project;
@@ -58,7 +58,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
-        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->agent = $this->stack->members->createAgent('helper', Role::user());
         $this->other = $this->stack->members->createAgent('stranger', Role::user());
         $this->projects = new InMemoryProjectRepository();
@@ -264,7 +264,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
         self::assertNotContains('read_file', $tools(2), 'outside the project: the agent\'s own rights');
     }
 
-    public function testCancellingATaskStopsItsRunThatWaitsForTheOwner(): void {
+    public function testCancellingATaskStopsItsRunThatWaitsForTheAgentOwner(): void {
         // spec: brief/network.md#вызов-и-раздача-соседям — a canceled task does not go on: its run waiting for a card is
         // stopped, so a press on the card later does not wake it to ask again
         $server = $this->server();
@@ -321,8 +321,8 @@ final class ProjectChannelsTest extends AsyncTestCase {
             $this->channels->subscribed(...),
         );
         $say = function () use ($events): void {
-            $conversation = $this->stack->conversations->openConversation($this->owner->id, 'telegram', '-100500', '4');
-            $run = $this->stack->runs->start($conversation, $this->owner->id, 'test/model', new RunLimits(30, 100_000, 900, 120)) ?? self::fail('no run');
+            $conversation = $this->stack->conversations->openConversation($this->agentOwner->id, 'telegram', '-100500', '4');
+            $run = $this->stack->runs->start($conversation, $this->agentOwner->id, 'test/model', new RunLimits(30, 100_000, 900, 120)) ?? self::fail('no run');
             $this->stack->transcript->appendUser($conversation, $run->id, 'Что с откликами?');
             $this->stack->transcript->appendAssistant($conversation, $run->id, 'Отправлено три.', []);
             $this->stack->runs->setStatus($run->id, RunStatus::Done);
@@ -340,9 +340,9 @@ final class ProjectChannelsTest extends AsyncTestCase {
     public function testASecretOfAProjectServesItsSiteAndIsConfirmedByItsAuthor(): void {
         // spec: brief/participants.md#секреты-проекта
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->putProject($this->project->id, 'hh-token', 'hh.ru', 'hh-secret-value-123', $this->owner);
+        $vault->putProject($this->project->id, 'hh-token', 'hh.ru', 'hh-secret-value-123', $this->agentOwner);
 
-        self::assertSame($this->owner->id, $vault->sharedWith('hh-token', $this->project->id, 'api.hh.ru'));
+        self::assertSame($this->agentOwner->id, $vault->sharedWith('hh-token', $this->project->id, 'api.hh.ru'));
         self::assertNull($vault->sharedWith('hh-token', $this->project->id, 'evil.example'), 'a secret of a project never leaves for another site');
         self::assertNull($vault->sharedWith('hh-token', $this->project->id, 'nothh.ru'));
         self::assertNull($vault->sharedWith('hh-token', $this->project->id + 1, 'hh.ru'));
@@ -361,8 +361,8 @@ final class ProjectChannelsTest extends AsyncTestCase {
             members: $this->stack->members,
         );
         $prepared = $tool->prepareIn(['url' => 'https://api.hh.ru/me', 'secret' => 'hh-token', 'secret_owner' => 999], $this->agent, 1, new NullCancellation());
-        self::assertSame($this->owner->id, $prepared['secret_owner'] ?? null, 'what a model wrote there is replaced');
-        self::assertSame($this->owner->id, $tool->decider($prepared)?->id, 'the one who stored the secret confirms the request');
+        self::assertSame($this->agentOwner->id, $prepared['secret_owner'] ?? null, 'what a model wrote there is replaced');
+        self::assertSame($this->agentOwner->id, $tool->decider($prepared)?->id, 'the one who stored the secret confirms the request');
         self::assertSame(DangerClass::Irreversible, $tool->danger($prepared));
 
         $elsewhere = $tool->prepareIn(['url' => 'https://evil.example/', 'secret' => 'hh-token'], $this->agent, 1, new NullCancellation());
@@ -387,7 +387,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
         // spec: brief/participants.md#секреты-проекта
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $vault->put('hh-token', 'token', 'personal-value-111', $this->agent);
-        $vault->putProject($this->project->id, 'hh-token', 'hh.ru', 'project-value-222', $this->owner);
+        $vault->putProject($this->project->id, 'hh-token', 'hh.ru', 'project-value-222', $this->agentOwner);
         $http = new FakeHttpClient(['https://api.hh.ru/me' => [200, ['content-type' => 'application/json'], '{"ok":true}']]);
         $tool = new HttpRequestTool(
             $http,
@@ -411,19 +411,19 @@ final class ProjectChannelsTest extends AsyncTestCase {
             new FakeChannel(),
             '42',
             projectOf: fn(int $conversationId): ?int => $conversationId === 7 ? $this->project->id : null,
-            holderOf: fn(int $projectId, Member $who): int => $this->owner->id,
+            holderOf: fn(int $projectId, Member $who): int => $this->agentOwner->id,
             members: $this->stack->members,
         );
 
-        $own = $tool->prepareIn(['action' => 'click', 'ref' => 3, 'holder' => 999], $this->owner, 7, new NullCancellation());
+        $own = $tool->prepareIn(['action' => 'click', 'ref' => 3, 'holder' => 999], $this->agentOwner, 7, new NullCancellation());
         self::assertArrayNotHasKey('holder', $own);
         self::assertSame(DangerClass::Write, $tool->danger($own), 'in their own profile the installation\'s rule stands');
         self::assertNull($tool->decider($own));
 
         $foreign = $tool->prepareIn(['action' => 'click', 'ref' => 3], $this->agent, 7, new NullCancellation());
-        self::assertSame($this->owner->id, $foreign['holder'] ?? null);
+        self::assertSame($this->agentOwner->id, $foreign['holder'] ?? null);
         self::assertSame(DangerClass::Irreversible, $tool->danger($foreign));
-        self::assertSame($this->owner->id, $tool->decider($foreign)?->id);
+        self::assertSame($this->agentOwner->id, $tool->decider($foreign)?->id);
         self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => 'type', 'ref' => 1, 'text' => 'x', 'submit' => true] + $foreign));
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'read'] + $foreign), 'reading the project\'s pages needs no card');
 

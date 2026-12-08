@@ -75,7 +75,7 @@ final class PeerModelsToolTest extends AsyncTestCase {
         self::assertSame([], $this->store->grants());
     }
 
-    public function testChangeAsksTheOwner(): void {
+    public function testChangeAsksTheAgentOwner(): void {
         self::assertSame(DangerClass::Read, $this->tool->danger(['action' => 'usage']));
         self::assertSame(DangerClass::Irreversible, $this->tool->danger(['action' => 'give']));
         self::assertNull($this->tool->grantKey(['action' => 'received']));

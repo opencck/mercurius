@@ -43,7 +43,7 @@ final class FolderTreeTest extends TestCase {
         self::assertStringContainsString(sprintf(t('ls.cut'), FolderTree::LIMIT, 300), $tree);
     }
 
-    public function testTheFolderOfAProjectIsInTheHomeOfItsOwnerAndTheHeaderNamesTheContext(): void {
+    public function testTheFolderOfAProjectIsInTheHomeOfItsAgentOwnerAndTheHeaderNamesTheContext(): void {
         $sandbox = new FakeSandbox();
         $sandbox->outcome = new CommandOutcome(0, self::DU, '', false, false, 1);
         $projects = new InMemoryProjectRepository();
@@ -65,10 +65,10 @@ final class FolderTreeTest extends TestCase {
     public function testTheSharedContextListsTheRootAndAMissingFolderIsSaid(): void {
         $sandbox = new FakeSandbox();
         $sandbox->outcome = new CommandOutcome(0, FolderTree::MISSING . "\n", '', false, false, 1);
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $tree = new FolderTree($sandbox, new InMemoryProjectRepository(), static fn(): int => 1);
 
-        $text = $tree->show($owner, ConversationPlace::owners(), new SandboxLimits(100, 10, 5, 1000, 1), 3, new NullCancellation());
+        $text = $tree->show($agentOwner, ConversationPlace::agentOwners(), new SandboxLimits(100, 10, 5, 1000, 1), 3, new NullCancellation());
 
         self::assertStringStartsWith('exec 0 ', $sandbox->calls[0]);
         self::assertStringContainsString(sprintf(t('ls.missing'), '/workspace'), $text);

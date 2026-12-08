@@ -25,17 +25,17 @@ use function Mercurius\I18n\t;
  */
 final class MiniMaxSignInTest extends AsyncTestCase {
     private Vault $vault;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->owner = (new InMemoryMemberRepository())->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     private function account(MiniMaxHttpFake $http): MiniMaxAccount {
-        $owner = $this->owner;
-        return new MiniMaxAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner, pace: 0.01);
+        $agentOwner = $this->agentOwner;
+        return new MiniMaxAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pace: 0.01);
     }
 
     /**

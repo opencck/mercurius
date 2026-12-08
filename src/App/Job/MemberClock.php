@@ -15,11 +15,11 @@ use Throwable;
  * spec: brief/participants.md#несколько-пользователей — each member has their own time zone and quiet hours
  */
 final class MemberClock {
-    /** @param array{int, int}|null $ownerQuiet */
+    /** @param array{int, int}|null $agentOwnerQuiet */
     public function __construct(
         private readonly MemberPrefRepository $prefs,
-        private readonly DateTimeZone $ownerZone,
-        private readonly ?array $ownerQuiet,
+        private readonly DateTimeZone $agentOwnerZone,
+        private readonly ?array $agentOwnerQuiet,
     ) {}
 
     private ?\OpenCCK\Domain\Repository\ProjectPrefRepository $projects = null;
@@ -35,7 +35,7 @@ final class MemberClock {
             return $this->zone($memberId);
         }
         $name = $this->projects->get($projectId)['timezone'];
-        return ($name === null ? null : self::parseZone($name)) ?? $this->ownerZone;
+        return ($name === null ? null : self::parseZone($name)) ?? $this->agentOwnerZone;
     }
 
     /** @return array{int, int}|null the quiet hours of a place, as zoneFor() picks its zone */
@@ -44,22 +44,22 @@ final class MemberClock {
             return $this->quiet($memberId);
         }
         $raw = $this->projects->get($projectId)['quiet'];
-        return $raw === null ? $this->ownerQuiet : self::parseQuiet($raw);
+        return $raw === null ? $this->agentOwnerQuiet : self::parseQuiet($raw);
     }
 
     public function zone(?int $memberId): DateTimeZone {
         $name = $memberId === null ? null : $this->prefs->get($memberId)['timezone'];
         if ($name === null) {
-            return $this->ownerZone;
+            return $this->agentOwnerZone;
         }
-        return self::parseZone($name) ?? $this->ownerZone;
+        return self::parseZone($name) ?? $this->agentOwnerZone;
     }
 
     /** @return array{int, int}|null [from, to) hours; null — no quiet hours */
     public function quiet(?int $memberId): ?array {
         $raw = $memberId === null ? null : $this->prefs->get($memberId)['quiet'];
         if ($raw === null) {
-            return $this->ownerQuiet;
+            return $this->agentOwnerQuiet;
         }
         return self::parseQuiet($raw);
     }

@@ -57,7 +57,7 @@ final class PeerModelServerTest extends AsyncTestCase {
         $this->store = new InMemoryPeerModelShares();
         $this->catalog = new InMemoryModelStores();
         $members = new InMemoryMemberRepository();
-        $members->ensureOwner('telegram', '42', 'Owner');
+        $members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->north = $members->createAgent('north', Role::of('guests'));
         $this->east = $members->createAgent('east', Role::of('guests'));
         $this->catalog->replace('openrouter', [new ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);

@@ -277,7 +277,7 @@ final class SshCommandClassifier {
      * What is never done without the owner, read as operations; null when nothing of it is there. A rule the owner took
      * off (by its name) does not hold. The reason ends with the name of the rule in brackets.
      *
-     * spec: brief/servers.md#правила-никогда-без-владельца — the rules of hermes are the start; the owner may take off any
+     * spec: brief/servers.md#правила-никогда-без-владельца-агента — the rules of hermes are the start; the owner may take off any
      * ref: references/hermes-agent/tools/approval_detection.py@e96221fa:L184-L230 (HARDLINE_PATTERNS) — the same floor:
      *      root, home and system deletes, mkfs, dd and redirects to a disk, fork bomb, kill -1, shutdown, init and
      *      telinit 0/6, systemctl power; ours adds a script piped from the network, persistence and the firewall

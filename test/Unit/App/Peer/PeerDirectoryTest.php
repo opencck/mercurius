@@ -29,7 +29,7 @@ use Psr\Log\NullLogger;
 final class PeerDirectoryTest extends AsyncTestCase {
     private AgentStack $stack;
     private InMemoryPeerRepository $peers;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $scout;
     private Member $plain;
     private AgentIdentity $north;
@@ -38,7 +38,7 @@ final class PeerDirectoryTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
-        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         Role::define('scout', 'Разведчик', 50, [Permission::Tools, Permission::Peers]);
         $this->scout = $this->stack->members->createAgent('scout', Role::of('scout'));
         $this->plain = $this->stack->members->createAgent('plain', Role::user());
@@ -81,8 +81,8 @@ final class PeerDirectoryTest extends AsyncTestCase {
         self::assertStringNotContainsString('south', $json);
     }
 
-    public function testTheOwnerSeesTheHiddenOnesMarkedAndWhomTheAgentLetsIn(): void {
-        $seen = $this->directory()->of($this->owner);
+    public function testTheAgentOwnerSeesTheHiddenOnesMarkedAndWhomTheAgentLetsIn(): void {
+        $seen = $this->directory()->of($this->agentOwner);
 
         self::assertSame(['north', 'south'], array_column($seen['neighbours'], 'name'));
         self::assertSame([false, true], array_column($seen['neighbours'], 'hidden'));

@@ -80,16 +80,16 @@ final class McpModelProvidersTest extends AsyncTestCase {
         $this->registry = new ProviderRegistry($reserved);
         $this->catalog = new InMemoryModelStores();
         $this->told = new \ArrayObject();
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $told = $this->told;
-        $this->manager = new McpManager($this->servers, self::client($declares), new Vault(new InMemorySecretRepository(), random_bytes(32)), new ToolRegistry(), static fn(string $c): Member => $owner, static function (string $t) use ($told): void {
+        $this->manager = new McpManager($this->servers, self::client($declares), new Vault(new InMemorySecretRepository(), random_bytes(32)), new ToolRegistry(), static fn(string $c): Member => $agentOwner, static function (string $t) use ($told): void {
             $told->append($t);
         }, new NullLogger());
         $this->providers = new McpModelProviders($this->registry, $this->catalog, new NullLogger());
         $this->manager->useModelProviders($this->providers);
     }
 
-    public function testAServerOfTheOwnersThatDeclaresModelsBecomesAProvider(): void {
+    public function testAServerOfTheAgentOwnersThatDeclaresModelsBecomesAProvider(): void {
         $this->manager(true);
         $this->servers->add('owners', 'pics', 'https://pics.example/mcp', null);
 
@@ -105,14 +105,14 @@ final class McpModelProvidersTest extends AsyncTestCase {
     public function testAServerThatOfferedModelsIsAskedLiveAfterARestartWhateverItsCatalogIsCalled(): void {
         // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — the cache of tools does not say what a server declares
         $this->manager(true);
-        $owners = $this->servers->add('owners', 'pics', 'https://pics.example/mcp', null);
+        $agentOwners = $this->servers->add('owners', 'pics', 'https://pics.example/mcp', null);
         $member = $this->servers->add('member:1', 'pics', 'https://pics.example/mcp', null);
         $tools = [['name' => 'list_models'], ['name' => 'image']];
 
-        self::assertFalse($this->providers->mayOffer($owners, $tools), 'nothing says it offers models');
+        self::assertFalse($this->providers->mayOffer($agentOwners, $tools), 'nothing says it offers models');
         $this->manager->approve('owners', 'pics', new NullCancellation());
-        self::assertTrue($this->providers->mayOffer($owners, $tools), 'it offered them before the restart');
-        self::assertTrue($this->providers->mayOffer($owners, [['name' => 'models_list']]));
+        self::assertTrue($this->providers->mayOffer($agentOwners, $tools), 'it offered them before the restart');
+        self::assertTrue($this->providers->mayOffer($agentOwners, [['name' => 'models_list']]));
         self::assertFalse($this->providers->mayOffer($member, [['name' => 'models_list']]), 'a member\'s server is never a provider');
     }
 

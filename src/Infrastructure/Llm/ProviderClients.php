@@ -114,7 +114,7 @@ final class ProviderClients {
                 $toolReliable[$name] = static fn(): array => (new OpenRouterCatalog($http, $key))->toolReliable(0.9);
             }
         }
-        // spec: brief/models.md#свой-адрес-владельца — the owner's own addresses, by their protocol
+        // spec: brief/models.md#свой-адрес-владельца-агента — the owner's own addresses, by their protocol
         foreach ($settings->own->entries as $own) {
             [$client, $catalog] = self::own($own, $own['local'] ? ($direct ?? $http) : $http, $version, $reference);
             $clients[$own['name']] = new RetryingClient($client, onRetry: $onRetry);

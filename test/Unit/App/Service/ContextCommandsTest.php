@@ -24,12 +24,12 @@ final class ContextCommandsTest extends TestCase {
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($conversations);
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
-        $shop = $projects->create('Shop', 'goal', $owner->id);
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
+        $shop = $projects->create('Shop', 'goal', $agentOwner->id);
         $channel = new FakeChannel();
         $commands = new ContextCommands(new ConversationPlaces($conversations, $projects), $channel, $members);
 
-        self::assertNull($commands->command($owner, 'telegram', '42', ''));
+        self::assertNull($commands->command($agentOwner, 'telegram', '42', ''));
         $sent = $channel->texts('send');
         self::assertStringContainsString(sprintf(t('place.now'), t('place.name_personal')), (string) end($sent));
         $labels = [];
@@ -41,7 +41,7 @@ final class ContextCommandsTest extends TestCase {
             }
         }
         self::assertSame(['Личный=cx:p', '🌐 Общий=cx:g', '📁 Shop=cx:' . $shop->id], $labels);
-        $context = static fn(): ?string => $conversations->meta($conversations->openConversation($owner->id, 'telegram', '42'))?->context;
+        $context = static fn(): ?string => $conversations->meta($conversations->openConversation($agentOwner->id, 'telegram', '42'))?->context;
 
         $commands->handleCallback(new IncomingCallback('telegram', 'cb1', '42', '42', null, '1', 'cx:' . $shop->id, 'u1'));
         self::assertSame('project:' . $shop->id, $context());
@@ -51,7 +51,7 @@ final class ContextCommandsTest extends TestCase {
         self::assertSame('project:' . $shop->id, $context(), 'someone else\'s press changes nothing');
         self::assertSame(t('place.not_yours'), end($channel->answers)[1] ?? null);
 
-        $answer = $commands->command($owner, 'telegram', '42', 'global');
+        $answer = $commands->command($agentOwner, 'telegram', '42', 'global');
         self::assertSame(sprintf(t('place.switched'), t('place.name_global')), $answer);
     }
 
@@ -62,14 +62,14 @@ final class ContextCommandsTest extends TestCase {
             $projects = new InMemoryProjectRepository();
             $projects->useConversations($conversations);
             $members = new InMemoryMemberRepository();
-            $owner = $members->ensureOwner('slack', 'U1', 'Owner');
+            $agentOwner = $members->ensureAgentOwner('slack', 'U1', 'Owner');
             $channel = new FakeChannel();
             $commands = new ContextCommands(new ConversationPlaces($conversations, $projects), $channel, $members);
 
             $commands->handleCallback(new IncomingCallback('slack', 'slack:8.5', 'slack:U1', 'U1', null, '1', 'cx:g', 'u1'));
 
             self::assertNotSame(t('place.not_yours'), end($channel->answers)[1] ?? null);
-            self::assertSame('owners', $conversations->meta($conversations->openConversation($owner->id, 'slack', 'slack:U1'))?->context);
+            self::assertSame('owners', $conversations->meta($conversations->openConversation($agentOwner->id, 'slack', 'slack:U1'))?->context);
         } finally {
             \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
         }

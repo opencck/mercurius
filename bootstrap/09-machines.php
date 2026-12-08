@@ -22,17 +22,17 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
 /**
  * Made by the parts before this one:
  *
- * @var OpenCCK\App\Service\OwnersChannel $channel
+ * @var OpenCCK\App\Service\AgentOwnersBroadcast $channel
  * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\CommandPolicy\SshCommandClassifier $sshClassifier
  * @var OpenCCK\Infrastructure\Config\Config $config
- * @var OpenCCK\Domain\Entity\Member $configOwner
+ * @var OpenCCK\Domain\Entity\Member $configAgentOwner
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var string $homeChannel
  * @var Monolog\Logger $logger
- * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
+ * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\Infrastructure\Media\MediaModels $mediaModels
  * @var OpenCCK\App\Agent\Media\MediaPrefs $mediaPrefs
@@ -43,7 +43,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
 
 $machineRepository = new PostgresMachineRepository($db);
 $machineHub = new MachineHub();
-$machineCards = new MachineCards($machineRepository, $machineHub, $members, $channel, $ownerDirectory, $logger);
+$machineCards = new MachineCards($machineRepository, $machineHub, $members, $channel, $agentOwnerDirectory, $logger);
 $machineCommands = new MachineCommands($machineRepository, $machineHub);
 $enrollCodes = new EnrollCodes($machineRepository);
 $devicePolicy = new \Mercurius\Device\Policy();
@@ -59,7 +59,7 @@ $machinesOff = match (true) {
 };
 if ($machinesOff === null) {
     try {
-        $machineServerKey = ServerKey::load($vault, $ownerDirectory->member() ?? $configOwner);
+        $machineServerKey = ServerKey::load($vault, $agentOwnerDirectory->member() ?? $configAgentOwner);
     } catch (\Throwable $e) {
         $machinesOff = 'SECRETS_KEY';
         $logger->warning('The key of the machine entrance is not available', ['error' => $e::class]);
@@ -84,7 +84,7 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         $machineServerKey,
         \Mercurius\Device\Handshake::audience($config->appUrl),
         $devicePolicy,
-        static fn(int $id): bool => $members->find($id)?->isOwner() ?? false,
+        static fn(int $id): bool => $members->find($id)?->isAgentOwner() ?? false,
         $machineCards->pending(...),
         $machineCards->enrolled(...),
         $logger,

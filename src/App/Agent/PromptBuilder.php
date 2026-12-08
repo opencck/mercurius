@@ -36,7 +36,7 @@ final class PromptBuilder {
         $who = $member->displayName ?? ($member->type === MemberType::Agent ? t('agent.prompt_builder.drugoy_agent_bez_imeni') : t('agent.prompt_builder.uchastnik_bez_imeni'));
         // spec: brief/participants.md#свои-роли — a role is named by the title the owner gave it
         // spec: brief/participants.md#свои-роли — an owner is named an owner whatever the role is called
-        $role = $member->isOwner() ? t('agent.prompt_builder.vladelets') : ($member->role->title() !== '' ? $member->role->title() : match ($member->role->value) {
+        $role = $member->isAgentOwner() ? t('agent.prompt_builder.vladelets') : ($member->role->title() !== '' ? $member->role->title() : match ($member->role->value) {
             'admin' => t('agent.prompt_builder.administrator'),
             'user' => t('agent.prompt_builder.polzovatel'),
             'reader' => t('agent.prompt_builder.posetitel_tolko_razgovor_bez_instrumento'),

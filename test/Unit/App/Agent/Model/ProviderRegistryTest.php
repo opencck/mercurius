@@ -20,7 +20,7 @@ final class ProviderRegistryTest extends TestCase {
         return new OfferedModel($id, $kind, '', ['text'], null, []);
     }
 
-    public function testANameIsHeldByOneOwnerAndTheNamesOfTheInstallationByNone(): void {
+    public function testANameIsHeldByOneAgentOwnerAndTheNamesOfTheInstallationByNone(): void {
         $registry = new ProviderRegistry(['openrouter', 'gemini']);
 
         $registry->add('mcp-gemini-api', ProviderRegistry::MCP, 'owners|gemini-api', 'MCP gemini-api', [self::model('img')]);

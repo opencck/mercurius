@@ -40,8 +40,8 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Agent\AgentLoop $loop
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
- * @var OpenCCK\Domain\Entity\Member $configOwner
- * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
+ * @var OpenCCK\Domain\Entity\Member $configAgentOwner
+ * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\App\Service\PolicyService $policies
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
  * @var OpenCCK\App\Mcp\McpManager $mcpManager
@@ -66,7 +66,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  */
 
 // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — jobs by a schedule, run without the owner, reported by the scheduler
-$ownerZone = new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'OWNER_TIMEZONE') ?? '+03:00');
+$agentOwnerZone = new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00');
 $quietRaw = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'QUIET_HOURS') ?? '23-8';
 $quietHours = preg_match('~^(\d{1,2})-(\d{1,2})$~', $quietRaw, $q) === 1 ? [(int) $q[1] % 24, (int) $q[2] % 24] : null;
 $jobRepository = new PostgresJobRepository($db);
@@ -76,15 +76,15 @@ $jobWatchHttp = HttpClients::guarded($addressGuard);
 $jobWatchText = new TextExtractor();
 // spec: brief/scheduler.md#инициатива-агента — initiative messages: a daily cap of reports the owner did not ask for now
 $proactivePerDay = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'INITIATIVE_PER_DAY');
-$proactiveBudget = new \OpenCCK\App\Job\ProactiveBudget($proactivePerDay !== null && ctype_digit($proactivePerDay) ? (int) $proactivePerDay : 6, $ownerZone);
+$proactiveBudget = new \OpenCCK\App\Job\ProactiveBudget($proactivePerDay !== null && ctype_digit($proactivePerDay) ? (int) $proactivePerDay : 6, $agentOwnerZone);
 // spec: brief/participants.md#несколько-пользователей — a member's own time zone and quiet hours for their jobs
 $memberPrefs = new \OpenCCK\Infrastructure\Repository\PostgresMemberPrefRepository($db);
-$memberClock = new \OpenCCK\App\Job\MemberClock($memberPrefs, $ownerZone, $quietHours);
+$memberClock = new \OpenCCK\App\Job\MemberClock($memberPrefs, $agentOwnerZone, $quietHours);
 // spec: brief/scheduler.md#часовой-пояс-проекта — a project keeps its own clock, the environment's by default
 $projectPrefs = new \OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository($db);
 $memberClock->useProjects($projectPrefs);
 $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool($memberPrefs, $memberClock, $contextLimitRepository));
-$jobScheduler = new JobScheduler($jobRepository, $loop, $runs, $transcript, $conversations, $members, $policies, $tools, $channel, $llmSettings->model, $ownerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $memberClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
+$jobScheduler = new JobScheduler($jobRepository, $loop, $runs, $transcript, $conversations, $members, $policies, $tools, $channel, $llmSettings->model, $agentOwnerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $memberClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
     $request = new \Amp\Http\Client\Request($url);
     $request->setTransferTimeout(30);
     $request->setBodySizeLimit(2_000_000);
@@ -132,7 +132,7 @@ $jobScheduler->useNeeds(static function (\OpenCCK\Domain\Job\Job $job) use ($app
     $approvals->afterRun($job->status === \OpenCCK\Domain\Job\Job::DONE, 'job:' . $job->id, sprintf('#%d «%s»', $job->id, $job->title));
 });
 // spec: brief/scheduler.md#инициатива-агента — the agent's own initiative on the schedule of INITIATIVE_SCHEDULE
-if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $ownerZone))->sync($configOwner, $homeChannel, $ownerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'INITIATIVE_SCHEDULE') ?? '')) {
+if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $agentOwnerZone))->sync($configAgentOwner, $homeChannel, $agentOwnerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'INITIATIVE_SCHEDULE') ?? '')) {
     $logger->warning('INITIATIVE_SCHEDULE is not a schedule (daily:HH:MM, every:<minutes>, weekly:...)');
 }
 
@@ -181,11 +181,11 @@ $projectChannels = new \OpenCCK\App\Peer\ProjectChannels($projectRepository, $pr
 $projectEditTool = new ProjectEditTool($projectRepository, $conversations, $forumTopics, $members, $projectTransfers);
 $projectEditTool->useChannels($projectChannels);
 // spec: brief/skills-mcp.md#подстановка-секретов — the agent opens a wider layer of secrets to a project, with the owner's card
-$projectEditTool->useInheritance($secretInheritance, static fn(): ?int => $members->owner()?->id);
+$projectEditTool->useInheritance($secretInheritance, static fn(): ?int => $members->agentOwner()?->id);
 // spec: brief/participants.md#удаление-проекта — a deleted project leaves no folder and no running MCP entries
 $projectEditTool->useRemoval(
     $projectFolders,
-    static fn(): ?int => $members->owner()?->id,
+    static fn(): ?int => $members->agentOwner()?->id,
     static function (int $projectId) use ($mcpServers, $mcpManager): void {
         foreach ($mcpServers->inContext('project:' . $projectId) as $server) {
             $mcpManager->remove($server->context, $server->name);
@@ -214,7 +214,7 @@ $scheduler->useProjectPolicies($projectPolicies);
 // spec: brief/network.md#участник-просит-инструмент — a tool asked for in a project goes to the project's rights
 $requestTool->useProjects($projectPolicies, $projectRepository);
 // spec: brief/agent-loop.md#папка-контекста — a project works in its folder by its own user
-$sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $ownerDirectory->member()?->id);
+$sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $agentOwnerDirectory->member()?->id);
 $scheduler->useSandboxHolders($sandboxHolders);
 $jobScheduler->useSandboxHolders($sandboxHolders);
 // spec: brief/participants.md#контекст-беседы-в-личном-чате — a private conversation works in its own, the shared or a project's context
@@ -233,6 +233,6 @@ $roleCatalog->onChange($policies->changed(...));
 $projectPolicies->reconcileAll();
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\ForumTopicTool($channel, $conversations));
 $channelRepository = new \OpenCCK\Infrastructure\Repository\PostgresChannelRepository($db);
-$channelRegistry = new \OpenCCK\App\Service\ChannelRegistry($channelRepository, $channel, $ownerDirectory, $logger);
+$channelRegistry = new \OpenCCK\App\Service\ChannelRegistry($channelRepository, $channel, $agentOwnerDirectory, $logger);
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\ChannelPostTool($channel, $channelRepository));
 $scheduler->useJobRuns($jobScheduler);

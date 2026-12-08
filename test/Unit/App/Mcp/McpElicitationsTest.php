@@ -48,7 +48,7 @@ final class McpElicitationsTest extends AsyncTestCase {
     }
 
     /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — the owners answer from their own chats */
-    public function testAnOwnerOfTheAgentAnswersTheCardOfTheSharedContext(): void {
+    public function testAnAgentOwnerOfTheAgentAnswersTheCardOfTheSharedContext(): void {
         $e = $this->elicitations(0.3);
         $answer = async(fn(): array => $e->ask('owners', 'ssh', self::consent()));
         delay(0.01);
@@ -59,7 +59,7 @@ final class McpElicitationsTest extends AsyncTestCase {
         self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $answer->await(), 'a member who is not an owner decided nothing');
     }
 
-    public function testAPressInAPrivateChatOfSlackIsTheMembersAndTheOwners(): void {
+    public function testAPressInAPrivateChatOfSlackIsTheMembersAndTheAgentOwners(): void {
         \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
         try {
             $e = new McpElicitations($this->channel, static fn(string $context): ?array => match ($context) {
@@ -74,11 +74,11 @@ final class McpElicitationsTest extends AsyncTestCase {
             $e->handleCallback(new IncomingCallback('slack', 'slack:1.1', 'slack:U7', 'U7', null, '1', $data, 'u1'));
             self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $member->await());
 
-            $owners = async(fn(): array => $e->ask('owners', 'ssh', self::consent()));
+            $agentOwners = async(fn(): array => $e->ask('owners', 'ssh', self::consent()));
             delay(0.01);
             $data = end($this->channel->buttons)[0][0]->data ?? '';
             $e->handleCallback(new IncomingCallback('slack', 'slack:1.2', 'slack:U100', 'U100', null, '1', $data, 'u2'));
-            self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $owners->await());
+            self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $agentOwners->await());
         } finally {
             \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
         }

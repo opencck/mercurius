@@ -38,7 +38,7 @@ final class DeviceChatTest extends AsyncTestCase {
     private InMemoryMachineRepository $machines;
     private WebsocketChannel $channel;
     private DeviceChat $chat;
-    private Member $owner;
+    private Member $agentOwner;
     /** @var list<IncomingMessage> */
     private array $messages = [];
     /** @var list<IncomingCallback> */
@@ -49,7 +49,7 @@ final class DeviceChatTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->machines = new InMemoryMachineRepository();
         $this->channel = new WebsocketChannel();
         $gateway = new ApiGateway(
@@ -69,7 +69,7 @@ final class DeviceChatTest extends AsyncTestCase {
     }
 
     private function device(int $member = 0): Machine {
-        return $this->machines->add($member === 0 ? $this->owner->id : $member, null, 'desk', Machine::ROLE_CHAT, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'me'], Machine::ACTIVE, 'ws:p1', null);
+        return $this->machines->add($member === 0 ? $this->agentOwner->id : $member, null, 'desk', Machine::ROLE_CHAT, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'me'], Machine::ACTIVE, 'ws:p1', null);
     }
 
     /** @return array{Session, Session} [the server side, the device side] */
@@ -90,7 +90,7 @@ final class DeviceChatTest extends AsyncTestCase {
         [$server] = $this->link($device);
         self::assertTrue($this->chat->open($device, $server));
 
-        $this->channel->send(new OutgoingMessage('ws:p' . $this->owner->id, 'hello from the agent'));
+        $this->channel->send(new OutgoingMessage('ws:p' . $this->agentOwner->id, 'hello from the agent'));
         delay(0.05);
 
         $first = $this->heard[0] ?? null;
@@ -101,7 +101,7 @@ final class DeviceChatTest extends AsyncTestCase {
         self::assertSame(['message', 'hello from the agent'], [$frame['type'] ?? null, $frame['text'] ?? null]);
     }
 
-    public function testTheDevicesMessageGoesToTheAgentAsTheOwner(): void {
+    public function testTheDevicesMessageGoesToTheAgentAsTheAgentOwner(): void {
         $device = $this->device();
         [$server, $client] = $this->link($device);
         $this->chat->open($device, $server);
@@ -109,7 +109,7 @@ final class DeviceChatTest extends AsyncTestCase {
         self::assertTrue($client->request('chat.send', ['type' => 'message', 'text' => 'hi']));
 
         self::assertCount(1, $this->messages);
-        self::assertSame(['hi', 'p' . $this->owner->id], [$this->messages[0]->text, $this->messages[0]->userId]);
+        self::assertSame(['hi', 'p' . $this->agentOwner->id], [$this->messages[0]->text, $this->messages[0]->userId]);
     }
 
     public function testAPressOfTheDeviceGoesToTheAgent(): void {

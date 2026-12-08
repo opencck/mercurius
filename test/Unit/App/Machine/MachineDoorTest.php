@@ -33,7 +33,7 @@ final class MachineDoorTest extends AsyncTestCase {
     private InMemoryCommandAuditRepository $audit;
     private MachineHub $hub;
     private MachineDoor $door;
-    private Member $owner;
+    private Member $agentOwner;
     private Machine $machine;
     private int $port;
     /** @var list<array{string, int}> what the machine was asked to dial */
@@ -48,8 +48,8 @@ final class MachineDoorTest extends AsyncTestCase {
         $this->audit = new InMemoryCommandAuditRepository();
         $this->hub = new MachineHub();
         $members = new InMemoryMemberRepository();
-        $this->owner = $members->ensureOwner('telegram', '42', 'Owner');
-        $this->machine = $this->machines->add($this->owner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $this->agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
+        $this->machine = $this->machines->add($this->agentOwner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         [$server, $device] = MemoryDeviceChannel::pair();
         $session = new Session($server, new Policy(), static fn() => null);
         // the machine echoes what comes, as a server only it sees would
@@ -90,7 +90,7 @@ final class MachineDoorTest extends AsyncTestCase {
     /** @return array{string, string} the login and the password */
     private function key(string $kind = MachineDoorKey::ROUTE, ?string $host = null, ?int $port = null, string $context = ''): array {
         $password = bin2hex(random_bytes(16));
-        $id = $this->net->addKey(hash('sha256', $password), $this->owner->id, $context === '' ? 'member:' . $this->owner->id : $context, $this->machine->id, $kind, $host, $port, 'x', 3600);
+        $id = $this->net->addKey(hash('sha256', $password), $this->agentOwner->id, $context === '' ? 'member:' . $this->agentOwner->id : $context, $this->machine->id, $kind, $host, $port, 'x', 3600);
         return [MachineDoor::LOGIN_PREFIX . $id, $password];
     }
 
@@ -106,7 +106,7 @@ final class MachineDoorTest extends AsyncTestCase {
     }
 
     public function testAnOpenDirectionCarriesBytesAndIsJournalled(): void {
-        $this->net->allow($this->machine->id, 'member:' . $this->owner->id, 'db.corp', 5432, null);
+        $this->net->allow($this->machine->id, 'member:' . $this->agentOwner->id, 'db.corp', 5432, null);
         [$login, $password] = $this->key();
 
         self::assertSame('ping', $this->echoThrough($login, $password, 'DB.corp:5432'));
@@ -133,14 +133,14 @@ final class MachineDoorTest extends AsyncTestCase {
     }
 
     public function testAWrongPasswordIsRefused(): void {
-        $this->net->allow($this->machine->id, 'member:' . $this->owner->id, 'db.corp', 5432, null);
+        $this->net->allow($this->machine->id, 'member:' . $this->agentOwner->id, 'db.corp', 5432, null);
         [$login] = $this->key();
         $this->expectException(\Throwable::class);
         $this->echoThrough($login, 'wrong', 'db.corp:5432');
     }
 
     public function testAForwardGoesOnlyToItsOwnDirection(): void {
-        $context = 'member:' . $this->owner->id;
+        $context = 'member:' . $this->agentOwner->id;
         $this->net->allow($this->machine->id, $context, 'db.corp', 5432, null);
         $this->net->allow($this->machine->id, $context, 'git.corp', 22, null);
         [$login, $password] = $this->key(MachineDoorKey::FORWARD, 'db.corp', 5432);
@@ -150,7 +150,7 @@ final class MachineDoorTest extends AsyncTestCase {
     }
 
     public function testARevokedMachineIsRefused(): void {
-        $this->net->allow($this->machine->id, 'member:' . $this->owner->id, 'db.corp', 5432, null);
+        $this->net->allow($this->machine->id, 'member:' . $this->agentOwner->id, 'db.corp', 5432, null);
         [$login, $password] = $this->key();
         $this->machines->setStatus($this->machine->id, Machine::REVOKED);
         $this->expectException(\Throwable::class);
@@ -158,7 +158,7 @@ final class MachineDoorTest extends AsyncTestCase {
     }
 
     public function testSlotsComeBackAfterEachConnection(): void {
-        $this->net->allow($this->machine->id, 'member:' . $this->owner->id, 'db.corp', 5432, null);
+        $this->net->allow($this->machine->id, 'member:' . $this->agentOwner->id, 'db.corp', 5432, null);
         [$login, $password] = $this->key();
         for ($i = 0; $i < 20; $i++) {
             self::assertSame('ping', $this->echoThrough($login, $password, 'db.corp:5432'));
@@ -166,18 +166,18 @@ final class MachineDoorTest extends AsyncTestCase {
     }
 
     public function testAMemberWhoLeftTheProjectIsRefused(): void {
-        $project = $this->machines->add($this->owner->id, 5, 'lab', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('c', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $project = $this->machines->add($this->agentOwner->id, 5, 'lab', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('c', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $this->net->allow($project->id, 'project:5', 'db.corp', 5432, null);
         $password = bin2hex(random_bytes(16));
-        $id = $this->net->addKey(hash('sha256', $password), $this->owner->id, 'project:5', $project->id, MachineDoorKey::ROUTE, null, null, 'x', null);
+        $id = $this->net->addKey(hash('sha256', $password), $this->agentOwner->id, 'project:5', $project->id, MachineDoorKey::ROUTE, null, null, 'x', null);
         // no check of membership given: the door lets nobody into a project's machines
         $this->expectException(\Throwable::class);
         $this->echoThrough(MachineDoor::LOGIN_PREFIX . $id, $password, 'db.corp:5432');
     }
 
-    public function testProjectMembershipIsTheOwnersOrAMembersAccess(): void {
+    public function testProjectMembershipIsTheAgentOwnersOrAMembersAccess(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $member = $members->setRole($members->createVisitor('telegram', '7', 'Roman')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         $stranger = $members->setRole($members->createVisitor('telegram', '8', 'Ivan')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         self::assertNotNull($member);
@@ -187,7 +187,7 @@ final class MachineDoorTest extends AsyncTestCase {
         $other = $projects->create('other', 'goal', $stranger->id);
         $in = MachineDoor::projectMembership($projects, $members);
 
-        self::assertTrue($in($owner->id, $project->id), 'the owner of the agent');
+        self::assertTrue($in($agentOwner->id, $project->id), 'the owner of the agent');
         self::assertTrue($in($member->id, $project->id), 'the owner of the project');
         self::assertFalse($in($stranger->id, $project->id));
         self::assertFalse($in($member->id, $other->id));
@@ -198,21 +198,21 @@ final class MachineDoorTest extends AsyncTestCase {
     public function testAProjectKeyOfAMemberGetsIn(): void {
         $this->door->stop();
         $members = new InMemoryMemberRepository();
-        self::assertSame($this->owner->id, $members->ensureOwner('telegram', '42', 'Owner')->id);
+        self::assertSame($this->agentOwner->id, $members->ensureAgentOwner('telegram', '42', 'Owner')->id);
         $this->door = new MachineDoor($this->net, $this->machines, $this->hub, $members, $this->audit, new NullLogger(), static fn(int $p, int $project): bool => $project === 5);
         $address = (string) $this->door->listen('127.0.0.1:0');
         $this->port = (int) substr($address, (int) strrpos($address, ':') + 1);
-        $lab = $this->machines->add($this->owner->id, 5, 'lab', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('d', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $lab = $this->machines->add($this->agentOwner->id, 5, 'lab', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('d', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $this->hub->attach($lab->id, $this->session);
         $this->net->allow($lab->id, 'project:5', 'db.corp', 5432, null);
         $password = bin2hex(random_bytes(16));
-        $id = $this->net->addKey(hash('sha256', $password), $this->owner->id, 'project:5', $lab->id, MachineDoorKey::ROUTE, null, null, 'x', null);
+        $id = $this->net->addKey(hash('sha256', $password), $this->agentOwner->id, 'project:5', $lab->id, MachineDoorKey::ROUTE, null, null, 'x', null);
 
         self::assertSame('ping', $this->echoThrough(MachineDoor::LOGIN_PREFIX . $id, $password, 'db.corp:5432'));
     }
 
     public function testTheMachinesRefusalIsJournalled(): void {
-        $this->net->allow($this->machine->id, 'member:' . $this->owner->id, 'db.corp', 9, null);
+        $this->net->allow($this->machine->id, 'member:' . $this->agentOwner->id, 'db.corp', 9, null);
         [$login, $password] = $this->key();
         try {
             $this->echoThrough($login, $password, 'db.corp:9');

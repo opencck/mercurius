@@ -25,7 +25,7 @@ final class ContextMemoryTest extends TestCase {
     private FakeSandbox $sandbox;
     private InMemoryProjectRepository $projects;
     private ContextMemory $memory;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $member;
     private Member $stranger;
 
@@ -33,7 +33,7 @@ final class ContextMemoryTest extends TestCase {
         $this->sandbox = new FakeSandbox();
         $this->projects = new InMemoryProjectRepository();
         $this->memory = new ContextMemory($this->sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), $this->projects, static fn(): int => 1);
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'owner');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'owner');
         $this->member = new Member(7, MemberType::Human, Role::admin(), 'member');
         $this->stranger = new Member(9, MemberType::Human, Role::user(), 'stranger');
     }
@@ -60,7 +60,7 @@ final class ContextMemoryTest extends TestCase {
         $reader = new Member(12, MemberType::Agent, Role::admin(), 'agent');
 
         self::assertNotNull($this->memory->shared($reader, 'a2a', 'a2a-agent-1', '', false), 'an agent of the network is a member like a person');
-        self::assertNotNull($this->memory->shared($this->owner, 'a2a', 'a2a-agent-1', '', false), 'the owner of the agent owns every project');
+        self::assertNotNull($this->memory->shared($this->agentOwner, 'a2a', 'a2a-agent-1', '', false), 'the owner of the agent owns every project');
         self::assertNull($this->memory->shared($this->stranger, 'a2a', 'a2a-agent-1', '', false));
     }
 

@@ -162,7 +162,7 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'wait'], self::context())->isError, 'a wait needs its text');
     }
 
-    public function testAnInternalPageOpensOnlyWithTheOwnersPermission(): void {
+    public function testAnInternalPageOpensOnlyWithTheAgentOwnersPermission(): void {
         $http = new FakeHttpClient(['http://browser:3000/navigate' => [200, ['content-type' => 'application/json'], '{"url":"http://nas.home.lan/","title":"NAS","text":"ok","elements":[]}']]);
         $tool = $this->tool($http);
         $args = ['action' => 'open', 'url' => 'http://nas.home.lan/'];
@@ -183,12 +183,12 @@ final class BrowserToolTest extends AsyncTestCase {
         $http = new FakeHttpClient(['http://browser:3000/navigate' => [200, ['content-type' => 'application/json'], $page], 'http://browser:3000/close' => [200, ['content-type' => 'application/json'], '{"ok":true}']]);
         $this->channel = new FakeChannel();
         $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->channel, '42', projectOf: static fn(int $conversationId): ?int => $conversationId === 7 ? 3 : null);
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $user = new Member(5, MemberType::Human, Role::user(), null);
 
         // spec: brief/agent-loop.md#раскладка-каталогов — the profile comes from the member, the model names only
         //       a profile within their own set: a member does not open the owner's "main"
-        $tool->execute(['action' => 'open', 'url' => 'https://example.com/'], new ToolContext(1, 1, $owner, new NullCancellation()));
+        $tool->execute(['action' => 'open', 'url' => 'https://example.com/'], new ToolContext(1, 1, $agentOwner, new NullCancellation()));
         $tool->execute(['action' => 'open', 'url' => 'https://example.com/', 'profile' => 'main'], new ToolContext(2, 2, $user, new NullCancellation()));
         $tool->execute(['action' => 'open', 'url' => 'https://example.com/', 'profile' => 'shop'], new ToolContext(3, 7, $user, new NullCancellation()));
         $tool->execute(['action' => 'close', 'profile' => 'main'], new ToolContext(2, 2, $user, new NullCancellation()));
@@ -201,7 +201,7 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertSame(['p1/main', 'p5/main', 'p5/projects/3/shop', 'p5/main'], $profiles);
     }
 
-    public function testThoseWhoWorkInAProjectUseTheProfilesOfItsOwner(): void {
+    public function testThoseWhoWorkInAProjectUseTheProfilesOfItsAgentOwner(): void {
         // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — a login made in a chat of the project serves its jobs and members
         $page = '{"url":"https://example.com/","title":"Example","text":"ok","elements":[]}';
         $http = new FakeHttpClient(['http://browser:3000/navigate' => [200, ['content-type' => 'application/json'], $page]]);
@@ -231,7 +231,7 @@ final class BrowserToolTest extends AsyncTestCase {
         return new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation());
     }
 
-    public function testActingWaitsForTheOwnerOnlyWhenTheOwnerAskedForIt(): void {
+    public function testActingWaitsForTheAgentOwnerOnlyWhenTheAgentOwnerAskedForIt(): void {
         $tool = $this->tool(new FakeHttpClient());
 
         // spec: brief/decisions.md#принятые-владельцем-риски — browser confirmations are off by default (BROWSER_CONFIRM)
@@ -268,16 +268,16 @@ final class BrowserToolTest extends AsyncTestCase {
     public function testAPasswordIsTypedFromTheVaultOnlyOnTheSiteTheCardNamed(): void {
         // spec: brief/internet.md#пароль-из-хранилища-в-браузере
         $members = new \OpenCCK\Test\Support\InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $vault = new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32));
-        $vault->put('site-login', 'password', 'correct-horse-battery', $owner);
+        $vault->put('site-login', 'password', 'correct-horse-battery', $agentOwner);
         $page = json_encode(['url' => 'https://accounts.example.com/signin', 'title' => 'Sign in', 'text' => 'Password', 'elements' => ['[2] input']], JSON_THROW_ON_ERROR);
         $http = new FakeHttpClient([
             'http://browser:3000/read' => [200, ['content-type' => 'application/json'], $page],
             'http://browser:3000/type' => [200, ['content-type' => 'application/json'], $page],
         ]);
         $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), new FakeChannel(), '42', vault: $vault);
-        $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $owner, new \Amp\NullCancellation(), approved: true);
+        $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $agentOwner, new \Amp\NullCancellation(), approved: true);
         $call = ['action' => 'type', 'ref' => 2, 'secret' => 'site-login', 'site' => 'example.com', 'submit' => true];
 
         self::assertSame(DangerClass::Irreversible, $tool->danger($call), 'a secret goes to a site only after the card');

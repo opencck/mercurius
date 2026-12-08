@@ -28,7 +28,7 @@ use OpenCCK\Test\Support\InMemoryMcpServerRepository;
 final class MailToolsTest extends AsyncTestCase {
     private InMemoryMcpServerRepository $servers;
     private MailEntries $entries;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $guest;
     /** @var list<array{string, array<string, mixed>}> tool and arguments of each call that reached a mailbox */
     private array $called = [];
@@ -37,7 +37,7 @@ final class MailToolsTest extends AsyncTestCase {
         parent::setUp();
         $this->servers = new InMemoryMcpServerRepository();
         $this->entries = new MailEntries($this->servers, static fn(string $install): ?string => $install === 'mail' ? 'https://github.com/opencck/mercurius-mail-mcp' : null);
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $this->guest = new Member(5, MemberType::Human, Role::user(), 'Guest');
         foreach ([['member:5', 'work', 'mail.example.com'], ['member:5', 'lan', 'lan.local']] as [$context, $name, $host]) {
             $this->servers->add($context, $name, 'stdio:php', null);
@@ -119,7 +119,7 @@ final class MailToolsTest extends AsyncTestCase {
         self::assertSame($this->guest, $router->decider($prepared));
         self::assertSame(DangerClass::Irreversible, $router->danger($prepared));
         self::assertIsString($router->prepareIn(['to' => 'x'], $this->guest, 7, new NullCancellation()), 'two mailboxes and no name: asked which');
-        self::assertIsString($router->prepareIn(['to' => 'x', 'mailbox' => 'work'], $this->owner, 7, new NullCancellation()), 'another member\'s mailbox is not reached');
+        self::assertIsString($router->prepareIn(['to' => 'x', 'mailbox' => 'work'], $this->agentOwner, 7, new NullCancellation()), 'another member\'s mailbox is not reached');
 
         $result = $router->execute($prepared, new ToolContext(1, 7, $this->guest, new NullCancellation()));
 

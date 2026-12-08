@@ -95,7 +95,7 @@ final class SetMemberPolicyTool implements Tool, ChecksBeforeApproval, \OpenCCK\
      */
     private function forbidden(array $args, ToolContext $context): ?string {
         $who = $context->member;
-        if ($who->isOwner()) {
+        if ($who->isAgentOwner()) {
             return null;
         }
         if (!$who->role->may(Permission::Members)) {
@@ -104,7 +104,7 @@ final class SetMemberPolicyTool implements Tool, ChecksBeforeApproval, \OpenCCK\
         $target = Args::int($args, 'member_id');
         $granted = Args::strings($args, 'tools');
         $foreign = array_filter($granted, static fn(string $tool): bool => !$context->policy?->allowsTool($tool));
-        return $target === $who->id || $this->members->find($target ?? 0)?->isOwner() === true || $foreign !== []
+        return $target === $who->id || $this->members->find($target ?? 0)?->isAgentOwner() === true || $foreign !== []
             ? t('tool.members.above_own')
             : null;
     }

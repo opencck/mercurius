@@ -25,7 +25,7 @@ final class PeerCommands {
         private readonly ?\OpenCCK\App\Peer\Models\PeerModelAdmin $models = null,
     ) {}
 
-    public function handle(Member $owner, string $argument): string {
+    public function handle(Member $agentOwner, string $argument): string {
         $parts = preg_split('~\s+~', trim($argument)) ?: [];
         $action = $parts[0] ?? '';
         try {
@@ -33,7 +33,7 @@ final class PeerCommands {
                 '' => $this->network->text(),
                 'allow' => $this->allow($parts),
                 'revoke' => $this->network->revoke($parts[1] ?? '') ? sprintf(t('service.peer_commands.agent_bolshe_ne_podklyuchitsya'), $parts[1] ?? '') : t('service.peer_commands.takogo_dopuschennogo_agenta_net'),
-                'add' => $this->network->add($owner, $parts[1] ?? '', $parts[2] ?? '', $parts[3] ?? '', $parts[4] ?? ''),
+                'add' => $this->network->add($agentOwner, $parts[1] ?? '', $parts[2] ?? '', $parts[3] ?? '', $parts[4] ?? ''),
                 // spec: brief/network.md#вход-по-websocket-и-несколько-ключей — which key a neighbour sees
                 // spec: brief/network.md#подключения-агентов
                 'open' => $this->network->open($parts[1] ?? ''),
@@ -44,7 +44,7 @@ final class PeerCommands {
                 'hide' => $this->visibility($parts[1] ?? '', true),
                 'show' => $this->visibility($parts[1] ?? '', false),
                 // spec: brief/network.md#предоставление-и-пределы — the models given to neighbours and received from them
-                'models', 'give', 'take', 'alias', 'limit', 'rename', 'usage' => $this->models($owner, $action, $parts),
+                'models', 'give', 'take', 'alias', 'limit', 'rename', 'usage' => $this->models($agentOwner, $action, $parts),
                 default => t('service.peer_commands.peers_spisok_i_moy_klyuch')
                     . t('service.peer_commands.peer_add_imya_https_adres')
                     . ($this->models === null ? '' : t('peer.models_admin.help')),
@@ -74,7 +74,7 @@ final class PeerCommands {
     }
 
     /** @param list<string> $parts */
-    private function models(Member $owner, string $action, array $parts): string {
+    private function models(Member $agentOwner, string $action, array $parts): string {
         if ($this->models === null) {
             return t('peer.models_admin.no_network');
         }
@@ -82,11 +82,11 @@ final class PeerCommands {
         $two = $parts[2] ?? '';
         return match ($action) {
             'models' => $one === '' ? $this->models->given(null) . "\n\n" . $this->models->received() : $this->models->given($one),
-            'give' => $this->models->give($owner, $one, $two),
+            'give' => $this->models->give($agentOwner, $one, $two),
             'take' => $this->models->take($one, $two),
             'alias' => $this->models->alias($one, $two),
             'limit' => $this->models->limit($one, implode(' ', array_slice($parts, 2))),
-            'rename' => $this->models->rename($owner, $one, $two),
+            'rename' => $this->models->rename($agentOwner, $one, $two),
             default => $this->models->usage($one, $two === '' ? 'day' : $two),
         };
     }

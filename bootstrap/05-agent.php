@@ -68,9 +68,9 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var OpenCCK\App\Agent\Model\ModelRouter $modelRouter
  * @var string|null $openAiKey
  * @var string|null $openRouterKey
- * @var OpenCCK\Domain\Entity\Member $configOwner
+ * @var OpenCCK\Domain\Entity\Member $configAgentOwner
  * @var string $homeChannel
- * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
+ * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
  * @var OpenCCK\Infrastructure\Config\SandboxSettings $sandboxSettings
@@ -103,10 +103,10 @@ $transcript = new PostgresTranscriptRepository($db);
 // spec: brief/participants.md#свои-роли — the owner's list of roles: titles, order, permissions, templates
 $roleCatalog = new \OpenCCK\App\Service\RoleCatalog(new \OpenCCK\Infrastructure\Repository\PostgresRoleRepository($db));
 // spec: brief/participants.md#свои-роли — a change of the roles never leaves the agent without an owner
-$roleCatalog->useOwners(static fn(array $roles): int => $members->countActivePeople($roles));
+$roleCatalog->useAgentOwners(static fn(array $roles): int => $members->countActivePeople($roles));
 $roleCatalog->useAgents(static fn(string $role): bool => array_filter($members->all(), static fn(\OpenCCK\Domain\Entity\Member $m): bool => $m->isAgent() && $m->role->value === $role) !== []);
 $roleCatalog->load();
-$policies = new PolicyService(new PostgresPolicyRepository($db), $agentSettings->ownerLimits(), $sandboxSettings->ownerLimits(), $roleCatalog->template(...));
+$policies = new PolicyService(new PostgresPolicyRepository($db), $agentSettings->agentOwnerLimits(), $sandboxSettings->agentOwnerLimits(), $roleCatalog->template(...));
 $addressGuard = new AddressGuard();
 $tools = new ToolRegistry();
 // spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — module services from .env; a tool of a module only while its service is up,
@@ -119,7 +119,7 @@ $serviceModules = new \OpenCCK\Infrastructure\Services\ServiceModules(HttpClient
     }
     $logger->notice('The local Bot API is back', ['seconds' => (int) $seconds]);
     try {
-        $channel->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\OwnersChannel::OWNERS, sprintf(\Mercurius\I18n\t('app.bot_api_back'), max(1, (int) round($seconds / 60.0)))));
+        $channel->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, sprintf(\Mercurius\I18n\t('app.bot_api_back'), max(1, (int) round($seconds / 60.0)))));
     } catch (\Throwable $e) {
         $logger->warning('The notice of the Bot API return was not sent', ['error' => $e::class]);
     }
@@ -202,11 +202,11 @@ $webSearchTool->follow(static function () use ($modelLists, $modelHttp, $searchK
 $tools->register($webSearchTool);
 // spec: brief/participants.md#выдача-прав-и-владение — rights are given only in the owner's private chat: the owner's own
 //      chat in a messenger or over the WebSocket API, not a group, a channel, a job or a neighbour's task
-$ownerPrivateChat = static function (int $conversationId) use ($conversations, $messengerChannels): bool {
+$agentOwnerPrivateChat = static function (int $conversationId) use ($conversations, $messengerChannels): bool {
     $meta = $conversations->meta($conversationId);
     return $meta !== null && in_array($meta->channel, $messengerChannels, true) && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId);
 };
-$tools->register(new SetMemberPolicyTool($members, $policies, $ownerPrivateChat));
+$tools->register(new SetMemberPolicyTool($members, $policies, $agentOwnerPrivateChat));
 // spec: brief/network.md#участник-просит-инструмент — a member without a tool asks the owner for it
 $requestTool = new \OpenCCK\App\Agent\Tool\Agents\RequestToolTool($tools, $policies);
 $tools->register($requestTool);
@@ -229,7 +229,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaPrefsTool($mediaPrefs));
 $peerRepository = null;
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\MembersTool($members, $policies, static function () use (&$peerRepository): array {
     return $peerRepository?->keys() ?? [];
-}, $ownerPrivateChat));
+}, $agentOwnerPrivateChat));
 $tools->register(new SetModelRoleTool($modelRoles, $providerPauses));
 // spec: brief/models.md#списки-моделей-по-категориям — the agent changes the lists of models at the owner's word
 // spec: brief/models.md#каталог-провайдеров-для-агента — and reads what they are chosen from
@@ -279,7 +279,7 @@ $traces = new PostgresTraceRepository($db);
 $tracer = new Tracer($traces, $modelCatalog, $logger);
 // Approvals: cards in the owner's private chat (in Telegram its id is the owner's user id).
 $approvalStore = new PostgresApprovalRepository($db);
-$approvals = new ApprovalService($approvalStore, $members, $channel, $ownerDirectory, $agentSettings->approvalTimeout, $logger, $tracer);
+$approvals = new ApprovalService($approvalStore, $members, $channel, $agentOwnerDirectory, $agentSettings->approvalTimeout, $logger, $tracer);
 $approvals->useRuns($runs);
 // spec: brief/skills-mcp.md#ящики-участников-и-проектов — a card about a member's own mailbox goes to their private chat
 $approvals->useMemberCards($homeChannel);
@@ -290,9 +290,9 @@ $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
     $openRouterKey,
     $openAiKey,
     $mediaSettings,
-    static function (string $name) use ($vault, $ownerDirectory, $whisperToken): ?string {
-        $owner = $ownerDirectory->member();
-        $secret = $owner === null ? null : $vault->reveal('media-endpoint-' . $name, $owner);
+    static function (string $name) use ($vault, $agentOwnerDirectory, $whisperToken): ?string {
+        $agentOwner = $agentOwnerDirectory->member();
+        $secret = $agentOwner === null ? null : $vault->reveal('media-endpoint-' . $name, $agentOwner);
         // the module of this installation is asked with its own token from .env; a secret the owner stored comes first
         return $secret ?? ($name === \OpenCCK\Infrastructure\Config\MediaSettings::WHISPER ? $whisperToken : null);
     },
@@ -333,10 +333,10 @@ $browserUrl = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'BROWSER_URL') ?? '
 if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $browserToken !== null) {
     $browserClient = new BrowserClient(HttpClients::create(), $browserUrl, $browserToken);
     // spec: brief/agent-loop.md#раскладка-каталогов — profiles of the old flat layout go into the owner's set, logins stay
-    $browserOwner = $configOwner;
-    \Amp\async(static function () use ($browserClient, $browserOwner, $logger): void {
+    $browserAgentOwner = $configAgentOwner;
+    \Amp\async(static function () use ($browserClient, $browserAgentOwner, $logger): void {
         try {
-            $moved = $browserClient->call('adopt', ['owner' => 'p' . $browserOwner->id], new \Amp\TimeoutCancellation(60));
+            $moved = $browserClient->call('adopt', ['owner' => 'p' . $browserAgentOwner->id], new \Amp\TimeoutCancellation(60));
             $logger->info('Browser profiles adopted', ['moved' => $moved['moved'] ?? []]);
         } catch (\Throwable $e) {
             $logger->warning('Browser profiles were not adopted', ['error' => $e::class]);
@@ -345,7 +345,7 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
     $tools->register($browserTool = new BrowserTool(
         $browserClient,
         $channel,
-        $ownerDirectory,
+        $agentOwnerDirectory,
         $addressGuard,
         // a screenshot goes to the chat it was asked in and is kept in the sandbox, to be sent on
         $conversations,
@@ -368,7 +368,7 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
             if ($project === null || $level?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true) {
                 return null;
             }
-            return $project->ownerId ?? $members->owner()?->id;
+            return $project->ownerId ?? $members->agentOwner()?->id;
         },
         $members,
         // spec: brief/internet.md#пароль-из-хранилища-в-браузере — a password is typed from the vault by its name

@@ -30,7 +30,7 @@ final class PlaceFiles {
      * @param string $key signs the links and the signs of people; steady, so a person keeps one sign across starts
      * @param string|null $base the address of this Mercurius; null — no links
      * @param Closure(): int $now
-     * @param (Closure(string, string): bool)|null $isOwner whether the user of the channel is an owner of this Mercurius
+     * @param (Closure(string, string): bool)|null $isAgentOwner whether the user of the channel is an owner of this Mercurius
      */
     public function __construct(
         private readonly PlaceFeedRepository $feed,
@@ -38,9 +38,9 @@ final class PlaceFiles {
         private readonly string $key,
         private readonly ?string $base,
         private readonly Closure $now,
-        ?Closure $isOwner = null,
+        ?Closure $isAgentOwner = null,
     ) {
-        $this->people = new PeopleSigns($key, $isOwner);
+        $this->people = new PeopleSigns($key, $isAgentOwner);
     }
 
     private readonly PeopleSigns $people;
@@ -186,7 +186,7 @@ final class PlaceFiles {
         }
         $from['id'] = $this->people->of($entry->channel, $entry->userId);
         $from += $messenger;
-        if ($this->people->owner($entry->channel, $entry->userId)) {
+        if ($this->people->agentOwner($entry->channel, $entry->userId)) {
             $from['owner'] = true;
         }
         return $from;

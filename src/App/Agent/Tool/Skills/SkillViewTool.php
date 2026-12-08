@@ -120,13 +120,13 @@ final class SkillViewTool implements Tool {
      * spec: brief/agent-loop.md#папка-контекста — paths are of the folder of the context
      * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a skill read whole says where its file is
      */
-    private static function inContextFolder(string $dir, int $owner, int $holder): ?string {
-        if ($holder === $owner) {
+    private static function inContextFolder(string $dir, int $memberId, int $holder): ?string {
+        if ($holder === $memberId) {
             return $dir;
         }
         if (preg_match('~^projects/(\d+)/(.+)$~', $dir, $m) === 1 && \OpenCCK\Sandbox\Workspace::isProject($holder)) {
             try {
-                return \OpenCCK\Sandbox\Workspace::projectHolder((int) $m[1], $owner) === $holder ? $m[2] : null;
+                return \OpenCCK\Sandbox\Workspace::projectHolder((int) $m[1], $memberId) === $holder ? $m[2] : null;
             } catch (\OpenCCK\Sandbox\SandboxError) {
                 return null;
             }

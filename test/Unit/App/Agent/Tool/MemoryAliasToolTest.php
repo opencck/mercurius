@@ -24,12 +24,12 @@ use PHPUnit\Framework\TestCase;
  * spec: brief/memory.md#словари
  */
 final class MemoryAliasToolTest extends TestCase {
-    public function testTheAgentAddsAGroupForTheOwnerOnly(): void {
+    public function testTheAgentAddsAGroupForTheAgentOwnerOnly(): void {
         $tool = new MemoryAliasTool(new Aliases(new InMemoryAliasStore(), new TextAnalyzer(), new InMemoryMemoryStore(), new ContentScreen()));
-        $owner = new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), 'owner'), new NullCancellation());
+        $agentOwner = new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), 'owner'), new NullCancellation());
         $guest = new ToolContext(2, 2, new Member(5, MemberType::Human, Role::user(), 'guest'), new NullCancellation());
 
-        self::assertFalse($tool->execute(['action' => 'add', 'words' => ['прокс', 'proxmox']], $owner)->isError);
+        self::assertFalse($tool->execute(['action' => 'add', 'words' => ['прокс', 'proxmox']], $agentOwner)->isError);
         self::assertTrue($tool->execute(['action' => 'add', 'words' => ['кубер', 'kubernetes']], $guest)->isError);
         self::assertStringContainsString('#1: прокс, proxmox', $tool->execute(['action' => 'list'], $guest)->content);
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'list']));

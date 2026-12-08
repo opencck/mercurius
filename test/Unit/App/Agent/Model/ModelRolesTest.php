@@ -20,7 +20,7 @@ use OpenCCK\Test\Support\InMemoryModelStores;
 final class ModelRolesTest extends AsyncTestCase {
     private InMemoryModelStores $stores;
     private ModelRoles $roles;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $user;
 
     protected function setUp(): void {
@@ -35,7 +35,7 @@ final class ModelRolesTest extends AsyncTestCase {
         ]);
         $this->roles = new ModelRoles($this->stores, $this->stores);
         $this->roles->seed();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Владелец');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Владелец');
         $this->user = new Member(2, MemberType::Human, Role::user(), 'Помощник');
     }
 
@@ -47,7 +47,7 @@ final class ModelRolesTest extends AsyncTestCase {
     public function testEveryChangeOfARoleIsKeptAndOneIsRolledBack(): void {
         // spec: brief/self-improvement.md#самоулучшение — the history of model roles with a rollback
         $this->roles->set('cheap', 'openrouter:x/tools', 'дешевле и с инструментами', $this->user, false);
-        $this->roles->set('cheap', 'openrouter:x/other', 'проверяем другую модель', $this->owner, false);
+        $this->roles->set('cheap', 'openrouter:x/other', 'проверяем другую модель', $this->agentOwner, false);
 
         $history = $this->roles->history(10);
         self::assertSame(['openrouter:x/other', 'openrouter:x/tools'], array_map(static fn(array $h): string => (string) $h['model'], array_slice($history, 0, 2)));
@@ -57,7 +57,7 @@ final class ModelRolesTest extends AsyncTestCase {
         $first = $history[1]['id'] ?? 0;
         self::assertStringContainsString('#' . $first, $this->roles->rollback($first, $this->user), 'only the owner rolls back');
         self::assertSame('openrouter:x/other', (string) $this->roles->model('cheap'));
-        $this->roles->rollback($first, $this->owner);
+        $this->roles->rollback($first, $this->agentOwner);
         self::assertSame('openrouter:x/tools', (string) $this->roles->model('cheap'), 'the role has the model of that record again');
         self::assertCount(3, $this->roles->history(10), 'the rollback is a change too');
     }
@@ -130,14 +130,14 @@ final class ModelRolesTest extends AsyncTestCase {
         self::assertSame(2, $this->stores->roles[ModelRole::MAIN]->setByMember);
     }
 
-    public function testOnlyTheOwnerFixes(): void {
+    public function testOnlyTheAgentOwnerFixes(): void {
         self::assertTrue($this->call($this->user, ['role' => 'main', 'model' => 'x/tools', 'reason' => 'хочу закрепить навсегда', 'fix' => true])->isError);
-        self::assertFalse($this->call($this->owner, ['role' => 'main', 'model' => 'x/tools', 'reason' => 'закрепляю как основную', 'fix' => true])->isError);
+        self::assertFalse($this->call($this->agentOwner, ['role' => 'main', 'model' => 'x/tools', 'reason' => 'закрепляю как основную', 'fix' => true])->isError);
         self::assertSame(ModelRole::SET_BY_OWNER, $this->stores->roles[ModelRole::MAIN]->setBy);
     }
 
-    public function testOwnerFixedRoleIsNotChanged(): void {
-        $this->call($this->owner, ['role' => 'strong', 'model' => 'x/tools', 'reason' => 'закрепляю как сильную', 'fix' => true]);
+    public function testAgentOwnerFixedRoleIsNotChanged(): void {
+        $this->call($this->agentOwner, ['role' => 'strong', 'model' => 'x/tools', 'reason' => 'закрепляю как сильную', 'fix' => true]);
 
         $result = $this->call($this->user, ['role' => 'strong', 'model' => 'x/other', 'reason' => 'участник решил сэкономить']);
 
@@ -147,15 +147,15 @@ final class ModelRolesTest extends AsyncTestCase {
     }
 
     public function testUnknownOrToollessModelIsRefused(): void {
-        self::assertStringContainsString('нет в каталоге', $this->call($this->owner, ['role' => 'main', 'model' => 'x/unknown', 'reason' => 'просто попробовать'])->content);
-        self::assertStringContainsString('инструмент', $this->call($this->owner, ['role' => 'main', 'model' => 'x/plain', 'reason' => 'просто попробовать'])->content);
-        self::assertFalse($this->call($this->owner, ['role' => 'cheap', 'model' => 'x/plain', 'reason' => 'резюме не требуют инструментов'])->isError);
+        self::assertStringContainsString('нет в каталоге', $this->call($this->agentOwner, ['role' => 'main', 'model' => 'x/unknown', 'reason' => 'просто попробовать'])->content);
+        self::assertStringContainsString('инструмент', $this->call($this->agentOwner, ['role' => 'main', 'model' => 'x/plain', 'reason' => 'просто попробовать'])->content);
+        self::assertFalse($this->call($this->agentOwner, ['role' => 'cheap', 'model' => 'x/plain', 'reason' => 'резюме не требуют инструментов'])->isError);
     }
 
-    public function testOwnerCanUnfixARole(): void {
-        $this->call($this->owner, ['role' => 'main', 'model' => 'x/tools', 'reason' => 'закрепляю как основную', 'fix' => true]);
+    public function testAgentOwnerCanUnfixARole(): void {
+        $this->call($this->agentOwner, ['role' => 'main', 'model' => 'x/tools', 'reason' => 'закрепляю как основную', 'fix' => true]);
 
-        self::assertFalse($this->call($this->owner, ['role' => 'main', 'model' => 'x/other', 'reason' => 'снимаю закрепление'])->isError);
+        self::assertFalse($this->call($this->agentOwner, ['role' => 'main', 'model' => 'x/other', 'reason' => 'снимаю закрепление'])->isError);
         self::assertSame(ModelRole::SET_BY_AGENT, $this->stores->roles[ModelRole::MAIN]->setBy);
     }
 
@@ -173,13 +173,13 @@ final class ModelRolesTest extends AsyncTestCase {
         $pauses = new \OpenCCK\App\Agent\Model\ProviderPauses(null, static fn(): int => 1000);
         $pauses->pause('openrouter:x/other', 4600, \OpenCCK\App\Agent\Model\ProviderPauses::PLAN);
 
-        $result = (new SetModelRoleTool($this->roles, $pauses))->execute(['role' => 'cheap', 'model' => 'openrouter:x/other', 'reason' => 'проверяем другую модель'], new ToolContext(1, 1, $this->owner, new NullCancellation()));
+        $result = (new SetModelRoleTool($this->roles, $pauses))->execute(['role' => 'cheap', 'model' => 'openrouter:x/other', 'reason' => 'проверяем другую модель'], new ToolContext(1, 1, $this->agentOwner, new NullCancellation()));
 
         self::assertFalse($result->isError);
         self::assertStringContainsString(sprintf(\Mercurius\I18n\t('model.lists.paused_plan'), 'openrouter:x/other', gmdate('Y-m-d H:i', 4600) . ' UTC'), $result->content);
     }
 
     public function testShortReasonIsRefused(): void {
-        self::assertTrue($this->call($this->owner, ['role' => 'main', 'model' => 'x/tools', 'reason' => 'надо'])->isError);
+        self::assertTrue($this->call($this->agentOwner, ['role' => 'main', 'model' => 'x/tools', 'reason' => 'надо'])->isError);
     }
 }

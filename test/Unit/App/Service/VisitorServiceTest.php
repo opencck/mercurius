@@ -24,7 +24,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Здравствуйте!')]));
         $this->stack->registry->register(new FakeTool('read'));
         // The owner exists before any stranger writes.
-        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     /** @return list<string> */
@@ -50,7 +50,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         return $data;
     }
 
-    public function testStrangerWaitsAndTheOwnerGetsACard(): void {
+    public function testStrangerWaitsAndTheAgentOwnerGetsACard(): void {
         $this->stack->say('привет, я Вася', '99');
         $this->stack->scheduler->awaitIdle();
 
@@ -97,19 +97,19 @@ final class VisitorServiceTest extends AsyncTestCase {
         self::assertStringContainsString('Разговор разрешён', implode("\n", $this->stack->channel->texts('edit')));
     }
 
-    public function testAnOldAdminButtonMakesNobodyAnOwner(): void {
+    public function testAnOldAdminButtonMakesNobodyAnAgentOwner(): void {
         // spec: brief/participants.md#свои-роли — an owner is added only by /owner; a card sent before still carries :a
         $this->stack->say('привет', '99');
         $this->stack->press('pv:2:a');
         $this->stack->press('pv:2=admin');
 
-        self::assertFalse($this->stack->members->find(2)?->isOwner());
+        self::assertFalse($this->stack->members->find(2)?->isAgentOwner());
         self::assertSame([MemberStatus::Pending], array_values(array_map(static fn(\OpenCCK\Domain\Entity\Member $m): MemberStatus => $m->status, array_filter($this->stack->members->all(), static fn(\OpenCCK\Domain\Entity\Member $m): bool => $m->id === 2))));
         $this->stack->press('pv:2:u');
         self::assertSame(Role::user(), $this->stack->members->find(2)?->role);
     }
 
-    public function testTheCardOffersTheOwnersOwnRolesAndThePressGivesOne(): void {
+    public function testTheCardOffersTheAgentOwnersOwnRolesAndThePressGivesOne(): void {
         // spec: brief/participants.md#свои-роли
         Role::define('trader', 'Трейдер', 15, [\OpenCCK\Domain\Entity\Permission::Tools]);
         try {
@@ -191,12 +191,12 @@ final class VisitorServiceTest extends AsyncTestCase {
         self::assertSame([\Mercurius\I18n\t(ChatService::NO_GRANTS)], $this->stack->channel->texts('send'));
     }
 
-    public function testPermissionsIsForTheOwnerOnly(): void {
+    public function testPermissionsIsForTheAgentOwnerOnly(): void {
         $this->stack->say('привет', '99');
         $this->stack->press('pv:2:u');
         $this->stack->say('/permissions', '99');
 
-        self::assertContains(\Mercurius\I18n\t(ChatService::OWNER_ONLY), $this->stack->channel->texts('send'));
+        self::assertContains(\Mercurius\I18n\t(ChatService::AGENT_OWNER_ONLY), $this->stack->channel->texts('send'));
         self::assertSame([], $this->stack->llm->requests);
     }
 

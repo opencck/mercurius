@@ -47,13 +47,13 @@ final class CopilotAccount {
     private ?array $copilot = null;
 
     /**
-     * @param Closure(): ?Member $owner the owner holds the GitHub token in the vault
+     * @param Closure(): ?Member $agentOwner the owner holds the GitHub token in the vault
      * @param Closure(): ?string $setting the GitHub token of the setting COPILOT_GITHUB_TOKEN, which wins
      */
     public function __construct(
         private readonly HttpClient $http,
         private readonly Vault $vault,
-        private readonly Closure $owner,
+        private readonly Closure $agentOwner,
         private readonly Closure $setting,
         /** the share of a polling interval that is waited: 1 in use, less where the clock of a test must not be held */
         private readonly float $pace = 1.0,
@@ -97,9 +97,9 @@ final class CopilotAccount {
             [, $data] = $this->form('https://github.com/login/oauth/access_token', ['client_id' => self::CLIENT_ID, 'device_code' => $device['device'], 'grant_type' => 'urn:ietf:params:oauth:grant-type:device_code'], $cancellation);
             $token = self::text($data, 'access_token');
             if ($token !== '') {
-                $owner = ($this->owner)() ?? throw new LlmException(ErrorKind::Auth, 'No owner to keep the GitHub token');
-                $this->vault->remove(self::VAULT_NAME, $owner);
-                $this->vault->put(self::VAULT_NAME, 'token', $token, $owner);
+                $agentOwner = ($this->agentOwner)() ?? throw new LlmException(ErrorKind::Auth, 'No owner to keep the GitHub token');
+                $this->vault->remove(self::VAULT_NAME, $agentOwner);
+                $this->vault->put(self::VAULT_NAME, 'token', $token, $agentOwner);
                 $this->copilot = null;
                 return;
             }
@@ -116,9 +116,9 @@ final class CopilotAccount {
     }
 
     public function signOut(): bool {
-        $owner = ($this->owner)();
+        $agentOwner = ($this->agentOwner)();
         $this->copilot = null;
-        return $owner !== null && $this->vault->remove(self::VAULT_NAME, $owner);
+        return $agentOwner !== null && $this->vault->remove(self::VAULT_NAME, $agentOwner);
     }
 
     /**
@@ -190,8 +190,8 @@ final class CopilotAccount {
         if ($set !== null && trim($set) !== '') {
             return trim($set);
         }
-        $owner = ($this->owner)();
-        $kept = $owner === null ? null : $this->vault->reveal(self::VAULT_NAME, $owner);
+        $agentOwner = ($this->agentOwner)();
+        $kept = $agentOwner === null ? null : $this->vault->reveal(self::VAULT_NAME, $agentOwner);
         return $kept === null || $kept === '' ? null : $kept;
     }
 

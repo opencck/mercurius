@@ -19,7 +19,7 @@ use OpenCCK\Test\Support\ScriptedLlm;
 final class ProjectEventsTest extends AsyncTestCase {
     private AgentStack $stack;
     private InMemoryProjectRepository $projects;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $agent;
     /** @var list<array{int, string, array{project: mixed, place: mixed, run: int, from: string, text: string, answer: string, status: string, at: string}}> */
     private array $pushed = [];
@@ -28,7 +28,7 @@ final class ProjectEventsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([]));
-        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->agent = $this->stack->members->createAgent('helper', Role::user());
         $this->projects = new InMemoryProjectRepository();
         $this->events = new ProjectEvents(
@@ -65,7 +65,7 @@ final class ProjectEventsTest extends AsyncTestCase {
         $this->projects->activate('telegram', '-100500', $project->id, '4');
         $this->projects->share($project->id, $this->agent->id, 'read', null);
 
-        $this->events->finished($this->exchange($this->owner, '-100500', '4', 'Что с откликами?', 'Отправлено три.'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '4', 'Что с откликами?', 'Отправлено три.'));
 
         self::assertCount(1, $this->pushed);
         [$to, $method, $params] = $this->pushed[0];
@@ -86,16 +86,16 @@ final class ProjectEventsTest extends AsyncTestCase {
         $this->projects->share($project->id, $this->agent->id, 'read', null);
         $guest = $this->stack->members->createVisitor('telegram', '555', 'Гость');
 
-        $this->events->finished($this->exchange($this->owner, '-100500', '4', 'Что с откликами?', 'Три.'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '4', 'Что с откликами?', 'Три.'));
         $this->events->finished($this->exchange($guest, '-100500', '4', 'А у меня?', 'Нет.'));
         $this->events->posted($this->stack->members->createAgent('claude', Role::user()), 'Сборка готова', null, $project->id);
 
         $params = array_map(static fn(array $p): array => $p[2], $this->pushed());
         self::assertCount(3, $params);
-        $owner = $params[0] ?? [];
+        $agentOwner = $params[0] ?? [];
         $person = $params[1] ?? [];
         $agent = $params[2] ?? [];
-        self::assertSame([$signs->of('telegram', '42'), 'telegram', true], [$owner['fromId'] ?? null, $owner['fromMessenger'] ?? null, $owner['owner'] ?? null]);
+        self::assertSame([$signs->of('telegram', '42'), 'telegram', true], [$agentOwner['fromId'] ?? null, $agentOwner['fromMessenger'] ?? null, $agentOwner['owner'] ?? null]);
         self::assertSame($signs->of('telegram', '555'), $person['fromId'] ?? null);
         self::assertArrayNotHasKey('owner', $person);
         self::assertArrayNotHasKey('fromMessenger', $agent, 'an agent of the network writes over the network, not a messenger');
@@ -108,22 +108,22 @@ final class ProjectEventsTest extends AsyncTestCase {
         $project = $this->projects->create('Поиск', 'работа');
         $this->projects->activate('telegram', '-100500', $project->id, '4');
 
-        $this->events->finished($this->exchange($this->owner, '-100500', '4', 'вопрос', 'ответ'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '4', 'вопрос', 'ответ'));
         self::assertSame([], $this->pushed, 'the agent has no access to the project');
 
         $this->projects->share($project->id, $this->agent->id, 'read', null);
-        $this->events->finished($this->exchange($this->owner, '42', '', 'личное', 'ответ'));
+        $this->events->finished($this->exchange($this->agentOwner, '42', '', 'личное', 'ответ'));
         self::assertSame([], $this->pushed, 'the owner\'s private chat is not a chat of the project');
     }
 
-    public function testAnAgentIsNotToldItsOwnWordsAndAnOwnerAgentIsTold(): void {
+    public function testAnAgentIsNotToldItsOwnWordsAndAnAgentOwnerAgentIsTold(): void {
         $mine = $this->projects->create('Поиск', 'работа', $this->agent->id);
         $this->projects->activate('telegram', '-100500', $mine->id, '4');
 
         $this->events->finished($this->exchange($this->agent, '-100500', '4', 'сам спросил', 'ответ'));
         self::assertSame([], $this->pushed, 'whoever wrote knows it already');
 
-        $this->events->finished($this->exchange($this->owner, '-100500', '4', 'вопрос владельца', 'ответ'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '4', 'вопрос владельца', 'ответ'));
         self::assertSame([$this->agent->id], array_column($this->pushed, 0), 'the agent that owns the project is told too');
     }
 
@@ -132,7 +132,7 @@ final class ProjectEventsTest extends AsyncTestCase {
         $this->projects->activate('telegram', '-100500', $project->id, '4');
         $this->projects->share($project->id, $this->agent->id, 'write', null);
 
-        $this->events->finished($this->exchange($this->owner, '-100500', '4', 'пароль: hunter2secret', 'Записал.'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '4', 'пароль: hunter2secret', 'Записал.'));
 
         self::assertStringNotContainsString('hunter2secret', json_encode($this->pushed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
@@ -143,16 +143,16 @@ final class ProjectEventsTest extends AsyncTestCase {
         $this->events->useStreams($streams);
         $commands = new \OpenCCK\App\Peer\StreamCommands($streams, $this->stack->members, new \Psr\Log\NullLogger(), $this->projects);
         $inTopic = new \Mercurius\Messenger\IncomingMessage('telegram', '-100500', '42', 'owner', 'Owner', '/stream give helper', '1', null, false, new \DateTimeImmutable(), '1', '4', ...\OpenCCK\Test\Support\TelegramFields::of(['is_topic_message' => true]));
-        self::assertStringContainsString('дан поток', $commands->handle($this->owner, $inTopic, '/stream', 'give helper'));
+        self::assertStringContainsString('дан поток', $commands->handle($this->agentOwner, $inTopic, '/stream', 'give helper'));
         $stream = $streams->of($this->agent->id)[0];
 
-        $this->events->finished($this->exchange($this->owner, '-100500', '4', 'до подписки', 'ответ'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '4', 'до подписки', 'ответ'));
         self::assertSame([], $this->pushed, 'given but not subscribed yet');
         $streams->setSubscribed($stream->id, true);
 
-        $this->events->finished($this->exchange($this->owner, '-100500', '4', 'в теме', 'ответ в теме'));
-        $this->events->finished($this->exchange($this->owner, '-100500', '9', 'в другой теме', 'ответ'));
-        $this->events->finished($this->exchange($this->owner, '-100777', '', 'в другом чате', 'ответ'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '4', 'в теме', 'ответ в теме'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '9', 'в другой теме', 'ответ'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100777', '', 'в другом чате', 'ответ'));
 
         $pushed = $this->pushed();
         self::assertCount(1, $pushed);
@@ -161,32 +161,32 @@ final class ProjectEventsTest extends AsyncTestCase {
         self::assertSame('в теме', $params['text']);
         self::assertSame($stream->id, $params['stream'] ?? null);
 
-        self::assertStringContainsString('отозван', $commands->handle($this->owner, $inTopic, '/stream', 'take helper'));
-        $this->events->finished($this->exchange($this->owner, '-100500', '4', 'после отзыва', 'ответ'));
+        self::assertStringContainsString('отозван', $commands->handle($this->agentOwner, $inTopic, '/stream', 'take helper'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '4', 'после отзыва', 'ответ'));
         self::assertCount(1, $this->pushed(), 'taken back: the subscription ended at once');
     }
 
-    public function testTheOwnerGivesANeighbourTheStreamOfThePrivateChat(): void {
+    public function testTheAgentOwnerGivesANeighbourTheStreamOfThePrivateChat(): void {
         // spec: brief/network.md#потоки-мест-для-агентов
         $streams = new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository();
         $this->events->useStreams($streams);
         $commands = new \OpenCCK\App\Peer\StreamCommands($streams, $this->stack->members, new \Psr\Log\NullLogger(), $this->projects);
         $private = new \Mercurius\Messenger\IncomingMessage('telegram', '42', '42', 'owner', 'Owner', '/stream give helper', '2', null, true, new \DateTimeImmutable(), '2');
-        self::assertStringContainsString('личка владельца', $commands->handle($this->owner, $private, '/stream', 'give helper'));
+        self::assertStringContainsString('личка владельца', $commands->handle($this->agentOwner, $private, '/stream', 'give helper'));
         $streams->setSubscribed($streams->of($this->agent->id)[0]->id, true);
 
-        $this->events->finished($this->exchange($this->owner, '42', '', 'в личке', 'ответ в личке'));
-        $this->events->finished($this->exchange($this->owner, '-100500', '', 'в группе', 'ответ'));
+        $this->events->finished($this->exchange($this->agentOwner, '42', '', 'в личке', 'ответ в личке'));
+        $this->events->finished($this->exchange($this->agentOwner, '-100500', '', 'в группе', 'ответ'));
         $pushed = $this->pushed();
         self::assertCount(1, $pushed);
         self::assertSame(['PlaceEvent', 'в личке'], [$pushed[0][1], $pushed[0][2]['text']]);
 
         // spec: brief/network.md#потоки-мест-для-агентов — a message that carried a secret, kept in the vault, does not go out
         $stashed = 'подключи сервер, пароль [скрыто]' . sprintf(\Mercurius\I18n\t('service.chat.soobschenie_soderzhalo_sekret_ono_udalen'), 'msg-77');
-        $this->events->finished($this->exchange($this->owner, '42', '', $stashed, 'Запись обновлена, пароль из секрета msg-77'));
+        $this->events->finished($this->exchange($this->agentOwner, '42', '', $stashed, 'Запись обновлена, пароль из секрета msg-77'));
         self::assertCount(1, $this->pushed(), 'the saving of a secret is not seen in the stream');
 
-        self::assertStringContainsString('отозван',$commands->handle($this->owner, $private, '/stream', 'take helper'));
+        self::assertStringContainsString('отозван',$commands->handle($this->agentOwner, $private, '/stream', 'take helper'));
         self::assertSame([], $streams->of($this->agent->id));
     }
 }

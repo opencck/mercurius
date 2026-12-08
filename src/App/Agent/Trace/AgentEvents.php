@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Tool\ToolResult;
  * A listener must not throw and must not slow the run down noticeably.
  *
  * spec: brief/architecture.md#устройство-приложения-на-opencck — tracing subscribes to events instead of living in the loop
- * spec: brief/operations.md#команды-и-отчёты-владельца
+ * spec: brief/operations.md#команды-и-отчёты-владельца-агента
  */
 interface AgentEvents {
     /** A run starts or resumes after a restart. */

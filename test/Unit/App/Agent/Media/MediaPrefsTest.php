@@ -41,7 +41,7 @@ final class MediaPrefsTest extends AsyncTestCase {
         return new ToolContext(1, 1, $this->kostya, new NullCancellation());
     }
 
-    public function testTheOwnersSettingsAreTheDefault(): void {
+    public function testTheAgentOwnersSettingsAreTheDefault(): void {
         self::assertSame('auto', $this->prefs->of(5, 'image')->mode);
         self::assertSame('demand', $this->prefs->of(5, 'audio')->mode, 'audio is not in MEDIA_AUTO here');
         self::assertNull($this->prefs->of(5, 'image')->model);
@@ -58,7 +58,7 @@ final class MediaPrefsTest extends AsyncTestCase {
         self::assertStringContainsString('чеки и документы', $this->tool()->execute(['action' => 'show'], $this->context())->content);
     }
 
-    public function testOnlyTheOwnersModelsAndKnownKinds(): void {
+    public function testOnlyTheAgentOwnersModelsAndKnownKinds(): void {
         self::assertTrue($this->tool()->execute(['action' => 'set', 'kind' => 'image', 'model' => 'openai:gpt-9-ultra'], $this->context())->isError, 'members do not add models: the owner pays');
         self::assertTrue($this->tool()->execute(['action' => 'set', 'kind' => 'sticker', 'mode' => 'off'], $this->context())->isError);
         self::assertTrue($this->tool()->execute(['action' => 'set', 'kind' => 'image', 'mode' => 'always'], $this->context())->isError);

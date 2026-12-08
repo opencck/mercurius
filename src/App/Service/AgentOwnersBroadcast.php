@@ -29,7 +29,7 @@ use Mercurius\Messenger\SessionStatusChannel;
 use Mercurius\Messenger\StreamingChannel;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
-use OpenCCK\Domain\Repository\OwnerCardRepository;
+use OpenCCK\Domain\Repository\AgentOwnerCardRepository;
 
 use function Mercurius\I18n\t;
 
@@ -44,7 +44,7 @@ use function Mercurius\I18n\t;
  * spec: brief/participants.md#свои-роли — cards and notices go to every owner, any presses, every copy shows the decision
  * spec: brief/channels.md#возможности-канала — the capabilities and features of the chat's own channel
  */
-final class OwnersChannel implements
+final class AgentOwnersBroadcast implements
     Channel,
     ForumChannel,
     PollChannel,
@@ -59,7 +59,7 @@ final class OwnersChannel implements
     EphemeralChannel,
     SessionStatusChannel {
     /** the chat id that means "every owner"; never a chat of Telegram or of the WebSocket API */
-    public const OWNERS = 'owners';
+    public const AGENT_OWNERS = 'owners';
 
     /** @var array<int, string> fiber object id => the owner whose press is being handled in that fiber */
     private array $pressers = [];
@@ -68,8 +68,8 @@ final class OwnersChannel implements
 
     public function __construct(
         private readonly Channel $inner,
-        private readonly OwnerDirectory $owners,
-        private readonly OwnerCardRepository $cards,
+        private readonly AgentOwnerDirectory $agentOwners,
+        private readonly AgentOwnerCardRepository $cards,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 
@@ -126,7 +126,7 @@ final class OwnersChannel implements
     }
 
     public function send(OutgoingMessage $message): SendResult {
-        if ($message->chatId !== self::OWNERS) {
+        if ($message->chatId !== self::AGENT_OWNERS) {
             $sent = $this->refused($this->inner->send($message), $message->chatId);
             if ($sent->success && $sent->messageId !== null) {
                 $this->feed?->sent($message->chatId, $message->threadId, $sent->messageId, $message->text, $message->replyToMessageId);
@@ -135,7 +135,7 @@ final class OwnersChannel implements
         }
         $copies = [];
         $last = null;
-        foreach ($this->owners->chatIds() as $chat) {
+        foreach ($this->agentOwners->chatIds() as $chat) {
             $last = $this->refused($this->inner->send(new OutgoingMessage($chat, $message->text, null, $message->parseMode, null, $message->disableLinkPreview, $message->buttons)), $chat);
             if ($last->success && $last->messageId !== null) {
                 $copies[] = [$chat, $last->messageId];
@@ -148,7 +148,7 @@ final class OwnersChannel implements
     }
 
     public function edit(string $chatId, string $messageId, string $text, ParseMode $parseMode = ParseMode::Plain, array $buttons = []): SendResult {
-        $card = $chatId === self::OWNERS ? (ctype_digit($messageId) ? (int) $messageId : null) : $this->cards->cardOf($chatId, $messageId);
+        $card = $chatId === self::AGENT_OWNERS ? (ctype_digit($messageId) ? (int) $messageId : null) : $this->cards->cardOf($chatId, $messageId);
         if ($card === null) {
             $edited = $this->refused($this->inner->edit($chatId, $messageId, $text, $parseMode, $buttons), $chatId);
             if ($edited->success) {
@@ -157,7 +157,7 @@ final class OwnersChannel implements
             return $edited;
         }
         $presser = $this->presser();
-        $shown = $presser === null ? $text : $text . "\n\n" . sprintf(t('owners.decided_by'), $presser);
+        $shown = $presser === null ? $text : $text . "\n\n" . sprintf(t('agent_owners.decided_by'), $presser);
         $result = SendResult::failed(SendErrorKind::NotFound, 'no copy of the card');
         foreach ($this->cards->copies($card) as [$chat, $message]) {
             $edited = $this->refused($this->inner->edit($chat, $message, $shown, $parseMode, $buttons), $chat);
@@ -171,7 +171,7 @@ final class OwnersChannel implements
     }
 
     public function delete(string $chatId, string $messageId): bool {
-        $card = $chatId === self::OWNERS ? (ctype_digit($messageId) ? (int) $messageId : null) : null;
+        $card = $chatId === self::AGENT_OWNERS ? (ctype_digit($messageId) ? (int) $messageId : null) : null;
         if ($card === null) {
             $deleted = $this->inner->delete($chatId, $messageId);
             if ($deleted) {
@@ -191,31 +191,31 @@ final class OwnersChannel implements
     }
 
     public function sendFile(string $chatId, string $fileName, string $content, ?string $caption = null, ?string $threadId = null): SendResult {
-        if ($chatId !== self::OWNERS) {
+        if ($chatId !== self::AGENT_OWNERS) {
             $sent = $this->inner->sendFile($chatId, $fileName, $content, $caption, $threadId);
             if ($sent->success && $sent->messageId !== null) {
                 $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, 'document', $caption);
             }
             return $sent;
         }
-        return $this->toEveryOwner(fn(string $chat): SendResult => $this->inner->sendFile($chat, $fileName, $content, $caption));
+        return $this->toEveryAgentOwner(fn(string $chat): SendResult => $this->inner->sendFile($chat, $fileName, $content, $caption));
     }
 
     public function sendMedia(string $chatId, MediaKind $kind, string $fileName, string $content, ?string $caption = null, ?string $threadId = null): SendResult {
-        if ($chatId !== self::OWNERS) {
+        if ($chatId !== self::AGENT_OWNERS) {
             $sent = $this->inner->sendMedia($chatId, $kind, $fileName, $content, $caption, $threadId);
             if ($sent->success && $sent->messageId !== null) {
                 $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, $kind->value, $caption);
             }
             return $sent;
         }
-        return $this->toEveryOwner(fn(string $chat): SendResult => $this->inner->sendMedia($chat, $kind, $fileName, $content, $caption));
+        return $this->toEveryAgentOwner(fn(string $chat): SendResult => $this->inner->sendMedia($chat, $kind, $fileName, $content, $caption));
     }
 
     /** @param Closure(string): SendResult $send */
-    private function toEveryOwner(Closure $send): SendResult {
+    private function toEveryAgentOwner(Closure $send): SendResult {
         $result = SendResult::failed(SendErrorKind::NotFound, 'no owner to reach');
-        foreach ($this->owners->chatIds() as $chat) {
+        foreach ($this->agentOwners->chatIds() as $chat) {
             $sent = $send($chat);
             $result = $result->success ? $result : $sent;
         }
@@ -227,7 +227,7 @@ final class OwnersChannel implements
     }
 
     public function typing(string $chatId): void {
-        if ($chatId !== self::OWNERS) {
+        if ($chatId !== self::AGENT_OWNERS) {
             $this->inner->typing($chatId);
         }
     }
@@ -238,8 +238,8 @@ final class OwnersChannel implements
 
     /** The owners' chats are their private chats: their capabilities are those of the first owner's chat. */
     public function capabilitiesOf(string $chatId): Capabilities {
-        if ($chatId === self::OWNERS) {
-            $first = $this->owners->chatIds()[0] ?? null;
+        if ($chatId === self::AGENT_OWNERS) {
+            $first = $this->agentOwners->chatIds()[0] ?? null;
             if ($first === null) {
                 return $this->inner->capabilities();
             }
@@ -249,7 +249,7 @@ final class OwnersChannel implements
     }
 
     public function kindOf(string $chatId): ?ChatKind {
-        if ($chatId === self::OWNERS) {
+        if ($chatId === self::AGENT_OWNERS) {
             return ChatKind::Private;
         }
         return $this->inner instanceof ChatKinds ? $this->inner->kindOf($chatId) : null;
@@ -265,8 +265,8 @@ final class OwnersChannel implements
                 ? SendResult::failed(SendErrorKind::NotFound, 'the file to upload is not readable')
                 : $this->inner->sendMedia($chat, $kind, $fileName, $content, $caption, $thread);
         };
-        if ($chatId === self::OWNERS) {
-            return $this->toEveryOwner(fn(string $chat): SendResult => $send($chat, null));
+        if ($chatId === self::AGENT_OWNERS) {
+            return $this->toEveryAgentOwner(fn(string $chat): SendResult => $send($chat, null));
         }
         $sent = $send($chatId, $threadId);
         if ($sent->success && $sent->messageId !== null) {

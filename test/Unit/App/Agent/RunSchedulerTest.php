@@ -158,12 +158,12 @@ final class RunSchedulerTest extends AsyncTestCase {
 
     public function testWorkersAreNotResumed(): void {
         $stack = new AgentStack();
-        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
-        $conversation = $stack->conversations->openConversation($owner->id, 'worker', 'run1-d1-1');
-        $parent = $stack->runs->start(1, $owner->id, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120));
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $conversation = $stack->conversations->openConversation($agentOwner->id, 'worker', 'run1-d1-1');
+        $parent = $stack->runs->start(1, $agentOwner->id, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120));
         self::assertNotNull($parent);
         $stack->runs->finish($parent->id, RunStatus::Stopped, \OpenCCK\Domain\Agent\StopReason::Stopped);
-        $worker = $stack->runs->start($conversation, $owner->id, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(15, 1000, 840, 120), $parent->id);
+        $worker = $stack->runs->start($conversation, $agentOwner->id, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(15, 1000, 840, 120), $parent->id);
         self::assertNotNull($worker);
 
         $stack->scheduler->resumeAll();

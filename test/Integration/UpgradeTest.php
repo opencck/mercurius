@@ -46,10 +46,10 @@ final class UpgradeTest extends AsyncTestCase {
         $migrator->migrate(MigrationSet::fromFiles($old));
 
         // what an owner of the previous release had
-        $owner = $db->query("INSERT INTO members (kind, role, display_name) VALUES ('human', 'owner', 'Владелец') RETURNING id")->fetchRow()['id'] ?? null;
-        self::assertIsInt($owner);
-        $db->execute("INSERT INTO channel_identities (channel, external_id, member_id) VALUES ('telegram', '42', ?)", [$owner]);
-        $conversation = $db->execute("INSERT INTO conversations (member_id, channel, chat_id) VALUES (?, 'telegram', '42') RETURNING id", [$owner])->fetchRow()['id'] ?? null;
+        $agentOwner = $db->query("INSERT INTO members (kind, role, display_name) VALUES ('human', 'owner', 'Владелец') RETURNING id")->fetchRow()['id'] ?? null;
+        self::assertIsInt($agentOwner);
+        $db->execute("INSERT INTO channel_identities (channel, external_id, member_id) VALUES ('telegram', '42', ?)", [$agentOwner]);
+        $conversation = $db->execute("INSERT INTO conversations (member_id, channel, chat_id) VALUES (?, 'telegram', '42') RETURNING id", [$agentOwner])->fetchRow()['id'] ?? null;
         self::assertIsInt($conversation);
         $db->execute("INSERT INTO messages (conversation_id, role, content) VALUES (?, 'user', 'Привет'), (?, 'assistant', 'Здравствуйте')", [$conversation, $conversation]);
         $db->execute("INSERT INTO facts (scope, text, keys, provenance) VALUES ('owner', 'Владелец живёт в Паттайе', ARRAY['паттай'], 'owner')");
@@ -61,8 +61,8 @@ final class UpgradeTest extends AsyncTestCase {
         self::assertNotContains(self::PREVIOUS, $applied, 'the old ones are not applied again');
 
         $members = new PostgresMemberRepository($db);
-        self::assertSame($owner, $members->findByIdentity('telegram', '42')?->id, 'the owner is the owner');
-        self::assertSame('Владелец', $members->find($owner)?->displayName);
+        self::assertSame($agentOwner, $members->findByIdentity('telegram', '42')?->id, 'the owner is the owner');
+        self::assertSame('Владелец', $members->find($agentOwner)?->displayName);
         $project = (new PostgresProjectRepository($db))->byName('Меркурий');
         self::assertNotNull($project);
         self::assertSame('PHP 8.2', $project->card);

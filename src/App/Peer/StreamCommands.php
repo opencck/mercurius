@@ -34,7 +34,7 @@ final class StreamCommands {
     ) {}
 
     public function handle(Member $who, IncomingMessage $message, string $command, string $argument): string {
-        if (!$who->isOwner()) {
+        if (!$who->isAgentOwner()) {
             return t('peer.streams.owner_only');
         }
         if ($command === '/streams') {

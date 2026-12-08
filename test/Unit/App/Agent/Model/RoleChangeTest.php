@@ -36,7 +36,7 @@ final class RoleChangeTest extends AsyncTestCase {
     private InMemoryModelStores $stores;
     private InMemoryConversationRepository $conversations;
     private ModelRoles $roles;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $agent;
 
     protected function setUp(): void {
@@ -47,7 +47,7 @@ final class RoleChangeTest extends AsyncTestCase {
         $this->conversations = new InMemoryConversationRepository();
         $this->roles = new ModelRoles($this->stores, $this->stores, conversations: new RoleConversations($this->conversations, $this->stores, new NullLogger()));
         $this->roles->seed();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Владелец');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Владелец');
         $this->agent = new Member(2, MemberType::Human, Role::user(), 'Участник');
         $this->stores->set(ModelRole::STRONG, ModelRef::parse(self::A), 'начальное', ModelRole::SET_BY_AGENT);
     }
@@ -103,7 +103,7 @@ final class RoleChangeTest extends AsyncTestCase {
 
         $stack->say('Спроектируй архитектуру сервиса уведомлений');
         $stack->scheduler->awaitIdle();
-        $change = $roles->set(ModelRole::STRONG, self::B, 'владелец попросил убрать дорогую модель', $this->owner, false);
+        $change = $roles->set(ModelRole::STRONG, self::B, 'владелец попросил убрать дорогую модель', $this->agentOwner, false);
         $stack->say('продолжай');
         $stack->scheduler->awaitIdle();
 
@@ -125,7 +125,7 @@ final class RoleChangeTest extends AsyncTestCase {
         $closed = $this->open('4', self::A, ModelRole::STRONG);
         $this->conversations->close('telegram', '4');
 
-        $change = $this->roles->set(ModelRole::STRONG, self::B, 'владелец попросил убрать дорогую модель', $this->owner, false);
+        $change = $this->roles->set(ModelRole::STRONG, self::B, 'владелец попросил убрать дорогую модель', $this->agentOwner, false);
 
         self::assertSame(1, $change->moved);
         self::assertSame(self::B, $this->conversations->meta($strong)?->model);
@@ -137,7 +137,7 @@ final class RoleChangeTest extends AsyncTestCase {
     public function testAConversationWithNoRecordMovesWhenTheOldModelStoodInThisRoleOnly(): void {
         $unknown = $this->open('5', 'x/a', null);
 
-        $this->roles->set(ModelRole::STRONG, self::B, 'владелец попросил убрать дорогую модель', $this->owner, false);
+        $this->roles->set(ModelRole::STRONG, self::B, 'владелец попросил убрать дорогую модель', $this->agentOwner, false);
 
         self::assertSame(self::B, $this->conversations->meta($unknown)?->model, 'a model stored without its provider is the same model');
     }
@@ -148,7 +148,7 @@ final class RoleChangeTest extends AsyncTestCase {
         $run = $runs->start($id, 1, self::A, new RunLimits(30, 100_000, 900, 120));
         self::assertNotNull($run);
 
-        $this->roles->set(ModelRole::STRONG, self::B, 'владелец попросил убрать дорогую модель', $this->owner, false);
+        $this->roles->set(ModelRole::STRONG, self::B, 'владелец попросил убрать дорогую модель', $this->agentOwner, false);
 
         self::assertSame(self::A, $runs->find($run->id)?->model, 'the run keeps the model it started with');
         self::assertSame(self::B, $this->conversations->meta($id)?->model, 'the next run takes the new one');
@@ -161,7 +161,7 @@ final class RoleChangeTest extends AsyncTestCase {
 
         foreach ([
             fn(): mixed => $this->roles->set(ModelRole::STRONG, self::B, 'агент хочет дешевле на тех же задачах', $this->agent, false),
-            fn(): mixed => $this->roles->set(ModelRole::STRONG, 'openrouter:x/nowhere', 'владелец хочет новую модель', $this->owner, false),
+            fn(): mixed => $this->roles->set(ModelRole::STRONG, 'openrouter:x/nowhere', 'владелец хочет новую модель', $this->agentOwner, false),
         ] as $refused) {
             try {
                 $refused();

@@ -33,7 +33,7 @@ final class Project {
 
     /** The owner of the agent sees every project; a member only their own. */
     public function visibleTo(\OpenCCK\Domain\Entity\Member $member): bool {
-        return $member->isOwner() || $this->ownerId === $member->id;
+        return $member->isAgentOwner() || $this->ownerId === $member->id;
     }
 
     /**
@@ -51,6 +51,6 @@ final class Project {
 
     /** The filter for a member: null — the owner, who sees everything. */
     public static function scopeOf(\OpenCCK\Domain\Entity\Member $member): ?int {
-        return $member->isOwner() ? null : $member->id;
+        return $member->isAgentOwner() ? null : $member->id;
     }
 }

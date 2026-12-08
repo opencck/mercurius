@@ -29,7 +29,7 @@ final class GroupGateTest extends AsyncTestCase {
 
     private function stack(ScriptedLlm $llm, float $quiet = 0.0, ?string $botName = 'mrcuribot'): void {
         $this->stack = new AgentStack($llm, quietDebounce: $quiet);
-        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->groups = new InMemoryGroupRepository();
         $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, $botName, new NullLogger(), visitors: $this->stack->visitors);
         $this->stack->useGroups($this->gate);
@@ -154,21 +154,21 @@ final class GroupGateTest extends AsyncTestCase {
         $ignores = new \OpenCCK\Test\Support\InMemoryGroupIgnoreRepository();
         $this->gate->useIgnores($ignores);
         $tool = new \OpenCCK\App\Agent\Tool\Messaging\GroupIgnoreTool($ignores, $this->stack->conversations, $this->groups);
-        $owner = $this->stack->members->findByIdentity('telegram', '42');
-        self::assertNotNull($owner);
-        $conversation = $this->stack->conversations->openConversation($owner->id, 'telegram', self::GROUP);
-        $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, $conversation, $owner, new \Amp\NullCancellation());
+        $agentOwner = $this->stack->members->findByIdentity('telegram', '42');
+        self::assertNotNull($agentOwner);
+        $conversation = $this->stack->conversations->openConversation($agentOwner->id, 'telegram', self::GROUP);
+        $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, $conversation, $agentOwner, new \Amp\NullCancellation());
 
         self::assertStringContainsString('noisy_bot', $tool->execute(['action' => 'add', 'who' => '@Noisy_Bot'], $context)->content);
         self::assertNull($this->gate->route($this->message('@mrcuribot слушай меня', '901', true, 'noisy_bot')), 'ignored by name');
         self::assertStringContainsString('noisy_bot', $tool->execute(['action' => 'list'], $context)->content);
         $tool->execute(['action' => 'remove', 'who' => 'noisy_bot'], $context);
         self::assertSame([], $ignores->list('telegram', self::GROUP));
-        $private = new \OpenCCK\App\Agent\Tool\ToolContext(1, $this->stack->conversations->openConversation($owner->id, 'telegram', '42'), $owner, new \Amp\NullCancellation());
+        $private = new \OpenCCK\App\Agent\Tool\ToolContext(1, $this->stack->conversations->openConversation($agentOwner->id, 'telegram', '42'), $agentOwner, new \Amp\NullCancellation());
         self::assertTrue($tool->execute(['action' => 'add', 'who' => '@x'], $private)->isError, 'only in a group');
     }
 
-    public function testAStrangerInTheGroupBecomesAVisitorTheOwnerCanDecideAbout(): void {
+    public function testAStrangerInTheGroupBecomesAVisitorTheAgentOwnerCanDecideAbout(): void {
         $this->stack(new ScriptedLlm([]));
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':f');
@@ -281,7 +281,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertCount(1, $this->stack->llm->requests, 'but answers when asked');
     }
 
-    public function testTheOwnerIsWarnedOnceAndMayRaiseOrLiftTheLimit(): void {
+    public function testTheAgentOwnerIsWarnedOnceAndMayRaiseOrLiftTheLimit(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('ок'), ScriptedLlm::text('ок')]));
         $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), spentToday: static fn(string $channel, string $chatId): int => 250_000, freeDailyTokens: 200_000);
         $this->stack->useGroups($this->gate);
@@ -307,7 +307,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertSame(0, $this->groups->find('telegram', self::GROUP)?->dailyTokens, '0 — no limit for this group');
     }
 
-    public function testTheDailyLimitDoesNotSilenceTheOwner(): void {
+    public function testTheDailyLimitDoesNotSilenceTheAgentOwner(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('ок')]));
         $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), spentToday: static fn(string $channel, string $chatId): int => 250_000, freeDailyTokens: 200_000);
         $this->stack->useGroups($this->gate);
@@ -323,7 +323,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertNull($runs[0]->outside ?? null, 'only the owner spoke in the group: saved grants apply as in the private chat');
     }
 
-    public function testAGroupWhereSomeoneElseSpokeMarksTheOwnersRunToo(): void {
+    public function testAGroupWhereSomeoneElseSpokeMarksTheAgentOwnersRunToo(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('ок')]));
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':f');
@@ -337,7 +337,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertSame('group chat', array_pop($marks), 'other people\'s words are in the context: only a grant given for that applies');
     }
 
-    public function testANewGroupWaitsForTheOwnerAndARefusalLeaves(): void {
+    public function testANewGroupWaitsForTheAgentOwnerAndARefusalLeaves(): void {
         $this->stack(new ScriptedLlm([]));
 
         $this->say('@mrcuribot привет');
@@ -470,7 +470,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertCount(1, $this->stack->llm->requests);
     }
 
-    public function testAChannelOfSlackIsDecidedFromTheOwnersChatInTelegram(): void {
+    public function testAChannelOfSlackIsDecidedFromTheAgentOwnersChatInTelegram(): void {
         // spec: brief/channels.md#slack-каналы-и-треды — the card names the channel and its messenger; the button finds the
         //      group in its own messenger, not in the one it was pressed in
         \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
@@ -626,7 +626,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertStringContainsString('photo-9.jpg', $prompt, 'in the free mode the agent is a full member: it sees the photo');
     }
 
-    public function testAGroupTurnedIntoASupergroupKeepsTheOwnersDecision(): void {
+    public function testAGroupTurnedIntoASupergroupKeepsTheAgentOwnersDecision(): void {
         // spec: brief/channels.md#как-сделано-группы
         $groups = new \OpenCCK\Test\Support\InMemoryGroupRepository();
         $groups->create('telegram', '-555', 'Дом');

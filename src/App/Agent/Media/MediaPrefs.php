@@ -82,9 +82,9 @@ final class MediaPrefs {
             if ($modelKind !== null) {
                 $models = $this->settings->models($modelKind);
                 $line .= sprintf(t('media.prefs.models'), $models === [] ? t('media.prefs.none') : implode(', ', $models));
-                $owner = $this->settings->rules($modelKind);
-                if ($owner !== '') {
-                    $line .= sprintf(t('media.prefs.owner_rules'), $owner);
+                $agentOwnerRules = $this->settings->rules($modelKind);
+                if ($agentOwnerRules !== '') {
+                    $line .= sprintf(t('media.prefs.owner_rules'), $agentOwnerRules);
                 }
             }
             if ($pref->model !== null) {

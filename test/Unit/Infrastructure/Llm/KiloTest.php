@@ -29,17 +29,17 @@ final class KiloTest extends AsyncTestCase {
     private const CHAT = '{"id":"c1","model":"kilo-auto/free","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"Hi"}}],"usage":{"prompt_tokens":5,"completion_tokens":1}}';
 
     private Vault $vault;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->owner = (new InMemoryMemberRepository())->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     private function account(KiloHttpFake $http): KiloAccount {
-        $owner = $this->owner;
-        return new KiloAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner, pollEvery: 0);
+        $agentOwner = $this->agentOwner;
+        return new KiloAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pollEvery: 0);
     }
 
     public function testACodeIsConfirmedOnThePageOfKiloAndTheTokenKept(): void {

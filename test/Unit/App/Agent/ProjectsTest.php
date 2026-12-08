@@ -24,20 +24,20 @@ use OpenCCK\Test\Support\ScriptedLlm;
 final class ProjectsTest extends AsyncTestCase {
     private InMemoryProjectRepository $projects;
     private InMemoryConversationRepository $conversations;
-    private Member $owner;
+    private Member $agentOwner;
     private int $conversation;
 
     protected function setUp(): void {
         parent::setUp();
         $this->projects = new InMemoryProjectRepository();
         $this->conversations = new InMemoryConversationRepository();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->conversation = $this->conversations->openConversation(1, 'telegram', '42');
     }
 
     /** @param array<string, mixed> $args */
     private function edit(array $args, ?Member $who = null): \OpenCCK\App\Agent\Tool\ToolResult {
-        return (new ProjectEditTool($this->projects, $this->conversations))->execute($args, new ToolContext(1, $this->conversation, $who ?? $this->owner, new NullCancellation()));
+        return (new ProjectEditTool($this->projects, $this->conversations))->execute($args, new ToolContext(1, $this->conversation, $who ?? $this->agentOwner, new NullCancellation()));
     }
 
     public function testInAForumAProjectGetsItsTopicAndClosesItWhenDone(): void {
@@ -49,7 +49,7 @@ final class ProjectsTest extends AsyncTestCase {
         $forum = new \OpenCCK\App\Service\ForumTopics($channel, $groups, $this->projects, new \Psr\Log\NullLogger());
         $conversation = $this->conversations->openConversation(1, 'telegram', '-100500');
         $tool = new ProjectEditTool($this->projects, $this->conversations, forum: $forum);
-        $context = new ToolContext(1, $conversation, $this->owner, new NullCancellation());
+        $context = new ToolContext(1, $conversation, $this->agentOwner, new NullCancellation());
 
         $created = $tool->execute(['action' => 'create', 'project' => 'Сайт', 'text' => 'Магазин'], $context);
         $done = $tool->execute(['action' => 'status', 'project' => 'Сайт', 'status' => 'done'], $context);
@@ -59,7 +59,7 @@ final class ProjectsTest extends AsyncTestCase {
         self::assertSame(['create', 'close'], array_column($channel->topics, 0));
     }
 
-    public function testGoalStatusNewProjectAndRelationWaitForTheOwner(): void {
+    public function testGoalStatusNewProjectAndRelationWaitForTheAgentOwner(): void {
         $tool = new ProjectEditTool($this->projects, $this->conversations);
 
         foreach (['create', 'goal', 'status', 'relation'] as $action) {
@@ -100,7 +100,7 @@ final class ProjectsTest extends AsyncTestCase {
         $this->projects->activate('telegram', '42', $project->id);
         $context = new ProjectContext($this->projects);
 
-        $block = $context->block($this->owner, 'telegram', '42');
+        $block = $context->block($this->agentOwner, 'telegram', '42');
 
         self::assertStringContainsString('Активный проект: Меркурий (идёт)', $block);
         self::assertStringContainsString('Цель: Агент на сервере', $block);
@@ -109,10 +109,10 @@ final class ProjectsTest extends AsyncTestCase {
         self::assertStringNotContainsString('Чужое отношение', $block);
         self::assertStringNotContainsString('задач', $block, 'a project has no tasks of its own');
         self::assertSame('', $context->block(new Member(3, MemberType::Human, Role::reader(), null), 'telegram', '42'));
-        self::assertSame('', $context->block($this->owner, 'telegram', '43'));
+        self::assertSame('', $context->block($this->agentOwner, 'telegram', '43'));
     }
 
-    public function testOwnerCommandsBindAChat(): void {
+    public function testAgentOwnerCommandsBindAChat(): void {
         $commands = new ProjectCommands($this->projects);
 
         self::assertStringContainsString('Проектов пока нет', $commands->list('telegram', '42'));
@@ -130,7 +130,7 @@ final class ProjectsTest extends AsyncTestCase {
         $this->projects->update($beta->id, null, Project::PAUSED, null);
         $this->projects->activate('telegram', '42', $beta->id);
 
-        $list = (new ProjectTool($this->projects, $this->conversations))->execute([], new ToolContext(1, $this->conversation, $this->owner, new NullCancellation()))->content;
+        $list = (new ProjectTool($this->projects, $this->conversations))->execute([], new ToolContext(1, $this->conversation, $this->agentOwner, new NullCancellation()))->content;
 
         self::assertStringContainsString('Альфа — идёт; цель: Поддержка сайта', $list);
         self::assertStringContainsString('Бета — на паузе (проект этого чата)', $list);
@@ -160,7 +160,7 @@ final class ProjectsTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
         $run = $stack->runs->find(1);
         self::assertNotNull($run);
-        $parent = new ToolContext($run->id, $run->conversationId, $this->owner, new NullCancellation());
+        $parent = new ToolContext($run->id, $run->conversationId, $this->agentOwner, new NullCancellation());
 
         $context = $stack->scheduler->workerContext($parent, ['project']);
 

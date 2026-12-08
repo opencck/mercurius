@@ -14,7 +14,7 @@ use function Mercurius\I18n\t;
 /**
  * Texts of the owner's reports: spend for a period, the latest runs, the chain of steps of one run.
  *
- * spec: brief/operations.md#команды-и-отчёты-владельца — /usage, /runs, /trace
+ * spec: brief/operations.md#команды-и-отчёты-владельца-агента — /usage, /runs, /trace
  * spec: brief/orchestration.md#часть-4--проверяющий-и-данные-трасс — /delegation
  */
 final class TraceReports {
@@ -72,7 +72,7 @@ final class TraceReports {
                 $lines[] = sprintf(t('service.trace_reports.tokenov'), $row['id'], self::usd($row['cost']), self::n($row['tokens']));
             }
         }
-        // spec: brief/operations.md#команды-и-отчёты-владельца — which tools are used, which fail, which are slow
+        // spec: brief/operations.md#команды-и-отчёты-владельца-агента — which tools are used, which fail, which are slow
         $tools = $this->figures->toolsUsage($since);
         if ($tools !== []) {
             $lines[] = '';
@@ -89,7 +89,7 @@ final class TraceReports {
                 $lines[] = sprintf(t('service.trace_reports.longest_row'), $row['kind'], $row['name'], self::seconds($row['ms']), $row['run']);
             }
         }
-        // spec: brief/operations.md#команды-и-отчёты-владельца — did a new prompt make the agent dearer
+        // spec: brief/operations.md#команды-и-отчёты-владельца-агента — did a new prompt make the agent dearer
         $versions = $this->figures->usageByPromptVersion($since);
         if ($versions !== []) {
             $lines[] = '';
@@ -156,7 +156,7 @@ final class TraceReports {
     /**
      * The latest top-level runs, of a status if one is named.
      *
-     * spec: brief/operations.md#команды-и-отчёты-владельца — /runs <count> <status>
+     * spec: brief/operations.md#команды-и-отчёты-владельца-агента — /runs <count> <status>
      */
     public function runs(int $limit = 10, ?string $status = null): string {
         return $this->runLines($this->figures->recentRuns(max(1, min(50, $limit)), $status !== null && in_array($status, self::RUN_STATUSES, true) ? $status : null), t('service.trace_reports.poslednie_zapuski'));
@@ -251,7 +251,7 @@ final class TraceReports {
                 );
             }
         }
-        // spec: brief/operations.md#команды-и-отчёты-владельца — did a new prompt change how the agent delegates
+        // spec: brief/operations.md#команды-и-отчёты-владельца-агента — did a new prompt change how the agent delegates
         $versions = $this->figures->delegationByPromptVersion($since);
         if ($versions !== []) {
             $lines[] = '';
@@ -279,7 +279,7 @@ final class TraceReports {
         foreach ($spans as $span) {
             $cost += $span->costUsd ?? 0.0;
             if ($span->kind !== TraceSpan::RUN) {
-                // spec: brief/operations.md#команды-и-отчёты-владельца — numbered, so /trace <run> <step> can name one
+                // spec: brief/operations.md#команды-и-отчёты-владельца-агента — numbered, so /trace <run> <step> can name one
                 $number++;
             }
             // spec: brief/operations.md#шаги-и-хранение — nested traces: a worker's steps under its step, its spend in the sum
@@ -323,7 +323,7 @@ final class TraceReports {
      * The full prompt and answer of a numbered step of a run, as JSON; null — there is no such step. A step without
      * them (a tool, or a payload past its keeping time) says so.
      *
-     * spec: brief/operations.md#команды-и-отчёты-владельца — /trace <run> <step>
+     * spec: brief/operations.md#команды-и-отчёты-владельца-агента — /trace <run> <step>
      *
      * @return array{json: ?string, note: ?string}|null
      */

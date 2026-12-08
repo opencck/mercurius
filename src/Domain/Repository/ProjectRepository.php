@@ -57,7 +57,7 @@ interface ProjectRepository {
      * @param int|null $ownerId null — the owner of the agent
      * @throws DomainException the new owner has a project of that name
      */
-    public function setOwner(int $projectId, ?int $ownerId): ?Project;
+    public function setProjectOwner(int $projectId, ?int $ownerId): ?Project;
 
     /** Whether a project holds nothing yet: no goal, card or skill. */
     public function isEmpty(int $projectId): bool;

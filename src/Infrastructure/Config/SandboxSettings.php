@@ -19,7 +19,7 @@ final class SandboxSettings {
     private function __construct(
         public readonly string $url,
         #[SensitiveParameter] ?string $token,
-        private readonly SandboxLimits $ownerLimits,
+        private readonly SandboxLimits $agentOwnerLimits,
     ) {
         $this->token = $token;
     }
@@ -52,8 +52,8 @@ final class SandboxSettings {
         return $this->token;
     }
 
-    public function ownerLimits(): SandboxLimits {
-        return $this->ownerLimits;
+    public function agentOwnerLimits(): SandboxLimits {
+        return $this->agentOwnerLimits;
     }
 
     /** @return array<string, string> */

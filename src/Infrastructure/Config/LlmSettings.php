@@ -80,7 +80,7 @@ final class LlmSettings {
             }
         }
         $providers = array_keys($keys);
-        // spec: brief/models.md#свой-адрес-владельца — the owner's own addresses are providers too: a local model alone is
+        // spec: brief/models.md#свой-адрес-владельца-агента — the owner's own addresses are providers too: a local model alone is
         // enough to start
         $own = OwnProviders::fromEnv($env);
         if ($providers === [] && $own->names() === []) {

@@ -16,15 +16,15 @@ use OpenCCK\Test\Support\ScriptedLlm;
  */
 final class ServerKeyTest extends AsyncTestCase {
     public function testTheKeyIsMadeOnceAndKeptApartFromTheKeyOfTheNetwork(): void {
-        $owner = (new AgentStack(new ScriptedLlm([])))->members->ensureOwner('telegram', '7', 'Owner');
+        $agentOwner = (new AgentStack(new ScriptedLlm([])))->members->ensureAgentOwner('telegram', '7', 'Owner');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
 
-        $first = ServerKey::load($vault, $owner);
-        $again = ServerKey::load($vault, $owner);
+        $first = ServerKey::load($vault, $agentOwner);
+        $again = ServerKey::load($vault, $agentOwner);
 
         self::assertSame($first->fingerprint(), $again->fingerprint());
-        self::assertNotNull($vault->reveal(ServerKey::VAULT_NAME, $owner));
+        self::assertNotNull($vault->reveal(ServerKey::VAULT_NAME, $agentOwner));
         self::assertSame('device-server-key', ServerKey::VAULT_NAME);
-        self::assertNull($vault->reveal('a2a-identity-key', $owner), 'the key of the network is not touched');
+        self::assertNull($vault->reveal('a2a-identity-key', $agentOwner), 'the key of the network is not touched');
     }
 }

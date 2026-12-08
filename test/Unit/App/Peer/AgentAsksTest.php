@@ -37,7 +37,7 @@ final class AgentAsksTest extends AsyncTestCase {
     private InMemoryProjectRepository $projects;
     private InMemoryPeerRepository $peers;
     private AgentPosts $posts;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $agent;
     private Member $other;
     /** @var list<array{Member, IncomingMessage, int, bool, ?string}> */
@@ -48,7 +48,7 @@ final class AgentAsksTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm());
-        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->agent = $this->stack->members->createAgent('helper', Role::user());
         $this->other = $this->stack->members->createAgent('other', Role::user());
         $this->streams = new InMemoryPlaceStreamRepository();
@@ -151,7 +151,7 @@ final class AgentAsksTest extends AsyncTestCase {
         $task = $this->ask();
 
         // the place was busy: the question went into the run the owner had started there
-        $this->finish($this->owner, $this->submitted[0][1]->text, 'Отвечаю всем');
+        $this->finish($this->agentOwner, $this->submitted[0][1]->text, 'Отвечаю всем');
 
         self::assertSame([A2aTask::COMPLETED, 'Отвечаю всем'], [$this->peers->task($task->id)?->state, $this->peers->task($task->id)?->result]);
     }
@@ -160,13 +160,13 @@ final class AgentAsksTest extends AsyncTestCase {
         $task = $this->ask();
 
         // a person wrote in the place a moment before: the scheduler joined both into one message of the run
-        $this->finish($this->owner, "Кто-нибудь тут?\n\n" . $this->submitted[0][1]->text, 'Я тут');
+        $this->finish($this->agentOwner, "Кто-нибудь тут?\n\n" . $this->submitted[0][1]->text, 'Я тут');
 
         self::assertSame(A2aTask::COMPLETED, $this->peers->task($task->id)?->state);
     }
 
     /** spec: brief/network.md#сообщения-агента-в-места — the private chat of the owner takes messages, not questions */
-    public function testAskInPrivateChatOfOwnerRefused(): void {
+    public function testAskInPrivateChatOfAgentOwnerRefused(): void {
         $this->streams->grant($this->agent->id, 'telegram', '42', '', 'the owner', null);
         $places = (new AgentPlaces($this->streams, $this->projects, new ProjectChannels($this->projects, new InMemoryProjectLinkRepository()), static fn(): bool => true))->of($this->agent);
         self::assertEqualsCanonicalizing([['-100500/7', true], ['42', false]], array_map(static fn(\OpenCCK\App\Peer\AgentPlace $p): array => [$p->id, $p->toArray()['ask']], $places));

@@ -32,8 +32,8 @@ final class RoleCatalogTest extends TestCase {
         Role::reset();
     }
 
-    public function testCannotRemoveLastOwner(): void {
-        $this->catalog->useOwners(static fn(array $roles): int => in_array('admin', $roles, true) ? 1 : 0);
+    public function testCannotRemoveLastAgentOwner(): void {
+        $this->catalog->useAgentOwners(static fn(array $roles): int => in_array('admin', $roles, true) ? 1 : 0);
 
         try {
             $this->catalog->set('admin', 'permissions', 'tools');
@@ -41,18 +41,18 @@ final class RoleCatalogTest extends TestCase {
         } catch (InvalidArgumentException $e) {
             self::assertSame(t('roles.last_owner'), $e->getMessage());
         }
-        self::assertTrue(Role::admin()->isOwner());
+        self::assertTrue(Role::admin()->isAgentOwner());
     }
 
-    public function testAnotherOwnerRoleLetsAdminLoseOwner(): void {
-        $this->catalog->useOwners(static fn(array $roles): int => in_array('chief', $roles, true) ? 1 : 0);
+    public function testAnotherAgentOwnerRoleLetsAdminLoseAgentOwner(): void {
+        $this->catalog->useAgentOwners(static fn(array $roles): int => in_array('chief', $roles, true) ? 1 : 0);
         $this->catalog->add('chief', 'Шеф');
         $this->catalog->set('chief', 'permissions', 'owner');
 
         $this->catalog->set('admin', 'permissions', 'tools');
 
-        self::assertFalse(Role::admin()->isOwner());
-        self::assertTrue(Role::of('chief')->isOwner());
+        self::assertFalse(Role::admin()->isAgentOwner());
+        self::assertTrue(Role::of('chief')->isAgentOwner());
     }
 
     public function testDescribeNamesTheRoleAndItsPermissions(): void {
@@ -61,7 +61,7 @@ final class RoleCatalogTest extends TestCase {
         self::assertSame(sprintf(t('self.limits.role'), t('service.visitor.reader'), t('roles.no_powers')), RoleCatalog::ofMember(Role::reader()));
     }
 
-    public function testAnAgentsRoleGetsNoOwner(): void {
+    public function testAnAgentsRoleGetsNoAgentOwner(): void {
         $this->catalog->useAgents(static fn(string $role): bool => $role === 'user');
 
         try {
@@ -70,7 +70,7 @@ final class RoleCatalogTest extends TestCase {
         } catch (InvalidArgumentException $e) {
             self::assertSame(t('roles.agent_owner'), $e->getMessage());
         }
-        self::assertFalse(Role::user()->isOwner());
+        self::assertFalse(Role::user()->isAgentOwner());
     }
 
     public function testSetAcceptsPermissionsAndOldPowersKey(): void {
@@ -104,9 +104,9 @@ final class RoleCatalogTest extends TestCase {
         self::assertStringContainsString('trader «Трейдер» — tools, reports', $this->catalog->describe());
     }
 
-    public function testTheOwnerKeepsTheListByCommandsInTheirPrivateChat(): void {
+    public function testTheAgentOwnerKeepsTheListByCommandsInTheirPrivateChat(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack();
-        $stack->members->ensureOwner('telegram', '42', 'Владелец');
+        $stack->members->ensureAgentOwner('telegram', '42', 'Владелец');
         $stack->chat->useRoles($this->catalog);
 
         $stack->say('/role add trader Трейдер рынка');

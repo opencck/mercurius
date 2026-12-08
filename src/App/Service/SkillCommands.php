@@ -113,8 +113,8 @@ final class SkillCommands {
         }
         if ($action === 'remove') {
             $checkpoints = $this->checkpoints;
-            $why = $this->library->remove($who, $project, $name, static function (int $owner, \OpenCCK\Domain\Agent\SandboxLimits $limits) use ($checkpoints, $name): void {
-                $checkpoints?->take($owner, $limits, 'before removing skill ' . $name, new TimeoutCancellation(60));
+            $why = $this->library->remove($who, $project, $name, static function (int $holder, \OpenCCK\Domain\Agent\SandboxLimits $limits) use ($checkpoints, $name): void {
+                $checkpoints?->take($holder, $limits, 'before removing skill ' . $name, new TimeoutCancellation(60));
             }, new TimeoutCancellation(60));
             return $why ?? sprintf(t('service.skill_commands.removed_now'), $name);
         }

@@ -15,7 +15,7 @@ use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\TraceReviewRepository;
 
 final class TraceReviewToolTest extends AsyncTestCase {
-    public function testTheOwnerGetsStopsToolsRepeatsAfterARefusalAndSpend(): void {
+    public function testTheAgentOwnerGetsStopsToolsRepeatsAfterARefusalAndSpend(): void {
         $repo = new class implements TraceReviewRepository {
             public ?DateTimeImmutable $since = null;
 
@@ -33,9 +33,9 @@ final class TraceReviewToolTest extends AsyncTestCase {
             }
         };
         $tool = new TraceReviewTool($repo);
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
 
-        $result = $tool->execute(['days' => 3], new ToolContext(1, 1, $owner, new NullCancellation()));
+        $result = $tool->execute(['days' => 3], new ToolContext(1, 1, $agentOwner, new NullCancellation()));
 
         self::assertFalse($result->isError);
         self::assertStringContainsString('token_budget: 3', $result->content);

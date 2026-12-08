@@ -52,8 +52,8 @@ final class TelegramSettings {
     public static function fromEnv(array $env, ?string $appUrl): self {
         if (Env::raw($env, 'TELEGRAM_BOT_TOKEN') === null) {
             // an owner id without a bot is a half-done setup, not a choice: name what is missing
-            if (Env::raw($env, 'TELEGRAM_ADMIN_ID') !== null) {
-                throw ConfigException::invalid('TELEGRAM_BOT_TOKEN', 'the bot token for TELEGRAM_ADMIN_ID, or neither of them to run without Telegram');
+            if (Env::raw($env, 'TELEGRAM_AGENT_OWNER_ID') !== null) {
+                throw ConfigException::invalid('TELEGRAM_BOT_TOKEN', 'the bot token for TELEGRAM_AGENT_OWNER_ID, or neither of them to run without Telegram');
             }
             return new self('', '', null, null, enabled: false);
         }
@@ -61,9 +61,9 @@ final class TelegramSettings {
         if (!preg_match('/^\d+:[A-Za-z0-9_-]{30,}$/', $token)) {
             throw ConfigException::invalid('TELEGRAM_BOT_TOKEN', 'a bot token like 123456:ABC...');
         }
-        $ownerId = Env::required($env, 'TELEGRAM_ADMIN_ID');
+        $ownerId = Env::required($env, 'TELEGRAM_AGENT_OWNER_ID');
         if (!ctype_digit($ownerId)) {
-            throw ConfigException::invalid('TELEGRAM_ADMIN_ID', 'a numeric Telegram user id');
+            throw ConfigException::invalid('TELEGRAM_AGENT_OWNER_ID', 'a numeric Telegram user id');
         }
 
         $apiUrl = Env::raw($env, 'TELEGRAM_API_URL');

@@ -77,7 +77,7 @@ final class PartialImportTest extends AsyncTestCase {
         return $sandbox->files[3][$path] ?? null;
     }
 
-    public function testTheOwnersFactsComeInOnceAndOthersStayOut(): void {
+    public function testTheAgentOwnersFactsComeInOnceAndOthersStayOut(): void {
         $memory = new InMemoryMemoryStore();
         $memory->addFact('owner', 'knowledge', 'Уже известно', [], 0.5, 'agent', null);
         $import = new PartialImport(self::fake(...), $memory, new TextAnalyzer());
@@ -95,7 +95,7 @@ final class PartialImportTest extends AsyncTestCase {
         self::assertEqualsWithDelta(0.7, $rule->trust, 0.001);
     }
 
-    public function testTheOwnersSkillsGoToTheNewOwnerAndAKnownOneIsKept(): void {
+    public function testTheAgentOwnersSkillsGoToTheNewAgentOwnerAndAKnownOneIsKept(): void {
         $sandbox = new FakeSandbox();
         $sandbox->files[3]['.mercurius/skills/notes/SKILL.md'] = '# my notes';
         $import = new PartialImport(self::fake(...), new InMemoryMemoryStore(), new TextAnalyzer(), $sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
@@ -108,7 +108,7 @@ final class PartialImportTest extends AsyncTestCase {
         self::assertDirectoryDoesNotExist($this->staging . '/skills');
     }
 
-    public function testAnArchiveWithOwnerRolesBringsTheOwnersSkills(): void {
+    public function testAnArchiveWithAgentOwnerRolesBringsTheAgentOwnersSkills(): void {
         // spec: brief/participants.md#свои-роли — in a newer archive the owner is the person of a role with owner
         self::$tables = [
             'members' => "COPY public.members (id, kind, role, created_at) FROM stdin;

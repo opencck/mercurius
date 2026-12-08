@@ -33,12 +33,12 @@ use function Mercurius\I18n\t;
  */
 final class CodexTest extends AsyncTestCase {
     private Vault $vault;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->owner = (new InMemoryMemberRepository())->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     /**
@@ -52,8 +52,8 @@ final class CodexTest extends AsyncTestCase {
     }
 
     private function account(CodexHttpFake $http): CodexAccount {
-        $owner = $this->owner;
-        return new CodexAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner, pace: 0.01);
+        $agentOwner = $this->agentOwner;
+        return new CodexAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pace: 0.01);
     }
 
     public function testADeviceCodeSignInKeepsTheTokensInTheVault(): void {
@@ -81,12 +81,12 @@ final class CodexTest extends AsyncTestCase {
     public function testAnEndingTokenIsRefreshedAndTheNewRefreshTokenKept(): void {
         $old = self::jwt(['exp' => time() + 30]);
         $new = self::jwt(['exp' => time() + 3600]);
-        $this->vault->put(CodexAccount::VAULT_NAME, 'token', json_encode(['access' => $old, 'refresh' => 'ref-old'], JSON_THROW_ON_ERROR), $this->owner);
+        $this->vault->put(CodexAccount::VAULT_NAME, 'token', json_encode(['access' => $old, 'refresh' => 'ref-old'], JSON_THROW_ON_ERROR), $this->agentOwner);
         $http = new CodexHttpFake(['POST https://auth.openai.com/oauth/token' => [[200, json_encode(['access_token' => $new, 'refresh_token' => 'ref-new'], JSON_THROW_ON_ERROR)]]]);
 
         self::assertSame($new, $this->account($http)->accessToken());
         self::assertStringContainsString('grant_type=refresh_token&refresh_token=ref-old', $http->bodies[0] ?? '');
-        self::assertStringContainsString('"refresh":"ref-new"', (string) $this->vault->reveal(CodexAccount::VAULT_NAME, $this->owner));
+        self::assertStringContainsString('"refresh":"ref-new"', (string) $this->vault->reveal(CodexAccount::VAULT_NAME, $this->agentOwner));
         self::assertSame($new, $this->account(new CodexHttpFake([]))->accessToken(), 'a fresh token is used as it is');
     }
 

@@ -39,7 +39,7 @@ final class PeerDirectory {
      * }
      */
     public function of(Member $who): array {
-        $owner = $who->isOwner();
+        $isAgentOwner = $who->isAgentOwner();
         $hidden = array_fill_keys($this->peers->hidden(), true);
         $links = ($this->links)();
         $live = array_fill_keys(array_column($links, 'name'), true);
@@ -50,16 +50,16 @@ final class PeerDirectory {
          * @param array<string, mixed> $row
          * @return array<array-key, mixed>|null null — hidden from this reader
          */
-        $show = static function (string $name, array $row) use ($owner, $hidden, &$known, &$shown): ?array {
+        $show = static function (string $name, array $row) use ($isAgentOwner, $hidden, &$known, &$shown): ?array {
             $known[$name] = true;
             $isHidden = isset($hidden[$name]);
-            if ($isHidden && !$owner) {
+            if ($isHidden && !$isAgentOwner) {
                 return null;
             }
             if (!$isHidden) {
                 $shown[$name] = true;
             }
-            return $owner ? $row + ['hidden' => $isHidden] : $row;
+            return $isAgentOwner ? $row + ['hidden' => $isHidden] : $row;
         };
 
         $neighbours = [];

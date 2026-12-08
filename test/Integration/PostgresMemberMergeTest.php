@@ -41,8 +41,8 @@ final class PostgresMemberMergeTest extends AsyncTestCase {
         parent::tearDown();
     }
 
-    private function project(string $name, int $owner): int {
-        $id = $this->db->execute('INSERT INTO projects (name, owner_id) VALUES (?, ?) RETURNING id', [$name, $owner])->fetchRow()['id'] ?? null;
+    private function project(string $name, int $projectOwner): int {
+        $id = $this->db->execute('INSERT INTO projects (name, owner_id) VALUES (?, ?) RETURNING id', [$name, $projectOwner])->fetchRow()['id'] ?? null;
         self::assertIsInt($id);
         return $id;
     }

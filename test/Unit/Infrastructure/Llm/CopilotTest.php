@@ -31,17 +31,17 @@ final class CopilotTest extends AsyncTestCase {
     private const RESPONSE = '{"id":"r1","model":"gpt-6.1-terra","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hi"}]}],"usage":{"input_tokens":5,"output_tokens":1}}';
 
     private Vault $vault;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->owner = (new InMemoryMemberRepository())->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     private function account(CopilotHttpFake $http, ?string $setting = null): CopilotAccount {
-        $owner = $this->owner;
-        return new CopilotAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $owner, static fn(): ?string => $setting, pace: 0.01);
+        $agentOwner = $this->agentOwner;
+        return new CopilotAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, static fn(): ?string => $setting, pace: 0.01);
     }
 
     private static function exchange(string $api = 'https://api.individual.githubcopilot.com'): string {

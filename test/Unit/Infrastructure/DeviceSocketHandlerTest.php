@@ -53,7 +53,7 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
 
     public function testADesktopClientStaysConnectedAndIsServed(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $machines = new InMemoryMachineRepository();
         $codes = new EnrollCodes($machines);
         $this->hub = new MachineHub();
@@ -61,7 +61,7 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
         $chat = new DeviceChat($members, $machines, new NullLogger());
         $wsChannel = new WebsocketChannel();
         // something waits in the private chat before the device connects, as the news of its sign-in does
-        $wsChannel->send(new \Mercurius\Messenger\OutgoingMessage('ws:p' . $owner->id, 'waiting'));
+        $wsChannel->send(new \Mercurius\Messenger\OutgoingMessage('ws:p' . $agentOwner->id, 'waiting'));
         $chat->useGateway(new ApiGateway(
             $wsChannel,
             new ApiKeys(new InMemoryApiKeyRepository(), $members),
@@ -96,12 +96,12 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
         self::assertInstanceOf(InternetAddress::class, $address);
         $base = 'http://127.0.0.1:' . $address->getPort();
         $entrance = new DeviceEntrance($machines, $codes, $this->hub, $serverKey, Handshake::audience($base), new Policy(),
-            static fn(int $id): bool => $id === $owner->id, static fn(Machine $m) => null, static fn(Machine $m) => null, new NullLogger(), chat: $chat);
+            static fn(int $id): bool => $id === $agentOwner->id, static fn(Machine $m) => null, static fn(Machine $m) => null, new NullLogger(), chat: $chat);
         $acceptor->inner = $client->inner = new DeviceSocketHandler($entrance, $this->hub, new HandshakeLimiter(), new Policy(), new NullLogger(), chat: $chat);
 
         $ws = connect((new WebsocketHandshake('ws://127.0.0.1:' . $address->getPort() . '/connect/ws'))->withHeader('Sec-WebSocket-Protocol', Handshake::SUBPROTOCOL));
         $device = DeviceKey::generate();
-        $ready = $this->signIn($ws, $device, $serverKey, Handshake::audience($base), $codes->issue($owner->id, null, 'ws:p' . $owner->id, null, Machine::ROLE_CHAT));
+        $ready = $this->signIn($ws, $device, $serverKey, Handshake::audience($base), $codes->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::ROLE_CHAT));
         self::assertSame('ready', $ready['type'] ?? null);
         self::assertIsString($ready['device'] ?? null);
         $id = (int) $ready['device'];

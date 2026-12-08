@@ -20,17 +20,17 @@ use OpenCCK\Test\Support\SshFixture;
  */
 final class ServerConsoleTest extends AsyncTestCase {
     private SshFixture $ssh;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         $this->ssh = new SshFixture();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->ssh->entry('member:1', 'web', ['--host=10.0.0.5', '--user=deploy', '--group=prod']);
     }
 
     public function testAReadRunsThroughTheProcessOfTheEntryAndIsJournalledTwice(): void {
-        [$ok, $text] = $this->ssh->console()->run($this->owner, 7, 'web', 'df -h', 30, new NullCancellation());
+        [$ok, $text] = $this->ssh->console()->run($this->agentOwner, 7, 'web', 'df -h', 30, new NullCancellation());
 
         self::assertTrue($ok);
         self::assertStringContainsString('код выхода: 0', $text);
@@ -58,14 +58,14 @@ final class ServerConsoleTest extends AsyncTestCase {
     public function testTheContextOfTheRunComesFirst(): void {
         $this->ssh->entry('project:3', 'web', ['--host=10.9.9.9', '--user=app']);
 
-        $this->ssh->console()->run($this->owner, null, 'web', 'uptime', 30, new NullCancellation(), false, 'project:3');
-        $this->ssh->console()->run($this->owner, null, 'web', 'uptime', 30, new NullCancellation(), false, 'project:4');
+        $this->ssh->console()->run($this->agentOwner, null, 'web', 'uptime', 30, new NullCancellation(), false, 'project:3');
+        $this->ssh->console()->run($this->agentOwner, null, 'web', 'uptime', 30, new NullCancellation(), false, 'project:4');
 
         self::assertSame(['project:3|web', 'member:1|web'], array_column($this->ssh->calls, 0));
     }
 
     public function testNeverRunsAndIsJournalledAsRefused(): void {
-        [$ok, $text] = $this->ssh->console()->run($this->owner, null, 'web', 'rm -rf /', 30, new NullCancellation());
+        [$ok, $text] = $this->ssh->console()->run($this->agentOwner, null, 'web', 'rm -rf /', 30, new NullCancellation());
 
         self::assertFalse($ok);
         self::assertStringContainsString('запрещена всегда', $text);
@@ -74,15 +74,15 @@ final class ServerConsoleTest extends AsyncTestCase {
         self::assertNotNull($this->ssh->audit->records[0]['error'], 'the reason of the refusal is kept');
     }
 
-    public function testNeverRunsWhenTheOwnerAllowedIt(): void {
-        [$ok, $text] = $this->ssh->console()->run($this->owner, 3, 'web', 'rm -rf /', 30, new NullCancellation(), approved: true);
+    public function testNeverRunsWhenTheAgentOwnerAllowedIt(): void {
+        [$ok, $text] = $this->ssh->console()->run($this->agentOwner, 3, 'web', 'rm -rf /', 30, new NullCancellation(), approved: true);
 
         self::assertTrue($ok, $text);
         self::assertSame(['rm -rf /'], $this->ssh->commands());
         self::assertSame('never', $this->ssh->audit->records[0]['class']);
     }
 
-    public function testNeverCommandsWaitForTheOwnerAndMayBeGrantedForGood(): void {
+    public function testNeverCommandsWaitForTheAgentOwnerAndMayBeGrantedForGood(): void {
         $tool = new SshRunTool($this->ssh->console());
         $args = ['server' => 'web', 'command' => 'rm -rf /'];
 
@@ -95,17 +95,17 @@ final class ServerConsoleTest extends AsyncTestCase {
     public function testABrokenJournalStopsTheCommand(): void {
         $this->ssh->audit->broken = true;
 
-        [$ok, $text] = $this->ssh->console()->run($this->owner, null, 'web', 'df -h', 30, new NullCancellation());
+        [$ok, $text] = $this->ssh->console()->run($this->agentOwner, null, 'web', 'df -h', 30, new NullCancellation());
 
         self::assertFalse($ok);
         self::assertSame('Журнал команд недоступен — команда не выполнена.', $text);
         self::assertSame([], $this->ssh->calls);
     }
 
-    public function testAnUnknownKeyGoesToTheOwnerAndWaits(): void {
+    public function testAnUnknownKeyGoesToTheAgentOwnerAndWaits(): void {
         $this->ssh->answer = ['UNKNOWN_HOST_KEY SHA256:abc new', true, null];
 
-        [$ok, $text] = $this->ssh->console()->run($this->owner, null, 'web', 'uptime', 30, new NullCancellation());
+        [$ok, $text] = $this->ssh->console()->run($this->agentOwner, null, 'web', 'uptime', 30, new NullCancellation());
 
         self::assertFalse($ok);
         self::assertStringContainsString('ещё не знаком', $text);
@@ -118,7 +118,7 @@ final class ServerConsoleTest extends AsyncTestCase {
         $this->ssh->entry('member:1', 'inner', ['--host=192.168.1.5', '--user=app', '--jump-host=bastion', '--jump-user=ops']);
         $this->ssh->answer = ['UNKNOWN_HOST_KEY SHA256:jj new jump', true, null];
 
-        [, $text] = $this->ssh->console()->run($this->owner, null, 'inner', 'uptime', 30, new NullCancellation());
+        [, $text] = $this->ssh->console()->run($this->agentOwner, null, 'inner', 'uptime', 30, new NullCancellation());
 
         self::assertStringContainsString('bastion:22', $text);
         self::assertSame('SHA256:jj', $this->ssh->keys->of('member:1|inner', 'bastion:22')?->pending);
@@ -128,7 +128,7 @@ final class ServerConsoleTest extends AsyncTestCase {
     public function testTheOutputOfACommandCannotPassForARefusedKey(): void {
         $this->ssh->answer = ['UNKNOWN_HOST_KEY SHA256:fake new', false, ['exit' => 0, 'stdout' => "UNKNOWN_HOST_KEY SHA256:fake new\n", 'stderr' => '', 'cut' => false]];
 
-        [$ok] = $this->ssh->console()->run($this->owner, null, 'web', 'cat x', 30, new NullCancellation());
+        [$ok] = $this->ssh->console()->run($this->agentOwner, null, 'web', 'cat x', 30, new NullCancellation());
 
         self::assertTrue($ok);
         self::assertSame([], $this->ssh->asked);
@@ -137,12 +137,12 @@ final class ServerConsoleTest extends AsyncTestCase {
     public function testFailuresAndSecretsInOutputAreMasked(): void {
         $this->ssh->answer = ['exit 1', true, ['exit' => 1, 'stdout' => 'token=sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef', 'stderr' => '', 'cut' => true]];
 
-        [, $text] = $this->ssh->console()->run($this->owner, null, 'web', 'cat .env', 30, new NullCancellation());
+        [, $text] = $this->ssh->console()->run($this->agentOwner, null, 'web', 'cat .env', 30, new NullCancellation());
         self::assertStringNotContainsString('0123456789abcdef0123', $text);
         self::assertStringContainsString('вывод обрезан', $text);
 
         $this->ssh->failure = new \DomainException('No connection to 10.0.0.5:22: the host does not answer');
-        [$ok, $text] = $this->ssh->console()->run($this->owner, null, 'web', 'uptime', 30, new NullCancellation());
+        [$ok, $text] = $this->ssh->console()->run($this->agentOwner, null, 'web', 'uptime', 30, new NullCancellation());
         self::assertFalse($ok);
         self::assertStringContainsString('does not answer', $text);
         $events = array_column($this->ssh->audit->records, 'event');
@@ -152,13 +152,13 @@ final class ServerConsoleTest extends AsyncTestCase {
     public function testAFailureOfTheServerSaidInWordsIsAFailure(): void {
         $this->ssh->answer = ['No connection to 10.0.0.5:22: the login was refused', true, null];
 
-        [$ok, $text] = $this->ssh->console()->run($this->owner, null, 'web', 'uptime', 30, new NullCancellation());
+        [$ok, $text] = $this->ssh->console()->run($this->agentOwner, null, 'web', 'uptime', 30, new NullCancellation());
 
         self::assertFalse($ok);
         self::assertStringContainsString('the login was refused', $text);
     }
 
-    public function testTheToolAsksTheOwnerForChangesOnly(): void {
+    public function testTheToolAsksTheAgentOwnerForChangesOnly(): void {
         $tool = new SshRunTool($this->ssh->console());
 
         self::assertSame(DangerClass::Read, $tool->danger(['server' => 'web', 'command' => 'docker ps']));
@@ -186,8 +186,8 @@ final class ServerConsoleTest extends AsyncTestCase {
     }
 
     public function testTheJournalChainBreaksOnAChange(): void {
-        $this->ssh->console()->run($this->owner, null, 'web', 'uptime', 30, new NullCancellation());
-        $this->ssh->console()->run($this->owner, null, 'web', 'df -h', 30, new NullCancellation());
+        $this->ssh->console()->run($this->agentOwner, null, 'web', 'uptime', 30, new NullCancellation());
+        $this->ssh->console()->run($this->agentOwner, null, 'web', 'df -h', 30, new NullCancellation());
 
         $this->ssh->audit->tamper(2, 'uptime');
 

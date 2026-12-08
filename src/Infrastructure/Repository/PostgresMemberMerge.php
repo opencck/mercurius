@@ -40,7 +40,7 @@ final class PostgresMemberMerge implements MemberMerge {
 
     /** columns that hold a member without a foreign key */
     private const LOOSE = [
-        ['skill_edits', 'owner_id'],
+        ['skill_edits', 'member_id'],
         ['mcp_installs', 'installed_by'],
         ['memory_rule_changes', 'holder'],
         ['memory_aliases', 'added_by'],

@@ -101,7 +101,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         private readonly GroupRepository $groups,
         private readonly MemberRepository $members,
         private readonly Channel $channel,
-        private readonly OwnerDirectory|string $ownerChatId,
+        private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly string $botId,
         private ?string $botUsername,
         private readonly LoggerInterface $logger,
@@ -209,7 +209,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $member = $this->members->findByIdentity($message->channel, $message->userId);
         // spec: brief/channels.md#группа — over its daily tokens a free group gets answers only when it asks; the owner pays for the
         //      agent, so their words are answered past the limit
-        if (!$addressed && $member?->isOwner() !== true && $this->overDailyTokens($message, $group)) {
+        if (!$addressed && $member?->isAgentOwner() !== true && $this->overDailyTokens($message, $group)) {
             return null;
         }
         if ($member === null || $member->status !== MemberStatus::Active) {
@@ -264,7 +264,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             $this->talk->forget($change->channel, $change->chatId);
             if ($group !== null && $group->status === Group::APPROVED) {
                 $this->groups->decide($change->channel, $change->chatId, Group::PENDING, $group->mode);
-                $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), sprintf(t('service.group_gate.menya_ubrali_iz_gruppy'), $group->title)));
+                $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.menya_ubrali_iz_gruppy'), $group->title)));
             }
             $this->logger->notice('Bot removed from a group', ['chat' => $change->chatId, 'status' => $change->status]);
             return;
@@ -285,7 +285,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
 
     public function handleCallback(IncomingCallback $callback): void {
         // the chat of the card: a number of Telegram or an id with the prefix of its messenger (slack:C…)
-        if (!OwnerDirectory::isOwner($this->ownerChatId, $callback->chatId) || preg_match('/^gr:(-?\d+|[a-z]+:[\w.-]+):([mfrn]|u[1-9]\d{0,9})$/', $callback->data, $m) !== 1) {
+        if (!AgentOwnerDirectory::isAgentOwner($this->agentOwnerChatId, $callback->chatId) || preg_match('/^gr:(-?\d+|[a-z]+:[\w.-]+):([mfrn]|u[1-9]\d{0,9})$/', $callback->data, $m) !== 1) {
             $this->channel->answerCallback($callback->callbackId);
             return;
         }
@@ -371,7 +371,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
         $this->limitWarned[$group->chatId] = $today;
         $raised = max($limit * 2, $spent + $limit);
-        $sent = $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), sprintf(t('service.group_gate.limit_reached'), MessageMeta::inline($group->title), $spent, $limit), buttons: [[
+        $sent = $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.limit_reached'), MessageMeta::inline($group->title), $spent, $limit), buttons: [[
             new Button(sprintf(t('service.group_gate.limit_raise'), $raised), sprintf('gr:%s:u%d', $group->chatId, $raised)),
             new Button(t('service.group_gate.limit_lift'), sprintf('gr:%s:n', $group->chatId)),
         ]]));
@@ -454,17 +454,17 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             return;
         }
         $this->talk->forget($channel, $old);
-        $owner = OwnerDirectory::chat($this->ownerChatId);
+        $agentOwnerChat = AgentOwnerDirectory::chat($this->agentOwnerChatId);
         $stale = $before?->card;
         if ($stale !== null) {
-            $this->channel->delete($owner, $stale);
+            $this->channel->delete($agentOwnerChat, $stale);
         }
         if ($group->status === Group::PENDING) {
             if ($group->card === null) {
                 $this->card($channel, $new, $group->title);
             }
         } elseif ($group->card !== null) {
-            $this->channel->delete($owner, $group->card);
+            $this->channel->delete($agentOwnerChat, $group->card);
             $this->groups->setCard($channel, $new, null);
         }
         $this->logger->notice('Group moved to a new number', ['from' => $old, 'to' => $new]);
@@ -491,7 +491,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             return null;
         }
         if ($before->card !== null) {
-            $this->channel->delete(OwnerDirectory::chat($this->ownerChatId), $before->card);
+            $this->channel->delete(AgentOwnerDirectory::chat($this->agentOwnerChatId), $before->card);
         }
         unset($this->left[$chatId]);
         $this->card($channel, $chatId, $group->title);
@@ -524,7 +524,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     private function card(string $channel, string $chatId, string $title): void {
         // a group of another messenger is named with it: the owner reads the card in their own chat
         $named = $channel === \Mercurius\Messenger\Telegram\TelegramChannel::NAME ? $title : AccountLinks::messenger($channel) . ': ' . $title;
-        $result = $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), sprintf(t('service.group_gate.menya_dobavili_v_gruppu_rabotat'), $named) . $this->rightsNote($channel, $chatId), buttons: [[
+        $result = $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.menya_dobavili_v_gruppu_rabotat'), $named) . $this->rightsNote($channel, $chatId), buttons: [[
             new Button(t('service.group_gate.po_upominaniyu'), sprintf('gr:%s:m', $chatId)),
             new Button(t('service.group_gate.svobodno'), sprintf('gr:%s:f', $chatId)),
             new Button(t('service.group_gate.vyyti'), sprintf('gr:%s:r', $chatId)),

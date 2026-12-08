@@ -93,7 +93,7 @@ final class PeerCallTool implements Tool, ReadsOutside, LongRunning {
             return null;
         }
         $asked = $peers->findOutgoing($replyTo);
-        if ($asked === null || $asked->peer !== $peer || $asked->contextId === '' || (!$context->member->isOwner() && $asked->memberId !== $context->member->id)) {
+        if ($asked === null || $asked->peer !== $peer || $asked->contextId === '' || (!$context->member->isAgentOwner() && $asked->memberId !== $context->member->id)) {
             return false;
         }
         return $asked->contextId;

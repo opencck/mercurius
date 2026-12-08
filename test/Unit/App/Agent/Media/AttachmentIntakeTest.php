@@ -34,13 +34,13 @@ use OpenCCK\Test\Support\FakeSandbox;
 final class AttachmentIntakeTest extends AsyncTestCase {
     private FakeChannel $channel;
     private FakeSandbox $sandbox;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         $this->channel = new FakeChannel();
         $this->sandbox = new FakeSandbox();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Сергей');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Сергей');
     }
 
     /** @param array<string, string> $env */
@@ -58,7 +58,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     private function take(Attachment ...$attachments): IntakeResult {
-        return $this->intake()->intake($this->owner, self::policy(), self::message(array_values($attachments)), new NullCancellation());
+        return $this->intake()->intake($this->agentOwner, self::policy(), self::message(array_values($attachments)), new NullCancellation());
     }
 
     private static function document(string $name, string $id = 'f1', ?int $size = null): Attachment {
@@ -107,7 +107,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
             'http://media-docs:8092/extract?name=report.docx&limit=20001' => [200, [], '{"text":"Отчёт за неделю"}'],
         ]);
 
-        $result = $this->intakeWithDocs($http)->intake($this->owner, self::policy(), self::message([self::document('report.docx')]), new NullCancellation());
+        $result = $this->intakeWithDocs($http)->intake($this->agentOwner, self::policy(), self::message([self::document('report.docx')]), new NullCancellation());
 
         self::assertContains('POST http://media-docs:8092/extract?name=report.docx&limit=20001', $http->requested);
         self::assertSame([], array_values(array_filter($this->sandbox->calls, static fn(string $c): bool => str_starts_with($c, 'exec'))), 'nothing runs in the sandbox');
@@ -122,7 +122,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
             'http://media-docs:8092/extract?name=report.docx&limit=20001' => [422, [], '{"error":"BadZipFile: File is not a zip file"}'],
         ]);
 
-        $result = $this->intakeWithDocs($http)->intake($this->owner, self::policy(), self::message([self::document('report.docx')]), new NullCancellation());
+        $result = $this->intakeWithDocs($http)->intake($this->agentOwner, self::policy(), self::message([self::document('report.docx')]), new NullCancellation());
 
         self::assertStringContainsString('BadZipFile', $result->text);
     }
@@ -158,7 +158,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         $this->channel->downloads['f1'] = 'PK...';
         $this->channel->downloads['f2'] = 'просто текст';
 
-        $result = $this->intake()->intake($this->owner, self::policy(false), self::message([self::document('report.docx'), self::document('note.txt', 'f2')]), new NullCancellation());
+        $result = $this->intake()->intake($this->agentOwner, self::policy(false), self::message([self::document('report.docx'), self::document('note.txt', 'f2')]), new NullCancellation());
 
         self::assertSame([], $this->sandbox->calls, 'nothing goes into a sandbox that is not there');
         self::assertStringContainsString('просто текст', $result->text, 'a text file needs no sandbox');
@@ -216,11 +216,11 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         $photo = new Attachment(AttachmentKind::Photo, 'old', 'photo-5.jpg', 'image/jpeg', 4, null, 640, 480);
         $message = new IncomingMessage('telegram', '42', '42', 'owner', 'Сергей', 'что тут?', '7', '5', true, new DateTimeImmutable(), 'u7', attachments: [$photo], repliedAttachments: [$photo]);
 
-        $result = $this->intake()->intake($this->owner, self::policy(), new IncomingMessage('telegram', '42', '42', 'owner', 'Сергей', 'что тут?', '8', '5', true, new DateTimeImmutable(), 'u8', repliedAttachments: [$photo]), new NullCancellation());
+        $result = $this->intake()->intake($this->agentOwner, self::policy(), new IncomingMessage('telegram', '42', '42', 'owner', 'Сергей', 'что тут?', '8', '5', true, new DateTimeImmutable(), 'u8', repliedAttachments: [$photo]), new NullCancellation());
         self::assertStringContainsString('photo-5.jpg', $result->text);
         self::assertStringContainsString('ответ', $result->text, 'the agent knows it is the file of the message replied to');
 
-        $twice = $this->intake()->intake($this->owner, self::policy(), $message, new NullCancellation());
+        $twice = $this->intake()->intake($this->agentOwner, self::policy(), $message, new NullCancellation());
         self::assertSame(1, substr_count($twice->text, '📎'), 'the same file once');
     }
 
@@ -229,7 +229,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         $this->channel->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 2_000_000_000);
         $intake = new AttachmentIntake($this->channel, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), maxFile: 200_000_000);
 
-        $result = $intake->intake($this->owner, self::policy(), self::message([self::document('film.mp4', 'big', 30_000_000)]), new NullCancellation());
+        $result = $intake->intake($this->agentOwner, self::policy(), self::message([self::document('film.mp4', 'big', 30_000_000)]), new NullCancellation());
 
         self::assertStringContainsString('25 МБ', $result->text, 'the application holds a file in memory: larger ones need streaming');
     }

@@ -19,7 +19,7 @@ final class ConversationPlacesTest extends TestCase {
     private InMemoryConversationRepository $conversations;
     private InMemoryProjectRepository $projects;
     private ConversationPlaces $places;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $user;
 
     protected function setUp(): void {
@@ -27,7 +27,7 @@ final class ConversationPlacesTest extends TestCase {
         $this->projects = new InMemoryProjectRepository();
         $this->projects->useConversations($this->conversations);
         $this->places = new ConversationPlaces($this->conversations, $this->projects);
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $this->user = new Member(2, MemberType::Human, Role::user(), 'User');
     }
 
@@ -35,19 +35,19 @@ final class ConversationPlacesTest extends TestCase {
         return $this->conversations->meta($this->conversations->openConversation($who->id, 'telegram', $chat))?->context;
     }
 
-    public function testAnOwnerGoesToTheSharedContextAndBack(): void {
-        [$done, $answer] = $this->places->switchTo($this->owner, 'telegram', '1', 'global');
+    public function testAnAgentOwnerGoesToTheSharedContextAndBack(): void {
+        [$done, $answer] = $this->places->switchTo($this->agentOwner, 'telegram', '1', 'global');
         self::assertTrue($done, $answer);
-        self::assertSame('owners', $this->contextOf($this->owner, '1'));
-        self::assertStringContainsString('🌐 global', $this->places->current($this->metaOf($this->owner, '1'), $this->owner)[0]->mark());
+        self::assertSame('owners', $this->contextOf($this->agentOwner, '1'));
+        self::assertStringContainsString('🌐 global', $this->places->current($this->metaOf($this->agentOwner, '1'), $this->agentOwner)[0]->mark());
 
-        [$done] = $this->places->switchTo($this->owner, 'telegram', '1', 'personal');
+        [$done] = $this->places->switchTo($this->agentOwner, 'telegram', '1', 'personal');
         self::assertTrue($done);
-        self::assertNull($this->contextOf($this->owner, '1'));
-        self::assertSame('', $this->places->current($this->metaOf($this->owner, '1'), $this->owner)[0]->mark());
+        self::assertNull($this->contextOf($this->agentOwner, '1'));
+        self::assertSame('', $this->places->current($this->metaOf($this->agentOwner, '1'), $this->agentOwner)[0]->mark());
     }
 
-    public function testOnlyAnOwnerGoesToTheSharedContext(): void {
+    public function testOnlyAnAgentOwnerGoesToTheSharedContext(): void {
         [$done] = $this->places->switchTo($this->user, 'telegram', '2', 'global');
         self::assertFalse($done);
         self::assertNull($this->contextOf($this->user, '2'));
@@ -70,7 +70,7 @@ final class ConversationPlacesTest extends TestCase {
     }
 
     public function testAGroupHasNoContextOfItsConversation(): void {
-        [$done] = $this->places->switchTo($this->owner, 'telegram', '-100', 'global');
+        [$done] = $this->places->switchTo($this->agentOwner, 'telegram', '-100', 'global');
         self::assertFalse($done);
     }
 
@@ -86,8 +86,8 @@ final class ConversationPlacesTest extends TestCase {
         self::assertNull($this->contextOf($this->user, '2'), 'the lost context is taken off');
     }
 
-    public function testALostOwnerRoleFallsBackToTheMembersOwnContext(): void {
-        $this->places->switchTo($this->owner, 'telegram', '1', 'global');
+    public function testALostAgentOwnerRoleFallsBackToTheMembersOwnContext(): void {
+        $this->places->switchTo($this->agentOwner, 'telegram', '1', 'global');
         $former = new Member(1, MemberType::Human, Role::user(), 'Owner');
 
         [$place, $notice] = $this->places->current($this->metaOf($former, '1'), $former);
@@ -99,7 +99,7 @@ final class ConversationPlacesTest extends TestCase {
         $bound = $this->projects->create('Bound', 'goal', 1);
         $this->projects->activate('telegram', '1', $bound->id);
 
-        $this->places->switchTo($this->owner, 'telegram', '1', 'personal');
+        $this->places->switchTo($this->agentOwner, 'telegram', '1', 'personal');
         self::assertNull($this->projects->active('telegram', '1'));
     }
 

@@ -64,9 +64,9 @@ final class McpSshHooksTest extends AsyncTestCase {
             }
         };
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
-        $this->vault->put('pass', 'password', 'secret-pass-1', $owner);
-        $this->manager = new McpManager($this->servers, $client, $this->vault, $this->registry, static fn(string $c): Member => $owner, static function (string $t): void {
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->vault->put('pass', 'password', 'secret-pass-1', $agentOwner);
+        $this->manager = new McpManager($this->servers, $client, $this->vault, $this->registry, static fn(string $c): Member => $agentOwner, static function (string $t): void {
         }, new NullLogger());
         $this->manager->useSecrets(new McpSecrets($this->vault, static fn(int $p): ?int => null, new \OpenCCK\Test\Support\InMemorySecretInheritanceRepository()));
         $entry = ['command' => 'php', 'args' => ['/workspace/mcp/ssh/current/bin/ssh-mcp', '--host=srv', '--user=u'], 'env' => ['SSH_PASSWORD' => '{pass}']];

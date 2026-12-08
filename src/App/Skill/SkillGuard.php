@@ -92,9 +92,9 @@ final class SkillGuard {
     }
 
     /** @param list<array{id: string, severity: string, file: string, line: int, description: string}> $findings */
-    public static function blocks(array $findings, bool $ownerSaidYes = false): bool {
+    public static function blocks(array $findings, bool $agentOwnerSaidYes = false): bool {
         foreach ($findings as $finding) {
-            if ($finding['severity'] === 'critical' && (!$ownerSaidYes || in_array($finding['id'], self::NEVER, true))) {
+            if ($finding['severity'] === 'critical' && (!$agentOwnerSaidYes || in_array($finding['id'], self::NEVER, true))) {
                 return true;
             }
         }

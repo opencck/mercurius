@@ -124,7 +124,7 @@ final class SettingsCatalog {
         'NOVITA_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         // spec: brief/models.md#github-copilot — a GitHub token instead of /copilot login; it wins over the sign-in
         'COPILOT_GITHUB_TOKEN' => ['models', self::SECRET, 'settings.about.copilot_github_token'],
-        // spec: brief/models.md#свой-адрес-владельца — the owner's own addresses of models and their keys
+        // spec: brief/models.md#свой-адрес-владельца-агента — the owner's own addresses of models and their keys
         'LLM_OWN_PROVIDERS' => ['models', self::TEXT, 'settings.about.llm_own_providers'],
         'LLM_OWN_PROVIDER_KEYS' => ['models', self::SECRET, 'settings.about.llm_own_provider_keys'],
         'LLM_OWN_PROVIDER_LOCAL_HOSTS' => ['models', self::TEXT, 'settings.about.llm_own_provider_local_hosts'],
@@ -185,7 +185,7 @@ final class SettingsCatalog {
         'MEDIA_TEXT_LIMIT' => ['media', self::INT, 'settings.about.media_text_limit'],
         'MEDIA_INBOX_DAYS' => ['media', self::INT, 'settings.about.media_inbox_days'],
         'AGENT_LANGUAGE' => ['agent', self::TEXT, 'settings.about.agent_language'],
-        'OWNER_TIMEZONE' => ['time', self::TEXT, 'settings.about.owner_timezone'],
+        'AGENT_OWNER_TIMEZONE' => ['time', self::TEXT, 'settings.about.owner_timezone'],
         'QUIET_HOURS' => ['time', self::TEXT, 'settings.about.quiet_hours'],
         'INITIATIVE_SCHEDULE' => ['time', self::TEXT, 'settings.about.initiative_schedule'],
         'INITIATIVE_PER_DAY' => ['time', self::INT, 'settings.about.initiative_per_day'],

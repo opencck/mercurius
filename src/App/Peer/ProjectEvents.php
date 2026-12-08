@@ -60,7 +60,7 @@ final class ProjectEvents {
         if ($user === null) {
             return [];
         }
-        return ['fromId' => $this->people->of($channel, $user), 'fromMessenger' => $channel] + ($this->people->owner($channel, $user) ? ['owner' => true] : []);
+        return ['fromId' => $this->people->of($channel, $user), 'fromMessenger' => $channel] + ($this->people->agentOwner($channel, $user) ? ['owner' => true] : []);
     }
 
     /** spec: brief/network.md#потоки-мест-для-агентов — what is said in a place reaches the agents subscribed to its stream */

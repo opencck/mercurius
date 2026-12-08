@@ -11,7 +11,7 @@ use DateTimeZone;
 use OpenCCK\App\Agent\Tool\Projects\JobManageTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Job\JobScheduler;
-use OpenCCK\App\Service\OwnerOverview;
+use OpenCCK\App\Service\AgentOwnerOverview;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Job\Job;
@@ -24,12 +24,12 @@ use Psr\Log\NullLogger;
 /**
  * The owner sees a member and their projects in one message and changes what is there from their own chat.
  *
- * spec: brief/participants.md#обзор-владельца
+ * spec: brief/participants.md#обзор-владельца-агента
  */
-final class OwnerOverviewTest extends AsyncTestCase {
-    public function testTheOwnerFindsAndCancelsAJobOfSomeoneElsesProjectWithoutGoingIntoItsChat(): void {
+final class AgentOwnerOverviewTest extends AsyncTestCase {
+    public function testTheAgentOwnerFindsAndCancelsAJobOfSomeoneElsesProjectWithoutGoingIntoItsChat(): void {
         $stack = new AgentStack(new ScriptedLlm([]));
-        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $anna = $stack->members->decideVisitor($stack->members->createVisitor('telegram', '7', 'Анна')->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($anna);
         $projects = new InMemoryProjectRepository();
@@ -38,18 +38,18 @@ final class OwnerOverviewTest extends AsyncTestCase {
         $job = $jobs->create($anna->id, 'telegram', '-100500', 'Проверка сайта', 'Проверь сайт', 'every:60', new DateTimeImmutable('+1 hour'), threadId: '4');
         $jobs->setProject($job->id, $project->id);
         $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->channel, 'test/model', new DateTimeZone('UTC'), null, new NullLogger());
-        $overview = new OwnerOverview($stack->members, $projects, $jobs, $stack->policies, $stack->approvals, $scheduler);
+        $overview = new AgentOwnerOverview($stack->members, $projects, $jobs, $stack->policies, $stack->approvals, $scheduler);
 
-        self::assertStringContainsString('Анна', $overview->show($owner, ''));
-        $shown = $overview->show($owner, 'Анна');
+        self::assertStringContainsString('Анна', $overview->show($agentOwner, ''));
+        $shown = $overview->show($agentOwner, 'Анна');
         self::assertStringContainsString('Проект «Сайт»', $shown);
         self::assertStringContainsString('#' . $job->id . ' «Проверка сайта»', $shown, 'the job of her project, with its number');
         self::assertStringContainsString('job_manage', $shown, 'and how to change it');
         self::assertStringContainsString('только для владельца', $overview->show($anna, 'Owner'));
 
         $manage = new JobManageTool($jobs, $scheduler, $projects);
-        $private = $stack->conversations->openConversation($owner->id, 'telegram', '42');
-        $cancelled = $manage->execute(['action' => 'cancel', 'id' => $job->id], new ToolContext(1, $private, $owner, new NullCancellation()));
+        $private = $stack->conversations->openConversation($agentOwner->id, 'telegram', '42');
+        $cancelled = $manage->execute(['action' => 'cancel', 'id' => $job->id], new ToolContext(1, $private, $agentOwner, new NullCancellation()));
 
         self::assertFalse($cancelled->isError, $cancelled->content);
         self::assertSame(Job::DONE, $jobs->find($job->id)?->status, 'cancelled from the owner\'s private chat');

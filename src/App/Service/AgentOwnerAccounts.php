@@ -12,13 +12,13 @@ use OpenCCK\Domain\Repository\MemberRepository;
 use OpenCCK\Domain\Repository\MemberMerge;
 
 /**
- * The owner's accounts from the configuration (`TELEGRAM_ADMIN_ID`, later `SLACK_ADMIN_ID`): they belong to the owner
+ * The owner's accounts from the configuration (`TELEGRAM_AGENT_OWNER_ID`, later `SLACK_AGENT_OWNER_ID`): they belong to the owner
  * at once, without a code. The first one makes the owner; the others join that member, and whoever wrote from
  * such an account before is merged into the owner.
  *
  * spec: brief/participants.md#связь-учётных-записей — the accounts from .env are the owner's
  */
-final class OwnerAccounts {
+final class AgentOwnerAccounts {
     /** @var array<string, string> channel => external id */
     private readonly array $accounts;
 
@@ -62,13 +62,13 @@ final class OwnerAccounts {
         foreach ($this->accounts as $channel => $id) {
             $holder = $members->findByIdentity($channel, $id);
             if ($holder === null || $holder->type !== MemberType::Human) {
-                $owner = $members->ensureOwner($channel, $id, null);
-            } elseif (!$holder->isOwner() || $holder->status !== MemberStatus::Active) {
-                $owner = $members->setRole($holder->id, $holder->isOwner() ? $holder->role : Role::admin(), MemberStatus::Active) ?? $holder;
+                $agentOwner = $members->ensureAgentOwner($channel, $id, null);
+            } elseif (!$holder->isAgentOwner() || $holder->status !== MemberStatus::Active) {
+                $agentOwner = $members->setRole($holder->id, $holder->isAgentOwner() ? $holder->role : Role::admin(), MemberStatus::Active) ?? $holder;
             } else {
-                $owner = $holder;
+                $agentOwner = $holder;
             }
-            $first ??= $owner;
+            $first ??= $agentOwner;
         }
         return $first;
     }

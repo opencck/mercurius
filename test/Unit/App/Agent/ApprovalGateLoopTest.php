@@ -86,8 +86,8 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
     }
 
     private function execute(AgentLoop $loop, Run $run, bool $mayAsk = true): Run {
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
-        return $loop->run($run, new MemberPolicy(null, $run->limits, null, $mayAsk), $owner, $this->observer, new NullCancellation());
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
+        return $loop->run($run, new MemberPolicy(null, $run->limits, null, $mayAsk), $agentOwner, $this->observer, new NullCancellation());
     }
 
     public function testIrreversibleCallPausesTheRun(): void {
@@ -104,7 +104,7 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
         self::assertNull($this->observer->final);
     }
 
-    public function testTheOwnersRunUnderAGroupCeilingStillAsksTheOwner(): void {
+    public function testTheAgentOwnersRunUnderAGroupCeilingStillAsksTheAgentOwner(): void {
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'push', '{}'))]);
         $loop = $this->loop($llm);
         // a weaker member wrote in the group: no right to ask, all tools still
@@ -155,7 +155,7 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
         self::assertStringContainsString('only in the private chat', $last->content);
     }
 
-    public function testRunIsSavedAsWaitingBeforeTheOwnerIsAsked(): void {
+    public function testRunIsSavedAsWaitingBeforeTheAgentOwnerIsAsked(): void {
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'push', '{}'))]);
 
         $this->execute($this->loop($llm), $this->start());

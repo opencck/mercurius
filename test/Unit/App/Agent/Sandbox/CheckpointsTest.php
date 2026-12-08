@@ -95,7 +95,7 @@ final class CheckpointsTest extends AsyncTestCase {
     }
 
     /** spec: brief/agent-loop.md#раскладка-каталогов — the owners' area is every member's folder: no snapshot of it */
-    public function testAChangeInTheOwnersAreaTakesNoSnapshot(): void {
+    public function testAChangeInTheAgentOwnersAreaTakesNoSnapshot(): void {
         $checkpoints = new Checkpoints($this->sandbox);
         $executor = new ToolExecutor(sandbox: $this->sandbox, checkpoints: $checkpoints);
         $write = new WriteFileTool($this->sandbox);

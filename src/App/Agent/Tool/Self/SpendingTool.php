@@ -105,7 +105,7 @@ final class SpendingTool implements Tool {
         }
         $scope = [];
         $member = null;
-        if (!$context->member->isOwner()) {
+        if (!$context->member->isAgentOwner()) {
             $member = $context->member->id;
             $scope[] = $context->member->displayName ?? ('#' . $context->member->id);
         } elseif (($name = trim(Args::string($args, 'member') ?? '')) !== '') {
@@ -172,8 +172,8 @@ final class SpendingTool implements Tool {
         if ($action === 'breakdown') {
             return $this->breakdown($args, $context);
         }
-        $owner = $context->member->isOwner();
-        if ($action !== 'run' && !$owner) {
+        $isAgentOwner = $context->member->isAgentOwner();
+        if ($action !== 'run' && !$isAgentOwner) {
             return ToolResult::error(t('tool.spending.obschiy_rashod_vidit_tolko_vladelets'));
         }
         if ($action === 'quota' && $this->quotas !== null) {
@@ -205,13 +205,13 @@ final class SpendingTool implements Tool {
             $prefix = sprintf(t('tool.spending.soobschenie_napisal_zapusk'), $messageId, $found);
         }
         $run = $this->runs->find($runId);
-        if ($run === null || (!$owner && $run->memberId !== $context->member->id)) {
+        if ($run === null || (!$isAgentOwner && $run->memberId !== $context->member->id)) {
             return ToolResult::error(sprintf(t('tool.spending.zapuska_net'), $runId));
         }
         $summary = $prefix . ($runId === $context->runId
             ? sprintf(t('tool.spending.zapusk_idet_seychas_potracheno_tokenov'), $run->id, $run->tokensUsed, $run->turns)
             : sprintf(t('tool.spending.zapusk_itogo_tokenov_vyzovov_modeli'), $run->id, $run->tokensUsed, $run->turns));
-        if (!$owner) {
+        if (!$isAgentOwner) {
             return ToolResult::ok($summary);
         }
         return ToolResult::ok($summary . "\n\n" . ($this->reports->trace($runId) ?? t('tool.spending.trassy_etogo_zapuska_net')));

@@ -14,7 +14,7 @@ use RecursiveIteratorIterator;
  */
 final class CallbackPrefixTest extends TestCase {
     public function testCardPrefixesAreUnique(): void {
-        $owners = [];
+        $agentOwners = [];
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 3) . '/src', RecursiveDirectoryIterator::SKIP_DOTS));
         foreach ($files as $file) {
             if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
@@ -22,11 +22,11 @@ final class CallbackPrefixTest extends TestCase {
             }
             $code = (string) file_get_contents($file->getPathname());
             if (preg_match("/const PREFIX = '([a-z]{2})';/", $code, $m) === 1) {
-                $owners[$m[1]][] = $file->getBasename('.php');
+                $agentOwners[$m[1]][] = $file->getBasename('.php');
             }
         }
-        self::assertNotEmpty($owners);
-        $clashes = array_filter($owners, static fn(array $classes): bool => count($classes) > 1);
+        self::assertNotEmpty($agentOwners);
+        $clashes = array_filter($agentOwners, static fn(array $classes): bool => count($classes) > 1);
         self::assertSame([], $clashes, 'card prefixes used by more than one class');
     }
 }

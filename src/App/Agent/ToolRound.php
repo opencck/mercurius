@@ -287,7 +287,7 @@ final class ToolRound {
             // spec: brief/connections.md#команды-на-машине — what a member's resource does is decided by them, not by
             //       the owner's list of what a job lacked: such a call is only refused
             $holder = $call->tool instanceof Tool\DecidedByMember ? $call->tool->decider($call->args) : null;
-            if ($holder !== null && !$holder->isOwner()) {
+            if ($holder !== null && !$holder->isAgentOwner()) {
                 return ToolResult::error(sprintf(t('agent.grants.holder_decides'), $holder->displayName ?? '#' . $holder->id));
             }
             $keys = GrantKeys::of($call->tool, $call->args, $call->call->name);
@@ -304,7 +304,7 @@ final class ToolRound {
         // spec: brief/skills-mcp.md#ящики-участников-и-проектов — what leaves a mailbox is decided by the one who connected it
         //       (a mailbox, a secret, a browser login); the caller needs no right to ask the owner of the agent for that
         $resourceOwner = $call->tool instanceof Tool\DecidedByMember ? $call->tool->decider($call->args) : null;
-        $decider = $resourceOwner?->isOwner() === true ? null : $resourceOwner;
+        $decider = $resourceOwner?->isAgentOwner() === true ? null : $resourceOwner;
         if ($resourceOwner === null && !$state->policy->mayRequestApproval && !$call->tool instanceof RequestsAccess) {
             return ToolResult::error(t('agent.agent_loop.net_prava_prosit_podtverzhdenie'));
         }

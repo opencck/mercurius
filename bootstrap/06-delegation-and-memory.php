@@ -54,7 +54,7 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
  * @var OpenCCK\App\Agent\Model\ModelRouter $modelRouter
  * @var OpenCCK\App\Settings\SettingsService $settingsService
- * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
+ * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\App\Service\PolicyService $policies
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
@@ -156,7 +156,7 @@ try {
 $projectRepository = new PostgresProjectRepository($db);
 // spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the facts of the active project of a chat, for
 // those who may see the project
-$audience = new ConversationAudience($conversations, $ownerDirectory->formerOwners(...), static function (\OpenCCK\Domain\Entity\Member $member, string $channel, string $chatId, string $threadId) use ($projectRepository): ?int {
+$audience = new ConversationAudience($conversations, $agentOwnerDirectory->formerAgentOwners(...), static function (\OpenCCK\Domain\Entity\Member $member, string $channel, string $chatId, string $threadId) use ($projectRepository): ?int {
     if (!$member->role->may(\OpenCCK\Domain\Entity\Permission::Projects)) {
         return null;
     }
@@ -184,7 +184,7 @@ if ($sandbox !== null) {
             return $member === null ? null : $policies->forMember($member)->sandbox;
         },
         $projectRepository,
-        static fn(): ?int => $ownerDirectory->member()?->id,
+        static fn(): ?int => $agentOwnerDirectory->member()?->id,
     );
     $scheduler->useMemoryFile(static function (\OpenCCK\Domain\Entity\Member $member) use ($contextMemory): string {
         $place = $contextMemory->personal($member);
@@ -205,14 +205,14 @@ $proposals = new Proposals(
     // without Telegram the seed is the vault key; neither — the key of forgotten texts is weak, and the warning says so
     $memorySettings->key($telegram->enabled ? $telegram->token() : (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_KEY') ?? '')),
     // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — «завтра» of a fact gets its date, by the owner's day
-    static fn(): DateTimeImmutable => new DateTimeImmutable('now', new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'OWNER_TIMEZONE') ?? '+03:00')),
+    static fn(): DateTimeImmutable => new DateTimeImmutable('now', new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00')),
 );
-$memoryCards = new MemoryCards($proposals, $memoryStore, $channel, $ownerDirectory, $members, $logger);
+$memoryCards = new MemoryCards($proposals, $memoryStore, $channel, $agentOwnerDirectory, $members, $logger);
 $proposals->onForget($memoryCards->forgotten(...));
 // spec: brief/memory.md#консолидация-dreaming — the card says on how many days the person said it, by their own messages
 $corroboration = new \Mercurius\Memory\App\Corroboration($textAnalyzer);
 $memoryCards->useCorroboration(static function (int $memberId, string $text) use ($corroboration, $transcript): int {
-    $zone = new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'OWNER_TIMEZONE') ?? '+03:00');
+    $zone = new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00');
     $since = time() - \Mercurius\Memory\App\Corroboration::WINDOW_DAYS * 86400;
     return $corroboration->days($text, $transcript->spokenBy($memberId, $since, \Mercurius\Memory\App\Corroboration::LINES), $zone);
 });
@@ -244,7 +244,7 @@ if ($contextMemory !== null) {
         $audience,
         $channel,
         $members,
-        $ownerDirectory,
+        $agentOwnerDirectory,
         static fn(): bool => $settingsService->current('MEMORY_RULES_NOTICE') === '1',
         $logger,
         $homeChannel,
@@ -279,12 +279,12 @@ $proposals->onForget(static function (Fact $fact) use ($transcript, $experience,
 // spec: brief/memory.md#постоянное-разрешение — edits sleep made by itself: recorded, undoable, not a loss for the guard
 $sleepEdits = new \Mercurius\Memory\Infrastructure\PostgresSleepEdits($db);
 // spec: brief/memory.md#страж-потерь — the guard every night and on command, with or without sleep
-// spec: brief/memory.md#пробы-владельца — and the owner's probes: questions memory must always answer
+// spec: brief/memory.md#пробы-владельца-агента — and the owner's probes: questions memory must always answer
 $memoryProbes = new \Mercurius\Memory\Infrastructure\PostgresProbes($db);
 $lossGuard = new \Mercurius\Memory\App\LossGuard(
     $memoryStore,
     new \Mercurius\Memory\Infrastructure\PostgresGuardJournal($db),
-    static fn(string $text): bool => $channel->send(new OutgoingMessage(\OpenCCK\App\Service\OwnersChannel::OWNERS, $text))->success,
+    static fn(string $text): bool => $channel->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text))->success,
     $sleepEdits,
     $memoryProbes,
     $recall,
@@ -294,8 +294,8 @@ $sleepAuto = static function () use ($settingsService): array {
     $list = array_map('trim', explode(',', strtolower($settingsService->current('MEMORY_SLEEP_AUTO') ?? '')));
     return array_values(array_intersect(\Mercurius\Memory\Domain\SleepEdit::KINDS, $list));
 };
-$memoryCards->useAlways(static function (\OpenCCK\Domain\Entity\Member $owner, string $kind) use ($settingsService, $sleepAuto): void {
-    $settingsService->set($owner, 'MEMORY_SLEEP_AUTO', implode(',', array_values(array_unique([...$sleepAuto(), $kind]))));
+$memoryCards->useAlways(static function (\OpenCCK\Domain\Entity\Member $agentOwner, string $kind) use ($settingsService, $sleepAuto): void {
+    $settingsService->set($agentOwner, 'MEMORY_SLEEP_AUTO', implode(',', array_values(array_unique([...$sleepAuto(), $kind]))));
 });
 // spec: brief/models.md#списки-моделей-по-категориям — sleep runs while the owner lists a model for it, read at each pass
 $sleepModels = static function () use ($settingsService): array {
@@ -310,7 +310,7 @@ $consolidation = new Consolidation(
     $consolidationJournal,
     $memoryCards->show(...),
     static function (string $text) use ($channel): bool {
-        return $channel->send(new OutgoingMessage(\OpenCCK\App\Service\OwnersChannel::OWNERS, $text))->success;
+        return $channel->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text))->success;
     },
 );
 // spec: brief/memory.md#судья-пары — the model of sleep judges the gray zone; its verdicts are kept while the texts stay

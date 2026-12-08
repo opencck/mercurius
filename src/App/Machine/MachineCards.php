@@ -10,7 +10,7 @@ use Mercurius\Messenger\Channel;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\TakesOwnPresses;
-use OpenCCK\App\Service\OwnerDirectory;
+use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -37,14 +37,14 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         private readonly MachineHub $hub,
         private readonly MemberRepository $members,
         private readonly Channel $channel,
-        private readonly OwnerDirectory|string $owner,
+        private readonly AgentOwnerDirectory|string $agentOwner,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 
     /** A machine of a member waits: the owner decides. */
     public function pending(Machine $m): void {
         $text = sprintf(t('machine.card'), $this->who($m->memberId), self::about($m), $m->fingerprint);
-        $sent = $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->owner), $text, disableLinkPreview: true, buttons: [[
+        $sent = $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwner), $text, disableLinkPreview: true, buttons: [[
             new Button(t('machine.allow'), sprintf('%s:%d:a', self::PREFIX, $m->id)),
             new Button(t('machine.refuse'), sprintf('%s:%d:r', self::PREFIX, $m->id)),
         ]]));

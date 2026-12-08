@@ -28,7 +28,7 @@ final class PolicyServiceTest extends TestCase {
         return new Member($id, MemberType::Human, $role, null);
     }
 
-    public function testOwnerHasAllToolsAndOwnerLimits(): void {
+    public function testAgentOwnerHasAllToolsAndAgentOwnerLimits(): void {
         $policy = $this->service->forMember($this->member(Role::admin(), 1));
 
         self::assertNull($policy->tools);
@@ -121,7 +121,7 @@ final class PolicyServiceTest extends TestCase {
         self::assertSame(5, $policy->run->maxTurns);
     }
 
-    public function testOwnerPolicyCannotBeChanged(): void {
+    public function testAgentOwnerPolicyCannotBeChanged(): void {
         $this->expectException(DomainException::class);
         $this->service->update($this->member(Role::admin(), 1), ['max_turns' => 5]);
     }

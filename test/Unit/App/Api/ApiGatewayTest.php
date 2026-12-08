@@ -28,7 +28,7 @@ use OpenCCK\Test\Support\RecordingConnection;
 final class ApiGatewayTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
     private ApiKeys $keys;
-    private Member $owner;
+    private Member $agentOwner;
     /** @var list<IncomingMessage> */
     private array $messages = [];
     /** @var list<IncomingCallback> */
@@ -37,7 +37,7 @@ final class ApiGatewayTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
     }
 
@@ -46,10 +46,10 @@ final class ApiGatewayTest extends AsyncTestCase {
     }
 
     public function testAKeyIsShownOnceAndOnlyItsHashIsKept(): void {
-        $key = $this->keys->issue($this->owner, 'laptop');
+        $key = $this->keys->issue($this->agentOwner, 'laptop');
 
         self::assertMatchesRegularExpression('~^mk_[0-9a-f]{48}$~', $key);
-        self::assertSame($this->owner->id, $this->keys->authenticate('Bearer ' . $key)?->id);
+        self::assertSame($this->agentOwner->id, $this->keys->authenticate('Bearer ' . $key)?->id);
         self::assertNull($this->keys->authenticate('Bearer mk_' . str_repeat('0', 48)));
         self::assertNull($this->keys->authenticate($key), 'the scheme is required');
         self::assertStringNotContainsString($key, $this->keys->text());
@@ -108,14 +108,14 @@ final class ApiGatewayTest extends AsyncTestCase {
         $gateway = $this->gateway($channel);
         $client = new RecordingConnection();
 
-        $session = $gateway->open($this->owner, $client);
-        self::assertSame('ws:p' . $this->owner->id, $session->chatId);
-        self::assertSame($this->owner->id, $this->members->findByIdentity('ws', 'p' . $this->owner->id)?->id, 'the member has an identity in the channel');
+        $session = $gateway->open($this->agentOwner, $client);
+        self::assertSame('ws:p' . $this->agentOwner->id, $session->chatId);
+        self::assertSame($this->agentOwner->id, $this->members->findByIdentity('ws', 'p' . $this->agentOwner->id)?->id, 'the member has an identity in the channel');
 
         $gateway->frame($session, '{"type":"message","text":"привет"}');
         self::assertCount(1, $this->messages);
         self::assertSame('ws', $this->messages[0]->channel);
-        self::assertSame('p' . $this->owner->id, $this->messages[0]->userId);
+        self::assertSame('p' . $this->agentOwner->id, $this->messages[0]->userId);
 
         $gateway->frame($session, '{"type":"callback","data":"ap:1:y"}');
         self::assertCount(1, $this->presses);
@@ -126,14 +126,14 @@ final class ApiGatewayTest extends AsyncTestCase {
         $channel->send(new OutgoingMessage($session->chatId, 'ответ'));
         self::assertContains('ответ', array_column($client->frames, 'text'));
 
-        self::assertTrue($gateway->online($this->owner->id), 'an open client: the owner is reachable here');
+        self::assertTrue($gateway->online($this->agentOwner->id), 'an open client: the owner is reachable here');
         $gateway->close($session);
-        self::assertFalse($gateway->online($this->owner->id));
+        self::assertFalse($gateway->online($this->agentOwner->id));
         $channel->send(new OutgoingMessage($session->chatId, 'потом'));
         self::assertNotContains('потом', array_column($client->frames, 'text'));
     }
 
-    public function testTheOwnerIssuesListsAndRevokesKeysByCommand(): void {
+    public function testTheAgentOwnerIssuesListsAndRevokesKeysByCommand(): void {
         $commands = new ApiKeyCommands($this->keys, $this->members);
 
         $answer = $commands->handle('new 1 телефон');

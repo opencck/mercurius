@@ -44,7 +44,7 @@ final class MemoryCommands {
      * /probe — the owner's probes of memory; /probe + <question> #<fact> — a question memory must always answer with
      * that fact; /probe - <number> — remove one. The guard asks them every night.
      *
-     * spec: brief/memory.md#пробы-владельца
+     * spec: brief/memory.md#пробы-владельца-агента
      */
     public function probe(string $argument): string {
         if ($this->probes === null) {
@@ -139,7 +139,7 @@ final class MemoryCommands {
      */
     public function show(string $argument, string $channel, string $chatId): string {
         $argument = trim($argument);
-        $scopes = [Audience::OWNER, Audience::chat($channel, $chatId)];
+        $scopes = [Audience::AGENT_OWNER, Audience::chat($channel, $chatId)];
         if ($argument === '') {
             return $this->overview($channel, $chatId);
         }
@@ -160,7 +160,7 @@ final class MemoryCommands {
         if ($core !== '') {
             $parts[] = $core;
         }
-        $facts = $this->store->recent([Audience::OWNER, Audience::chat($channel, $chatId)], self::RECENT);
+        $facts = $this->store->recent([Audience::AGENT_OWNER, Audience::chat($channel, $chatId)], self::RECENT);
         $parts[] = $facts === []
             ? t('service.memory_commands.faktov_poka_net')
             : t('service.memory_commands.poslednie_fakty') . self::lines($facts);

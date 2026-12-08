@@ -151,8 +151,8 @@ final class Recipients {
         }
         $key = mb_strtolower(ltrim($to, '@#'));
         if (in_array($key, ['owner', 'владелец', 'владельцу'], true)) {
-            $owner = array_values(array_filter($people, static fn(Member $p): bool => $p->isOwner()));
-            return $owner[0] ?? t('tool.send_message.no_owner');
+            $agentOwners = array_values(array_filter($people, static fn(Member $p): bool => $p->isAgentOwner()));
+            return $agentOwners[0] ?? t('tool.send_message.no_owner');
         }
         if (ctype_digit($key)) {
             foreach ($people as $p) {
@@ -208,7 +208,7 @@ final class Recipients {
             return DangerClass::Write;
         }
         $person = $this->find($to);
-        return $person instanceof Member && $person->isOwner() ? DangerClass::Write : DangerClass::Irreversible;
+        return $person instanceof Member && $person->isAgentOwner() ? DangerClass::Write : DangerClass::Irreversible;
     }
 
     public function grantKey(?string $to): ?string {
@@ -220,7 +220,7 @@ final class Recipients {
             $place = $this->place($to);
             return is_array($place) ? 'message:place:' . $place['chat'] . ($place['thread'] === null ? '' : ':' . $place['thread']) : null;
         }
-        return !$person->isOwner() ? 'message:' . $person->id : null;
+        return !$person->isAgentOwner() ? 'message:' . $person->id : null;
     }
 
     public function name(?string $to): string {

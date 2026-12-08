@@ -93,7 +93,7 @@ final class AntigravityCommandsTest extends AsyncTestCase {
         self::assertStringContainsString('antigravity', $this->commands()->handle(''), 'a module that does not answer is named');
     }
 
-    public function testASignInStartsOnlyAfterTheOwnerReadWhatTheTermsSay(): void {
+    public function testASignInStartsOnlyAfterTheAgentOwnerReadWhatTheTermsSay(): void {
         $this->status('none');
         $this->answers['POST /auth/login'] = [200, ['url' => 'https://accounts.google.com/o/oauth2/auth?x=1', 'wait_seconds' => 60]];
 
@@ -133,7 +133,7 @@ final class AntigravityCommandsTest extends AsyncTestCase {
         self::assertStringContainsString('/antigravity code', $this->commands()->handle('code'));
     }
 
-    public function testTheOwnerSignsOutToSignInAgainWithThisAccountOrAnother(): void {
+    public function testTheAgentOwnerSignsOutToSignInAgainWithThisAccountOrAnother(): void {
         // spec: brief/models.md#google-по-подписке — seen live: Google refused the account, and a new sign-in answered
         //       only that it had failed: the plan was signed in already
         $this->status('login');
@@ -172,7 +172,7 @@ final class AntigravityCommandsTest extends AsyncTestCase {
         $this->subscription()->models();
     }
 
-    public function testAPlanWhoseProviderAsksTheOwnerToActIsOffUntilTheOwnerPutsItBack(): void {
+    public function testAPlanWhoseProviderAsksTheAgentOwnerToActIsOffUntilTheAgentOwnerPutsItBack(): void {
         // spec: brief/models.md#google-по-подписке — a 403 of the module is not a lost sign-in asked again in ten minutes
         $told = [];
         $pauses = new ProviderPauses(static function (string $provider, string $why) use (&$told): void {

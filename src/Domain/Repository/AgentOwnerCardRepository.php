@@ -9,7 +9,7 @@ namespace OpenCCK\Domain\Repository;
  *
  * spec: brief/participants.md#свои-роли — cards and notices go to every owner
  */
-interface OwnerCardRepository {
+interface AgentOwnerCardRepository {
     /**
      * @param non-empty-list<array{string, string}> $copies chat, message
      * @return positive-int the id of the card

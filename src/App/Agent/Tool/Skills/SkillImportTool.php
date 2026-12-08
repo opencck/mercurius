@@ -77,7 +77,7 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
                 ? rtrim(strtolower(preg_replace('~^https?://~i', '', trim($url)) ?? ''), '/')
                 : 'file:' . trim(Args::string($args, 'path') ?? ''));
         }
-        return Args::string($args, 'where') === 'global' ? \OpenCCK\App\Agent\GrantKeys::OWNERS_AREA . 'skill_import' : null;
+        return Args::string($args, 'where') === 'global' ? \OpenCCK\App\Agent\GrantKeys::AGENT_OWNERS_AREA . 'skill_import' : null;
     }
 
     public function describe(array $args): string {

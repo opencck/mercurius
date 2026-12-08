@@ -21,9 +21,9 @@ use function Mercurius\I18n\t;
  * The owner's look at a member in one message: their private place and projects — jobs, rights and limits,
  * grants and bans, secrets by name, mailboxes, streams — and how to change each from the owner's own chat.
  *
- * spec: brief/participants.md#обзор-владельца
+ * spec: brief/participants.md#обзор-владельца-агента
  */
-final class OwnerOverview {
+final class AgentOwnerOverview {
     private const JOBS = 20;
 
     public function __construct(
@@ -40,8 +40,8 @@ final class OwnerOverview {
         private readonly ?ProjectPolicies $rights = null,
     ) {}
 
-    public function show(Member $owner, string $argument): string {
-        if (!$owner->isOwner()) {
+    public function show(Member $agentOwner, string $argument): string {
+        if (!$agentOwner->isAgentOwner()) {
             return t('overview.owner_only');
         }
         $argument = trim($argument);
@@ -55,7 +55,7 @@ final class OwnerOverview {
     private function everyone(): string {
         $lines = [t('overview.head_all')];
         foreach ($this->members->all() as $p) {
-            $projects = count(array_filter($this->projects->all(200, $p->isOwner() ? null : $p->id), static fn(Project $x): bool => $x->ownerId === ($p->isOwner() ? null : $p->id)));
+            $projects = count(array_filter($this->projects->all(200, $p->isAgentOwner() ? null : $p->id), static fn(Project $x): bool => $x->ownerId === ($p->isAgentOwner() ? null : $p->id)));
             $lines[] = sprintf(t('overview.line_all'), $p->id, $p->displayName ?? '—', $p->role->value, $projects, count($this->jobs->list($p->id)), count($this->approvals->grants($p->id)));
         }
         return implode("\n", $lines) . "\n\n" . t('overview.hint_all');
@@ -67,7 +67,7 @@ final class OwnerOverview {
         $parts[] = sprintf(t('overview.rights'), $policy->tools === null ? t('overview.all_tools') : (string) count($policy->tools), $policy->run->maxTurns, $policy->run->tokenBudget, $policy->dailySpendUsd > 0 ? sprintf('$%.2f', $policy->dailySpendUsd) : '—');
         $jobs = array_slice($this->jobs->list($who->id), 0, self::JOBS);
         $parts[] = t('overview.jobs') . ($jobs === [] ? ' —' : "\n" . implode("\n", array_map(fn(Job $j): string => '  ' . \OpenCCK\App\Agent\Tool\Projects\JobManageTool::line($j, $this->scheduler), $jobs)));
-        $own = array_values(array_filter($this->projects->all(200, $who->isOwner() ? null : $who->id), static fn(Project $p): bool => $p->ownerId === ($who->isOwner() ? null : $who->id)));
+        $own = array_values(array_filter($this->projects->all(200, $who->isAgentOwner() ? null : $who->id), static fn(Project $p): bool => $p->ownerId === ($who->isAgentOwner() ? null : $who->id)));
         foreach ($own as $project) {
             $projectJobs = $this->jobs->ofProjects([$project->id]);
             $secrets = array_map(static fn(array $s): string => $s['name'] . '→' . $s['site'], $this->vault?->projectNames($project->id) ?? []);

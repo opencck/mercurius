@@ -32,7 +32,7 @@ final class DeviceEntrance {
     public const MAX_PENDING = 5;
 
     /**
-     * @param Closure(int): bool $isOwner whether a member is an owner of the agent
+     * @param Closure(int): bool $isAgentOwner whether a member is an owner of the agent
      * @param Closure(Machine): void $onPending a new machine of a member: the owner's card
      * @param Closure(Machine): void $onEnrolled a new machine got in: news to the chat it was connected from
      */
@@ -43,7 +43,7 @@ final class DeviceEntrance {
         private readonly DeviceKey $serverKey,
         private readonly string $audience,
         private readonly Policy $policy,
-        private readonly Closure $isOwner,
+        private readonly Closure $isAgentOwner,
         private readonly Closure $onPending,
         private readonly Closure $onEnrolled,
         private readonly LoggerInterface $logger,
@@ -96,15 +96,15 @@ final class DeviceEntrance {
                 }
                 // the limit of waiting machines is checked before the code is spent: a refusal leaves the code usable
                 $holder = $hello->enroll === null ? null : $this->codes->holder($hello->enroll, $hello->role, $hello->fingerprint);
-                if ($holder !== null && !($this->isOwner)($holder) && $this->machines->pendingOf($holder) >= self::MAX_PENDING) {
+                if ($holder !== null && !($this->isAgentOwner)($holder) && $this->machines->pendingOf($holder) >= self::MAX_PENDING) {
                     return $this->deny($channel, 'pending_limit', 'too many machines wait for the owner', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
                 $grant = $hello->enroll === null ? null : $this->codes->spend($hello->enroll, $hello->role, $hello->fingerprint);
                 if ($grant === null) {
                     return $this->deny($channel, 'enroll', 'unknown device: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
-                $owner = ($this->isOwner)($grant['memberId']);
-                $machine = $this->machines->add($grant['memberId'], $grant['projectId'], self::name($hello->info['host']), $hello->role, $hello->fingerprint, $hello->key, $hello->info, $owner ? Machine::ACTIVE : Machine::PENDING, $grant['chatId'], $grant['threadId']);
+                $isAgentOwner = ($this->isAgentOwner)($grant['memberId']);
+                $machine = $this->machines->add($grant['memberId'], $grant['projectId'], self::name($hello->info['host']), $hello->role, $hello->fingerprint, $hello->key, $hello->info, $isAgentOwner ? Machine::ACTIVE : Machine::PENDING, $grant['chatId'], $grant['threadId']);
                 $new = true;
             } elseif ($machine->status === Machine::REVOKED) {
                 return $this->deny($channel, 'revoked', 'this machine was disconnected: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);

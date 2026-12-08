@@ -15,9 +15,9 @@ use OpenCCK\Test\Support\ScriptedLlm;
  * spec: brief/self-improvement.md#самоулучшение — /models shows the roles and their history, rollback brings one back
  */
 final class ModelsCommandTest extends AsyncTestCase {
-    public function testTheOwnerSeesTheHistoryAndRollsARoleBack(): void {
+    public function testTheAgentOwnerSeesTheHistoryAndRollsARoleBack(): void {
         $stack = new AgentStack(new ScriptedLlm([]));
-        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $stores = new InMemoryModelStores();
         $stores->replace('openrouter', [
             new ModelInfo('x/tools', 'tools', 100_000, 0.0000001, 0.0000004, ['text'], ['text'], ['tools']),
@@ -26,8 +26,8 @@ final class ModelsCommandTest extends AsyncTestCase {
         $roles = new ModelRoles($stores, $stores);
         $roles->seed();
         $stack->chat->useModelRoles($roles);
-        $roles->set('cheap', 'openrouter:x/tools', 'первая модель для простого', $owner, false);
-        $roles->set('cheap', 'openrouter:x/other', 'вторая модель для сравнения', $owner, false);
+        $roles->set('cheap', 'openrouter:x/tools', 'первая модель для простого', $agentOwner, false);
+        $roles->set('cheap', 'openrouter:x/other', 'вторая модель для сравнения', $agentOwner, false);
 
         $stack->say('/models');
         $list = implode("\n", $stack->channel->texts('send'));
@@ -47,12 +47,12 @@ final class ModelsCommandTest extends AsyncTestCase {
     public function testARoleWhoseModelThePlanLacksSaysSo(): void {
         // spec: brief/models.md#модель-вне-плана-подписки
         $stack = new AgentStack(new ScriptedLlm([]));
-        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $stores = new InMemoryModelStores();
         $stores->replace('openrouter', [new ModelInfo('x/tools', 'tools', 100_000, 0.0000001, 0.0000004, ['text'], ['text'], ['tools'])]);
         $roles = new ModelRoles($stores, $stores);
         $roles->seed();
-        $roles->set('cheap', 'openrouter:x/tools', 'первая модель для простого', $owner, false);
+        $roles->set('cheap', 'openrouter:x/tools', 'первая модель для простого', $agentOwner, false);
         $until = time() + 3600;
         $pauses = new \OpenCCK\App\Agent\Model\ProviderPauses();
         $pauses->pause('openrouter:x/tools', $until, \OpenCCK\App\Agent\Model\ProviderPauses::PLAN);

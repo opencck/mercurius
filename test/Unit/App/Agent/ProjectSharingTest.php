@@ -33,7 +33,7 @@ final class ProjectSharingTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
-        $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->agent = $this->members->createAgent('helper', Role::user());
         $visitor = $this->members->createVisitor('telegram', '7', 'Анна');
         $this->user = $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? self::fail('no user');
@@ -47,7 +47,7 @@ final class ProjectSharingTest extends AsyncTestCase {
         return new ToolContext($who->id, $this->conversations->openConversation($who->id, 'test', 'chat-' . $who->id), $who, new NullCancellation());
     }
 
-    public function testTheOwnerOfAProjectGivesAndTakesBackAccessWithoutACard(): void {
+    public function testTheAgentOwnerOfAProjectGivesAndTakesBackAccessWithoutACard(): void {
         self::assertFalse($this->edit->execute(['action' => 'create', 'project' => 'Поиск', 'text' => 'работа'], $this->as($this->agent))->isError);
         self::assertSame(DangerClass::Write, $this->edit->danger(['action' => 'share']), 'their own project: no card of the agent owner');
         self::assertSame(DangerClass::Write, $this->edit->danger(['action' => 'unshare']));
@@ -104,7 +104,7 @@ final class ProjectSharingTest extends AsyncTestCase {
         self::assertNull($this->projects->active('test', 'chat-' . $this->agent->id));
     }
 
-    public function testOnlyTheOwnerOfAProjectChangesItsRightsAndMembersSeeThem(): void {
+    public function testOnlyTheAgentOwnerOfAProjectChangesItsRightsAndMembersSeeThem(): void {
         // spec: brief/participants.md#права-проекта
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 1_000_000, 900, 120));
         $policies->update($this->agent, ['tools' => ['read_file', 'web_read']]);

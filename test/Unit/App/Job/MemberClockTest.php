@@ -58,7 +58,7 @@ final class MemberClockTest extends AsyncTestCase {
         $prefs = new InMemoryMemberPrefRepository();
         $now = new DateTimeImmutable('2026-11-18 16:00:00 UTC'); // 19:00 in +03:00, 23:00 in Bangkok
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Отчёт пользователя')]));
-        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $user = $stack->members->createVisitor('telegram', '77', 'Вася');
         $stack->members->decideVisitor($user->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         $prefs->save($user->id, 'Asia/Bangkok', '22-7');
@@ -69,7 +69,7 @@ final class MemberClockTest extends AsyncTestCase {
 
         self::assertSame('Asia/Bangkok', $scheduler->zone($user->id)->getName());
         self::assertTrue($scheduler->isQuiet($now, $user->id), '23:00 in Bangkok is his night');
-        self::assertFalse($scheduler->isQuiet($now, $owner->id), '19:00 for the owner');
+        self::assertFalse($scheduler->isQuiet($now, $agentOwner->id), '19:00 for the owner');
 
         $scheduler->tick(true);
 

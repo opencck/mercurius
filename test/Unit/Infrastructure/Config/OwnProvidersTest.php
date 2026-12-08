@@ -12,7 +12,7 @@ use OpenCCK\Infrastructure\Llm\ProviderClients;
 use PHPUnit\Framework\TestCase;
 
 /**
- * spec: brief/models.md#свой-адрес-владельца
+ * spec: brief/models.md#свой-адрес-владельца-агента
  */
 final class OwnProvidersTest extends TestCase {
     public function testAddressesWithTheirProtocolsAndKeysBecomeProviders(): void {
@@ -35,7 +35,7 @@ final class OwnProvidersTest extends TestCase {
     }
 
     public function testALocalAddressGoesDirectlyAndNotThroughTheRouteOfTheModels(): void {
-        // spec: brief/models.md#свой-адрес-владельца — VLESS does not see the services of the delivery
+        // spec: brief/models.md#свой-адрес-владельца-агента — VLESS does not see the services of the delivery
         $routed = new OwnHttpRecorder();
         $direct = new OwnHttpRecorder();
         $settings = LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k', 'LLM_OWN_PROVIDERS' => 'home|http://llama:8080/v1;gw|https://gw.example.com/v1']);
@@ -84,7 +84,7 @@ final class OwnProvidersTest extends TestCase {
         OwnProviders::fromEnv(['LLAMA_TOKEN' => 't', 'LLAMA_URL' => 'http://evil.example/v1']);
     }
 
-    public function testAHostTheOwnerNamesMayBeInside(): void {
+    public function testAHostTheAgentOwnerNamesMayBeInside(): void {
         $own = OwnProviders::fromEnv(['LLM_OWN_PROVIDERS' => 'lan|http://192.168.1.20:11434/v1', 'LLM_OWN_PROVIDER_LOCAL_HOSTS' => '192.168.1.20']);
         self::assertSame(['lan'], $own->names());
         self::assertSame([], OwnProviders::fromEnv([])->names());

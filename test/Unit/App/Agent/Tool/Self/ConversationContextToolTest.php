@@ -26,11 +26,11 @@ final class ConversationContextToolTest extends TestCase {
         $conversations = new InMemoryConversationRepository();
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($conversations);
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $projects->create('Shop', 'goal', 1);
         $tool = new ConversationContextTool(new ConversationPlaces($conversations, $projects), $conversations);
         $id = $conversations->openConversation(1, 'telegram', '42');
-        $context = new ToolContext(1, $id, $owner, new NullCancellation());
+        $context = new ToolContext(1, $id, $agentOwner, new NullCancellation());
 
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'show']));
         self::assertSame(DangerClass::Write, $tool->danger(['action' => 'switch', 'target' => 'global']));
@@ -43,11 +43,11 @@ final class ConversationContextToolTest extends TestCase {
         self::assertStringContainsString(t('tool.conversation_context.next'), $switched->content);
         self::assertStringStartsWith('project:', (string) $conversations->meta($id)?->context);
 
-        $group = new ToolContext(1, $conversations->openConversation(1, 'telegram', '-100'), $owner, new NullCancellation());
+        $group = new ToolContext(1, $conversations->openConversation(1, 'telegram', '-100'), $agentOwner, new NullCancellation());
         self::assertTrue($tool->execute(['action' => 'switch', 'target' => 'global'], $group)->isError);
     }
 
-    public function testTheAgentSetsTheEffortOfARoleInThisContextWhenTheOwnerAsks(): void {
+    public function testTheAgentSetsTheEffortOfARoleInThisContextWhenTheAgentOwnerAsks(): void {
         // spec: brief/models.md#усилие-мышления — in words, through the tool
         $conversations = new InMemoryConversationRepository();
         $projects = new InMemoryProjectRepository();
@@ -56,8 +56,8 @@ final class ConversationContextToolTest extends TestCase {
         $store = new \OpenCCK\Test\Support\InMemoryReasoningEffortRepository();
         $effort = new \OpenCCK\App\Service\EffortCommands(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static fn(string $key): ?string => null, $store), $store, $places);
         $tool = new ConversationContextTool($places, $conversations, $effort);
-        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
-        $context = new ToolContext(1, $conversations->openConversation(1, 'telegram', '42'), $owner, new NullCancellation());
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $context = new ToolContext(1, $conversations->openConversation(1, 'telegram', '42'), $agentOwner, new NullCancellation());
 
         self::assertSame(DangerClass::Write, $tool->danger(['action' => 'effort', 'role' => 'main', 'effort' => 'high']));
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'effort']), 'without a level it only shows');

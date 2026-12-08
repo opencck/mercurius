@@ -90,25 +90,25 @@ final class MemberPolicy {
     }
 
     /** Every value at most the owner's: tools intersected, limits by minimum, approval only when both allow. */
-    public function capTo(self $owner): self {
+    public function capTo(self $ceiling): self {
         $tools = match (true) {
-            $owner->tools === null => $this->tools,
-            $this->tools === null => $owner->tools,
-            default => array_values(array_intersect($this->tools, $owner->tools)),
+            $ceiling->tools === null => $this->tools,
+            $this->tools === null => $ceiling->tools,
+            default => array_values(array_intersect($this->tools, $ceiling->tools)),
         };
-        $sandbox = $owner->sandbox === null ? null : ($this->sandbox?->min($owner->sandbox) ?? $owner->sandbox);
+        $sandbox = $ceiling->sandbox === null ? null : ($this->sandbox?->min($ceiling->sandbox) ?? $ceiling->sandbox);
         $cap = match (true) {
-            $owner->dailySpendUsd <= 0.0 => $this->dailySpendUsd,
-            $this->dailySpendUsd <= 0.0 => $owner->dailySpendUsd,
-            default => min($this->dailySpendUsd, $owner->dailySpendUsd),
+            $ceiling->dailySpendUsd <= 0.0 => $this->dailySpendUsd,
+            $this->dailySpendUsd <= 0.0 => $ceiling->dailySpendUsd,
+            default => min($this->dailySpendUsd, $ceiling->dailySpendUsd),
         };
         return new self(
             $tools,
-            $this->run->min($owner->run),
+            $this->run->min($ceiling->run),
             $sandbox,
-            $this->mayRequestApproval && $owner->mayRequestApproval,
-            readOnly: $this->readOnly || $owner->readOnly,
-            irreversible: $this->irreversible && $owner->irreversible,
+            $this->mayRequestApproval && $ceiling->mayRequestApproval,
+            readOnly: $this->readOnly || $ceiling->readOnly,
+            irreversible: $this->irreversible && $ceiling->irreversible,
             dailySpendUsd: $cap,
             mcpContext: $this->mcpContext,
             mcpOpen: false,
@@ -123,9 +123,9 @@ final class MemberPolicy {
      *
      * spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
      */
-    public function narrowedBy(self $other, bool $ownersRun = false): self {
+    public function narrowedBy(self $other, bool $agentOwnersRun = false): self {
         $narrowed = $this->capTo($other);
-        if (!$ownersRun) {
+        if (!$agentOwnersRun) {
             return $narrowed;
         }
         $approval = $narrowed->mayRequestApproval || $this->mayRequestApproval;

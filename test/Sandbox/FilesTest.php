@@ -100,7 +100,7 @@ final class FilesTest extends SandboxTestCase {
     }
 
     /** spec: brief/agent-loop.md#раскладка-каталогов — a new file is the member's and, by ACL, the owners' area's only */
-    public function testNewFilesAreTheMembersAndTheOwnersOnly(): void {
+    public function testNewFilesAreTheMembersAndTheAgentOwnersOnly(): void {
         $this->files->write(7, self::limits(), 'private.txt', 'x');
 
         $acl = $this->sh(7, 'getfacl -cp private.txt')->stdout;

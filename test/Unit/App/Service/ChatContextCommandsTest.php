@@ -30,10 +30,10 @@ final class ChatContextCommandsTest extends AsyncTestCase {
         $sandbox = new FakeSandbox();
         $sandbox->outcome = new CommandOutcome(0, "4096\t./a.md\n4096\t.\n" . FolderTree::DIRS . "\n", '', false, false, 1);
         $stack->chat->useContexts(new ContextCommands($places, $stack->channel, $stack->members), $places, new FolderTree($sandbox, $projects, static fn(): int => 1), static fn(\OpenCCK\Domain\Entity\Member $who): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
-        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
 
         $stack->say('/context global');
-        self::assertSame('owners', $stack->conversations->meta($stack->conversations->openConversation($owner->id, 'telegram', '42'))?->context);
+        self::assertSame('owners', $stack->conversations->meta($stack->conversations->openConversation($agentOwner->id, 'telegram', '42'))?->context);
 
         $stack->say('/ls 5');
         $sent = $stack->channel->texts('send');
@@ -43,7 +43,7 @@ final class ChatContextCommandsTest extends AsyncTestCase {
         self::assertStringContainsString('--max-depth=3', $sandbox->calls[0], 'deeper than 3 is 3');
 
         $stack->say('/new');
-        self::assertNull($stack->conversations->meta($stack->conversations->openConversation($owner->id, 'telegram', '42'))?->context);
+        self::assertNull($stack->conversations->meta($stack->conversations->openConversation($agentOwner->id, 'telegram', '42'))?->context);
 
         $stack->sayInGroup('/context global');
         $sent = $stack->channel->texts('send');

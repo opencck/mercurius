@@ -22,7 +22,7 @@ use OpenCCK\Test\Support\InMemorySettingRepository;
 final class SettingsTest extends AsyncTestCase {
     private InMemorySettingRepository $store;
     private Vault $vault;
-    private Member $owner;
+    private Member $agentOwner;
     private SettingsService $settings;
 
     protected function setUp(): void {
@@ -30,28 +30,28 @@ final class SettingsTest extends AsyncTestCase {
         $this->store = new InMemorySettingRepository();
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $members = new InMemoryMemberRepository();
-        $this->owner = $members->ensureOwner('telegram', '42', 'Owner');
-        $owner = $this->owner;
+        $this->agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
+        $agentOwner = $this->agentOwner;
         $this->settings = new SettingsService(
             $this->store,
             $this->vault,
             ['OPENROUTER_API_KEY' => 'sk-env', 'QUIET_HOURS' => '23-8', 'TELEGRAM_BOT_TOKEN' => 't'],
             // the start checks: a bad zone does not start
-            static fn(array $env): ?string => isset($env['OWNER_TIMEZONE']) && $env['OWNER_TIMEZONE'] === 'Mars/Base' ? 'OWNER_TIMEZONE is invalid' : null,
-            static fn(): Member => $owner,
+            static fn(array $env): ?string => isset($env['AGENT_OWNER_TIMEZONE']) && $env['AGENT_OWNER_TIMEZONE'] === 'Mars/Base' ? 'AGENT_OWNER_TIMEZONE is invalid' : null,
+            static fn(): Member => $agentOwner,
         );
     }
 
     public function testStoredSettingsGoOverEnvAndSecretsLiveInTheVault(): void {
-        $this->settings->set($this->owner, 'QUIET_HOURS', '0-7');
-        $this->settings->set($this->owner, 'brave_search_api_key', 'brave-secret');
+        $this->settings->set($this->agentOwner, 'QUIET_HOURS', '0-7');
+        $this->settings->set($this->agentOwner, 'brave_search_api_key', 'brave-secret');
 
         $env = $this->settings->overlay();
         self::assertSame('0-7', $env['QUIET_HOURS']);
         self::assertSame('brave-secret', $env['BRAVE_SEARCH_API_KEY']);
         self::assertSame('sk-env', $env['OPENROUTER_API_KEY'], '.env stays the base');
         self::assertSame(['value' => null, 'secret' => true], $this->store->settings['BRAVE_SEARCH_API_KEY']);
-        self::assertSame('brave-secret', $this->vault->reveal('setting.BRAVE_SEARCH_API_KEY', $this->owner));
+        self::assertSame('brave-secret', $this->vault->reveal('setting.BRAVE_SEARCH_API_KEY', $this->agentOwner));
 
         $text = $this->settings->text();
         self::assertStringContainsString('BRAVE_SEARCH_API_KEY = задан (диалог)', $text);
@@ -90,7 +90,7 @@ final class SettingsTest extends AsyncTestCase {
 
     public function testAValueThatWouldStopTheStartIsRefusedAndEmptyGoesBackToEnv(): void {
         try {
-            $this->settings->set($this->owner, 'OWNER_TIMEZONE', 'Mars/Base');
+            $this->settings->set($this->agentOwner, 'AGENT_OWNER_TIMEZONE', 'Mars/Base');
             self::fail('a bad zone is refused');
         } catch (DomainException $e) {
             self::assertStringContainsString('агент не запустится', $e->getMessage());
@@ -99,21 +99,21 @@ final class SettingsTest extends AsyncTestCase {
 
         foreach ([['NO_SUCH', 'x'], ['AGENT_MAX_TURNS', 'много'], ['MEMORY_HRR_WEIGHT', 'half']] as [$key, $value]) {
             try {
-                $this->settings->set($this->owner, $key, $value);
+                $this->settings->set($this->agentOwner, $key, $value);
                 self::fail($key);
             } catch (DomainException) {
             }
         }
 
-        $this->settings->set($this->owner, 'QUIET_HOURS', '0-7');
-        self::assertStringContainsString('сброшена', $this->settings->set($this->owner, 'QUIET_HOURS', ''));
+        $this->settings->set($this->agentOwner, 'QUIET_HOURS', '0-7');
+        self::assertStringContainsString('сброшена', $this->settings->set($this->agentOwner, 'QUIET_HOURS', ''));
         self::assertSame('23-8', $this->settings->overlay()['QUIET_HOURS']);
     }
 
-    public function testTheToolTakesSecretsByNameAndWaitsForTheOwner(): void {
+    public function testTheToolTakesSecretsByNameAndWaitsForTheAgentOwner(): void {
         $restarter = new Restarter();
         $tool = new SettingsTool($this->settings, $restarter);
-        $context = new ToolContext(1, 1, $this->owner, new NullCancellation());
+        $context = new ToolContext(1, 1, $this->agentOwner, new NullCancellation());
 
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'list']));
         self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => 'set']));
@@ -121,13 +121,13 @@ final class SettingsTest extends AsyncTestCase {
 
         self::assertTrue($tool->execute(['action' => 'set', 'key' => 'TAVILY_API_KEY', 'value' => 'tvly-in-dialog'], $context)->isError, 'a key never goes through the dialog');
         self::assertTrue($tool->execute(['action' => 'set', 'key' => 'TAVILY_API_KEY', 'secret' => 'missing'], $context)->isError);
-        $this->vault->put('tavily', 'token', 'tvly-value', $this->owner);
+        $this->vault->put('tavily', 'token', 'tvly-value', $this->agentOwner);
         self::assertFalse($tool->execute(['action' => 'set', 'key' => 'TAVILY_API_KEY', 'secret' => 'tavily'], $context)->isError);
         self::assertSame('tvly-value', $this->settings->overlay()['TAVILY_API_KEY']);
 
-        $guest = (new InMemoryMemberRepository())->ensureOwner('telegram', '43', 'x');
-        $notOwner = new Member($guest->id + 1, $guest->type, \OpenCCK\Domain\Entity\Role::user(), 'Гость');
-        self::assertTrue($tool->execute(['action' => 'list'], new ToolContext(1, 1, $notOwner, new NullCancellation()))->isError);
+        $guest = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '43', 'x');
+        $notAgentOwner = new Member($guest->id + 1, $guest->type, \OpenCCK\Domain\Entity\Role::user(), 'Гость');
+        self::assertTrue($tool->execute(['action' => 'list'], new ToolContext(1, 1, $notAgentOwner, new NullCancellation()))->isError);
 
         $tool->execute(['action' => 'restart'], $context);
         \Amp\delay(1.1);
@@ -139,19 +139,19 @@ final class SettingsTest extends AsyncTestCase {
         self::assertFalse(SettingsCommands::carriesSecret('OPENAI_API_KEY'));
         self::assertFalse(SettingsCommands::carriesSecret('QUIET_HOURS 0-7'));
         $commands = new SettingsCommands($this->settings, new Restarter());
-        self::assertStringContainsString('QUIET_HOURS сохранена', $commands->set($this->owner, 'QUIET_HOURS 0-7'));
+        self::assertStringContainsString('QUIET_HOURS сохранена', $commands->set($this->agentOwner, 'QUIET_HOURS 0-7'));
         self::assertStringContainsString('/set <ключ> <значение>', $commands->show('время'));
     }
 
     public function testAStoredKeyNoLongerKnownIsNamedAndCanBeRemoved(): void {
         // spec: brief/operations.md#настройки-агента — a key renamed or removed in a release is not applied and not hidden
         $this->store->set('OLD_LIMIT', '5', false, null);
-        $this->settings->set($this->owner, 'QUIET_HOURS', '0-7');
+        $this->settings->set($this->agentOwner, 'QUIET_HOURS', '0-7');
 
         self::assertSame(['OLD_LIMIT'], $this->settings->unknown());
         self::assertArrayNotHasKey('OLD_LIMIT', $this->settings->overlay(), 'an unknown key is not applied');
 
-        self::assertSame(sprintf(\Mercurius\I18n\t('settings.unknown_removed'), 'OLD_LIMIT'), $this->settings->set($this->owner, 'old_limit', ''));
+        self::assertSame(sprintf(\Mercurius\I18n\t('settings.unknown_removed'), 'OLD_LIMIT'), $this->settings->set($this->agentOwner, 'old_limit', ''));
         self::assertSame([], $this->settings->unknown());
         self::assertArrayHasKey('QUIET_HOURS', $this->store->all(), 'the known ones stay');
     }

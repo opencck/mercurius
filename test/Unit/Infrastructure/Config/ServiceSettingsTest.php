@@ -23,7 +23,7 @@ final class ServiceSettingsTest extends TestCase {
     }
 
     public function testTelegramPollingWithoutAppUrl(): void {
-        $settings = TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::TOKEN, 'TELEGRAM_ADMIN_ID' => '42'], null);
+        $settings = TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::TOKEN, 'TELEGRAM_AGENT_OWNER_ID' => '42'], null);
 
         self::assertSame('42', $settings->ownerId);
         self::assertNull($settings->webhookUrl);
@@ -34,13 +34,13 @@ final class ServiceSettingsTest extends TestCase {
     public function testTelegramWebhookNeedsSecret(): void {
         $this->expectException(ConfigException::class);
         $this->expectExceptionMessage('TELEGRAM_WEBHOOK_SECRET');
-        TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::TOKEN, 'TELEGRAM_ADMIN_ID' => '42'], 'https://bot.example.com');
+        TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::TOKEN, 'TELEGRAM_AGENT_OWNER_ID' => '42'], 'https://bot.example.com');
     }
 
     public function testTelegramWebhook(): void {
         $settings = TelegramSettings::fromEnv([
             'TELEGRAM_BOT_TOKEN' => self::TOKEN,
-            'TELEGRAM_ADMIN_ID' => '42',
+            'TELEGRAM_AGENT_OWNER_ID' => '42',
             'TELEGRAM_WEBHOOK_SECRET' => 'abcdefghijklmnop_1',
         ], 'https://bot.example.com');
 
@@ -49,15 +49,15 @@ final class ServiceSettingsTest extends TestCase {
     }
 
     public function testTelegramSecretsAreHidden(): void {
-        $dump = print_r(TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::TOKEN, 'TELEGRAM_ADMIN_ID' => '42'], null), true);
+        $dump = print_r(TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::TOKEN, 'TELEGRAM_AGENT_OWNER_ID' => '42'], null), true);
 
         self::assertStringNotContainsString('AAAAAAAA', $dump);
     }
 
-    public function testBadOwnerId(): void {
+    public function testBadAgentOwnerId(): void {
         $this->expectException(ConfigException::class);
-        $this->expectExceptionMessage('TELEGRAM_ADMIN_ID');
-        TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::TOKEN, 'TELEGRAM_ADMIN_ID' => '@owner'], null);
+        $this->expectExceptionMessage('TELEGRAM_AGENT_OWNER_ID');
+        TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::TOKEN, 'TELEGRAM_AGENT_OWNER_ID' => '@owner'], null);
     }
 
     public function testLlmDefaults(): void {
@@ -375,7 +375,7 @@ final class ServiceSettingsTest extends TestCase {
 
     public function testSandboxDefaults(): void {
         $settings = SandboxSettings::fromEnv([]);
-        $limits = $settings->ownerLimits();
+        $limits = $settings->agentOwnerLimits();
 
         self::assertSame('http://sandbox:9000', $settings->url);
         self::assertNull($settings->token());
@@ -387,8 +387,8 @@ final class ServiceSettingsTest extends TestCase {
     }
 
     public function testSandboxSizesAcceptUnits(): void {
-        self::assertSame(536870912, SandboxSettings::fromEnv(['SANDBOX_WORKSPACE_LIMIT' => '512m'])->ownerLimits()->diskBytes);
-        self::assertSame(1000, SandboxSettings::fromEnv(['SANDBOX_WORKSPACE_LIMIT' => '1000'])->ownerLimits()->diskBytes);
+        self::assertSame(536870912, SandboxSettings::fromEnv(['SANDBOX_WORKSPACE_LIMIT' => '512m'])->agentOwnerLimits()->diskBytes);
+        self::assertSame(1000, SandboxSettings::fromEnv(['SANDBOX_WORKSPACE_LIMIT' => '1000'])->agentOwnerLimits()->diskBytes);
     }
 
     public function testSandboxRejectsBadSize(): void {

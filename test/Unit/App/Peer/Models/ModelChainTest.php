@@ -59,7 +59,7 @@ final class ModelChainTest extends AsyncTestCase {
     /** An agent; the head has a provider of its own with a model that costs 0.02 a call (or a subscription). */
     private function node(string $name, bool $head = false, bool $subscription = false): void {
         $members = new InMemoryMemberRepository();
-        $members->ensureOwner('telegram', '42', 'Owner');
+        $members->ensureAgentOwner('telegram', '42', 'Owner');
         $store = new InMemoryPeerModelShares();
         $catalog = new InMemoryModelStores();
         $registry = new ProviderRegistry();

@@ -31,7 +31,7 @@ final class SendContentToolTest extends AsyncTestCase {
     private FakeSandbox $sandbox;
     private InMemoryConversationRepository $conversations;
     private InMemoryMemberRepository $members;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $kostya;
     private int $topic;
 
@@ -41,14 +41,14 @@ final class SendContentToolTest extends AsyncTestCase {
         $this->sandbox = new FakeSandbox();
         $this->conversations = new InMemoryConversationRepository();
         $this->members = new InMemoryMemberRepository();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Сергей');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Сергей');
         $visitor = $this->members->createVisitor('telegram', '55', 'Konstantin');
         $this->kostya = $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? $visitor;
-        $this->topic = $this->conversations->openConversation($this->owner->id, 'telegram', '-100500', '119');
+        $this->topic = $this->conversations->openConversation($this->agentOwner->id, 'telegram', '-100500', '119');
     }
 
     private function context(): ToolContext {
-        return new ToolContext(1, $this->topic, $this->owner, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true), approved: true);
+        return new ToolContext(1, $this->topic, $this->agentOwner, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true), approved: true);
     }
 
     private function files(): SendFileTool {
@@ -60,7 +60,7 @@ final class SendContentToolTest extends AsyncTestCase {
     }
 
     public function testAFileGoesAsItsKindGuessedByTheName(): void {
-        $this->sandbox->files[$this->owner->id] = ['shots/qr.png' => 'PNG', 'music/song.mp3' => 'MP3', 'clip.mp4' => 'MP4', 'deck.pptx' => 'PK'];
+        $this->sandbox->files[$this->agentOwner->id] = ['shots/qr.png' => 'PNG', 'music/song.mp3' => 'MP3', 'clip.mp4' => 'MP4', 'deck.pptx' => 'PK'];
 
         foreach (['shots/qr.png', 'music/song.mp3', 'clip.mp4', 'deck.pptx'] as $path) {
             self::assertFalse($this->files()->execute(['path' => $path], $this->context())->isError, $path);
@@ -71,8 +71,8 @@ final class SendContentToolTest extends AsyncTestCase {
         self::assertSame(['-100500', 'deck.pptx', 'PK'], $this->channel->files[0], 'anything else is a document');
     }
 
-    public function testAFileGoesToAMemberWithTheOwnersCard(): void {
-        $this->sandbox->files[$this->owner->id]['shots/qr.png'] = 'QR';
+    public function testAFileGoesToAMemberWithTheAgentOwnersCard(): void {
+        $this->sandbox->files[$this->agentOwner->id]['shots/qr.png'] = 'QR';
         $args = ['path' => 'shots/qr.png', 'to' => 'Konstantin'];
 
         self::assertSame(DangerClass::Irreversible, $this->files()->danger($args));

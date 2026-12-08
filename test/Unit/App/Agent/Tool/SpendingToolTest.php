@@ -23,21 +23,21 @@ use OpenCCK\Test\Support\InMemoryTraceRepository;
 final class SpendingToolTest extends AsyncTestCase {
     public function testARunIsFoundByTheMessageItWrote(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $runs = new InMemoryRunRepository();
         $limits = new RunLimits(30, 100_000, 900, 120);
-        $old = $runs->start(1, $owner->id, 'm', $limits);
+        $old = $runs->start(1, $agentOwner->id, 'm', $limits);
         self::assertNotNull($old);
         $runs->settle($old->id, 0, 10_071, 0);
         $runs->finish($old->id, \OpenCCK\Domain\Agent\RunStatus::Done, \OpenCCK\Domain\Agent\StopReason::Answered);
-        $now = $runs->start(1, $owner->id, 'm', $limits);
+        $now = $runs->start(1, $agentOwner->id, 'm', $limits);
         self::assertNotNull($now);
         $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
-        $conversation = $conversations->openConversation($owner->id, 'telegram', '42');
+        $conversation = $conversations->openConversation($agentOwner->id, 'telegram', '42');
         $messages = new \OpenCCK\Test\Support\InMemoryRunMessageRepository();
         $messages->record($old->id, 'telegram', '42', '295');
         $tool = new SpendingTool(new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository()), $runs, $messages, $conversations);
-        $context = new ToolContext($now->id, $conversation, $owner, new NullCancellation());
+        $context = new ToolContext($now->id, $conversation, $agentOwner, new NullCancellation());
 
         $found = $tool->execute(['message_id' => 295], $context);
         self::assertStringContainsString('Сообщение #295 написал запуск #' . $old->id, $found->content);
@@ -47,10 +47,10 @@ final class SpendingToolTest extends AsyncTestCase {
     public function testTheAgentAsksWhatIsLeftOnTheSubscriptionsAndKeys(): void {
         // spec: brief/models.md#остатки-подписок-и-ключей
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $tool = new SpendingTool(new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository()), new InMemoryRunRepository());
         $tool->useQuotas(new \OpenCCK\App\Agent\Model\AccountQuotas(['openrouter' => static fn(\Amp\Cancellation $c): array => ['баланс $12.50']], ['openai']));
-        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         self::assertStringContainsString('"quota"', (string) json_encode($tool->definition()->parameters));
         $all = $tool->execute(['action' => 'quota'], $context);
@@ -63,12 +63,12 @@ final class SpendingToolTest extends AsyncTestCase {
     public function testTheSpendOfATaskIsTheSumOfItsRuns(): void {
         // spec: brief/operations.md#расход-что-знает-агент — the spend of a task is counted from its runs, never estimated
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $figures = new FakeTraceReports();
         $row = static fn(int $id, float $cost): array => ['id' => $id, 'status' => 'done', 'reason' => 'answered', 'model' => 'openrouter:z-ai/glm-5.3-flash', 'turns' => 3, 'tokens' => 100_000, 'active_ms' => 5000, 'cost' => $cost, 'started' => '2026-11-19 15:34'];
         $figures->runs = [$row(653, 0.0104), $row(652, 0.0119), $row(646, 0.0319), $row(645, 0.0)];
         $tool = new SpendingTool(new TraceReports($figures, new InMemoryTraceRepository()), new InMemoryRunRepository());
-        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         $result = $tool->execute(['action' => 'runs', 'run_ids' => [646, 652, 653]], $context);
 
@@ -81,14 +81,14 @@ final class SpendingToolTest extends AsyncTestCase {
 
     public function testTheCurrentRunReportsWhatItHasSpentSoFar(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $visitor = $members->createVisitor('telegram', '7', 'Гость');
         $members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active);
         $user = $members->find($visitor->id);
         self::assertNotNull($user);
         $runs = new InMemoryRunRepository();
         $limits = new RunLimits(30, 100_000, 900, 120);
-        $mine = $runs->start(1, $owner->id, 'm', $limits);
+        $mine = $runs->start(1, $agentOwner->id, 'm', $limits);
         $theirs = $runs->start(2, $user->id, 'm', $limits);
         self::assertNotNull($mine);
         self::assertNotNull($theirs);
@@ -96,7 +96,7 @@ final class SpendingToolTest extends AsyncTestCase {
         $runs->settle($mine->id, 0, 1200, 0);
         $tool = new SpendingTool(new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository()), $runs);
 
-        $now = $tool->execute([], new ToolContext($mine->id, 1, $owner, new NullCancellation()))->content;
+        $now = $tool->execute([], new ToolContext($mine->id, 1, $agentOwner, new NullCancellation()))->content;
         self::assertStringContainsString('Запуск #' . $mine->id . ' идёт сейчас: потрачено 4591 токенов за 2 вызовов модели', $now);
 
         $context = new ToolContext($theirs->id, 2, $user, new NullCancellation());
@@ -108,24 +108,24 @@ final class SpendingToolTest extends AsyncTestCase {
     /** @return array{SpendingTool, FakeTraceReports, \OpenCCK\Domain\Entity\Member, \OpenCCK\Domain\Entity\Member, int} */
     private static function spendTool(): array {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Сергей');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Сергей');
         $visitor = $members->createVisitor('telegram', '7', 'Артур');
         $user = $members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? $visitor;
         $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
-        $topic = $conversations->openConversation($owner->id, 'telegram', '-100500', '119');
+        $topic = $conversations->openConversation($agentOwner->id, 'telegram', '-100500', '119');
         $figures = new FakeTraceReports();
         $figures->breakdown = [
             ['chat' => 'Mercurius', 'chatId' => '-100500', 'thread' => '119', 'project' => 'OpenWRT', 'person' => null, 'label' => '', 'calls' => 10, 'input' => 300_000, 'output' => 7_000, 'cost' => 0.0221],
             ['chat' => null, 'chatId' => '42', 'thread' => '', 'project' => null, 'person' => 'Сергей', 'label' => '', 'calls' => 3, 'input' => 9_000, 'output' => 500, 'cost' => 0.5],
         ];
         $tool = new SpendingTool(new TraceReports($figures, new InMemoryTraceRepository()), new InMemoryRunRepository(), null, $conversations, $members, 'Europe/Moscow');
-        return [$tool, $figures, $owner, $user, $topic];
+        return [$tool, $figures, $agentOwner, $user, $topic];
     }
 
-    public function testSpendIsBrokenDownByTopicForAPeriodInTheOwnersZone(): void {
-        [$tool, $figures, $owner, , $topic] = self::spendTool();
+    public function testSpendIsBrokenDownByTopicForAPeriodInTheAgentOwnersZone(): void {
+        [$tool, $figures, $agentOwner, , $topic] = self::spendTool();
 
-        $result = $tool->execute(['action' => 'breakdown', 'by' => 'topic', 'from' => '2026-11-01', 'to' => '2026-11-17'], new ToolContext(1, $topic, $owner, new NullCancellation()));
+        $result = $tool->execute(['action' => 'breakdown', 'by' => 'topic', 'from' => '2026-11-01', 'to' => '2026-11-17'], new ToolContext(1, $topic, $agentOwner, new NullCancellation()));
 
         self::assertFalse($result->isError, $result->content);
         $query = $figures->lastQuery;
@@ -140,8 +140,8 @@ final class SpendingToolTest extends AsyncTestCase {
     }
 
     public function testHereNarrowsToThisTopicAndAPersonIsFoundByName(): void {
-        [$tool, $figures, $owner, $user, $topic] = self::spendTool();
-        $context = new ToolContext(1, $topic, $owner, new NullCancellation());
+        [$tool, $figures, $agentOwner, $user, $topic] = self::spendTool();
+        $context = new ToolContext(1, $topic, $agentOwner, new NullCancellation());
 
         $tool->execute(['action' => 'breakdown', 'by' => 'day', 'days' => 7, 'here' => true, 'member' => 'артур'], $context);
 
@@ -154,7 +154,7 @@ final class SpendingToolTest extends AsyncTestCase {
     }
 
     public function testAMemberSeesOnlyTheirOwnSpend(): void {
-        [$tool, $figures, $owner, $user, $topic] = self::spendTool();
+        [$tool, $figures, $agentOwner, $user, $topic] = self::spendTool();
 
         $result = $tool->execute(['action' => 'breakdown', 'by' => 'topic', 'member' => 'Сергей'], new ToolContext(1, $topic, $user, new NullCancellation()));
 
@@ -162,6 +162,6 @@ final class SpendingToolTest extends AsyncTestCase {
         $query = $figures->lastQuery;
         self::assertNotNull($query);
         self::assertSame($user->id, $query->memberId, 'whoever they name, they get their own figures');
-        self::assertNotSame($owner->id, $query->memberId);
+        self::assertNotSame($agentOwner->id, $query->memberId);
     }
 }

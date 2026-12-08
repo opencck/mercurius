@@ -60,8 +60,8 @@ final class AgentLoopOverHttpTest extends AsyncTestCase {
         $run = $this->runs->start($this->conversationId, 1, 'a/m', new RunLimits(30, 100_000, 900, 120));
         self::assertNotNull($run);
         $this->transcript->appendUser($this->conversationId, $run->id, 'задача');
-        $owner = new Member(1, MemberType::Human, Role::admin(), null);
-        return $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $owner, $this->observer, new NullCancellation());
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
+        return $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $agentOwner, $this->observer, new NullCancellation());
     }
 
     public function testAStreamStalledBeforeItsFirstEventIsAskedAgain(): void {

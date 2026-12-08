@@ -26,7 +26,7 @@ final class VisitorGroupSummaryTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
-        $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->channel = new FakeChannel(4096);
         $this->visitors = new VisitorService($this->members, $this->channel, '42', retryDelays: []);
     }

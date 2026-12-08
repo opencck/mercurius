@@ -32,14 +32,14 @@ final class McpPreinstall {
     ];
 
     /**
-     * @param Closure(): ?Member $owner the owner of the agent
+     * @param Closure(): ?Member $agentOwner the owner of the agent
      * @param Closure(string): bool $hasEntries whether a context keeps entries of .mcp.json
      */
     public function __construct(
         private readonly McpInstaller $installer,
         private readonly McpInstallRepository $installs,
         private readonly Sandbox $sandbox,
-        private readonly Closure $owner,
+        private readonly Closure $agentOwner,
         private readonly Closure $hasEntries,
         private readonly LoggerInterface $logger,
         /** @var (Closure(int, string): void)|null a word to a member: the installer of an MCP built again */
@@ -89,13 +89,13 @@ final class McpPreinstall {
             $this->logger->info('MCP installs restored from a copy: their dependencies are built again');
         }
         $this->installer->useBundled(array_map(static fn(McpBundle $b): string => $b->name, $bundles));
-        $owner = ($this->owner)();
-        if ($bundles === [] || $owner === null) {
-            $this->logger->info('No MCP of the delivery was installed', ['bundles' => count($bundles), 'owner' => $owner !== null]);
+        $agentOwner = ($this->agentOwner)();
+        if ($bundles === [] || $agentOwner === null) {
+            $this->logger->info('No MCP of the delivery was installed', ['bundles' => count($bundles), 'owner' => $agentOwner !== null]);
             return true;
         }
         // a clean install is a new base: an instance in use that merely had no MCP is not one
-        $clean = $this->installs->all() === [] && !($this->hasEntries)('member:' . $owner->id) && ($this->fresh === null || ($this->fresh)());
+        $clean = $this->installs->all() === [] && !($this->hasEntries)('member:' . $agentOwner->id) && ($this->fresh === null || ($this->fresh)());
         // spec: brief/skills-mcp.md#установка-и-обновление — other environments in the image: the dependencies are built again
         $environment = $this->environment();
         foreach ($environment === null ? [] : $this->installer->rebuildChanged($environment) as [$by, $name, $failed]) {
@@ -105,7 +105,7 @@ final class McpPreinstall {
             }
         }
         foreach ($bundles as $bundle) {
-            $result = $this->installer->preinstall($owner, $bundle, $clean ? self::SAMPLES[$bundle->name] ?? null : null);
+            $result = $this->installer->preinstall($agentOwner, $bundle, $clean ? self::SAMPLES[$bundle->name] ?? null : null);
             $this->logger->info('MCP of the delivery', ['name' => $bundle->name, 'result' => $result]);
         }
         return true;

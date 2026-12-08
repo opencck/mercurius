@@ -24,8 +24,8 @@ final class PromptGateTest extends AsyncTestCase {
 
     private function runner(): EvalRunner {
         $this->agent = new ScriptedLlm([]);
-        $owner = (new InMemoryMemberRepository())->ensureOwner('telegram', '42', 'Владелец');
-        return new EvalRunner($this->agent, new ScriptedLlm([]), 'judge/model', new InMemoryRunRepository(), new InMemoryTranscriptRepository(), new InMemoryConversationRepository(), new InMemoryLlmCallRepository(), $owner);
+        $agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Владелец');
+        return new EvalRunner($this->agent, new ScriptedLlm([]), 'judge/model', new InMemoryRunRepository(), new InMemoryTranscriptRepository(), new InMemoryConversationRepository(), new InMemoryLlmCallRepository(), $agentOwner);
     }
 
     public function testBothVersionsRunTheWholeSetWithTheirNotes(): void {

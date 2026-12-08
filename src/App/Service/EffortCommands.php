@@ -28,7 +28,7 @@ final class EffortCommands {
     public function handle(Member $who, ConversationMeta $meta, string $argument): string {
         $split = preg_split('/\s+/', strtolower(trim($argument)), -1, PREG_SPLIT_NO_EMPTY);
         $parts = $split === false ? [] : $split;
-        if (!$who->isOwner()) {
+        if (!$who->isAgentOwner()) {
             return t('effort.owner_only');
         }
         if ($parts === []) {
@@ -39,7 +39,7 @@ final class EffortCommands {
 
     /** Sets ("reset" lifts) the effort of a role in the context of the conversation; the answer is the new summary. */
     public function set(Member $who, ConversationMeta $meta, string $role, string $effort): string {
-        if (!$who->isOwner()) {
+        if (!$who->isAgentOwner()) {
             return t('effort.owner_only');
         }
         if (!in_array($role, ReasoningEfforts::ROLES, true)) {

@@ -50,7 +50,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::fail('No approval card');
     }
 
-    public function testCardGoesToOwnerWithThreeButtons(): void {
+    public function testCardGoesToAgentOwnerWithThreeButtons(): void {
         $this->waitingRun();
 
         $card = $this->card();
@@ -62,7 +62,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertSame(['ap:1:a', 'ap:1:s', 'ap:1:g', 'ap:1:d', 'ap:1:n'], array_map(static fn($b) => $b->data, array_merge(...$buttons[0])));
         self::assertSame(['Только в этот раз', 'На эту беседу', 'Разрешить навсегда', 'Отказать', '⛔ Никогда'], array_map(static fn($b) => $b->text, array_merge(...$buttons[0])));
         self::assertStringContainsString('Разрешение: git-push:origin', $card, 'the card names what "for good" allows');
-        self::assertContains('Жду подтверждения владельца…', $this->stack->channel->texts('edit'));
+        self::assertContains('Жду подтверждения владельца агента…', $this->stack->channel->texts('edit'));
     }
 
     public function testAGrantForTheConversationEndsWithIt(): void {
@@ -132,7 +132,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertSame(1, $stack->approvals->grants(1)[0]->uses);
     }
 
-    public function testTheOwnerAllowsAnAreaByCommand(): void {
+    public function testTheAgentOwnerAllowsAnAreaByCommand(): void {
         $this->stack->say('/permissions allow job 5 outside');
         $this->stack->say('/permissions allow server Base');
         $this->stack->say('/permissions allow nonsense');
@@ -242,7 +242,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertSame(RunStatus::Done, $this->stack->runs->find(1)?->status);
         self::assertSame(1, $this->push->runs);
         self::assertSame('Разрешено.', $this->stack->channel->answers[0][1]);
-        self::assertStringContainsString('Разрешено владельцем', implode("\n", $this->stack->channel->texts('edit')));
+        self::assertStringContainsString('Разрешено владельцем агента', implode("\n", $this->stack->channel->texts('edit')));
     }
 
     public function testSecondPressSaysDecided(): void {
@@ -255,7 +255,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
         self::assertSame(RunStatus::Done, $this->stack->runs->find(1)?->status);
         self::assertSame(\Mercurius\I18n\t('agent.approval_service.uzhe_resheno'), $this->stack->channel->answers[1][1] ?? null);
-        self::assertCount(1, array_filter($this->stack->channel->texts('edit'), static fn(string $t): bool => str_contains($t, 'Разрешено владельцем')));
+        self::assertCount(1, array_filter($this->stack->channel->texts('edit'), static fn(string $t): bool => str_contains($t, 'Разрешено владельцем агента')));
     }
 
     public function testTheWaitingMessageSaysTheDecisionCameAfterThePress(): void {
@@ -267,7 +267,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
         // spec: brief/agent-loop.md#подтверждения-и-запреты — «waiting for the owner» does not stay after the decision
         $after = array_slice($this->stack->channel->texts('edit'), $edits);
-        self::assertContains('Решение владельца получено — продолжаю.', $after);
+        self::assertContains('Решение владельца агента получено — продолжаю.', $after);
     }
 
     public function testAlwaysSavesTheGrantSoTheNextPushDoesNotAsk(): void {
@@ -289,7 +289,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $this->stack->press('ap:1:n');
         $this->stack->scheduler->awaitIdle();
         self::assertSame(['git-push:origin'], array_map(static fn(\OpenCCK\Domain\Agent\Ban $b): string => $b->key, $this->stack->approvals->bans()));
-        self::assertStringContainsString('Запрещено владельцем навсегда', implode("\n", $this->stack->channel->texts('edit')));
+        self::assertStringContainsString('Запрещено владельцем агента навсегда', implode("\n", $this->stack->channel->texts('edit')));
 
         // a grant of any call of the tool does not beat the ban
         $this->stack->approvals->addGrant(1, 'tool:push');
@@ -305,7 +305,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         foreach ($last->messages as $message) {
             $tool = $message->role === \Mercurius\Llm\Role::Tool ? $message->content : $tool;
         }
-        self::assertStringContainsString('Запрещено владельцем', $tool);
+        self::assertStringContainsString('Запрещено владельцем агента', $tool);
         self::assertStringContainsString('не проси его снова', $tool);
     }
 
@@ -325,7 +325,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
         $this->stack->press('ap:1:a', '99');
 
-        self::assertSame(['Это может только владелец.', true], array_slice($this->stack->channel->answers[0], 1));
+        self::assertSame(['Это может только владелец агента.', true], array_slice($this->stack->channel->answers[0], 1));
         self::assertSame(ApprovalStatus::Pending, $this->stack->approvals->find(1)?->status);
     }
 
@@ -432,7 +432,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $this->stack->say('/stop');
         delay(0.05);
 
-        self::assertStringContainsString('Остановлено владельцем', implode("\n", $this->stack->channel->texts('edit')));
+        self::assertStringContainsString('Остановлено владельцем агента', implode("\n", $this->stack->channel->texts('edit')));
     }
 
     public function testWaitingRunIsLeftAloneOnRestartAndAPressContinuesIt(): void {

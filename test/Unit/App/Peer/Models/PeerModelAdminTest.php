@@ -31,7 +31,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
     private ProviderRegistry $registry;
     private PeerModelAdmin $admin;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $north;
     /** @var list<array{?int, ?string}> */
     private array $changed = [];
@@ -48,7 +48,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
         $catalog->replace('openrouter', [new ModelInfo('a/b', 'B', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'])]);
         $this->store = new InMemoryPeerModelShares();
         $this->members = new InMemoryMemberRepository();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->north = $this->members->createAgent('north', Role::user());
         $this->members->createAgent('east', Role::user());
         $this->registry = new ProviderRegistry();
@@ -65,7 +65,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
             changed: function (?int $member, ?string $role): void {
                 $this->changed[] = [$member, $role];
             },
-            rename: function (Member $owner, string $old, string $new): int {
+            rename: function (Member $agentOwner, string $old, string $new): int {
                 $this->renamed[] = [$old, $new];
                 return 3;
             },
@@ -75,7 +75,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
     }
 
     public function testGiveToPeer(): void {
-        $text = $this->admin->give($this->owner, 'north', 'openrouter:a/b');
+        $text = $this->admin->give($this->agentOwner, 'north', 'openrouter:a/b');
 
         self::assertSame([['member' => $this->north->id, 'role' => null, 'provider' => 'openrouter', 'model' => 'a/b']], $this->store->grants());
         self::assertStringContainsString(sprintf(t('peer.models_admin.pays_key'), 'openrouter'), $text);
@@ -83,7 +83,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
     }
 
     public function testGiveToRole(): void {
-        $text = $this->admin->give($this->owner, 'role:user', 'claude');
+        $text = $this->admin->give($this->agentOwner, 'role:user', 'claude');
 
         self::assertStringContainsString(sprintf(t('peer.models_admin.role_count'), 'user', 2), $text);
         self::assertStringContainsString(sprintf(t('peer.models_admin.pays_subscription'), 'claude'), $text);
@@ -91,14 +91,14 @@ final class PeerModelAdminTest extends AsyncTestCase {
     }
 
     public function testCardSaysWhoPays(): void {
-        self::assertStringContainsString(sprintf(t('peer.models_admin.pays_neighbour'), 'peer-south'), $this->admin->give($this->owner, 'north', 'peer-south'));
+        self::assertStringContainsString(sprintf(t('peer.models_admin.pays_neighbour'), 'peer-south'), $this->admin->give($this->agentOwner, 'north', 'peer-south'));
     }
 
     /** spec: brief/internet.md#модуль-whisper-без-настройки — a module of this host costs nobody anything */
     public function testAModuleOfThisHostIsSaidToBeFree(): void {
         $this->registry->add('whisper', ProviderRegistry::MODULE, 'module:whisper', 'speech', [new OfferedModel('small', 'speech', 'Whisper small', ['audio'], null, [], true, false, paid: 'none')]);
 
-        $text = $this->admin->give($this->owner, 'north', 'whisper');
+        $text = $this->admin->give($this->agentOwner, 'north', 'whisper');
 
         self::assertStringContainsString(sprintf(t('peer.models_admin.pays_module'), 'whisper'), $text);
         self::assertStringNotContainsString(sprintf(t('peer.models_admin.pays_key'), 'whisper'), $text);
@@ -106,12 +106,12 @@ final class PeerModelAdminTest extends AsyncTestCase {
 
     public function testGiveUnknownProvider(): void {
         $this->expectExceptionMessage(sprintf(t('peer.models_admin.unknown_provider'), 'gemini', 'claude, openrouter, peer-south'));
-        $this->admin->give($this->owner, 'north', 'gemini:pro');
+        $this->admin->give($this->agentOwner, 'north', 'gemini:pro');
     }
 
     public function testGiveToUnadmittedNeighbourAsksRole(): void {
         try {
-            $this->admin->give($this->owner, 'west', 'claude');
+            $this->admin->give($this->agentOwner, 'west', 'claude');
             self::fail('an agent that is not let in gets nothing');
         } catch (DomainException $e) {
             self::assertStringContainsString('/peer allow west SHA256:' . str_repeat('a', 64), $e->getMessage());
@@ -122,11 +122,11 @@ final class PeerModelAdminTest extends AsyncTestCase {
 
     public function testUnknownTarget(): void {
         $this->expectExceptionMessage(sprintf(t('peer.models_admin.unknown_target'), 'nobody'));
-        $this->admin->give($this->owner, 'nobody', 'claude');
+        $this->admin->give($this->agentOwner, 'nobody', 'claude');
     }
 
     public function testTake(): void {
-        $this->admin->give($this->owner, 'north', 'claude');
+        $this->admin->give($this->agentOwner, 'north', 'claude');
 
         self::assertSame(sprintf(t('peer.models_admin.taken'), 'north', 'claude'), $this->admin->take('north', 'claude'));
         self::assertSame(t('peer.models_admin.not_given'), $this->admin->take('north', 'claude'));
@@ -161,7 +161,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
     }
 
     public function testLimitWithoutPriceCountsTokensOnly(): void {
-        $this->admin->give($this->owner, 'north', 'claude');
+        $this->admin->give($this->agentOwner, 'north', 'claude');
 
         self::assertStringContainsString(t('peer.models_admin.tokens_only'), $this->admin->limit('north', 'usd=1'));
     }
@@ -172,13 +172,13 @@ final class PeerModelAdminTest extends AsyncTestCase {
     }
 
     public function testRename(): void {
-        self::assertSame(sprintf(t('peer.models_admin.renamed'), 'south', 'meridian', 3), $this->admin->rename($this->owner, 'south', 'meridian'));
+        self::assertSame(sprintf(t('peer.models_admin.renamed'), 'south', 'meridian', 3), $this->admin->rename($this->agentOwner, 'south', 'meridian'));
         self::assertSame([['south', 'meridian']], $this->renamed);
     }
 
     public function testModelsShowsGrantsLimitsUsage(): void {
-        $this->admin->give($this->owner, 'north', 'openrouter:a/b');
-        $this->admin->give($this->owner, 'role:user', 'claude');
+        $this->admin->give($this->agentOwner, 'north', 'openrouter:a/b');
+        $this->admin->give($this->agentOwner, 'role:user', 'claude');
         $this->admin->alias('claude:claude-opus-5', 'opus');
         $this->admin->limit('north', 'usd=2 period=week');
 

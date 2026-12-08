@@ -21,8 +21,8 @@ final class Member {
     ) {}
 
     /** spec: brief/participants.md#свои-роли — an owner is a person whose role has the permission owner */
-    public function isOwner(): bool {
-        return $this->type === MemberType::Human && $this->role->isOwner();
+    public function isAgentOwner(): bool {
+        return $this->type === MemberType::Human && $this->role->isAgentOwner();
     }
 
     public function isAgent(): bool {

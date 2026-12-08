@@ -18,8 +18,8 @@ use function Mercurius\I18n\t;
 final class Workspace {
     public const UID_BASE = 20000;
     /** the holder of the owners' area */
-    public const OWNERS = 0;
-    public const OWNERS_UID = 19999;
+    public const AGENT_OWNERS = 0;
+    public const AGENT_OWNERS_UID = 19999;
     private const MAX_PATH = 4096;
 
     public function __construct(public readonly string $root = '/workspace') {}
@@ -27,7 +27,7 @@ final class Workspace {
     /** the uid of a project: 3000000 + its number, apart from the members' */
     public const PROJECT_UID_BASE = 3_000_000;
     /** a member's number fits below it in the holder of a project */
-    private const OWNER_SPAN = 2_097_152;
+    private const AGENT_OWNER_SPAN = 2_097_152;
 
     /**
      * The holder of a project: its own user, its home its folder in its owner's. Negative, so it is never a member's;
@@ -36,10 +36,10 @@ final class Workspace {
      * spec: brief/agent-loop.md#папка-контекста
      */
     public static function projectHolder(int $projectId, int $ownerId): int {
-        if ($projectId < 1 || $ownerId < 1 || $ownerId >= self::OWNER_SPAN || $projectId > intdiv(PHP_INT_MAX, self::OWNER_SPAN) - 1) {
+        if ($projectId < 1 || $ownerId < 1 || $ownerId >= self::AGENT_OWNER_SPAN || $projectId > intdiv(PHP_INT_MAX, self::AGENT_OWNER_SPAN) - 1) {
             throw new SandboxError(t('sandbox.workspace.nedopustimyy_put'));
         }
-        return -($projectId * self::OWNER_SPAN + $ownerId);
+        return -($projectId * self::AGENT_OWNER_SPAN + $ownerId);
     }
 
     public static function isProject(int $holder): bool {
@@ -47,32 +47,32 @@ final class Workspace {
     }
 
     public static function projectOf(int $holder): int {
-        return intdiv(-$holder, self::OWNER_SPAN);
+        return intdiv(-$holder, self::AGENT_OWNER_SPAN);
     }
 
-    public static function ownerOf(int $holder): int {
-        return -$holder % self::OWNER_SPAN;
+    public static function memberOf(int $holder): int {
+        return -$holder % self::AGENT_OWNER_SPAN;
     }
 
     public function user(int $memberId): string {
         if (self::isProject($memberId)) {
             return 'j' . self::projectOf($memberId);
         }
-        return $memberId === self::OWNERS ? 'owners' : 'p' . $memberId;
+        return $memberId === self::AGENT_OWNERS ? 'owners' : 'p' . $memberId;
     }
 
     public function uid(int $memberId): int {
         if (self::isProject($memberId)) {
             return self::PROJECT_UID_BASE + self::projectOf($memberId);
         }
-        return $memberId === self::OWNERS ? self::OWNERS_UID : self::UID_BASE + $memberId;
+        return $memberId === self::AGENT_OWNERS ? self::AGENT_OWNERS_UID : self::UID_BASE + $memberId;
     }
 
     public function home(int $memberId): string {
         if (self::isProject($memberId)) {
-            return $this->home(self::ownerOf($memberId)) . '/projects/' . self::projectOf($memberId);
+            return $this->home(self::memberOf($memberId)) . '/projects/' . self::projectOf($memberId);
         }
-        return $memberId === self::OWNERS ? $this->root : $this->root . '/' . $this->user($memberId);
+        return $memberId === self::AGENT_OWNERS ? $this->root : $this->root . '/' . $this->user($memberId);
     }
 
     /**

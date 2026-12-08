@@ -73,7 +73,7 @@ final class BanList implements CallbackHandler {
             return t('agent.bans.usage');
         }
         // spec: brief/agent-loop.md#запреты — the owner of a project bans in their project only
-        if (!$who->isOwner() && ($kind !== 'project' || $area === '')) {
+        if (!$who->isAgentOwner() && ($kind !== 'project' || $area === '')) {
             return t('agent.bans.project_only');
         }
         $key = self::key($rest);
@@ -121,7 +121,7 @@ final class BanList implements CallbackHandler {
 
     /** The owner of the agent lifts any; the owner of a project — a ban of their project set by someone but the owner of the agent. */
     private function mayLift(Member $who, Ban $ban): bool {
-        if ($who->isOwner()) {
+        if ($who->isAgentOwner()) {
             return true;
         }
         if (!str_starts_with($ban->area, 'project:')) {
@@ -132,12 +132,12 @@ final class BanList implements CallbackHandler {
             return false;
         }
         $setter = $ban->createdBy === null ? null : $this->members->find($ban->createdBy);
-        return $setter === null || !$setter->isOwner();
+        return $setter === null || !$setter->isAgentOwner();
     }
 
     /** Whether a member sees a ban in their list: the owner of the agent all, the owner of a project those of it. */
     private function sees(Member $who, Ban $ban): bool {
-        if ($who->isOwner()) {
+        if ($who->isAgentOwner()) {
             return true;
         }
         $project = str_starts_with($ban->area, 'project:') ? $this->projects?->find((int) substr($ban->area, 8)) : null;

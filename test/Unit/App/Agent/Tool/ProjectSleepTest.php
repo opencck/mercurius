@@ -29,9 +29,9 @@ final class ProjectSleepTest extends AsyncTestCase {
         return new ToolContext($who->id, $this->stack->conversations->openConversation($who->id, 'telegram', 'chat-' . $who->id), $who, new NullCancellation());
     }
 
-    public function testTheOwnerTurnsSleepOfAProjectOnAndOffAndAMemberOnlyAsks(): void {
+    public function testTheAgentOwnerTurnsSleepOfAProjectOnAndOffAndAMemberOnlyAsks(): void {
         $this->stack = new AgentStack();
-        $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $member = $this->stack->members->createAgent('helper', Role::user());
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Новости', '');
@@ -40,19 +40,19 @@ final class ProjectSleepTest extends AsyncTestCase {
         $edit = new ProjectEditTool($projects, $this->stack->conversations);
         $edit->useSleep($sleep);
 
-        $asked = $edit->execute(['action' => 'sleep', 'project' => 'Новости'], $this->as($owner));
+        $asked = $edit->execute(['action' => 'sleep', 'project' => 'Новости'], $this->as($agentOwner));
         self::assertSame(sprintf(t('tool.project_edit.sleep_off'), 'Новости'), $asked->content, 'off by default');
 
-        $on = $edit->execute(['action' => 'sleep', 'project' => 'Новости', 'text' => 'on'], $this->as($owner));
+        $on = $edit->execute(['action' => 'sleep', 'project' => 'Новости', 'text' => 'on'], $this->as($agentOwner));
         self::assertFalse($on->isError, $on->content);
         self::assertTrue($sleep->on($project->id));
         self::assertSame([$project->id], $sleep->sleeping());
 
         self::assertTrue($edit->execute(['action' => 'sleep', 'project' => 'Новости', 'text' => 'off'], $this->as($member))->isError, 'a writer does not decide');
         self::assertSame(sprintf(t('tool.project_edit.sleep_on'), 'Новости'), $edit->execute(['action' => 'sleep', 'project' => 'Новости'], $this->as($member))->content, 'but may ask');
-        self::assertTrue($edit->execute(['action' => 'sleep', 'project' => 'Новости', 'text' => 'maybe'], $this->as($owner))->isError);
+        self::assertTrue($edit->execute(['action' => 'sleep', 'project' => 'Новости', 'text' => 'maybe'], $this->as($agentOwner))->isError);
 
-        $edit->execute(['action' => 'sleep', 'project' => 'Новости', 'text' => 'off'], $this->as($owner));
+        $edit->execute(['action' => 'sleep', 'project' => 'Новости', 'text' => 'off'], $this->as($agentOwner));
         self::assertFalse($sleep->on($project->id));
     }
 }

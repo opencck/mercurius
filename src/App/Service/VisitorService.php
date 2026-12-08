@@ -56,7 +56,7 @@ final class VisitorService implements CallbackHandler {
     public function __construct(
         private readonly MemberRepository $members,
         private readonly Channel $channel,
-        private readonly OwnerDirectory|string $ownerChatId,
+        private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly LoggerInterface $logger = new NullLogger(),
         /** @var list<float> pauses before the next tries of a card the messenger did not take */
         private readonly array $retryDelays = [2.0, 4.0],
@@ -90,7 +90,7 @@ final class VisitorService implements CallbackHandler {
         // spec: brief/participants.md#свои-роли — the card offers the roles in their order
         $buttons = array_map(static fn(Role $role): Button => new Button(RoleCatalog::label($role), sprintf('pv:%d', $visitor->id) . RoleCatalog::code($role)), Role::grantable());
         $buttons[] = new Button(t('service.visitor.otkazat'), sprintf('pv:%d:r', $visitor->id));
-        $result = $this->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), $card, disableLinkPreview: true, buttons: array_chunk($buttons, 3)));
+        $result = $this->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $card, disableLinkPreview: true, buttons: array_chunk($buttons, 3)));
         if (!$result->success) {
             $this->logger->warning('Visitor card was not delivered', ['visitor' => $visitor->id]);
         }
@@ -106,7 +106,7 @@ final class VisitorService implements CallbackHandler {
     private function admitters(string $channel): array {
         $chats = [];
         foreach ($this->members->all() as $p) {
-            if (!$p->isOwner() && $p->status === MemberStatus::Active && $p->role->may(Permission::Admit)) {
+            if (!$p->isAgentOwner() && $p->status === MemberStatus::Active && $p->role->may(Permission::Admit)) {
                 $chat = $this->members->externalId($p->id, $channel);
                 if ($chat !== null) {
                     $chats[] = $chat;
@@ -118,11 +118,11 @@ final class VisitorService implements CallbackHandler {
 
     /** Who pressed: the owner (null) or a member whose role may admit visitors; false — nobody who may. */
     private function presser(IncomingCallback $callback): Member|false|null {
-        if (OwnerDirectory::isOwner($this->ownerChatId, $callback->userId)) {
+        if (AgentOwnerDirectory::isAgentOwner($this->agentOwnerChatId, $callback->userId)) {
             return null;
         }
         $who = $this->members->findByIdentity($callback->channel, $callback->userId);
-        return $who !== null && $who->status === MemberStatus::Active && ($who->isOwner() || $who->role->may(Permission::Admit)) ? ($who->isOwner() ? null : $who) : false;
+        return $who !== null && $who->status === MemberStatus::Active && ($who->isAgentOwner() || $who->role->may(Permission::Admit)) ? ($who->isAgentOwner() ? null : $who) : false;
     }
 
     public function handleCallback(IncomingCallback $callback): void {
@@ -141,7 +141,7 @@ final class VisitorService implements CallbackHandler {
         }
         $named = ($match[3] ?? '') === '' ? null : Role::of($match[3]);
         // spec: brief/participants.md#свои-роли — a card makes nobody an owner, a card sent before the roles changed neither
-        if (($named !== null && !in_array($named, Role::grantable(), true)) || ($named === null && ($match[2] ?? '') === 'a' && Role::admin()->isOwner())) {
+        if (($named !== null && !in_array($named, Role::grantable(), true)) || ($named === null && ($match[2] ?? '') === 'a' && Role::admin()->isAgentOwner())) {
             $this->channel->answerCallback($callback->callbackId, t('service.visitor.uzhe_resheno'));
             return;
         }
@@ -191,10 +191,10 @@ final class VisitorService implements CallbackHandler {
         $text = sprintf(t('service.visitor.summary'), $summary['title'], count($summary['visitors']), implode("\n", $names))
             . (count($summary['names']) > self::SUMMARY_NAMES ? "\n…" : '');
         $buttons = [[new Button(t('service.visitor.summary_talk'), sprintf('pv:g%d:t', $id)), new Button(t('service.visitor.summary_reject'), sprintf('pv:g%d:r', $id))]];
-        if ($summary['messageId'] !== null && $this->channel->edit(OwnerDirectory::chat($this->ownerChatId), $summary['messageId'], $text, buttons: $buttons)->success) {
+        if ($summary['messageId'] !== null && $this->channel->edit(AgentOwnerDirectory::chat($this->agentOwnerChatId), $summary['messageId'], $text, buttons: $buttons)->success) {
             return;
         }
-        $result = $this->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), $text, disableLinkPreview: true, buttons: $buttons));
+        $result = $this->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text, disableLinkPreview: true, buttons: $buttons));
         $summary['messageId'] = $result->messageId;
         $this->summaries[$id] = $summary;
         if (!$result->success) {

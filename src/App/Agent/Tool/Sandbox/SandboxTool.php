@@ -25,7 +25,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * area works in the root: the area goes into the arguments, so the card and the grant see it as asked
      */
     public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array|string {
-        if (!isset($args['area']) && $policy->mcpContext === \OpenCCK\App\Service\ConversationPlace::OWNERS && $member->isOwner()) {
+        if (!isset($args['area']) && $policy->mcpContext === \OpenCCK\App\Service\ConversationPlace::AGENT_OWNERS && $member->isAgentOwner()) {
             $args['area'] = 'owners';
         }
         return $args;
@@ -42,7 +42,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
     }
 
     /** the holder of the owners' area in the sandbox: the root, where every member's folder lies */
-    public const OWNERS_AREA = 0;
+    public const AGENT_OWNERS_AREA = 0;
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $limits = $context->policy?->sandbox;
@@ -50,7 +50,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
             return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));
         }
         // spec: brief/agent-loop.md#раскладка-каталогов — the root is the owners' area: only an owner of the agent works there
-        if (self::inOwnersArea($args) && !$context->member->isOwner()) {
+        if (self::inAgentOwnersArea($args) && !$context->member->isAgentOwner()) {
             return ToolResult::error(t('tool.sandbox.area_owners_only'));
         }
         try {
@@ -61,7 +61,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
     }
 
     /** @param array<string, mixed> $args */
-    protected static function inOwnersArea(array $args): bool {
+    protected static function inAgentOwnersArea(array $args): bool {
         return ($args['area'] ?? null) === 'owners';
     }
 
@@ -72,7 +72,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * @param array<string, mixed> $args
      */
     protected function holder(array $args, ToolContext $context): int {
-        return self::inOwnersArea($args) ? self::OWNERS_AREA : self::holderOf($context);
+        return self::inAgentOwnersArea($args) ? self::AGENT_OWNERS_AREA : self::holderOf($context);
     }
 
     /**
@@ -84,7 +84,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
     public static function holderOf(ToolContext $context): int {
         $holder = $context->policy->holder ?? $context->member->id;
         // the root is only an owner's, whatever a policy says
-        return $holder === self::OWNERS_AREA && !$context->member->isOwner() ? $context->member->id : $holder;
+        return $holder === self::AGENT_OWNERS_AREA && !$context->member->isAgentOwner() ? $context->member->id : $holder;
     }
 
     /**
@@ -96,7 +96,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * @param array<string, mixed> $args
      */
     protected static function areaGrant(array $args, ?string $key, string $tool): ?string {
-        return self::inOwnersArea($args) ? \OpenCCK\App\Agent\GrantKeys::OWNERS_AREA . ($key ?? 'tool:' . $tool) : $key;
+        return self::inAgentOwnersArea($args) ? \OpenCCK\App\Agent\GrantKeys::AGENT_OWNERS_AREA . ($key ?? 'tool:' . $tool) : $key;
     }
 
     /**
@@ -105,7 +105,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * @param array<string, mixed> $args
      */
     protected static function areaLabel(array $args, string $label): string {
-        return self::inOwnersArea($args) ? t('tool.sandbox.in_owners_area') . ' ' . $label : $label;
+        return self::inAgentOwnersArea($args) ? t('tool.sandbox.in_owners_area') . ' ' . $label : $label;
     }
 
     /**
@@ -114,12 +114,12 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * @param array<string, mixed> $args
      */
     protected static function areaDanger(array $args, \OpenCCK\Domain\Agent\DangerClass $danger): \OpenCCK\Domain\Agent\DangerClass {
-        return self::inOwnersArea($args) && $danger === \OpenCCK\Domain\Agent\DangerClass::Write ? \OpenCCK\Domain\Agent\DangerClass::Irreversible : $danger;
+        return self::inAgentOwnersArea($args) && $danger === \OpenCCK\Domain\Agent\DangerClass::Write ? \OpenCCK\Domain\Agent\DangerClass::Irreversible : $danger;
     }
 
     /** @param array<string, mixed> $args whether a call works in the owners' area */
-    public static function worksInOwnersArea(array $args): bool {
-        return self::inOwnersArea($args);
+    public static function worksInAgentOwnersArea(array $args): bool {
+        return self::inAgentOwnersArea($args);
     }
 
     /** @return array<string, mixed> the argument of the tools that may work in the owners' area */

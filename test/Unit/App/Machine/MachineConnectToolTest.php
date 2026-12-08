@@ -33,7 +33,7 @@ final class MachineConnectToolTest extends TestCase {
     private InMemoryMemberRepository $members;
     private InMemoryConversationRepository $conversations;
     private FakeChannel $channel;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $roman;
 
     protected function setUp(): void {
@@ -41,7 +41,7 @@ final class MachineConnectToolTest extends TestCase {
         $this->members = new InMemoryMemberRepository();
         $this->conversations = new InMemoryConversationRepository();
         $this->channel = new FakeChannel();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         // spec: brief/connections.md#права-и-принадлежность — a member connects machines with the permission machines
         $role = Role::define('maker', 'Maker', 25, [Permission::Tools, Permission::Machines]);
@@ -66,11 +66,11 @@ final class MachineConnectToolTest extends TestCase {
     }
 
     public function testTheCommandGoesToThePrivateChatAndTheModelDoesNotSeeTheCode(): void {
-        $conversation = $this->conversations->openConversation($this->owner->id, 'telegram', '42');
+        $conversation = $this->conversations->openConversation($this->agentOwner->id, 'telegram', '42');
         $tool = $this->tool();
-        $args = $tool->prepare(['os' => 'linux', 'arch' => 'amd64'], $this->owner, $this->policy('member:' . $this->owner->id), new NullCancellation());
+        $args = $tool->prepare(['os' => 'linux', 'arch' => 'amd64'], $this->agentOwner, $this->policy('member:' . $this->agentOwner->id), new NullCancellation());
 
-        $result = $tool->execute($args, $this->context($this->owner, $conversation));
+        $result = $tool->execute($args, $this->context($this->agentOwner, $conversation));
 
         self::assertFalse($result->isError, $result->content);
         $sends = $this->sends();
@@ -80,7 +80,7 @@ final class MachineConnectToolTest extends TestCase {
         self::assertStringContainsString('https://agent.example', $sends[0][2], 'the person checks the address (Б2)');
         self::assertStringNotContainsString($m[1] ?? '?', $result->content, 'the code never reaches the model (Б1)');
         self::assertMatchesRegularExpression('/\d\d:\d\d UTC/', $result->content, 'the model knows until when');
-        self::assertSame(1, $this->machines->liveCodesOf($this->owner->id));
+        self::assertSame(1, $this->machines->liveCodesOf($this->agentOwner->id));
     }
 
     public function testAskedInAProjectGroupTheCommandStillGoesToThePrivateChat(): void {
@@ -112,10 +112,10 @@ final class MachineConnectToolTest extends TestCase {
     }
 
     public function testWithoutTheEntranceTheToolSaysWhy(): void {
-        $conversation = $this->conversations->openConversation($this->owner->id, 'telegram', '42');
+        $conversation = $this->conversations->openConversation($this->agentOwner->id, 'telegram', '42');
 
-        $noUrl = $this->tool(null)->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->owner, $conversation));
-        $noVault = $this->tool('https://agent.example', null)->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->owner, $conversation));
+        $noUrl = $this->tool(null)->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->agentOwner, $conversation));
+        $noVault = $this->tool('https://agent.example', null)->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->agentOwner, $conversation));
 
         self::assertTrue($noUrl->isError);
         self::assertStringContainsString('APP_URL', $noUrl->content);
@@ -125,13 +125,13 @@ final class MachineConnectToolTest extends TestCase {
     }
 
     public function testASixthLiveCodeIsRefused(): void {
-        $conversation = $this->conversations->openConversation($this->owner->id, 'telegram', '42');
+        $conversation = $this->conversations->openConversation($this->agentOwner->id, 'telegram', '42');
         $tool = $this->tool();
         for ($i = 0; $i < EnrollCodes::MAX_LIVE; $i++) {
-            self::assertFalse($tool->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->owner, $conversation))->isError);
+            self::assertFalse($tool->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->agentOwner, $conversation))->isError);
         }
 
-        $sixth = $tool->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->owner, $conversation));
+        $sixth = $tool->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->agentOwner, $conversation));
 
         self::assertTrue($sixth->isError);
         self::assertCount(EnrollCodes::MAX_LIVE, $this->sends());

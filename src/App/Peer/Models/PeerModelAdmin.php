@@ -143,11 +143,11 @@ final class PeerModelAdmin {
      * spec: brief/network.md#имена-моделей-соседа-и-псевдонимы
      * @throws DomainException
      */
-    public function rename(Member $owner, string $old, string $new): string {
+    public function rename(Member $agentOwner, string $old, string $new): string {
         if ($this->rename === null) {
             throw new DomainException(t('peer.models_admin.no_network'));
         }
-        return sprintf(t('peer.models_admin.renamed'), $old, $new, ($this->rename)($owner, trim($old), trim($new)));
+        return sprintf(t('peer.models_admin.renamed'), $old, $new, ($this->rename)($agentOwner, trim($old), trim($new)));
     }
 
     /**

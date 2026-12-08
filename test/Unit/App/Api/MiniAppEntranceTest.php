@@ -34,7 +34,7 @@ final class MiniAppEntranceTest extends TestCase {
 
     protected function setUp(): void {
         $this->members = new InMemoryMemberRepository();
-        $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->machines = new InMemoryMachineRepository();
     }
 
@@ -110,7 +110,7 @@ final class MiniAppEntranceTest extends TestCase {
         self::assertSame(403, $this->ask(self::sign(['auth_date' => (string) self::SIGNED_AT, 'user' => '{"id":279058397,"first_name":"V"}']))[0], 'a visitor who is not approved');
     }
 
-    public function testTheOwnerIsToldTheyAreTheOwner(): void {
+    public function testTheAgentOwnerIsToldTheyAreTheAgentOwner(): void {
         [$status, $body] = $this->ask(self::sign(['auth_date' => (string) self::SIGNED_AT, 'user' => '{"id":42,"first_name":"Owner"}']));
         self::assertSame([200, true], [$status, $body['owner']]);
     }

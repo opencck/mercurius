@@ -284,7 +284,7 @@ final class AgentLoop {
         // spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
         $ceiling = $this->cap === null ? null : ($this->cap)($state->run->id);
         if ($ceiling !== null) {
-            $state->policy = $state->policy->narrowedBy($ceiling, ownersRun: $state->member->isOwner());
+            $state->policy = $state->policy->narrowedBy($ceiling, agentOwnersRun: $state->member->isAgentOwner());
         }
         $this->deliverInbox($state);
         $reason = $this->checkLimits($state);

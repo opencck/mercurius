@@ -27,7 +27,7 @@ final class AgentPlacesTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $members = new InMemoryMemberRepository();
-        $members->ensureOwner('telegram', '42', 'Owner');
+        $members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->agent = $members->createAgent('helper', Role::user());
         $this->streams = new InMemoryPlaceStreamRepository();
         $this->projects = new InMemoryProjectRepository();
@@ -129,7 +129,7 @@ final class AgentPlacesTest extends AsyncTestCase {
         self::assertNull($this->places->find($this->agent, '-100999/4'));
     }
 
-    public function testPrivateStreamIsOwnersChat(): void {
+    public function testPrivateStreamIsAgentOwnersChat(): void {
         $this->streams->grant($this->agent->id, 'telegram', '42', '', 'the owner\'s private chat', null);
 
         $places = $this->places->of($this->agent);

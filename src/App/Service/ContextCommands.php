@@ -38,7 +38,7 @@ final class ContextCommands implements CallbackHandler {
             return $this->places->switchTo($who, $channel, $chatId, $argument)[1];
         }
         $row = [new Button(t('place.button_personal'), self::PREFIX . ':p')];
-        if ($who->isOwner()) {
+        if ($who->isAgentOwner()) {
             $row[] = new Button(t('place.button_global'), self::PREFIX . ':g');
         }
         $buttons = [$row];

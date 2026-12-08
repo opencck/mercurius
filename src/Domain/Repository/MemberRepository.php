@@ -21,14 +21,14 @@ interface MemberRepository {
      * active person whose role has the permission owner; null before one wrote. The agent's own things (its key, its
      * jobs, projects without an owner) belong to this owner.
      */
-    public function owner(): ?Member;
+    public function agentOwner(): ?Member;
 
     /**
      * spec: brief/participants.md#свои-роли — every active person whose role has the permission owner
      *
      * @return list<Member> by id
      */
-    public function owners(): array;
+    public function agentOwners(): array;
 
     /**
      * spec: brief/participants.md#свои-роли — the agent keeps at least one owner
@@ -43,10 +43,10 @@ interface MemberRepository {
      *
      * spec: brief/participants.md#свои-роли — /owner adds another administrator
      */
-    public function addOwner(int $to): bool;
+    public function addAgentOwner(int $to): bool;
 
     /** @return array<int, int> former owners (not the owner now) => when their ownership ended, unix time */
-    public function formerOwners(): array;
+    public function formerAgentOwners(): array;
 
     /** The member's account in a channel (in Telegram, the user id), or null when they have none there. */
     public function externalId(int $memberId, string $channel): ?string;
@@ -80,9 +80,9 @@ interface MemberRepository {
     /**
      * The member of the account from the configuration: an existing one as it is, else a new administrator (a person).
      *
-     * spec: brief/participants.md#свои-роли — on the first start TELEGRAM_ADMIN_ID becomes an administrator
+     * spec: brief/participants.md#свои-роли — on the first start TELEGRAM_AGENT_OWNER_ID becomes an administrator
      */
-    public function ensureOwner(string $channel, string $externalId, ?string $displayName): Member;
+    public function ensureAgentOwner(string $channel, string $externalId, ?string $displayName): Member;
 
     /** Creates a pending visitor (a person) and binds the identity; returns the existing member when the identity is taken. */
     public function createVisitor(string $channel, string $externalId, ?string $displayName): Member;

@@ -95,7 +95,7 @@ final class CallFiles {
      * @return array{file: string}
      * @throws ModelCallError
      */
-    public function part(int $owner, array $params, ?Cancellation $gone = null): array {
+    public function part(int $holder, array $params, ?Cancellation $gone = null): array {
         /** @var mixed $n */
         $n = $params['n'] ?? null;
         $raw = isset($params['raw']) && is_string($params['raw']) ? base64_decode($params['raw'], true) : false;
@@ -109,39 +109,39 @@ final class CallFiles {
             if (!is_int($size) || $size < 0) {
                 throw self::bad('size');
             }
-            $id = $this->start($owner, self::name($params), isset($params['mime']) && is_string($params['mime']) ? $params['mime'] : '', $size, $gone);
+            $id = $this->start($holder, self::name($params), isset($params['mime']) && is_string($params['mime']) ? $params['mime'] : '', $size, $gone);
         } else {
             $id = isset($params['file']) && is_string($params['file']) ? $params['file'] : '';
         }
-        $key = $owner . '|' . $id;
+        $key = $holder . '|' . $id;
         $open = $this->open[$key] ?? null;
         if ($open === null || preg_match(self::ID, $id) !== 1) {
             throw new ModelCallError('bad_request', null, null, null, t('peer.models.file_not_given'));
         }
         if ($n !== $open['next']) {
-            $this->drop($owner, $id);
+            $this->drop($holder, $id);
             throw self::bad('order');
         }
         $got = $open['got'] + strlen($raw);
         $max = ($this->max)();
         if (($max !== null && $got > $max) || $got > $open['size']) {
-            $this->drop($owner, $id);
+            $this->drop($holder, $id);
             throw new ModelCallError('bad_request', 'too_large', null, null, t('peer.models.too_large'));
         }
         try {
-            $file = openFile($this->path($owner, $id), 'a');
+            $file = openFile($this->path($holder, $id), 'a');
             try {
                 $file->write($raw);
             } finally {
                 $file->close();
             }
         } catch (Throwable $e) {
-            $this->drop($owner, $id);
+            $this->drop($holder, $id);
             throw new ModelCallError('server', null, null, null, t('peer.models.file_not_given'));
         }
         $this->open[$key] = ['next' => $n + 1, 'got' => $got, 'at' => ($this->clock)()] + $open;
         if ($last) {
-            $this->finish($owner, $id);
+            $this->finish($holder, $id);
         }
         return ['file' => $id];
     }
@@ -153,11 +153,11 @@ final class CallFiles {
      * @return array{raw: string, last: bool}
      * @throws ModelCallError
      */
-    public function getPart(int $owner, array $params): array {
+    public function getPart(int $holder, array $params): array {
         $id = isset($params['file']) && is_string($params['file']) ? $params['file'] : '';
         /** @var mixed $offset */
         $offset = $params['offset'] ?? 0;
-        $file = $this->file($owner, $id);
+        $file = $this->file($holder, $id);
         if ($file === null || !is_int($offset) || $offset < 0 || $offset > $file['size']) {
             throw new ModelCallError('bad_request', 'gone', null, null, t('peer.models.file_not_given'));
         }
@@ -181,18 +181,18 @@ final class CallFiles {
      * @return array{string, string} the number of the file and the sha256 of its body
      * @throws ModelCallError
      */
-    public function receive(int $owner, ReadableStream $body, string $name, string $mime, int $size, ?Cancellation $cancellation = null): array {
+    public function receive(int $holder, ReadableStream $body, string $name, string $mime, int $size, ?Cancellation $cancellation = null): array {
         if ($size < 0) {
             throw self::bad('size');
         }
-        $id = $this->start($owner, self::name(['name' => $name]), $mime, $size, null);
+        $id = $this->start($holder, self::name(['name' => $name]), $mime, $size, null);
         // a body over HTTP is held by the timeouts of the server: the sweep leaves it
-        $this->open[$owner . '|' . $id]['http'] = true;
+        $this->open[$holder . '|' . $id]['http'] = true;
         $hash = hash_init('sha256');
         $got = 0;
         $max = ($this->max)();
         try {
-            $file = openFile($this->path($owner, $id), 'w');
+            $file = openFile($this->path($holder, $id), 'w');
             try {
                 while (($chunk = $body->read($cancellation)) !== null) {
                     $got += strlen($chunk);
@@ -206,25 +206,25 @@ final class CallFiles {
                 $file->close();
             }
         } catch (Throwable $e) {
-            $this->drop($owner, $id);
+            $this->drop($holder, $id);
             throw $e instanceof ModelCallError ? $e : new ModelCallError('network', null, null, null, t('peer.models.file_not_given'));
         }
-        if (!isset($this->open[$owner . '|' . $id])) {
-            $this->drop($owner, $id);
+        if (!isset($this->open[$holder . '|' . $id])) {
+            $this->drop($holder, $id);
             throw new ModelCallError('network', null, null, null, t('peer.models.file_not_given'));
         }
-        $this->finish($owner, $id);
+        $this->finish($holder, $id);
         return [$id, hash_final($hash)];
     }
 
     /**
      * A file a call made for the member: it waits an hour for the receiver to take it.
      */
-    public function keep(int $owner, string $name, string $mime, string $bytes): string {
+    public function keep(int $holder, string $name, string $mime, string $bytes): string {
         $id = 'm-' . bin2hex(random_bytes(12));
-        $this->folder($owner);
-        write($this->path($owner, $id), $bytes);
-        $this->meta($owner, $id, self::name(['name' => $name]), $mime, strlen($bytes));
+        $this->folder($holder);
+        write($this->path($holder, $id), $bytes);
+        $this->meta($holder, $id, self::name(['name' => $name]), $mime, strlen($bytes));
         return $id;
     }
 
@@ -233,11 +233,11 @@ final class CallFiles {
      *
      * @return array{path: string, name: string, mime: string, size: int}|null null — no such file, not finished, or another's
      */
-    public function file(int $owner, string $id): ?array {
-        if (preg_match(self::ID, $id) !== 1 || isset($this->open[$owner . '|' . $id])) {
+    public function file(int $holder, string $id): ?array {
+        if (preg_match(self::ID, $id) !== 1 || isset($this->open[$holder . '|' . $id])) {
             return null;
         }
-        $path = $this->path($owner, $id);
+        $path = $this->path($holder, $id);
         try {
             if (!exists($path . '.meta')) {
                 return null;
@@ -262,9 +262,9 @@ final class CallFiles {
         return ['path' => $path, 'name' => $name, 'mime' => $mime, 'size' => $size];
     }
 
-    public function discard(int $owner, string $id): void {
+    public function discard(int $holder, string $id): void {
         if (preg_match(self::ID, $id) === 1) {
-            $this->drop($owner, $id);
+            $this->drop($holder, $id);
         }
     }
 
@@ -285,19 +285,19 @@ final class CallFiles {
         }
         $before = $now - self::KEEP;
         try {
-            $owners = exists($this->root) ? listFiles($this->root) : [];
+            $agentOwners = exists($this->root) ? listFiles($this->root) : [];
         } catch (Throwable) {
             return 0;
         }
-        foreach ($owners as $owner) {
-            if (!ctype_digit($owner)) {
+        foreach ($agentOwners as $holder) {
+            if (!ctype_digit($holder)) {
                 continue;
             }
-            foreach (listFiles($this->root . '/' . $owner) as $name) {
-                if (preg_match(self::ID, $name) !== 1 || isset($this->open[$owner . '|' . $name])) {
+            foreach (listFiles($this->root . '/' . $holder) as $name) {
+                if (preg_match(self::ID, $name) !== 1 || isset($this->open[$holder . '|' . $name])) {
                     continue;
                 }
-                $path = $this->root . '/' . $owner . '/' . $name;
+                $path = $this->root . '/' . $holder . '/' . $name;
                 try {
                     /** @var mixed $meta */
                     $meta = exists($path . '.meta') ? json_decode(read($path . '.meta'), true, 4) : null;
@@ -308,7 +308,7 @@ final class CallFiles {
                     continue;
                 }
                 if ($at <= $before) {
-                    $this->drop((int) $owner, $name);
+                    $this->drop((int) $holder, $name);
                     ++$dropped;
                 }
             }
@@ -317,7 +317,7 @@ final class CallFiles {
     }
 
     /** @throws ModelCallError */
-    private function start(int $owner, string $name, string $mime, int $size, ?Cancellation $gone): string {
+    private function start(int $holder, string $name, string $mime, int $size, ?Cancellation $gone): string {
         $max = ($this->max)();
         if ($max !== null && $size > $max) {
             throw new ModelCallError('bad_request', 'too_large', null, null, t('peer.models.too_large'));
@@ -326,7 +326,7 @@ final class CallFiles {
         $coming = 0;
         foreach ($this->open as $key => $open) {
             $coming += max(0, $open['size'] - $open['got']);
-            if (str_starts_with($key, $owner . '|')) {
+            if (str_starts_with($key, $holder . '|')) {
                 ++$mine;
             }
         }
@@ -338,20 +338,20 @@ final class CallFiles {
             throw new ModelCallError('bad_request', 'too_large', null, null, t('peer.models.no_space'));
         }
         $id = 'm-' . bin2hex(random_bytes(12));
-        $this->folder($owner);
-        write($this->path($owner, $id), '');
-        $key = $owner . '|' . $id;
-        $subscription = $gone?->subscribe(function () use ($owner, $id, $key): void {
+        $this->folder($holder);
+        write($this->path($holder, $id), '');
+        $key = $holder . '|' . $id;
+        $subscription = $gone?->subscribe(function () use ($holder, $id, $key): void {
             if (isset($this->open[$key])) {
-                $this->drop($owner, $id);
+                $this->drop($holder, $id);
             }
         });
         $this->open[$key] = ['next' => 0, 'got' => 0, 'size' => $size, 'gone' => $subscription, 'cancellation' => $gone, 'name' => $name, 'mime' => $mime, 'at' => ($this->clock)()];
         return $id;
     }
 
-    private function finish(int $owner, string $id): void {
-        $key = $owner . '|' . $id;
+    private function finish(int $holder, string $id): void {
+        $key = $holder . '|' . $id;
         $open = $this->open[$key] ?? null;
         unset($this->open[$key]);
         if ($open === null) {
@@ -360,21 +360,21 @@ final class CallFiles {
         if ($open['gone'] !== null) {
             $open['cancellation']?->unsubscribe($open['gone']);
         }
-        $this->meta($owner, $id, $open['name'], $open['mime'], getSize($this->path($owner, $id)));
+        $this->meta($holder, $id, $open['name'], $open['mime'], getSize($this->path($holder, $id)));
     }
 
-    private function meta(int $owner, string $id, string $name, string $mime, int $size): void {
-        write($this->path($owner, $id) . '.meta', json_encode(['name' => $name, 'mime' => A2a::mediaType($mime, $name), 'size' => $size, 'at' => ($this->clock)()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    private function meta(int $holder, string $id, string $name, string $mime, int $size): void {
+        write($this->path($holder, $id) . '.meta', json_encode(['name' => $name, 'mime' => A2a::mediaType($mime, $name), 'size' => $size, 'at' => ($this->clock)()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
-    private function drop(int $owner, string $id): void {
-        $key = $owner . '|' . $id;
+    private function drop(int $holder, string $id): void {
+        $key = $holder . '|' . $id;
         $open = $this->open[$key] ?? null;
         unset($this->open[$key]);
         if ($open !== null && $open['gone'] !== null) {
             $open['cancellation']?->unsubscribe($open['gone']);
         }
-        foreach ([$this->path($owner, $id), $this->path($owner, $id) . '.meta'] as $path) {
+        foreach ([$this->path($holder, $id), $this->path($holder, $id) . '.meta'] as $path) {
             try {
                 if (exists($path)) {
                     deleteFile($path);
@@ -385,12 +385,12 @@ final class CallFiles {
         }
     }
 
-    private function folder(int $owner): void {
-        createDirectoryRecursively($this->root . '/' . $owner, 0700);
+    private function folder(int $holder): void {
+        createDirectoryRecursively($this->root . '/' . $holder, 0700);
     }
 
-    private function path(int $owner, string $id): string {
-        return $this->root . '/' . $owner . '/' . $id;
+    private function path(int $holder, string $id): string {
+        return $this->root . '/' . $holder . '/' . $id;
     }
 
     /**

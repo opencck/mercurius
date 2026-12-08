@@ -54,7 +54,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         return $last->content;
     }
 
-    public function testTheAgentWritesANewFactAndTheOwnerMayForgetItAfter(): void {
+    public function testTheAgentWritesANewFactAndTheAgentOwnerMayForgetItAfter(): void {
         $this->current = $stack = $this->stack(new ScriptedLlm([
             ScriptedLlm::calls(new ToolCall('c1', 'memory_propose', '{"kind":"add","text":"Владелец пьёт кофе без сахара","reason":"сказал сам"}')),
             ScriptedLlm::text('Запомнил.'),
@@ -95,7 +95,7 @@ final class MemoryToolsTest extends AsyncTestCase {
 ", array_filter(array_column($stack->channel->log, 2), static fn(string $t): bool => str_contains($t, 'Память: предложение')));
         self::assertStringContainsString('Происхождение: сказано', $card);
         self::assertStringContainsString('сказано в 3 разных днях за 60 дней — устойчивое', $card);
-        self::assertSame([$stack->members->owner()?->id, 'Владелец пьёт кофе без сахара'], $asked[0] ?? null, 'the owner\'s own messages');
+        self::assertSame([$stack->members->agentOwner()?->id, 'Владелец пьёт кофе без сахара'], $asked[0] ?? null, 'the owner\'s own messages');
     }
 
     public function testACardAboutAnExistingFactSaysHowItServedInAnswers(): void {
@@ -116,8 +116,8 @@ final class MemoryToolsTest extends AsyncTestCase {
     public function testACardMergeShowsBothFactsAndTheOneTextAndAcceptingMerges(): void {
         // spec: brief/memory.md#слияние
         $this->current = $stack = $this->stack(new ScriptedLlm([]));
-        $keep = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер pve-01 стоит в Хельсинки', ['сервер', 'pve-01'], 0.8, Fact::OWNER_SAID, null);
-        $drop = $this->store->addFact('owner', Fact::KNOWLEDGE, 'У pve-01 128 ГБ памяти', ['pve-01', 'памят'], 0.8, Fact::OWNER_SAID, null);
+        $keep = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер pve-01 стоит в Хельсинки', ['сервер', 'pve-01'], 0.8, Fact::AGENT_OWNER_SAID, null);
+        $drop = $this->store->addFact('owner', Fact::KNOWLEDGE, 'У pve-01 128 ГБ памяти', ['pve-01', 'памят'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $proposal = (new Proposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k'))
             ->proposeMerge($keep, $drop, 'Сервер pve-01 стоит в Хельсинки, 128 ГБ памяти', 'сон');
 
@@ -127,7 +127,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         self::assertStringContainsString(sprintf('слить факты #%d и #%d в один', $keep->id, $drop->id), $card);
         self::assertStringContainsString('#' . $drop->id . ': У pve-01 128 ГБ памяти', $card);
         self::assertStringContainsString("Станет:\nСервер pve-01 стоит в Хельсинки, 128 ГБ памяти", $card);
-        $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->press('mp:' . $proposal->id . ':a');
         self::assertSame('Сервер pve-01 стоит в Хельсинки, 128 ГБ памяти', $this->store->fact($keep->id)?->text);
         self::assertNull($this->store->fact($drop->id));
@@ -136,13 +136,13 @@ final class MemoryToolsTest extends AsyncTestCase {
     public function testACardOfSleepCanBeAllowedForGoodAndOnlySleepsCardsOfferIt(): void {
         // spec: brief/memory.md#постоянное-разрешение
         $this->current = $stack = $this->stack(new ScriptedLlm([]));
-        $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $allowed = [];
-        $this->cards->useAlways(static function ($owner, string $kind) use (&$allowed): void {
+        $this->cards->useAlways(static function ($agentOwner, string $kind) use (&$allowed): void {
             $allowed[] = $kind;
         });
-        $keep = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара', ['кофе'], 0.8, Fact::OWNER_SAID, null);
-        $copy = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара.', ['кофе'], 0.8, Fact::OWNER_SAID, null);
+        $keep = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара', ['кофе'], 0.8, Fact::AGENT_OWNER_SAID, null);
+        $copy = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара.', ['кофе'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $proposals = new Proposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
         $byAgent = $proposals->propose('forget', $keep->id, '', 'устарел', ['owner'], null, null);
         $this->cards->show($byAgent);
@@ -176,7 +176,7 @@ final class MemoryToolsTest extends AsyncTestCase {
             ScriptedLlm::text('ок'),
         ]));
         $analyzer = new TextAnalyzer();
-        $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара', $analyzer->keys('Владелец пьёт кофе без сахара'), 0.8, Fact::OWNER_SAID, null);
+        $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара', $analyzer->keys('Владелец пьёт кофе без сахара'), 0.8, Fact::AGENT_OWNER_SAID, null);
 
         $stack->sayInGroup('что я пью? кофе?');
         $stack->scheduler->awaitIdle();
@@ -250,7 +250,7 @@ final class MemoryToolsTest extends AsyncTestCase {
 
     public function testCardSaysWhoWhereAndOldTextAndForgettingClearsIt(): void {
         $this->current = $stack = $this->stack(new ScriptedLlm([ScriptedLlm::text('ок')]));
-        $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер в Хельсинки', ['сервер'], 0.8, Fact::OWNER_SAID, null);
+        $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер в Хельсинки', ['сервер'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $proposals = new Proposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
         $proposals->onForget($this->cards->forgotten(...));
 
@@ -264,6 +264,6 @@ final class MemoryToolsTest extends AsyncTestCase {
         self::assertStringContainsString('слова агента', $card);
 
         $proposals->forget($fact->id);
-        self::assertContains('Память: факт #' . $fact->id . ' забыт владельцем.', $stack->channel->texts('edit'));
+        self::assertContains('Память: факт #' . $fact->id . ' забыт владельцем агента.', $stack->channel->texts('edit'));
     }
 }

@@ -46,7 +46,7 @@ final class TelegramModuleTest extends AsyncTestCase {
         $api = new TelegramApi('1:abc', new HttpClient($http, []));
         $settings = TelegramSettings::fromEnv([
             'TELEGRAM_BOT_TOKEN' => '1:' . str_repeat('a', 35),
-            'TELEGRAM_ADMIN_ID' => '42',
+            'TELEGRAM_AGENT_OWNER_ID' => '42',
             'TELEGRAM_WEBHOOK_SECRET' => str_repeat('s', 20),
         ], 'https://example.test');
         $handler = new class implements MessageHandler {
@@ -76,7 +76,7 @@ final class TelegramModuleTest extends AsyncTestCase {
             }
         };
         $api = new TelegramApi('1:abc', new HttpClient($http, []));
-        $settings = TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => '1:' . str_repeat('a', 35), 'TELEGRAM_ADMIN_ID' => '42'], null);
+        $settings = TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => '1:' . str_repeat('a', 35), 'TELEGRAM_AGENT_OWNER_ID' => '42'], null);
         $handler = new class implements MessageHandler {
             public function handle(IncomingMessage $message): void {}
         };

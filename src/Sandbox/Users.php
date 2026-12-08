@@ -52,13 +52,13 @@ final class Users {
      * @throws SandboxError
      */
     private function createProject(int $holder): void {
-        $owner = Workspace::ownerOf($holder);
-        $this->ensure($owner);
+        $member = Workspace::memberOf($holder);
+        $this->ensure($member);
         $user = $this->workspace->user($holder);
         $id = (string) $this->workspace->uid($holder);
         $home = $this->workspace->home($holder);
-        $ownerHome = $this->workspace->home($owner);
-        $ownerId = (string) $this->workspace->uid($owner);
+        $agentOwnerHome = $this->workspace->home($member);
+        $ownerId = (string) $this->workspace->uid($member);
         if ($this->proc->run(['getent', 'passwd', $user], '/', 10)->exitCode !== 0) {
             $this->must(['groupadd', '--gid', $id, $user]);
             $this->must(['useradd', '--uid', $id, '--gid', $id, '--no-create-home', '--home-dir', $home, '--shell', '/bin/bash', $user]);
@@ -66,12 +66,12 @@ final class Users {
             // a project handed to another owner: its folder moved, its home follows
             $this->must(['usermod', '--home', $home, $user]);
         }
-        $asOwner = ['setpriv', '--reuid=' . $ownerId, '--regid=' . $ownerId, '--clear-groups', '--'];
-        $this->must([...$asOwner, 'mkdir', '-p', '--', $home]);
-        $this->must([...$asOwner, 'setfacl', '-m', 'u:' . $id . ':--x', $ownerHome, $ownerHome . '/projects']);
+        $asAgentOwner = ['setpriv', '--reuid=' . $ownerId, '--regid=' . $ownerId, '--clear-groups', '--'];
+        $this->must([...$asAgentOwner, 'mkdir', '-p', '--', $home]);
+        $this->must([...$asAgentOwner, 'setfacl', '-m', 'u:' . $id . ':--x', $agentOwnerHome, $agentOwnerHome . '/projects']);
         // files the project or the owners made are not the owner's: their ACL came with them by default, so the result
         // is not checked (as in share())
-        $this->proc->run([...$asOwner, 'setfacl', '-R', '-P', '-m', 'u:' . $id . ':rwX,d:u:' . $id . ':rwX,d:u:' . $ownerId . ':rwX,d:u:' . Workspace::OWNERS_UID . ':rwX', $home], '/', 600);
+        $this->proc->run([...$asAgentOwner, 'setfacl', '-R', '-P', '-m', 'u:' . $id . ':rwX,d:u:' . $id . ':rwX,d:u:' . $ownerId . ':rwX,d:u:' . Workspace::AGENT_OWNERS_UID . ':rwX', $home], '/', 600);
     }
 
     /** @throws SandboxError */
@@ -87,10 +87,10 @@ final class Users {
             $this->must(['groupadd', '--gid', $id, $user]);
             $this->must(['useradd', '--uid', $id, '--gid', $id, '--no-create-home', '--home-dir', $home, '--shell', '/bin/bash', $user]);
         }
-        if ($memberId === Workspace::OWNERS) {
+        if ($memberId === Workspace::AGENT_OWNERS) {
             // spec: brief/agent-loop.md#раскладка-каталогов — the root stays root's; the owners get it by ACL, and every
             //       member's folder too: the kernel checks each file, so a link a member plants opens nothing more
-            $this->must(['setfacl', '-m', 'u:' . Workspace::OWNERS_UID . ':rwx', $home]);
+            $this->must(['setfacl', '-m', 'u:' . Workspace::AGENT_OWNERS_UID . ':rwx', $home]);
             $names = scandir($this->workspace->root);
             foreach ($names === false ? [] : $names as $name) {
                 if (preg_match('~^p(\\d+)$~', $name, $m) === 1 && (int) $m[1] > 0) {
@@ -118,11 +118,11 @@ final class Users {
      */
     private function share(int $memberId): void {
         $id = (string) $this->workspace->uid($memberId);
-        $owners = (string) Workspace::OWNERS_UID;
+        $agentOwners = (string) Workspace::AGENT_OWNERS_UID;
         // a file the member keeps from the owners on purpose (an ACL taken off) stays so: the result is not checked
         $this->proc->run([
             'setpriv', '--reuid=' . $id, '--regid=' . $id, '--clear-groups', '--',
-            'setfacl', '-R', '-P', '-m', 'u:' . $owners . ':rwX,d:u:' . $owners . ':rwX,d:u:' . $id . ':rwX', $this->workspace->home($memberId),
+            'setfacl', '-R', '-P', '-m', 'u:' . $agentOwners . ':rwX,d:u:' . $agentOwners . ':rwX,d:u:' . $id . ':rwX', $this->workspace->home($memberId),
         ], '/', 600);
     }
 

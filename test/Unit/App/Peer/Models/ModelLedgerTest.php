@@ -36,7 +36,7 @@ final class ModelLedgerTest extends AsyncTestCase {
         $this->store = new InMemoryPeerModelShares();
         $this->store->clock = fn(): int => $this->now;
         $members = new InMemoryMemberRepository();
-        $members->ensureOwner('telegram', '42', 'Owner');
+        $members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->north = $members->createAgent('north', Role::of('guests'));
         $this->shares = new ModelShares($this->store, new InMemoryModelStores(), static fn(): array => [], new ProviderRegistry(), $members);
         $this->ledger = new ModelLedger($this->store, $this->shares, fn(): int => $this->now);
@@ -50,7 +50,7 @@ final class ModelLedgerTest extends AsyncTestCase {
         self::assertNull($state['resetsAt']);
     }
 
-    public function testOwnerToldOncePerPeriod(): void {
+    public function testAgentOwnerToldOncePerPeriod(): void {
         // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the owner of the giver learns of a used-up limit once a period
         $told = [];
         $ledger = new ModelLedger($this->store, $this->shares, fn(): int => $this->now, static function (Member $agent, int $until) use (&$told): void {

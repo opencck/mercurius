@@ -93,7 +93,7 @@ final class ProjectArchive {
             )),
             'grants' => array_values(array_unique(array_map(
                 static fn(\OpenCCK\Domain\Agent\Grant $g): string => self::arealess($g->key, $project->id),
-                array_filter($this->approvals->grants($project->ownerId ?? $this->members->owner()?->id), static fn(\OpenCCK\Domain\Agent\Grant $g): bool => $g->conversationId === null && self::inArea($g->key, $project->id)),
+                array_filter($this->approvals->grants($project->ownerId ?? $this->members->agentOwner()?->id), static fn(\OpenCCK\Domain\Agent\Grant $g): bool => $g->conversationId === null && self::inArea($g->key, $project->id)),
             ))),
             'jobs' => array_map(static fn(Job $j): array => [
                 'title' => $j->title, 'prompt' => $j->prompt, 'schedule' => $j->schedule, 'status' => $j->status,
@@ -103,8 +103,8 @@ final class ProjectArchive {
             'mailboxes' => $this->mailboxes === null ? [] : ($this->mailboxes)('project:' . $project->id),
             'secrets' => array_map(static fn(array $s): array => ['name' => $s['name'], 'site' => $s['site']], $this->vault?->projectNames($project->id) ?? []),
         ];
-        $owner = $project->ownerId ?? $this->members->owner()?->id;
-        $folder = $owner === null ? '' : $this->pack($owner, $project->id, $cancellation);
+        $projectOwner = $project->ownerId ?? $this->members->agentOwner()?->id;
+        $folder = $projectOwner === null ? '' : $this->pack($projectOwner, $project->id, $cancellation);
         $json = json_encode(['format' => self::FORMAT, 'version' => 1, 'source' => $project->id, 'manifest' => $manifest, 'folder' => base64_encode($folder)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         if (!is_dir($this->folder) && !mkdir($this->folder, 0700, true) && !is_dir($this->folder)) {
             throw new RuntimeException('export folder');
@@ -237,20 +237,20 @@ final class ProjectArchive {
     }
 
     /** The project's folder packed in the sandbox of its owner; '' — no folder or no sandbox. */
-    private function pack(int $owner, int $projectId, Cancellation $cancellation): string {
-        $limits = $this->limitsOf === null ? null : ($this->limitsOf)($owner);
+    private function pack(int $projectOwner, int $projectId, Cancellation $cancellation): string {
+        $limits = $this->limitsOf === null ? null : ($this->limitsOf)($projectOwner);
         if ($this->sandbox === null || $limits === null) {
             return '';
         }
         $archive = '.mercurius/project-export-' . $projectId . '.tgz';
-        $packed = $this->sandbox->exec($owner, $limits, 'project-export-' . $projectId, sprintf('if [ -d projects/%1$d ]; then mkdir -p .mercurius && tar -czf %2$s -C projects/%1$d . && echo packed; else echo none; fi', $projectId, $archive), '.', 300, $cancellation);
+        $packed = $this->sandbox->exec($projectOwner, $limits, 'project-export-' . $projectId, sprintf('if [ -d projects/%1$d ]; then mkdir -p .mercurius && tar -czf %2$s -C projects/%1$d . && echo packed; else echo none; fi', $projectId, $archive), '.', 300, $cancellation);
         if (trim($packed->stdout) !== 'packed') {
             return '';
         }
         try {
-            $bytes = $this->sandbox->fetch($owner, $limits, $archive, self::FOLDER_BYTES + 1, $cancellation);
+            $bytes = $this->sandbox->fetch($projectOwner, $limits, $archive, self::FOLDER_BYTES + 1, $cancellation);
         } finally {
-            $this->sandbox->exec($owner, $limits, 'project-export-clean-' . $projectId, 'rm -f ' . $archive, '.', 30, $cancellation);
+            $this->sandbox->exec($projectOwner, $limits, 'project-export-clean-' . $projectId, 'rm -f ' . $archive, '.', 30, $cancellation);
         }
         if (strlen($bytes) > self::FOLDER_BYTES) {
             throw new RuntimeException(sprintf(t('project.archive.folder_too_big'), intdiv(self::FOLDER_BYTES, 1_000_000)));
@@ -258,16 +258,16 @@ final class ProjectArchive {
         return $bytes;
     }
 
-    private function unpack(int $owner, int $projectId, string $bytes, Cancellation $cancellation): bool {
-        $limits = $this->limitsOf === null ? null : ($this->limitsOf)($owner);
+    private function unpack(int $projectOwner, int $projectId, string $bytes, Cancellation $cancellation): bool {
+        $limits = $this->limitsOf === null ? null : ($this->limitsOf)($projectOwner);
         if ($this->sandbox === null || $limits === null) {
             return false;
         }
         $archive = '.mercurius/project-import-' . $projectId . '.tgz';
         try {
-            $this->sandbox->put($owner, $limits, $archive, $bytes, $cancellation);
+            $this->sandbox->put($projectOwner, $limits, $archive, $bytes, $cancellation);
             // the archive holds the inside of the folder ("./…"): no path leaves projects/<number>
-            $done = $this->sandbox->exec($owner, $limits, 'project-import-' . $projectId, sprintf('mkdir -p projects/%1$d && tar -xzf %2$s -C projects/%1$d --no-same-owner && echo unpacked; rm -f %2$s', $projectId, $archive), '.', 300, $cancellation);
+            $done = $this->sandbox->exec($projectOwner, $limits, 'project-import-' . $projectId, sprintf('mkdir -p projects/%1$d && tar -xzf %2$s -C projects/%1$d --no-same-owner && echo unpacked; rm -f %2$s', $projectId, $archive), '.', 300, $cancellation);
             return trim($done->stdout) === 'unpacked';
         } catch (Throwable) {
             return false;

@@ -51,7 +51,7 @@ final class ReasoningEffortsTest extends TestCase {
 
     public function testAGroupWithoutAProjectHasNoOverride(): void {
         $this->settings['LLM_MAIN_REASONING_EFFORT'] = 'medium';
-        $this->overrides->set(EffortScope::owners(), 'main', 'max');
+        $this->overrides->set(EffortScope::agentOwners(), 'main', 'max');
 
         self::assertSame('medium', $this->efforts->effective(null, 'main', null));
     }
@@ -86,7 +86,7 @@ final class ReasoningEffortsTest extends TestCase {
     }
 
     public function testAScopeIsWrittenAndReadBack(): void {
-        foreach ([EffortScope::owners(), EffortScope::project(12), EffortScope::member(7)] as $scope) {
+        foreach ([EffortScope::agentOwners(), EffortScope::project(12), EffortScope::member(7)] as $scope) {
             self::assertEquals($scope, EffortScope::parse($scope->toString()));
         }
         self::assertSame('project:12', EffortScope::project(12)->toString());

@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 final class McpSecretsTest extends TestCase {
     private Vault $vault;
     private McpSecrets $secrets;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $user;
     private InMemorySecretInheritanceRepository $inherit;
 
@@ -29,16 +29,16 @@ final class McpSecretsTest extends TestCase {
         $this->inherit = new InMemorySecretInheritanceRepository();
         // project 5 belongs to member 2
         $this->secrets = new McpSecrets($this->vault, static fn(int $project): ?int => $project === 5 ? 2 : null, $this->inherit);
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $this->user = new Member(2, MemberType::Human, Role::user(), 'User');
     }
 
     public function testNamesAreTakenFromTheNarrowestLayer(): void {
         $entry = McpEntry::fromArray('docs', ['url' => 'https://a.example/mcp', 'headers' => ['Authorization' => 'Bearer {token}', 'X-Region' => '{region}']]);
-        $this->vault->putAgent('token', 'agent-token', $this->owner);
-        $this->vault->putAgent('region', 'eu', $this->owner);
+        $this->vault->putAgent('token', 'agent-token', $this->agentOwner);
+        $this->vault->putAgent('region', 'eu', $this->agentOwner);
         $this->vault->put('token', 'token', 'user-token', $this->user);
-        $this->vault->putProject(5, 'token', 'example.com', 'project-token', $this->owner);
+        $this->vault->putProject(5, 'token', 'example.com', 'project-token', $this->agentOwner);
         $this->inherit->set('project:5', 'agent', true);
         $this->inherit->set('member:1', 'agent', true);
 
@@ -51,34 +51,34 @@ final class McpSecretsTest extends TestCase {
     public function testOnlyTurnedOnLayersAreInherited(): void {
         $entry = McpEntry::fromArray('docs', ['url' => 'https://a.example/mcp', 'headers' => ['X-Key' => '{key}']]);
         $this->vault->put('key', 'token', 'user-key', $this->user);
-        $this->vault->putAgent('key', 'agent-key', $this->owner);
+        $this->vault->putAgent('key', 'agent-key', $this->agentOwner);
 
         self::assertSame(['key'], $this->secrets->render($entry, 'project:5')->missing, 'nothing of the owner or the agent by default');
         self::assertSame(['key' => null], $this->secrets->layers($entry, 'member:1'), 'nor of the agent in a personal context');
         self::assertSame('user-key', $this->secrets->render($entry, 'member:2')->headers['X-Key'], 'one\'s own always');
 
-        $this->inherit->set('project:5', 'owner', true, 2);
+        $this->inherit->set('project:5', 'project_owner', true, 2);
         self::assertSame('user-key', $this->secrets->render($entry, 'project:5')->headers['X-Key']);
-        $this->inherit->set('project:5', 'owner', false);
+        $this->inherit->set('project:5', 'project_owner', false);
         $this->inherit->set('project:5', 'agent', true);
         self::assertSame('agent-key', $this->secrets->render($entry, 'project:5')->headers['X-Key']);
     }
 
     public function testTheConsentOfAFormerProjectOwnerDoesNotPassToTheNextOne(): void {
-        $owners = new \ArrayObject(['owner' => 2]);
-        $secrets = new McpSecrets($this->vault, static fn(int $project): ?int => $project === 5 ? $owners['owner'] : null, $this->inherit);
+        $agentOwners = new \ArrayObject(['owner' => 2]);
+        $secrets = new McpSecrets($this->vault, static fn(int $project): ?int => $project === 5 ? $agentOwners['owner'] : null, $this->inherit);
         $entry = McpEntry::fromArray('docs', ['url' => 'https://a.example/mcp', 'headers' => ['X-Key' => '{key}']]);
-        $this->vault->put('key', 'token', 'owner-key', $this->owner);
-        $this->inherit->set('project:5', 'owner', true, 2);
+        $this->vault->put('key', 'token', 'owner-key', $this->agentOwner);
+        $this->inherit->set('project:5', 'project_owner', true, 2);
 
-        $owners['owner'] = 1;
+        $agentOwners['owner'] = 1;
 
         self::assertSame(['key'], $secrets->render($entry, 'project:5')->missing, 'member 1 never opened their secrets to the project');
     }
 
-    public function testTheOwnersContextTakesTheAgentsSecrets(): void {
+    public function testTheAgentOwnersContextTakesTheAgentsSecrets(): void {
         $entry = McpEntry::fromArray('docs', ['url' => 'https://a.example/mcp', 'headers' => ['X-Key' => '{key}']]);
-        $this->vault->putAgent('key', 'agent-key', $this->owner);
+        $this->vault->putAgent('key', 'agent-key', $this->agentOwner);
 
         self::assertSame('agent-key', $this->secrets->render($entry, 'owners')->headers['X-Key'], 'the owners keep the agent\'s secrets: no switch');
     }

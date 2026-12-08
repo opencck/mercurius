@@ -64,7 +64,7 @@ final class ConversationContextTool implements Tool {
         if ($meta !== null && $this->effort !== null && Args::string($args, 'action') === 'effort') {
             $effort = Args::string($args, 'effort') ?? '';
             $answer = $effort === ''
-                ? ($context->member->isOwner() ? $this->effort->summary($context->member, $meta) : t('effort.owner_only'))
+                ? ($context->member->isAgentOwner() ? $this->effort->summary($context->member, $meta) : t('effort.owner_only'))
                 : $this->effort->set($context->member, $meta, Args::string($args, 'role') ?? '', $effort);
             return new ToolResult($answer, $answer === t('effort.owner_only'));
         }
@@ -78,6 +78,6 @@ final class ConversationContextTool implements Tool {
         }
         $names = array_map(static fn(Project $p): string => $p->name . ' (#' . $p->id . ')', $this->places->choices($who));
         return new ToolResult(sprintf(t('place.now'), $this->places->of($who, $meta->channel, $meta->chatId)->title())
-            . "\n" . sprintf(t('tool.conversation_context.choices'), $who->isOwner() ? 'personal, global' : 'personal', $names === [] ? '—' : implode(', ', $names)));
+            . "\n" . sprintf(t('tool.conversation_context.choices'), $who->isAgentOwner() ? 'personal, global' : 'personal', $names === [] ? '—' : implode(', ', $names)));
     }
 }

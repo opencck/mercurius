@@ -283,7 +283,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
                 'tokens' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10_000_000],
                 'percent' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 95],
                 'topics' => ['type' => 'boolean', 'description' => t('tool.project_edit.topics_arg')],
-                'layer' => ['type' => 'string', 'enum' => ['owner', 'agent'], 'description' => t('tool.project_edit.layer_arg')],
+                'layer' => ['type' => 'string', 'enum' => ['project_owner', 'agent'], 'description' => t('tool.project_edit.layer_arg')],
                 'on' => ['type' => 'boolean'],
             ],
             'required' => ['action'],
@@ -432,7 +432,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
             return ToolResult::error(sprintf(t('tool.project_edit.share_owner'), $this->nameOf($who->id)));
         }
         /** @var 'read'|'write'|'full' $access */
-        $this->projects->share($project->id, $who->id, $access, $context->member->isOwner() ? null : $context->member->id);
+        $this->projects->share($project->id, $who->id, $access, $context->member->isAgentOwner() ? null : $context->member->id);
         return ToolResult::ok(sprintf(t('tool.project_edit.shared'), $this->nameOf($who->id), $access, $project->name));
     }
 
@@ -539,16 +539,17 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         }
         $context = 'project:' . $project->id;
         if ($layer !== null && $on !== null) {
-            $owner = $project->ownerId ?? ($this->agentOwner === null ? null : ($this->agentOwner)());
-            $may = $layer === 'owner' ? $owner !== null && $owner === $who->id : $who->isOwner();
+            $projectOwner = $project->ownerId ?? ($this->agentOwner === null ? null : ($this->agentOwner)());
+            $layer = $layer === 'owner' ? 'project_owner' : $layer;
+            $may = $layer === 'project_owner' ? $projectOwner !== null && $projectOwner === $who->id : $who->isAgentOwner();
             if (!$may) {
-                return ToolResult::error(t($layer === 'owner' ? 'service.server_commands.inherit_owner_only' : 'service.server_commands.inherit_agent_only'));
+                return ToolResult::error(t($layer === 'project_owner' ? 'service.server_commands.inherit_owner_only' : 'service.server_commands.inherit_agent_only'));
             }
-            $inheritance->set($context, $layer === 'owner' ? 'owner' : 'agent', $on, $layer === 'owner' ? $who->id : null);
+            $inheritance->set($context, $layer === 'project_owner' ? 'project_owner' : 'agent', $on, $layer === 'project_owner' ? $who->id : null);
         }
         $now = $inheritance->of($context);
         $word = static fn(bool $on): string => t($on ? 'service.server_commands.inherit_on_word' : 'service.server_commands.inherit_off_word');
-        return ToolResult::ok(sprintf(t('service.server_commands.inherit_state_project'), $project->name, $word($now['owner']), $word($now['agent'])));
+        return ToolResult::ok(sprintf(t('service.server_commands.inherit_state_project'), $project->name, $word($now['projectOwner']), $word($now['agent'])));
     }
 
     /**
@@ -561,10 +562,10 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         [$deleted, $failed] = $topics ? ($this->forum?->removeTopics($project->id) ?? [0, 0]) : [0, 0];
         $left = $topics ? 0 : count($this->projects->topicsOf($project->id));
         $notes = [];
-        $owner = $project->ownerId ?? ($this->agentOwner === null ? null : ($this->agentOwner)());
-        if ($this->folders !== null && $owner !== null) {
+        $projectOwner = $project->ownerId ?? ($this->agentOwner === null ? null : ($this->agentOwner)());
+        if ($this->folders !== null && $projectOwner !== null) {
             try {
-                $this->folders->remove($owner, $project->id);
+                $this->folders->remove($projectOwner, $project->id);
             } catch (\Throwable) {
                 $notes[] = sprintf(t('tool.project_edit.delete_folder_left'), $project->id);
             }

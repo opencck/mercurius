@@ -32,7 +32,7 @@ final class RecallLatencyTest extends AsyncTestCase {
             /** @var array{facts: list<string>, questions: list<array{q: string, expect: list<int>}>} $set */
             $set = json_decode((string) file_get_contents(RecallBench::file($language)), true, 8, JSON_THROW_ON_ERROR);
             foreach ($set['facts'] as $text) {
-                $store->addFact('owner', Fact::KNOWLEDGE, $text, $analyzer->keys($text), 0.8, Fact::OWNER_SAID, null);
+                $store->addFact('owner', Fact::KNOWLEDGE, $text, $analyzer->keys($text), 0.8, Fact::AGENT_OWNER_SAID, null);
             }
             $questions = [...$questions, ...$set['questions']];
         }

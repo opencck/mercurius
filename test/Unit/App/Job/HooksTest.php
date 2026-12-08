@@ -28,7 +28,7 @@ final class HooksTest extends AsyncTestCase {
     private DateTimeImmutable $now;
     private InMemoryJobRepository $jobs;
     private AgentStack $stack;
-    private Member $owner;
+    private Member $agentOwner;
     private JobScheduler $scheduler;
     private Vault $vault;
 
@@ -44,7 +44,7 @@ final class HooksTest extends AsyncTestCase {
      */
     private function scheduler(ScriptedLlm $llm, int $tokens = 100_000, ?array $quiet = null): JobScheduler {
         $this->stack = new AgentStack($llm);
-        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         return $this->scheduler = new JobScheduler(
             $this->jobs,
@@ -70,8 +70,8 @@ final class HooksTest extends AsyncTestCase {
     }
 
     private function hookJob(): Job {
-        $this->vault->put('gh-hook', 'token', self::SECRET, $this->owner);
-        $job = $this->jobs->create($this->owner->id, 'telegram', '42', 'PR', 'Разбери новый pull request', Schedule::EVENT, null);
+        $this->vault->put('gh-hook', 'token', self::SECRET, $this->agentOwner);
+        $job = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'PR', 'Разбери новый pull request', Schedule::EVENT, null);
         self::assertTrue($this->jobs->bindHook($job->id, 'gh-hook'));
         return $job;
     }
@@ -159,7 +159,7 @@ final class HooksTest extends AsyncTestCase {
 
         $this->jobs->bindHook($job->id, null);
         self::assertSame(404, $receiver->receive($job->id, $this->v2('{}'), '{}')[0], 'a job without a secret takes no webhook');
-        $scheduled = $this->jobs->create($this->owner->id, 'telegram', '42', 'Время', 'x', 'every:60', $this->now);
+        $scheduled = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Время', 'x', 'every:60', $this->now);
         self::assertSame(404, $receiver->receive($scheduled->id, $this->v2('{}'), '{}')[0]);
     }
 
@@ -182,7 +182,7 @@ final class HooksTest extends AsyncTestCase {
 
     public function testAJobRunSpendsNoMoreThanItsTokenBudget(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('готово')]), 5_000);
-        $this->jobs->create($this->owner->id, 'telegram', '42', 'Сводка', 'Собери сводку', 'every:60', $this->now);
+        $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Сводка', 'Собери сводку', 'every:60', $this->now);
 
         $scheduler->tick(true);
 

@@ -38,12 +38,12 @@ final class McpElicitations implements CallbackHandler {
     /**
      * @param Closure(string): ?array{string, ?int} $whoAnswers the chat of the owner of a context's entries and the
      *        member who presses there (null — the owners of the agent, each in their own chat); null — nobody to ask
-     * @param Closure(string): bool $isOwner whether an account is an owner of the agent
+     * @param Closure(string): bool $isAgentOwner whether an account is an owner of the agent
      */
     public function __construct(
         private readonly Channel $channel,
         private readonly Closure $whoAnswers,
-        private readonly Closure $isOwner,
+        private readonly Closure $isAgentOwner,
         private readonly float $seconds = 600.0,
     ) {}
 
@@ -118,7 +118,7 @@ final class McpElicitations implements CallbackHandler {
         $private = \OpenCCK\App\Service\HomeChannel::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId);
         $theirs = $member !== null
             ? $callback->chatId === $chat && $private
-            : $private && ($this->isOwner)($callback->userId);
+            : $private && ($this->isAgentOwner)($callback->userId);
         if (!$theirs) {
             $this->channel->answerCallback($callback->callbackId, t('mcp.elicit.not_yours'));
             return;

@@ -8,18 +8,18 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Пакет | Каталог | Коммит | Проверено | Назначение |
 |-------|---------|--------|-----------|------------|
-| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `8ae40ee` | 2026-12-07 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
-| [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `0b2faa8` | 2026-11-21 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
+| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `98fb682` | 2026-12-08 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
+| [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `f5fcbfe` | 2026-12-08 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `e2f20a7` | 2026-12-04 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
-| [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `5d1bed4` | 2026-12-05 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
+| [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `4769887` | 2026-12-08 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `d7e8942` | 2026-12-04 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `fc54289` | 2026-12-08 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `15ef940` | 2026-12-08 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
-| [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `38bcf01` | 2026-12-08 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
+| [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `e99ca83` | 2026-12-08 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `2c8e999` | 2026-11-21 | План беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
-| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `75c21d3` | 2026-12-04 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями), инструменты сети и моделей для клиентов MCP (`Mcp\NetworkTools`, `Mcp\ModelTools`) |
-| [mercurius-device](https://github.com/opencck/mercurius-device) | [device/](device/) | `9deef3d` | 2026-12-05 | Серверная сторона протокола устройств: ключ P-256 и рукопожатие, двоичные кадры потоков с кредитным окном, сессия JSON-RPC в обе стороны |
+| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `3bfee49` | 2026-12-08 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями), инструменты сети и моделей для клиентов MCP (`Mcp\NetworkTools`, `Mcp\ModelTools`) |
+| [mercurius-device](https://github.com/opencck/mercurius-device) | [device/](device/) | `14d8b60` | 2026-12-08 | Серверная сторона протокола устройств: ключ P-256 и рукопожатие, двоичные кадры потоков с кредитным окном, сессия JSON-RPC в обе стороны |
 
 Репозиторий `mercurius-command-policy` заведён, код пока в основном репозитории (`src/CommandPolicy/`) — так и сказано в его README (2026-11-20); срока выноса нет. `mercurius-browser-service` не используется: сервис браузера — модуль `mercurius-browser`.
 
@@ -30,8 +30,8 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
 | [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `00f5e60` | 2026-12-06 | Общие компоненты Vue 3 + Nuxt UI и логика клиентов (кадры, лента, слова), тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
-| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `6da083a` | 2026-12-06 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство с ролью `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
-| [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `a17df38` | 2026-12-08 | Клиент подключённой машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, обновление и автозапуск; команда `mercurius-connect` |
+| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `f3d16e7` | 2026-12-08 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство с ролью `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
+| [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `9feb2cb` | 2026-12-08 | Клиент подключённой машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, обновление и автозапуск; команда `mercurius-connect` |
 
 ## Модули: сервисы, MCP, скиллы
 
@@ -41,21 +41,21 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 | Модуль | Каталог | Коммит | Проверено | Профиль | Назначение |
 |--------|---------|--------|-----------|---------|------------|
-| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `3afbb8e` | 2026-12-06 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA, Telegram Mini App; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
+| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `e3ce8f1` | 2026-12-08 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA, Telegram Mini App; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
 | [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `df848e0` | 2026-12-07 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `589ffc3` | 2026-11-21 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
-| [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `0ec5ed5` | 2026-12-08 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
+| [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `668d250` | 2026-12-08 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
 | [mercurius-skill-creator](https://github.com/opencck/mercurius-skill-creator) | [../skills/skill-creator/](../skills/skill-creator/) | `c63571b` | 2026-11-21 | — | Встроенный скилл: создание и доработка скиллов агентом |
-| [mercurius-skill-memory-file](https://github.com/opencck/mercurius-skill-memory-file) | [../skills/memory-file/](../skills/memory-file/) | `c5f3f65` | 2026-11-21 | — | Встроенный скилл: сжатие и порядок в `MEMORY.md` участника |
+| [mercurius-skill-memory-file](https://github.com/opencck/mercurius-skill-memory-file) | [../skills/memory-file/](../skills/memory-file/) | `05dc021` | 2026-12-08 | — | Встроенный скилл: сжатие и порядок в `MEMORY.md` участника |
 | [mercurius-skill-context-compact](https://github.com/opencck/mercurius-skill-context-compact) | [../skills/context-compact/](../skills/context-compact/) | `a587a5d` | 2026-12-05 | — | Встроенный скилл: шаблон резюме при сжатии беседы ([шаблон пересказа](../brief/agent-loop.md#шаблон-пересказа-скилл-context-compact)) |
 | [mercurius-telegram-bot-api](https://github.com/opencck/mercurius-telegram-bot-api) | [../services/telegram-bot-api/](../services/telegram-bot-api/) | `04eca20` | 2026-11-22 | `telegram-api` | Локальный сервер Bot API из исходников tdlib (файлы до 2000 МБ) |
-| [mercurius-claude-code](https://github.com/opencck/mercurius-claude-code) | [../services/claude-code/](../services/claude-code/) | `fa1f61b` | 2026-11-26 | `claude-code` | Claude по подписке владельца: официальный Claude Code как клиент одного вызова модели; пока каркас — здоровье, вход, окружение CLI |
-| [mercurius-antigravity](https://github.com/opencck/mercurius-antigravity) | [../services/antigravity/](../services/antigravity/) | `ca796af` | 2026-12-08 | `antigravity` | Модели плана Google Antigravity владельца: официальный `agy` как клиент одного вызова модели за Chat Completions. Условия Google такое использование запрещают — выключен по умолчанию; проверен на подставном `agy` |
-| [mercurius-whisper](https://github.com/opencck/mercurius-whisper) | [../services/whisper/](../services/whisper/) | `8c79644` | 2026-11-23 | `whisper` | Распознавание речи faster-whisper с API, совместимым с OpenAI (Python, стандартная библиотека HTTP) |
-| [mercurius-llama](https://github.com/opencck/mercurius-llama) | [../services/llama/](../services/llama/) | `1372def` | 2026-11-30 | `llama` | Локальные модели: `llama-server` из llama.cpp за API OpenAI, модель GGUF в `storage/llama`; провайдер `llamacpp:` |
+| [mercurius-claude-code](https://github.com/opencck/mercurius-claude-code) | [../services/claude-code/](../services/claude-code/) | `616fb72` | 2026-12-08 | `claude-code` | Claude по подписке владельца агента: официальный Claude Code как клиент одного вызова модели; пока каркас — здоровье, вход, окружение CLI |
+| [mercurius-antigravity](https://github.com/opencck/mercurius-antigravity) | [../services/antigravity/](../services/antigravity/) | `564923d` | 2026-12-08 | `antigravity` | Модели плана Google Antigravity владельца агента: официальный `agy` как клиент одного вызова модели за Chat Completions. Условия Google такое использование запрещают — выключен по умолчанию; проверен на подставном `agy` |
+| [mercurius-whisper](https://github.com/opencck/mercurius-whisper) | [../services/whisper/](../services/whisper/) | `5667c2b` | 2026-12-08 | `whisper` | Распознавание речи faster-whisper с API, совместимым с OpenAI (Python, стандартная библиотека HTTP) |
+| [mercurius-llama](https://github.com/opencck/mercurius-llama) | [../services/llama/](../services/llama/) | `2a620bf` | 2026-12-08 | `llama` | Локальные модели: `llama-server` из llama.cpp за API OpenAI, модель GGUF в `storage/llama`; провайдер `llamacpp:` |
 | [mercurius-mail-mcp](https://github.com/opencck/mercurius-mail-mcp) | [../mcp/mail/](../mcp/mail/) | `d7826b3` | 2026-11-26 | — | MCP-сервер почты по stdio, один ящик на процесс: свой асинхронный IMAP и SMTP, проверка подлинности отправителя; ставится в песочницу, обёртка — в ядре |
-| [mercurius-mcp-ssh](https://github.com/opencck/mercurius-mcp-ssh) | [../mcp/ssh/](../mcp/ssh/) | `21729c1` | 2026-11-26 | — | MCP-сервер SSH: команда, файл, проба порта, закреплённый ключ хоста, маршруты, sudo через stdin; ставится в песочницу, обёртка — в ядре |
-| [mercurius-mcp-gemini-api](https://github.com/opencck/mercurius-mcp-gemini-api) | [../mcp/gemini-api/](../mcp/gemini-api/) | `b4a3202` | 2026-11-27 | — | MCP-сервер медиа Google по ключу Gemini API: картинки, речь, музыка, видео, транскрипция, анализ файлов, фоновые исследовательские агенты — на официальном клиенте gemini-api закреплённой версии; ставится в песочницу |
+| [mercurius-mcp-ssh](https://github.com/opencck/mercurius-mcp-ssh) | [../mcp/ssh/](../mcp/ssh/) | `b6c990a` | 2026-12-08 | — | MCP-сервер SSH: команда, файл, проба порта, закреплённый ключ хоста, маршруты, sudo через stdin; ставится в песочницу, обёртка — в ядре |
+| [mercurius-mcp-gemini-api](https://github.com/opencck/mercurius-mcp-gemini-api) | [../mcp/gemini-api/](../mcp/gemini-api/) | `5bd11be` | 2026-12-08 | — | MCP-сервер медиа Google по ключу Gemini API: картинки, речь, музыка, видео, транскрипция, анализ файлов, фоновые исследовательские агенты — на официальном клиенте gemini-api закреплённой версии; ставится в песочницу |
 `b947b4b` | 2026-12-03 | — | Мост MCP к агенту Меркурия по A2A: личная беседа, проекты, места, события, справочник сети, модели экземпляра (контракт провайдера моделей от MCP); для Claude Code, Claude Desktop, hermes и Меркурия; ключ клиента P-256, закрепление ключа сервера; исходники, phar или образ Docker |
 
 ## Как работать с пакетом
@@ -69,6 +69,28 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-08 — владелец агента в текстах, коде и брифах
+
+- `mercurius-memory` `38bcf01` → `e99ca83`: идентификаторы говорят agentOwner (`Audience::AGENT_OWNER`, `Fact::AGENT_OWNER_SAID`), хранимые значения прежние; бриф и README — «владелец агента».
+- `mercurius-i18n` `fc54289` → `15ef940`: русские тексты — «владелец агента», «владелец проекта», «хозяин»; ключи `agent_ownership.*`; новые имена переменных `.env`.
+- `mercurius-messenger-slack` `5d1bed4` → `4769887`: в манифесте — `SLACK_AGENT_OWNER_ID`.
+- `mercurius-llm` `8ae40ee` → `98fb682`: спецификация называет владельца агента с уточнением.
+- `mercurius-connectors` `0b2faa8` → `f5fcbfe`: спецификация называет владельца агента с уточнением.
+- `mercurius-peer` `75c21d3` → `3bfee49`: спецификация называет владельца агента с уточнением.
+- `mercurius-device` `736ac53` → `14d8b60`: спецификация называет владельца агента с уточнением.
+- `mercurius-browser` `0ec5ed5` → `668d250`: спецификация называет владельца агента с уточнением.
+- `mercurius-whisper` `8c79644` → `5667c2b`: спецификация называет владельца агента с уточнением.
+- `mercurius-claude-code` `fa1f61b` → `616fb72`: спецификация называет владельца агента с уточнением.
+- `mercurius-antigravity` `ca796af` → `564923d`: спецификация называет владельца агента с уточнением.
+- `mercurius-llama` `1372def` → `2a620bf`: спецификация называет владельца агента с уточнением.
+- `mercurius-web` `a51813e` → `e3ce8f1`: спецификация называет владельца агента с уточнением.
+- `mercurius-mcp-ssh` `21729c1` → `b6c990a`: спецификация называет владельца агента с уточнением.
+- `mercurius-mcp-gemini-api` `b4a3202` → `5bd11be`: спецификация называет владельца агента с уточнением.
+- `mercurius-mcp-a2a` `66cad62` → `67a843b`: спецификация называет владельца агента с уточнением.
+- `mercurius-connect` `a17df38` → `9feb2cb`: спецификация называет владельца агента с уточнением.
+- `mercurius-desktop` `b8c4c26` → `f3d16e7`: спецификация называет владельца агента с уточнением.
+- `mercurius-skill-memory-file` `c5f3f65` → `05dc021`: спецификация называет владельца агента с уточнением.
 
 ### 2026-12-08 — memory, i18n, browser, antigravity, connect: участник — member
 
@@ -162,7 +184,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 ### 2026-12-06 — i18n: экземпляр без Telegram
 
 - `i18n` `b00d797`: строки `doctor` о выключенном Telegram и об экземпляре, до которого не добраться; тема
-  `self.channels` — куда идут карточки владельцу без Telegram.
+  `self.channels` — куда идут карточки владельцу агента без Telegram.
 
 ### 2026-12-06 — desktop, i18n: вход клиента для рабочего стола кодом
 
@@ -226,11 +248,11 @@ compose, по умолчанию выключен ([Модули: сервисы
 ### 2026-12-05 — device, connect, i18n: вход машин
 
 - `device` `3e297fb`: `ready` называет состояние устройства (`active` или `pending` — машина участника ждёт
-  одобрения владельца).
-- `connect` `24d4a99`: клиент читает это состояние и пишет «ждёт одобрения владельца»; `clients/connect.json`
+  одобрения владельца агента).
+- `connect` `24d4a99`: клиент читает это состояние и пишет «ждёт одобрения владельца агента»; `clients/connect.json`
   основного репозитория закрепляет этот коммит для команды подключения. `7ad9691`: каждый `join` создаёт
   новый ключ — машина, которую отозвали, подключается снова новым кодом (находка ревью этапа).
-- `i18n` `4680d06`, `c5857fa`: тексты инструментов `machine_connect` и `machines`, карточки владельца, сообщений о
+- `i18n` `4680d06`, `c5857fa`: тексты инструментов `machine_connect` и `machines`, карточки владельца агента, сообщений о
   машине, `/machine`, темы `self_info` `machines` и строки `doctor` на трёх языках.
 
 ### 2026-12-05 — device и connect: протокол устройств
@@ -250,7 +272,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-12-05 — memory: отчёт /dream один раз
 
-- `mercurius-memory` `ad78a39` → `554b296`: `Consolidation::run(answered: true)` — отчёт прохода по команде владельца
+- `mercurius-memory` `ad78a39` → `554b296`: `Consolidation::run(answered: true)` — отчёт прохода по команде владельца агента
   не шлётся ему повторно, ответ считается доставкой.
 
 ### 2026-12-05 — i18n: файл без модели можно переслать
@@ -293,7 +315,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-12-05 — messenger-slack, i18n: ответ в канале без треда
 
-- `messenger-slack` `b426ce5` → `cbad965`: `replyInThread` — сообщение канала без своего треда, если владелец так выбрал.
+- `messenger-slack` `b426ce5` → `cbad965`: `replyInThread` — сообщение канала без своего треда, если владелец агента так выбрал.
 - `mercurius-i18n` `320d09a` → `6f0f859`: описание настройки `SLACK_REPLY_IN_THREAD`.
 
 ### 2026-12-05 — messenger-slack: ответ в тред
@@ -304,7 +326,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 ### 2026-12-05 — messenger-slack: название канала
 
 - `messenger-slack` `72b5034` → `627df5b`: `SlackGateway::titleOf` — название канала через `conversations.info`
-  (час в памяти); сообщение канала несёт `chatTitle`, карточка владельца называет место.
+  (час в памяти); сообщение канала несёт `chatTitle`, карточка владельца агента называет место.
 
 ### 2026-12-05 — messenger-slack: личка по номеру человека
 
@@ -342,7 +364,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-12-05 — i18n: связь учётных записей
 
-- `i18n` `92eae41` → `a525b2f` → `c8d822c`: тексты `/link` и `/unlink`, карточки владельцу, отказов и итогов связи; строки
+- `i18n` `92eae41` → `a525b2f` → `c8d822c`: тексты `/link` и `/unlink`, карточки владельцу агента, отказов и итогов связи; строки
   `self_info` со связанными учётными записями; `/link` в приветствии.
 
 ### 2026-12-04 — messenger, messenger-telegram, i18n: ядро без допущений Telegram
@@ -450,18 +472,18 @@ compose, по умолчанию выключен ([Модули: сервисы
 ### 2026-12-03 — peer, mcp-a2a: ответ message_send до обрыва клиентом
 
 - `peer` `e5d0f09` → `1497653`: `message_send` ждёт не больше 50 с (клиенты MCP обрывают вызов через 60 с), задача в
-  работе отвечает `next` с `task_get`; описание говорит, что агент передаёт сообщение владельцу.
-- `mcp/a2a` `b4fcdc4` → `6231701`: этот `peer` и подсказка в `instructions` сервера, как написать владельцу.
+  работе отвечает `next` с `task_get`; описание говорит, что агент передаёт сообщение владельцу агента.
+- `mcp/a2a` `b4fcdc4` → `6231701`: этот `peer` и подсказка в `instructions` сервера, как написать владельцу агента.
 
 ### 2026-12-03 — i18n: зачем инструменты участнику-агенту
 
 - `i18n` `790af6e` → `56914fd`: вывод `participants`, описание `set_participant_policy` и `self.mcp_http` говорят, что
   инструменты участника-агента — те, которыми агент-хозяин выполняет его просьбы, а набор самого агента по A2A и `/mcp`
-  постоянен; сообщение владельцу внешний агент передаёт через `message_send`.
+  постоянен; сообщение владельцу агента внешний агент передаёт через `message_send`.
 
 ### 2026-12-03 — i18n: права агента и вход /mcp по умолчанию
 
-- `i18n` `84284b8` → `790af6e`: `participants decide` не предлагает роль владельца, отказ подсказывает, как дать
+- `i18n` `84284b8` → `790af6e`: `participants decide` не предлагает роль владельца агента, отказ подсказывает, как дать
   агенту инструменты и проекты; подписи узких ключей `participant-role` и `participant-policy`; `self.mcp_http_off` —
   вход выключает `MCP_HTTP=off`.
 
@@ -655,7 +677,7 @@ compose, по умолчанию выключен ([Модули: сервисы
   совпадения перед переводом строки; цена конечная и до 1000 долларов, окно до 10 млн токенов; из названия убраны
   управляющие и невидимые символы.
 - `i18n` `26909f7` → `efece4b`: предупреждение о текстовой модели MCP говорит, что она и выбирает инструменты агента.
-- `i18n` `efece4b` → `ca9bec7`: ошибка запуска MCP общего файла владельцев без секрета сразу называет команду
+- `i18n` `efece4b` → `ca9bec7`: ошибка запуска MCP общего файла владельцев агента без секрета сразу называет команду
   `/secret *: <имя>` — короткой строкой, которая целиком помещается в сохранённую причину.
 
 ### 2026-11-27 — подключения MCP в списке mcp_manage
@@ -668,10 +690,10 @@ compose, по умолчанию выключен ([Модули: сервисы
 - `i18n` `573b6a3` → `bf63d45`: тексты `/context`, его кнопок и переключения (`place.*`), `/ls` (`ls.*`), инструмента
   `conversation_context`; `/start` называет `/context` и `/ls`, тема `projects` — как работает контекст беседы.
 
-### 2026-11-27 — запись MCP в общий файл владельцев
+### 2026-11-27 — запись MCP в общий файл владельцев агента
 
 - `i18n` `837f8a9` → `573b6a3`: описание записи `mcp_manage` называет контекст `owners` (MCP из него становится
-  провайдером моделей); тема `secrets` и ошибка запуска говорят, что запись общего файла владельцев берёт только
+  провайдером моделей); тема `secrets` и ошибка запуска говорят, что запись общего файла владельцев агента берёт только
   секреты агента (`/secret *:`).
 
 ### 2026-11-27 — о ключах, подписках и MCP из поставки агент узнаёт из `self_info`
@@ -748,7 +770,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 - `mercurius-i18n` → `da56b15`: в каком чате видны инструменты записи MCP; запись одобряется карточкой.
 - `mercurius-i18n` → `50bd2eb`: действие `mcp_manage remove_entry` — убрать запись `.mcp.json`; `remove` — код установки.
 - `mercurius-peer` `8b9892f` → `04ac368`: `A2aClient::peers` — справочник сети соседа (`ListPeers`); README — как подключиться клиентом; пакет не делится на клиент и сервер.
-- `mercurius-i18n` → `72b58af`: справочник сети и право `peers`, `/peer hide|show`, имена соседей в `peer_delegate` для не-владельца.
+- `mercurius-i18n` → `72b58af`: справочник сети и право `peers`, `/peer hide|show`, имена соседей в `peer_delegate` для не-владельца агента.
 - `mercurius-i18n` → `cc8bc7b`: `peer_directory peer=<сосед>` — справочник соседа методом `ListPeers`.
 - `mercurius-claude-code` `db55fe5` → `fa1f61b`: таймаут проверки CLI больше не роняет сервис — `Future` чтения stderr не оставался неожиданным (`UnhandledFutureError` останавливал цикл событий; на D — 7 перезапусков модуля).
 - `mercurius-browser` `8018656` → `9add42a`: `POST /reset` — кеш профиля или профиль целиком.
@@ -756,7 +778,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 - `mercurius-i18n` → `c787531`: разобранные фото и голосовое не хранятся на диске.
 - `mercurius-i18n` → `a850b12`: тема `self_info resources`, путь к теме `proxy` в описании `self_info`.
 - `mercurius-i18n` → `6824b2f`: правило имени MCP в отказе — как его проверяет код.
-- `mercurius-memory` `08225ef` → `af191b4`: `selfNames` — имя владельца и пишущего не тянет его факты само по себе.
+- `mercurius-memory` `08225ef` → `af191b4`: `selfNames` — имя владельца агента и пишущего не тянет его факты само по себе.
 - `mercurius-memory` `af191b4` → `dd6eb8c`: окно неповтора — по ходам и по версии факта.
 - `mercurius-memory` → `01c373e`: причина неудачи факта, след отбора, срок журнала выдачи (миграция 129).
 - `mercurius-i18n` → `63d4c0d`: причина и поправка `memory_feedback`.
@@ -773,12 +795,12 @@ compose, по умолчанию выключен ([Модули: сервисы
 - `mercurius-i18n` `b69c634` → `08be33b`: карточка записи MCP — что запускает, секреты и их слои.
 - `mercurius-i18n` `08be33b` → `8ababe3`: свои секреты проекту открывает только владелец проекта.
 - `mercurius-i18n` `8ababe3` → `d4f6b50`: секреты в командах песочницы (`run_command`).
-- `mercurius-i18n` `d4f6b50` → `06b98af`: общая область владельцев (`area`), общий `.mcp.json` в `self.mcp`.
-- `mercurius-i18n` `06b98af` → `6d37cd2`: карточка вызова в общей области владельцев.
-- `mercurius-i18n` `6d37cd2` → `255c933`: подпись разрешения в общей области владельцев.
+- `mercurius-i18n` `d4f6b50` → `06b98af`: общая область владельцев агента (`area`), общий `.mcp.json` в `self.mcp`.
+- `mercurius-i18n` `06b98af` → `6d37cd2`: карточка вызова в общей области владельцев агента.
+- `mercurius-i18n` `6d37cd2` → `255c933`: подпись разрешения в общей области владельцев агента.
 - `mercurius-i18n` `255c933` → `54c62e5`: карточка запроса подтверждения от MCP-сервера.
 - `mercurius-i18n` `54c62e5` → `fe12a8a`: тема `self_info` `mcp` — запуск по требованию, простой, карточка подтверждения, ошибки без повтора.
-- `mercurius-i18n` `fe12a8a` → `0f0725b`: ошибка MCP без повтора — сообщение владельцам; отказ в вызове без сверки инструментов.
+- `mercurius-i18n` `fe12a8a` → `0f0725b`: ошибка MCP без повтора — сообщение владельцам агента; отказ в вызове без сверки инструментов.
 - `mercurius-i18n` `0f0725b` → `064d605`: ключи SSH в песочнице — `ssh_key`, `/sshkey add`, `git` с `ssh_key`, тема `self_info` `ssh_keys`.
 - `mercurius-i18n` `064d605` → `6353cf6`: установка MCP — `mcp.install.*`, `tool.mcp_install.*`; одинаковые плейсхолдеры во всех языках.
 - `mercurius-i18n` `6353cf6` → `1b0beef`: управление установленными MCP — обновление, откат, удаление, разрешения, ежедневная проверка, `tool.mcp_manage.*`.
@@ -794,10 +816,10 @@ compose, по умолчанию выключен ([Модули: сервисы
   permissions …`; исправлен порядок подстановок `tool.browser.secret_describe` в китайском (проверка каталогов
   падала).
 - `mercurius-i18n` `74e0ad1` → `e6c47cb`: роль «читатель», отказ `roles.last_owner` (не оставить агента без
-  владельца), тексты `/owner` — «ещё один владелец» вместо передачи владения.
-- `mercurius-i18n` `e6c47cb` → `55bf1d6`: строка `owners.decided_by` на копиях карточки владельцев.
+  владельца агента), тексты `/owner` — «ещё один владелец» вместо передачи владения.
+- `mercurius-i18n` `e6c47cb` → `55bf1d6`: строка `owners.decided_by` на копиях карточки владельцев агента.
 - `mercurius-i18n` `55bf1d6` → `f8edbbf`: `self.limits.role` — роль собеседника и её права в `self_info`.
-- `mercurius-i18n` `f8edbbf` → `d8936c9`: `roles.agent_owner`, `tool.participants.owner_by_command` — владельца
+- `mercurius-i18n` `f8edbbf` → `d8936c9`: `roles.agent_owner`, `tool.participants.owner_by_command` — владельца агента
   даёт только `/owner`, агенту — никогда.
 
 ### 2026-11-25 — Браузер с окном
@@ -863,7 +885,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 ### 2026-11-23 — Модуль Claude по подписке
 
 - Новый модуль `mercurius-claude-code` (`ab16c0b`) в `services/claude-code/`: каркас сервиса — `/health`, вход
-  владельца через `claude auth login`, окружение CLI по белому списку, образ с закреплённым Claude Code 2.1.330.
+  владельца агента через `claude auth login`, окружение CLI по белому списку, образ с закреплённым Claude Code 2.1.330.
   Профиль compose `claude-code`, каталог входа `storage/claude-code/`. Вызовов модели ещё нет.
 - `mercurius-claude-code` → `0ea2ddf`: один вызов модели. `POST /v1/messages` запускает CLI на один ход за шлюзом
   допуска (наружу — один запрос на вызов) и отдаёт ответ самого API потоком или сообщением; `GET /v1/models`; токен
@@ -942,7 +964,7 @@ compose, по умолчанию выключен ([Модули: сервисы
   читает оба факта и текст слияния, без неё сон не сливает сам.
 - `i18n` `3d2c048` → `2a1d2b7`: строка отчёта об отклонённых второй моделью слияниях.
 
-### 2026-11-23 — Пробы памяти владельца
+### 2026-11-23 — Пробы памяти владельца агента
 
 - `mercurius-memory` `05ba1f5` → `e736fc0`: пробы — вопрос и факт, который поиск всегда должен находить; страж потерь
   проверяет их каждую ночь (порт `Probes`, хранилища в памяти и PostgreSQL, миграция 0108).
@@ -956,7 +978,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 - `mercurius-telegram-bot-api` `32d9f9b` → `04eca20`: `probe.sh` проверяет бота (`getMe` за 10 с и очередь вебхука),
   а не порт; `HEALTHCHECK` образа и сторож — по нему, первые 5 минут не проверяются.
-- `i18n` `1fd0b57` → `49a837a`: сообщение владельцу, что сервер Bot API вернулся после простоя.
+- `i18n` `1fd0b57` → `49a837a`: сообщение владельцу агента, что сервер Bot API вернулся после простоя.
 - Проверено: `probe.sh` на сервере основного — верный токен здоров, неверный — промах, без токена — проверка порта.
 
 ### 2026-11-22 — Ответ экспорта проекта
@@ -970,7 +992,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-22 — Поток лички, что идёт без карточки
 
-- Поток лички владельца ([потоки мест](../brief/network.md#потоки-мест-для-агентов)); в self.permissions — что
+- Поток лички владельца агента ([потоки мест](../brief/network.md#потоки-мест-для-агентов)); в self.permissions — что
   делается без карточки. `i18n` `f90b45e` → `23ae450`.
 
 ### 2026-11-21 — Расписание in:N
@@ -981,9 +1003,9 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 - Темы self_info: разрешения и запреты, задания, длинная работа; часы и перенос проекта, потоки мест. `i18n` `02898d9` → `68addc2`.
 
-### 2026-11-21 — Тексты обзора владельца
+### 2026-11-21 — Тексты обзора владельца агента
 
-- Тексты обзора владельца ([обзор владельца](../brief/participants.md#обзор-владельца)). `i18n` `b8bd255` → `02898d9`.
+- Тексты обзора владельца агента ([обзор владельца агента](../brief/participants.md#обзор-владельца-агента)). `i18n` `b8bd255` → `02898d9`.
 
 ### 2026-11-21 — Тексты потоков мест
 
@@ -1128,7 +1150,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-21 — память: словари и таблица соответствий
 
-- Заимствования в файле, таблица соответствий владельца, инструмент memory_alias, команда /aliases, тема self_info memory. `i18n` `19cc659` → `b0410d4`, `memory` `609ad20` → `103f76f`.
+- Заимствования в файле, таблица соответствий владельца агента, инструмент memory_alias, команда /aliases, тема self_info memory. `i18n` `19cc659` → `b0410d4`, `memory` `609ad20` → `103f76f`.
 
 ### 2026-11-21 — память: китайский язык
 
@@ -1241,7 +1263,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-20 — i18n: команда экспорта
 
-- `mercurius-i18n` `590dbed`: ответы `/export` и команда в списке владельца.
+- `mercurius-i18n` `590dbed`: ответы `/export` и команда в списке владельца агента.
 
 ### 2026-11-20 — i18n: архив агента
 
@@ -1498,7 +1520,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-19 — i18n: команды ролей в приветствии
 
-- `mercurius-i18n` `134f750`: `/roles` и `/role` в списке команд владельца.
+- `mercurius-i18n` `134f750`: `/roles` и `/role` в списке команд владельца агента.
 
 ### 2026-11-19 — i18n: выдача своих ролей
 
@@ -1510,8 +1532,8 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-19 — i18n: передача владения
 
-- `mercurius-i18n` `d13628e`: тексты `/owner` — карточка, кнопки, ответы, уведомление новому владельцу; `/owner` в
-  приветствии среди команд владельца.
+- `mercurius-i18n` `d13628e`: тексты `/owner` — карточка, кнопки, ответы, уведомление новому владельцу агента; `/owner` в
+  приветствии среди команд владельца агента.
 
 ### 2026-11-19 — i18n: итог задания
 
@@ -1554,7 +1576,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-18 — i18n: сведения о другом человеке
 
-- `mercurius-i18n` `085e27e`: флаг `about_person` у `memory_propose`, пометка на карточке, отказ вне памяти владельца.
+- `mercurius-i18n` `085e27e`: флаг `about_person` у `memory_propose`, пометка на карточке, отказ вне памяти владельца агента.
 
 ### 2026-11-18 — i18n: белый список воркера
 
@@ -1577,7 +1599,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 ### 2026-11-18 — browser и i18n: профили по участникам
 
 - `mercurius-browser` `c5e506f`: профиль — только `p<участник>/<имя>` или `p<участник>/projects/<проект>/<имя>`,
-  `POST /adopt` переносит профили плоской раскладки в набор владельца.
+  `POST /adopt` переносит профили плоской раскладки в набор владельца агента.
 - `mercurius-i18n` `4354efe`: описание профиля у инструмента `browser`.
 
 ### 2026-11-18 — i18n: доверие источнику задания
@@ -1608,7 +1630,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-18 — i18n: права только в личном чате
 
-- `mercurius-i18n` `ef6dc63`: текст отказа выдавать права участникам вне личного чата владельца.
+- `mercurius-i18n` `ef6dc63`: текст отказа выдавать права участникам вне личного чата владельца агента.
 
 ### 2026-11-18 — i18n: грамматика читающих команд
 
@@ -1750,7 +1772,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 - `mercurius-media-video` `cc4c9a9` (новый, `services/media-video`, профиль `media-video`): `POST /frames`, `POST /audio`,
   `GET /health`, токен `MEDIA_VIDEO_TOKEN`. ffmpeg и `video_frames.sh` убраны из песочницы.
-- `mercurius-i18n` `2f8986c`: `tool.media.no_video_module` — что сказать владельцу, если модуля нет.
+- `mercurius-i18n` `2f8986c`: `tool.media.no_video_module` — что сказать владельцу агента, если модуля нет.
 
 ### 2026-11-17 — i18n: инструмент media
 
@@ -1804,7 +1826,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-17 — i18n: карточка допуска агента
 
-- `mercurius-i18n` `c810057`: «Ко мне подключается агент…» — направление в первой строке; заметки для беседы владельца о карточке и решении.
+- `mercurius-i18n` `c810057`: «Ко мне подключается агент…» — направление в первой строке; заметки для беседы владельца агента о карточке и решении.
 
 ### 2026-11-17 — i18n: скрипты браузера
 
@@ -1812,7 +1834,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-17 — i18n: незнакомый агент стучится
 
-- `mercurius-i18n` `1097a50`: карточка владельцу о незнакомом агенте — транспорт, имя, адрес, отпечаток; кнопки ролей и отказа.
+- `mercurius-i18n` `1097a50`: карточка владельцу агента о незнакомом агенте — транспорт, имя, адрес, отпечаток; кнопки ролей и отказа.
 
 ### 2026-11-17 — i18n: длинные скрипты в песочнице
 
@@ -1872,7 +1894,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 ### 2026-11-17 — i18n: решения владельца об опасных действиях
 
 - `mercurius-i18n` `6c22e33`: предупреждение «ОПАСНО» и пометка внутреннего адреса на карточке, заметка о прочитанных
-  внешних данных, новые описания инструментов и правило системного промпта: владелец может разрешить любое действие.
+  внешних данных, новые описания инструментов и правило системного промпта: владелец агента может разрешить любое действие.
 
 ### 2026-11-17 — i18n: карточка дневного лимита группы
 
@@ -1891,7 +1913,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-11-17 — подключён i18n
 
-- Новый пакет `mercurius-i18n` (`1ceb9bd`, требование владельца 2026-11-17 — язык агента настраивается):
+- Новый пакет `mercurius-i18n` (`1ceb9bd`, требование владельца агента 2026-11-17 — язык агента настраивается):
   `Translator`, `CatalogTranslator`, `Plural`, `Lang` с `t()`/`tp()`, каталоги `lang/ru.php` и `lang/en.php`
   (пока ответы чата); проверка одинаковых ключей и подстановок. Устройство — [Язык агента](../brief/operations.md#язык-агента).
 
@@ -1910,18 +1932,18 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 - `mercurius-messenger` `5c4993d`: `IncomingMembership`, `MembershipHandler`, `UpdateParser::parseMembership()`,
   `ChatDispatcher::dispatchMembership()` — обновления `my_chat_member` в обход очереди чата; long polling
-  запрашивает их по умолчанию. Приложение передаёт их в `GroupGate`: карточка владельцу — сразу при добавлении.
+  запрашивает их по умолчанию. Приложение передаёт их в `GroupGate`: карточка владельцу агента — сразу при добавлении.
 
 ### 2026-11-17 — messenger: выход из чата
 
 - `mercurius-messenger` `3e5a367`: `Channel::leave()` и `TelegramApi::leaveChat()` — бот выходит из группы, которую
-  владелец не одобрил.
+  владелец агента не одобрил.
 
 ### 2026-11-17 — подключён mail-mcp
 
 - Новый пакет `mercurius-mail-mcp` (`6a68991`, решение владельца 2026-11-17 — почта встроенным клиентом IMAP/SMTP в
   виде MCP): `mail_folders`, `mail_list`, `mail_read` (только чтение, письма не помечаются прочитанными), `mail_send`
-  (необратимое — карточка владельца); проверка подлинности отправителя по `Authentication-Results` (образец — почтовый
+  (необратимое — карточка владельца агента); проверка подлинности отправителя по `Authentication-Results` (образец — почтовый
   адаптер hermes). Учётные данные сервер не хранит: приложение шлёт ящик из настроек агента в заголовках.
 - В приложении — сервис `mail-mcp` в compose и встроенный MCP-сервер `mail`; ящик — настройки `MAIL_*`.
 
@@ -1935,7 +1957,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 ### 2026-11-17 — messenger: удаление сообщения
 
 - `mercurius-messenger` `7ecab10`: `Channel::delete()` и `TelegramApi::deleteMessage()` — бот удаляет сообщение, в
-  котором владелец прислал секрет (`/secret`); сбой пишется в журнал, а не бросается.
+  котором владелец агента прислал секрет (`/secret`); сбой пишется в журнал, а не бросается.
 
 ### 2026-11-17 — messenger: тест правок после склеенных
 
@@ -1947,7 +1969,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 ### 2026-11-16 — llm: инструменты OpenAI без рассуждения
 
 - `mercurius-llm` `0907de0`: запрос OpenAI с инструментами — `reasoning_effort: none` (иначе 400 в Chat Completions,
-  проверено ключом владельца); модели, которые рассуждают всегда, в каталоге OpenAI без инструментов.
+  проверено ключом владельца агента); модели, которые рассуждают всегда, в каталоге OpenAI без инструментов.
 
 ### 2026-11-16 — llm: таймаут потока без событий
 

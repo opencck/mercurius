@@ -445,7 +445,7 @@ final class JobScheduler implements JobRuns {
     /** In whose name a job runs: the owner of its project, else whoever set it. */
     private function runnerOf(Job $job, ?\OpenCCK\Domain\Project\Project $project): Member {
         if ($project !== null) {
-            return ($project->ownerId === null ? $this->members->owner() : $this->members->find($project->ownerId)) ?? throw new \RuntimeException('the owner of the project is gone');
+            return ($project->ownerId === null ? $this->members->agentOwner() : $this->members->find($project->ownerId)) ?? throw new \RuntimeException('the owner of the project is gone');
         }
         return $this->members->find($job->memberId) ?? throw new \RuntimeException('member is gone');
     }
@@ -466,19 +466,19 @@ final class JobScheduler implements JobRuns {
     }
 
     private function policy(Member $member, Job $job, ?\OpenCCK\Domain\Project\Project $project = null): MemberPolicy {
-        $owner = $project !== null && $this->projectPolicies !== null ? $this->projectPolicies->of($project) : $this->policies->forMember($member);
+        $basePolicy = $project !== null && $this->projectPolicies !== null ? $this->projectPolicies->of($project) : $this->policies->forMember($member);
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a job of a project gets the project's
         //       connections, any other job its member's own
         // spec: brief/self-improvement.md#самоулучшение — the self-review has its white list and no connections
-        $owner = $job->title === 'self-review' ? $owner->withMcpContext(null) : $owner->withMcpContext($project !== null ? 'project:' . $project->id : 'member:' . $member->id, open: true, holder: $project === null ? null : $this->holders?->forProject($project));
-        $tools = array_values(array_diff($this->registry->names($owner), self::JOB_TOOLS));
+        $basePolicy = $job->title === 'self-review' ? $basePolicy->withMcpContext(null) : $basePolicy->withMcpContext($project !== null ? 'project:' . $project->id : 'member:' . $member->id, open: true, holder: $project === null ? null : $this->holders?->forProject($project));
+        $tools = array_values(array_diff($this->registry->names($basePolicy), self::JOB_TOOLS));
         if ($job->title === 'self-review') {
             $tools = array_values(array_intersect($tools, self::SELF_REVIEW_TOOLS));
         }
-        $limits = $owner->run->min(new RunLimits($owner->run->maxTurns, $this->tokenBudget, $owner->run->runTimeout, $owner->run->toolTimeout));
+        $limits = $basePolicy->run->min(new RunLimits($basePolicy->run->maxTurns, $this->tokenBudget, $basePolicy->run->runTimeout, $basePolicy->run->toolTimeout));
         // spec: brief/agent-loop.md#папка-контекста — the folder of the project goes with the rest of the policy: without
         //       it the job worked in the owner's own folder and did not find what the chat of the project left
-        return new MemberPolicy($tools, $limits, $owner->sandbox, $owner->mayRequestApproval, false, $owner->irreversible, mcpContext: $owner->mcpContext, mcpOpen: $owner->mcpOpen, holder: $owner->holder);
+        return new MemberPolicy($tools, $limits, $basePolicy->sandbox, $basePolicy->mayRequestApproval, false, $basePolicy->irreversible, mcpContext: $basePolicy->mcpContext, mcpOpen: $basePolicy->mcpOpen, holder: $basePolicy->holder);
     }
 
     private function execute(Job $job, int $number, ?string $event, string $source = 'webhook'): ?string {

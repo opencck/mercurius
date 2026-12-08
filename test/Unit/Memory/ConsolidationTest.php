@@ -50,7 +50,7 @@ final class ConsolidationTest extends AsyncTestCase {
         );
     }
 
-    private function add(string $text, float $trust = 0.8, string $scope = 'owner', int $age = 0, string $provenance = Fact::OWNER_SAID): Fact {
+    private function add(string $text, float $trust = 0.8, string $scope = 'owner', int $age = 0, string $provenance = Fact::AGENT_OWNER_SAID): Fact {
         $fact = $this->store->addFact($scope, Fact::KNOWLEDGE, $text, $this->analyzer->keys($text), $trust, $provenance, null);
         if ($age > 0) {
             $fact = $this->store->facts[$fact->id] = $fact->with(updatedAt: $this->now - $age);
@@ -128,7 +128,7 @@ final class ConsolidationTest extends AsyncTestCase {
         self::assertStringContainsString('противоречат друг другу (отрицание)', $text);
     }
 
-    public function testAPassByTheOwnersCommandIsReportedOnlyAsTheAnswer(): void {
+    public function testAPassByTheAgentOwnersCommandIsReportedOnlyAsTheAnswer(): void {
         // spec: brief/memory.md#консолидация-dreaming — /dream answers with the report; told as well, the owner got it twice
         $this->add('Бэкапы базы делаются каждую ночь на pve-02 в 3:00');
         $copy = $this->add('Каждую ночь в 3:00 делаются бэкапы базы на pve-02', 0.5, provenance: Fact::AGENT);
@@ -204,7 +204,7 @@ final class ConsolidationTest extends AsyncTestCase {
         self::assertStringNotContainsString('меньше', $this->consolidation->run(), 'the sleep does not tell of a loss');
     }
 
-    public function testQuietMemoryIsNotReportedToTheOwner(): void {
+    public function testQuietMemoryIsNotReportedToTheAgentOwner(): void {
         $this->add('Сервер pve-01 стоит в Хельсинки');
 
         self::assertSame('Проверено фактов: 1. Замечаний нет.', $this->consolidation->run());

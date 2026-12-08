@@ -35,7 +35,7 @@ final class ToolUseGuidanceTest extends TestCase {
         self::assertTrue((new ToolUseGuidance('auto'))->applies('openrouter:baidu/ernie-5.5-flash-preview:free'));
     }
 
-    public function testTheOwnerTurnsItOnOffOrNamesTheModels(): void {
+    public function testTheAgentOwnerTurnsItOnOffOrNamesTheModels(): void {
         self::assertTrue((new ToolUseGuidance('on'))->applies('anthropic:claude-opus-5'));
         self::assertFalse((new ToolUseGuidance('off'))->applies('openrouter:z-ai/glm-5.3'));
         $list = new ToolUseGuidance('nemotron, Muse');

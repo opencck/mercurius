@@ -56,7 +56,7 @@ final class McpManageTool implements Tool, GrantKeyed {
             return '';
         }
         $lines = [];
-        foreach (array_unique([$here, ...($who->isOwner() ? ['owners'] : [])]) as $context) {
+        foreach (array_unique([$here, ...($who->isAgentOwner() ? ['owners'] : [])]) as $context) {
             foreach ($this->connections->inContext($context) as $server) {
                 $note = trim($server->note);
                 $lines[] = sprintf('- %s: %s — %s%s', $context, $server->name, $server->status, $note === '' ? '' : ': ' . mb_substr($note, 0, 300));

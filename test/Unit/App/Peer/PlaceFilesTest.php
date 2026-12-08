@@ -154,7 +154,7 @@ final class PlaceFilesTest extends TestCase {
     }
 
     /** spec: brief/network.md#кто-пишет-в-ленте — people are told apart by a steady number, not by a name they may share */
-    public function testEveryPersonHasASteadyNumberAndTheOwnerIsMarked(): void {
+    public function testEveryPersonHasASteadyNumberAndTheAgentOwnerIsMarked(): void {
         $at = new DateTimeImmutable('2026-12-04T10:00:00Z');
         foreach ([['1', '111', 'Аня'], ['2', '222', 'Аня'], ['3', '111', 'Аня Новая'], ['4', '42', 'Сергей']] as [$id, $user, $name]) {
             $this->feed->put(new PlaceFeedEntry(0, 'telegram', '-100', '7', $id, PlaceFeedEntry::PERSON, $name, 'm' . $id, null, [], $at, $user));

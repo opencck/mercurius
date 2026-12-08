@@ -100,7 +100,7 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->member->isOwner()) {
+        if (!$context->member->isAgentOwner()) {
             return ToolResult::error(t('model.lists.owner_only'));
         }
         $action = Args::string($args, 'action') ?? 'list';

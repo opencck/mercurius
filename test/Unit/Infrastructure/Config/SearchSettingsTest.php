@@ -58,8 +58,8 @@ final class SearchSettingsTest extends AsyncTestCase {
     }
 
     public function testTheToolGivesTheTextOfTheSearchAndItsErrors(): void {
-        $owner = (new InMemoryMemberRepository())->ensureOwner('telegram', '42', 'Owner');
-        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+        $agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
         $ok = new WebSearchTool(new class implements SearchProvider {
             public function name(): string {
                 return 'fake';

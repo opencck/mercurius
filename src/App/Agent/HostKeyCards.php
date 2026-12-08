@@ -10,7 +10,7 @@ use Mercurius\Messenger\Channel;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Server\SshTarget;
-use OpenCCK\App\Service\OwnerDirectory;
+use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Repository\SshHostKeyRepository;
 use OpenCCK\Domain\Ssh\SshHostKey;
 
@@ -29,7 +29,7 @@ final class HostKeyCards implements CallbackHandler {
     public function __construct(
         private readonly SshHostKeyRepository $keys,
         private readonly Channel $channel,
-        private readonly OwnerDirectory|string $ownerChatId,
+        private readonly AgentOwnerDirectory|string $agentOwnerChatId,
     ) {}
 
     /**
@@ -40,7 +40,7 @@ final class HostKeyCards implements CallbackHandler {
         $user = $jump ? (string) $target->jumpUser : $target->user;
         $login = $user . '@' . $row->address;
         if ($changed) {
-            $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), sprintf(
+            $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(
                 t('agent.host_key_cards.klyuch_hosta_servera_izmenilsya_byl'),
                 $target->name,
                 $login,
@@ -51,7 +51,7 @@ final class HostKeyCards implements CallbackHandler {
             ]]));
             return;
         }
-        $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), sprintf(
+        $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(
             t('agent.host_key_cards.novyy_server_otpechatok_klyucha_hosta'),
             $target->name,
             $user,

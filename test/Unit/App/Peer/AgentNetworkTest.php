@@ -46,7 +46,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         $this->leaderKey = AgentIdentity::generate();
         $this->followerKey = AgentIdentity::generate();
         $this->follower = new AgentStack($llm);
-        $this->follower->members->ensureOwner('telegram', '42', 'Owner of follower');
+        $this->follower->members->ensureAgentOwner('telegram', '42', 'Owner of follower');
         $this->followerPeers = new InMemoryPeerRepository();
         $this->server = new A2aServer(
             $this->followerPeers,
@@ -76,7 +76,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertStringContainsString('может подключаться', $network->allow('leader', $this->leaderKey->fingerprint(), Role::user()));
     }
 
-    private function network(InMemoryPeerRepository $peers, AgentStack $stack, AgentIdentity $key, string $self, ?Member $owner, ?Vault $vault = null): PeerNetwork {
+    private function network(InMemoryPeerRepository $peers, AgentStack $stack, AgentIdentity $key, string $self, ?Member $agentOwner, ?Vault $vault = null): PeerNetwork {
         return new PeerNetwork(
             $peers,
             $stack->members,
@@ -88,7 +88,7 @@ final class AgentNetworkTest extends AsyncTestCase {
             $self,
             new NullLogger(),
             $key,
-            static fn(): ?Member => $owner,
+            static fn(): ?Member => $agentOwner,
         );
     }
 
@@ -200,9 +200,9 @@ final class AgentNetworkTest extends AsyncTestCase {
     public function testANeighbourIsAddedOnlyWhenItsCardProvesTheKey(): void {
         $this->follower(new ScriptedLlm([]));
         $leader = new AgentStack(new ScriptedLlm([]));
-        $owner = $leader->members->ensureOwner('telegram', '7', 'Owner of leader');
+        $agentOwner = $leader->members->ensureAgentOwner('telegram', '7', 'Owner of leader');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->put('m-entrance', 'token', self::ENTRANCE, $owner);
+        $vault->put('m-entrance', 'token', self::ENTRANCE, $agentOwner);
         // M answers at its own address with the card of the follower: the key of someone else, asked on M's behalf
         $server = $this->server;
         $relay = new class($server) implements \Amp\Http\Client\DelegateHttpClient {
@@ -214,10 +214,10 @@ final class AgentNetworkTest extends AsyncTestCase {
                 return new \Amp\Http\Client\Response('1.1', 200, null, [], json_encode($this->server->card($nonce), JSON_THROW_ON_ERROR), $request);
             }
         };
-        $network = new PeerNetwork(new InMemoryPeerRepository(), $leader->members, $vault, new A2aClient(new HttpClient($relay, []), $this->leaderKey), $leader->conversations, $leader->transcript, $leader->channel, self::LEADER, new NullLogger(), $this->leaderKey, static fn(): Member => $owner);
+        $network = new PeerNetwork(new InMemoryPeerRepository(), $leader->members, $vault, new A2aClient(new HttpClient($relay, []), $this->leaderKey), $leader->conversations, $leader->transcript, $leader->channel, self::LEADER, new NullLogger(), $this->leaderKey, static fn(): Member => $agentOwner);
 
         try {
-            $network->add($owner, 'm', 'https://m.example', 'm-entrance');
+            $network->add($agentOwner, 'm', 'https://m.example', 'm-entrance');
             self::fail('a card with a key proven for another address was taken');
         } catch (\DomainException $e) {
             self::assertStringContainsString('ключ', $e->getMessage());
@@ -296,11 +296,11 @@ final class AgentNetworkTest extends AsyncTestCase {
     public function testTheLeaderDelegatesChecksWhoAnsweredAndGetsTheAnswerAsData(): void {
         $this->follower(new ScriptedLlm([ScriptedLlm::text('Столица Франции — Париж.')]));
         $leader = new AgentStack(new ScriptedLlm([]));
-        $owner = $leader->members->ensureOwner('telegram', '7', 'Owner of leader');
+        $agentOwner = $leader->members->ensureAgentOwner('telegram', '7', 'Owner of leader');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->put('follower-entrance', 'token', self::ENTRANCE, $owner);
+        $vault->put('follower-entrance', 'token', self::ENTRANCE, $agentOwner);
         $leaderPeers = new InMemoryPeerRepository();
-        $network = $this->network($leaderPeers, $leader, $this->leaderKey, self::LEADER, $owner, $vault);
+        $network = $this->network($leaderPeers, $leader, $this->leaderKey, self::LEADER, $agentOwner, $vault);
         $ended = [];
         $network->onFinished(static function (\OpenCCK\Domain\Peer\OutgoingTask $out) use (&$ended): void {
             $ended[] = $out;
@@ -310,14 +310,14 @@ final class AgentNetworkTest extends AsyncTestCase {
             $tainted[] = [$conversationId, $source];
         });
 
-        $added = $network->add($owner, 'follower', self::FOLLOWER, 'follower-entrance');
+        $added = $network->add($agentOwner, 'follower', self::FOLLOWER, 'follower-entrance');
         self::assertStringContainsString($this->followerKey->fingerprint(), $added, 'the owner sees the key to compare');
         self::assertStringContainsString('/peer allow <имя для меня> ' . $this->leaderKey->fingerprint(), $added);
 
         $leader->say('привет', '7');
-        $conversation = $leader->conversations->openConversation($owner->id, 'telegram', '7');
+        $conversation = $leader->conversations->openConversation($agentOwner->id, 'telegram', '7');
         $tool = new PeerDelegateTool($network, $leaderPeers, $leader->conversations);
-        $result = $tool->execute(['peer' => 'follower', 'task' => 'Какая столица Франции?'], new ToolContext(1, $conversation, $owner, new NullCancellation()));
+        $result = $tool->execute(['peer' => 'follower', 'task' => 'Какая столица Франции?'], new ToolContext(1, $conversation, $agentOwner, new NullCancellation()));
         self::assertFalse($result->isError, $result->content);
         self::assertStringContainsString('Задача #1 отдана соседу «follower»', $result->content);
 
@@ -338,7 +338,7 @@ final class AgentNetworkTest extends AsyncTestCase {
 
         // Someone else at the follower's address: answers signed by another key are refused.
         $leaderPeers->addPeer('follower', self::FOLLOWER, 'follower-entrance', AgentIdentity::generate()->publicKey, null);
-        $impostor = $tool->execute(['peer' => 'follower', 'task' => 'ещё вопрос'], new ToolContext(1, $conversation, $owner, new NullCancellation()));
+        $impostor = $tool->execute(['peer' => 'follower', 'task' => 'ещё вопрос'], new ToolContext(1, $conversation, $agentOwner, new NullCancellation()));
         self::assertTrue($impostor->isError);
         self::assertStringContainsString('не ключом этого соседа', $impostor->content);
     }
@@ -380,14 +380,14 @@ final class AgentNetworkTest extends AsyncTestCase {
     public function testATaskOfATaskCarriesEachInstanceOnceInItsPath(): void {
         $this->follower(new ScriptedLlm([ScriptedLlm::text('ок')]));
         $leader = new AgentStack(new ScriptedLlm([]));
-        $owner = $leader->members->ensureOwner('telegram', '7', 'Owner of leader');
+        $agentOwner = $leader->members->ensureAgentOwner('telegram', '7', 'Owner of leader');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->put('follower-entrance', 'token', self::ENTRANCE, $owner);
-        $network = $this->network(new InMemoryPeerRepository(), $leader, $this->leaderKey, self::LEADER, $owner, $vault);
-        $network->add($owner, 'follower', self::FOLLOWER, 'follower-entrance');
+        $vault->put('follower-entrance', 'token', self::ENTRANCE, $agentOwner);
+        $network = $this->network(new InMemoryPeerRepository(), $leader, $this->leaderKey, self::LEADER, $agentOwner, $vault);
+        $network->add($agentOwner, 'follower', self::FOLLOWER, 'follower-entrance');
 
         // the run is a task that came from someone else: its stored path already ends with this instance
-        $network->delegate($owner, 'follower', 'Сделай', A2aServer::CHANNEL, 'a2a-1-ctx', 1, ['https://first.example', self::LEADER]);
+        $network->delegate($agentOwner, 'follower', 'Сделай', A2aServer::CHANNEL, 'a2a-1-ctx', 1, ['https://first.example', self::LEADER]);
 
         $first = array_key_first($this->followerPeers->tasks);
         self::assertNotNull($first);
@@ -398,15 +398,15 @@ final class AgentNetworkTest extends AsyncTestCase {
     public function testTheLeadersTraceShowsTheRemoteRunAndItsSpend(): void {
         $this->follower(new ScriptedLlm([ScriptedLlm::text('Готово.', 1200, 300)]));
         $leader = new AgentStack(new ScriptedLlm([]));
-        $owner = $leader->members->ensureOwner('telegram', '7', 'Owner of leader');
+        $agentOwner = $leader->members->ensureAgentOwner('telegram', '7', 'Owner of leader');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->put('follower-entrance', 'token', self::ENTRANCE, $owner);
+        $vault->put('follower-entrance', 'token', self::ENTRANCE, $agentOwner);
         $leaderPeers = new InMemoryPeerRepository();
-        $network = $this->network($leaderPeers, $leader, $this->leaderKey, self::LEADER, $owner, $vault);
-        $network->add($owner, 'follower', self::FOLLOWER, 'follower-entrance');
-        $conversation = $leader->conversations->openConversation($owner->id, 'telegram', '7');
+        $network = $this->network($leaderPeers, $leader, $this->leaderKey, self::LEADER, $agentOwner, $vault);
+        $network->add($agentOwner, 'follower', self::FOLLOWER, 'follower-entrance');
+        $conversation = $leader->conversations->openConversation($agentOwner->id, 'telegram', '7');
 
-        $result = (new PeerDelegateTool($network, $leaderPeers, $leader->conversations))->execute(['peer' => 'follower', 'task' => 'Сделай'], new ToolContext(41, $conversation, $owner, new NullCancellation()));
+        $result = (new PeerDelegateTool($network, $leaderPeers, $leader->conversations))->execute(['peer' => 'follower', 'task' => 'Сделай'], new ToolContext(41, $conversation, $agentOwner, new NullCancellation()));
         self::assertFalse($result->isError, $result->content);
         delay(0.05);
         $network->poll();
@@ -444,15 +444,15 @@ final class AgentNetworkTest extends AsyncTestCase {
         $this->server->useAgentPosts($posts);
 
         $leader = new AgentStack(new ScriptedLlm([]));
-        $owner = $leader->members->ensureOwner('telegram', '7', 'Owner of leader');
+        $agentOwner = $leader->members->ensureAgentOwner('telegram', '7', 'Owner of leader');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->put('follower-entrance', 'token', self::ENTRANCE, $owner);
+        $vault->put('follower-entrance', 'token', self::ENTRANCE, $agentOwner);
         $leaderPeers = new InMemoryPeerRepository();
-        $network = $this->network($leaderPeers, $leader, $this->leaderKey, self::LEADER, $owner, $vault);
-        $network->add($owner, 'follower', self::FOLLOWER, 'follower-entrance');
-        $conversation = $leader->conversations->openConversation($owner->id, 'telegram', '7');
+        $network = $this->network($leaderPeers, $leader, $this->leaderKey, self::LEADER, $agentOwner, $vault);
+        $network->add($agentOwner, 'follower', self::FOLLOWER, 'follower-entrance');
+        $conversation = $leader->conversations->openConversation($agentOwner->id, 'telegram', '7');
         $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($network, $leader->conversations);
-        return [$tool, new ToolContext(41, $conversation, $owner, new NullCancellation()), $network, $leaderPeers, $posts];
+        return [$tool, new ToolContext(41, $conversation, $agentOwner, new NullCancellation()), $network, $leaderPeers, $posts];
     }
 
     /** spec: brief/network.md#сообщения-агента-в-места — the places of a neighbour, a message and a question there */
@@ -511,13 +511,13 @@ final class AgentNetworkTest extends AsyncTestCase {
             static fn(): array => ['name' => 'Follower', 'url' => self::FOLLOWER . '/.well-known/agent-card.json', 'transport' => 'http', 'ws' => '', 'fingerprint' => 'SHA256:f', 'publicKey' => 'PEM'],
         ));
         $leader = new AgentStack(new ScriptedLlm([]));
-        $owner = $leader->members->ensureOwner('telegram', '7', 'Owner of leader');
+        $agentOwner = $leader->members->ensureAgentOwner('telegram', '7', 'Owner of leader');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->put('follower-entrance', 'token', self::ENTRANCE, $owner);
-        $network = $this->network(new InMemoryPeerRepository(), $leader, $this->leaderKey, self::LEADER, $owner, $vault);
-        $network->add($owner, 'follower', self::FOLLOWER, 'follower-entrance');
+        $vault->put('follower-entrance', 'token', self::ENTRANCE, $agentOwner);
+        $network = $this->network(new InMemoryPeerRepository(), $leader, $this->leaderKey, self::LEADER, $agentOwner, $vault);
+        $network->add($agentOwner, 'follower', self::FOLLOWER, 'follower-entrance');
         $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerDirectoryTool(new \OpenCCK\App\Peer\PeerDirectory(new InMemoryPeerRepository(), static fn(): array => [], static fn(): array => ['name' => '', 'url' => '', 'transport' => '', 'ws' => '', 'fingerprint' => '', 'publicKey' => '']), $network);
-        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         $refused = $tool->execute(['peer' => 'follower'], $context);
         self::assertTrue($refused->isError, 'the role the neighbour gave has no permission peers');
@@ -535,50 +535,50 @@ final class AgentNetworkTest extends AsyncTestCase {
     }
 
     /** spec: brief/network.md#справочник-сети — the owner hides an agent from the directory and shows it again */
-    public function testTheOwnerHidesAnAgentFromTheDirectory(): void {
+    public function testTheAgentOwnerHidesAnAgentFromTheDirectory(): void {
         $this->follower(new ScriptedLlm([]));
         $leader = new AgentStack(new ScriptedLlm([]));
-        $owner = $leader->members->ensureOwner('telegram', '7', 'Owner of leader');
+        $agentOwner = $leader->members->ensureAgentOwner('telegram', '7', 'Owner of leader');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->put('follower-entrance', 'token', self::ENTRANCE, $owner);
+        $vault->put('follower-entrance', 'token', self::ENTRANCE, $agentOwner);
         $peers = new InMemoryPeerRepository();
-        $network = $this->network($peers, $leader, $this->leaderKey, self::LEADER, $owner, $vault);
-        $network->add($owner, 'follower', self::FOLLOWER, 'follower-entrance');
+        $network = $this->network($peers, $leader, $this->leaderKey, self::LEADER, $agentOwner, $vault);
+        $network->add($agentOwner, 'follower', self::FOLLOWER, 'follower-entrance');
         $commands = new \OpenCCK\App\Service\PeerCommands($network, $peers);
 
-        $hidden = $commands->handle($owner, 'hide follower');
+        $hidden = $commands->handle($agentOwner, 'hide follower');
 
         self::assertSame(['follower'], $peers->hidden());
         self::assertStringContainsString('follower', $hidden);
-        self::assertNotSame($hidden, $commands->handle($owner, 'hide follower'), 'hidden already is said so');
+        self::assertNotSame($hidden, $commands->handle($agentOwner, 'hide follower'), 'hidden already is said so');
         self::assertStringContainsString(t('peer.peer_network.hidden'), $network->text(), '/peers marks the hidden agent');
-        $commands->handle($owner, 'show follower');
+        $commands->handle($agentOwner, 'show follower');
         self::assertSame([], $peers->hidden());
     }
 
     public function testFilesGoAheadOfTheTaskAndComeBackWithTheAnswer(): void {
         $this->follower(new ScriptedLlm([ScriptedLlm::text('Отчёт готов, файл приложен.')]));
         $leader = new AgentStack(new ScriptedLlm([]));
-        $owner = $leader->members->ensureOwner('telegram', '7', 'Owner of leader');
+        $agentOwner = $leader->members->ensureAgentOwner('telegram', '7', 'Owner of leader');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $vault->put('follower-entrance', 'token', self::ENTRANCE, $owner);
-        $network = $this->network(new InMemoryPeerRepository(), $leader, $this->leaderKey, self::LEADER, $owner, $vault);
-        $network->add($owner, 'follower', self::FOLLOWER, 'follower-entrance');
+        $vault->put('follower-entrance', 'token', self::ENTRANCE, $agentOwner);
+        $network = $this->network(new InMemoryPeerRepository(), $leader, $this->leaderKey, self::LEADER, $agentOwner, $vault);
+        $network->add($agentOwner, 'follower', self::FOLLOWER, 'follower-entrance');
 
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
-        $sandbox->files[$owner->id]['tables/data.csv'] = "a;b\n1;2";
-        $conversation = $leader->conversations->openConversation($owner->id, 'telegram', '7');
+        $sandbox->files[$agentOwner->id]['tables/data.csv'] = "a;b\n1;2";
+        $conversation = $leader->conversations->openConversation($agentOwner->id, 'telegram', '7');
         $tool = new PeerDelegateTool($network, new InMemoryPeerRepository(), $leader->conversations, $sandbox);
         $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true);
-        $lost = $tool->execute(['task' => 'Сделай отчёт', 'files' => ['tables/data.csv']], new ToolContext(1, $conversation, $owner, new NullCancellation(), $policy));
+        $lost = $tool->execute(['task' => 'Сделай отчёт', 'files' => ['tables/data.csv']], new ToolContext(1, $conversation, $agentOwner, new NullCancellation(), $policy));
         self::assertTrue($lost->isError, 'a task without a neighbour is an error, not the list of neighbours');
         // spec: brief/network.md#справочник-сети — who is not an owner gets the names of neighbours, not where their tokens lie
         $helper = $leader->members->createAgent('helper', \OpenCCK\Domain\Entity\Role::user());
         $named = $tool->execute([], new ToolContext(1, $conversation, $helper, new NullCancellation(), $policy));
         self::assertStringContainsString('follower', $named->content);
         self::assertStringNotContainsString('follower-entrance', $named->content);
-        self::assertStringContainsString('follower-entrance', $tool->execute([], new ToolContext(1, $conversation, $owner, new NullCancellation(), $policy))->content, 'the owner sees all, as in /peers');
-        $given = $tool->execute(['peer' => 'follower', 'task' => 'Сделай отчёт по таблице', 'files' => ['tables/data.csv']], new ToolContext(1, $conversation, $owner, new NullCancellation(), $policy));
+        self::assertStringContainsString('follower-entrance', $tool->execute([], new ToolContext(1, $conversation, $agentOwner, new NullCancellation(), $policy))->content, 'the owner sees all, as in /peers');
+        $given = $tool->execute(['peer' => 'follower', 'task' => 'Сделай отчёт по таблице', 'files' => ['tables/data.csv']], new ToolContext(1, $conversation, $agentOwner, new NullCancellation(), $policy));
         self::assertFalse($given->isError, $given->content);
         self::assertStringContainsString('data.csv', $given->content);
         delay(0.05);

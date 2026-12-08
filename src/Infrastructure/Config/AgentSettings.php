@@ -72,7 +72,7 @@ final class AgentSettings {
         return (float) $value;
     }
 
-    public function ownerLimits(): RunLimits {
+    public function agentOwnerLimits(): RunLimits {
         return new RunLimits($this->maxTurns, $this->tokenBudget, $this->runTimeout, $this->toolTimeout);
     }
 }

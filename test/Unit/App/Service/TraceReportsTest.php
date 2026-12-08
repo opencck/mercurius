@@ -39,7 +39,7 @@ final class TraceReportsTest extends AsyncTestCase {
         );
         $this->traces = new InMemoryTraceRepository();
         $this->stack = new AgentStack(reports: new TraceReports($this->figures, $this->traces));
-        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     public function testTheListOfRunsNamesTheOtherModelsThatCostMoney(): void {
@@ -121,7 +121,7 @@ final class TraceReportsTest extends AsyncTestCase {
     }
 
     public function testUsageAndDelegationAreSplitByThePromptVersion(): void {
-        // spec: brief/operations.md#команды-и-отчёты-владельца — /usage and /delegation by prompt_version
+        // spec: brief/operations.md#команды-и-отчёты-владельца-агента — /usage and /delegation by prompt_version
         $this->figures->usageVersions = [['version' => 3, 'runs' => 8, 'calls' => 30, 'cost' => 0.5], ['version' => null, 'runs' => 2, 'calls' => 4, 'cost' => 0.01]];
         $this->figures->delegationVersions = [['version' => 3, 'top' => 8, 'delegating' => 2, 'workers' => 5, 'cost' => 0.2]];
 
@@ -137,7 +137,7 @@ final class TraceReportsTest extends AsyncTestCase {
     }
 
     public function testUsageShowsToolsAndTheLongestStepsAndDelegationTheOrchestratorsShare(): void {
-        // spec: brief/operations.md#команды-и-отчёты-владельца — tools, the longest steps, the orchestrator's share of tokens
+        // spec: brief/operations.md#команды-и-отчёты-владельца-агента — tools, the longest steps, the orchestrator's share of tokens
         $this->figures->tools = [['name' => 'web_read', 'calls' => 12, 'errors' => 3, 'avg_ms' => 2400]];
         $this->figures->longest = [['run' => 7, 'kind' => 'tool', 'name' => 'browser', 'ms' => 95_000]];
         $this->figures->delegationTokens = ['orchestrator' => 30_000, 'workers' => 90_000];
@@ -154,7 +154,7 @@ final class TraceReportsTest extends AsyncTestCase {
     }
 
     public function testRunsTakeACountAndAStatus(): void {
-        // spec: brief/operations.md#команды-и-отчёты-владельца — /runs <count> <status>
+        // spec: brief/operations.md#команды-и-отчёты-владельца-агента — /runs <count> <status>
         $this->stack->say('/runs 3 failed');
         $this->lastText();
 
@@ -166,7 +166,7 @@ final class TraceReportsTest extends AsyncTestCase {
     }
 
     public function testAStepGivesItsPromptAndAnswerAsAFile(): void {
-        // spec: brief/operations.md#команды-и-отчёты-владельца — /trace <run> <step>: the payload of the step
+        // spec: brief/operations.md#команды-и-отчёты-владельца-агента — /trace <run> <step>: the payload of the step
         $run = $this->traces->openRun(42, 'openrouter:x/model');
         $this->traces->record(new TraceSpan(42, $run, TraceSpan::TOOL, 'web_read', new DateTimeImmutable(), 300, TraceSpan::OK));
         $model = $this->traces->record(new TraceSpan(42, $run, TraceSpan::MODEL, 'openrouter:x/model', new DateTimeImmutable(), 1200, TraceSpan::OK));
@@ -231,7 +231,7 @@ final class TraceReportsTest extends AsyncTestCase {
         self::assertMatchesRegularExpression('/\n\s{4,}tool web_read/u', $text, 'the worker\'s steps are indented under it');
     }
 
-    public function testTheTraceOfARunOfAFormerOwnerIsNotShown(): void {
+    public function testTheTraceOfARunOfAFormerAgentOwnerIsNotShown(): void {
         $this->traces->openRun(43, 'openrouter:x/model');
         $this->traces->closeRun(43, TraceSpan::OK, 100, null);
         $reports = new TraceReports($this->figures, $this->traces, hiddenRun: static fn(int $runId): bool => $runId === 43);
@@ -292,12 +292,12 @@ final class TraceReportsTest extends AsyncTestCase {
         self::assertNull($this->figures->since);
     }
 
-    public function testReportsAreForTheOwnerOnly(): void {
+    public function testReportsAreForTheAgentOwnerOnly(): void {
         $this->stack->say('привет', '99');
         $this->stack->press('pv:2:u');
         foreach (['/usage', '/runs', '/trace 42'] as $command) {
             $this->stack->say($command, '99');
-            self::assertSame(\Mercurius\I18n\t(ChatService::OWNER_ONLY), $this->lastText(), $command);
+            self::assertSame(\Mercurius\I18n\t(ChatService::AGENT_OWNER_ONLY), $this->lastText(), $command);
         }
     }
 

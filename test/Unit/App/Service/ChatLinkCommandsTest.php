@@ -25,7 +25,7 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm());
         $this->stack->chat->useLinks(new AccountLinks($this->stack->members, new InMemoryAccountLinkRepository(), new InMemoryMemberMerge($this->stack->members), $this->stack->channel, 'owners'));
-        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     private function code(string $userId): string {

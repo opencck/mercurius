@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
  * How the application reaches Telegram: directly, through a proxy, through VLESS; the cloud Bot API or a local server.
  */
 final class TelegramRouteTest extends TestCase {
-    private const BASE = ['TELEGRAM_BOT_TOKEN' => '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'TELEGRAM_ADMIN_ID' => '42'];
+    private const BASE = ['TELEGRAM_BOT_TOKEN' => '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'TELEGRAM_AGENT_OWNER_ID' => '42'];
 
     /** @param array<string, string> $env */
     private static function settings(array $env): TelegramSettings {
@@ -127,15 +127,15 @@ final class TelegramRouteTest extends TestCase {
         self::assertTrue(TelegramSettings::fromEnv(self::BASE, null)->enabled);
     }
 
-    public function testAnOwnerIdWithoutATokenIsAMistakeNamedAsSuch(): void {
+    public function testAnAgentOwnerIdWithoutATokenIsAMistakeNamedAsSuch(): void {
         $this->expectException(ConfigException::class);
         $this->expectExceptionMessage('TELEGRAM_BOT_TOKEN');
-        TelegramSettings::fromEnv(['TELEGRAM_ADMIN_ID' => '42'], null);
+        TelegramSettings::fromEnv(['TELEGRAM_AGENT_OWNER_ID' => '42'], null);
     }
 
-    public function testATokenStillNeedsTheOwner(): void {
+    public function testATokenStillNeedsTheAgentOwner(): void {
         $this->expectException(ConfigException::class);
-        $this->expectExceptionMessage('TELEGRAM_ADMIN_ID');
+        $this->expectExceptionMessage('TELEGRAM_AGENT_OWNER_ID');
         TelegramSettings::fromEnv(['TELEGRAM_BOT_TOKEN' => self::BASE['TELEGRAM_BOT_TOKEN']], null);
     }
 }

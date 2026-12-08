@@ -87,7 +87,7 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         self::assertNull($this->projects->memberLevel($mine->id, $this->memberId));
     }
 
-    public function testAProjectPassesToANewOwnerAndTakesThePlaceOfAnEmptyOne(): void {
+    public function testAProjectPassesToANewAgentOwnerAndTakesThePlaceOfAnEmptyOne(): void {
         // spec: brief/participants.md#доступ-к-проектам-и-передача — a project is handed over with the consent of the one who takes it
         $empty = $this->projects->create('Поиск', '');
         $this->projects->activate('telegram', '-100', $empty->id, '4');
@@ -103,7 +103,7 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         self::assertSame([], $this->projects->offersTo($this->memberId));
 
         try {
-            $this->projects->setOwner($theirs->id, null);
+            $this->projects->setProjectOwner($theirs->id, null);
             self::fail('the new owner has a project of that name');
         } catch (DomainException) {
         }
@@ -111,7 +111,7 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         self::assertNull($this->projects->find($empty->id));
         self::assertSame($theirs->id, $this->projects->active('telegram', '-100', '4')?->id, 'the topic of the empty project is now the topic of this one');
 
-        self::assertNull($this->projects->setOwner($theirs->id, null)?->ownerId);
+        self::assertNull($this->projects->setProjectOwner($theirs->id, null)?->ownerId);
         self::assertTrue($this->projects->settle($offer->id, 'accepted'));
         self::assertFalse($this->projects->settle($offer->id, 'declined'), 'settled once');
         self::assertSame([], $this->projects->offersTo(null));
@@ -127,7 +127,7 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         self::assertSame('Главный проект', $this->projects->relation($project->id, $this->memberId));
     }
 
-    public function testEachForumTopicHasItsOwnProjectAndTheOwnerIsKept(): void {
+    public function testEachForumTopicHasItsOwnProjectAndTheAgentOwnerIsKept(): void {
         $chat = $this->projects->create('Чат', '');
         $topic = $this->projects->create('Тема', '', $this->memberId);
 

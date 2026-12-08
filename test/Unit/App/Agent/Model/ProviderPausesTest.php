@@ -42,7 +42,7 @@ final class ProviderPausesTest extends AsyncTestCase {
         return new LlmException(ErrorKind::RateLimited, 'Claude subscription: limit', 429, null, null, self::RESET);
     }
 
-    public function testTheWordsOfTheProviderReachTheOwnerWithTheNotice(): void {
+    public function testTheWordsOfTheProviderReachTheAgentOwnerWithTheNotice(): void {
         // spec: brief/models.md#лимиты-подписки-и-переход-на-модель-категории — seen live: the notice guessed «verify the
         //       account or accept the terms» while Google said the account is not eligible where it is
         $heard = [];
@@ -103,7 +103,7 @@ final class ProviderPausesTest extends AsyncTestCase {
         self::assertSame([['kimi', ProviderPauses::LIMIT, self::RESET]], $this->told);
     }
 
-    public function testALostSignInOfASubscriptionPausesItUntilTheOwnerSignsIn(): void {
+    public function testALostSignInOfASubscriptionPausesItUntilTheAgentOwnerSignsIn(): void {
         $pauses = $this->pauses();
         $auth = new LlmException(ErrorKind::Auth, 'not signed in', 401);
         $router = new ProviderRouter(['claude' => new ScriptedLlm([$auth]), 'openai' => new ScriptedLlm([$auth])], null, $pauses);
@@ -174,7 +174,7 @@ final class ProviderPausesTest extends AsyncTestCase {
         self::assertNull($pauses->anyOf('kimi'));
     }
 
-    public function testTheOwnerHearsWhichModelThePlanLacksAndUntilWhen(): void {
+    public function testTheAgentOwnerHearsWhichModelThePlanLacksAndUntilWhen(): void {
         $text = ProviderPauses::notice('kimi:kimi-for-coding-highspeed', ProviderPauses::PLAN, self::RESET, 'Your current subscription does not have access to kimi-for-coding-highspeed.');
 
         self::assertSame(sprintf(\Mercurius\I18n\t('models.provider_plan'), 'kimi:kimi-for-coding-highspeed', gmdate('Y-m-d H:i', self::RESET) . ' UTC'), explode("\n", $text)[0]);

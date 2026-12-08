@@ -40,7 +40,7 @@ final class ProjectPoliciesTest extends TestCase {
     protected function setUp(): void {
         $this->projects = new InMemoryProjectRepository();
         $this->members = new InMemoryMemberRepository();
-        $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 1_000_000, 900, 120));
         $this->alice = $this->member('51', 'Алиса');
         $this->bob = $this->member('52', 'Боб');
@@ -68,21 +68,21 @@ final class ProjectPoliciesTest extends TestCase {
         return $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? throw new \RuntimeException('no member');
     }
 
-    public function testANewProjectHasTheRightsOfItsOwner(): void {
+    public function testANewProjectHasTheRightsOfItsAgentOwner(): void {
         $policy = $this->rights->of($this->project);
 
         self::assertSame(['read_file', 'web_read', 'ssh_run'], $policy->tools);
         self::assertSame(200_000, $policy->run->tokenBudget);
     }
 
-    public function testAProjectDoesNotGetAToolItsOwnerHasNot(): void {
+    public function testAProjectDoesNotGetAToolItsAgentOwnerHasNot(): void {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('http_request');
 
         $this->rights->grant($this->project, 'http_request');
     }
 
-    public function testTheOwnerNarrowsTheProjectAndALimitAboveTheirOwnIsRefused(): void {
+    public function testTheAgentOwnerNarrowsTheProjectAndALimitAboveTheirOwnIsRefused(): void {
         $this->rights->revoke($this->project, 'ssh_run');
         $this->rights->limit($this->project, 'token_budget', 50_000);
 
@@ -99,7 +99,7 @@ final class ProjectPoliciesTest extends TestCase {
         self::assertContains('ssh_run', $this->rights->of($this->project)->tools ?? []);
     }
 
-    public function testAnOwnerWithoutALimitOfAddressSpaceChangesTheProjectAndSetsOne(): void {
+    public function testAnAgentOwnerWithoutALimitOfAddressSpaceChangesTheProjectAndSetsOne(): void {
         // the sandbox of the agent's owner has memory_bytes 0 — no limit of the address space; the first change of the
         // project's rights starts from them and must not fail on that 0
         $policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 1_000_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(1_000_000_000, 64, 600, 0, 4));
@@ -123,7 +123,7 @@ final class ProjectPoliciesTest extends TestCase {
         self::assertSame(2_000_000_000, self::memory($rights->of($project)), 'an owner without a limit may give the project one');
     }
 
-    public function testWhenTheOwnerLosesAToolTheProjectLosesItAndTheLimitGoesDown(): void {
+    public function testWhenTheAgentOwnerLosesAToolTheProjectLosesItAndTheLimitGoesDown(): void {
         $this->rights->limit($this->project, 'token_budget', 150_000);
         $this->policies->update($this->alice, ['tools' => ['read_file'], 'token_budget' => 100_000]);
 
@@ -156,9 +156,9 @@ final class ProjectPoliciesTest extends TestCase {
         self::assertNull($this->rights->forRun($this->project, $stranger), 'no access — the usual rights');
     }
 
-    public function testAProjectPassedOnIsNarrowedToItsNewOwner(): void {
+    public function testAProjectPassedOnIsNarrowedToItsNewAgentOwner(): void {
         $this->rights->revoke($this->project, 'ssh_run');
-        $this->projects->setOwner($this->project->id, $this->bob->id);
+        $this->projects->setProjectOwner($this->project->id, $this->bob->id);
         $moved = $this->projects->find($this->project->id);
         self::assertNotNull($moved);
 

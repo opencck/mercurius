@@ -19,13 +19,13 @@ use OpenCCK\Test\Support\InMemoryPolicyRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 
 final class MembersToolTest extends AsyncTestCase {
-    public function testTheOwnerDecidesTheRoleOfAMemberWithoutACard(): void {
+    public function testTheAgentOwnerDecidesTheRoleOfAMemberWithoutACard(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Сергей Иванов');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Сергей Иванов');
         $roman = $members->createVisitor('telegram', '529769761', 'Roman');
         $policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120));
         $tool = new MembersTool($members, $policies);
-        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         self::assertSame(\OpenCCK\Domain\Agent\DangerClass::Read, $tool->danger([]));
         // spec: brief/participants.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
@@ -37,7 +37,7 @@ final class MembersToolTest extends AsyncTestCase {
 
         $tool->execute(['action' => 'decide', 'id' => $roman->id, 'role' => 'rejected'], $context);
         self::assertSame(MemberStatus::Rejected, $members->find($roman->id)?->status, 'a decision can be changed');
-        self::assertTrue($tool->execute(['action' => 'decide', 'id' => $owner->id, 'role' => 'user'], $context)->isError, 'the owner stays the owner');
+        self::assertTrue($tool->execute(['action' => 'decide', 'id' => $agentOwner->id, 'role' => 'user'], $context)->isError, 'the owner stays the owner');
         self::assertTrue($tool->execute(['action' => 'decide', 'id' => $roman->id, 'role' => 'admin'], new ToolContext(1, 2, $roman, new NullCancellation()))->isError, 'only the owner decides');
     }
 
@@ -47,35 +47,35 @@ final class MembersToolTest extends AsyncTestCase {
         Role::define('steward', 'Распорядитель', 16, [Permission::Tools, Permission::Members]);
         try {
             $members = new InMemoryMemberRepository();
-            $owner = $members->ensureOwner('telegram', '42', 'Владелец');
+            $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Владелец');
             $steward = new Member(2, MemberType::Human, Role::of('steward'), 'Распорядитель', MemberStatus::Active);
             $members->put($steward, 'telegram', '2');
             $guest = $members->createVisitor('telegram', '3', 'Гость');
             $tool = new MembersTool($members, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));
-            $byOwner = new ToolContext(1, 1, $owner, new NullCancellation());
+            $byAgentOwner = new ToolContext(1, 1, $agentOwner, new NullCancellation());
             $bySteward = new ToolContext(1, 2, $steward, new NullCancellation());
 
-            self::assertFalse($tool->execute(['action' => 'decide', 'id' => $guest->id, 'role' => 'trader'], $byOwner)->isError);
+            self::assertFalse($tool->execute(['action' => 'decide', 'id' => $guest->id, 'role' => 'trader'], $byAgentOwner)->isError);
             self::assertSame(Role::of('trader'), $members->find($guest->id)?->role);
 
             self::assertFalse($tool->execute(['action' => 'list'], $bySteward)->isError, 'the holder sees the members');
             self::assertFalse($tool->execute(['action' => 'decide', 'id' => $guest->id, 'role' => 'reader'], $bySteward)->isError);
             self::assertTrue($tool->execute(['action' => 'decide', 'id' => $guest->id, 'role' => 'admin'], $bySteward)->isError, 'no role above their own');
             self::assertTrue($tool->execute(['action' => 'decide', 'id' => $steward->id, 'role' => 'trader'], $bySteward)->isError, 'not their own role');
-            self::assertTrue($tool->execute(['action' => 'decide', 'id' => $owner->id, 'role' => 'trader'], $bySteward)->isError);
+            self::assertTrue($tool->execute(['action' => 'decide', 'id' => $agentOwner->id, 'role' => 'trader'], $bySteward)->isError);
         } finally {
             Role::reset();
         }
     }
 
-    public function testTheOwnerFindsAMemberByNameWithHisRights(): void {
+    public function testTheAgentOwnerFindsAMemberByNameWithHisRights(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Сергей Иванов');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Сергей Иванов');
         $visitor = $members->createVisitor('telegram', '100200300', 'Сергей Петров');
         $members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active);
         $policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120));
         $tool = new MembersTool($members, $policies);
-        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         $found = $tool->execute(['query' => 'петров'], $context)->content;
         self::assertStringStartsWith('#2 Сергей Петров — человек, роль user, active', $found);
@@ -90,12 +90,12 @@ final class MembersToolTest extends AsyncTestCase {
 
     public function testAnAgentIsShownWithItsKeyAndFoundByIt(): void {
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $main = $members->createAgent('mercurius', Role::user());
         $orphan = $members->createAgent('mercurius-03b8330c', Role::user());
         $keys = [['name' => 'mercurius', 'fingerprint' => 'SHA256:03b8330cfa3e39768506b215efd119ac68fdadfcbb833e31be3545e84dd0fc0b', 'member' => $main->id, 'revoked' => false]];
         $tool = new MembersTool($members, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)), static fn(): array => $keys);
-        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         $found = $tool->execute(['query' => '03b8330c'], $context)->content;
         self::assertStringContainsString('#' . $main->id . ' mercurius', $found, 'found by its key');
@@ -108,11 +108,11 @@ final class MembersToolTest extends AsyncTestCase {
         // spec: brief/agent-loop.md#права-участника — an agent's tools are what this agent uses on its requests; the
         //       agent itself gets the fixed set of A2A and /mcp, so the owner is not told it can now call send_message
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $members->createAgent('claude', Role::user());
         $members->createVisitor('telegram', '7', 'Roman');
         $tool = new MembersTool($members, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));
-        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         $agent = $tool->execute(['query' => 'claude'], $context)->content;
         self::assertStringContainsString('message_send', $agent, 'how the agent asks for them');
@@ -121,34 +121,34 @@ final class MembersToolTest extends AsyncTestCase {
         self::assertStringNotContainsString('/mcp', $person);
     }
 
-    public function testOwnersAreAddedByOwnerAndTakenAwayByDecide(): void {
+    public function testAgentOwnersAreAddedByAgentOwnerAndTakenAwayByDecide(): void {
         // spec: brief/participants.md#свои-роли — /owner adds an owner; another owner takes the role away, never the last
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Сергей');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Сергей');
         $roman = $members->createVisitor('telegram', '7', 'Roman');
         $members->decideVisitor($roman->id, Role::user(), MemberStatus::Active);
         $tool = new MembersTool($members, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));
-        $context = new ToolContext(1, 1, $owner, new NullCancellation());
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         self::assertTrue($tool->execute(['action' => 'decide', 'id' => $roman->id, 'role' => 'admin'], $context)->isError, 'an owner role is given by /owner only');
-        self::assertFalse($members->find($roman->id)?->isOwner());
+        self::assertFalse($members->find($roman->id)?->isAgentOwner());
 
-        $members->addOwner($roman->id);
+        $members->addAgentOwner($roman->id);
         self::assertFalse($tool->execute(['action' => 'decide', 'id' => $roman->id, 'role' => 'user'], $context)->isError);
         self::assertSame(['user'], array_values(array_map(static fn(Member $m): string => $m->role->value, array_filter($members->all(), static fn(Member $m): bool => $m->id === $roman->id))));
-        self::assertTrue($tool->execute(['action' => 'decide', 'id' => $owner->id, 'role' => 'user'], $context)->isError, 'not oneself, and never the last');
+        self::assertTrue($tool->execute(['action' => 'decide', 'id' => $agentOwner->id, 'role' => 'user'], $context)->isError, 'not oneself, and never the last');
     }
 
-    public function testDecideOffersNoOwnerRoleAndSaysHowToGiveRights(): void {
+    public function testDecideOffersNoAgentOwnerRoleAndSaysHowToGiveRights(): void {
         // spec: brief/participants.md#свои-роли — an owner is added by /owner only, so decide does not offer that role
         $members = new InMemoryMemberRepository();
-        $owner = $members->ensureOwner('telegram', '42', 'Сергей');
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Сергей');
         $tool = new MembersTool($members, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));
 
         $schema = (string) json_encode($tool->definition()->parameters);
         self::assertStringNotContainsString('"admin"', $schema);
         self::assertStringContainsString('"user"', $schema);
-        $refused = $tool->execute(['action' => 'decide', 'id' => $owner->id, 'role' => 'admin'], new ToolContext(1, 1, $owner, new NullCancellation()));
+        $refused = $tool->execute(['action' => 'decide', 'id' => $agentOwner->id, 'role' => 'admin'], new ToolContext(1, 1, $agentOwner, new NullCancellation()));
         self::assertTrue($refused->isError);
         self::assertStringContainsString('set_member_policy', $refused->content, 'the refusal says how an agent gets its rights');
     }

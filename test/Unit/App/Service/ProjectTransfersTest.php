@@ -25,7 +25,7 @@ final class ProjectTransfersTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
     private InMemoryProjectRepository $projects;
     private InMemoryConversationRepository $conversations;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $agent;
     private Member $user;
     /** @var list<array{int, int, int}> */
@@ -38,7 +38,7 @@ final class ProjectTransfersTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->agent = $this->members->createAgent('helper', Role::user());
         $visitor = $this->members->createVisitor('telegram', '7', 'Анна');
         $this->user = $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? self::fail('no user');
@@ -106,14 +106,14 @@ final class ProjectTransfersTest extends AsyncTestCase {
         self::assertTrue($this->edit->execute(['action' => 'accept', 'project' => 'Поиск'], $this->as($this->user))->isError, 'nothing waits any more');
     }
 
-    public function testAProjectGivenToTheOwnerOfTheAgentTakesThePlaceOfTheirEmptyOne(): void {
+    public function testAProjectGivenToTheAgentOwnerOfTheAgentTakesThePlaceOfTheirEmptyOne(): void {
         $empty = $this->project('Поиск', null);
         $this->projects->update($empty->id, '', null, null);
         $this->projects->activate('telegram', '-100', $empty->id, '4');
         $project = $this->project('Поиск', $this->agent);
-        $offer = $this->transfers->offer($project, $this->owner);
+        $offer = $this->transfers->offer($project, $this->agentOwner);
 
-        $this->transfers->decide($offer->id, $this->owner, true);
+        $this->transfers->decide($offer->id, $this->agentOwner, true);
 
         self::assertNull($this->projects->find($project->id)?->ownerId, 'the owner of the agent owns it now');
         self::assertNull($this->projects->find($empty->id), 'the empty project of that name is gone');
@@ -134,7 +134,7 @@ final class ProjectTransfersTest extends AsyncTestCase {
         self::assertCount(1, $this->transfers->waitingFor($this->user), 'the offer waits: rename one and say yes again');
     }
 
-    public function testAFolderThatDidNotMoveLeavesTheProjectWithItsOwner(): void {
+    public function testAFolderThatDidNotMoveLeavesTheProjectWithItsAgentOwner(): void {
         $project = $this->project('Поиск', $this->agent);
         $failing = new ProjectTransfers($this->projects, $this->members, static function (): void {
             throw new \RuntimeException('disk is full');
@@ -150,11 +150,11 @@ final class ProjectTransfersTest extends AsyncTestCase {
         self::assertSame($this->agent->id, $this->projects->find($project->id)?->ownerId);
     }
 
-    public function testOnlyTheOwnerOfAProjectHandsItOver(): void {
+    public function testOnlyTheAgentOwnerOfAProjectHandsItOver(): void {
         $this->project('Поиск', $this->agent);
         $this->projects->share(1, $this->user->id, 'full', $this->agent->id);
 
         self::assertTrue($this->edit->execute(['action' => 'transfer', 'project' => 'Поиск', 'member' => 'owner'], $this->as($this->user))->isError, 'the full access shares, it does not give the project away');
-        self::assertFalse($this->edit->execute(['action' => 'transfer', 'project' => 'Поиск', 'member' => 'Анна'], $this->as($this->owner))->isError, 'the owner of the agent hands any project over');
+        self::assertFalse($this->edit->execute(['action' => 'transfer', 'project' => 'Поиск', 'member' => 'Анна'], $this->as($this->agentOwner))->isError, 'the owner of the agent hands any project over');
     }
 }

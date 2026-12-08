@@ -44,11 +44,11 @@ final class GrokAccount {
     private const REFRESH_SKEW = 3600;
     private const MAX_WAIT = 900;
 
-    /** @param Closure(): ?Member $owner the owner holds the tokens in the vault */
+    /** @param Closure(): ?Member $agentOwner the owner holds the tokens in the vault */
     public function __construct(
         private readonly HttpClient $http,
         private readonly Vault $vault,
-        private readonly Closure $owner,
+        private readonly Closure $agentOwner,
         /** the share of a polling interval that is waited: 1 in use, less where the clock of a test must not be held */
         private readonly float $pace = 1.0,
     ) {}
@@ -115,8 +115,8 @@ final class GrokAccount {
     }
 
     public function signOut(): bool {
-        $owner = ($this->owner)();
-        return $owner !== null && $this->vault->remove(self::VAULT_NAME, $owner);
+        $agentOwner = ($this->agentOwner)();
+        return $agentOwner !== null && $this->vault->remove(self::VAULT_NAME, $agentOwner);
     }
 
     /** The access token, refreshed when it ends within an hour. */
@@ -182,8 +182,8 @@ final class GrokAccount {
 
     /** @return array{access: string, refresh: string, endpoint: string}|null */
     private function tokens(): ?array {
-        $owner = ($this->owner)();
-        $kept = $owner === null ? null : $this->vault->reveal(self::VAULT_NAME, $owner);
+        $agentOwner = ($this->agentOwner)();
+        $kept = $agentOwner === null ? null : $this->vault->reveal(self::VAULT_NAME, $agentOwner);
         $data = $kept === null ? [] : self::json($kept);
         $access = self::text($data, 'access');
         $refresh = self::text($data, 'refresh');
@@ -202,9 +202,9 @@ final class GrokAccount {
         if ($access === '' || $next === '') {
             throw new LlmException(ErrorKind::Auth, 'xAI gave no token');
         }
-        $owner = ($this->owner)() ?? throw new LlmException(ErrorKind::Auth, 'No owner to keep the SuperGrok tokens');
-        $this->vault->remove(self::VAULT_NAME, $owner);
-        $this->vault->put(self::VAULT_NAME, 'token', json_encode(['access' => $access, 'refresh' => $next, 'endpoint' => $endpoint], JSON_THROW_ON_ERROR), $owner);
+        $agentOwner = ($this->agentOwner)() ?? throw new LlmException(ErrorKind::Auth, 'No owner to keep the SuperGrok tokens');
+        $this->vault->remove(self::VAULT_NAME, $agentOwner);
+        $this->vault->put(self::VAULT_NAME, 'token', json_encode(['access' => $access, 'refresh' => $next, 'endpoint' => $endpoint], JSON_THROW_ON_ERROR), $agentOwner);
         return $access;
     }
 

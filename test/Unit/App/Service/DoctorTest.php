@@ -16,12 +16,12 @@ final class DoctorTest extends AsyncTestCase {
     public function testAGoodSettingPassesAndSecretsAreNeverShown(): void {
         $text = self::results([
             'TELEGRAM_BOT_TOKEN' => '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-            'TELEGRAM_ADMIN_ID' => '42',
+            'TELEGRAM_AGENT_OWNER_ID' => '42',
             'OPENROUTER_API_KEY' => 'sk-or-v1-secretvalue',
             'SECRETS_KEY' => base64_encode(str_repeat('k', 32)),
             'APP_URL' => 'https://bot.example',
             'TELEGRAM_WEBHOOK_SECRET' => 'hook-secret',
-            'OWNER_TIMEZONE' => 'Europe/Moscow',
+            'AGENT_OWNER_TIMEZONE' => 'Europe/Moscow',
         ]);
 
         self::assertStringContainsString('✅ Токен бота: задан', $text);
@@ -81,17 +81,17 @@ final class DoctorTest extends AsyncTestCase {
     public function testTypicalMistakesAreNamed(): void {
         $text = self::results([
             'TELEGRAM_BOT_TOKEN' => 'not-a-token',
-            'TELEGRAM_ADMIN_ID' => '@owner',
+            'TELEGRAM_AGENT_OWNER_ID' => '@owner',
             'SECRETS_KEY' => 'short',
             'APP_URL' => 'https://bot.example',
-            'OWNER_TIMEZONE' => 'Mars/Olympus',
+            'AGENT_OWNER_TIMEZONE' => 'Mars/Olympus',
             'QUIET_HOURS' => 'ночью',
         ]);
 
         foreach ([
             '❌ Токен бота', '❌ Владелец', '❌ Модели: нужен OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_BEARER_TOKEN_BEDROCK, GEMINI_API_KEY или VERTEX_CREDENTIALS',
             '❌ Хранилище секретов: SECRETS_KEY — 32 байта', '❌ Telegram: APP_URL задан, а TELEGRAM_WEBHOOK_SECRET пуст',
-            '❌ Часовой пояс: OWNER_TIMEZONE не распознан', '⚠️ Тихие часы',
+            '❌ Часовой пояс: AGENT_OWNER_TIMEZONE не распознан', '⚠️ Тихие часы',
         ] as $line) {
             self::assertStringContainsString($line, $text);
         }

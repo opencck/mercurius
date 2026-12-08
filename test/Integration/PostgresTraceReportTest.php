@@ -81,8 +81,8 @@ final class PostgresTraceReportTest extends AsyncTestCase {
 
     public function testSpendIsSplitByTopicProjectMemberAndDay(): void {
         $chat = '-100' . random_int(100000, 999999);
-        [$owner, $general] = TestDatabase::conversation($this->db, $chat);
-        $topicRow = $this->db->execute("INSERT INTO conversations (member_id, channel, chat_id, thread_id) VALUES (?, 'test', ?, '77') RETURNING id", [$owner, $chat])->fetchRow();
+        [$agentOwner, $general] = TestDatabase::conversation($this->db, $chat);
+        $topicRow = $this->db->execute("INSERT INTO conversations (member_id, channel, chat_id, thread_id) VALUES (?, 'test', ?, '77') RETURNING id", [$agentOwner, $chat])->fetchRow();
         $topic = $topicRow['id'] ?? null;
         self::assertIsInt($topic);
         $projectRow = $this->db->execute("INSERT INTO projects (name) VALUES (?) RETURNING id", ['OpenWRT ' . $chat])->fetchRow();
@@ -94,7 +94,7 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $runs = new PostgresRunRepository($this->db);
         $calls = new PostgresLlmCallRepository($this->db);
         $inTopic = $runs->start($topic, $guest, 'm', new RunLimits(30, 1000, 900, 120));
-        $inGeneral = $runs->start($general, $owner, 'm', new RunLimits(30, 1000, 900, 120));
+        $inGeneral = $runs->start($general, $agentOwner, 'm', new RunLimits(30, 1000, 900, 120));
         self::assertNotNull($inTopic);
         self::assertNotNull($inGeneral);
         $calls->record(new LlmCallRecord($topic, 'agent', 'm/a', 'stop', null, 1000, 100, 0, 0, 0, 0.03, 10, $inTopic->id));
@@ -165,7 +165,7 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         self::assertSame(5, $byModel[$model]['runs']);
         self::assertSame(4, $byModel[$model]['answered']);
         self::assertSame(1, $byModel[$model]['failed']);
-        // spec: brief/operations.md#команды-и-отчёты-владельца — the orchestrator's prompt version splits the figures
+        // spec: brief/operations.md#команды-и-отчёты-владельца-агента — the orchestrator's prompt version splits the figures
         $conversations->setMeta($conversationId, 'промпт', 'openrouter:report/top', 9001);
         $byVersion = array_column($reports->delegationByPromptVersion($since), null, 'version');
         $version = $byVersion[9001] ?? null;
@@ -181,7 +181,7 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         self::assertSame(1500, $latency[$model]['p95']);
     }
     public function testToolsTheLongestStepsAndTheOrchestratorsShare(): void {
-        // spec: brief/operations.md#команды-и-отчёты-владельца — /usage tools and longest steps, /delegation the orchestrator's share
+        // spec: brief/operations.md#команды-и-отчёты-владельца-агента — /usage tools and longest steps, /delegation the orchestrator's share
         [$memberId, $conversationId] = TestDatabase::conversation($this->db);
         $runs = new PostgresRunRepository($this->db);
         $traces = new \OpenCCK\Infrastructure\Repository\PostgresTraceRepository($this->db);

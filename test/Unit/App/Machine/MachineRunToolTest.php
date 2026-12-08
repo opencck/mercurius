@@ -41,7 +41,7 @@ final class MachineRunToolTest extends AsyncTestCase {
     private InMemoryCommandAuditRepository $audit;
     private MachineHub $hub;
     private MachineRunTool $tool;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $roman;
     /** @var list<array{string, mixed}> what the machine was asked */
     private array $asked = [];
@@ -54,7 +54,7 @@ final class MachineRunToolTest extends AsyncTestCase {
         $this->members = new InMemoryMemberRepository();
         $this->audit = new InMemoryCommandAuditRepository();
         $this->hub = new MachineHub();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $this->answer = static fn(mixed $p): mixed => ['exit' => 0, 'stdout' => "line\nkey sk-or-v1-0123456789abcdef0123456789abcdef", 'stderr' => '', 'cut' => false, 'timedOut' => false, 'ms' => 7];
@@ -87,17 +87,17 @@ final class MachineRunToolTest extends AsyncTestCase {
      * @return array<string, mixed>|string
      */
     private function prepare(array $args, ?Member $who = null, ?string $context = null): array|string {
-        $who ??= $this->owner;
+        $who ??= $this->agentOwner;
         return $this->tool->prepare($args, $who, $this->policy($context ?? 'member:' . $who->id), new NullCancellation());
     }
 
     /** @param array<string, mixed> $args */
     private function call(array $args, ?Member $who = null, bool $approved = false): \OpenCCK\App\Agent\Tool\ToolResult {
-        return $this->tool->execute($args, new ToolContext(1, 1, $who ?? $this->owner, new NullCancellation(), $this->policy('member:' . ($who ?? $this->owner)->id), approved: $approved));
+        return $this->tool->execute($args, new ToolContext(1, 1, $who ?? $this->agentOwner, new NullCancellation(), $this->policy('member:' . ($who ?? $this->agentOwner)->id), approved: $approved));
     }
 
     public function testAReadRunsAtOnceJournalledMaskedAndAsData(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir C:\Work']);
         self::assertIsArray($args);
         self::assertSame(DangerClass::Read, $this->tool->danger($args));
@@ -116,7 +116,7 @@ final class MachineRunToolTest extends AsyncTestCase {
     }
 
     public function testAChangeWaitsAndItsKeyNamesPolicyMachineAndCommand(): void {
-        $m = $this->machine($this->owner);
+        $m = $this->machine($this->agentOwner);
         $args = $this->prepare(['machine' => (string) $m->id, 'shell' => 'powershell', 'command' => 'Remove-Item C:\Work\x.txt']);
         self::assertIsArray($args);
 
@@ -132,7 +132,7 @@ final class MachineRunToolTest extends AsyncTestCase {
 
     /** spec: Б17, Б19 — environment and stdin can make a read run code */
     public function testEnvironmentOrStdinMakeAReadAChange(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $env = $this->prepare(['machine' => 'desk', 'shell' => 'bash', 'command' => 'ls', 'env' => ['X' => '1']]);
         $stdin = $this->prepare(['machine' => 'desk', 'shell' => 'bash', 'command' => 'cat', 'stdin' => 'data']);
         self::assertIsArray($env);
@@ -148,7 +148,7 @@ final class MachineRunToolTest extends AsyncTestCase {
 
     /** spec: brief/connections.md#файлы-машины — a secrets place waits for its own card, by command as by the file tool */
     public function testAReadOfASecretsPlaceWaitsForItsOwnCard(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         foreach ([
             ['bash', 'cat ~/.ssh/id_ed25519'],
             ['bash', 'base64 "$HOME/.aws/credentials"'],
@@ -167,7 +167,7 @@ final class MachineRunToolTest extends AsyncTestCase {
     }
 
     public function testANeverCommandIsRefusedWithoutApproval(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'format D: /q']);
         self::assertIsArray($args);
         self::assertStringStartsWith('machine-never:', (string) $this->tool->grantKey($args));
@@ -180,7 +180,7 @@ final class MachineRunToolTest extends AsyncTestCase {
     }
 
     public function testTheLocalPolicyRefusalIsShownAndJournalled(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $this->answer = static fn(mixed $p): never => throw new RpcError('the shell cmd is off on this machine', -32010);
         $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir']);
         self::assertIsArray($args);
@@ -193,7 +193,7 @@ final class MachineRunToolTest extends AsyncTestCase {
     }
 
     public function testNoJournalNoCommand(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir']);
         self::assertIsArray($args);
         $this->audit->broken = true;
@@ -206,7 +206,7 @@ final class MachineRunToolTest extends AsyncTestCase {
 
     /** spec: Б24 — what the machine answers is checked and capped */
     public function testABrokenAnswerIsAFailureAndAHugeOneIsCut(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir']);
         self::assertIsArray($args);
         $this->answer = static fn(mixed $p): mixed => ['exit' => 'zero'];
@@ -221,8 +221,8 @@ final class MachineRunToolTest extends AsyncTestCase {
     /** spec: Б20 — the machine is fixed by its number before the card; a machine elsewhere or off the line is explained */
     public function testTheMachineComesFromTheContextAndMustBeOnTheLine(): void {
         $this->machine($this->roman, null, 'romans');
-        $this->machine($this->owner, 5, 'build');
-        $this->machine($this->owner, null, 'sleepy', false);
+        $this->machine($this->agentOwner, 5, 'build');
+        $this->machine($this->agentOwner, null, 'sleepy', false);
 
         self::assertIsString($this->prepare(['machine' => 'romans', 'shell' => 'bash', 'command' => 'ls']), 'someone else\'s private machine');
         self::assertIsString($this->prepare(['machine' => 'build', 'shell' => 'bash', 'command' => 'ls']), 'a project machine outside the project');
@@ -233,16 +233,16 @@ final class MachineRunToolTest extends AsyncTestCase {
     /** spec: Б7 — the output of another member's machine marks the run; its holder decides */
     public function testAnotherHoldersMachineIsDecidedByItsHolderAndMarksTheRun(): void {
         $m = $this->machine($this->roman, 5, 'romans-pc');
-        $mine = $this->machine($this->owner, 5, 'owners-pc');
-        $args = $this->prepare(['machine' => (string) $m->id, 'shell' => 'cmd', 'command' => 'del x'], $this->owner, 'project:5');
-        $own = $this->prepare(['machine' => (string) $mine->id, 'shell' => 'cmd', 'command' => 'del x'], $this->owner, 'project:5');
+        $mine = $this->machine($this->agentOwner, 5, 'owners-pc');
+        $args = $this->prepare(['machine' => (string) $m->id, 'shell' => 'cmd', 'command' => 'del x'], $this->agentOwner, 'project:5');
+        $own = $this->prepare(['machine' => (string) $mine->id, 'shell' => 'cmd', 'command' => 'del x'], $this->agentOwner, 'project:5');
         self::assertIsArray($args);
         self::assertIsArray($own);
 
         self::assertTrue($this->tool->readsOutside($args));
         self::assertFalse($this->tool->readsOutside($own));
         self::assertSame($this->roman->id, $this->tool->decider($args)?->id);
-        self::assertSame($this->owner->id, $this->tool->decider($own)?->id);
+        self::assertSame($this->agentOwner->id, $this->tool->decider($own)?->id);
         // spec: brief/connections.md#команды-на-машине — no grant of the owner of the agent covers another holder's machine
         self::assertStringStartsWith(\OpenCCK\App\Agent\GrantKeys::HELD_MACHINE, (string) $this->tool->grantKey($args));
         self::assertNull($this->tool->wideGrant($args));
@@ -251,7 +251,7 @@ final class MachineRunToolTest extends AsyncTestCase {
 
     public function testTheToolIsThereOnlyWhileAMachineIsOnTheLine(): void {
         self::assertFalse($this->tool->available());
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         self::assertTrue($this->tool->available());
     }
 }

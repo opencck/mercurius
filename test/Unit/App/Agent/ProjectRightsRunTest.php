@@ -31,7 +31,7 @@ final class ProjectRightsRunTest extends AsyncTestCase {
     public function testAMemberWithFewerRightsWorksInTheProjectWithTheProjectsTools(): void {
         $llm = new ScriptedLlm([ScriptedLlm::text('в проекте'), ScriptedLlm::text('вне проекта')]);
         $stack = new AgentStack($llm);
-        $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         foreach (['read_file', 'web_read', 'ssh_run'] as $name) {
             $stack->registry->register(new FakeTool($name));
         }
@@ -64,7 +64,7 @@ final class ProjectRightsRunTest extends AsyncTestCase {
     public function testARunGetsTheConnectionsOfItsContext(): void {
         $llm = new ScriptedLlm([ScriptedLlm::text('в проекте'), ScriptedLlm::text('в личке'), ScriptedLlm::text('в группе')]);
         $stack = new AgentStack($llm);
-        $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $stack->registry->register(new FakeTool('read_file'));
         $alice = $stack->members->decideVisitor($stack->members->createVisitor('telegram', '51', 'Алиса')->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($alice);

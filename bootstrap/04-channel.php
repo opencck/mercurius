@@ -20,8 +20,8 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Settings\SettingsService $settingsService
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var Amp\Postgres\PostgresConnectionPool $db
- * @var OpenCCK\App\Service\OwnerAccounts $ownerAccounts
- * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
+ * @var OpenCCK\App\Service\AgentOwnerAccounts $agentOwnerAccounts
+ * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  */
 
 // Channel: Telegram — directly, through a proxy or VLESS (TELEGRAM_PROXY); the cloud Bot API or a local server.
@@ -86,10 +86,10 @@ $messengerChannels = [...($telegram->enabled ? [TelegramChannel::NAME] : []), \M
 // spec: brief/channels.md#домашний-канал — where a member is reached when no chat is given
 $homeChannel = \OpenCCK\App\Service\HomeChannel::choose($settingsService->current('HOME_CHANNEL'), $messengerChannels);
 \OpenCCK\App\Service\HomeChannel::usePrefixes([\Mercurius\Messenger\Websocket\WebsocketChannel::NAME => \Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX, \Mercurius\Messenger\Slack\SlackChannel::NAME => \Mercurius\Messenger\Slack\SlackChannel::PREFIX]);
-$ownerDirectory->useHome($homeChannel, $ownerAccounts->in($homeChannel), $messengerChannels);
+$agentOwnerDirectory->useHome($homeChannel, $agentOwnerAccounts->in($homeChannel), $messengerChannels);
 // spec: brief/channels.md#место-и-вид-чата — whether a place is shared is the word of its channel
 \OpenCCK\App\Service\PlaceKind::use($channel->kindOf(...));
 // spec: brief/channels.md#slack-каналы-и-треды — a forum topic is a place of its own, a thread of Slack is its channel
 \OpenCCK\App\Service\PlaceKind::useTopics(static fn(string $chatId): bool => $channel->capabilitiesOf($chatId)->topics);
 // spec: brief/participants.md#свои-роли — the chat of the owners: a card or a notice for the owner reaches every owner
-$channel = new \OpenCCK\App\Service\OwnersChannel($channel, $ownerDirectory, new \OpenCCK\Infrastructure\Repository\PostgresOwnerCardRepository($db), $logger);
+$channel = new \OpenCCK\App\Service\AgentOwnersBroadcast($channel, $agentOwnerDirectory, new \OpenCCK\Infrastructure\Repository\PostgresAgentOwnerCardRepository($db), $logger);

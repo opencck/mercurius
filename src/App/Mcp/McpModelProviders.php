@@ -54,8 +54,8 @@ final class McpModelProviders {
     }
 
     /** The entry of a provider's owner key: `owners|<entry>` → `<entry>`. */
-    public static function entryOf(string $owner): string {
-        return str_starts_with($owner, self::CONTEXT . '|') ? substr($owner, strlen(self::CONTEXT) + 1) : $owner;
+    public static function entryOf(string $holder): string {
+        return str_starts_with($holder, self::CONTEXT . '|') ? substr($holder, strlen(self::CONTEXT) + 1) : $holder;
     }
 
     /**
@@ -151,11 +151,11 @@ final class McpModelProviders {
      * @throws DomainException the provider is not available or its server did not answer
      */
     public function call(string $provider, string $tool, array $args, Cancellation $cancellation): array {
-        $owner = $this->registry->owner($provider);
-        if ($owner === null || !$this->registry->isAvailable($provider) || $this->manager === null) {
+        $holder = $this->registry->holder($provider);
+        if ($holder === null || !$this->registry->isAvailable($provider) || $this->manager === null) {
             throw new DomainException(sprintf(t('model.catalog.mcp_unavailable'), $provider, $this->registry->reason($provider) ?: '—'));
         }
-        return $this->manager->callWithFiles(self::CONTEXT, self::entryOf($owner), $tool, $args, $cancellation);
+        return $this->manager->callWithFiles(self::CONTEXT, self::entryOf($holder), $tool, $args, $cancellation);
     }
 
     /** The model of a provider with the tool that calls it; null — no such model of a provider known now. */

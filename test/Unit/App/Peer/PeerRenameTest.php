@@ -28,15 +28,15 @@ final class PeerRenameTest extends AsyncTestCase {
     private SettingsService $settings;
     private ProviderPauses $pauses;
     private PeerRename $rename;
-    private Member $owner;
+    private Member $agentOwner;
     private AgentIdentity $north;
 
     protected function setUp(): void {
         parent::setUp();
         $this->peers = new InMemoryPeerRepository();
         $members = new InMemoryMemberRepository();
-        $this->owner = $owner = $members->ensureOwner('telegram', '42', 'Owner');
-        $this->settings = new SettingsService(new InMemorySettingRepository(), new Vault(new InMemorySecretRepository(), random_bytes(32)), [], static fn(array $env): ?string => null, static fn(): Member => $owner);
+        $this->agentOwner = $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
+        $this->settings = new SettingsService(new InMemorySettingRepository(), new Vault(new InMemorySecretRepository(), random_bytes(32)), [], static fn(array $env): ?string => null, static fn(): Member => $agentOwner);
         $this->pauses = new ProviderPauses(null, static fn(): int => 1000);
         $this->rename = new PeerRename($this->peers, $this->settings, $this->pauses);
         $this->north = AgentIdentity::generate();
@@ -73,10 +73,10 @@ final class PeerRenameTest extends AsyncTestCase {
     }
 
     public function testRenameRewritesLists(): void {
-        $this->settings->set($this->owner, 'LLM_MAIN_MODELS', 'peer-north:claude:opus,openrouter:a/b,peer-northern:x');
-        $this->settings->set($this->owner, 'MEDIA_IMAGE_MODELS', 'peer-north:openrouter:author/pic');
+        $this->settings->set($this->agentOwner, 'LLM_MAIN_MODELS', 'peer-north:claude:opus,openrouter:a/b,peer-northern:x');
+        $this->settings->set($this->agentOwner, 'MEDIA_IMAGE_MODELS', 'peer-north:openrouter:author/pic');
 
-        $rewritten = $this->rename->rename($this->owner, 'north', 'south');
+        $rewritten = $this->rename->rename($this->agentOwner, 'north', 'south');
 
         self::assertSame('peer-south:claude:opus,openrouter:a/b,peer-northern:x', $this->settings->current('LLM_MAIN_MODELS'), 'the boundary is the colon');
         self::assertSame('peer-south:openrouter:author/pic', $this->settings->current('MEDIA_IMAGE_MODELS'));
@@ -92,14 +92,14 @@ final class PeerRenameTest extends AsyncTestCase {
         $rename = new PeerRename($this->peers, $this->settings, $this->pauses, static function (string $fingerprint) use (&$told): void {
             $told[] = $fingerprint;
         });
-        $rename->rename($this->owner, 'north', 'south');
+        $rename->rename($this->agentOwner, 'north', 'south');
         self::assertSame([$this->north->fingerprint()], $told);
     }
 
     public function testRenameOfAnAdmittedOnlyAgentRenamesItsAdmission(): void {
         $east = AgentIdentity::generate();
         $this->peers->allowKey(8, 'east', $east->fingerprint());
-        $this->rename->rename($this->owner, 'east', 'west');
+        $this->rename->rename($this->agentOwner, 'east', 'west');
         self::assertSame('peer-west', $this->rename->providerOf($east->fingerprint()));
     }
 
@@ -108,7 +108,7 @@ final class PeerRenameTest extends AsyncTestCase {
         $this->pauses->pause('peer-north', 6000, ProviderPauses::LIMIT);
         $this->pauses->pause('peer-northern', 7000, ProviderPauses::LIMIT);
 
-        $this->rename->rename($this->owner, 'north', 'south');
+        $this->rename->rename($this->agentOwner, 'north', 'south');
 
         self::assertNotNull($this->pauses->of('peer-south:opus'));
         self::assertNotNull($this->pauses->of('peer-south'));
@@ -123,7 +123,7 @@ final class PeerRenameTest extends AsyncTestCase {
         foreach (['east', 'Bad Name', 'admitted', 'nobody'] as $taken) {
             $from = $taken === 'nobody' ? 'ghost' : 'north';
             try {
-                $this->rename->rename($this->owner, $from, $taken === 'nobody' ? 'free' : $taken);
+                $this->rename->rename($this->agentOwner, $from, $taken === 'nobody' ? 'free' : $taken);
                 self::fail($from . ' → ' . $taken);
             } catch (DomainException $e) {
                 self::assertNotSame('', $e->getMessage());

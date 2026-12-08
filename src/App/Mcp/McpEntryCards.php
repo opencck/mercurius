@@ -10,7 +10,7 @@ use Mercurius\Messenger\CallbackHandler;
 use Mercurius\Messenger\Channel;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
-use OpenCCK\App\Service\OwnerDirectory;
+use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\Permission;
@@ -30,7 +30,7 @@ final class McpEntryCards implements CallbackHandler {
     /** @param Closure(IncomingCallback): ?Member $presser who pressed, by their account in the channel */
     public function __construct(
         private readonly Channel $channel,
-        private readonly OwnerDirectory|string $ownerChatId,
+        private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly McpFiles $files,
         private readonly McpSecrets $secrets,
         private readonly Closure $presser,
@@ -44,7 +44,7 @@ final class McpEntryCards implements CallbackHandler {
         $text = sprintf(t('mcp.cards.ask'), $entry->name, $context, $entry->address(), $lines === [] ? t('mcp.cards.no_secrets') : implode("\n", $lines))
             . ($entry->secretsInArgs() ? "\n" . t('mcp.cards.args_warning') : '');
         $tail = sprintf(':%s:%s|%s', self::tag($entry), $context, $entry->name);
-        $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), $text, buttons: [[
+        $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text, buttons: [[
             new Button(t('mcp.cards.approve'), self::PREFIX . ':a' . $tail),
             new Button(t('mcp.cards.refuse'), self::PREFIX . ':r' . $tail),
         ]]));
@@ -63,7 +63,7 @@ final class McpEntryCards implements CallbackHandler {
         [, $action, $tag, $context, $name] = $m;
         $who = ($this->presser)($callback);
         // an entry of the owners' context gets the agent's secrets: an owner of the agent decides on it
-        if ($who === null || !$who->role->may(Permission::Mcp) || ($context === 'owners' && !$who->isOwner())) {
+        if ($who === null || !$who->role->may(Permission::Mcp) || ($context === 'owners' && !$who->isAgentOwner())) {
             $this->channel->answerCallback($callback->callbackId, t('mcp.cards.no_right'));
             return;
         }

@@ -126,10 +126,10 @@ final class AccountLinksTest extends TestCase {
         self::assertSame([], $this->merge->merged);
     }
 
-    public function testAnOwnersCodeWaitsForTheCard(): void {
-        $owner = $this->members->ensureOwner('telegram', '1', 'Владелец');
+    public function testAnAgentOwnersCodeWaitsForTheCard(): void {
+        $agentOwner = $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
 
-        $answer = $this->links->redeem('ws', 'w9', null, $this->code($owner));
+        $answer = $this->links->redeem('ws', 'w9', null, $this->code($agentOwner));
 
         self::assertSame(t('link.wait_owner'), $answer);
         self::assertNull($this->members->findByIdentity('ws', 'w9'), 'nothing linked before the press');
@@ -138,7 +138,7 @@ final class AccountLinksTest extends TestCase {
 
         $this->links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:y', 'u1'));
 
-        self::assertSame($owner->id, $this->members->findByIdentity('ws', 'w9')?->id);
+        self::assertSame($agentOwner->id, $this->members->findByIdentity('ws', 'w9')?->id);
         self::assertContains(['send', 'ws:w9', sprintf(t('link.linked'), 'WebSocket API')], $this->channel->log);
         // the card says what was decided; the result itself comes once, as a message, not twice in one chat
         self::assertSame([t('link.card_approved')], $this->channel->texts('edit'));
@@ -147,8 +147,8 @@ final class AccountLinksTest extends TestCase {
     }
 
     public function testADeclinedCardBurnsTheCode(): void {
-        $owner = $this->members->ensureOwner('telegram', '1', 'Владелец');
-        $code = $this->code($owner);
+        $agentOwner = $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
+        $code = $this->code($agentOwner);
         $this->links->redeem('ws', 'w9', null, $code);
 
         $this->links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:n', 'u1'));
@@ -160,20 +160,20 @@ final class AccountLinksTest extends TestCase {
         self::assertNull($this->members->findByIdentity('ws', 'w9'), 'a decided card is not pressed twice');
     }
 
-    public function testTheOwnerStays(): void {
-        $owner = $this->members->ensureOwner('telegram', '1', 'Владелец');
+    public function testTheAgentOwnerStays(): void {
+        $agentOwner = $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
         $anna = $this->person('ws', 'w1', 'Анна');
 
-        $this->links->redeem('ws', 'w1', null, $this->code($owner));
+        $this->links->redeem('ws', 'w1', null, $this->code($agentOwner));
         $this->links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:y', 'u1'));
 
-        self::assertSame([[$anna->id, $owner->id]], $this->merge->merged);
-        self::assertTrue($this->members->find($owner->id)?->isOwner());
-        self::assertSame(['telegram' => '1', 'ws' => 'w1'], $this->members->identities($owner->id));
+        self::assertSame([[$anna->id, $agentOwner->id]], $this->merge->merged);
+        self::assertTrue($this->members->find($agentOwner->id)?->isAgentOwner());
+        self::assertSame(['telegram' => '1', 'ws' => 'w1'], $this->members->identities($agentOwner->id));
     }
 
-    public function testAnOwnerAccountDoesNotTakeAnotherCode(): void {
-        $this->members->ensureOwner('telegram', '1', 'Владелец');
+    public function testAnAgentOwnerAccountDoesNotTakeAnotherCode(): void {
+        $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
         $anna = $this->person('ws', 'w1', 'Анна');
 
         self::assertSame(t('link.owner_issues'), $this->links->redeem('telegram', '1', null, $this->code($anna)));
@@ -181,9 +181,9 @@ final class AccountLinksTest extends TestCase {
         self::assertSame([], array_filter($this->channel->log, static fn(array $e): bool => $e[1] === 'owners'), 'no card either');
     }
 
-    public function testTheConfiguredOwnerStays(): void {
+    public function testTheConfiguredAgentOwnerStays(): void {
         $links = $this->configured();
-        $configured = $this->members->ensureOwner('telegram', '1', 'Владелец');
+        $configured = $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
         $second = $this->person('ws', 'w2', 'Второй владелец', Role::admin());
 
         $links->redeem('telegram', '1', null, $this->codeOf($links, $second));
@@ -192,11 +192,11 @@ final class AccountLinksTest extends TestCase {
         self::assertSame([[$second->id, $configured->id]], $this->merge->merged, 'the owner from .env is never merged away');
     }
 
-    public function testOfTwoConfiguredOwnersTheFirstAccountStays(): void {
+    public function testOfTwoConfiguredAgentOwnersTheFirstAccountStays(): void {
         HomeChannel::usePrefixes(['ws' => 'ws:', 'slack' => 'slack:']);
-        $links = new AccountLinks($this->members, $this->store, $this->merge, $this->channel, 'owners', configured: new \OpenCCK\App\Service\OwnerAccounts(['telegram' => '1', 'slack' => 'U1']));
-        $telegram = $this->members->ensureOwner('telegram', '1', 'Владелец');
-        $slack = $this->members->ensureOwner('slack', 'U1', 'Владелец в Slack');
+        $links = new AccountLinks($this->members, $this->store, $this->merge, $this->channel, 'owners', configured: new \OpenCCK\App\Service\AgentOwnerAccounts(['telegram' => '1', 'slack' => 'U1']));
+        $telegram = $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
+        $slack = $this->members->ensureAgentOwner('slack', 'U1', 'Владелец в Slack');
 
         // the code is issued in Slack and entered in Telegram: the member of the first account still stays
         $links->redeem('telegram', '1', null, $this->codeOf($links, $slack));
@@ -215,11 +215,11 @@ final class AccountLinksTest extends TestCase {
 
     public function testTheConfiguredAccountIsNotUnlinked(): void {
         $links = $this->configured();
-        $owner = $this->members->ensureOwner('telegram', '1', 'Владелец');
-        $this->members->moveIdentity('ws', 'w1', $owner->id);
+        $agentOwner = $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
+        $this->members->moveIdentity('ws', 'w1', $agentOwner->id);
 
-        self::assertSame(sprintf(t('link.unlink_config'), 'Telegram'), $links->unlink($owner, 'telegram'));
-        self::assertSame('1', $this->members->identities($owner->id)['telegram'] ?? null);
+        self::assertSame(sprintf(t('link.unlink_config'), 'Telegram'), $links->unlink($agentOwner, 'telegram'));
+        self::assertSame('1', $this->members->identities($agentOwner->id)['telegram'] ?? null);
     }
 
     public function testARejectedAccountIsNotLinked(): void {
@@ -241,7 +241,7 @@ final class AccountLinksTest extends TestCase {
     }
 
     private function configured(): AccountLinks {
-        return new AccountLinks($this->members, $this->store, $this->merge, $this->channel, 'owners', configured: new \OpenCCK\App\Service\OwnerAccounts(['telegram' => '1']));
+        return new AccountLinks($this->members, $this->store, $this->merge, $this->channel, 'owners', configured: new \OpenCCK\App\Service\AgentOwnerAccounts(['telegram' => '1']));
     }
 
     private function codeOf(AccountLinks $links, Member $who): string {

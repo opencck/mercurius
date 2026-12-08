@@ -17,7 +17,7 @@ use SensitiveParameter;
  * otherwise a line of a chat could send requests of the server into its own network. A name of the table of providers
  * or a service word of other agents is not taken.
  *
- * spec: brief/models.md#свой-адрес-владельца
+ * spec: brief/models.md#свой-адрес-владельца-агента
  *
  * ref: references/hermes-agent/hermes_cli/config_providers.py@e96221fa:L85-L311 (find_provider_entry,
  *      _normalize_custom_provider_entry) — a named provider with its address, its protocol and its key; `key_cmd`

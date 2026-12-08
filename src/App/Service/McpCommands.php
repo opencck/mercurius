@@ -78,7 +78,7 @@ final class McpCommands {
      * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
      */
     private function mayManage(string $context, \OpenCCK\Domain\Entity\Member $who): bool {
-        if ($who->isOwner()) {
+        if ($who->isAgentOwner()) {
             return true;
         }
         [$kind, $id] = array_pad(explode(':', $context, 2), 2, '');

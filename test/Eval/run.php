@@ -51,8 +51,8 @@ $settings = LlmSettings::fromEnv($_ENV);
 $key = $settings->openRouterKey() ?? throw new RuntimeException('OPENROUTER_API_KEY is not set');
 $llm = new RetryingClient(new OpenRouterClient(HttpClients::create($settings->routeUri()), $key, appName: 'Mercurius eval'));
 $judge = $option('judge');
-$owner = (new InMemoryMemberRepository())->ensureOwner('telegram', '42', 'Владелец');
-$runner = new EvalRunner($llm, $judge === null ? null : $llm, $judge, new InMemoryRunRepository(), new InMemoryTranscriptRepository(), new InMemoryConversationRepository(), new InMemoryLlmCallRepository(), $owner);
+$agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Владелец');
+$runner = new EvalRunner($llm, $judge === null ? null : $llm, $judge, new InMemoryRunRepository(), new InMemoryTranscriptRepository(), new InMemoryConversationRepository(), new InMemoryLlmCallRepository(), $agentOwner);
 
 $baseline = null;
 if (($path = $option('baseline')) !== null) {

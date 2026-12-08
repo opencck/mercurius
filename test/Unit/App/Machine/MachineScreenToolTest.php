@@ -44,7 +44,7 @@ final class MachineScreenToolTest extends AsyncTestCase {
     private MachineHub $hub;
     private FakeSandbox $sandbox;
     private MachineScreenTool $tool;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $roman;
     /** @var list<array{string, mixed}> what the machine was asked */
     private array $asked = [];
@@ -60,7 +60,7 @@ final class MachineScreenToolTest extends AsyncTestCase {
         $this->audit = new InMemoryCommandAuditRepository();
         $this->hub = new MachineHub();
         $this->sandbox = new FakeSandbox();
-        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $look = function (string $png, string $question, ToolContext $context): array {
@@ -112,7 +112,7 @@ final class MachineScreenToolTest extends AsyncTestCase {
      * @return array<string, mixed>
      */
     private function prepare(array $args, ?Member $who = null): array {
-        $who ??= $this->owner;
+        $who ??= $this->agentOwner;
         $prepared = $this->tool->prepare($args, $who, $this->policy($who), new NullCancellation());
         self::assertIsArray($prepared, is_string($prepared) ? $prepared : '');
         return $prepared;
@@ -120,12 +120,12 @@ final class MachineScreenToolTest extends AsyncTestCase {
 
     /** @param array<string, mixed> $args */
     private function call(array $args, ?Member $who = null): ToolResult {
-        $who ??= $this->owner;
+        $who ??= $this->agentOwner;
         return $this->tool->execute($args, new ToolContext(1, 1, $who, new NullCancellation(), $this->policy($who), approved: true));
     }
 
     public function testAShotIsDescribedAndMarksTheRun(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $args = $this->prepare(['action' => 'screenshot', 'machine' => 'desk']);
         self::assertSame(DangerClass::Read, $this->tool->danger($args));
         self::assertTrue($this->tool->readsOutside($args), 'a screenshot is outside data');
@@ -136,12 +136,12 @@ final class MachineScreenToolTest extends AsyncTestCase {
         self::assertStringContainsString('Save at 640,410', $result->content);
         self::assertStringContainsString('1280', $result->content);
         self::assertStringContainsString('1280x720', $this->looked[0], 'the vision model is told the size of the shot');
-        self::assertCount(1, $this->sandbox->files[$this->owner->id] ?? [], 'a copy in the holder\'s own folder');
+        self::assertCount(1, $this->sandbox->files[$this->agentOwner->id] ?? [], 'a copy in the holder\'s own folder');
         self::assertSame(['start', 'done'], array_column($this->audit->records, 'event'));
     }
 
     public function testAnActionWaitsForTheCardWithTheReason(): void {
-        $m = $this->machine($this->owner);
+        $m = $this->machine($this->agentOwner);
         $args = $this->prepare(['action' => 'click', 'machine' => 'desk', 'x' => 640, 'y' => 410, 'space' => ['w' => 1280, 'h' => 720], 'reason' => 'press Save in Notes']);
         self::assertSame(DangerClass::Irreversible, $this->tool->danger($args));
         self::assertSame('machine-screen:' . $m->id . ':click', $this->tool->grantKey($args));
@@ -156,13 +156,13 @@ final class MachineScreenToolTest extends AsyncTestCase {
     }
 
     public function testAnActionWithoutAReasonIsRefused(): void {
-        $this->machine($this->owner);
-        self::assertIsString($this->tool->prepare(['action' => 'click', 'machine' => 'desk', 'x' => 1, 'y' => 1, 'space' => ['w' => 10, 'h' => 10]], $this->owner, $this->policy($this->owner), new NullCancellation()));
+        $this->machine($this->agentOwner);
+        self::assertIsString($this->tool->prepare(['action' => 'click', 'machine' => 'desk', 'x' => 1, 'y' => 1, 'space' => ['w' => 10, 'h' => 10]], $this->agentOwner, $this->policy($this->agentOwner), new NullCancellation()));
     }
 
     public function testABlockedComboIsRefusedBeforeTheCard(): void {
-        $this->machine($this->owner);
-        self::assertIsString($this->tool->prepare(['action' => 'key', 'machine' => 'desk', 'keys' => 'Ctrl-Alt-Del', 'reason' => 'x'], $this->owner, $this->policy($this->owner), new NullCancellation()));
+        $this->machine($this->agentOwner);
+        self::assertIsString($this->tool->prepare(['action' => 'key', 'machine' => 'desk', 'keys' => 'Ctrl-Alt-Del', 'reason' => 'x'], $this->agentOwner, $this->policy($this->agentOwner), new NullCancellation()));
     }
 
     public function testCmdIsTheWindowsKeyForTheBlockedCombos(): void {
@@ -172,7 +172,7 @@ final class MachineScreenToolTest extends AsyncTestCase {
     }
 
     public function testTheCardShowsWhereADragEnds(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $args = $this->prepare(['action' => 'drag', 'machine' => 'desk', 'x' => 10, 'y' => 20, 'x2' => 300, 'y2' => 400, 'space' => ['w' => 1280, 'h' => 720, 'region' => [100, 100, 740, 460]], 'reason' => 'move the file']);
         $card = $this->tool->describe($args);
         self::assertStringContainsString('300,400', $card);
@@ -180,7 +180,7 @@ final class MachineScreenToolTest extends AsyncTestCase {
     }
 
     public function testAShotBiggerThanItsPixelsIsNotTaken(): void {
-        $this->machine($this->owner);
+        $this->machine($this->agentOwner);
         $this->claim = 1280 * 720 * 4 + (2 << 20);
         $result = $this->call($this->prepare(['action' => 'screenshot', 'machine' => 'desk']));
         self::assertTrue($result->isError);
@@ -189,13 +189,13 @@ final class MachineScreenToolTest extends AsyncTestCase {
     public function testAnotherHoldersScreenIsTheirsToShow(): void {
         $this->machine($this->roman);
         $args = $this->prepare(['action' => 'screenshot', 'machine' => 'desk'], $this->roman);
-        $args['caller'] = $this->owner->id;
+        $args['caller'] = $this->agentOwner->id;
         self::assertSame(DangerClass::Irreversible, $this->tool->danger($args));
         self::assertStringStartsWith(GrantKeys::HELD_MACHINE, (string) $this->tool->grantKey($args));
         self::assertSame($this->roman->id, $this->tool->decider($args)?->id);
 
-        $this->call($args, $this->owner);
+        $this->call($args, $this->agentOwner);
 
-        self::assertSame([], $this->sandbox->files[$this->owner->id] ?? [], 'no copy outside the holder\'s own folder');
+        self::assertSame([], $this->sandbox->files[$this->agentOwner->id] ?? [], 'no copy outside the holder\'s own folder');
     }
 }

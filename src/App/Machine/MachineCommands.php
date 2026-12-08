@@ -57,6 +57,6 @@ final class MachineCommands {
     }
 
     private function mine(Member $who, Machine $m): bool {
-        return $who->isOwner() || $m->memberId === $who->id;
+        return $who->isAgentOwner() || $m->memberId === $who->id;
     }
 }

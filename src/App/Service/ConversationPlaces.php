@@ -48,14 +48,14 @@ final class ConversationPlaces {
         $place = match (mb_strtolower($target)) {
             '' => null,
             'personal', 'личный', 'own', 'mine' => ConversationPlace::personal(),
-            'global', 'owners', 'общий', 'глобальный' => ConversationPlace::owners(),
+            'global', 'owners', 'общий', 'глобальный' => ConversationPlace::agentOwners(),
             default => $this->projectNamed($who, $target),
         };
         if ($place === null) {
             $names = array_map(static fn(Project $p): string => $p->name, $this->choices($who));
             return [false, $target === '' ? t('place.usage') : sprintf(t('place.no_project'), $target, $names === [] ? '—' : implode(', ', $names))];
         }
-        if ($place->kind === ConversationPlace::OWNERS && !$who->isOwner()) {
+        if ($place->kind === ConversationPlace::AGENT_OWNERS && !$who->isAgentOwner()) {
             return [false, t('place.owners_only')];
         }
         $id = $this->conversations->openConversation($who->id, $channel, $chatId);
@@ -80,7 +80,7 @@ final class ConversationPlaces {
             return [$place, null];
         }
         $this->conversations->setContext($meta->id, null);
-        return [ConversationPlace::personal(), $meta->context === ConversationPlace::OWNERS ? t('place.lost_owners') : t('place.lost_project')];
+        return [ConversationPlace::personal(), $meta->context === ConversationPlace::AGENT_OWNERS ? t('place.lost_owners') : t('place.lost_project')];
     }
 
     /**
@@ -98,7 +98,7 @@ final class ConversationPlaces {
         }
         $place = $this->current($meta, $who)[0];
         return match ($place->kind) {
-            ConversationPlace::OWNERS => EffortScope::owners(),
+            ConversationPlace::AGENT_OWNERS => EffortScope::agentOwners(),
             ConversationPlace::PROJECT => $place->project === null ? null : EffortScope::project($place->project->id),
             default => EffortScope::member($who->id),
         };
@@ -124,8 +124,8 @@ final class ConversationPlaces {
 
     /** The place a kept context stands for, if the member still has it. */
     private function placeOf(string $context, Member $who): ?ConversationPlace {
-        if ($context === ConversationPlace::OWNERS) {
-            return $who->isOwner() ? ConversationPlace::owners() : null;
+        if ($context === ConversationPlace::AGENT_OWNERS) {
+            return $who->isAgentOwner() ? ConversationPlace::agentOwners() : null;
         }
         if (preg_match('/^project:(\d+)$/', $context, $m) !== 1) {
             return null;

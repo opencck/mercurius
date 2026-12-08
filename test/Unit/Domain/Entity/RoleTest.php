@@ -27,23 +27,23 @@ final class RoleTest extends TestCase {
         self::assertSame(['admin', 'user', 'reader'], array_map(static fn(Role $r): string => $r->value, Role::assignable()));
     }
 
-    public function testAdminIsOwnerAndMayAll(): void {
-        self::assertTrue(Role::admin()->isOwner());
+    public function testAdminIsAgentOwnerAndMayAll(): void {
+        self::assertTrue(Role::admin()->isAgentOwner());
         self::assertTrue(Role::admin()->may(Permission::Mcp), 'the owner permission gives every permission');
         self::assertSame(Permission::cases(), Role::admin()->permissions());
-        self::assertFalse(Role::user()->isOwner());
+        self::assertFalse(Role::user()->isAgentOwner());
         self::assertFalse(Role::user()->may(Permission::Mcp));
         self::assertSame([], Role::reader()->permissions());
     }
 
-    public function testAnyRoleWithTheOwnerPermissionIsAnOwnerRole(): void {
+    public function testAnyRoleWithTheAgentOwnerPermissionIsAnAgentOwnerRole(): void {
         Role::define('chief', '', 5, [Permission::Owner]);
 
         self::assertTrue(Role::of('chief')->may(Permission::Publish));
-        self::assertSame(['chief', 'admin'], Role::ownerRoles(), 'in the order of the roles');
+        self::assertSame(['chief', 'admin'], Role::agentOwnerRoles(), 'in the order of the roles');
     }
 
-    public function testTheOwnerDefinesAnyRoleAndItsPlace(): void {
+    public function testTheAgentOwnerDefinesAnyRoleAndItsPlace(): void {
         $trader = Role::define('trader', 'Трейдер', 15, [Permission::Tools, Permission::Reports]);
 
         self::assertSame($trader, Role::from('trader'));

@@ -32,7 +32,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         $this->channel = new FakeChannel();
         $this->peers = new InMemoryPeerRepository();
         $this->members = new InMemoryMemberRepository();
-        $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $this->transcript = new \OpenCCK\Test\Support\InMemoryTranscriptRepository();
         $this->requests = new AgentRequests($this->peers, $this->members, $this->channel, '42', maxPending: 2, retryDelays: [], conversations: $this->conversations, transcript: $this->transcript);
@@ -43,7 +43,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         $this->requests->handleCallback(new IncomingCallback('telegram', 'cb-' . $data, '42', '42', 'Owner', '100', $data, 'u-' . $data));
     }
 
-    public function testAnUnknownAgentIsShownToTheOwnerOnce(): void {
+    public function testAnUnknownAgentIsShownToTheAgentOwnerOnce(): void {
         $why = $this->requests->knock($this->fingerprint, 'claude-tester', 'https://tester.example', 'ws');
         $this->requests->knock($this->fingerprint, 'claude-tester', 'https://tester.example', 'ws');
 
@@ -59,7 +59,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         self::assertNull($this->peers->memberByFingerprint($this->fingerprint), 'not let in before the owner decides');
     }
 
-    public function testTheOwnerLetsTheAgentInWithARole(): void {
+    public function testTheAgentOwnerLetsTheAgentInWithARole(): void {
         $this->requests->knock($this->fingerprint, 'claude-tester', '', 'http');
 
         $this->press('pa:1:a');
@@ -125,7 +125,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         self::assertCount(2, $this->channel->texts('send'));
     }
 
-    public function testACardThatDidNotReachTheOwnerIsSentOnTheNextKnock(): void {
+    public function testACardThatDidNotReachTheAgentOwnerIsSentOnTheNextKnock(): void {
         $this->channel->sendResults = [\Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'down')];
 
         $this->requests->knock($this->fingerprint, 'tester', '', 'ws');
@@ -150,8 +150,8 @@ final class AgentRequestsTest extends AsyncTestCase {
         self::assertStringContainsString('mercurius-second', $said[0]);
         self::assertStringContainsString('untrusted', $said[0], 'the name and the address are the agent\'s words');
         self::assertStringContainsString('user', $said[1]);
-        $owner = $this->members->findByIdentity('telegram', '42');
-        self::assertSame($this->conversations->openConversation((int) $owner?->id, 'telegram', '42'), $this->transcript->messages[0]['conversation']);
+        $agentOwner = $this->members->findByIdentity('telegram', '42');
+        self::assertSame($this->conversations->openConversation((int) $agentOwner?->id, 'telegram', '42'), $this->transcript->messages[0]['conversation']);
     }
 
     public function testAClaimedNameAndAddressAreCleaned(): void {

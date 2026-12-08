@@ -24,8 +24,8 @@ final class McpSecrets {
     ) {}
 
     public function render(McpEntry $entry, string $context): McpRendered {
-        [$project, $owner, $withOwner, $withAgent] = $this->layersOf($context);
-        return $entry->render(fn(string $name): ?string => $this->vault->layered($name, $project, $owner, $withOwner, $withAgent)[0] ?? null);
+        [$project, $projectOwner, $withProjectOwner, $withAgent] = $this->layersOf($context);
+        return $entry->render(fn(string $name): ?string => $this->vault->layered($name, $project, $projectOwner, $withProjectOwner, $withAgent)[0] ?? null);
     }
 
     /**
@@ -34,10 +34,10 @@ final class McpSecrets {
      * @return array<string, ?string>
      */
     public function layers(McpEntry $entry, string $context): array {
-        [$project, $owner, $withOwner, $withAgent] = $this->layersOf($context);
+        [$project, $projectOwner, $withProjectOwner, $withAgent] = $this->layersOf($context);
         $layers = [];
         foreach ($entry->placeholders() as $name) {
-            $layers[$name] = $this->vault->layered($name, $project, $owner, $withOwner, $withAgent)[1] ?? null;
+            $layers[$name] = $this->vault->layered($name, $project, $projectOwner, $withProjectOwner, $withAgent)[1] ?? null;
         }
         return $layers;
     }
@@ -47,8 +47,8 @@ final class McpSecrets {
      * the context inherits it. For a request to a site, where a project's secret goes only to the site it is for.
      */
     public function outside(string $name, string $context): ?string {
-        [, $owner, $withOwner, $withAgent] = $this->layersOf($context);
-        return $this->vault->layered($name, null, $owner, $withOwner, $withAgent)[0] ?? null;
+        [, $projectOwner, $withProjectOwner, $withAgent] = $this->layersOf($context);
+        return $this->vault->layered($name, null, $projectOwner, $withProjectOwner, $withAgent)[0] ?? null;
     }
 
     /** @return array{?int, int, bool, bool} the project, the owner of the context, and whether the owner's and the agent's layers count */
@@ -59,9 +59,9 @@ final class McpSecrets {
             return [null, (int) $m[1], true, $inherits['agent']];
         }
         if (preg_match('~^project:(\d+)$~', $context, $m) === 1) {
-            $owner = ($this->projectOwner)((int) $m[1]) ?? 0;
+            $projectOwner = ($this->projectOwner)((int) $m[1]) ?? 0;
             // the owner's consent is theirs: a project that changed hands inherits nothing of the new owner
-            return [(int) $m[1], $owner, $inherits['owner'] && $inherits['by'] === $owner, $inherits['agent']];
+            return [(int) $m[1], $projectOwner, $inherits['projectOwner'] && $inherits['by'] === $projectOwner, $inherits['agent']];
         }
         // the owners' context: the owners keep the agent's secrets, there is nothing to switch on
         return $context === 'owners' ? [null, 0, false, true] : [null, 0, false, false];

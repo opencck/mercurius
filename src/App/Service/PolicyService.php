@@ -21,8 +21,8 @@ use OpenCCK\Domain\Repository\PolicyRepository;
 final class PolicyService {
     public function __construct(
         private readonly PolicyRepository $repository,
-        private readonly RunLimits $ownerLimits,
-        private readonly ?SandboxLimits $ownerSandbox = null,
+        private readonly RunLimits $agentOwnerLimits,
+        private readonly ?SandboxLimits $agentOwnerSandbox = null,
         /** @var (\Closure(Role): array<string, mixed>)|null the policy template of a role: the personal settings lie on top */
         private readonly ?\Closure $template = null,
     ) {}
@@ -95,26 +95,26 @@ final class PolicyService {
         return $policy;
     }
 
-    public function owner(): MemberPolicy {
-        return new MemberPolicy(null, $this->ownerLimits, $this->ownerSandbox, true);
+    public function agentOwner(): MemberPolicy {
+        return new MemberPolicy(null, $this->agentOwnerLimits, $this->agentOwnerSandbox, true);
     }
 
     /** What a visitor — or anyone the agent does not know — may do: talk, nothing more. */
     public function visitor(): MemberPolicy {
-        return (new MemberPolicy([], $this->ownerLimits, $this->ownerSandbox, false))->capTo($this->owner());
+        return (new MemberPolicy([], $this->agentOwnerLimits, $this->agentOwnerSandbox, false))->capTo($this->agentOwner());
     }
 
     public function forMember(Member $member): MemberPolicy {
-        $owner = $this->owner();
-        if ($member->isOwner()) {
-            return $owner;
+        $agentOwner = $this->agentOwner();
+        if ($member->isAgentOwner()) {
+            return $agentOwner;
         }
-        $base = new MemberPolicy([], $this->ownerLimits, $this->ownerSandbox, false);
+        $base = new MemberPolicy([], $this->agentOwnerLimits, $this->agentOwnerSandbox, false);
         // spec: brief/participants.md#свои-роли — without the permission of tools a role talks, nothing more
         if (!$member->role->may(Permission::Tools)) {
-            return self::withPowers($member, $base)->capTo($owner);
+            return self::withPowers($member, $base)->capTo($agentOwner);
         }
-        $policy = MemberPolicy::fromArray(array_replace($this->templateOf($member->role), $this->repository->find($member->id) ?? []), $base)->capTo($owner);
+        $policy = MemberPolicy::fromArray(array_replace($this->templateOf($member->role), $this->repository->find($member->id) ?? []), $base)->capTo($agentOwner);
         // spec: brief/participants.md#свои-роли — a tool of a permission stays out of a role without it
         return self::withPowers($member, $policy)->without(array_keys(array_filter(self::POWER_TOOLS, static fn(Permission $p): bool => !$member->role->may($p))));
     }
@@ -132,12 +132,12 @@ final class PolicyService {
      * @throws \InvalidArgumentException on bad overrides
      */
     public function update(Member $target, array $overrides): MemberPolicy {
-        if ($target->isOwner()) {
+        if ($target->isAgentOwner()) {
             throw new DomainException('The owner policy is set in the environment and cannot be changed');
         }
         $merged = array_replace($this->repository->find($target->id) ?? [], $overrides);
-        $base = new MemberPolicy([], $this->ownerLimits, $this->ownerSandbox, false);
-        $policy = MemberPolicy::fromArray(array_replace($this->templateOf($target->role), $merged), $base)->capTo($this->owner());
+        $base = new MemberPolicy([], $this->agentOwnerLimits, $this->agentOwnerSandbox, false);
+        $policy = MemberPolicy::fromArray(array_replace($this->templateOf($target->role), $merged), $base)->capTo($this->agentOwner());
         $this->repository->save($target->id, $merged);
         $this->changed();
         return $policy;

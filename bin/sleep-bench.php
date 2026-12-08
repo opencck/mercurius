@@ -89,8 +89,8 @@ foreach ($models as $model) {
             $pairs = [];
             foreach ($set['pairs'] as $p) {
                 $pairs[] = [
-                    $store->addFact('owner', Fact::KNOWLEDGE, $p['a'], $analyzer->keys($p['a']), 0.8, Fact::OWNER_SAID, null),
-                    $store->addFact('owner', Fact::KNOWLEDGE, $p['b'], $analyzer->keys($p['b']), 0.8, Fact::OWNER_SAID, null),
+                    $store->addFact('owner', Fact::KNOWLEDGE, $p['a'], $analyzer->keys($p['a']), 0.8, Fact::AGENT_OWNER_SAID, null),
+                    $store->addFact('owner', Fact::KNOWLEDGE, $p['b'], $analyzer->keys($p['b']), 0.8, Fact::AGENT_OWNER_SAID, null),
                 ];
             }
             foreach (array_chunk($pairs, LlmSleepJudge::BATCH, true) as $chunk) {
@@ -153,8 +153,8 @@ foreach ($models as $model) {
             foreach ($set['pairs'] as $p) {
                 if ($p['label'] === 'adds_detail') {
                     $pairs[] = [
-                        $store->addFact('owner', Fact::KNOWLEDGE, $p['a'], $analyzer->keys($p['a']), 0.8, Fact::OWNER_SAID, null),
-                        $store->addFact('owner', Fact::KNOWLEDGE, $p['b'], $analyzer->keys($p['b']), 0.8, Fact::OWNER_SAID, null),
+                        $store->addFact('owner', Fact::KNOWLEDGE, $p['a'], $analyzer->keys($p['a']), 0.8, Fact::AGENT_OWNER_SAID, null),
+                        $store->addFact('owner', Fact::KNOWLEDGE, $p['b'], $analyzer->keys($p['b']), 0.8, Fact::AGENT_OWNER_SAID, null),
                     ];
                 }
             }

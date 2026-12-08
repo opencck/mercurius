@@ -48,7 +48,7 @@ final class RequestToolToolTest extends AsyncTestCase {
         return new ToolContext(1, 1, $this->agent, new NullCancellation(), $this->policies->forMember($this->agent), approved: true);
     }
 
-    public function testItAsksTheOwnerWithACardAndTheReason(): void {
+    public function testItAsksTheAgentOwnerWithACardAndTheReason(): void {
         $args = ['tool' => 'peer_links', 'reason' => 'открыть подключение к neighbour'];
 
         self::assertSame(DangerClass::Irreversible, $this->tool->danger($args));
@@ -113,7 +113,7 @@ final class RequestToolToolTest extends AsyncTestCase {
         self::assertSame(sprintf(\Mercurius\I18n\t('tool.request_tool.already'), 'peer_links'), $there->content);
     }
 
-    public function testEveryMemberSeesItButTheOwner(): void {
+    public function testEveryMemberSeesItButTheAgentOwner(): void {
         self::assertContains(RequestToolTool::NAME, $this->registry->names(new MemberPolicy([], new RunLimits(30, 1000, 900, 120), null, false)));
         self::assertNotContains(RequestToolTool::NAME, $this->registry->names(new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true)), 'the owner has every tool');
     }

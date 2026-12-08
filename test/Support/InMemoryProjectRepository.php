@@ -31,7 +31,7 @@ final class InMemoryProjectRepository implements ProjectRepository {
     /** @var array<int, \OpenCCK\Domain\Project\ProjectTransfer> */
     private array $transfers = [];
 
-    public function setOwner(int $projectId, ?int $ownerId): ?Project {
+    public function setProjectOwner(int $projectId, ?int $ownerId): ?Project {
         $p = $this->projects[$projectId] ?? null;
         if ($p === null) {
             return null;

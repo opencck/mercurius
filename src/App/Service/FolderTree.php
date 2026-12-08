@@ -38,10 +38,10 @@ final class FolderTree {
     /** @param int<1, 3> $depth */
     public function show(Member $who, ConversationPlace $place, SandboxLimits $limits, int $depth, Cancellation $cancellation): string {
         // spec: brief/agent-loop.md#папка-контекста — a project is listed by its own user, from its own folder
-        $owner = $place->project === null ? null : ($place->project->ownerId ?? ($this->agentOwner)());
+        $projectOwner = $place->project === null ? null : ($place->project->ownerId ?? ($this->agentOwner)());
         [$holder, $dir, $shown] = match (true) {
-            $place->kind === ConversationPlace::OWNERS => [0, '.', self::ROOT],
-            $place->project !== null && $owner !== null => [\OpenCCK\Sandbox\Workspace::projectHolder($place->project->id, $owner), '.', self::ROOT . '/p' . $owner . '/projects/' . $place->project->id],
+            $place->kind === ConversationPlace::AGENT_OWNERS => [0, '.', self::ROOT],
+            $place->project !== null && $projectOwner !== null => [\OpenCCK\Sandbox\Workspace::projectHolder($place->project->id, $projectOwner), '.', self::ROOT . '/p' . $projectOwner . '/projects/' . $place->project->id],
             default => [$who->id, '.', self::ROOT . '/p' . $who->id],
         };
         $header = [sprintf(t('ls.context'), $place->title())];

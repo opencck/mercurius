@@ -12,7 +12,7 @@ use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\SendErrorKind;
 use Mercurius\Messenger\SendResult;
-use OpenCCK\App\Service\OwnerDirectory;
+use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Peer\AgentRequest;
 use OpenCCK\Domain\Repository\PeerRepository;
@@ -42,7 +42,7 @@ final class AgentRequests implements CallbackHandler {
         private readonly PeerRepository $peers,
         private readonly MemberRepository $members,
         private readonly Channel $channel,
-        private readonly OwnerDirectory|string $ownerChatId,
+        private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly LoggerInterface $logger = new NullLogger(),
         /** at most this many agents wait for the owner at once; the rest are told to come later and not shown */
         private readonly int $maxPending = 20,
@@ -104,7 +104,7 @@ final class AgentRequests implements CallbackHandler {
             ($match[3] ?? '') !== '' => in_array(Role::of($match[3]), self::roles(), true) ? Role::of($match[3]) : null,
             ($match[2] ?? '') === 'u' => Role::user(),
             // spec: brief/participants.md#свои-роли — an agent is never an owner, a card sent before neither
-            ($match[2] ?? '') === 'a' => Role::admin()->isOwner() ? null : Role::admin(),
+            ($match[2] ?? '') === 'a' => Role::admin()->isAgentOwner() ? null : Role::admin(),
             default => null,
         };
         if ($role === null && ($match[2] ?? '') !== 'r') {
@@ -150,7 +150,7 @@ final class AgentRequests implements CallbackHandler {
         // spec: brief/participants.md#свои-роли — the card offers the roles that may have tools, in order
         $buttons = array_map(static fn(Role $role): Button => new Button(\OpenCCK\App\Service\RoleCatalog::label($role), sprintf('%s:%d', self::PREFIX, $request->id) . \OpenCCK\App\Service\RoleCatalog::code($role)), self::roles());
         $buttons[] = new Button(t('peer.agent_requests.reject'), sprintf('%s:%d:r', self::PREFIX, $request->id));
-        $result = $this->send(new OutgoingMessage(OwnerDirectory::chat($this->ownerChatId), $card, disableLinkPreview: true, buttons: array_chunk($buttons, 3)));
+        $result = $this->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $card, disableLinkPreview: true, buttons: array_chunk($buttons, 3)));
         if (!$result->success) {
             // nobody would ever decide: forget it, the next knock shows it again
             $this->peers->dropRequest($request->id);
@@ -171,12 +171,12 @@ final class AgentRequests implements CallbackHandler {
         if ($this->conversations === null || $this->transcript === null) {
             return;
         }
-        $owner = $this->members->findByIdentity($this->channel->name(), OwnerDirectory::first($this->ownerChatId));
-        if ($owner === null) {
+        $agentOwner = $this->members->findByIdentity($this->channel->name(), AgentOwnerDirectory::first($this->agentOwnerChatId));
+        if ($agentOwner === null) {
             return;
         }
         try {
-            $conversation = $this->conversations->openConversation($owner->id, $this->channel->name(), OwnerDirectory::first($this->ownerChatId));
+            $conversation = $this->conversations->openConversation($agentOwner->id, $this->channel->name(), AgentOwnerDirectory::first($this->agentOwnerChatId));
             $this->transcript->appendUser($conversation, null, $text);
         } catch (\Throwable $e) {
             $this->logger->warning('Agent request note was not kept', ['error' => $e::class]);

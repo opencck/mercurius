@@ -34,13 +34,13 @@ final class KiloAccount {
     private const MAX_WAIT = 900;
 
     /**
-     * @param Closure(): ?Member $owner the owner holds the token in the vault
+     * @param Closure(): ?Member $agentOwner the owner holds the token in the vault
      * @param int $pollEvery seconds between the questions while the owner confirms
      */
     public function __construct(
         private readonly HttpClient $http,
         private readonly Vault $vault,
-        private readonly Closure $owner,
+        private readonly Closure $agentOwner,
         private readonly int $pollEvery = 3,
     ) {}
 
@@ -79,9 +79,9 @@ final class KiloAccount {
             [$status, $data] = $this->call('GET', '/api/device-auth/codes/' . rawurlencode($device['code']), $cancellation);
             $token = self::text($data, 'token');
             if ($status === 200 && $token !== '') {
-                $owner = ($this->owner)() ?? throw new LlmException(ErrorKind::Auth, 'No owner to keep the token of Kilo');
-                $this->vault->remove(self::VAULT_NAME, $owner);
-                $this->vault->put(self::VAULT_NAME, 'token', $token, $owner);
+                $agentOwner = ($this->agentOwner)() ?? throw new LlmException(ErrorKind::Auth, 'No owner to keep the token of Kilo');
+                $this->vault->remove(self::VAULT_NAME, $agentOwner);
+                $this->vault->put(self::VAULT_NAME, 'token', $token, $agentOwner);
                 return;
             }
             if ($status === 403 || $status === 410 || in_array(self::text($data, 'status'), ['denied', 'expired'], true)) {
@@ -98,8 +98,8 @@ final class KiloAccount {
     }
 
     public function signOut(): bool {
-        $owner = ($this->owner)();
-        return $owner !== null && $this->vault->remove(self::VAULT_NAME, $owner);
+        $agentOwner = ($this->agentOwner)();
+        return $agentOwner !== null && $this->vault->remove(self::VAULT_NAME, $agentOwner);
     }
 
     /** The page the owner is sent to: HTTPS on kilo.ai or a name under it. */
@@ -113,8 +113,8 @@ final class KiloAccount {
     }
 
     private function stored(): ?string {
-        $owner = ($this->owner)();
-        $kept = $owner === null ? null : $this->vault->reveal(self::VAULT_NAME, $owner);
+        $agentOwner = ($this->agentOwner)();
+        $kept = $agentOwner === null ? null : $this->vault->reveal(self::VAULT_NAME, $agentOwner);
         return $kept === null || $kept === '' ? null : $kept;
     }
 

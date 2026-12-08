@@ -78,7 +78,7 @@ final class PostgresJobRepositoryTest extends AsyncTestCase {
         self::assertNull($this->jobs->find($job->id)?->hookSecret);
     }
 
-    public function testAJobKeepsItsOriginAndTheTrustOfTheOwner(): void {
+    public function testAJobKeepsItsOriginAndTheTrustOfTheAgentOwner(): void {
         $job = $this->jobs->create($this->memberId, 'telegram', '42', 'Цена', 'Сообщи цену', 'every:60', new DateTimeImmutable(), 'http_request');
         self::assertSame('http_request', $job->origin);
         self::assertFalse($job->trusted);

@@ -37,7 +37,7 @@ final class ModelSharesTest extends AsyncTestCase {
         $this->catalog = new InMemoryModelStores();
         $this->members = new InMemoryMemberRepository();
         $this->registry = new ProviderRegistry();
-        $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->north = $this->members->createAgent('north', Role::of('guests'));
         $this->catalog->replace('claude', [self::info('claude-opus-5', 0.0, 0.0)]);
         $this->catalog->replace('openrouter', [self::info('a/b', 0.000003, 0.000015), self::info('a/b:free', 0.0, 0.0)]);

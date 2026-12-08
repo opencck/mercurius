@@ -19,9 +19,9 @@ use Psr\Log\NullLogger;
  * spec: brief/agent-loop.md#запреты
  */
 final class BanListTest extends AsyncTestCase {
-    public function testTheOwnerOfAProjectBansInTheirProjectAndDoesNotLiftTheBanOfTheAgentsOwner(): void {
+    public function testTheAgentOwnerOfAProjectBansInTheirProjectAndDoesNotLiftTheBanOfTheAgentsAgentOwner(): void {
         $stack = new AgentStack(new ScriptedLlm([]));
-        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $anna = $stack->members->decideVisitor($stack->members->createVisitor('telegram', '7', 'Анна')->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($anna);
         $projects = new InMemoryProjectRepository();
@@ -33,7 +33,7 @@ final class BanListTest extends AsyncTestCase {
         self::assertStringContainsString('только в своём проекте', $last());
         $bans->command($anna, 'project ' . $project->id . ' server prod', '7', null);
         self::assertStringContainsString('команды на сервере prod', $last());
-        $bans->command($owner, 'project ' . $project->id . ' tool push', '42', null);
+        $bans->command($agentOwner, 'project ' . $project->id . ' tool push', '42', null);
         self::assertCount(2, $stack->approvals->bans());
 
         $bans->command($anna, 'remove 2', '7', null);
@@ -42,7 +42,7 @@ final class BanListTest extends AsyncTestCase {
         self::assertStringContainsString('снят', $last());
         self::assertSame(['tool:push'], array_map(static fn(\OpenCCK\Domain\Agent\Ban $b): string => $b->key, $stack->approvals->bans()));
 
-        $bans->command($owner, '', '42', null);
+        $bans->command($agentOwner, '', '42', null);
         self::assertStringContainsString('в проекте «Сайт»', $last());
         self::assertSame(['bn:x:2'], array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, array_merge(...(array_slice($stack->channel->buttons, -1)[0] ?? []))));
     }

@@ -48,7 +48,7 @@ final class PeerRename {
      * @return int how many places were rewritten
      * @throws DomainException the old name is not known or the new one is taken or not a name
      */
-    public function rename(Member $owner, string $old, string $new): int {
+    public function rename(Member $agentOwner, string $old, string $new): int {
         if (preg_match(PeerNetwork::NAME_PATTERN, $new) !== 1) {
             throw new DomainException(t('peer.peer_network.imya_soseda_latinitsa_tsifry_defis'));
         }
@@ -80,7 +80,7 @@ final class PeerRename {
         if ($to !== $from) {
             $rows += $this->peers->renameProvider($from, $to);
         }
-        $rows += $this->rewriteSettings($owner, $from, $to) + $this->pauses->rekey($from, $to);
+        $rows += $this->rewriteSettings($agentOwner, $from, $to) + $this->pauses->rekey($from, $to);
         if ($fingerprint !== null && $this->renamed !== null) {
             ($this->renamed)($fingerprint);
         }
@@ -92,7 +92,7 @@ final class PeerRename {
         return preg_replace('~(^|[,;\s])' . preg_quote($from, '~') . ':~', '${1}' . $to . ':', $value) ?? $value;
     }
 
-    private function rewriteSettings(Member $owner, string $from, string $to): int {
+    private function rewriteSettings(Member $agentOwner, string $from, string $to): int {
         $count = 0;
         foreach (array_keys(SettingsCatalog::ALL) as $key) {
             if (SettingsCatalog::secret($key)) {
@@ -104,7 +104,7 @@ final class PeerRename {
             }
             $rewritten = self::rewrite($value, $from, $to);
             if ($rewritten !== $value) {
-                $this->settings->set($owner, $key, $rewritten);
+                $this->settings->set($agentOwner, $key, $rewritten);
                 $count++;
             }
         }

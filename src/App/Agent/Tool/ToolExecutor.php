@@ -56,7 +56,7 @@ final class ToolExecutor {
         $limits = $context->policy?->sandbox;
         if ($this->checkpoints !== null && $limits !== null && ($tool instanceof SandboxTool || $tool instanceof ChangesSandbox) && !$tool instanceof CheckpointTool && $tool->danger($call->args) !== DangerClass::Read
             // the owners' area holds every member's folder: it has no snapshot, a restore would undo the members' work
-            && !SandboxTool::worksInOwnersArea($call->args) && SandboxTool::holderOf($context) !== SandboxTool::OWNERS_AREA) {
+            && !SandboxTool::worksInAgentOwnersArea($call->args) && SandboxTool::holderOf($context) !== SandboxTool::AGENT_OWNERS_AREA) {
             $this->checkpoints->ensure(SandboxTool::holderOf($context), $limits, $context->runId, $context->cancellation);
         }
 

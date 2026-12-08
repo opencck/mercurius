@@ -14,18 +14,18 @@ use UnexpectedValueException;
 
 final class PostgresMemberRepository implements MemberRepository {
     /** Advisory lock key: only one process creates the owner. */
-    private const OWNER_LOCK = 7_331_002;
+    private const AGENT_OWNER_LOCK = 7_331_002;
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function owner(): ?Member {
+    public function agentOwner(): ?Member {
         $row = $this->db->query("SELECT id, kind, role, display_name, status FROM members
              WHERE kind = 'human' AND status = 'active' AND role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions))
-             ORDER BY id = (SELECT to_member FROM ownership_transfers ORDER BY at DESC, id DESC LIMIT 1) DESC NULLS LAST, id LIMIT 1")->fetchRow();
+             ORDER BY id = (SELECT to_member FROM agent_ownership_transfers ORDER BY at DESC, id DESC LIMIT 1) DESC NULLS LAST, id LIMIT 1")->fetchRow();
         return $row === null ? null : self::hydrate($row);
     }
 
-    public function owners(): array {
+    public function agentOwners(): array {
         $found = [];
         foreach ($this->db->query("SELECT id, kind, role, display_name, status FROM members
              WHERE kind = 'human' AND status = 'active' AND role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions)) ORDER BY id") as $row) {
@@ -45,9 +45,9 @@ final class PostgresMemberRepository implements MemberRepository {
         return is_int($count) ? $count : 0;
     }
 
-    public function addOwner(int $to): bool {
+    public function addAgentOwner(int $to): bool {
         // the first role of the list that has the permission owner: admin, unless the owners changed it
-        $role = Role::ownerRoles()[0] ?? null;
+        $role = Role::agentOwnerRoles()[0] ?? null;
         if ($role === null) {
             return false;
         }
@@ -59,10 +59,10 @@ final class PostgresMemberRepository implements MemberRepository {
         return $row !== null;
     }
 
-    public function formerOwners(): array {
+    public function formerAgentOwners(): array {
         $former = [];
         foreach ($this->db->query(
-            "SELECT t.from_member AS id, extract(epoch FROM max(t.at))::bigint AS until FROM ownership_transfers t
+            "SELECT t.from_member AS id, extract(epoch FROM max(t.at))::bigint AS until FROM agent_ownership_transfers t
              JOIN members p ON p.id = t.from_member WHERE p.role NOT IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions)) GROUP BY t.from_member",
         ) as $row) {
             $id = $row['id'] ?? null;
@@ -158,10 +158,10 @@ final class PostgresMemberRepository implements MemberRepository {
         return $row !== null;
     }
 
-    public function ensureOwner(string $channel, string $externalId, ?string $displayName): Member {
+    public function ensureAgentOwner(string $channel, string $externalId, ?string $displayName): Member {
         $tx = $this->db->beginTransaction();
         try {
-            $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::OWNER_LOCK]);
+            $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::AGENT_OWNER_LOCK]);
             $row = $tx->execute(
                 'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN members p ON p.id = i.member_id
                  WHERE i.channel = ? AND i.external_id = ?',
@@ -174,14 +174,14 @@ final class PostgresMemberRepository implements MemberRepository {
             if ($row === null) {
                 throw new UnexpectedValueException('Owner was not created');
             }
-            $owner = self::hydrate($row);
+            $agentOwner = self::hydrate($row);
             $tx->execute(
                 'INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?)
                  ON CONFLICT (channel, external_id) DO NOTHING',
-                [$channel, $externalId, $owner->id],
+                [$channel, $externalId, $agentOwner->id],
             );
             $tx->commit();
-            return $owner;
+            return $agentOwner;
         } finally {
             if ($tx->isActive()) {
                 $tx->rollback();
@@ -191,12 +191,12 @@ final class PostgresMemberRepository implements MemberRepository {
 
     public function createAgent(string $name, Role $role): Member {
         // spec: brief/participants.md#свои-роли — an agent never holds a role with the permission owner
-        if ($role->isOwner()) {
+        if ($role->isAgentOwner()) {
             throw new \InvalidArgumentException('An agent gets no owner role');
         }
         $tx = $this->db->beginTransaction();
         try {
-            $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::OWNER_LOCK, 'a2a:' . $name]);
+            $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::AGENT_OWNER_LOCK, 'a2a:' . $name]);
             $found = $tx->execute(
                 'SELECT p.id FROM channel_identities i JOIN members p ON p.id = i.member_id WHERE i.channel = ? AND i.external_id = ?',
                 ['a2a', $name],
@@ -231,7 +231,7 @@ final class PostgresMemberRepository implements MemberRepository {
         $tx = $this->db->beginTransaction();
         try {
             // Serialises two first messages of the same stranger: one visitor, one card.
-            $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::OWNER_LOCK, $channel . ':' . $externalId]);
+            $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::AGENT_OWNER_LOCK, $channel . ':' . $externalId]);
             $row = $tx->execute(
                 'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN members p ON p.id = i.member_id
                  WHERE i.channel = ? AND i.external_id = ?',
@@ -270,10 +270,10 @@ final class PostgresMemberRepository implements MemberRepository {
     }
 
     public function setRole(int $id, Role $role, MemberStatus $status): ?Member {
-        $keeps = $role->isOwner() && $status === MemberStatus::Active;
+        $keeps = $role->isAgentOwner() && $status === MemberStatus::Active;
         $tx = $this->db->beginTransaction();
         try {
-            $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::OWNER_LOCK]);
+            $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::AGENT_OWNER_LOCK]);
             // spec: brief/participants.md#свои-роли — an agent is never an owner, and the last owner keeps the role
             $row = $tx->execute(
                 "UPDATE members SET role = ?, status = ? WHERE id = ? AND (kind = 'human' OR NOT ?::boolean)
@@ -281,7 +281,7 @@ final class PostgresMemberRepository implements MemberRepository {
                         OR EXISTS (SELECT 1 FROM members o WHERE o.id <> ? AND o.kind = 'human' AND o.status = 'active'
                                    AND o.role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions))))
                  RETURNING id, kind, role, display_name, status",
-                [$role->value, $status->value, $id, $role->isOwner(), $keeps, $id],
+                [$role->value, $status->value, $id, $role->isAgentOwner(), $keeps, $id],
             )->fetchRow();
             $tx->commit();
             return $row === null ? null : self::hydrate($row);

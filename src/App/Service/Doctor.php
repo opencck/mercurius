@@ -181,7 +181,7 @@ final class Doctor {
         $out = [];
         // spec: brief/connections.md#вход-клиента-без-мессенджеров — without a bot token and an owner id Telegram is off;
         //       then the desktop entrance (APP_URL and SECRETS_KEY) or Slack has to reach the agent
-        $telegramOff = $raw('TELEGRAM_BOT_TOKEN') === null && $raw('TELEGRAM_ADMIN_ID') === null;
+        $telegramOff = $raw('TELEGRAM_BOT_TOKEN') === null && $raw('TELEGRAM_AGENT_OWNER_ID') === null;
         if ($telegramOff) {
             $reachable = ($raw('APP_URL') !== null && $raw('SECRETS_KEY') !== null) || ($raw('SLACK_BOT_TOKEN') !== null && $raw('SLACK_APP_TOKEN') !== null);
             $out[] = $reachable ? [self::OK, 'Telegram', t('service.doctor.telegram_off')] : [self::FAIL, 'Telegram', t('service.doctor.no_channel')];
@@ -189,7 +189,7 @@ final class Doctor {
             $out[] = $raw('TELEGRAM_BOT_TOKEN') !== null && preg_match('~^\d+:[\w-]{30,}$~', (string) $raw('TELEGRAM_BOT_TOKEN')) === 1
                 ? [self::OK, t('service.doctor.token_bota'), t('service.doctor.zadan')]
                 : [self::FAIL, t('service.doctor.token_bota'), t('service.doctor.telegram_bot_token_pust_ili')];
-            $out[] = ctype_digit((string) $raw('TELEGRAM_ADMIN_ID'))
+            $out[] = ctype_digit((string) $raw('TELEGRAM_AGENT_OWNER_ID'))
                 ? [self::OK, t('service.doctor.vladelets'), t('service.doctor.telegram_admin_id_zadan')]
                 : [self::FAIL, t('service.doctor.vladelets'), t('service.doctor.telegram_admin_id_chislovoy_id')];
         }
@@ -237,7 +237,7 @@ final class Doctor {
             ? ($raw('TELEGRAM_WEBHOOK_SECRET') !== null ? [self::OK, 'Telegram', t('service.doctor.webhook_na') . $appUrl] : [self::FAIL, 'Telegram', t('service.doctor.app_url_zadan_a_telegram')])
             : [self::OK, 'Telegram', t('service.doctor.long_polling_app_url_pust')]);
         $out = array_values(array_filter($out, static fn(?array $line): bool => $line !== null));
-        $zone = $raw('OWNER_TIMEZONE') ?? '+03:00';
+        $zone = $raw('AGENT_OWNER_TIMEZONE') ?? '+03:00';
         try {
             new DateTimeZone($zone);
             $out[] = [self::OK, t('service.doctor.chasovoy_poyas'), $zone];

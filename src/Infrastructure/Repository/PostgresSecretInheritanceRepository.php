@@ -12,15 +12,15 @@ final class PostgresSecretInheritanceRepository implements SecretInheritanceRepo
     public function __construct(private readonly PostgresLink $db) {}
 
     public function of(string $context): array {
-        $row = $this->db->execute('SELECT owner, agent, owner_by FROM secret_inheritance WHERE context = ?', [$context])->fetchRow();
-        $by = $row['owner_by'] ?? null;
-        return ['owner' => ($row['owner'] ?? false) === true, 'agent' => ($row['agent'] ?? false) === true, 'by' => is_int($by) ? $by : null];
+        $row = $this->db->execute('SELECT project_owner, agent, project_owner_by FROM secret_inheritance WHERE context = ?', [$context])->fetchRow();
+        $by = $row['project_owner_by'] ?? null;
+        return ['projectOwner' => ($row['project_owner'] ?? false) === true, 'agent' => ($row['agent'] ?? false) === true, 'by' => is_int($by) ? $by : null];
     }
 
     public function set(string $context, string $layer, bool $on, ?int $by = null): void {
-        if ($layer === 'owner') {
+        if ($layer === 'project_owner') {
             $this->db->execute(
-                'INSERT INTO secret_inheritance (context, owner, owner_by) VALUES (?, ?, ?) ON CONFLICT (context) DO UPDATE SET owner = EXCLUDED.owner, owner_by = EXCLUDED.owner_by',
+                'INSERT INTO secret_inheritance (context, project_owner, project_owner_by) VALUES (?, ?, ?) ON CONFLICT (context) DO UPDATE SET project_owner = EXCLUDED.project_owner, project_owner_by = EXCLUDED.project_owner_by',
                 [$context, $on, $by],
             );
             return;

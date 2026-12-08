@@ -25,7 +25,7 @@ final class InitiativeTest extends AsyncTestCase {
     private DateTimeImmutable $now;
     private InMemoryJobRepository $jobs;
     private AgentStack $stack;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
@@ -35,7 +35,7 @@ final class InitiativeTest extends AsyncTestCase {
 
     private function scheduler(ScriptedLlm $llm, int $perDay): JobScheduler {
         $this->stack = new AgentStack($llm);
-        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $zone = new DateTimeZone('UTC');
         return new JobScheduler(
             $this->jobs, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations,
@@ -48,7 +48,7 @@ final class InitiativeTest extends AsyncTestCase {
     public function testReportsOverTheDailyCapWaitForTheNextDay(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Отчёт 1'), ScriptedLlm::text('Отчёт 2'), ScriptedLlm::text('Отчёт 3')]), 2);
         foreach ([1, 2, 3] as $n) {
-            $this->jobs->create($this->owner->id, 'telegram', '42', 'Задание ' . $n, 'Проверь ' . $n, 'daily:09:00', $this->now->modify('-1 minute'));
+            $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Задание ' . $n, 'Проверь ' . $n, 'daily:09:00', $this->now->modify('-1 minute'));
         }
 
         $scheduler->tick(true);
@@ -69,7 +69,7 @@ final class InitiativeTest extends AsyncTestCase {
     public function testNoCapWhenZero(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('А'), ScriptedLlm::text('Б')]), 0);
         foreach ([1, 2] as $n) {
-            $this->jobs->create($this->owner->id, 'telegram', '42', 'З' . $n, 'П' . $n, 'daily:23:00', $this->now->modify('-1 minute'));
+            $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'З' . $n, 'П' . $n, 'daily:23:00', $this->now->modify('-1 minute'));
         }
 
         $scheduler->tick(true);
@@ -81,31 +81,31 @@ final class InitiativeTest extends AsyncTestCase {
         $this->scheduler(new ScriptedLlm([]), 3);
         $initiative = new Initiative($this->jobs, new DateTimeZone('UTC'), fn(): DateTimeImmutable => $this->now);
 
-        $initiative->sync($this->owner, 'telegram', '42', 'daily:10:30');
-        $jobs = $this->jobs->list($this->owner->id);
+        $initiative->sync($this->agentOwner, 'telegram', '42', 'daily:10:30');
+        $jobs = $this->jobs->list($this->agentOwner->id);
         self::assertCount(1, $jobs);
         self::assertSame(Initiative::TITLE, $jobs[0]->title);
         self::assertSame('daily:10:30', $jobs[0]->schedule);
         self::assertSame(Job::ACTIVE, $jobs[0]->status);
         self::assertStringContainsString('[SILENT]', $jobs[0]->prompt, 'nothing to say — nothing is sent');
 
-        $initiative->sync($this->owner, 'telegram', '42', 'daily:10:30');
-        self::assertCount(1, $this->jobs->list($this->owner->id), 'the same setting changes nothing');
+        $initiative->sync($this->agentOwner, 'telegram', '42', 'daily:10:30');
+        self::assertCount(1, $this->jobs->list($this->agentOwner->id), 'the same setting changes nothing');
 
-        $initiative->sync($this->owner, 'telegram', '42', 'every:240');
-        $active = array_values(array_filter($this->jobs->list($this->owner->id), static fn(Job $j): bool => $j->status === Job::ACTIVE));
+        $initiative->sync($this->agentOwner, 'telegram', '42', 'every:240');
+        $active = array_values(array_filter($this->jobs->list($this->agentOwner->id), static fn(Job $j): bool => $j->status === Job::ACTIVE));
         self::assertCount(1, $active);
         self::assertSame('every:240', $active[0]->schedule);
 
-        $initiative->sync($this->owner, 'telegram', '42', '');
-        self::assertSame([], array_values(array_filter($this->jobs->list($this->owner->id), static fn(Job $j): bool => $j->status === Job::ACTIVE)), 'an empty setting turns it off');
+        $initiative->sync($this->agentOwner, 'telegram', '42', '');
+        self::assertSame([], array_values(array_filter($this->jobs->list($this->agentOwner->id), static fn(Job $j): bool => $j->status === Job::ACTIVE)), 'an empty setting turns it off');
     }
 
     public function testABadScheduleIsReportedAndChangesNothing(): void {
         $this->scheduler(new ScriptedLlm([]), 3);
         $initiative = new Initiative($this->jobs, new DateTimeZone('UTC'), fn(): DateTimeImmutable => $this->now);
 
-        self::assertFalse($initiative->sync($this->owner, 'telegram', '42', 'every:1'));
-        self::assertSame([], $this->jobs->list($this->owner->id));
+        self::assertFalse($initiative->sync($this->agentOwner, 'telegram', '42', 'every:1'));
+        self::assertSame([], $this->jobs->list($this->agentOwner->id));
     }
 }

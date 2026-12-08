@@ -80,8 +80,8 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         $run = $this->runs->start(1, 1, 'test/model', new RunLimits(30, 1_000_000, 900, 120));
         self::assertNotNull($run);
         $this->transcript->appendUser(1, $run->id, $task);
-        $owner = new Member(1, MemberType::Human, MemberRole::admin(), null);
-        return $loop->run($run, new MemberPolicy(null, $run->limits, null, false), $owner, new RecordingObserver(), new NullCancellation());
+        $agentOwner = new Member(1, MemberType::Human, MemberRole::admin(), null);
+        return $loop->run($run, new MemberPolicy(null, $run->limits, null, false), $agentOwner, new RecordingObserver(), new NullCancellation());
     }
 
     /** Every tool result in the request follows the call that produced it. */

@@ -42,7 +42,7 @@ use OpenCCK\Infrastructure\Repository\PostgresProjectRepository;
  * @var OpenCCK\App\Agent\Model\ProviderPauses $providerPauses
  * @var OpenCCK\Infrastructure\Repository\PostgresModelCatalogRepository $modelCatalog
  * @var Amp\Http\Client\HttpClient $modelHttp
- * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
+ * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\App\Service\PolicyService $policies
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
@@ -61,14 +61,14 @@ $commandAudit = new PostgresCommandAuditRepository($db);
 // spec: brief/servers.md#ssh-как-предустановленный-mcp — a server is an SSH entry of our MCP; the core wraps its tools
 //       and keeps the host key the owner trusted by the entry
 $sshHostKeys = new \OpenCCK\Infrastructure\Repository\PostgresSshHostKeyRepository($db);
-$hostKeyCards = new HostKeyCards($sshHostKeys, $channel, $ownerDirectory);
+$hostKeyCards = new HostKeyCards($sshHostKeys, $channel, $agentOwnerDirectory);
 $mcpInstalls = new \OpenCCK\Infrastructure\Repository\PostgresMcpInstallRepository($db);
 $sshEntries = new \OpenCCK\App\Server\SshEntries(
     new PostgresMcpServerRepository($db),
     static fn(string $install): ?string => $mcpInstalls->find($install)?->source,
     $sshHostKeys,
 );
-// spec: brief/servers.md#правила-никогда-без-владельца — the owner may take off any rule of what is never done
+// spec: brief/servers.md#правила-никогда-без-владельца-агента — the owner may take off any rule of what is never done
 $sshNeverOff = array_values(array_filter(array_map('trim', explode(',', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SSH_NEVER_OFF') ?? '')), static fn(string $r): bool => $r !== ''));
 /** @var McpManager|null $mcpManager made below: a command goes through the process of its entry */
 $mcpManager = null;
@@ -101,11 +101,11 @@ $skillLibrary = new \OpenCCK\App\Skill\SkillLibrary(
     \OpenCCK\App\Skill\BuiltinSkills::load(PATH_ROOT . '/skills', $logger),
     $sandbox,
     // the owners' area (the global skills) works with the limits of an owner of the agent
-    static function (int $memberId) use ($members, $policies, $ownerDirectory): ?\OpenCCK\Domain\Agent\SandboxLimits {
-        $member = $memberId === \OpenCCK\App\Skill\SkillLibrary::OWNERS ? $ownerDirectory->member() : $members->find($memberId);
+    static function (int $memberId) use ($members, $policies, $agentOwnerDirectory): ?\OpenCCK\Domain\Agent\SandboxLimits {
+        $member = $memberId === \OpenCCK\App\Skill\SkillLibrary::AGENT_OWNERS ? $agentOwnerDirectory->member() : $members->find($memberId);
         return $member === null ? null : $policies->forMember($member)->sandbox;
     },
-    static fn(): ?int => $ownerDirectory->member()?->id,
+    static fn(): ?int => $agentOwnerDirectory->member()?->id,
     $logger,
 );
 // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the built-in skills lie in the root of the
@@ -122,7 +122,7 @@ if ($sandbox !== null) {
 $scheduler->useSkills($skillLibrary);
 // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills of the old layout move to .mercurius/skills at start, the old folder kept
 if ($sandbox !== null) {
-    \Amp\async(static function () use ($sandbox, $members, $policies, $skillProjects, $ownerDirectory, $logger): void {
+    \Amp\async(static function () use ($sandbox, $members, $policies, $skillProjects, $agentOwnerDirectory, $logger): void {
         $limitsOf = static function (int $id) use ($members, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
             $member = $members->find($id);
             return $member === null ? null : $policies->forMember($member)->sandbox;
@@ -132,10 +132,10 @@ if ($sandbox !== null) {
                 static fn(Member $p): int => $p->id,
                 array_filter($members->all(), static fn(Member $p): bool => $p->role->may(\OpenCCK\Domain\Entity\Permission::Skills)),
             ));
-            $owner = $ownerDirectory->member()?->id;
+            $agentOwner = $agentOwnerDirectory->member()?->id;
             $projects = [];
             foreach ($skillProjects->all(1000) as $project) {
-                $holder = $project->ownerId ?? $owner;
+                $holder = $project->ownerId ?? $agentOwner;
                 if ($holder !== null) {
                     $projects[] = [$project->id, $holder];
                 }
@@ -179,7 +179,7 @@ $mcpTexts = \OpenCCK\App\Mcp\McpLanguage::texts();
 $stdioMcp = $sandbox === null ? null : new \OpenCCK\Infrastructure\Mcp\StdioMcpClient(
     $sandbox,
     // a server lives for days: its CPU time is capped by a day, not by the limit of one command
-    new \OpenCCK\Domain\Agent\SandboxLimits($sandboxSettings->ownerLimits()->diskBytes, $sandboxSettings->ownerLimits()->processes, 86_400, $sandboxSettings->ownerLimits()->memoryBytes, $sandboxSettings->ownerLimits()->concurrentCommands),
+    new \OpenCCK\Domain\Agent\SandboxLimits($sandboxSettings->agentOwnerLimits()->diskBytes, $sandboxSettings->agentOwnerLimits()->processes, 86_400, $sandboxSettings->agentOwnerLimits()->memoryBytes, $sandboxSettings->agentOwnerLimits()->concurrentCommands),
     static function (string $server) use (&$mcpManager): void {
         $mcpManager?->toolsChanged($server);
     },
@@ -194,22 +194,22 @@ $mcpManager = new McpManager(
     $tools,
     // spec: brief/skills-mcp.md#подстановка-секретов — the token of a member's connection is that member's secret, of a
     //       project's — its owner's; others — the first owner's until secrets are bound to MCP
-    static function (string $context) use ($members, $ownerDirectory, $skillProjects): ?Member {
+    static function (string $context) use ($members, $agentOwnerDirectory, $skillProjects): ?Member {
         if (preg_match('~^project:(\d+)$~', $context, $m) === 1) {
-            $owner = $skillProjects->find((int) $m[1])?->ownerId;
-            if ($owner === null) {
-                return $ownerDirectory->member();
+            $agentOwner = $skillProjects->find((int) $m[1])?->ownerId;
+            if ($agentOwner === null) {
+                return $agentOwnerDirectory->member();
             }
-            $context = 'member:' . $owner;
+            $context = 'member:' . $agentOwner;
         }
         if (!str_starts_with($context, 'member:')) {
-            return $ownerDirectory->member();
+            return $agentOwnerDirectory->member();
         }
         $member = $members->find((int) substr($context, 7));
         return $member !== null && $member->status === \OpenCCK\Domain\Entity\MemberStatus::Active ? $member : null;
     },
     static function (string $text) use ($channel): void {
-        $channel->send(new OutgoingMessage(\OpenCCK\App\Service\OwnersChannel::OWNERS, $text));
+        $channel->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text));
     },
     $logger,
     stdio: $stdioMcp !== null,
@@ -234,16 +234,16 @@ $mcpElicitations = new \OpenCCK\App\Mcp\McpElicitations(
     $channel,
     static function (string $context) use ($members, $skillProjects, $channel): ?array {
         if (preg_match('~^project:(\d+)$~', $context, $m) === 1) {
-            $owner = $skillProjects->find((int) $m[1])?->ownerId;
-            $context = $owner === null ? 'owners' : 'member:' . $owner;
+            $agentOwner = $skillProjects->find((int) $m[1])?->ownerId;
+            $context = $agentOwner === null ? 'owners' : 'member:' . $agentOwner;
         }
         if (preg_match('~^member:(\d+)$~', $context, $m) === 1) {
             $chat = $members->externalId((int) $m[1], $channel->name());
             return $chat === null ? null : [$chat, (int) $m[1]];
         }
-        return [\OpenCCK\App\Service\OwnersChannel::OWNERS, null];
+        return [\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, null];
     },
-    static fn(string $user): bool => $ownerDirectory->isOwnerAccount($user),
+    static fn(string $user): bool => $agentOwnerDirectory->isAgentOwnerAccount($user),
 );
 // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a process nobody asked for 10 minutes stops
 if ($stdioMcp !== null) {
@@ -259,9 +259,9 @@ $stdioMcp?->useElicitation(static function (string $key, array $params, \Amp\Can
 $mcpSecrets = new \OpenCCK\App\Mcp\McpSecrets(
     $vault,
     // a project of the owner of the agent has no owner id: the owner's layer is the owner of the agent
-    static function (int $project) use ($skillProjects, $ownerDirectory): ?int {
+    static function (int $project) use ($skillProjects, $agentOwnerDirectory): ?int {
         $found = $skillProjects->find($project);
-        return $found === null ? null : ($found->ownerId ?? $ownerDirectory->member()?->id);
+        return $found === null ? null : ($found->ownerId ?? $agentOwnerDirectory->member()?->id);
     },
     $secretInheritance,
 );
@@ -273,12 +273,12 @@ $sshClassifier = new SshCommandClassifier($sshNeverOff);
 //       wrapper of the core (no internal host, the keeper decides a send), and the mail tools of the core find the mailbox
 $mailEntries = new \OpenCCK\App\Mail\MailEntries(new PostgresMcpServerRepository($db), static fn(string $install): ?string => $mcpInstalls->find($install)?->source);
 $mailboxNames = static fn(string $context): array => array_map(static fn(\OpenCCK\App\Mail\MailTarget $box): string => $box->name, $mailEntries->of($context));
-$mailKeeper = static function (string $context) use ($members, $skillProjects, $ownerDirectory): ?Member {
+$mailKeeper = static function (string $context) use ($members, $skillProjects, $agentOwnerDirectory): ?Member {
     if (preg_match('~^project:(\d+)$~', $context, $m) === 1) {
-        $owner = $skillProjects->find((int) $m[1])?->ownerId;
-        return $owner === null ? $ownerDirectory->member() : $members->find($owner);
+        $agentOwner = $skillProjects->find((int) $m[1])?->ownerId;
+        return $agentOwner === null ? $agentOwnerDirectory->member() : $members->find($agentOwner);
     }
-    return preg_match('~^member:(\d+)$~', $context, $m) === 1 ? $members->find((int) $m[1]) : $ownerDirectory->member();
+    return preg_match('~^member:(\d+)$~', $context, $m) === 1 ? $members->find((int) $m[1]) : $agentOwnerDirectory->member();
 };
 // the mailbox of a project is for those who may write in it; elsewhere a chat has no project's mailbox
 $mailContextOf = static function (int $conversationId, Member $who) use ($skillProjectOf, $skillProjects): ?string {
@@ -327,7 +327,7 @@ if ($runCommandTool !== null && $sandbox !== null) {
 // spec: brief/skills-mcp.md#mcp-серверы-подключение-и-доверие — the package of an npx/uvx server is looked up in OSV before /mcp on starts it
 $mcpManager->useOsv(new \OpenCCK\App\Mcp\OsvCheck(HttpClients::create(), $logger));
 if ($sandbox !== null) {
-    $mcpManager->useSandbox($sandbox, new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'OWNER_TIMEZONE') ?? '+03:00'));
+    $mcpManager->useSandbox($sandbox, new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00'));
 }
 // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — .mcp.json of each member and project: read at start, once a
 //       minute and at once after a write; an entry works only while its hash is the approved one
@@ -340,16 +340,16 @@ if ($sandbox !== null) {
     $mcpFiles = new \OpenCCK\App\Mcp\McpFiles(
         $sandbox,
         // the owners' area works with the limits of an owner of the agent
-        static function (int $memberId) use ($members, $policies, $ownerDirectory): ?\OpenCCK\Domain\Agent\SandboxLimits {
-            $member = $memberId === \OpenCCK\App\Mcp\McpFiles::OWNERS_AREA ? $ownerDirectory->member() : $members->find($memberId);
+        static function (int $memberId) use ($members, $policies, $agentOwnerDirectory): ?\OpenCCK\Domain\Agent\SandboxLimits {
+            $member = $memberId === \OpenCCK\App\Mcp\McpFiles::AGENT_OWNERS_AREA ? $agentOwnerDirectory->member() : $members->find($memberId);
             return $member === null ? null : $policies->forMember($member)->sandbox;
         },
         $mcpServers,
         $mcpManager,
         new \OpenCCK\App\Mcp\McpEntryGuard(),
-        static function (int $projectId) use ($skillProjects, $ownerDirectory): ?int {
+        static function (int $projectId) use ($skillProjects, $agentOwnerDirectory): ?int {
             $project = $skillProjects->find($projectId);
-            return $project === null ? null : ($project->ownerId ?? $ownerDirectory->member()?->id);
+            return $project === null ? null : ($project->ownerId ?? $agentOwnerDirectory->member()?->id);
         },
         static function (string $context, \OpenCCK\App\Mcp\McpEntry $entry) use ($mcpCardsHolder): void {
             $cards = $mcpCardsHolder['cards'] ?? null;
@@ -362,7 +362,7 @@ if ($sandbox !== null) {
     // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the owners approve an entry from its card
     $mcpCards = new \OpenCCK\App\Mcp\McpEntryCards(
         $channel,
-        $ownerDirectory,
+        $agentOwnerDirectory,
         $mcpFiles,
         $mcpSecrets,
         static fn(\Mercurius\Messenger\IncomingCallback $press): ?Member => $members->findByIdentity($channel->name(), $press->userId),
@@ -415,7 +415,7 @@ if ($sandbox !== null) {
         $mcpInstaller,
         $mcpInstalls,
         $sandbox,
-        $ownerDirectory->member(...),
+        $agentOwnerDirectory->member(...),
         static fn(string $context): bool => $mcpServers->inContext($context) !== [],
         $logger,
         // the installer of an MCP built again for new environments is told in their chat
@@ -504,9 +504,9 @@ if ($sandbox !== null) {
         // spec: brief/agent-loop.md#папка-контекста — from a project's folder: the file lies in its owner's, under projects/
         if (\OpenCCK\Sandbox\Workspace::isProject($member)) {
             $path = 'projects/' . \OpenCCK\Sandbox\Workspace::projectOf($member) . '/' . ltrim(preg_replace('~^(\./)+~', '', $path) ?? $path, '/');
-            $member = \OpenCCK\Sandbox\Workspace::ownerOf($member);
+            $member = \OpenCCK\Sandbox\Workspace::memberOf($member);
         }
-        if ($member === \OpenCCK\App\Mcp\McpFiles::OWNERS_AREA) {
+        if ($member === \OpenCCK\App\Mcp\McpFiles::AGENT_OWNERS_AREA) {
             // from the owners' area: the root's own file, or a member's or project's file inside a member's folder
             $path = preg_replace('~^/workspace/~', '', $path) ?? $path;
             if (preg_match('~^p(\d+)/(.*)$~', $path, $m) === 1) {

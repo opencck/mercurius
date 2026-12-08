@@ -38,13 +38,13 @@ final class PeerCommandsModelsTest extends AsyncTestCase {
     private AgentStack $stack;
     private InMemoryPeerModelShares $store;
     private PeerCommands $commands;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
         Role::reset();
         $this->stack = new AgentStack(new ScriptedLlm([]));
-        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->stack->members->createAgent('north', Role::user());
         $catalog = new InMemoryModelStores();
         $catalog->replace('claude', [new ModelInfo('claude-opus-5', 'Opus', 200000, 0.0, 0.0, ['text'], ['text'], ['tools'])]);
@@ -62,16 +62,16 @@ final class PeerCommandsModelsTest extends AsyncTestCase {
     }
 
     public function testCommandsReachTheModels(): void {
-        self::assertStringContainsString(sprintf(t('peer.models_admin.given'), 'north', 'claude'), $this->commands->handle($this->owner, 'give north claude'));
-        self::assertStringContainsString(sprintf(t('peer.models_admin.alias_set'), 'claude:claude-opus-5', 'opus'), $this->commands->handle($this->owner, 'alias claude:claude-opus-5 opus'));
-        $this->commands->handle($this->owner, 'limit north usd=1 period=week');
+        self::assertStringContainsString(sprintf(t('peer.models_admin.given'), 'north', 'claude'), $this->commands->handle($this->agentOwner, 'give north claude'));
+        self::assertStringContainsString(sprintf(t('peer.models_admin.alias_set'), 'claude:claude-opus-5', 'opus'), $this->commands->handle($this->agentOwner, 'alias claude:claude-opus-5 opus'));
+        $this->commands->handle($this->agentOwner, 'limit north usd=1 period=week');
         self::assertSame('week', $this->store->limits()[0]['period'] ?? null);
 
-        $models = $this->commands->handle($this->owner, 'models');
+        $models = $this->commands->handle($this->agentOwner, 'models');
         self::assertStringContainsString(sprintf(t('peer.models_admin.grant_row'), 'north', 'claude'), $models);
         self::assertStringContainsString(t('peer.models_admin.received_none'), $models);
-        self::assertSame(sprintf(t('peer.models_admin.taken'), 'north', 'claude'), $this->commands->handle($this->owner, 'take north claude'));
-        self::assertSame(sprintf(t('peer.models_admin.unknown_target'), 'nobody'), $this->commands->handle($this->owner, 'give nobody claude'));
+        self::assertSame(sprintf(t('peer.models_admin.taken'), 'north', 'claude'), $this->commands->handle($this->agentOwner, 'take north claude'));
+        self::assertSame(sprintf(t('peer.models_admin.unknown_target'), 'nobody'), $this->commands->handle($this->agentOwner, 'give nobody claude'));
     }
 
     public function testAllowWithoutRoleAsksRole(): void {
@@ -79,7 +79,7 @@ final class PeerCommandsModelsTest extends AsyncTestCase {
         Role::define('helper', 'Helper', 10, [Permission::Tools]);
         $fingerprint = 'SHA256:' . str_repeat('b', 64);
 
-        $answer = $this->commands->handle($this->owner, 'allow west ' . $fingerprint);
+        $answer = $this->commands->handle($this->agentOwner, 'allow west ' . $fingerprint);
 
         self::assertSame(sprintf(t('peer.models_admin.pick_role'), 'west', $fingerprint, 'helper'), $answer);
         self::assertSame([], array_values(array_filter($this->stack->members->all(), static fn(Member $m): bool => $m->displayName === 'west')), 'nothing is decided for the owner');
@@ -98,7 +98,7 @@ final class PeerCommandsModelsTest extends AsyncTestCase {
             'https://self.example',
             new NullLogger(),
             $key,
-            fn(): Member => $this->owner,
+            fn(): Member => $this->agentOwner,
         );
     }
 }

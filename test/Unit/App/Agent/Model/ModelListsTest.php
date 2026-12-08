@@ -36,7 +36,7 @@ final class ModelListsTest extends TestCase {
         self::assertFalse($lists->allowsText(ModelRef::parse('openai/gpt-5.6-luna')), 'no model is built in');
     }
 
-    public function testTheFallbackCategoryFillsTheTextCategoriesTheOwnerLeftEmpty(): void {
+    public function testTheFallbackCategoryFillsTheTextCategoriesTheAgentOwnerLeftEmpty(): void {
         // spec: brief/models.md#запасные-модели — a new installation: every category empty, the fallback one has a model
         $lists = ModelLists::fromEnv(['LLM_FALLBACK_MODELS' => 'openrouter:nvidia/nemotron-3.5-super-vl:free', 'LLM_MAIN_MODELS' => 'author/a'], 'author/start');
 
@@ -48,7 +48,7 @@ final class ModelListsTest extends TestCase {
         self::assertSame([], ModelLists::fromEnv([], 'author/start')->fallback(), 'no fallback category: the starting model as before, and no switch to it');
     }
 
-    public function testTheOwnerFillsTheListsAndTheOtherCategories(): void {
+    public function testTheAgentOwnerFillsTheListsAndTheOtherCategories(): void {
         $lists = ModelLists::fromEnv([
             'LLM_MAIN_MODELS' => 'author/a, openai:b ,author/a',
             'LLM_STRONG_MODELS' => 'anthropic:big',

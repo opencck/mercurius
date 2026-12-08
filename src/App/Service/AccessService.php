@@ -19,8 +19,8 @@ final class AccessService {
     public function __construct(
         private readonly MemberRepository $members,
         /** the owner's accounts from the configuration, or the channel of the one account */
-        private readonly OwnerAccounts|string $ownerChannel,
-        private readonly string $ownerExternalId = '',
+        private readonly AgentOwnerAccounts|string $agentOwnerChannel,
+        private readonly string $agentOwnerExternalId = '',
         private readonly ?VisitorService $visitors = null,
     ) {}
 
@@ -30,11 +30,11 @@ final class AccessService {
             return $member;
         }
         // spec: brief/participants.md#связь-учётных-записей — every configured account of the owner is the owner's
-        $owns = $this->ownerChannel instanceof OwnerAccounts
-            ? $this->ownerChannel->owns($channel, $externalId)
-            : $channel === $this->ownerChannel && $externalId === $this->ownerExternalId;
+        $owns = $this->agentOwnerChannel instanceof AgentOwnerAccounts
+            ? $this->agentOwnerChannel->owns($channel, $externalId)
+            : $channel === $this->agentOwnerChannel && $externalId === $this->agentOwnerExternalId;
         if ($owns) {
-            return $this->members->ensureOwner($channel, $externalId, $displayName);
+            return $this->members->ensureAgentOwner($channel, $externalId, $displayName);
         }
         return null;
     }

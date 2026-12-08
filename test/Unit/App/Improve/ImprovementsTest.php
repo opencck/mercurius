@@ -30,7 +30,7 @@ final class ImprovementsTest extends AsyncTestCase {
     private InMemoryImprovementRepository $store;
     private FakeChannel $channel;
     private PromptNotes $notes;
-    private Member $owner;
+    private Member $agentOwner;
     /** @var list<array{string, string}> what the gate was asked to compare: [current, candidate] */
     private array $gated = [];
     private ?GateVerdict $verdict = null;
@@ -42,7 +42,7 @@ final class ImprovementsTest extends AsyncTestCase {
         $this->store = new InMemoryImprovementRepository();
         $this->channel = new FakeChannel(4096);
         $this->notes = new PromptNotes($this->store);
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
     }
 
     private function improvements(): Improvements {
@@ -70,7 +70,7 @@ final class ImprovementsTest extends AsyncTestCase {
         $improvements = $this->improvements();
         $tool = new ImprovementProposeTool($improvements);
 
-        $result = $tool->execute(['kind' => 'prompt', 'title' => 'Короче отчёты', 'text' => 'Отчёт о задании — не длиннее пяти строк.', 'reason' => 'в трассах отчёты по 40 строк'], new ToolContext(1, 1, $this->owner, new NullCancellation()));
+        $result = $tool->execute(['kind' => 'prompt', 'title' => 'Короче отчёты', 'text' => 'Отчёт о задании — не длиннее пяти строк.', 'reason' => 'в трассах отчёты по 40 строк'], new ToolContext(1, 1, $this->agentOwner, new NullCancellation()));
 
         self::assertFalse($result->isError, $result->content);
         $card = $this->channel->texts('send')[0] ?? '';
@@ -106,7 +106,7 @@ final class ImprovementsTest extends AsyncTestCase {
         self::assertStringContainsString('0,40', implode("\n", $this->channel->texts('send')));
     }
 
-    public function testASettingIsSetOnlyWhenTheOwnerAccepts(): void {
+    public function testASettingIsSetOnlyWhenTheAgentOwnerAccepts(): void {
         $improvements = $this->improvements();
         $id = $improvements->propose('setting', 'Дешевле сжатие', 'openai/gpt-5.6-luna', 'сжатие дорогое', 'LLM_CHEAP_MODEL');
         self::assertCount(0, $this->settingsSet);
@@ -122,7 +122,7 @@ final class ImprovementsTest extends AsyncTestCase {
         return $this->settingsSet === [] ? null : $this->settingsSet[count($this->settingsSet) - 1];
     }
 
-    public function testTheOwnerAllowsAKindOfChangeForGood(): void {
+    public function testTheAgentOwnerAllowsAKindOfChangeForGood(): void {
         /** @var \ArrayObject<int, string> $grants */
         $grants = new \ArrayObject();
         $improvements = new Improvements(
@@ -197,7 +197,7 @@ final class ImprovementsTest extends AsyncTestCase {
         self::assertStringContainsString('tools: 0.60 → 0.55', $report);
     }
 
-    public function testAProposalLeftInCheckingByARestartWaitsForTheOwnerAgain(): void {
+    public function testAProposalLeftInCheckingByARestartWaitsForTheAgentOwnerAgain(): void {
         // spec: brief/self-improvement.md#самоулучшение — a restart in the middle of the gate leaves nothing in checking
         $id = $this->store->propose('prompt', 'Короче', 'Отвечай короче.', 'длинные ответы', null);
         $this->store->move($id, ['proposed'], 'checking');
@@ -214,7 +214,7 @@ final class ImprovementsTest extends AsyncTestCase {
         $id = $this->store->propose('prompt', 'Короче отвечать', 'Отвечай короче.', 'длинные ответы', null);
         $this->store->move($id, ['proposed'], 'rejected');
         $tool = new \OpenCCK\App\Agent\Tool\Self\ImprovementProposeTool($this->improvements());
-        $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $this->owner, new \Amp\NullCancellation());
+        $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $this->agentOwner, new \Amp\NullCancellation());
 
         $again = $tool->execute(['kind' => 'prompt', 'title' => ' короче  ОТВЕЧАТЬ ', 'text' => 'Отвечай короче.', 'reason' => 'снова'], $context);
 
@@ -223,12 +223,12 @@ final class ImprovementsTest extends AsyncTestCase {
         self::assertFalse($tool->execute(['kind' => 'prompt', 'title' => 'Списки вместо абзацев', 'text' => 'Пиши списками.', 'reason' => 'читать легче'], $context)->isError);
     }
 
-    public function testOnlyTheOwnerProposesAndASecretIsNotAProposal(): void {
+    public function testOnlyTheAgentOwnerProposesAndASecretIsNotAProposal(): void {
         $tool = new ImprovementProposeTool($this->improvements());
         $user = new Member(5, MemberType::Human, Role::user(), 'Вася');
 
         self::assertTrue($tool->execute(['kind' => 'idea', 'title' => 'x', 'text' => 'y', 'reason' => 'z'], new ToolContext(1, 1, $user, new NullCancellation()))->isError);
-        self::assertTrue($tool->execute(['kind' => 'prompt', 'title' => 'x', 'text' => 'token=ghp_abcdefghijklmnopqrstuvwxyz0123', 'reason' => 'z'], new ToolContext(1, 1, $this->owner, new NullCancellation()))->isError);
-        self::assertTrue($tool->execute(['kind' => 'setting', 'title' => 'x', 'text' => 'v', 'reason' => 'z', 'key' => 'OPENROUTER_API_KEY'], new ToolContext(1, 1, $this->owner, new NullCancellation()))->isError, 'a secret setting is not proposed');
+        self::assertTrue($tool->execute(['kind' => 'prompt', 'title' => 'x', 'text' => 'token=ghp_abcdefghijklmnopqrstuvwxyz0123', 'reason' => 'z'], new ToolContext(1, 1, $this->agentOwner, new NullCancellation()))->isError);
+        self::assertTrue($tool->execute(['kind' => 'setting', 'title' => 'x', 'text' => 'v', 'reason' => 'z', 'key' => 'OPENROUTER_API_KEY'], new ToolContext(1, 1, $this->agentOwner, new NullCancellation()))->isError, 'a secret setting is not proposed');
     }
 }

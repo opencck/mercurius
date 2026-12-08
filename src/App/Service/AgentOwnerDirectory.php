@@ -14,7 +14,7 @@ use OpenCCK\Domain\Repository\MemberRepository;
  *
  * spec: brief/participants.md#свои-роли — owners are the people whose role has the permission owner
  */
-final class OwnerDirectory {
+final class AgentOwnerDirectory {
     /** @var list<int>|null */
     private ?array $former = null;
     /** the home channel: where the owners are written to */
@@ -66,13 +66,13 @@ final class OwnerDirectory {
      *
      * spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
      */
-    private function chatOfOwner(Member $owner): ?string {
-        $mine = $this->members->identities($owner->id);
-        $order = [...array_diff($this->members->lastSeen($owner->id), ['a2a', 'mcp']), $this->home, $this->channel];
+    private function chatOfAgentOwner(Member $agentOwner): ?string {
+        $mine = $this->members->identities($agentOwner->id);
+        $order = [...array_diff($this->members->lastSeen($agentOwner->id), ['a2a', 'mcp']), $this->home, $this->channel];
         $reach = $this->reach;
         if ($reach !== null) {
             foreach ($order as $channel) {
-                if (isset($mine[$channel]) && $this->on($channel) && $reach($channel, $owner->id)) {
+                if (isset($mine[$channel]) && $this->on($channel) && $reach($channel, $agentOwner->id)) {
                     return HomeChannel::chatOf($channel, $mine[$channel]);
                 }
             }
@@ -101,12 +101,12 @@ final class OwnerDirectory {
 
     /** spec: brief/participants.md#свои-роли — read anew each time: a role may make or unmake an owner at any moment */
     public function member(): ?Member {
-        return $this->members->owner();
+        return $this->members->agentOwner();
     }
 
     /** @return list<Member> the owners now, by id */
-    public function owners(): array {
-        return $this->members->owners();
+    public function agentOwners(): array {
+        return $this->members->agentOwners();
     }
 
     /**
@@ -117,8 +117,8 @@ final class OwnerDirectory {
      */
     public function chatIds(): array {
         $chats = [];
-        foreach ($this->owners() as $owner) {
-            $chat = $this->chatOfOwner($owner);
+        foreach ($this->agentOwners() as $agentOwner) {
+            $chat = $this->chatOfAgentOwner($agentOwner);
             if ($chat !== null && !in_array($chat, $chats, true)) {
                 $chats[] = $chat;
             }
@@ -132,19 +132,19 @@ final class OwnerDirectory {
      *
      * spec: brief/participants.md#связь-учётных-записей — an owner presses a button from any of their messengers
      */
-    public function isOwnerAccount(string $userId): bool {
+    public function isAgentOwnerAccount(string $userId): bool {
         return $this->nameOf($userId) !== null || in_array($userId, $this->chatIds(), true);
     }
 
     /** A service built with a fixed account (tests, a single owner) or with the directory. */
-    public static function isOwner(self|string $owner, string $userId): bool {
-        return is_string($owner) ? $userId === $owner : $owner->isOwnerAccount($userId);
+    public static function isAgentOwner(self|string $agentOwner, string $userId): bool {
+        return is_string($agentOwner) ? $userId === $agentOwner : $agentOwner->isAgentOwnerAccount($userId);
     }
 
     /** The first owner's account in the channel: their private chat. */
     public function chatId(): string {
-        $owner = $this->member();
-        return ($owner === null ? null : $this->chatOfOwner($owner)) ?? $this->initial() ?? '';
+        $agentOwner = $this->member();
+        return ($agentOwner === null ? null : $this->chatOfAgentOwner($agentOwner)) ?? $this->initial() ?? '';
     }
 
     /**
@@ -152,12 +152,12 @@ final class OwnerDirectory {
      *
      * @return list<int>
      */
-    public function formerOwners(): array {
-        return $this->former ??= array_keys($this->members->formerOwners());
+    public function formerAgentOwners(): array {
+        return $this->former ??= array_keys($this->members->formerAgentOwners());
     }
 
-    public function isFormerOwner(?int $memberId): bool {
-        return $memberId !== null && in_array($memberId, $this->formerOwners(), true);
+    public function isFormerAgentOwner(?int $memberId): bool {
+        return $memberId !== null && in_array($memberId, $this->formerAgentOwners(), true);
     }
 
     /** After ownership passed on: the next question reads the owner anew. */
@@ -167,24 +167,24 @@ final class OwnerDirectory {
 
     /**
      * Where a card or a notice for the owner goes: with the directory — every owner (the chat of the owners of
-     * OwnersChannel); a service built with a fixed chat (tests) — that chat.
+     * AgentOwnersBroadcast); a service built with a fixed chat (tests) — that chat.
      *
      * spec: brief/participants.md#свои-роли — cards and notices go to every owner
      */
-    public static function chat(self|string $owner): string {
-        return is_string($owner) ? $owner : OwnersChannel::OWNERS;
+    public static function chat(self|string $agentOwner): string {
+        return is_string($agentOwner) ? $agentOwner : AgentOwnersBroadcast::AGENT_OWNERS;
     }
 
     /** The first owner's own chat: for what belongs to one person (a conversation, an identity), not for a notice. */
-    public static function first(self|string $owner): string {
-        return is_string($owner) ? $owner : $owner->chatId();
+    public static function first(self|string $agentOwner): string {
+        return is_string($agentOwner) ? $agentOwner : $agentOwner->chatId();
     }
 
     /** How the owner of an account is called: their name, else their number; null — not an owner. */
     public function nameOf(string $userId): ?string {
-        foreach ($this->owners() as $owner) {
-            if ($userId === 'p' . $owner->id || in_array($userId, $this->members->identities($owner->id), true)) {
-                return $owner->displayName ?? ('#' . $owner->id);
+        foreach ($this->agentOwners() as $agentOwner) {
+            if ($userId === 'p' . $agentOwner->id || in_array($userId, $this->members->identities($agentOwner->id), true)) {
+                return $agentOwner->displayName ?? ('#' . $agentOwner->id);
             }
         }
         return null;

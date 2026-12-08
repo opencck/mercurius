@@ -21,12 +21,12 @@ final class SandboxHolders {
 
     /** null — no owner to keep the folder (no owner of the agent yet) */
     public function forProject(Project $project): ?int {
-        $owner = $project->ownerId ?? ($this->agentOwner)();
-        if ($owner === null) {
+        $projectOwner = $project->ownerId ?? ($this->agentOwner)();
+        if ($projectOwner === null) {
             return null;
         }
         try {
-            return Workspace::projectHolder($project->id, $owner);
+            return Workspace::projectHolder($project->id, $projectOwner);
         } catch (SandboxError) {
             return null;
         }

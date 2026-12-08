@@ -115,7 +115,7 @@ final class WindowsClassifiersTest extends TestCase {
         self::assertSame($class, $got->class, $command . ' — ' . $got->reason);
     }
 
-    public function testARuleTheOwnerTookOffDoesNotHold(): void {
+    public function testARuleTheAgentOwnerTookOffDoesNotHold(): void {
         self::assertSame(Classification::CHANGE, (new CmdCommandClassifier(['shutdown']))->classify('shutdown /s /t 0')->class);
         self::assertSame(Classification::CHANGE, (new PowerShellCommandClassifier(['shutdown']))->classify('Stop-Computer')->class);
     }

@@ -224,11 +224,11 @@ final class AttachmentIntake {
 
     /** The owner's and the member's principles for the model kind, as a line for the agent; '' — none. */
     private function principles(string $model, string $own): string {
-        $owner = $this->settings->rules($model);
-        if ($owner === '' && $own === '') {
+        $agentOwnerRules = $this->settings->rules($model);
+        if ($agentOwnerRules === '' && $own === '') {
             return '';
         }
-        return "\n" . sprintf(t('media.intake.principles'), $owner === '' ? '—' : $owner, $own === '' ? '—' : $own);
+        return "\n" . sprintf(t('media.intake.principles'), $agentOwnerRules === '' ? '—' : $agentOwnerRules, $own === '' ? '—' : $own);
     }
 
     private static function mime(string $name, string $default): string {

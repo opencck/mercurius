@@ -71,7 +71,7 @@ final class PostgresProjectRepository implements ProjectRepository {
         return $found;
     }
 
-    public function setOwner(int $projectId, ?int $ownerId): ?Project {
+    public function setProjectOwner(int $projectId, ?int $ownerId): ?Project {
         $name = $this->find($projectId)?->name;
         if ($name === null) {
             return null;

@@ -59,7 +59,7 @@ final class MemoryAliasTool implements Tool {
         if (($args['action'] ?? null) === 'list') {
             return ToolResult::ok($this->aliases->list());
         }
-        if (!$context->member->isOwner()) {
+        if (!$context->member->isAgentOwner()) {
             return ToolResult::error(t('tool.memory_alias.owner_only'));
         }
         $words = Args::strings($args, 'words');

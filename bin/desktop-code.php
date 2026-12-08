@@ -44,14 +44,14 @@ if ($config->appUrl === null) {
     exit(1);
 }
 $db = Database::connect($config->postgres);
-$owner = null;
-foreach ((new PostgresMemberRepository($db))->owners() as $candidate) {
+$agentOwner = null;
+foreach ((new PostgresMemberRepository($db))->agentOwners() as $candidate) {
     if ($asked === null || $candidate->id === (int) $asked) {
-        $owner = $candidate;
+        $agentOwner = $candidate;
         break;
     }
 }
-if ($owner === null) {
+if ($agentOwner === null) {
     fwrite(STDERR, $asked === null ? "the agent has no owner yet\n" : "member {$asked} is not an owner of the agent\n");
     exit(1);
 }
@@ -60,14 +60,14 @@ if (!$vault->enabled()) {
     fwrite(STDERR, "SECRETS_KEY is not set: the server has no device key\n");
     exit(1);
 }
-$serverKey = ServerKey::load($vault, $owner)->fingerprint();
+$serverKey = ServerKey::load($vault, $agentOwner)->fingerprint();
 try {
-    $code = (new EnrollCodes(new PostgresMachineRepository($db)))->issue($owner->id, null, 'ws:p' . $owner->id, null, Machine::ROLE_CHAT);
+    $code = (new EnrollCodes(new PostgresMachineRepository($db)))->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::ROLE_CHAT);
 } catch (\OverflowException) {
     fwrite(STDERR, "too many live codes: wait until they expire\n");
     exit(1);
 }
 $invite = 'mdc1.' . rtrim(strtr(base64_encode(json_encode(['server' => $config->appUrl, 'key' => $serverKey, 'code' => $code], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
-echo "Desktop client sign-in for member {$owner->id} (valid 10 minutes, once).\n"
+echo "Desktop client sign-in for member {$agentOwner->id} (valid 10 minutes, once).\n"
     . "Paste this into the client:\n\n  {$invite}\n\n"
     . "Or enter by hand:\n  address     {$config->appUrl}\n  server key  {$serverKey}\n  code        {$code}\n";

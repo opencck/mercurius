@@ -78,7 +78,7 @@ final class MediaSettingsTest extends TestCase {
         MediaSettings::fromEnv(['MEDIA_TEXT_LIMIT' => '5']);
     }
 
-    public function testThePrinciplesOfTheOwnerPerKind(): void {
+    public function testThePrinciplesOfTheAgentOwnerPerKind(): void {
         $media = MediaSettings::fromEnv(['MEDIA_VISION_RULES' => 'обычные фото — glm; чеки — haiku']);
 
         self::assertSame('обычные фото — glm; чеки — haiku', $media->rules('vision'));

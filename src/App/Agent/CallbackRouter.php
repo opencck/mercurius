@@ -7,7 +7,7 @@ namespace OpenCCK\App\Agent;
 use Mercurius\Messenger\CallbackHandler;
 use Mercurius\Messenger\Channel;
 use Mercurius\Messenger\IncomingCallback;
-use OpenCCK\App\Service\OwnerDirectory;
+use OpenCCK\App\Service\AgentOwnerDirectory;
 
 use function Mercurius\I18n\t;
 
@@ -22,28 +22,28 @@ use function Mercurius\I18n\t;
 final class CallbackRouter implements CallbackHandler {
     /**
      * @param array<string, CallbackHandler> $handlers prefix => handler
-     * @param list<string> $otherOwnerIds the owner's ids in other channels (`p<id>` of the WebSocket API)
+     * @param list<string> $otherAgentOwnerIds the owner's ids in other channels (`p<id>` of the WebSocket API)
      */
     public function __construct(
         private readonly Channel $channel,
         /** the owner: their account, asked at each press — ownership may pass on */
-        private readonly OwnerDirectory|string $ownerUserId,
+        private readonly AgentOwnerDirectory|string $agentOwnerUserId,
         private readonly array $handlers,
-        private readonly array $otherOwnerIds = [],
+        private readonly array $otherAgentOwnerIds = [],
         /** @var list<string> prefixes whose handlers take presses of members too and check the right themselves */
         private readonly array $openPrefixes = [],
     ) {}
 
-    private function byOwner(string $userId): bool {
+    private function byAgentOwner(string $userId): bool {
         // spec: brief/participants.md#свои-роли — any owner presses, in Telegram or in the WebSocket API
-        return OwnerDirectory::isOwner($this->ownerUserId, $userId) || (is_string($this->ownerUserId) && in_array($userId, $this->otherOwnerIds, true));
+        return AgentOwnerDirectory::isAgentOwner($this->agentOwnerUserId, $userId) || (is_string($this->agentOwnerUserId) && in_array($userId, $this->otherAgentOwnerIds, true));
     }
 
     public function handleCallback(IncomingCallback $callback): void {
         $open = in_array(explode(':', $callback->data, 2)[0], $this->openPrefixes, true);
         $prefix = explode(':', $callback->data, 2)[0];
         $handler = $this->handlers[$prefix] ?? null;
-        if (!$open && !$this->byOwner($callback->userId) && !($handler instanceof TakesOwnPresses && $handler->ownPress($callback))) {
+        if (!$open && !$this->byAgentOwner($callback->userId) && !($handler instanceof TakesOwnPresses && $handler->ownPress($callback))) {
             $this->channel->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
             return;
         }
@@ -52,8 +52,8 @@ final class CallbackRouter implements CallbackHandler {
             return;
         }
         // spec: brief/participants.md#свои-роли — every copy of an owner's card shows who decided
-        $name = $this->ownerUserId instanceof OwnerDirectory ? $this->ownerUserId->nameOf($callback->userId) : null;
-        if ($this->channel instanceof \OpenCCK\App\Service\OwnersChannel && $name !== null) {
+        $name = $this->agentOwnerUserId instanceof AgentOwnerDirectory ? $this->agentOwnerUserId->nameOf($callback->userId) : null;
+        if ($this->channel instanceof \OpenCCK\App\Service\AgentOwnersBroadcast && $name !== null) {
             $this->channel->pressedBy($name, static fn() => $handler->handleCallback($callback));
             return;
         }

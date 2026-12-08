@@ -12,7 +12,7 @@ use Mercurius\Messenger\Channel;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
-use OpenCCK\App\Service\OwnerDirectory;
+use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -45,7 +45,7 @@ final class MemoryRulesNotice implements CallbackHandler {
         private readonly ConversationAudience $audience,
         private readonly Channel $channel,
         private readonly MemberRepository $members,
-        private readonly OwnerDirectory $owner,
+        private readonly AgentOwnerDirectory $agentOwner,
         private readonly Closure $enabled,
         private readonly LoggerInterface $logger,
         /** the channel of private chats, where a person's own file is told */
@@ -82,7 +82,7 @@ final class MemoryRulesNotice implements CallbackHandler {
             return;
         }
         $id = $this->rules->record($place->holder, $place->path, $place->kind, $place->project, $before, $now);
-        $chatId = $place->kind === MemoryPlace::PERSON ? \OpenCCK\App\Service\HomeChannel::chatOf($this->channelName, $this->members->externalId($place->holder, $this->channelName)) : OwnerDirectory::chat($this->owner);
+        $chatId = $place->kind === MemoryPlace::PERSON ? \OpenCCK\App\Service\HomeChannel::chatOf($this->channelName, $this->members->externalId($place->holder, $this->channelName)) : AgentOwnerDirectory::chat($this->agentOwner);
         if ($chatId === null || $chatId === '') {
             return;
         }
@@ -103,7 +103,7 @@ final class MemoryRulesNotice implements CallbackHandler {
             return;
         }
         $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
-        $may = $presser !== null && ($presser->isOwner() || ($change['kind'] === MemoryPlace::PERSON && $presser->id === $change['holder']));
+        $may = $presser !== null && ($presser->isAgentOwner() || ($change['kind'] === MemoryPlace::PERSON && $presser->id === $change['holder']));
         if (!$may) {
             $this->channel->answerCallback($callback->callbackId, t('memory.rules.not_yours'), true);
             return;

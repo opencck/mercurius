@@ -28,7 +28,7 @@ use Psr\Log\NullLogger;
 final class McpPreinstallTest extends AsyncTestCase {
     private FakeSandbox $sandbox;
     private InMemoryMcpInstallRepository $installs;
-    private Member $owner;
+    private Member $agentOwner;
     /** @var list<array{int, string}> */
     private array $trials = [];
     /** @var list<array{string, array<string, mixed>}> */
@@ -38,7 +38,7 @@ final class McpPreinstallTest extends AsyncTestCase {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
         $this->installs = new InMemoryMcpInstallRepository();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
     }
 
     private function installer(): McpInstaller {
@@ -89,7 +89,7 @@ final class McpPreinstallTest extends AsyncTestCase {
     }
 
     public function testABundleIsCopiedTriedAndPinnedWithNoCard(): void {
-        $result = $this->installer()->preinstall($this->owner, self::bundle(), null);
+        $result = $this->installer()->preinstall($this->agentOwner, self::bundle(), null);
 
         $install = $this->installs->find('ssh');
         self::assertNotNull($install);
@@ -107,14 +107,14 @@ final class McpPreinstallTest extends AsyncTestCase {
 
     public function testTheSameRevisionIsLeftAloneAndANewOneReplacesAnInstallFromGit(): void {
         $installer = $this->installer();
-        $installer->preinstall($this->owner, self::bundle(), null);
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
         $this->sandbox->calls = [];
 
-        $installer->preinstall($this->owner, self::bundle(), null);
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
         self::assertSame([], $this->sandbox->calls, 'nothing runs when the revision is in use');
 
         $this->installs->setLatest('ssh', 'e181826aaaaa');
-        $installer->preinstall($this->owner, self::bundle('ffff00001111'), null);
+        $installer->preinstall($this->agentOwner, self::bundle('ffff00001111'), null);
         $install = $this->installs->find('ssh');
         self::assertSame(['ffff00001111', '0a1b2c3d4e5f', null], [$install?->revision, $install?->previous, $install?->latest]);
     }
@@ -122,15 +122,15 @@ final class McpPreinstallTest extends AsyncTestCase {
     public function testAnInstallOfTheSameNameFromAnotherSourceIsNotTouched(): void {
         $this->installs->add('ssh', 'https://github.com/tufantunc/ssh-mcp', 5);
 
-        $result = $this->installer()->preinstall($this->owner, self::bundle(), null);
+        $result = $this->installer()->preinstall($this->agentOwner, self::bundle(), null);
 
         self::assertNull($this->installs->find('ssh')?->revision);
         self::assertSame([], $this->sandbox->calls);
         self::assertStringContainsString('tufantunc', $result);
     }
 
-    public function testASampleEntryGoesIntoTheOwnersFile(): void {
-        $this->installer()->preinstall($this->owner, self::bundle(), ['name' => 'ssh', 'args' => ['--host=', '--user=root'], 'env' => ['SSH_PASSWORD' => '{SSH_PASSWORD}']]);
+    public function testASampleEntryGoesIntoTheAgentOwnersFile(): void {
+        $this->installer()->preinstall($this->agentOwner, self::bundle(), ['name' => 'ssh', 'args' => ['--host=', '--user=root'], 'env' => ['SSH_PASSWORD' => '{SSH_PASSWORD}']]);
 
         self::assertSame([['member:1', [
             'name' => 'ssh',
@@ -165,7 +165,7 @@ final class McpPreinstallTest extends AsyncTestCase {
         // spec: brief/operations.md#экспорт-и-импорт-агента — copies carry the code without dependencies: a restore marks
         //       the installs, the next start copies the bundles from the image and builds the rest by their steps
         $installer = $this->installer();
-        $installer->preinstall($this->owner, self::bundle(), null);
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
         $this->installs->add('weather', 'https://github.com/x/weather', 7);
         $this->installs->setRevision('weather', '0123456789ab', 'h', [], ['command' => 'node']);
         $this->installs->setSteps('weather', ['npm ci']);
@@ -174,13 +174,13 @@ final class McpPreinstallTest extends AsyncTestCase {
         $this->installs->setEnvironment('ssh', McpInstall::RESTORED);
         $this->installs->setEnvironment('weather', McpInstall::RESTORED);
 
-        $installer->preinstall($this->owner, self::bundle(), null);
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
         $rebuilt = $installer->rebuildChanged('env-1');
 
         self::assertTrue($this->copied(), 'the bundle is copied again');
         self::assertSame([[7, 'weather', null]], $rebuilt);
         $this->sandbox->calls = [];
-        $installer->preinstall($this->owner, self::bundle(), null);
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
         self::assertSame([], $this->sandbox->calls, 'once');
     }
 
@@ -190,9 +190,9 @@ final class McpPreinstallTest extends AsyncTestCase {
         $this->installs->setRevision('weather', '0123456789ab', 'h', [], ['command' => 'node']);
         $this->installs->setSteps('weather', ['npm ci']);
 
-        self::assertStringContainsString('weather', $installer->rebuild($this->owner, 'weather'));
+        self::assertStringContainsString('weather', $installer->rebuild($this->agentOwner, 'weather'));
         self::assertNotEmpty(array_filter($this->sandbox->calls, static fn(string $c): bool => str_contains($c, 'npm ci')));
-        self::assertStringContainsString('ssh', $installer->rebuild($this->owner, 'ssh'), 'nothing to build: not installed');
+        self::assertStringContainsString('ssh', $installer->rebuild($this->agentOwner, 'ssh'), 'nothing to build: not installed');
     }
 
     public function testASampleIsWrittenApprovedWhenTheFilesCanAccept(): void {
@@ -202,7 +202,7 @@ final class McpPreinstallTest extends AsyncTestCase {
             $accepted[] = $context . '|' . $entry->name;
         });
 
-        $installer->preinstall($this->owner, self::bundle(), ['name' => 'ssh', 'args' => ['--host='], 'env' => ['SSH_PASSWORD' => '{SSH_PASSWORD}']]);
+        $installer->preinstall($this->agentOwner, self::bundle(), ['name' => 'ssh', 'args' => ['--host='], 'env' => ['SSH_PASSWORD' => '{SSH_PASSWORD}']]);
 
         self::assertSame(['member:1|ssh'], $accepted);
         self::assertSame([], $this->persisted, 'no card, no trial');
@@ -211,26 +211,26 @@ final class McpPreinstallTest extends AsyncTestCase {
     public function testASourceInstalledAlreadyIsNotFetchedAgainUnderAnotherName(): void {
         // spec: brief/skills-mcp.md#установка-и-обновление — a mailbox or a server of an installed MCP is an entry, not an install
         $installer = $this->installer();
-        $installer->preinstall($this->owner, self::bundle(), null);
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
         $this->sandbox->calls = [];
 
-        $answer = $installer->fetch($this->owner, 'work', 'https://github.com/opencck/mercurius-mcp-ssh', null);
+        $answer = $installer->fetch($this->agentOwner, 'work', 'https://github.com/opencck/mercurius-mcp-ssh', null);
 
         self::assertStringContainsString('mcp_manage action=entry', $answer);
         self::assertNull($this->installs->find('work'), 'nothing is installed');
         self::assertFalse($this->copied());
-        self::assertStringContainsString('mcp_manage action=entry', $installer->install($this->owner, 'member:1', 'work', [], ['command' => 'php', 'args' => ['/workspace/mcp/ssh/current/bin/ssh-mcp']]), 'an entry of an installed MCP is not installed');
+        self::assertStringContainsString('mcp_manage action=entry', $installer->install($this->agentOwner, 'member:1', 'work', [], ['command' => 'php', 'args' => ['/workspace/mcp/ssh/current/bin/ssh-mcp']]), 'an entry of an installed MCP is not installed');
     }
 
     public function testABundleUpdatesWithTheAgentOnly(): void {
         $installer = $this->installer();
-        $installer->preinstall($this->owner, self::bundle(), null);
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
         $this->sandbox->outcomes = [new CommandOutcome(0, "ffff00001111aaaa\tHEAD\n", '', false, false, 1)];
 
         self::assertSame([], $installer->checkUpdates(), 'its source is not watched');
-        self::assertStringContainsString('ssh', $installer->update($this->owner, 'ssh'));
+        self::assertStringContainsString('ssh', $installer->update($this->agentOwner, 'ssh'));
         self::assertSame('0a1b2c3d4e5f', $this->installs->find('ssh')?->revision);
-        $installer->remove($this->owner, 'ssh');
+        $installer->remove($this->agentOwner, 'ssh');
         self::assertNotNull($this->installs->find('ssh'), 'nor is it removed: it would come back at the next start');
     }
 
@@ -241,9 +241,9 @@ final class McpPreinstallTest extends AsyncTestCase {
         ], JSON_THROW_ON_ERROR);
     }
 
-    private function preinstall(bool $ownerHasEntries): McpPreinstall {
+    private function preinstall(bool $agentOwnerHasEntries): McpPreinstall {
         $this->sandbox->outcomes = [new CommandOutcome(0, $this->index(), '', false, false, 1)];
-        return new McpPreinstall($this->installer(), $this->installs, $this->sandbox, fn(): Member => $this->owner, static fn(string $context): bool => $ownerHasEntries, new NullLogger());
+        return new McpPreinstall($this->installer(), $this->installs, $this->sandbox, fn(): Member => $this->agentOwner, static fn(string $context): bool => $agentOwnerHasEntries, new NullLogger());
     }
 
     public function testACleanInstallGetsSampleEntriesThatWaitForTheirSecrets(): void {
@@ -259,7 +259,7 @@ final class McpPreinstallTest extends AsyncTestCase {
         touch($flag);
         $this->installs->add('weather', 'https://github.com/x/weather', 1);
         $this->sandbox->outcomes = [new CommandOutcome(0, $this->index(), '', false, false, 1)];
-        $preinstall = new McpPreinstall($this->installer(), $this->installs, $this->sandbox, fn(): Member => $this->owner, static fn(string $context): bool => true, new NullLogger(), restoredFlag: $flag);
+        $preinstall = new McpPreinstall($this->installer(), $this->installs, $this->sandbox, fn(): Member => $this->agentOwner, static fn(string $context): bool => true, new NullLogger(), restoredFlag: $flag);
 
         $preinstall->run();
 
@@ -269,7 +269,7 @@ final class McpPreinstallTest extends AsyncTestCase {
 
     public function testAnInstanceWithConversationsIsNotACleanInstall(): void {
         $this->sandbox->outcomes = [new CommandOutcome(0, $this->index(), '', false, false, 1)];
-        $preinstall = new McpPreinstall($this->installer(), $this->installs, $this->sandbox, fn(): Member => $this->owner, static fn(string $context): bool => false, new NullLogger(), fresh: static fn(): bool => false);
+        $preinstall = new McpPreinstall($this->installer(), $this->installs, $this->sandbox, fn(): Member => $this->agentOwner, static fn(string $context): bool => false, new NullLogger(), fresh: static fn(): bool => false);
 
         $preinstall->run();
 

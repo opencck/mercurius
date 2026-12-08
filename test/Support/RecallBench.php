@@ -48,7 +48,7 @@ final class RecallBench {
             $set = json_decode((string) file_get_contents($path), true, 8, JSON_THROW_ON_ERROR);
             $ids = [];
             foreach ($set['facts'] as $i => $text) {
-                $ids[$i] = $store->addFact('owner', Fact::KNOWLEDGE, $text, $analyzer->keys($text), 0.8, Fact::OWNER_SAID, null)->id;
+                $ids[$i] = $store->addFact('owner', Fact::KNOWLEDGE, $text, $analyzer->keys($text), 0.8, Fact::AGENT_OWNER_SAID, null)->id;
             }
             foreach ($set['questions'] as $question) {
                 $questions[] = [

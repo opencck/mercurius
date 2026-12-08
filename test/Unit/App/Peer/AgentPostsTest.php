@@ -47,7 +47,7 @@ final class AgentPostsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm());
-        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->agent = $this->stack->members->createAgent('helper', Role::user());
         $this->other = $this->stack->members->createAgent('listener', Role::user());
         $this->streams = new InMemoryPlaceStreamRepository();

@@ -34,7 +34,7 @@ final class A2aSocketTest extends AsyncTestCase {
     private AgentIdentity $leaderKey;
     private AgentIdentity $followerKey;
     private \OpenCCK\Test\Support\FakeSandbox $sandbox;
-    private \OpenCCK\Test\Support\FakeChannel $ownerChat;
+    private \OpenCCK\Test\Support\FakeChannel $agentOwnerChat;
     private \OpenCCK\App\Peer\AgentRequests $requests;
     private AgentStack $follower;
 
@@ -43,12 +43,12 @@ final class A2aSocketTest extends AsyncTestCase {
         $this->leaderKey = AgentIdentity::generate();
         $this->followerKey = AgentIdentity::generate();
         $follower = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Париж.')]));
-        $follower->members->ensureOwner('telegram', '42', 'Owner');
+        $follower->members->ensureAgentOwner('telegram', '42', 'Owner');
         $peers = new InMemoryPeerRepository();
         $this->sandbox = new \OpenCCK\Test\Support\FakeSandbox();
         // agents of this follower get a sandbox: files from a neighbour are kept there
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
-        $this->ownerChat = $follower->channel;
+        $this->agentOwnerChat = $follower->channel;
         $this->follower = $follower;
         $this->requests = new \OpenCCK\App\Peer\AgentRequests($peers, $follower->members, $follower->channel, '42', retryDelays: []);
         $this->server = new A2aServer($peers, $follower->members, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', 'https://follower.example', 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance', sandbox: $this->sandbox, requests: $this->requests);
@@ -160,7 +160,7 @@ final class A2aSocketTest extends AsyncTestCase {
         self::assertTrue($follower->isClosed());
     }
 
-    public function testAnUnknownAgentKnocksAndTheOwnerLetsItIn(): void {
+    public function testAnUnknownAgentKnocksAndTheAgentOwnerLetsItIn(): void {
         [$end] = $this->connection();
         $stranger = AgentIdentity::generate();
         try {
@@ -169,7 +169,7 @@ final class A2aSocketTest extends AsyncTestCase {
         } catch (RuntimeException $e) {
             self::assertStringContainsString('waits for the decision', $e->getMessage());
         }
-        $card = array_values(array_filter($this->ownerChat->texts('send'), static fn(string $t): bool => str_contains($t, 'claude-tester')));
+        $card = array_values(array_filter($this->agentOwnerChat->texts('send'), static fn(string $t): bool => str_contains($t, 'claude-tester')));
         self::assertCount(1, $card, 'the owner sees who knocks');
         self::assertStringContainsString('https://tester.example', $card[0]);
         self::assertStringContainsString($stranger->fingerprint(), $card[0]);
@@ -198,7 +198,7 @@ final class A2aSocketTest extends AsyncTestCase {
 
         self::assertSame([null, 403], [$agent, $status]);
         self::assertStringContainsString('waits for the decision', $why);
-        self::assertCount(1, array_filter($this->ownerChat->texts('send'), static fn(string $t): bool => str_contains($t, 'http-agent') && str_contains($t, 'HTTP')));
+        self::assertCount(1, array_filter($this->agentOwnerChat->texts('send'), static fn(string $t): bool => str_contains($t, 'http-agent') && str_contains($t, 'HTTP')));
     }
 
     public function testAForeignSignatureIsNotAProof(): void {

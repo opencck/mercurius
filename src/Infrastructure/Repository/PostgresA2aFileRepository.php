@@ -15,7 +15,7 @@ final class PostgresA2aFileRepository implements A2aFileRepository {
     public function add(int $ownerId, string $name, string $mediaType, string $bytes, ?string $taskId = null): string {
         $id = 'f-' . bin2hex(random_bytes(12));
         $this->db->execute(
-            'INSERT INTO a2a_files (id, owner_id, task_id, name, media_type, size, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO a2a_files (id, member_id, task_id, name, media_type, size, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)',
             [$id, $ownerId, $taskId, $name, $mediaType, strlen($bytes), new PostgresByteA($bytes)],
         );
         return $id;
@@ -23,7 +23,7 @@ final class PostgresA2aFileRepository implements A2aFileRepository {
 
     public function take(int $ownerId, string $id): ?array {
         $row = $this->db->execute(
-            'UPDATE a2a_files SET used_at = coalesce(used_at, now()) WHERE id = ? AND owner_id = ? RETURNING name, media_type, bytes',
+            'UPDATE a2a_files SET used_at = coalesce(used_at, now()) WHERE id = ? AND member_id = ? RETURNING name, media_type, bytes',
             [$id, $ownerId],
         )->fetchRow();
         $name = $row['name'] ?? null;

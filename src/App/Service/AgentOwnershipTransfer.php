@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/participants.md#свои-роли — /owner adds another administrator
  */
-final class OwnershipTransfer implements CallbackHandler {
+final class AgentOwnershipTransfer implements CallbackHandler {
     public const PREFIX = 'ow';
     private const LIFETIME = 600;
 
@@ -37,7 +37,7 @@ final class OwnershipTransfer implements CallbackHandler {
     public function __construct(
         private readonly MemberRepository $members,
         private readonly Channel $channel,
-        private readonly OwnerDirectory $owner,
+        private readonly AgentOwnerDirectory $agentOwner,
         private readonly LoggerInterface $logger,
         ?Closure $clock = null,
     ) {
@@ -45,19 +45,19 @@ final class OwnershipTransfer implements CallbackHandler {
     }
 
     /** Shows the card for /owner <number>; the text to answer with when there is no card. */
-    public function ask(Member $owner, string $chatId, string $argument): ?string {
+    public function ask(Member $agentOwner, string $chatId, string $argument): ?string {
         if (!ctype_digit(trim($argument))) {
-            return t('ownership.usage');
+            return t('agent_ownership.usage');
         }
         $target = $this->members->find((int) trim($argument));
-        if ($target === null || !$this->eligible($owner, $target)) {
-            return t('ownership.not_eligible');
+        if ($target === null || !$this->eligible($agentOwner, $target)) {
+            return t('agent_ownership.not_eligible');
         }
         $nonce = bin2hex(random_bytes(4));
-        $this->pending[$nonce] = ['from' => $owner->id, 'to' => $target->id, 'until' => ($this->clock)() + self::LIFETIME];
-        $this->channel->send(new OutgoingMessage($chatId, sprintf(t('ownership.card'), $target->id, $target->displayName ?? '—'), buttons: [[
-            new Button(t('ownership.confirm'), self::PREFIX . ':' . $nonce . ':y'),
-            new Button(t('ownership.cancel'), self::PREFIX . ':' . $nonce . ':n'),
+        $this->pending[$nonce] = ['from' => $agentOwner->id, 'to' => $target->id, 'until' => ($this->clock)() + self::LIFETIME];
+        $this->channel->send(new OutgoingMessage($chatId, sprintf(t('agent_ownership.card'), $target->id, $target->displayName ?? '—'), buttons: [[
+            new Button(t('agent_ownership.confirm'), self::PREFIX . ':' . $nonce . ':y'),
+            new Button(t('agent_ownership.cancel'), self::PREFIX . ':' . $nonce . ':n'),
         ]]));
         return null;
     }
@@ -70,8 +70,8 @@ final class OwnershipTransfer implements CallbackHandler {
         $request = $this->pending[$m[1]] ?? null;
         unset($this->pending[$m[1]]);
         $text = match (true) {
-            $request === null || $request['until'] < ($this->clock)() => t('ownership.expired'),
-            $m[2] === 'n' => t('ownership.cancelled'),
+            $request === null || $request['until'] < ($this->clock)() => t('agent_ownership.expired'),
+            $m[2] === 'n' => t('agent_ownership.cancelled'),
             default => $this->pass($request['from'], $request['to']),
         };
         $this->channel->answerCallback($callback->callbackId, $text);
@@ -84,19 +84,19 @@ final class OwnershipTransfer implements CallbackHandler {
         $asker = $this->members->find($from);
         $target = $this->members->find($to);
         // the press comes from an owner (CallbackRouter); the one who asked must still be an owner
-        if ($asker === null || !$asker->isOwner() || $target === null || !$this->eligible($asker, $target) || !$this->members->addOwner($to)) {
-            return t('ownership.failed');
+        if ($asker === null || !$asker->isAgentOwner() || $target === null || !$this->eligible($asker, $target) || !$this->members->addAgentOwner($to)) {
+            return t('agent_ownership.failed');
         }
-        $this->owner->forget();
+        $this->agentOwner->forget();
         $this->logger->notice('Owner added', ['by' => $from, 'member' => $to]);
         $chat = $this->members->externalId($to, $this->channel->name());
         if ($chat !== null) {
-            $this->channel->send(new OutgoingMessage($chat, t('ownership.welcome')));
+            $this->channel->send(new OutgoingMessage($chat, t('agent_ownership.welcome')));
         }
-        return sprintf(t('ownership.done'), $target->id, $target->displayName ?? '—');
+        return sprintf(t('agent_ownership.done'), $target->id, $target->displayName ?? '—');
     }
 
-    private function eligible(Member $owner, Member $target): bool {
-        return $target->id !== $owner->id && !$target->isOwner() && $target->type === MemberType::Human && $target->status === MemberStatus::Active;
+    private function eligible(Member $agentOwner, Member $target): bool {
+        return $target->id !== $agentOwner->id && !$target->isAgentOwner() && $target->type === MemberType::Human && $target->status === MemberStatus::Active;
     }
 }

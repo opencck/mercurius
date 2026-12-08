@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Integration;
 
 use Amp\Postgres\PostgresConnection;
-use OpenCCK\App\Service\OwnerRoleUpgrade;
+use OpenCCK\App\Service\AgentOwnerRoleUpgrade;
 use OpenCCK\Test\Support\TestDatabase;
 use PHPUnit\Framework\TestCase;
 
 /**
- * A running instance moves to roles with the permission owner: the member of TELEGRAM_ADMIN_ID and the owner keep
+ * A running instance moves to roles with the permission owner: the member of TELEGRAM_AGENT_OWNER_ID and the owner keep
  * the agent as administrators, the other administrators become users.
  *
  * spec: brief/participants.md#свои-роли
  *
  * @group integration
  */
-final class OwnerRoleUpgradeTest extends TestCase {
+final class AgentOwnerRoleUpgradeTest extends TestCase {
     private PostgresConnection $db;
 
     protected function setUp(): void {
@@ -38,33 +38,33 @@ final class OwnerRoleUpgradeTest extends TestCase {
         return is_string($role) ? $role : null;
     }
 
-    public function testEnvAdminAndCurrentOwnerBecomeAdmins(): void {
-        $owner = $this->member('owner', '100');
+    public function testEnvAdminAndCurrentAgentOwnerBecomeAdmins(): void {
+        $agentOwner = $this->member('owner', '100');
         $admin = $this->member('admin');
         $user = $this->member('user');
         $reader = $this->member('reader');
 
-        self::assertSame(2, (new OwnerRoleUpgrade($this->db))->run('telegram', '100'));
+        self::assertSame(2, (new AgentOwnerRoleUpgrade($this->db))->run('telegram', '100'));
 
-        self::assertSame(['admin', 'user', 'user', 'reader'], array_map($this->role(...), [$owner, $admin, $user, $reader]));
+        self::assertSame(['admin', 'user', 'user', 'reader'], array_map($this->role(...), [$agentOwner, $admin, $user, $reader]));
     }
 
-    public function testTransferredOwnershipKeepsBoth(): void {
+    public function testTransferredAgentOwnershipKeepsBoth(): void {
         $env = $this->member('admin', '100');
-        $owner = $this->member('owner', '200');
+        $agentOwner = $this->member('owner', '200');
 
-        (new OwnerRoleUpgrade($this->db))->run('telegram', '100');
+        (new AgentOwnerRoleUpgrade($this->db))->run('telegram', '100');
 
-        self::assertSame(['admin', 'admin'], [$this->role($env), $this->role($owner)]);
+        self::assertSame(['admin', 'admin'], [$this->role($env), $this->role($agentOwner)]);
     }
 
-    public function testTheOwnerOwnershipWasPassedToStaysTheFirst(): void {
+    public function testTheAgentOwnerAgentOwnershipWasPassedToStaysTheFirst(): void {
         $env = $this->member('admin', '100');
-        $owner = $this->member('owner', '200');
-        $this->db->execute('INSERT INTO ownership_transfers (from_member, to_member) VALUES (?, ?)', [$env, $owner]);
-        (new OwnerRoleUpgrade($this->db))->run('telegram', '100');
+        $agentOwner = $this->member('owner', '200');
+        $this->db->execute('INSERT INTO agent_ownership_transfers (from_member, to_member) VALUES (?, ?)', [$env, $agentOwner]);
+        (new AgentOwnerRoleUpgrade($this->db))->run('telegram', '100');
 
-        self::assertSame($owner, (new \OpenCCK\Infrastructure\Repository\PostgresMemberRepository($this->db))->owner()?->id, 'the things of the agent stay with whom they were passed to');
+        self::assertSame($agentOwner, (new \OpenCCK\Infrastructure\Repository\PostgresMemberRepository($this->db))->agentOwner()?->id, 'the things of the agent stay with whom they were passed to');
     }
 
     public function testAnAdministratorAgentBecomesAUser(): void {
@@ -72,7 +72,7 @@ final class OwnerRoleUpgradeTest extends TestCase {
         $agent = $this->db->execute("INSERT INTO members (kind, role, display_name) VALUES ('agent', 'admin', 'peer') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agent);
 
-        (new OwnerRoleUpgrade($this->db))->run('telegram', '100');
+        (new AgentOwnerRoleUpgrade($this->db))->run('telegram', '100');
 
         self::assertSame('user', $this->role($agent), 'an agent never holds the owner role');
     }
@@ -80,7 +80,7 @@ final class OwnerRoleUpgradeTest extends TestCase {
     public function testSecondRunChangesNothing(): void {
         $this->member('owner', '100');
         $this->member('admin');
-        $upgrade = new OwnerRoleUpgrade($this->db);
+        $upgrade = new AgentOwnerRoleUpgrade($this->db);
         $upgrade->run('telegram', '100');
 
         self::assertSame(0, $upgrade->run('telegram', '100'));

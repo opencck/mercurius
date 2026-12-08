@@ -16,7 +16,7 @@ use OpenCCK\App\Agent\Tool\ReadsOutside;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Service\OwnerDirectory;
+use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Infrastructure\Browser\BrowserClient;
 use RuntimeException;
@@ -54,7 +54,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     public function __construct(
         private readonly BrowserClient $browser,
         private readonly Channel $channel,
-        private readonly OwnerDirectory|string $ownerChatId,
+        private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         /** tells internal addresses apart; null — the browser service alone refuses them */
         private readonly ?AddressGuard $guard = null,
         /** the chat a screenshot goes to is the one it was asked in; null — the owner's chat */
@@ -242,7 +242,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         // the folder of the run, where the agent wrote the script: a project's run works in the project's folder (found on
         // F: «not a file» for a script just written); the root of the owners only for an owner, as SandboxTool::holderOf
         $holder = $policy->holder ?? $member->id;
-        $holder = $holder === \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::OWNERS_AREA && !$member->isOwner() ? $member->id : $holder;
+        $holder = $holder === \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::AGENT_OWNERS_AREA && !$member->isAgentOwner() ? $member->id : $holder;
         try {
             $source = $this->sandbox->fetch($holder, $limits, $path, self::SCRIPT_MAX, $cancellation);
         } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure $e) {
@@ -433,7 +433,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
 
     private function deliver(string $png, string $url, ToolContext $context): ToolResult {
         $meta = $this->conversations?->meta($context->conversationId);
-        $chat = $meta === null ? OwnerDirectory::chat($this->ownerChatId) : $meta->chatId;
+        $chat = $meta === null ? AgentOwnerDirectory::chat($this->agentOwnerChatId) : $meta->chatId;
         $thread = $meta === null || $meta->threadId === '' ? null : $meta->threadId;
         $kept = null;
         $limits = $context->policy?->sandbox;

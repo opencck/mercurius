@@ -80,7 +80,7 @@ final class MediaToolTest extends AsyncTestCase {
         self::assertTrue($tool->untrusted());
     }
 
-    public function testOnlyTheOwnersModels(): void {
+    public function testOnlyTheAgentOwnersModels(): void {
         $tool = $this->tool(['MEDIA_VISION_MODELS' => 'openrouter:z-ai/glm-5.3-flash']);
         $this->sandbox->files[1]['a.jpg'] = 'JPEG';
 

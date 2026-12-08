@@ -27,7 +27,7 @@ final class EffortCommandsTest extends AsyncTestCase {
     private ConversationPlaces $places;
     private InMemoryReasoningEffortRepository $store;
     private EffortCommands $effort;
-    private Member $owner;
+    private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
@@ -38,58 +38,58 @@ final class EffortCommandsTest extends AsyncTestCase {
         $this->store = new InMemoryReasoningEffortRepository();
         $settings = ['LLM_REASONING_EFFORT' => 'low', 'LLM_STRONG_REASONING_EFFORT' => 'high'];
         $this->effort = new EffortCommands(new ReasoningEfforts(static fn(string $key): ?string => $settings[$key] ?? null, $this->store), $this->store, $this->places);
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
     }
 
     private function meta(string $chatId = '42'): \OpenCCK\Domain\Agent\ConversationMeta {
-        $meta = $this->conversations->meta($this->conversations->openConversation($this->owner->id, 'telegram', $chatId));
+        $meta = $this->conversations->meta($this->conversations->openConversation($this->agentOwner->id, 'telegram', $chatId));
         self::assertNotNull($meta);
         return $meta;
     }
 
     public function testWithoutAnArgumentEachRoleSaysItsEffortAndWhereItComesFrom(): void {
-        $text = $this->effort->handle($this->owner, $this->meta(), '');
+        $text = $this->effort->handle($this->agentOwner, $this->meta(), '');
 
         self::assertStringContainsString('cheap: low (' . t('effort.source.default') . ')', $text);
         self::assertStringContainsString('strong: high (' . t('effort.source.role') . ')', $text);
     }
 
-    public function testTheOwnerSetsAndLiftsTheEffortOfARoleInTheContext(): void {
+    public function testTheAgentOwnerSetsAndLiftsTheEffortOfARoleInTheContext(): void {
         $shop = $this->projects->create('Shop', 'goal');
-        $this->places->switchTo($this->owner, 'telegram', '42', 'Shop');
+        $this->places->switchTo($this->agentOwner, 'telegram', '42', 'Shop');
 
-        $said = $this->effort->handle($this->owner, $this->meta(), 'main max');
+        $said = $this->effort->handle($this->agentOwner, $this->meta(), 'main max');
 
         self::assertSame(['main' => 'max'], $this->store->get(EffortScope::project($shop->id)));
         self::assertStringContainsString('main: max (' . t('effort.source.context') . ')', $said);
-        $this->effort->handle($this->owner, $this->meta(), 'main reset');
+        $this->effort->handle($this->agentOwner, $this->meta(), 'main reset');
         self::assertSame([], $this->store->get(EffortScope::project($shop->id)));
     }
 
-    public function testThePersonalContextIsTheOwnersOwn(): void {
-        $this->effort->handle($this->owner, $this->meta(), 'cheap medium');
+    public function testThePersonalContextIsTheAgentOwnersOwn(): void {
+        $this->effort->handle($this->agentOwner, $this->meta(), 'cheap medium');
 
-        self::assertSame(['cheap' => 'medium'], $this->store->get(EffortScope::member($this->owner->id)));
+        self::assertSame(['cheap' => 'medium'], $this->store->get(EffortScope::member($this->agentOwner->id)));
     }
 
-    public function testOnlyTheOwnerAndOnlyKnownRolesAndLevels(): void {
+    public function testOnlyTheAgentOwnerAndOnlyKnownRolesAndLevels(): void {
         $user = new Member(2, MemberType::Human, Role::user(), 'User');
 
         self::assertSame(t('effort.owner_only'), $this->effort->handle($user, $this->meta(), 'main max'));
-        self::assertStringContainsString('none, minimal, low, medium, high, xhigh, max', $this->effort->handle($this->owner, $this->meta(), 'main extreme'));
-        self::assertStringContainsString('cheap, main, strong', $this->effort->handle($this->owner, $this->meta(), 'media max'));
+        self::assertStringContainsString('none, minimal, low, medium, high, xhigh, max', $this->effort->handle($this->agentOwner, $this->meta(), 'main extreme'));
+        self::assertStringContainsString('cheap, main, strong', $this->effort->handle($this->agentOwner, $this->meta(), 'media max'));
         self::assertSame([], $this->store->efforts);
     }
 
-    public function testTheOwnerTypesTheCommandInTheChat(): void {
+    public function testTheAgentOwnerTypesTheCommandInTheChat(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack(new \OpenCCK\Test\Support\ScriptedLlm());
         $places = new ConversationPlaces($stack->conversations, $this->projects);
         $stack->chat->useEffort(new EffortCommands(new ReasoningEfforts(static fn(string $key): ?string => null, $this->store), $this->store, $places), $stack->conversations);
-        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
 
         $stack->say('/effort strong max');
 
-        self::assertSame(['strong' => 'max'], $this->store->get(EffortScope::member($owner->id)));
+        self::assertSame(['strong' => 'max'], $this->store->get(EffortScope::member($agentOwner->id)));
         $sent = $stack->channel->texts('send');
         self::assertStringContainsString('strong: max (' . t('effort.source.context') . ')', (string) end($sent));
     }
@@ -98,13 +98,13 @@ final class EffortCommandsTest extends AsyncTestCase {
         $shop = $this->projects->create('Shop', 'goal');
         $this->projects->activate('telegram', '-100500', $shop->id);
 
-        $text = $this->effort->handle($this->owner, $this->meta('-100500'), 'main high');
+        $text = $this->effort->handle($this->agentOwner, $this->meta('-100500'), 'main high');
 
         self::assertSame(['main' => 'high'], $this->store->get(EffortScope::project($shop->id)));
         self::assertStringContainsString('Shop', $text, 'the heading names the project, not the personal context');
     }
 
     public function testAGroupWithoutAProjectHasNoContextToSetIn(): void {
-        self::assertSame(t('effort.no_context'), $this->effort->handle($this->owner, $this->meta('-100500'), 'main max'));
+        self::assertSame(t('effort.no_context'), $this->effort->handle($this->agentOwner, $this->meta('-100500'), 'main max'));
     }
 }

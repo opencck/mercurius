@@ -12,7 +12,7 @@ final class PostgresSkillEditRepository implements SkillEditRepository {
 
     public function record(int $ownerId, string $dir, string $name, ?array $before, string $source): int {
         $row = $this->db->execute(
-            'INSERT INTO skill_edits (owner_id, dir, name, before, source) VALUES (?, ?, ?, ?::jsonb, ?) RETURNING id',
+            'INSERT INTO skill_edits (member_id, dir, name, before, source) VALUES (?, ?, ?, ?::jsonb, ?) RETURNING id',
             [$ownerId, $dir, $name, $before === null ? null : json_encode((object) $before, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), mb_substr($source, 0, 200)],
         )->fetchRow();
         $id = $row['id'] ?? null;
@@ -22,7 +22,7 @@ final class PostgresSkillEditRepository implements SkillEditRepository {
     public function forSkill(int $ownerId, string $dir, int $limit): array {
         $out = [];
         foreach ($this->db->execute(
-            'SELECT id, extract(epoch FROM created_at)::bigint AS at, source, before IS NULL AS created FROM skill_edits WHERE owner_id = ? AND dir = ? ORDER BY id DESC LIMIT ?',
+            'SELECT id, extract(epoch FROM created_at)::bigint AS at, source, before IS NULL AS created FROM skill_edits WHERE member_id = ? AND dir = ? ORDER BY id DESC LIMIT ?',
             [$ownerId, $dir, max(1, $limit)],
         ) as $row) {
             $id = $row['id'] ?? null;
@@ -34,7 +34,7 @@ final class PostgresSkillEditRepository implements SkillEditRepository {
     }
 
     public function find(int $id): ?array {
-        $row = $this->db->execute('SELECT id, owner_id, dir, name, before::text AS before FROM skill_edits WHERE id = ?', [$id])->fetchRow();
+        $row = $this->db->execute('SELECT id, member_id, dir, name, before::text AS before FROM skill_edits WHERE id = ?', [$id])->fetchRow();
         if ($row === null) {
             return null;
         }
@@ -51,9 +51,9 @@ final class PostgresSkillEditRepository implements SkillEditRepository {
                 }
             }
         }
-        $owner = $row['owner_id'] ?? null;
+        $memberId = $row['member_id'] ?? null;
         $dir = $row['dir'] ?? null;
         $name = $row['name'] ?? null;
-        return ['id' => $id, 'owner' => is_int($owner) ? $owner : 0, 'dir' => is_string($dir) ? $dir : '', 'name' => is_string($name) ? $name : '', 'before' => $before];
+        return ['id' => $id, 'owner' => is_int($memberId) ? $memberId : 0, 'dir' => is_string($dir) ? $dir : '', 'name' => is_string($name) ? $name : '', 'before' => $before];
     }
 }

@@ -22,13 +22,13 @@ use function Mercurius\I18n\t;
 final class StreamCommandsTest extends AsyncTestCase {
     private InMemoryPlaceStreamRepository $streams;
     private StreamCommands $commands;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $agent;
 
     protected function setUp(): void {
         parent::setUp();
         $members = new InMemoryMemberRepository();
-        $this->owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->agent = $members->createAgent('helper', Role::user());
         $this->streams = new InMemoryPlaceStreamRepository();
         $this->commands = new StreamCommands($this->streams, $members, new NullLogger());
@@ -36,7 +36,7 @@ final class StreamCommandsTest extends AsyncTestCase {
 
     private function say(string $command, string $argument): string {
         $message = new IncomingMessage('telegram', '-100500', '42', null, 'Owner', $command . ' ' . $argument, '1', null, false, new DateTimeImmutable(), 'u1', '7');
-        return $this->commands->handle($this->owner, $message, $command, $argument);
+        return $this->commands->handle($this->agentOwner, $message, $command, $argument);
     }
 
     public function testGiveDefaultsToWrite(): void {
