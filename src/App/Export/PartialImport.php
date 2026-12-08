@@ -83,7 +83,7 @@ final class PartialImport {
         }
         $from = null;
         foreach ($this->table($staging, 'members') as $row) {
-            if (in_array($row['role'] ?? null, $agentOwnerRoles, true) && ($row['kind'] ?? 'human') === 'human' && is_numeric($row['id'] ?? null)) {
+            if (in_array($row['role'] ?? null, $agentOwnerRoles, true) && ($row['type'] ?? 'human') === 'human' && is_numeric($row['id'] ?? null)) {
                 $from = $from === null ? (int) $row['id'] : min($from, (int) $row['id']);
             }
         }

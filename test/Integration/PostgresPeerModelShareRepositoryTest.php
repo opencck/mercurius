@@ -103,7 +103,7 @@ final class PostgresPeerModelShareRepositoryTest extends AsyncTestCase {
     }
 
     private static function agent(\Amp\Postgres\PostgresLink $db): int {
-        $row = $db->execute("INSERT INTO members (kind, role, display_name) VALUES ('agent', 'user', ?) RETURNING id", ['ledger-' . bin2hex(random_bytes(3))])->fetchRow();
+        $row = $db->execute("INSERT INTO members (type, role, display_name) VALUES ('agent', 'user', ?) RETURNING id", ['ledger-' . bin2hex(random_bytes(3))])->fetchRow();
         $id = $row['id'] ?? null;
         self::assertIsInt($id);
         return $id;

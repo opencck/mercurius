@@ -46,7 +46,7 @@ final class UpgradeTest extends AsyncTestCase {
         $migrator->migrate(MigrationSet::fromFiles($old));
 
         // what an owner of the previous release had
-        $agentOwner = $db->query("INSERT INTO members (kind, role, display_name) VALUES ('human', 'owner', 'Владелец') RETURNING id")->fetchRow()['id'] ?? null;
+        $agentOwner = $db->query("INSERT INTO members (type, role, display_name) VALUES ('human', 'owner', 'Владелец') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agentOwner);
         $db->execute("INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES ('telegram', '42', ?)", [$agentOwner]);
         $conversation = $db->execute("INSERT INTO conversations (member_id, channel, chat_id) VALUES (?, 'telegram', '42') RETURNING id", [$agentOwner])->fetchRow()['id'] ?? null;

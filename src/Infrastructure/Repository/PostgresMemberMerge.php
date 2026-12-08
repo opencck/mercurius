@@ -61,8 +61,8 @@ final class PostgresMemberMerge implements MemberMerge {
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::LOCK]);
             $kinds = [];
-            foreach ($tx->execute('SELECT id, kind FROM members WHERE id IN (?, ?) FOR UPDATE', [$from, $into]) as $row) {
-                $kinds[] = $row['kind'] ?? null;
+            foreach ($tx->execute('SELECT id, type FROM members WHERE id IN (?, ?) FOR UPDATE', [$from, $into]) as $row) {
+                $kinds[] = $row['type'] ?? null;
             }
             if ($kinds !== ['human', 'human']) {
                 throw new InvalidArgumentException('Only two people are merged');

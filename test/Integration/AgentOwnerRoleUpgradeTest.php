@@ -25,7 +25,7 @@ final class AgentOwnerRoleUpgradeTest extends TestCase {
     }
 
     private function member(string $role, ?string $telegram = null): int {
-        $id = $this->db->execute("INSERT INTO members (kind, role, display_name) VALUES ('human', ?, ?) RETURNING id", [$role, $role])->fetchRow()['id'] ?? null;
+        $id = $this->db->execute("INSERT INTO members (type, role, display_name) VALUES ('human', ?, ?) RETURNING id", [$role, $role])->fetchRow()['id'] ?? null;
         self::assertIsInt($id);
         if ($telegram !== null) {
             $this->db->execute("INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES ('telegram', ?, ?)", [$telegram, $id]);
@@ -69,7 +69,7 @@ final class AgentOwnerRoleUpgradeTest extends TestCase {
 
     public function testAnAdministratorAgentBecomesAUser(): void {
         $this->member('owner', '100');
-        $agent = $this->db->execute("INSERT INTO members (kind, role, display_name) VALUES ('agent', 'admin', 'peer') RETURNING id")->fetchRow()['id'] ?? null;
+        $agent = $this->db->execute("INSERT INTO members (type, role, display_name) VALUES ('agent', 'admin', 'peer') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agent);
 
         (new AgentOwnerRoleUpgrade($this->db))->run('telegram', '100');

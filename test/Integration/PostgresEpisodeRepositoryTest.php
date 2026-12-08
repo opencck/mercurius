@@ -41,7 +41,7 @@ final class PostgresEpisodeRepositoryTest extends EpisodeRepositoryContract {
 
     protected function conversation(string $channel, string $chatId): int {
         if ($this->member === null) {
-            $row = $this->db->execute("INSERT INTO members (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
+            $row = $this->db->execute("INSERT INTO members (type, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
             $member = $row['id'] ?? null;
             Assert::assertIsInt($member);
             $this->member = $member;

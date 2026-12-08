@@ -17,7 +17,7 @@ final class PostgresMcpOAuthRepositoryTest extends AsyncTestCase {
     public function testClientsLoginsCodesAndTokens(): void {
         $db = TestDatabase::connect();
         $oauth = new PostgresMcpOAuthRepository($db);
-        $agent = $db->execute("INSERT INTO members (kind, role, display_name) VALUES ('agent', 'user', 'mcp-oauth') RETURNING id")->fetchRow()['id'] ?? null;
+        $agent = $db->execute("INSERT INTO members (type, role, display_name) VALUES ('agent', 'user', 'mcp-oauth') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agent);
         $client = 'c-' . bin2hex(random_bytes(6));
         $now = time();

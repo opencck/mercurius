@@ -18,7 +18,7 @@ use PHPUnit\Framework\Assert;
 final class PostgresOutgoingTaskTest extends AsyncTestCase {
     public function testATaskToAConnectedAgentIsKept(): void {
         $db = TestDatabase::connect();
-        $row = $db->execute("INSERT INTO members (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
+        $row = $db->execute("INSERT INTO members (type, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
         $member = $row['id'] ?? null;
         Assert::assertIsInt($member);
         $name = 'linked-' . bin2hex(random_bytes(4));

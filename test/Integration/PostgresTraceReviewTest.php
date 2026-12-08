@@ -19,7 +19,7 @@ final class PostgresTraceReviewTest extends AsyncTestCase {
     public function testRunsOfTheEvalChannelAreNotReviewed(): void {
         $db = TestDatabase::connect();
         $tag = bin2hex(random_bytes(4));
-        $row = $db->execute("INSERT INTO members (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
+        $row = $db->execute("INSERT INTO members (type, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
         $member = $row['id'] ?? null;
         Assert::assertIsInt($member);
         $run = static function (string $channel, string $reason) use ($db, $member, $tag): void {

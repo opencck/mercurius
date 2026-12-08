@@ -88,7 +88,7 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $projectRow = $this->db->execute("INSERT INTO projects (name) VALUES (?) RETURNING id", ['OpenWRT ' . $chat])->fetchRow();
         $this->db->execute("INSERT INTO chat_projects (channel, chat_id, thread_id, project_id) VALUES ('test', ?, '77', ?)", [$chat, $projectRow['id'] ?? 0]);
         $this->db->execute("INSERT INTO chat_groups (channel, chat_id, title) VALUES ('test', ?, 'Mercurius')", [$chat]);
-        $guestRow = $this->db->execute("INSERT INTO members (kind, role, display_name) VALUES ('human', 'user', 'Артур') RETURNING id")->fetchRow();
+        $guestRow = $this->db->execute("INSERT INTO members (type, role, display_name) VALUES ('human', 'user', 'Артур') RETURNING id")->fetchRow();
         $guest = $guestRow['id'] ?? null;
         self::assertIsInt($guest);
         $runs = new PostgresRunRepository($this->db);
