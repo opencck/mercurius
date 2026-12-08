@@ -32,8 +32,11 @@ final class InMemoryGroupTalkRepository implements GroupTalkRepository {
         $lines = $this->talk[$key] ?? [];
         for ($i = count($lines) - 1; $i >= 0; $i--) {
             if ($lines[$i][2] === $userId) {
-                $lines[$i][3] = true;
-                $this->talk[$key] = array_values($lines);
+                $marked = [];
+                foreach ($lines as $j => $line) {
+                    $marked[] = $j === $i ? [$line[0], $line[1], $line[2], true] : $line;
+                }
+                $this->talk[$key] = $marked;
                 return;
             }
         }
