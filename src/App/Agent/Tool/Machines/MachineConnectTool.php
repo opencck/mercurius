@@ -30,7 +30,7 @@ use function Mercurius\I18n\t;
 
 /**
  * A one-time code to connect a machine, sent as a ready command to the private chat of who asked — even when asked in
- * a group: anyone there could run it and connect their own machine in the asker's name. The model gets only that the
+ * a group: anyone there could run it and connect their own machine in the sender's name. The model gets only that the
  * command was sent and until when: the code never enters its context, the traces or the logs. Giving a code is
  * irreversible and granted per context, so a run that read outside data always asks the owner first.
  *
@@ -105,12 +105,12 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         if ($this->serverKey === null) {
             return ToolResult::error(t('tool.machine_connect.no_vault'));
         }
-        $who = $context->member;
-        if (!$who->role->may(Permission::Machines)) {
+        $sender = $context->member;
+        if (!$sender->role->may(Permission::Machines)) {
             return ToolResult::error(t('tool.machine_connect.no_right'));
         }
         $meta = $this->conversations->meta($context->conversationId);
-        $private = HomeChannel::personChat($this->members, $who->id, $this->channelName);
+        $private = HomeChannel::personChat($this->members, $sender->id, $this->channelName);
         if ($meta === null || $private === null) {
             return ToolResult::error(t('tool.machine_connect.no_chat'));
         }
@@ -118,7 +118,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $os = Args::string($args, 'os') ?? 'linux';
         try {
-            $code = $this->codes->issue($who->id, $projectId, $meta->chatId, $meta->threadId === '' ? null : $meta->threadId);
+            $code = $this->codes->issue($sender->id, $projectId, $meta->chatId, $meta->threadId === '' ? null : $meta->threadId);
             $command = ConnectCommand::for($os, Args::string($args, 'arch') ?? 'amd64', $this->server, $this->serverKey, $code, $this->release);
         } catch (\OverflowException) {
             return ToolResult::error(sprintf(t('tool.machine_connect.too_many'), EnrollCodes::MAX_LIVE));
@@ -133,7 +133,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         }
         // spec: brief/connections.md#регистрация-машины — the group learns only that the command went to the private chat
         if ($meta->chatId !== $private[1]) {
-            $this->channel->send(new OutgoingMessage($meta->chatId, sprintf(t('tool.machine_connect.in_private'), $who->displayName ?? '#' . $who->id), threadId: $meta->threadId === '' ? null : $meta->threadId));
+            $this->channel->send(new OutgoingMessage($meta->chatId, sprintf(t('tool.machine_connect.in_private'), $sender->displayName ?? '#' . $sender->id), threadId: $meta->threadId === '' ? null : $meta->threadId));
         }
         return ToolResult::ok(sprintf(t('tool.machine_connect.sent'), $until));
     }

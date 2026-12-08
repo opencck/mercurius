@@ -70,9 +70,9 @@ final class SkillLibrary {
      *
      * @return array{source: string, revision: string, target: array{owner: int, dir: string, limits: SandboxLimits}}|null
      */
-    public function origin(Member $who, ?Project $project, string $name, Cancellation $cancellation): ?array {
-        $skill = $this->catalog($who, $project, $cancellation)[$name] ?? null;
-        if ($skill === null || $skill['dir'] === null || $skill['owner'] === null || $this->sandbox === null || !$this->changeable($who, $project, $skill)) {
+    public function origin(Member $sender, ?Project $project, string $name, Cancellation $cancellation): ?array {
+        $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
+        if ($skill === null || $skill['dir'] === null || $skill['owner'] === null || $this->sandbox === null || !$this->changeable($sender, $project, $skill)) {
             return null;
         }
         $limits = ($this->limitsOf)($skill['owner']);
@@ -101,8 +101,8 @@ final class SkillLibrary {
      *
      * @return list<array{id: int, at: int, source: string, created: bool}>
      */
-    public function history(Member $who, ?Project $project, string $name): array {
-        $skill = $this->catalog($who, $project)[$name] ?? null;
+    public function history(Member $sender, ?Project $project, string $name): array {
+        $skill = $this->catalog($sender, $project)[$name] ?? null;
         if ($skill === null || $skill['dir'] === null || $skill['owner'] === null || $this->edits === null) {
             return [];
         }
@@ -113,14 +113,14 @@ final class SkillLibrary {
      * Brings a skill's folder back to what it held before edit $id: the files of that time are written, files added
      * since go; an edit that made the skill removes it. The rollback is an edit too. Null when done, else why not.
      */
-    public function rollback(Member $who, ?Project $project, string $name, int $id, Cancellation $cancellation): ?string {
-        $skill = $this->catalog($who, $project, $cancellation)[$name] ?? null;
+    public function rollback(Member $sender, ?Project $project, string $name, int $id, Cancellation $cancellation): ?string {
+        $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
         $edit = $this->edits?->find($id);
         if ($skill === null || $skill['dir'] === null || $skill['owner'] === null || $edit === null
             || $edit['owner'] !== $skill['owner'] || $edit['dir'] !== $skill['dir']) {
             return sprintf(t('skill.library.no_edit'), $id, $name);
         }
-        if (!$this->changeable($who, $project, $skill)) {
+        if (!$this->changeable($sender, $project, $skill)) {
             return sprintf(t('skill.library.not_yours'), $name);
         }
         $limits = ($this->limitsOf)($skill['owner']);
@@ -212,13 +212,13 @@ final class SkillLibrary {
      * @param array<string, array{description: string, where: string, dir: ?string, owner: ?int}>|null $catalog
      * @return array<string, array{views: int, last: ?int, created: int, pinned: bool, off: bool}>
      */
-    public function stats(Member $who, ?Project $project, ?array $catalog = null): array {
+    public function stats(Member $sender, ?Project $project, ?array $catalog = null): array {
         if ($this->usage === null) {
             return [];
         }
         $all = $this->usage->stats();
         $out = [];
-        foreach ($catalog ?? $this->catalog($who, $project) as $name => $skill) {
+        foreach ($catalog ?? $this->catalog($sender, $project) as $name => $skill) {
             $place = self::place($skill['owner'], $skill['dir']);
             $use = $all[$place][$name] ?? $all[''][$name] ?? null;
             if ($use === null && $place !== self::BUILTIN_PLACE) {
@@ -249,14 +249,14 @@ final class SkillLibrary {
      *
      * @return list<string>
      */
-    public function unused(Member $who, ?Project $project): array {
-        return array_keys(array_filter($this->stats($who, $project), static fn(array $use): bool => self::stale($use)));
+    public function unused(Member $sender, ?Project $project): array {
+        return array_keys(array_filter($this->stats($sender, $project), static fn(array $use): bool => self::stale($use)));
     }
 
     /** Pins a skill (never marked stale) or turns it off (out of the index); false — no such skill or no count. */
-    public function mark(Member $who, ?Project $project, string $name, string $mark, bool $on): bool {
-        $skill = $this->catalog($who, $project)[$name] ?? null;
-        if ($skill === null || $this->usage === null || !$this->changeable($who, $project, $skill)) {
+    public function mark(Member $sender, ?Project $project, string $name, string $mark, bool $on): bool {
+        $skill = $this->catalog($sender, $project)[$name] ?? null;
+        if ($skill === null || $this->usage === null || !$this->changeable($sender, $project, $skill)) {
             return false;
         }
         $place = self::place($skill['owner'], $skill['dir']);
@@ -272,12 +272,12 @@ final class SkillLibrary {
      *
      * @param Closure(int, SandboxLimits): void $before
      */
-    public function remove(Member $who, ?Project $project, string $name, Closure $before, Cancellation $cancellation): ?string {
-        $skill = $this->catalog($who, $project, $cancellation)[$name] ?? null;
+    public function remove(Member $sender, ?Project $project, string $name, Closure $before, Cancellation $cancellation): ?string {
+        $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
         if ($skill === null) {
             return sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name);
         }
-        if (!$this->changeable($who, $project, $skill)) {
+        if (!$this->changeable($sender, $project, $skill)) {
             return sprintf(t('skill.library.not_yours'), $name);
         }
         $limits = $skill['owner'] === null ? null : ($this->limitsOf)($skill['owner']);
@@ -301,8 +301,8 @@ final class SkillLibrary {
         $this->given = $given;
     }
 
-    private function levelOf(Project $project, Member $who): ?\OpenCCK\Domain\Project\ProjectLevel {
-        return $project->levelOf($who, $this->given === null ? null : ($this->given)($project, $who));
+    private function levelOf(Project $project, Member $sender): ?\OpenCCK\Domain\Project\ProjectLevel {
+        return $project->levelOf($sender, $this->given === null ? null : ($this->given)($project, $sender));
     }
 
     /** The folder of a project's skills, in the sandbox of the project's owner. */
@@ -320,24 +320,24 @@ final class SkillLibrary {
      *
      * @return list<array{dir: string, owner: int, label: string}>
      */
-    public function places(Member $who, ?Project $project): array {
-        if (!$who->role->may(Permission::Skills)) {
+    public function places(Member $sender, ?Project $project): array {
+        if (!$sender->role->may(Permission::Skills)) {
             return [];
         }
         // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the global skills of the owners are
         //       everywhere, below the nearer places
         $global = ['dir' => self::MINE, 'owner' => self::AGENT_OWNERS, 'label' => t('skill.library.global')];
-        if ($project !== null && $this->levelOf($project, $who) !== null) {
+        if ($project !== null && $this->levelOf($project, $sender) !== null) {
             $folderHolder = $project->ownerId ?? ($this->ownerId)();
             if ($folderHolder !== null) {
                 return [
                     ['dir' => self::projectDir($project), 'owner' => $folderHolder, 'label' => sprintf(t('skill.library.project'), $project->name)],
-                    ['dir' => self::MINE, 'owner' => $folderHolder, 'label' => $folderHolder === $who->id ? t('skill.library.mine') : t('skill.library.project_owner')],
+                    ['dir' => self::MINE, 'owner' => $folderHolder, 'label' => $folderHolder === $sender->id ? t('skill.library.mine') : t('skill.library.project_owner')],
                     $global,
                 ];
             }
         }
-        return [['dir' => self::MINE, 'owner' => $who->id, 'label' => t('skill.library.mine')], $global];
+        return [['dir' => self::MINE, 'owner' => $sender->id, 'label' => t('skill.library.mine')], $global];
     }
 
     /**
@@ -348,17 +348,17 @@ final class SkillLibrary {
      *
      * @param array{description: string, where: string, dir: ?string, owner: ?int} $skill
      */
-    private function changeable(Member $who, ?Project $project, array $skill): bool {
+    private function changeable(Member $sender, ?Project $project, array $skill): bool {
         if ($skill['dir'] === null || $skill['owner'] === null) {
             return true;
         }
         if (str_starts_with($skill['dir'], 'projects/')) {
-            return $project !== null && $this->levelOf($project, $who)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+            return $project !== null && $this->levelOf($project, $sender)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
         }
         if ($skill['owner'] === self::AGENT_OWNERS) {
-            return $who->isAgentOwner();
+            return $sender->isAgentOwner();
         }
-        return $skill['owner'] === $who->id;
+        return $skill['owner'] === $sender->id;
     }
 
     /** a skill archive given to a member at most this big */
@@ -372,12 +372,12 @@ final class SkillLibrary {
      *
      * @throws \RuntimeException why there is no archive
      */
-    public function export(Member $who, ?Project $project, string $name, Cancellation $cancellation): string {
-        $skill = $this->catalog($who, $project, $cancellation)[$name] ?? null;
+    public function export(Member $sender, ?Project $project, string $name, Cancellation $cancellation): string {
+        $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
         if ($skill === null) {
             throw new \RuntimeException(sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name));
         }
-        $mine = ($this->limitsOf)($who->id);
+        $mine = ($this->limitsOf)($sender->id);
         if ($this->sandbox === null || $mine === null) {
             throw new \RuntimeException(t('skill.library.no_sandbox'));
         }
@@ -409,7 +409,7 @@ final class SkillLibrary {
             throw new \RuntimeException(sprintf(t('skill.library.export_too_big'), intdiv(self::EXPORT_BYTES, 1_000_000)));
         }
         $path = 'exports/skill-' . $safe . '.tgz';
-        $this->sandbox->put($who->id, $mine, $path, $bytes, $cancellation);
+        $this->sandbox->put($sender->id, $mine, $path, $bytes, $cancellation);
         return $path;
     }
 
@@ -418,12 +418,12 @@ final class SkillLibrary {
      *
      * @return array<string, array{description: string, where: string, dir: ?string, owner: ?int}>
      */
-    public function catalog(Member $who, ?Project $project, ?Cancellation $cancellation = null): array {
+    public function catalog(Member $sender, ?Project $project, ?Cancellation $cancellation = null): array {
         $found = [];
         foreach ($this->builtin as $name => $bundle) {
             $found[$name] = ['description' => $bundle->description, 'where' => t('skill.library.builtin'), 'dir' => null, 'owner' => null];
         }
-        foreach (array_reverse($this->places($who, $project)) as $place) {
+        foreach (array_reverse($this->places($sender, $project)) as $place) {
             foreach ($this->read($place['owner'], $place['dir'], $cancellation ?? new NullCancellation()) as $name => $description) {
                 $found[$name] = ['description' => $description, 'where' => $place['label'], 'dir' => $place['dir'] . '/' . $name, 'owner' => $place['owner']];
             }
@@ -433,15 +433,15 @@ final class SkillLibrary {
     }
 
     /** The index for the system prompt; empty when there are no skills. */
-    public function index(Member $who, ?Project $project): string {
-        if (!$who->role->may(Permission::Skills)) {
+    public function index(Member $sender, ?Project $project): string {
+        if (!$sender->role->may(Permission::Skills)) {
             return '';
         }
-        $catalog = $this->catalog($who, $project);
+        $catalog = $this->catalog($sender, $project);
         if ($catalog === []) {
             return '';
         }
-        $stats = $this->stats($who, $project, $catalog);
+        $stats = $this->stats($sender, $project, $catalog);
         $lines = [];
         foreach ($catalog as $name => $skill) {
             if (!($stats[$name]['off'] ?? false)) {
@@ -457,8 +457,8 @@ final class SkillLibrary {
      *
      * @return array{text: string, files: list<string>, dir: ?string, owner: ?int}|null
      */
-    public function view(Member $who, ?Project $project, string $name, ?string $file, Cancellation $cancellation): ?array {
-        $skill = $this->catalog($who, $project, $cancellation)[$name] ?? null;
+    public function view(Member $sender, ?Project $project, string $name, ?string $file, Cancellation $cancellation): ?array {
+        $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
         if ($skill === null) {
             return null;
         }
@@ -530,12 +530,12 @@ final class SkillLibrary {
      *
      * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта
      */
-    public function refusal(Member $who, ?Project $project, string $where): string {
+    public function refusal(Member $sender, ?Project $project, string $where): string {
         return match (true) {
             $where === 'global' => t('tool.skill_save.no_global'),
             $where === 'project' && $project === null => t('tool.skill_save.no_project'),
-            $where === 'project' && $this->levelOf($project, $who)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true
-                => sprintf(t('tool.skill_save.no_project_write'), $project->name, $who->displayName ?? (string) $who->id),
+            $where === 'project' && $this->levelOf($project, $sender)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true
+                => sprintf(t('tool.skill_save.no_project_write'), $project->name, $sender->displayName ?? (string) $sender->id),
             default => t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'),
         };
     }
@@ -546,15 +546,15 @@ final class SkillLibrary {
      *
      * @return array{owner: int, dir: string, limits: SandboxLimits}|null
      */
-    public function target(Member $who, ?Project $project, string $where): ?array {
-        if ($this->sandbox === null || !$who->role->may(Permission::Skills)) {
+    public function target(Member $sender, ?Project $project, string $where): ?array {
+        if ($this->sandbox === null || !$sender->role->may(Permission::Skills)) {
             return null;
         }
-        $folderHolder = $who->id;
+        $folderHolder = $sender->id;
         $dir = self::MINE;
         if ($where === 'global') {
             // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the global skills are written by the owners
-            if (!$who->isAgentOwner()) {
+            if (!$sender->isAgentOwner()) {
                 return null;
             }
             $folderHolder = self::AGENT_OWNERS;
@@ -562,7 +562,7 @@ final class SkillLibrary {
             // spec: brief/participants.md#доступ-к-проектам-и-передача — a member with the write level writes the skills of the
             //       project; they lie in the sandbox of the project's owner
             $holder = $project === null ? null : ($project->ownerId ?? ($this->ownerId)());
-            if ($project === null || $holder === null || $this->levelOf($project, $who)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true) {
+            if ($project === null || $holder === null || $this->levelOf($project, $sender)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true) {
                 return null;
             }
             $folderHolder = $holder;

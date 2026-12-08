@@ -67,7 +67,7 @@ final class AgentOwnerDirectory {
      * spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
      */
     private function chatOfAgentOwner(Member $agentOwner): ?string {
-        $mine = $this->members->identities($agentOwner->id);
+        $mine = $this->members->messengerAccounts($agentOwner->id);
         $order = [...array_diff($this->members->lastSeen($agentOwner->id), ['a2a', 'mcp']), $this->home, $this->channel];
         $reach = $this->reach;
         if ($reach !== null) {
@@ -130,7 +130,7 @@ final class AgentOwnerDirectory {
     /**
      * Whether an account is an owner's: any account linked with an owner, or `p<id>` of the WebSocket API.
      *
-     * spec: brief/participants.md#связь-учётных-записей — an owner presses a button from any of their messengers
+     * spec: brief/participants.md#связь-аккаунтов — an owner presses a button from any of their messengers
      */
     public function isAgentOwnerAccount(string $userId): bool {
         return $this->nameOf($userId) !== null || in_array($userId, $this->chatIds(), true);
@@ -183,7 +183,7 @@ final class AgentOwnerDirectory {
     /** How the owner of an account is called: their name, else their number; null — not an owner. */
     public function nameOf(string $userId): ?string {
         foreach ($this->agentOwners() as $agentOwner) {
-            if ($userId === 'p' . $agentOwner->id || in_array($userId, $this->members->identities($agentOwner->id), true)) {
+            if ($userId === 'p' . $agentOwner->id || in_array($userId, $this->members->messengerAccounts($agentOwner->id), true)) {
                 return $agentOwner->displayName ?? ('#' . $agentOwner->id);
             }
         }

@@ -56,7 +56,7 @@ final class HomeChannel {
      * @return array{0: string, 1: string}|null the channel and the chat
      */
     public static function personChat(\OpenCCK\Domain\Repository\MemberRepository $members, int $memberId, string $home, ?string $messenger = null): ?array {
-        $mine = $members->identities($memberId);
+        $mine = $members->messengerAccounts($memberId);
         if ($messenger !== null && trim($messenger) !== '') {
             $channel = strtolower(trim($messenger));
             $chat = self::chatOf($channel, $mine[$channel] ?? null);

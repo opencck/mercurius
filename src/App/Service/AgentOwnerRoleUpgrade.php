@@ -29,7 +29,7 @@ final class AgentOwnerRoleUpgrade {
                 $tx->commit();
                 return 0;
             }
-            $keep = "role = 'owner' OR id IN (SELECT member_id FROM channel_identities WHERE channel = ? AND external_id = ?)";
+            $keep = "role = 'owner' OR id IN (SELECT member_id FROM messenger_accounts WHERE channel = ? AND external_id = ?)";
             $users = $tx->execute("UPDATE members SET role = 'user' WHERE role = 'admin' AND NOT ($keep)", [$channel, $adminExternalId])->getRowCount() ?? 0;
             $admins = $tx->execute("UPDATE members SET role = 'admin' WHERE kind = 'human' AND role <> 'admin' AND ($keep)", [$channel, $adminExternalId])->getRowCount() ?? 0;
             $tx->commit();

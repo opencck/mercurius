@@ -50,10 +50,10 @@ final class ProjectEventsTest extends AsyncTestCase {
         return $this->pushed;
     }
 
-    /** A finished run of $who in a chat: what was asked and what was answered. */
-    private function exchange(Member $who, string $chat, string $thread, string $asked, string $answered): int {
-        $conversation = $this->stack->conversations->openConversation($who->id, 'telegram', $chat, $thread);
-        $run = $this->stack->runs->start($conversation, $who->id, 'test/model', new RunLimits(30, 100_000, 900, 120)) ?? self::fail('no run');
+    /** A finished run of $sender in a chat: what was asked and what was answered. */
+    private function exchange(Member $sender, string $chat, string $thread, string $asked, string $answered): int {
+        $conversation = $this->stack->conversations->openConversation($sender->id, 'telegram', $chat, $thread);
+        $run = $this->stack->runs->start($conversation, $sender->id, 'test/model', new RunLimits(30, 100_000, 900, 120)) ?? self::fail('no run');
         $this->stack->transcript->appendUser($conversation, $run->id, $asked);
         $this->stack->transcript->appendAssistant($conversation, $run->id, $answered, []);
         $this->stack->runs->setStatus($run->id, \OpenCCK\Domain\Agent\RunStatus::Done);
@@ -104,7 +104,7 @@ final class ProjectEventsTest extends AsyncTestCase {
         self::assertMatchesRegularExpression('~^agent-\d+$~', $agentSign);
     }
 
-    public function testNothingGoesOutOfAChatWithoutAProjectOrToAStranger(): void {
+    public function testNothingGoesOutOfAChatWithoutAProjectOrToAVisitor(): void {
         $project = $this->projects->create('Поиск', 'работа');
         $this->projects->activate('telegram', '-100500', $project->id, '4');
 

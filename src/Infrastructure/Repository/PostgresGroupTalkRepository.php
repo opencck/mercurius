@@ -21,8 +21,8 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
         );
     }
 
-    public function speakers(string $channel, string $chatId, string $threadId, int $seconds): array {
-        $who = [];
+    public function senders(string $channel, string $chatId, string $threadId, int $seconds): array {
+        $sender = [];
         foreach ($this->db->execute(
             "SELECT DISTINCT user_id FROM group_talk
              WHERE channel = ? AND chat_id = ? AND thread_id = ? AND user_id <> '' AND created_at >= now() - make_interval(secs => ?)",
@@ -30,10 +30,10 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
         ) as $row) {
             $id = $row['user_id'] ?? null;
             if (is_string($id)) {
-                $who[] = $id;
+                $sender[] = $id;
             }
         }
-        return $who;
+        return $sender;
     }
 
     public function delivered(string $channel, string $chatId, string $threadId, string $userId): void {

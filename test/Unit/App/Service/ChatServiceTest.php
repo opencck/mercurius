@@ -14,7 +14,7 @@ use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\ScriptedLlm;
 
 final class ChatServiceTest extends AsyncTestCase {
-    public function testStrangerWaitsForTheAgentOwnerWithoutCallingTheModel(): void {
+    public function testVisitorWaitsForTheAgentOwnerWithoutCallingTheModel(): void {
         $stack = new AgentStack();
         $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $stack->say('привет', '99');
@@ -55,9 +55,9 @@ final class ChatServiceTest extends AsyncTestCase {
     public function testStartInSlackSaysHowToTypeACommand(): void {
         $stack = new AgentStack();
         $stack->say('/start');
-        $agentOwner = $stack->members->findByIdentity('telegram', '42');
+        $agentOwner = $stack->members->findByMessengerAccount('telegram', '42');
         self::assertNotNull($agentOwner);
-        $stack->members->bindIdentity($agentOwner->id, 'slack', 'U42');
+        $stack->members->bindMessengerAccount($agentOwner->id, 'slack', 'U42');
 
         $stack->chat->handle(new \Mercurius\Messenger\IncomingMessage('slack', 'slack:D1', 'U42', 'owner', 'Owner', '/start', '1', null, true, new \DateTimeImmutable(), '1'));
 

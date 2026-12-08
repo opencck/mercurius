@@ -172,7 +172,7 @@ final class ToolRegistryTest extends TestCase {
         self::assertSame(['mcp_docs_search'], $registry->names($listed), 'a worker or the self-review gets what its list names');
         $open = $this->policy([])->withMcpContext('project:1', open: true);
         self::assertSame(['mcp_docs_search', 'mcp_docs_write'], $registry->names($open), 'the place itself: every connection of its context');
-        self::assertSame([], $registry->names($open->narrowedBy($this->policy([]))), 'a stranger in the group of a project narrows them away');
+        self::assertSame([], $registry->names($open->narrowedBy($this->policy([]))), 'a visitor in the group of a project narrows them away');
     }
 
     public function testACommonToolRegisteredLaterIsNotOfferedTwice(): void {

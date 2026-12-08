@@ -43,7 +43,7 @@ final class SendMessageToolTest extends AsyncTestCase {
     }
 
     private function context(int $conversationId): ToolContext {
-        $agentOwner = $this->stack->members->findByIdentity('telegram', '42');
+        $agentOwner = $this->stack->members->findByMessengerAccount('telegram', '42');
         self::assertNotNull($agentOwner);
         return new ToolContext(1, $conversationId, $agentOwner, new NullCancellation(), approved: true);
     }
@@ -88,7 +88,7 @@ final class SendMessageToolTest extends AsyncTestCase {
         try {
             $this->stack(new ScriptedLlm([]));
             $conversation = $this->stack->conversations->openConversation(1, 'telegram', '42', '');
-            $this->stack->members->moveIdentity('slack', 'U77', $this->roman->id);
+            $this->stack->members->moveMessengerAccount('slack', 'U77', $this->roman->id);
             $this->stack->members->seen('slack', 'U77', new \DateTimeImmutable());
 
             $home = $this->tool->execute(['to' => 'Roman', 'text' => 'Где ты?', 'expect_reply' => false], $this->context($conversation));
@@ -219,7 +219,7 @@ final class SendMessageToolTest extends AsyncTestCase {
     public function testFilesGoToThePersonAfterTheText(): void {
         $this->stack(new ScriptedLlm([]));
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
-        $agentOwner = $this->stack->members->findByIdentity('telegram', '42');
+        $agentOwner = $this->stack->members->findByMessengerAccount('telegram', '42');
         self::assertNotNull($agentOwner);
         $sandbox->files[$agentOwner->id]['screenshots/qr.png'] = 'QRPNG';
         $tool = new SendMessageTool($this->stack->members, $this->stack->channel, $this->relays, 'telegram', $sandbox);

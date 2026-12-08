@@ -408,8 +408,8 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         return $active !== null && $this->levelOf($active, $context->member) !== null ? $active : null;
     }
 
-    private function levelOf(Project $project, \OpenCCK\Domain\Entity\Member $who): ?ProjectLevel {
-        return $project->levelOf($who, $this->projects->memberLevel($project->id, $who->id));
+    private function levelOf(Project $project, \OpenCCK\Domain\Entity\Member $sender): ?ProjectLevel {
+        return $project->levelOf($sender, $this->projects->memberLevel($project->id, $sender->id));
     }
 
     private function nameOf(?int $memberId): string {
@@ -424,16 +424,16 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         if ($this->members === null || trim($member) === '' || ProjectLevel::given($access) === null) {
             return ToolResult::error(t('tool.project_edit.share_needs'));
         }
-        $who = \OpenCCK\App\Agent\Tool\Messaging\Recipients::member($this->members, $member);
-        if (is_string($who)) {
-            return ToolResult::error($who);
+        $target = \OpenCCK\App\Agent\Tool\Messaging\Recipients::member($this->members, $member);
+        if (is_string($target)) {
+            return ToolResult::error($target);
         }
-        if ($project->visibleTo($who)) {
-            return ToolResult::error(sprintf(t('tool.project_edit.share_owner'), $this->nameOf($who->id)));
+        if ($project->visibleTo($target)) {
+            return ToolResult::error(sprintf(t('tool.project_edit.share_owner'), $this->nameOf($target->id)));
         }
         /** @var 'read'|'write'|'full' $access */
-        $this->projects->share($project->id, $who->id, $access, $context->member->isAgentOwner() ? null : $context->member->id);
-        return ToolResult::ok(sprintf(t('tool.project_edit.shared'), $this->nameOf($who->id), $access, $project->name));
+        $this->projects->share($project->id, $target->id, $access, $context->member->isAgentOwner() ? null : $context->member->id);
+        return ToolResult::ok(sprintf(t('tool.project_edit.shared'), $this->nameOf($target->id), $access, $project->name));
     }
 
     /** Access is taken back by whoever may give it; a member leaves a project by themselves. */
@@ -441,17 +441,17 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         if ($this->members === null || trim($member) === '') {
             return ToolResult::error(t('tool.project_edit.share_needs'));
         }
-        $who = \OpenCCK\App\Agent\Tool\Messaging\Recipients::member($this->members, $member);
-        if (is_string($who)) {
-            return ToolResult::error($who);
+        $target = \OpenCCK\App\Agent\Tool\Messaging\Recipients::member($this->members, $member);
+        if (is_string($target)) {
+            return ToolResult::error($target);
         }
-        if ($who->id !== $context->member->id && !$level->atLeast(ProjectLevel::Full)) {
+        if ($target->id !== $context->member->id && !$level->atLeast(ProjectLevel::Full)) {
             return ToolResult::error(sprintf(t('tool.project_edit.no_right'), $project->name, ProjectLevel::Full->label(), $level->label()));
         }
-        if (!$this->projects->unshare($project->id, $who->id)) {
-            return ToolResult::error(sprintf(t('tool.project_edit.not_member'), $this->nameOf($who->id), $project->name));
+        if (!$this->projects->unshare($project->id, $target->id)) {
+            return ToolResult::error(sprintf(t('tool.project_edit.not_member'), $this->nameOf($target->id), $project->name));
         }
-        return ToolResult::ok(sprintf(t('tool.project_edit.unshared'), $this->nameOf($who->id), $project->name));
+        return ToolResult::ok(sprintf(t('tool.project_edit.unshared'), $this->nameOf($target->id), $project->name));
     }
 
     /** spec: brief/participants.md#доступ-к-проектам-и-передача — the project is offered; it passes only after the taker's yes */
@@ -462,16 +462,16 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         if (trim($member) === '') {
             return ToolResult::error(t('tool.project_edit.transfer_needs'));
         }
-        $who = \OpenCCK\App\Agent\Tool\Messaging\Recipients::member($this->members, $member);
-        if (is_string($who)) {
-            return ToolResult::error($who);
+        $target = \OpenCCK\App\Agent\Tool\Messaging\Recipients::member($this->members, $member);
+        if (is_string($target)) {
+            return ToolResult::error($target);
         }
         try {
-            $this->transfers->offer($project, $who);
+            $this->transfers->offer($project, $target);
         } catch (DomainException $e) {
             return ToolResult::error($e->getMessage());
         }
-        return ToolResult::ok(sprintf(t('tool.project_edit.transfer_offered'), $project->name, $this->nameOf($who->id)));
+        return ToolResult::ok(sprintf(t('tool.project_edit.transfer_offered'), $project->name, $this->nameOf($target->id)));
     }
 
     /** The taker's own word on a project offered to them: the one of this name, or the only one that waits. */
@@ -532,7 +532,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
      *
      * spec: brief/skills-mcp.md#подстановка-секретов
      */
-    private function inherit(Project $project, \OpenCCK\Domain\Entity\Member $who, ?string $layer, ?bool $on): ToolResult {
+    private function inherit(Project $project, \OpenCCK\Domain\Entity\Member $sender, ?string $layer, ?bool $on): ToolResult {
         $inheritance = $this->inheritance;
         if ($inheritance === null) {
             return ToolResult::error(t('tool.project_edit.inherit_none'));
@@ -541,11 +541,11 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         if ($layer !== null && $on !== null) {
             $projectOwner = $project->ownerId ?? ($this->agentOwner === null ? null : ($this->agentOwner)());
             $layer = $layer === 'owner' ? 'project_owner' : $layer;
-            $may = $layer === 'project_owner' ? $projectOwner !== null && $projectOwner === $who->id : $who->isAgentOwner();
+            $may = $layer === 'project_owner' ? $projectOwner !== null && $projectOwner === $sender->id : $sender->isAgentOwner();
             if (!$may) {
                 return ToolResult::error(t($layer === 'project_owner' ? 'service.server_commands.inherit_owner_only' : 'service.server_commands.inherit_agent_only'));
             }
-            $inheritance->set($context, $layer === 'project_owner' ? 'project_owner' : 'agent', $on, $layer === 'project_owner' ? $who->id : null);
+            $inheritance->set($context, $layer === 'project_owner' ? 'project_owner' : 'agent', $on, $layer === 'project_owner' ? $sender->id : null);
         }
         $now = $inheritance->of($context);
         $word = static fn(bool $on): string => t($on ? 'service.server_commands.inherit_on_word' : 'service.server_commands.inherit_off_word');

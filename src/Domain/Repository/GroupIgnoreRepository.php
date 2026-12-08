@@ -11,9 +11,9 @@ namespace OpenCCK\Domain\Repository;
  * spec: brief/channels.md#группа
  */
 interface GroupIgnoreRepository {
-    public function add(string $channel, string $chatId, string $who, ?int $by): void;
+    public function add(string $channel, string $chatId, string $sender, ?int $by): void;
 
-    public function remove(string $channel, string $chatId, string $who): bool;
+    public function remove(string $channel, string $chatId, string $sender): bool;
 
     /** @return list<string> */
     public function list(string $channel, string $chatId): array;

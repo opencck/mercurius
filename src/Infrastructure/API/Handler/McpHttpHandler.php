@@ -44,8 +44,8 @@ final class McpHttpHandler implements RequestHandler {
         if ($origin !== null && $origin !== $this->base && !in_array($origin, self::ORIGINS, true)) {
             return self::json(403, ['error' => 'forbidden origin']);
         }
-        $who = $this->oauth->bearer($request->getHeader('authorization') ?? '');
-        if ($who === null) {
+        $sender = $this->oauth->bearer($request->getHeader('authorization') ?? '');
+        if ($sender === null) {
             return new Response(401, ['content-type' => 'application/json', 'www-authenticate' => $this->oauth->challenge()], '{"error":"invalid_token"}');
         }
         $version = $request->getHeader('mcp-protocol-version');
@@ -57,7 +57,7 @@ final class McpHttpHandler implements RequestHandler {
             return new Response(405, ['allow' => 'POST, DELETE'], '');
         }
         if ($request->getMethod() === 'DELETE') {
-            if ($this->sessions->tools($session, $who['member'], $who['fingerprint']) === null) {
+            if ($this->sessions->tools($session, $sender['member'], $sender['fingerprint']) === null) {
                 return self::json(404, ['error' => 'unknown session']);
             }
             $this->sessions->close($session);
@@ -85,10 +85,10 @@ final class McpHttpHandler implements RequestHandler {
         $id = $message['id'] ?? null;
         $params = isset($message['params']) && is_array($message['params']) ? $message['params'] : [];
         if ($message['method'] === 'initialize') {
-            $session = $this->sessions->open($who['member'], $who['fingerprint']);
+            $session = $this->sessions->open($sender['member'], $sender['fingerprint']);
             return self::json(200, ['jsonrpc' => '2.0', 'id' => $id, 'result' => $this->initialize($params)], ['mcp-session-id' => $session]);
         }
-        $tools = $session === '' ? null : $this->sessions->tools($session, $who['member'], $who['fingerprint']);
+        $tools = $session === '' ? null : $this->sessions->tools($session, $sender['member'], $sender['fingerprint']);
         if ($session === '') {
             return self::json(400, ['error' => 'Mcp-Session-Id is needed']);
         }
@@ -100,7 +100,7 @@ final class McpHttpHandler implements RequestHandler {
         }
         $result = match ($message['method']) {
             'tools/list' => ['tools' => NetworkTools::list()],
-            'tools/call' => $this->call($tools, $params, $who['member']),
+            'tools/call' => $this->call($tools, $params, $sender['member']),
             'ping' => new \stdClass(),
             default => null,
         };

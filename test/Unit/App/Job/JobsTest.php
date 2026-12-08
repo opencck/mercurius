@@ -113,7 +113,7 @@ final class JobsTest extends AsyncTestCase {
         $scheduler = $this->scheduler(new ScriptedLlm([]));
         $job = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Цена', 'Сообщи цену', 'every:60', $this->now);
         $manage = new JobManageTool($this->jobs, $scheduler);
-        $as = static fn(Member $who): ToolContext => new ToolContext(1, 1, $who, new NullCancellation());
+        $as = static fn(Member $sender): ToolContext => new ToolContext(1, 1, $sender, new NullCancellation());
 
         self::assertSame(DangerClass::Irreversible, $manage->danger(['action' => 'trust', 'id' => $job->id]));
         $refused = $manage->execute(['action' => 'trust', 'id' => $job->id], $as(new Member(5, MemberType::Human, Role::user(), null)));
@@ -182,7 +182,7 @@ final class JobsTest extends AsyncTestCase {
     public function testAJobRunKnowsTheMemoryCoreWhereItMay(): void {
         // spec: brief/participants.md#контекст-по-месту-и-аудитории — the core goes to a job only where its report may carry it
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));
-        $scheduler->useCore(static fn(Member $who, \OpenCCK\Domain\Job\Job $job): string => $job->chatId === '42' ? 'Владелец любит краткие отчёты.' : '');
+        $scheduler->useCore(static fn(Member $sender, \OpenCCK\Domain\Job\Job $job): string => $job->chatId === '42' ? 'Владелец любит краткие отчёты.' : '');
         $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Лично', 'Проверь', 'every:60', $this->now->modify('-5 minutes'));
         $this->jobs->create($this->agentOwner->id, 'telegram', '-100500', 'Группа', 'Проверь', 'every:60', $this->now->modify('-5 minutes'));
 
@@ -258,9 +258,9 @@ description: Отчёт о диске таблицей
         self::assertStringContainsString('второй итог', implode("\n", $this->stack->channel->texts('send')), 'back into the topic it was set in');
         self::assertContains('577', $this->stack->channel->threads);
 
-        $stranger = $this->stack->members->decideVisitor($this->stack->members->createVisitor('telegram', '77', 'Гость')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
-        self::assertNotNull($stranger);
-        self::assertTrue($manage->execute(['action' => 'edit', 'id' => $job->id, 'deliver' => 'private'], new ToolContext(1, $topic, $stranger, new NullCancellation()))->isError, 'not their job');
+        $visitor = $this->stack->members->decideVisitor($this->stack->members->createVisitor('telegram', '77', 'Гость')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        self::assertNotNull($visitor);
+        self::assertTrue($manage->execute(['action' => 'edit', 'id' => $job->id, 'deliver' => 'private'], new ToolContext(1, $topic, $visitor, new NullCancellation()))->isError, 'not their job');
     }
 
     /** spec: brief/channels.md#домашний-канал — "deliver here" works in any messenger of the instance, not only Telegram */

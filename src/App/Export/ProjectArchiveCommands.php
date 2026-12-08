@@ -41,7 +41,7 @@ final class ProjectArchiveCommands {
     ) {}
 
     /** The answer now; the archive or the outcome comes later to the same chat. */
-    public function export(Member $who, string $chatId, #[\SensitiveParameter] string $argument): string {
+    public function export(Member $sender, string $chatId, #[\SensitiveParameter] string $argument): string {
         if (preg_match('~^(.+?)\s+(\S+)$~su', trim($argument), $m) !== 1) {
             return t('project.archive.export_usage');
         }
@@ -49,8 +49,8 @@ final class ProjectArchiveCommands {
         if (mb_strlen($password) < ArchiveCrypto::PASSWORD_MIN) {
             return sprintf(t('export.password_short'), ArchiveCrypto::PASSWORD_MIN);
         }
-        $project = $this->projects->byName(trim($name), Project::scopeOf($who));
-        if ($project === null || !$project->visibleTo($who)) {
+        $project = $this->projects->byName(trim($name), Project::scopeOf($sender));
+        if ($project === null || !$project->visibleTo($sender)) {
             return sprintf(t('project.archive.owner_only'), trim($name));
         }
         if ($this->busy) {
@@ -78,9 +78,9 @@ final class ProjectArchiveCommands {
         return sprintf(t('project.archive.started'), $project->name);
     }
 
-    public function import(Member $who, string $chatId, #[\SensitiveParameter] string $password, ?Attachment $file): string {
+    public function import(Member $sender, string $chatId, #[\SensitiveParameter] string $password, ?Attachment $file): string {
         $password = trim($password);
-        if (!$who->role->may(Permission::Projects)) {
+        if (!$sender->role->may(Permission::Projects)) {
             return t('project.archive.no_power');
         }
         if ($file === null || $password === '') {
@@ -94,7 +94,7 @@ final class ProjectArchiveCommands {
             return t('export.busy');
         }
         $this->busy = true;
-        async(function () use ($who, $chatId, $password, $file, $limit): void {
+        async(function () use ($sender, $chatId, $password, $file, $limit): void {
             $path = null;
             try {
                 $bytes = $this->channel->download($file->fileId, $limit);
@@ -105,9 +105,9 @@ final class ProjectArchiveCommands {
                 if (!is_dir($this->folder) && !mkdir($this->folder, 0700, true) && !is_dir($this->folder)) {
                     throw new \RuntimeException('import folder');
                 }
-                $path = $this->folder . '/project-received-' . $who->id . ProjectArchive::EXTENSION;
+                $path = $this->folder . '/project-received-' . $sender->id . ProjectArchive::EXTENSION;
                 file_put_contents($path, $bytes);
-                $this->say($chatId, $this->archive->import($path, $password, $who, new TimeoutCancellation(self::TIMEOUT)));
+                $this->say($chatId, $this->archive->import($path, $password, $sender, new TimeoutCancellation(self::TIMEOUT)));
             } catch (InvalidArgumentException $e) {
                 $this->say($chatId, $e->getMessage());
             } catch (Throwable $e) {

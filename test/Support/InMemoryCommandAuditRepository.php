@@ -51,8 +51,8 @@ final class InMemoryCommandAuditRepository implements CommandAuditRepository {
     public function recent(int $limit): array {
         $found = [];
         foreach (array_slice(array_reverse($this->records), 0, $limit) as $r) {
-            $who = $r['member'] === null ? null : ($this->names[$r['member']] ?? '#' . $r['member']);
-            $found[] = ['id' => $r['id'], 'at' => $r['at'], 'server' => $r['server'], 'command' => $r['command'], 'class' => $r['class'], 'event' => $r['event'], 'exit' => $r['exit'], 'who' => $who];
+            $target = $r['member'] === null ? null : ($this->names[$r['member']] ?? '#' . $r['member']);
+            $found[] = ['id' => $r['id'], 'at' => $r['at'], 'server' => $r['server'], 'command' => $r['command'], 'class' => $r['class'], 'event' => $r['event'], 'exit' => $r['exit'], 'who' => $target];
         }
         return $found;
     }

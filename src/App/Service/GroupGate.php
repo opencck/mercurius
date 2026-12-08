@@ -28,7 +28,7 @@ use function Mercurius\I18n\t;
  * Work in group chats. A new group waits for the owner's card (by mention, freely, or leave); until then the bot is
  * silent, after a refusal it leaves. In an approved group the agent answers a mention, a reply to its message or
  * /command@bot — or, in the free mode, decides itself and may stay silent ([SILENT]). Other messages are kept as the
- * recent talk of the group and given to the next run as data. Strangers are not answered; other bots are not seen.
+ * recent talk of the group and given to the next run as data. Visitors are not answered; other bots are not seen.
  *
  * spec: brief/channels.md#группа — approved by the owner
  * ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L5760-L5800 (_should_process_message) —
@@ -108,7 +108,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         /** forum topics as projects; null — topics are just threads */
         private readonly ?ForumTopics $forum = null,
         private readonly ?\OpenCCK\Domain\Repository\RunMessageRepository $runMessages = null,
-        /** records strangers of approved groups as visitors and shows them to the owner */
+        /** records visitors of approved groups as visitors and shows them to the owner */
         private readonly ?VisitorService $visitors = null,
         /** the observed talk by chat and topic; null — in the memory of the process */
         ?\OpenCCK\Domain\Repository\GroupTalkRepository $talk = null,
@@ -123,8 +123,8 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     /**
      * What to do with a group message: null — nothing (silent); otherwise who speaks and the message for the agent.
      *
-     * @return array{Member, IncomingMessage, bool, string}|null the speaker, the message for the agent, whether it may
-     *         stay silent, the speaker's own words (facts of memory are looked up by them)
+     * @return array{Member, IncomingMessage, bool, string}|null the sender, the message for the agent, whether it may
+     *         stay silent, the sender's own words (facts of memory are looked up by them)
      */
     public function route(IncomingMessage $message): ?array {
         // spec: brief/channels.md#форум-темы--проекты — the channel says with every message whether the group has topics
@@ -167,7 +167,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
         // spec: brief/network.md#чтение-мест-агентами — the feed keeps what the group says, asked or not
         $this->feed?->heard($message);
-        $speaker = ($message->displayName ?? $message->userName ?? $message->userId);
+        $sender = ($message->displayName ?? $message->userName ?? $message->userId);
         // spec: brief/channels.md#группа — the talk of a topic is its own and survives a restart
         // spec: brief/channels.md#slack-каналы-и-треды — a message that opens its own thread (a top-level message of a Slack
         //      channel) is the main line of the channel for the talk: it hears what was said there and is heard by the next
@@ -175,15 +175,15 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         // ref: references/hermes-agent/plugins/platforms/slack/adapter.py@e96221fa:L4392-L4455 (_hydrate_thread_context) —
         //      hermes brings in the history of a thread only; the main line of the channel is ours
         $thread = $message->threadId === $message->messageId ? '' : MessageMeta::topicKey($message);
-        // the talk and the conversation are of one place: what the speaker told the agent there is a turn of that
+        // the talk and the conversation are of one place: what the sender told the agent there is a turn of that
         // conversation, the talk does not repeat it (a root message of Slack has its own conversation, its thread)
         $own = $thread === MessageMeta::topicKey($message) ? $message->userId : '';
         $context = $this->talk->recent($message->channel, $message->chatId, $thread, self::RECENT, self::RECENT_SECONDS, $own);
-        $this->remember($message->channel, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $speaker, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', mb_substr(MessageMeta::content($message), 0, 500)));
+        $this->remember($message->channel, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $sender, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', mb_substr(MessageMeta::content($message), 0, 500)));
         if ($group->status !== Group::APPROVED) {
             return null;
         }
-        if ($this->visitors !== null && $this->members->findByIdentity($message->channel, $message->userId) === null) {
+        if ($this->visitors !== null && $this->members->findByMessengerAccount($message->channel, $message->userId) === null) {
             // spec: brief/channels.md#группа — the owner can give a group member rights before they write to the bot
             $this->visitors->admit($message, $group->title, $message->chatId);
             return null;
@@ -206,7 +206,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if (!$addressed && $group->mode !== Group::FREE) {
             return null;
         }
-        $member = $this->members->findByIdentity($message->channel, $message->userId);
+        $member = $this->members->findByMessengerAccount($message->channel, $message->userId);
         // spec: brief/channels.md#группа — over its daily tokens a free group gets answers only when it asks; the owner pays for the
         //      agent, so their words are answered past the limit
         if (!$addressed && $member?->isAgentOwner() !== true && $this->overDailyTokens($message, $group)) {
@@ -222,7 +222,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if ($text === '' && !$addressed && $message->attachments === []) {
             return null;
         }
-        // spec: brief/memory.md#как-сделано-области-и-факты — the speaker's own words: without the name of the group, the
+        // spec: brief/memory.md#как-сделано-области-и-факты — the sender's own words: without the name of the group, the
         //       message answered and the talk of the others, which the agent is told below; a forwarded text is not theirs
         if ($own !== '') {
             // ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L5183-L5187
@@ -236,7 +236,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $meta = array_filter([MessageMeta::topic($message), MessageMeta::reply($message, $this->botId, $this->runOfReply($message))]);
         // ref: references/hermes-agent/gateway/session.py@e96221fa:L296-L307 (neutralize_untrusted_inline_text) — a name or a
         //      title is one short line: a line break could pose as a new section of the prompt
-        $prefix = sprintf(t('service.group_gate.gruppa_pishet_eto_soobschenie'), MessageMeta::inline($group->title), MessageMeta::inline($speaker), $message->messageId, $meta === [] ? '' : '; ' . implode('; ', $meta));
+        $prefix = sprintf(t('service.group_gate.gruppa_pishet_eto_soobschenie'), MessageMeta::inline($group->title), MessageMeta::inline($sender), $message->messageId, $meta === [] ? '' : '; ' . implode('; ', $meta));
         $prefix .= $group->mode === Group::FREE && !$addressed
             ? t('service.group_gate.tebya_ne_zvali_otvet_tolko') . self::SILENT . '.]'
             : ']';
@@ -325,11 +325,11 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
 
     /**
      * Someone opened a forum topic: it becomes a draft project of whoever opened it (the owner's projects have no
-     * owner id). A stranger's topic is left alone.
+     * owner id). A visitor's topic is left alone.
      */
     private function topicOpened(IncomingMessage $message, string $name): void {
         $thread = MessageMeta::topicKey($message);
-        $member = $this->members->findByIdentity($message->channel, $message->userId);
+        $member = $this->members->findByMessengerAccount($message->channel, $message->userId);
         if ($this->forum === null || $thread === '' || $member === null || $member->status !== MemberStatus::Active) {
             return;
         }
@@ -437,8 +437,8 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      * spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
      * @return list<string>
      */
-    public function speakers(string $channel, string $chatId, string $threadId): array {
-        return $this->talk->speakers($channel, $chatId, $threadId, self::ACTIVE_SECONDS);
+    public function senders(string $channel, string $chatId, string $threadId): array {
+        return $this->talk->senders($channel, $chatId, $threadId, self::ACTIVE_SECONDS);
     }
 
     /**

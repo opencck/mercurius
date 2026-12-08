@@ -79,7 +79,7 @@ final class RunScheduler {
     private array $tainted = [];
     private ?ApprovalService $approvals = null;
     /** @var (Closure(string, string, string): list<string>)|null who spoke in a group chat or topic in the last day */
-    private ?Closure $speakers = null;
+    private ?Closure $senders = null;
     /** @var array<int, MemberPolicy> by run: a ceiling after someone with fewer rights joined */
     private array $caps = [];
     /** @var list<JobRuns> */
@@ -138,16 +138,16 @@ final class RunScheduler {
      * and someone who joins during a run narrows it before the model reads their words.
      *
      * spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
-     * @param Closure(string, string, string): list<string> $speakers channel, chat, topic => user ids of the channel
+     * @param Closure(string, string, string): list<string> $senders channel, chat, topic => user ids of the channel
      */
-    public function useGroupSpeakers(Closure $speakers): void {
-        $this->speakers = $speakers;
+    public function useGroupSenders(Closure $senders): void {
+        $this->senders = $senders;
         $this->loop->useCap(fn(int $runId): ?MemberPolicy => $this->caps[$runId] ?? null);
     }
 
     /**
      * The policy of a run in this conversation: the member's own, and in a group no more than that of anyone who
-     * spoke there in the last day. Someone the channel knows but who is not an active member, and a stranger,
+     * spoke there in the last day. Someone the channel knows but who is not an active member, and a visitor,
      * count as a visitor.
      */
     /**
@@ -160,11 +160,11 @@ final class RunScheduler {
         if (!\OpenCCK\App\Service\PlaceKind::shared($meta->chatId)) {
             return false;
         }
-        if (!$member->isAgentOwner() || $this->speakers === null) {
+        if (!$member->isAgentOwner() || $this->senders === null) {
             return true;
         }
-        foreach (($this->speakers)($meta->channel, $meta->chatId, $meta->threadId) as $userId) {
-            if ($this->members->findByIdentity($meta->channel, $userId)?->id !== $member->id) {
+        foreach (($this->senders)($meta->channel, $meta->chatId, $meta->threadId) as $userId) {
+            if ($this->members->findByMessengerAccount($meta->channel, $userId)?->id !== $member->id) {
                 return true;
             }
         }
@@ -256,8 +256,8 @@ final class RunScheduler {
             default => null,
         // spec: brief/agent-loop.md#папка-контекста — a project works in its own folder, by its own user
         }, open: true, holder: $members === null ? null : $this->holders?->forProject($members));
-        $speakers = $this->speakers;
-        if ($speakers === null || $meta === null) {
+        $senders = $this->senders;
+        if ($senders === null || $meta === null) {
             return $policy;
         }
         $channel = $meta->channel;
@@ -266,21 +266,21 @@ final class RunScheduler {
             return $policy;
         }
         $visitor = null;
-        foreach ($speakers($channel, $chatId, $meta->threadId) as $userId) {
-            $speaker = $this->members->findByIdentity($channel, $userId);
-            if ($speaker !== null && $speaker->id === $member->id) {
+        foreach ($senders($channel, $chatId, $meta->threadId) as $userId) {
+            $sender = $this->members->findByMessengerAccount($channel, $userId);
+            if ($sender !== null && $sender->id === $member->id) {
                 continue;
             }
             // a member of the project does not narrow its rights: the owner of the project set them; anyone else does
-            if ($members !== null && $speaker !== null && $speaker->status === \OpenCCK\Domain\Entity\MemberStatus::Active && $this->projectPolicies?->forRun($members, $speaker) !== null) {
+            if ($members !== null && $sender !== null && $sender->status === \OpenCCK\Domain\Entity\MemberStatus::Active && $this->projectPolicies?->forRun($members, $sender) !== null) {
                 continue;
             }
-            if ($speaker === null || $speaker->status !== \OpenCCK\Domain\Entity\MemberStatus::Active) {
+            if ($sender === null || $sender->status !== \OpenCCK\Domain\Entity\MemberStatus::Active) {
                 $visitor ??= $this->policies->visitor();
                 $policy = $policy->narrowedBy($visitor, agentOwnersRun: $member->isAgentOwner());
                 continue;
             }
-            $policy = $policy->narrowedBy($this->policies->forMember($speaker), agentOwnersRun: $member->isAgentOwner());
+            $policy = $policy->narrowedBy($this->policies->forMember($sender), agentOwnersRun: $member->isAgentOwner());
         }
         return $policy;
     }
@@ -428,7 +428,7 @@ final class RunScheduler {
         if ($run !== null) {
             // spec: brief/channels.md#права-запуска-в-группе — someone who joins a group's run narrows it before the
             //      model reads their words (the ceiling is read before the next model call, which delivers the text)
-            if ($this->speakers !== null && $member->id !== $run->memberId) {
+            if ($this->senders !== null && $member->id !== $run->memberId) {
                 $starter = $this->members->find($run->memberId);
                 if ($starter !== null) {
                     $joined = $this->policyIn($conversationId, $starter)->capTo($this->joinerCap($conversationId, $member));

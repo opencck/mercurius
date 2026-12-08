@@ -56,7 +56,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
         \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '100', 'Owner');
-        $members->bindIdentity($agentOwner->id, 'ws', 'p' . $agentOwner->id);
+        $members->bindMessengerAccount($agentOwner->id, 'ws', 'p' . $agentOwner->id);
         $members->seen('telegram', '100', new \DateTimeImmutable());
         $directory = new AgentOwnerDirectory($members, 'ws', 'p' . $agentOwner->id);
 
@@ -71,7 +71,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
         \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '100', 'Owner');
-        $members->bindIdentity($agentOwner->id, 'ws', 'p' . $agentOwner->id);
+        $members->bindMessengerAccount($agentOwner->id, 'ws', 'p' . $agentOwner->id);
         $directory = new AgentOwnerDirectory($members, 'telegram', '100');
         $directory->useHome('telegram', '100', ['telegram', 'ws']);
         $members->seen('telegram', '100', new \DateTimeImmutable('-1 hour'));
@@ -87,7 +87,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
         \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '100', 'Owner');
-        $members->bindIdentity($agentOwner->id, 'ws', 'p' . $agentOwner->id);
+        $members->bindMessengerAccount($agentOwner->id, 'ws', 'p' . $agentOwner->id);
         $members->seen('telegram', '100', new \DateTimeImmutable('-1 hour'));
         $members->seen('ws', 'p' . $agentOwner->id, new \DateTimeImmutable());
         $client = new class {

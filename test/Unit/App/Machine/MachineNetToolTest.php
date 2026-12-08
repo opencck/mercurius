@@ -60,7 +60,7 @@ final class MachineNetToolTest extends AsyncTestCase {
         $store = function (string $name, string $value, Member $author, ?int $project): void {
             $this->secrets[$name] = $value;
         };
-        $this->tool = new MachineNetTool($this->net, new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->members, $this->sandbox, $store, static fn(string $name, Member $who, ?int $project): bool => true, 'app', 1081);
+        $this->tool = new MachineNetTool($this->net, new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->members, $this->sandbox, $store, static fn(string $name, Member $sender, ?int $project): bool => true, 'app', 1081);
     }
 
     private function machine(Member $holder): Machine {
@@ -74,23 +74,23 @@ final class MachineNetToolTest extends AsyncTestCase {
         return $m;
     }
 
-    private function policy(Member $who): MemberPolicy {
-        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $who->id);
+    private function policy(Member $sender): MemberPolicy {
+        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $sender->id);
     }
 
     /**
      * @param array<string, mixed> $args
      * @return array<string, mixed>|string
      */
-    private function prepare(array $args, ?Member $who = null): array|string {
-        $who ??= $this->agentOwner;
-        return $this->tool->prepare($args, $who, $this->policy($who), new NullCancellation());
+    private function prepare(array $args, ?Member $sender = null): array|string {
+        $sender ??= $this->agentOwner;
+        return $this->tool->prepare($args, $sender, $this->policy($sender), new NullCancellation());
     }
 
     /** @param array<string, mixed> $args */
-    private function call(array $args, ?Member $who = null): ToolResult {
-        $who ??= $this->agentOwner;
-        return $this->tool->execute($args, new ToolContext(1, 1, $who, new NullCancellation(), $this->policy($who), approved: true));
+    private function call(array $args, ?Member $sender = null): ToolResult {
+        $sender ??= $this->agentOwner;
+        return $this->tool->execute($args, new ToolContext(1, 1, $sender, new NullCancellation(), $this->policy($sender), approved: true));
     }
 
     public function testOpeningADirectionWaitsForTheCardAndKeepsIt(): void {

@@ -42,9 +42,9 @@ final class GroupsToolTest extends AsyncTestCase {
     }
 
     /** @param array<string, mixed> $args */
-    private function call(array $args, ?Member $who = null): string {
-        $who ??= $this->agentOwner;
-        return $this->tool->execute($args, new ToolContext(1, 1, $who, new NullCancellation()))->content;
+    private function call(array $args, ?Member $sender = null): string {
+        $sender ??= $this->agentOwner;
+        return $this->tool->execute($args, new ToolContext(1, 1, $sender, new NullCancellation()))->content;
     }
 
     public function testTheListSaysTheModeAndWhatTheBotLacks(): void {
@@ -92,9 +92,9 @@ final class GroupsToolTest extends AsyncTestCase {
     }
 
     public function testOnlyAnAgentOwnerManagesGroups(): void {
-        $stranger = new Member(9, MemberType::Human, Role::user(), 'Гость');
+        $visitor = new Member(9, MemberType::Human, Role::user(), 'Гость');
 
-        self::assertStringContainsString('владел', $this->call(['action' => 'ask', 'group' => '368'], $stranger));
+        self::assertStringContainsString('владел', $this->call(['action' => 'ask', 'group' => '368'], $visitor));
         self::assertSame(Group::APPROVED, $this->groups->find('telegram', '-1005665676990')?->status);
     }
 }

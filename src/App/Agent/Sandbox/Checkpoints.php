@@ -113,12 +113,12 @@ final class Checkpoints {
      */
     public static function trimScript(int|string $keep): string {
         $keep = is_int($keep) ? (string) max(1, $keep) : $keep;
-        $who = '-c user.name=mercurius -c user.email=checkpoint@mercurius';
+        $identity = '-c user.name=mercurius -c user.email=checkpoint@mercurius';
         return 'g() { ' . self::GIT . ' "$@"; }; n=$(g rev-list --count HEAD 2>/dev/null || echo 0); '
             . 'if [ "$n" -gt ' . $keep . ' ]; then p=; for c in $(g rev-list --reverse --max-count=' . $keep . ' HEAD); do '
             . 'm=$(g log -1 --format=%s "$c"); GIT_AUTHOR_DATE=$(g log -1 --format=%aI "$c"); GIT_COMMITTER_DATE=$(g log -1 --format=%cI "$c"); '
             . 'export GIT_AUTHOR_DATE GIT_COMMITTER_DATE; '
-            . 'if [ -z "$p" ]; then p=$(g ' . $who . ' commit-tree "$c^{tree}" -m "$m"); else p=$(g ' . $who . ' commit-tree "$c^{tree}" -p "$p" -m "$m"); fi; '
+            . 'if [ -z "$p" ]; then p=$(g ' . $identity . ' commit-tree "$c^{tree}" -m "$m"); else p=$(g ' . $identity . ' commit-tree "$c^{tree}" -p "$p" -m "$m"); fi; '
             . 'done; unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE; '
             . 'g update-ref HEAD "$p" && { g reflog expire --expire=now --all 2>/dev/null; g gc --prune=now -q 2>/dev/null; true; }; fi';
     }

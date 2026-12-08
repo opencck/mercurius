@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
  * Handles one incoming message: checks who writes, answers commands, and hands everything else to the run scheduler.
  * It returns at once, so the chat queue is never held by a running task and /stop always gets through.
  *
- * spec: brief/participants.md#участники-люди-и-агенты — a stranger waits for the owner; a refused one is refused
+ * spec: brief/participants.md#участники-люди-и-агенты — a visitor waits for the owner; a refused one is refused
  * spec: brief/agent-loop.md#подтверждения-и-запреты — control commands bypass a busy conversation
  */
 final class ChatService implements MessageHandler {
@@ -44,7 +44,7 @@ final class ChatService implements MessageHandler {
     private array $gone = [];
 
     public function __construct(
-        private readonly AccessService $access,
+        private readonly SenderResolver $senderResolver,
         private readonly ConversationRepository $conversations,
         private readonly RunScheduler $scheduler,
         private readonly Channel $channel,
@@ -176,10 +176,10 @@ final class ChatService implements MessageHandler {
     }
 
     /** /models — the roles and their latest changes; /models rollback <number> — a role back to that record. */
-    private function modelsCommand(\OpenCCK\App\Agent\Model\ModelRoles $roles, Member $who, string $argument): string {
+    private function modelsCommand(\OpenCCK\App\Agent\Model\ModelRoles $roles, Member $sender, string $argument): string {
         $parts = preg_split('/\s+/', trim($argument)) ?: [];
         if (($parts[0] ?? '') === 'rollback') {
-            return $roles->rollback((int) ltrim($parts[1] ?? '0', '#'), $who);
+            return $roles->rollback((int) ltrim($parts[1] ?? '0', '#'), $sender);
         }
         $lines = [];
         foreach ($roles->current() as $role) {
@@ -237,13 +237,13 @@ final class ChatService implements MessageHandler {
      *
      * spec: brief/agent-loop.md#папка-контекста
      */
-    private function inContext(\OpenCCK\Domain\Entity\Member $who, \OpenCCK\Domain\Agent\MemberPolicy $policy, IncomingMessage $message): \OpenCCK\Domain\Agent\MemberPolicy {
+    private function inContext(\OpenCCK\Domain\Entity\Member $sender, \OpenCCK\Domain\Agent\MemberPolicy $policy, IncomingMessage $message): \OpenCCK\Domain\Agent\MemberPolicy {
         if ($this->places === null) {
             return $policy;
         }
-        $place = $this->places->of($who, $message->channel, $message->chatId, MessageMeta::topicKey($message));
+        $place = $this->places->of($sender, $message->channel, $message->chatId, MessageMeta::topicKey($message));
         $holder = match (true) {
-            $place->kind === ConversationPlace::AGENT_OWNERS && $who->isAgentOwner() => 0,
+            $place->kind === ConversationPlace::AGENT_OWNERS && $sender->isAgentOwner() => 0,
             $place->project !== null => $this->holders?->forProject($place->project),
             default => null,
         };
@@ -341,7 +341,7 @@ final class ChatService implements MessageHandler {
         $this->mirror = $mirror;
     }
 
-    /** spec: brief/participants.md#связь-учётных-записей */
+    /** spec: brief/participants.md#связь-аккаунтов */
     /** @var (\Closure(string, string, \DateTimeImmutable): void)|null */
     private ?\Closure $seen = null;
 
@@ -369,12 +369,12 @@ final class ChatService implements MessageHandler {
             $this->reply($message, $this->links->redeem($message->channel, $message->userId, $message->displayName ?? $message->userName, $code));
             return true;
         }
-        $who = $this->access->resolve($message->channel, $message->userId, $message->displayName ?? $message->userName);
-        if ($who === null || $who->status !== MemberStatus::Active) {
-            // a stranger asking for a code goes the way of every stranger
+        $sender = $this->senderResolver->resolve($message->channel, $message->userId, $message->displayName ?? $message->userName);
+        if ($sender === null || $sender->status !== MemberStatus::Active) {
+            // a visitor asking for a code goes the way of every visitor
             return false;
         }
-        $this->reply($message, $this->links->issue($who));
+        $this->reply($message, $this->links->issue($sender));
         return true;
     }
 
@@ -403,14 +403,14 @@ final class ChatService implements MessageHandler {
             $this->proceed($known, $message, $silenceAllowed, $own);
             return;
         }
-        // spec: brief/participants.md#связь-учётных-записей — a code is entered in a private chat only
+        // spec: brief/participants.md#связь-аккаунтов — a code is entered in a private chat only
         if ($this->linkCommand($message)) {
             return;
         }
         // spec: brief/network.md#чтение-мест-агентами — the owner's private chat is a place too; a secret in it is masked
         //       here and its message leaves the feed when it is deleted
         $this->feed?->heard($message);
-        $member = $this->access->resolveMessage($message);
+        $member = $this->senderResolver->resolveMessage($message);
         if ($member === null || $member->status === MemberStatus::Rejected) {
             $this->logger->notice('Message from an unknown member refused', ['channel' => $message->channel, 'user_id' => $message->userId]);
             $this->reply($message, t(self::REFUSAL));
@@ -475,7 +475,7 @@ final class ChatService implements MessageHandler {
             }
             return;
         }
-        // spec: brief/participants.md#связь-учётных-записей — accounts are linked and unlinked in a private chat only
+        // spec: brief/participants.md#связь-аккаунтов — accounts are linked and unlinked in a private chat only
         if (in_array($command, ['/link', '/unlink'], true) && $this->links !== null) {
             $code = $command === '/link' ? trim((preg_split('~\s+~u', trim(substr($text, strlen($command))), 2) ?: [''])[0]) : '';
             if ((!$message->isPrivateChat || $wrapped !== null) && $code !== '') {

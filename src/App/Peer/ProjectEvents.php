@@ -48,8 +48,8 @@ final class ProjectEvents {
      *
      * @return array<string, mixed>
      */
-    private function who(Member|int $who, string $channel): array {
-        $member = $who instanceof Member ? $who : $this->members->find($who);
+    private function who(Member|int $sender, string $channel): array {
+        $member = $sender instanceof Member ? $sender : $this->members->find($sender);
         if ($this->people === null || $member === null) {
             return [];
         }
@@ -182,8 +182,8 @@ final class ProjectEvents {
     private function listenersOf(string $channel, string $chatId, string $threadId, int $author): array {
         $listeners = [];
         foreach ($this->streams?->listeners($channel, $chatId) ?? [] as $stream) {
-            $who = $stream->memberId === $author ? null : $this->members->find($stream->memberId);
-            if ($who !== null && $stream->covers($channel, $chatId, $threadId) && $who->status === MemberStatus::Active) {
+            $target = $stream->memberId === $author ? null : $this->members->find($stream->memberId);
+            if ($target !== null && $stream->covers($channel, $chatId, $threadId) && $target->status === MemberStatus::Active) {
                 $listeners[$stream->memberId] = $stream->id;
             }
         }
@@ -202,10 +202,10 @@ final class ProjectEvents {
         }
         $found = [];
         foreach (array_unique($ids) as $id) {
-            $who = $id === $author ? null : $this->members->find($id);
+            $target = $id === $author ? null : $this->members->find($id);
             // spec: brief/network.md#проект-как-канал-для-агентов — an event goes to those who subscribed
-            if ($who !== null && $who->type === MemberType::Agent && $who->status === MemberStatus::Active && ($this->subscribed === null || ($this->subscribed)($projectId, $who->id))) {
-                $found[] = $who;
+            if ($target !== null && $target->type === MemberType::Agent && $target->status === MemberStatus::Active && ($this->subscribed === null || ($this->subscribed)($projectId, $target->id))) {
+                $found[] = $target;
             }
         }
         return $found;

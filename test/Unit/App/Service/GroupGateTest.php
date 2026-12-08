@@ -132,7 +132,7 @@ final class GroupGateTest extends AsyncTestCase {
         $this->gate->useBots(new \OpenCCK\App\Service\BotLoopGuard());
 
         self::assertNull($this->gate->route($this->message('@mrcuribot привет', '901', true)), 'a new bot waits for the owner like a person');
-        $bot = $this->stack->members->findByIdentity('telegram', '901');
+        $bot = $this->stack->members->findByMessengerAccount('telegram', '901');
         self::assertNotNull($bot);
         $this->stack->members->decideVisitor($bot->id, \OpenCCK\Domain\Entity\Role::reader(), \OpenCCK\Domain\Entity\MemberStatus::Active);
 
@@ -154,7 +154,7 @@ final class GroupGateTest extends AsyncTestCase {
         $ignores = new \OpenCCK\Test\Support\InMemoryGroupIgnoreRepository();
         $this->gate->useIgnores($ignores);
         $tool = new \OpenCCK\App\Agent\Tool\Messaging\GroupIgnoreTool($ignores, $this->stack->conversations, $this->groups);
-        $agentOwner = $this->stack->members->findByIdentity('telegram', '42');
+        $agentOwner = $this->stack->members->findByMessengerAccount('telegram', '42');
         self::assertNotNull($agentOwner);
         $conversation = $this->stack->conversations->openConversation($agentOwner->id, 'telegram', self::GROUP);
         $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, $conversation, $agentOwner, new \Amp\NullCancellation());
@@ -168,7 +168,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'add', 'who' => '@x'], $private)->isError, 'only in a group');
     }
 
-    public function testAStrangerInTheGroupBecomesAVisitorTheAgentOwnerCanDecideAbout(): void {
+    public function testAUnknownInTheGroupBecomesAVisitorTheAgentOwnerCanDecideAbout(): void {
         $this->stack(new ScriptedLlm([]));
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':f');
@@ -180,8 +180,8 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertCount(1, $cards, 'one card, at the first message');
         self::assertStringContainsString('«Дом»', $cards[0]);
         self::assertStringContainsString('Всем привет, я Роман', $cards[0]);
-        self::assertSame(\OpenCCK\Domain\Entity\MemberStatus::Pending, $this->stack->members->findByIdentity('telegram', '77')?->status);
-        self::assertCount(0, $this->stack->llm->requests, 'a stranger is still not answered');
+        self::assertSame(\OpenCCK\Domain\Entity\MemberStatus::Pending, $this->stack->members->findByMessengerAccount('telegram', '77')?->status);
+        self::assertCount(0, $this->stack->llm->requests, 'a visitor is still not answered');
     }
 
     public function testTheTalkOfATopicStaysInItsTopicAndSurvivesARestart(): void {
@@ -205,7 +205,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertStringNotContainsString('в теме 13 про воду', $prompt, 'another topic is another talk');
     }
 
-    public function testWhatTheSpeakerAlreadyToldTheAgentIsNotRepeatedInTheTalk(): void {
+    public function testWhatTheSenderAlreadyToldTheAgentIsNotRepeatedInTheTalk(): void {
         // spec: brief/channels.md#группа — the talk is what the group said without asking the agent: the words a person
         //      addressed to it are a turn of their conversation already
         $this->stack(new ScriptedLlm([ScriptedLlm::text('a'), ScriptedLlm::text('b')]));
@@ -352,7 +352,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertSame(Group::REFUSED, $this->groups->find('telegram', self::GROUP)?->status);
     }
 
-    public function testInAGroupARunHasNoMoreRightsThanItsWeakestSpeaker(): void {
+    public function testInAGroupARunHasNoMoreRightsThanItsWeakestSender(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('раз'), ScriptedLlm::text('два')]));
         $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('read_file'));
         $visitor = $this->stack->members->createVisitor('telegram', '77', 'Гость');
@@ -371,7 +371,7 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertSame([], $this->stack->llm->requests[1]->tools, 'a visitor spoke today: no tools for anyone in this chat');
     }
 
-    public function testAStrangerWhoSpokeCountsAsAVisitor(): void {
+    public function testAUnknownWhoSpokeCountsAsAVisitor(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('ок')]));
         $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('read_file'));
         $this->say('первое сообщение');
@@ -380,7 +380,7 @@ final class GroupGateTest extends AsyncTestCase {
         $this->say('я тут новенький', '555');
         $this->say('@mrcuribot покажи файл');
 
-        self::assertSame([], $this->stack->llm->requests[0]->tools, 'the talk of a stranger is in the context too');
+        self::assertSame([], $this->stack->llm->requests[0]->tools, 'the talk of a visitor is in the context too');
     }
 
     public function testSomeoneWhoJoinsDuringARunNarrowsItBeforeTheModelReadsThem(): void {
@@ -542,13 +542,13 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertSame(['77'], array_values(array_unique($threads)), 'every message of the run goes to topic 77');
     }
 
-    public function testAStrangerIsNotAnsweredAndAReplyToTheBotCounts(): void {
+    public function testAVisitorIsNotAnsweredAndAReplyToTheBotCounts(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('да')]));
         $this->say('x');
         $this->press('gr:' . self::GROUP . ':m');
 
         $this->say('@mrcuribot помоги', '99');
-        self::assertCount(0, $this->stack->llm->requests, 'a stranger in a group is not answered');
+        self::assertCount(0, $this->stack->llm->requests, 'a visitor in a group is not answered');
         self::assertCount(1, array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'Новый собеседник')), 'but the owner gets a card to decide about them');
 
         $this->say('а точно?', '42', ['reply_to_message' => ['message_id' => 5, 'from' => ['id' => (int) self::BOT, 'is_bot' => true]]]);
@@ -589,7 +589,7 @@ final class GroupGateTest extends AsyncTestCase {
     public function testAPhotoAddressedToTheAgentInAGroupComesWithItsFile(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('Модель зрения не назначена.')]));
         $intake = new \OpenCCK\App\Agent\Media\AttachmentIntake($this->stack->channel, new \OpenCCK\Test\Support\FakeSandbox(), \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv([]), new \DateTimeZone('+03:00'));
-        $this->stack->chat = new \OpenCCK\App\Service\ChatService(new \OpenCCK\App\Service\AccessService($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, groups: $this->gate, intake: $intake, policies: $this->stack->policies);
+        $this->stack->chat = new \OpenCCK\App\Service\ChatService(new \OpenCCK\App\Service\SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, groups: $this->gate, intake: $intake, policies: $this->stack->policies);
         $this->say('первое сообщение');
         $this->press('gr:' . self::GROUP . ':m');
         $this->stack->channel->downloads['ph'] = 'JPEG';
@@ -612,7 +612,7 @@ final class GroupGateTest extends AsyncTestCase {
     public function testInAFreeGroupTheAgentTakesEveryPhoto(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('[SILENT]')]));
         $intake = new \OpenCCK\App\Agent\Media\AttachmentIntake($this->stack->channel, new \OpenCCK\Test\Support\FakeSandbox(), \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv([]), new \DateTimeZone('+03:00'));
-        $this->stack->chat = new \OpenCCK\App\Service\ChatService(new \OpenCCK\App\Service\AccessService($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, groups: $this->gate, intake: $intake, policies: $this->stack->policies);
+        $this->stack->chat = new \OpenCCK\App\Service\ChatService(new \OpenCCK\App\Service\SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, groups: $this->gate, intake: $intake, policies: $this->stack->policies);
         $this->say('первое сообщение');
         $this->press('gr:' . self::GROUP . ':f');
         $this->stack->channel->downloads['ph'] = 'JPEG';
@@ -712,7 +712,7 @@ final class GroupGateTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/memory.md#как-сделано-области-и-факты — the words facts are looked up by are the speaker's own: not the
+     * spec: brief/memory.md#как-сделано-области-и-факты — the words facts are looked up by are the sender's own: not the
      * name of the group, not the last messages of others, not a forwarded text
      */
     public function testTheOwnWordsOfAGroupMessageComeWithoutTheGroupsTalk(): void {

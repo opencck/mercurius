@@ -112,8 +112,8 @@ final class MachineCardsTest extends TestCase {
 
     public function testTheHolderDisconnectsTheirOwnMachineAndNobodyElse(): void {
         $m = $this->machine(Machine::ACTIVE);
-        $stranger = $this->members->createVisitor('telegram', '99', 'Stranger');
-        $this->members->decideVisitor($stranger->id, Role::user(), MemberStatus::Active);
+        $visitor = $this->members->createVisitor('telegram', '99', 'Visitor');
+        $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active);
 
         self::assertTrue($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '77', '77', null, '1', 'ma:' . $m->id . ':x', 'u')));
         self::assertFalse($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '99', '99', null, '1', 'ma:' . $m->id . ':x', 'u')));

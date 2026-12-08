@@ -31,8 +31,8 @@ final class ConversationPlacesTest extends TestCase {
         $this->user = new Member(2, MemberType::Human, Role::user(), 'User');
     }
 
-    private function contextOf(Member $who, string $chat): ?string {
-        return $this->conversations->meta($this->conversations->openConversation($who->id, 'telegram', $chat))?->context;
+    private function contextOf(Member $sender, string $chat): ?string {
+        return $this->conversations->meta($this->conversations->openConversation($sender->id, 'telegram', $chat))?->context;
     }
 
     public function testAnAgentOwnerGoesToTheSharedContextAndBack(): void {
@@ -103,8 +103,8 @@ final class ConversationPlacesTest extends TestCase {
         self::assertNull($this->projects->active('telegram', '1'));
     }
 
-    private function metaOf(Member $who, string $chat): \OpenCCK\Domain\Agent\ConversationMeta {
-        $meta = $this->conversations->meta($this->conversations->openConversation($who->id, 'telegram', $chat));
+    private function metaOf(Member $sender, string $chat): \OpenCCK\Domain\Agent\ConversationMeta {
+        $meta = $this->conversations->meta($this->conversations->openConversation($sender->id, 'telegram', $chat));
         self::assertNotNull($meta);
         return $meta;
     }

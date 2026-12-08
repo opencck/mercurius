@@ -17,7 +17,7 @@ use OpenCCK\Domain\Repository\MemberMerge;
  * that points at `members` — found in the catalog, so a table added later is not forgotten — passes to the one who
  * stays, and the leaving member is deleted. A clash nobody foresaw fails the transaction: nothing changes.
  *
- * spec: brief/participants.md#связь-учётных-записей
+ * spec: brief/participants.md#связь-аккаунтов
  */
 final class PostgresMemberMerge implements MemberMerge {
     /** the advisory lock of the members' roles (PostgresMemberRepository::OWNER_LOCK) */

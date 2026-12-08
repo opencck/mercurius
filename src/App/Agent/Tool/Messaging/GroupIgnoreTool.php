@@ -37,7 +37,7 @@ final class GroupIgnoreTool implements Tool {
             'type' => 'object',
             'properties' => [
                 'action' => ['type' => 'string', 'enum' => ['list', 'add', 'remove']],
-                'who' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 64],
+                'sender' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 64],
             ],
             'required' => ['action'],
             'additionalProperties' => false,
@@ -66,16 +66,18 @@ final class GroupIgnoreTool implements Tool {
             $list = $this->ignores->list($meta->channel, $meta->chatId);
             return ToolResult::ok($list === [] ? t('tool.group_ignore.empty') : t('tool.group_ignore.list') . ' ' . implode(', ', $list));
         }
-        $who = mb_strtolower(ltrim(trim(Args::string($args, 'who') ?? ''), '@'));
-        if (preg_match('~^[a-z0-9_]{1,64}$~', $who) !== 1) {
+        // the old name of the parameter is read for one release
+        $given = Args::string($args, 'sender') ?? Args::string($args, 'who') ?? '';
+        $sender = mb_strtolower(ltrim(trim($given), '@'));
+        if (preg_match('~^[a-z0-9_]{1,64}$~', $sender) !== 1) {
             return ToolResult::error(t('tool.group_ignore.bad_who'));
         }
         if ($action === 'add') {
-            $this->ignores->add($meta->channel, $meta->chatId, $who, $context->member->id);
-            return ToolResult::ok(sprintf(t('tool.group_ignore.added'), $who));
+            $this->ignores->add($meta->channel, $meta->chatId, $sender, $context->member->id);
+            return ToolResult::ok(sprintf(t('tool.group_ignore.added'), $sender));
         }
-        return $this->ignores->remove($meta->channel, $meta->chatId, $who)
-            ? ToolResult::ok(sprintf(t('tool.group_ignore.removed'), $who))
-            : ToolResult::error(sprintf(t('tool.group_ignore.not_listed'), $who));
+        return $this->ignores->remove($meta->channel, $meta->chatId, $sender)
+            ? ToolResult::ok(sprintf(t('tool.group_ignore.removed'), $sender))
+            : ToolResult::error(sprintf(t('tool.group_ignore.not_listed'), $sender));
     }
 }

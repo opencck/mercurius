@@ -99,8 +99,8 @@ final class McpInstallTool implements Tool, GrantKeyed {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $who = $context->member;
-        if (!$who->role->may(Permission::Mcp)) {
+        $sender = $context->member;
+        if (!$sender->role->may(Permission::Mcp)) {
             return ToolResult::error(t('tool.mcp_install.no_right'));
         }
         $name = Args::string($args, 'name') ?? '';
@@ -111,8 +111,8 @@ final class McpInstallTool implements Tool, GrantKeyed {
         }
         $answer = match (Args::string($args, 'action')) {
             'fetch' => $this->fetch($name, $args, $context),
-            'install' => $this->installer->install($who, $this->context($context), $name, self::steps($args), self::entry($args)),
-            'approve' => $this->installer->approve($who, $name, Args::string($args, 'classes') ?? 'irreversible'),
+            'install' => $this->installer->install($sender, $this->context($context), $name, self::steps($args), self::entry($args)),
+            'approve' => $this->installer->approve($sender, $name, Args::string($args, 'classes') ?? 'irreversible'),
             default => t('mcp.install.no_source'),
         };
         return new ToolResult($answer);

@@ -108,7 +108,7 @@ final class MiniAppEntrance {
         if (!$this->allowed('u:' . $userId, self::PER_PERSON, $now)) {
             return [429, ['error' => 'too_many']];
         }
-        $person = $this->members->findByIdentity('telegram', $userId);
+        $person = $this->members->findByMessengerAccount('telegram', $userId);
         if ($person === null || $person->type !== MemberType::Human || $person->status !== MemberStatus::Active) {
             $this->logger->notice('Mini App sign-in of an unknown person refused', ['telegram' => $userId]);
             return [403, ['error' => 'unknown']];
@@ -159,14 +159,14 @@ final class MiniAppEntrance {
         return is_int($id) && $id > 0 ? (string) $id : null;
     }
 
-    private function allowed(string $who, int $limit, int $now): bool {
-        $recent = array_values(array_filter($this->recent[$who] ?? [], static fn(int $at): bool => $at > $now - self::WINDOW));
+    private function allowed(string $sender, int $limit, int $now): bool {
+        $recent = array_values(array_filter($this->recent[$sender] ?? [], static fn(int $at): bool => $at > $now - self::WINDOW));
         if (count($recent) >= $limit) {
-            $this->recent[$who] = $recent;
+            $this->recent[$sender] = $recent;
             return false;
         }
         $recent[] = $now;
-        $this->recent[$who] = $recent;
+        $this->recent[$sender] = $recent;
         if (count($this->recent) > 10_000) {
             // a flood of addresses does not grow memory without end: the oldest are forgotten
             $this->recent = array_slice($this->recent, -5_000, null, true);

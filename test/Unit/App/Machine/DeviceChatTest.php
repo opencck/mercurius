@@ -61,7 +61,7 @@ final class DeviceChatTest extends AsyncTestCase {
             function (IncomingCallback $c): void {
                 $this->presses[] = $c;
             },
-            static fn(Member $who, string $what): ?array => $what === 'projects' ? [['id' => 1, 'name' => 'Site']] : null,
+            static fn(Member $sender, string $what): ?array => $what === 'projects' ? [['id' => 1, 'name' => 'Site']] : null,
         );
         $this->chat = new DeviceChat($this->members, $this->machines, new NullLogger());
         $this->chat->useGateway($gateway);

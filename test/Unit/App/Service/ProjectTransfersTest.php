@@ -57,8 +57,8 @@ final class ProjectTransfersTest extends AsyncTestCase {
         $this->edit = new ProjectEditTool($this->projects, $this->conversations, members: $this->members, transfers: $this->transfers);
     }
 
-    private function as(Member $who): ToolContext {
-        return new ToolContext($who->id, $this->conversations->openConversation($who->id, 'test', 'chat-' . $who->id), $who, new NullCancellation());
+    private function as(Member $sender): ToolContext {
+        return new ToolContext($sender->id, $this->conversations->openConversation($sender->id, 'test', 'chat-' . $sender->id), $sender, new NullCancellation());
     }
 
     private function project(string $name, ?Member $of): Project {

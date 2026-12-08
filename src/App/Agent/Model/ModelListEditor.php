@@ -111,8 +111,8 @@ final class ModelListEditor {
      * @return string what the settings said: works at once or after a restart
      * @throws DomainException with what is wrong
      */
-    public function change(Member $who, string $category, string $action, array $models): string {
-        if (!$who->isAgentOwner()) {
+    public function change(Member $sender, string $category, string $action, array $models): string {
+        if (!$sender->isAgentOwner()) {
             throw new DomainException(t('model.lists.owner_only'));
         }
         $setting = self::setting($category);
@@ -185,7 +185,7 @@ final class ModelListEditor {
         if (count($next) > self::MAX) {
             throw new DomainException(sprintf(t('model.lists.too_many'), self::MAX));
         }
-        $said = $this->settings->set($who, $setting, implode(',', $next));
+        $said = $this->settings->set($sender, $setting, implode(',', $next));
         $this->lists->forget();
         if ($text) {
             // spec: brief/models.md#списки-моделей-по-категориям — the order of a list does not choose the model of the role:

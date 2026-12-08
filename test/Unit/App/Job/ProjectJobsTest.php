@@ -71,8 +71,8 @@ final class ProjectJobsTest extends AsyncTestCase {
         return $scheduler;
     }
 
-    private function as(Member $who, string $channel = 'a2a'): ToolContext {
-        return new ToolContext($who->id, $this->stack->conversations->openConversation($who->id, $channel, 'chat-' . $who->id), $who, new NullCancellation());
+    private function as(Member $sender, string $channel = 'a2a'): ToolContext {
+        return new ToolContext($sender->id, $this->stack->conversations->openConversation($sender->id, $channel, 'chat-' . $sender->id), $sender, new NullCancellation());
     }
 
     private function create(JobScheduler $scheduler): JobCreateTool {
@@ -169,7 +169,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
         $project = $this->projects->create('Поиск', 'работа');
         $seen = [];
-        $scheduler->usePlaceMemory(function (Member $who, string $channel, string $chat) use (&$seen): array {
+        $scheduler->usePlaceMemory(function (Member $sender, string $channel, string $chat) use (&$seen): array {
             $seen[] = [$channel, $this->projects->active($channel, $chat)?->name];
             return ['ПРАВИЛА ПРОЕКТА: откликаться только на удалёнку', 'ЗАМЕТКИ ПРОЕКТА'];
         });
@@ -257,7 +257,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         $tool = $this->create($scheduler);
         $args = ['title' => 'Отклики', 'prompt' => 'Сделай отклики', 'schedule' => 'every:60', 'project' => 'Поиск'];
 
-        self::assertIsString($tool->prepare($args, $this->agent, $this->stack->policies->forMember($this->agent), new NullCancellation()), 'a stranger to the project');
+        self::assertIsString($tool->prepare($args, $this->agent, $this->stack->policies->forMember($this->agent), new NullCancellation()), 'a visitor to the project');
         $this->projects->share($project->id, $this->agent->id, 'read', null);
         self::assertIsString($tool->prepare($args, $this->agent, $this->stack->policies->forMember($this->agent), new NullCancellation()), 'read does not set jobs');
     }

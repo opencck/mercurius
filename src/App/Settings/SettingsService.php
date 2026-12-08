@@ -120,13 +120,13 @@ final class SettingsService {
      *
      * @throws DomainException with what is wrong
      */
-    public function set(Member $who, string $key, #[SensitiveParameter] string $value): string {
+    public function set(Member $sender, string $key, #[SensitiveParameter] string $value): string {
         $key = strtoupper(trim($key));
         $value = trim($value);
         // a stored key a release renamed or removed: an empty value takes it away
         if ($value === '' && !SettingsCatalog::has($key) && in_array($key, $this->unknown(), true)) {
             $this->settings->delete($key);
-            $this->vault->remove(self::VAULT_PREFIX . $key, $who);
+            $this->vault->remove(self::VAULT_PREFIX . $key, $sender);
             return sprintf(t('settings.unknown_removed'), $key);
         }
         $problem = SettingsCatalog::problem($key, $value);
@@ -153,28 +153,28 @@ final class SettingsService {
         }
         if ($value === '') {
             $this->settings->delete($key);
-            $this->vault->remove(self::VAULT_PREFIX . $key, $who);
+            $this->vault->remove(self::VAULT_PREFIX . $key, $sender);
             return sprintf(t('settings.settings_service.sbroshena_k_znacheniyu_iz_env'), $key);
         }
         if (SettingsCatalog::secret($key)) {
             if (!$this->vault->enabled()) {
                 throw new DomainException(t('settings.settings_service.hranilische_sekretov_vyklyucheno_v_env'));
             }
-            $this->vault->remove(self::VAULT_PREFIX . $key, $who);
-            $this->vault->put(self::VAULT_PREFIX . $key, 'token', $value, $who);
-            $this->settings->set($key, null, true, $who->id);
+            $this->vault->remove(self::VAULT_PREFIX . $key, $sender);
+            $this->vault->put(self::VAULT_PREFIX . $key, 'token', $value, $sender);
+            $this->settings->set($key, null, true, $sender->id);
         } else {
-            $this->settings->set($key, $value, false, $who->id);
+            $this->settings->set($key, $value, false, $sender->id);
         }
         return sprintf(t(in_array($key, SettingsCatalog::LIVE, true) ? 'settings.saved_live' : 'settings.settings_service.sohranena_primenitsya_posle_perezapuska'), $key);
     }
 
     /** A secret setting takes the value of a vault secret the owner put with /secret: the value never enters the dialog. */
-    public function setFromSecret(Member $who, string $key, string $secretName): string {
-        $value = $this->vault->reveal($secretName, $who);
+    public function setFromSecret(Member $sender, string $key, string $secretName): string {
+        $value = $this->vault->reveal($secretName, $sender);
         if ($value === null) {
             throw new DomainException(sprintf(t('settings.settings_service.sekreta_net_vladelets_kladet_ego'), $secretName, $secretName));
         }
-        return $this->set($who, $key, $value);
+        return $this->set($sender, $key, $value);
     }
 }

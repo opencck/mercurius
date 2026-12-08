@@ -42,9 +42,9 @@ final class ApiListsTest extends AsyncTestCase {
     }
 
     /** @return array<string, mixed> the answer to one frame */
-    private function ask(Member $who, string $type): array {
+    private function ask(Member $sender, string $type): array {
         $connection = new RecordingConnection();
-        $session = $this->gateway->open($who, $connection);
+        $session = $this->gateway->open($sender, $connection);
         $this->gateway->frame($session, json_encode(['type' => $type], JSON_THROW_ON_ERROR));
         $answer = end($connection->frames);
         self::assertIsArray($answer);

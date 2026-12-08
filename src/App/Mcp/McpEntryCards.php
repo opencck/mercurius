@@ -61,9 +61,9 @@ final class McpEntryCards implements CallbackHandler {
             return;
         }
         [, $action, $tag, $context, $name] = $m;
-        $who = ($this->presser)($callback);
+        $presser = ($this->presser)($callback);
         // an entry of the owners' context gets the agent's secrets: an owner of the agent decides on it
-        if ($who === null || !$who->role->may(Permission::Mcp) || ($context === 'owners' && !$who->isAgentOwner())) {
+        if ($presser === null || !$presser->role->may(Permission::Mcp) || ($context === 'owners' && !$presser->isAgentOwner())) {
             $this->channel->answerCallback($callback->callbackId, t('mcp.cards.no_right'));
             return;
         }
@@ -73,9 +73,9 @@ final class McpEntryCards implements CallbackHandler {
             return;
         }
         if ($action === 'a') {
-            $text = $this->files->approve($context, $name, $who, $tag);
+            $text = $this->files->approve($context, $name, $presser, $tag);
         } else {
-            $this->files->refuse($context, $name, $who, $entry);
+            $this->files->refuse($context, $name, $presser, $entry);
             $text = sprintf(t('mcp.cards.refused'), $name, $context);
         }
         $this->channel->answerCallback($callback->callbackId, mb_substr($text, 0, 180));

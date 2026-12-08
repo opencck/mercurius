@@ -245,8 +245,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         return sprintf(\Mercurius\I18n\t('self.channels'), is_string($host) ? 'wss://' . $host . '/api/ws' : '—')
             // spec: brief/channels.md#сообщение-в-группу-или-тему-по-просьбе — the places are counted at the call
             . "\n\n" . ($places === [] ? \Mercurius\I18n\t('self.channels.no_places') : sprintf(\Mercurius\I18n\t('self.channels.places'), implode('; ', $places)))
-            // spec: brief/participants.md#связь-учётных-записей — the person's linked accounts; the owner sees everyone's
-            . "\n\n" . $accountLinks->identities($c->member)
+            // spec: brief/participants.md#связь-аккаунтов — the person's linked accounts; the owner sees everyone's
+            . "\n\n" . $accountLinks->messengerAccounts($c->member)
             // spec: brief/channels.md#slack-подключение — the messengers connected now, Slack among them when its tokens are set
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.channels.connected'), implode(', ', $messengerChannels));
     },

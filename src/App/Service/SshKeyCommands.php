@@ -39,7 +39,7 @@ final class SshKeyCommands {
         private readonly Closure $limits,
     ) {}
 
-    public function add(Member $who, string $name, ?Attachment $file): string {
+    public function add(Member $sender, string $name, ?Attachment $file): string {
         $name = trim($name);
         if ($file === null) {
             return t('sshkey.usage');
@@ -47,7 +47,7 @@ final class SshKeyCommands {
         if (preg_match(SshKey::NAME_PATTERN, $name) !== 1) {
             return t('tool.ssh_key.bad_name');
         }
-        $limits = ($this->limits)($who);
+        $limits = ($this->limits)($sender);
         if ($limits === null) {
             return t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika');
         }
@@ -67,18 +67,18 @@ final class SshKeyCommands {
         $quoted = "'" . $path . "'";
         $cancellation = new NullCancellation();
         try {
-            $this->sandbox->exec($who->id, $limits, 'sshkey', 'mkdir -p .ssh && chmod 700 .ssh', '.', 30, $cancellation);
-            $this->sandbox->put($who->id, $limits, $path, $bytes, $cancellation);
+            $this->sandbox->exec($sender->id, $limits, 'sshkey', 'mkdir -p .ssh && chmod 700 .ssh', '.', 30, $cancellation);
+            $this->sandbox->put($sender->id, $limits, $path, $bytes, $cancellation);
             // a key without a passphrase gives its public part; one under a passphrase waits for its .pub
             $after = $private
                 ? 'chmod 600 ' . $quoted . " && { [ -f '.ssh/" . $name . ".pub' ] || ssh-keygen -y -P '' -f " . $quoted . " > '.ssh/" . $name . ".pub' 2>/dev/null || rm -f '.ssh/" . $name . ".pub'; }"
                 : 'chmod 644 ' . $quoted;
-            $this->sandbox->exec($who->id, $limits, 'sshkey', $after, '.', 30, $cancellation);
-            $outcome = $this->sandbox->exec($who->id, $limits, 'sshkey', SshKeyTool::LIST, '.', 30, $cancellation);
+            $this->sandbox->exec($sender->id, $limits, 'sshkey', $after, '.', 30, $cancellation);
+            $outcome = $this->sandbox->exec($sender->id, $limits, 'sshkey', SshKeyTool::LIST, '.', 30, $cancellation);
         } catch (SandboxFailure $e) {
             return sprintf(t('sshkey.failed'), $e->getMessage());
         }
-        foreach (SshKeyTool::parse($who->id, $outcome->stdout) as $key) {
+        foreach (SshKeyTool::parse($sender->id, $outcome->stdout) as $key) {
             if ($key->name === $name) {
                 $this->keys->save($key);
                 return sprintf(t('sshkey.added'), $name, $key->fingerprint);

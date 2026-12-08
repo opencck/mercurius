@@ -1,7 +1,7 @@
 -- Связь учётных записей одного участника в разных мессенджерах: одноразовые коды (только хеш, один действующий на
 -- участника), попытки ввода (5 в час с одной учётной записи), связи, ждущие карточки владельца, и журнал связей,
 -- слияний и отвязок.
--- spec: brief/participants.md#связь-учётных-записей
+-- spec: brief/participants.md#связь-аккаунтов
 
 CREATE TABLE IF NOT EXISTS link_codes (
     principal_id bigint PRIMARY KEY REFERENCES principals (id) ON DELETE CASCADE,

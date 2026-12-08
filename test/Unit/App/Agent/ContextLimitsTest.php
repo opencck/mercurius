@@ -38,8 +38,8 @@ final class ContextLimitsTest extends AsyncTestCase {
         $this->limits = new InMemoryContextLimitRepository();
     }
 
-    private function as(Member $who, string $chat): ToolContext {
-        return new ToolContext($who->id, $this->stack->conversations->openConversation($who->id, 'telegram', $chat), $who, new NullCancellation());
+    private function as(Member $sender, string $chat): ToolContext {
+        return new ToolContext($sender->id, $this->stack->conversations->openConversation($sender->id, 'telegram', $chat), $sender, new NullCancellation());
     }
 
     public function testAProjectOverAMemberOverTheAgentEachValueOnItsOwn(): void {
@@ -83,14 +83,14 @@ final class ContextLimitsTest extends AsyncTestCase {
     }
 
     public function testAMemberSetsTheLimitsOfTheirOwnPrivateChats(): void {
-        $who = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $sender = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $prefs = new InMemoryMemberPrefRepository();
         $tool = new MyPreferencesTool($prefs, new MemberClock($prefs, new \DateTimeZone('UTC'), null), $this->limits);
 
-        $set = $tool->execute(['compact_percent' => 60], $this->as($who, 'p'));
+        $set = $tool->execute(['compact_percent' => 60], $this->as($sender, 'p'));
         self::assertFalse($set->isError, $set->content);
         self::assertStringContainsString(ContextLimits::describe(null, 60), $set->content);
-        self::assertSame([null, 60], $this->limits->get(ContextLimitRepository::MEMBER, $who->id));
-        self::assertTrue($tool->execute(['context_tokens' => 10], $this->as($who, 'p'))->isError);
+        self::assertSame([null, 60], $this->limits->get(ContextLimitRepository::MEMBER, $sender->id));
+        self::assertTrue($tool->execute(['context_tokens' => 10], $this->as($sender, 'p'))->isError);
     }
 }

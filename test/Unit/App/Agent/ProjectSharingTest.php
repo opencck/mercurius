@@ -43,8 +43,8 @@ final class ProjectSharingTest extends AsyncTestCase {
         $this->view = new ProjectTool($this->projects, $this->conversations);
     }
 
-    private function as(Member $who): ToolContext {
-        return new ToolContext($who->id, $this->conversations->openConversation($who->id, 'test', 'chat-' . $who->id), $who, new NullCancellation());
+    private function as(Member $sender): ToolContext {
+        return new ToolContext($sender->id, $this->conversations->openConversation($sender->id, 'test', 'chat-' . $sender->id), $sender, new NullCancellation());
     }
 
     public function testTheAgentOwnerOfAProjectGivesAndTakesBackAccessWithoutACard(): void {
@@ -86,7 +86,7 @@ final class ProjectSharingTest extends AsyncTestCase {
         $project = $this->projects->byName('Поиск') ?? self::fail('no project');
         $this->projects->activate('telegram', '7', $project->id);
 
-        self::assertSame('', (new ProjectContext($this->projects))->block($this->user, 'telegram', '7'), 'a stranger to the project gets nothing');
+        self::assertSame('', (new ProjectContext($this->projects))->block($this->user, 'telegram', '7'), 'a visitor to the project gets nothing');
         $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'read'], $this->as($this->agent));
         self::assertStringContainsString('Поиск', (new ProjectContext($this->projects))->block($this->user, 'telegram', '7'));
 

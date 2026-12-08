@@ -14,7 +14,7 @@ use OpenCCK\Test\Support\FakeTool;
 use OpenCCK\Test\Support\ScriptedLlm;
 
 /**
- * A stranger writes: they wait, the owner gets one card and decides; /permissions lists saved grants.
+ * A visitor writes: they wait, the owner gets one card and decides; /permissions lists saved grants.
  */
 final class VisitorServiceTest extends AsyncTestCase {
     private AgentStack $stack;
@@ -23,7 +23,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Здравствуйте!')]));
         $this->stack->registry->register(new FakeTool('read'));
-        // The owner exists before any stranger writes.
+        // The owner exists before any visitor writes.
         $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
@@ -50,13 +50,13 @@ final class VisitorServiceTest extends AsyncTestCase {
         return $data;
     }
 
-    public function testStrangerWaitsAndTheAgentOwnerGetsACard(): void {
+    public function testVisitorWaitsAndTheAgentOwnerGetsACard(): void {
         $this->stack->say('привет, я Вася', '99');
         $this->stack->scheduler->awaitIdle();
 
         self::assertCount(1, $this->cards());
         self::assertStringContainsString('привет, я Вася', $this->cards()[0]);
-        self::assertTrue($this->stack->channel->previewOff('привет, я Вася'), 'a link of a stranger is not opened by Telegram in the card');
+        self::assertTrue($this->stack->channel->previewOff('привет, я Вася'), 'a link of a visitor is not opened by Telegram in the card');
         self::assertSame(['pv:2:u', 'pv:2:t', 'pv:2:r'], $this->lastButtons(), 'the roles in their order without an owner role, then refusal');
         self::assertContains(\Mercurius\I18n\t(VisitorService::WAITING), $this->stack->channel->texts('send'));
         self::assertSame([], $this->stack->llm->requests);
@@ -131,7 +131,7 @@ final class VisitorServiceTest extends AsyncTestCase {
             $this->stack->members->put(new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, Role::of('gate'), 'Привратник', MemberStatus::Active), 'telegram', '77');
             $this->stack->members->put(new \OpenCCK\Domain\Entity\Member(6, \OpenCCK\Domain\Entity\MemberType::Human, Role::user(), 'Пользователь', MemberStatus::Active), 'telegram', '66');
             $this->stack->say('привет', '99');
-            $visitor = $this->stack->members->findByIdentity('telegram', '99');
+            $visitor = $this->stack->members->findByMessengerAccount('telegram', '99');
             self::assertNotNull($visitor);
 
             $toGate = array_filter($this->stack->channel->log, static fn(array $e): bool => $e[0] === 'send' && $e[1] === '77' && str_starts_with($e[2], 'Новый собеседник'));

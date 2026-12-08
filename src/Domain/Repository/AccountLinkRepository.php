@@ -8,7 +8,7 @@ namespace OpenCCK\Domain\Repository;
  * The codes that link the accounts of one member, the attempts to enter them, the links that wait for an owner's
  * card and the journal of links, merges and unlinks.
  *
- * spec: brief/participants.md#связь-учётных-записей
+ * spec: brief/participants.md#связь-аккаунтов
  */
 interface AccountLinkRepository {
     /** Keeps the hash of a new code of a member for $ttl seconds; their former code stops working. */

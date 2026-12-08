@@ -53,15 +53,15 @@ final class InMemoryGroupTalkRepository implements GroupTalkRepository {
         return array_slice($lines, -$limit);
     }
 
-    public function speakers(string $channel, string $chatId, string $threadId, int $seconds): array {
+    public function senders(string $channel, string $chatId, string $threadId, int $seconds): array {
         $since = ($this->clock)() - $seconds;
-        $who = [];
+        $sender = [];
         foreach ($this->talk[$channel . ':' . $chatId . ':' . $threadId] ?? [] as [$at, , $userId]) {
             if ($at >= $since && $userId !== '') {
-                $who[$userId] = true;
+                $sender[$userId] = true;
             }
         }
-        return array_map(strval(...), array_keys($who));
+        return array_map(strval(...), array_keys($sender));
     }
 
     public function forget(string $channel, string $chatId): void {

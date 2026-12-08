@@ -20,11 +20,11 @@ final class PersonalPlaceTest extends TestCase {
         HomeChannel::usePrefixes([]);
     }
 
-    public function testAWebsocketHomeReachesTheChatOfTheIdentity(): void {
+    public function testAWebsocketHomeReachesTheChatOfTheMessengerAccount(): void {
         HomeChannel::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
-        $members->bindIdentity($agentOwner->id, 'ws', 'p' . $agentOwner->id);
+        $members->bindMessengerAccount($agentOwner->id, 'ws', 'p' . $agentOwner->id);
         $channel = new FakeChannel();
 
         $told = (new PersonalPlace($channel, $members, 'ws'))->tell($agentOwner, 'итог');
@@ -50,7 +50,7 @@ final class PersonalPlaceTest extends TestCase {
         HomeChannel::usePrefixes(['slack' => 'slack:']);
         $members = new InMemoryMemberRepository();
         $anna = $members->createVisitor('telegram', '77', 'Анна');
-        $members->moveIdentity('slack', 'U7', $anna->id);
+        $members->moveMessengerAccount('slack', 'U7', $anna->id);
 
         self::assertSame(['telegram', '77'], HomeChannel::personChat($members, $anna->id, 'telegram'), 'nobody wrote: the home channel');
         $members->seen('slack', 'U7', new \DateTimeImmutable('2026-12-05 10:00 UTC'));
@@ -71,7 +71,7 @@ final class PersonalPlaceTest extends TestCase {
         self::assertSame('telegram', HomeChannel::channelOfChat('-100500'), 'a chat without a prefix is of Telegram, as the routing channel takes it');
     }
 
-    public function testATelegramIdentityIsItsChat(): void {
+    public function testATelegramMessengerAccountIsItsChat(): void {
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
 

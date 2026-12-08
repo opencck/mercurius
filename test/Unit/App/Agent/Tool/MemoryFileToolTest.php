@@ -25,7 +25,7 @@ use PHPUnit\Framework\TestCase;
  * spec: brief/memory.md#файл-памяти-места
  */
 final class MemoryFileToolTest extends TestCase {
-    public function testAMemberOfAProjectEditsItsFileAndAStrangerCannot(): void {
+    public function testAMemberOfAProjectEditsItsFileAndAVisitorCannot(): void {
         $sandbox = new FakeSandbox();
         $projects = new InMemoryProjectRepository();
         $conversations = new InMemoryConversationRepository();
@@ -39,14 +39,14 @@ final class MemoryFileToolTest extends TestCase {
         );
         $group = $conversations->openConversation(7, 'telegram', '-100');
         $member = new ToolContext(1, $group, new Member(7, MemberType::Human, Role::admin(), 'member'), new NullCancellation());
-        $stranger = new ToolContext(2, $conversations->openConversation(9, 'telegram', '-100'), new Member(9, MemberType::Human, Role::user(), 'stranger'), new NullCancellation());
+        $visitor = new ToolContext(2, $conversations->openConversation(9, 'telegram', '-100'), new Member(9, MemberType::Human, Role::user(), 'visitor'), new NullCancellation());
 
         $saved = $tool->execute(['action' => 'write', 'content' => "## Правила\nВсё по-английски"], $member);
 
         self::assertFalse($saved->isError, $saved->content);
         self::assertSame("## Правила\nВсё по-английски", $sandbox->files[1]['projects/' . $project->id . '/MEMORY.md'] ?? null, 'in the folder of the project\'s owner');
         self::assertStringContainsString('Всё по-английски', $tool->execute(['action' => 'read'], $member)->content);
-        self::assertTrue($tool->execute(['action' => 'read'], $stranger)->isError);
+        self::assertTrue($tool->execute(['action' => 'read'], $visitor)->isError);
         self::assertTrue($tool->execute(['action' => 'write', 'content' => 'пароль: sk-or-v1-0123456789abcdef0123456789abcdef'], $member)->isError, 'no secrets');
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'read']));
     }

@@ -39,7 +39,7 @@ final class MemberPolicy {
         /**
          * The run is the place itself (a member's private chat, a chat or job of a project): every connection of its
          * context comes without a place on the tools list. Any narrowing closes it — a worker, the self-review, a
-         * stranger in the group get connection tools only by their list.
+         * visitor in the group get connection tools only by their list.
          */
         public readonly bool $mcpOpen = false,
         /**

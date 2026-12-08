@@ -24,19 +24,19 @@ final class MachineCommands {
         private readonly MachineHub $hub,
     ) {}
 
-    public function handle(Member $who, string $argument): string {
+    public function handle(Member $sender, string $argument): string {
         $words = preg_split('~\s+~', trim($argument)) ?: [];
         $verb = strtolower($words[0] ?? '');
         if ($verb === '') {
-            return $this->list($who);
+            return $this->list($sender);
         }
         $id = $words[1] ?? '';
         $machine = ctype_digit($id) ? $this->machines->byId((int) $id) : null;
-        if (!in_array($verb, ['-', 'name'], true) || $machine === null || $machine->status === Machine::REVOKED || !$this->mine($who, $machine)) {
+        if (!in_array($verb, ['-', 'name'], true) || $machine === null || $machine->status === Machine::REVOKED || !$this->mine($sender, $machine)) {
             return t('machine.usage');
         }
         if ($verb === '-') {
-            $this->machines->setStatus($machine->id, Machine::REVOKED, $who->id);
+            $this->machines->setStatus($machine->id, Machine::REVOKED, $sender->id);
             $this->hub->close($machine->id);
             return sprintf(t('machine.disconnected'), $machine->name, $machine->id);
         }
@@ -48,15 +48,15 @@ final class MachineCommands {
         return sprintf(t('machine.renamed'), $machine->id, $name);
     }
 
-    private function list(Member $who): string {
-        $list = array_values(array_filter($this->machines->live(), fn(Machine $m): bool => $this->mine($who, $m)));
+    private function list(Member $sender): string {
+        $list = array_values(array_filter($this->machines->live(), fn(Machine $m): bool => $this->mine($sender, $m)));
         if ($list === []) {
             return t('machine.none');
         }
         return t('machine.list') . "\n" . implode("\n", array_map(fn(Machine $m): string => MachineCards::line($m, $this->hub->online($m->id)), $list)) . "\n\n" . t('machine.usage');
     }
 
-    private function mine(Member $who, Machine $m): bool {
-        return $who->isAgentOwner() || $m->memberId === $who->id;
+    private function mine(Member $sender, Machine $m): bool {
+        return $sender->isAgentOwner() || $m->memberId === $sender->id;
     }
 }

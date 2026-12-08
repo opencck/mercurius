@@ -14,7 +14,7 @@ interface MemberRepository {
     /** @return list<Member> every member, by id */
     public function all(): array;
 
-    public function findByIdentity(string $channel, string $externalId): ?Member;
+    public function findByMessengerAccount(string $channel, string $externalId): ?Member;
 
     /**
      * The first owner of the agent: the one ownership was last passed to while it was passed whole, else the earliest
@@ -52,14 +52,14 @@ interface MemberRepository {
     public function externalId(int $memberId, string $channel): ?string;
 
     /** Gives the member an identity in a channel; an identity that already exists is kept as it is. */
-    public function bindIdentity(int $memberId, string $channel, string $externalId): void;
+    public function bindMessengerAccount(int $memberId, string $channel, string $externalId): void;
 
     /**
-     * spec: brief/participants.md#связь-учётных-записей — the accounts of a member, one per messenger
+     * spec: brief/participants.md#связь-аккаунтов — the accounts of a member, one per messenger
      *
      * @return array<string, string> channel => external id, by channel
      */
-    public function identities(int $memberId): array;
+    public function messengerAccounts(int $memberId): array;
 
     /** The person wrote from this account at this moment; an account of nobody changes nothing. */
     public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void;
@@ -72,10 +72,10 @@ interface MemberRepository {
     public function lastSeen(int $memberId): array;
 
     /** The account passes to a member: added when it is nobody's, taken from its holder otherwise. */
-    public function moveIdentity(string $channel, string $externalId, int $to): void;
+    public function moveMessengerAccount(string $channel, string $externalId, int $to): void;
 
     /** Unbinds the account of a member in a channel; false — they have none there, or it is their last one. */
-    public function unbindIdentity(int $memberId, string $channel): bool;
+    public function unbindMessengerAccount(int $memberId, string $channel): bool;
 
     /**
      * The member of the account from the configuration: an existing one as it is, else a new administrator (a person).

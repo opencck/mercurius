@@ -148,13 +148,13 @@ if ($sandbox !== null) {
     })->ignore();
 }
 // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — a project named by the agent (a private chat about it), else the conversation's active one
-$skillProjectOf = static function (int $conversationId, ?string $name, \OpenCCK\Domain\Entity\Member $who) use ($conversations, $skillProjects): ?\OpenCCK\Domain\Project\Project {
+$skillProjectOf = static function (int $conversationId, ?string $name, \OpenCCK\Domain\Entity\Member $sender) use ($conversations, $skillProjects): ?\OpenCCK\Domain\Project\Project {
     $meta = $conversations->meta($conversationId);
     $here = $meta === null ? null : $skillProjects->active($meta->channel, $meta->chatId, $meta->threadId);
     if ($name !== null && trim($name) !== '') {
         // the project of this chat counts when named, whoever writes: the library then says the writer has no right in
         // it, instead of "no project here" (found on F: a member without a level named the topic's project)
-        return $skillProjects->byName(trim($name), \OpenCCK\Domain\Project\Project::scopeOf($who))
+        return $skillProjects->byName(trim($name), \OpenCCK\Domain\Project\Project::scopeOf($sender))
             ?? ($here !== null && mb_strtolower($here->name) === mb_strtolower(trim($name)) ? $here : null);
     }
     return $here;
@@ -162,9 +162,9 @@ $skillProjectOf = static function (int $conversationId, ?string $name, \OpenCCK\
 $skillUsage = new \OpenCCK\Infrastructure\Repository\PostgresSkillUsageRepository($db);
 $skillLibrary->useUsage($skillUsage);
 // spec: brief/participants.md#доступ-к-проектам-и-передача — the skills of a project are open to its members
-$skillLibrary->useMembers(static fn(\OpenCCK\Domain\Project\Project $project, \OpenCCK\Domain\Entity\Member $who): ?string => $skillProjects->memberLevel($project->id, $who->id));
+$skillLibrary->useMembers(static fn(\OpenCCK\Domain\Project\Project $project, \OpenCCK\Domain\Entity\Member $sender): ?string => $skillProjects->memberLevel($project->id, $sender->id));
 $skillLibrary->useEdits(new \OpenCCK\Infrastructure\Repository\PostgresSkillEditRepository($db));
-$tools->register(new SkillViewTool($skillLibrary, $skillProjectOf, static fn(\OpenCCK\Domain\Entity\Member $who): array => $skillProjects->all(20, \OpenCCK\Domain\Project\Project::scopeOf($who))));
+$tools->register(new SkillViewTool($skillLibrary, $skillProjectOf, static fn(\OpenCCK\Domain\Entity\Member $sender): array => $skillProjects->all(20, \OpenCCK\Domain\Project\Project::scopeOf($sender))));
 $tools->register(new \OpenCCK\App\Agent\Tool\Skills\SkillSaveTool($skillLibrary, $skillProjectOf));
 // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — ordinary SKILL.md skills of other agents, through the SSRF guard
 $skillHttp = HttpClients::guarded($addressGuard);
@@ -281,9 +281,9 @@ $mailKeeper = static function (string $context) use ($members, $skillProjects, $
     return preg_match('~^member:(\d+)$~', $context, $m) === 1 ? $members->find((int) $m[1]) : $agentOwnerDirectory->member();
 };
 // the mailbox of a project is for those who may write in it; elsewhere a chat has no project's mailbox
-$mailContextOf = static function (int $conversationId, Member $who) use ($skillProjectOf, $skillProjects): ?string {
-    $project = $skillProjectOf($conversationId, null, $who);
-    return $project !== null && $project->levelOf($who, $skillProjects->memberLevel($project->id, $who->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true ? 'project:' . $project->id : null;
+$mailContextOf = static function (int $conversationId, Member $sender) use ($skillProjectOf, $skillProjects): ?string {
+    $project = $skillProjectOf($conversationId, null, $sender);
+    return $project !== null && $project->levelOf($sender, $skillProjects->memberLevel($project->id, $sender->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true ? 'project:' . $project->id : null;
 };
 $mcpManager->useSsh(
     $sshEntries->keyArgs(...),
@@ -365,7 +365,7 @@ if ($sandbox !== null) {
         $agentOwnerDirectory,
         $mcpFiles,
         $mcpSecrets,
-        static fn(\Mercurius\Messenger\IncomingCallback $press): ?Member => $members->findByIdentity($channel->name(), $press->userId),
+        static fn(\Mercurius\Messenger\IncomingCallback $press): ?Member => $members->findByMessengerAccount($channel->name(), $press->userId),
     );
     $mcpCardsHolder['cards'] = $mcpCards;
     // spec: brief/skills-mcp.md#установка-и-обновление — sources, the agent's plan, steps by the install's own user, a
@@ -392,8 +392,8 @@ if ($sandbox !== null) {
     // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the agent writes an entry, its card approves it
     $mcpManageTool = new \OpenCCK\App\Mcp\McpManageTool($mcpInstaller);
     $mcpManageTool->useConnections($mcpServers);
-    $mcpManageTool->useEntries(static fn(string $context, string $name, array $entry, Member $who): array => $mcpFiles->request($context, $name, $entry, $who));
-    $mcpManageTool->useEntryRemoval(static fn(string $context, string $name, Member $who): array => $mcpFiles->dismiss($context, $name, $who));
+    $mcpManageTool->useEntries(static fn(string $context, string $name, array $entry, Member $sender): array => $mcpFiles->request($context, $name, $entry, $sender));
+    $mcpManageTool->useEntryRemoval(static fn(string $context, string $name, Member $sender): array => $mcpFiles->dismiss($context, $name, $sender));
     $tools->register($mcpManageTool);
     // the tools of an entry that runs installed code get the classes its approver set (a tool not in the set is
     // irreversible), and such an entry runs only in a context the install is allowed to

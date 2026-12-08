@@ -140,12 +140,12 @@ final class JobManageTool implements Tool {
     }
 
     /** A job is managed by whoever set it, by the owner of the agent, and by those who change its project. */
-    private function manages(Job $job, \OpenCCK\Domain\Entity\Member $who): bool {
-        if ($who->isAgentOwner() || $job->memberId === $who->id) {
+    private function manages(Job $job, \OpenCCK\Domain\Entity\Member $sender): bool {
+        if ($sender->isAgentOwner() || $job->memberId === $sender->id) {
             return true;
         }
         $project = $job->projectId === null ? null : $this->projects?->find($job->projectId);
-        return $project?->levelOf($who, $this->projects?->memberLevel($project->id, $who->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+        return $project?->levelOf($sender, $this->projects?->memberLevel($project->id, $sender->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
     }
 
     /**
@@ -364,15 +364,15 @@ final class JobManageTool implements Tool {
      * @return list<Job>|string
      */
     private function only(array $list, array $args, ToolContext $context): array|string {
-        $who = trim(Args::string($args, 'member') ?? '');
+        $target = trim(Args::string($args, 'member') ?? '');
         $name = trim(Args::string($args, 'project') ?? '');
-        if ($who !== '') {
+        if ($target !== '') {
             if (!$context->member->isAgentOwner()) {
                 return t('tool.job_manage.member_owner_only');
             }
-            $found = $this->member($who);
+            $found = $this->member($target);
             if ($found === null) {
-                return sprintf(t('tool.job_manage.no_member'), $who);
+                return sprintf(t('tool.job_manage.no_member'), $target);
             }
             $list = array_values(array_filter($list, static fn(Job $j): bool => $j->memberId === $found));
         }
@@ -387,13 +387,13 @@ final class JobManageTool implements Tool {
     }
 
     /** A member by "#id", an id or a name. */
-    private function member(string $who): ?int {
-        $id = ltrim($who, '#');
+    private function member(string $sender): ?int {
+        $id = ltrim($sender, '#');
         if (ctype_digit($id)) {
             return $this->members?->find((int) $id)?->id;
         }
         foreach ($this->members?->all() ?? [] as $member) {
-            if (mb_strtolower((string) $member->displayName) === mb_strtolower($who)) {
+            if (mb_strtolower((string) $member->displayName) === mb_strtolower($sender)) {
                 return $member->id;
             }
         }

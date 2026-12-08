@@ -39,24 +39,24 @@ final class BanList implements CallbackHandler {
         private readonly ?ProjectRepository $projects = null,
     ) {}
 
-    public function command(Member $who, string $argument, string $chatId, ?string $replyTo): void {
+    public function command(Member $sender, string $argument, string $chatId, ?string $replyTo): void {
         $argument = trim($argument);
         if ($argument === '') {
-            [$text, $rows] = $this->view($who);
+            [$text, $rows] = $this->view($sender);
             $this->channel->send(new OutgoingMessage($chatId, $text, $replyTo, disableLinkPreview: true, buttons: $rows));
             return;
         }
         /** @var list<string> $parts */
         $parts = preg_split('~\s+~u', $argument) ?: [];
         if (strtolower($parts[0]) === 'remove') {
-            $this->channel->send(new OutgoingMessage($chatId, $this->remove($who, (int) ltrim($parts[1] ?? '', '#')), $replyTo));
+            $this->channel->send(new OutgoingMessage($chatId, $this->remove($sender, (int) ltrim($parts[1] ?? '', '#')), $replyTo));
             return;
         }
-        $this->channel->send(new OutgoingMessage($chatId, $this->set($who, $parts), $replyTo, disableLinkPreview: true));
+        $this->channel->send(new OutgoingMessage($chatId, $this->set($sender, $parts), $replyTo, disableLinkPreview: true));
     }
 
     /** @param list<string> $parts the words of the command: an area, then what */
-    private function set(Member $who, array $parts): string {
+    private function set(Member $sender, array $parts): string {
         $kind = strtolower($parts[0] ?? '');
         // the old word of the command, accepted for one release
         $kind = $kind === 'participant' ? 'member' : $kind;
@@ -64,7 +64,7 @@ final class BanList implements CallbackHandler {
         $memberId = $kind === 'member' ? $this->member($target) : null;
         $area = match ($kind) {
             'all', 'member' => '',
-            'project' => $this->project($who, $target),
+            'project' => $this->project($sender, $target),
             'job' => ctype_digit($target) ? 'job:' . (int) $target : null,
             default => null,
         };
@@ -73,14 +73,14 @@ final class BanList implements CallbackHandler {
             return t('agent.bans.usage');
         }
         // spec: brief/agent-loop.md#запреты — the owner of a project bans in their project only
-        if (!$who->isAgentOwner() && ($kind !== 'project' || $area === '')) {
+        if (!$sender->isAgentOwner() && ($kind !== 'project' || $area === '')) {
             return t('agent.bans.project_only');
         }
         $key = self::key($rest);
         if ($key === null) {
             return t('agent.bans.usage');
         }
-        $ban = $this->approvals->addBan($memberId, $area, $key, null, $who->id);
+        $ban = $this->approvals->addBan($memberId, $area, $key, null, $sender->id);
         $this->logger->info('Ban saved by command', ['ban' => $ban->id, 'area' => $area, 'member' => $memberId]);
         return sprintf(t('agent.bans.set'), $ban->id, GrantKeys::label($key), $this->scope($ban));
     }
@@ -101,7 +101,7 @@ final class BanList implements CallbackHandler {
         };
     }
 
-    private function remove(Member $who, int $id): string {
+    private function remove(Member $sender, int $id): string {
         $ban = null;
         foreach ($this->approvals->bans() as $one) {
             if ($one->id === $id) {
@@ -111,7 +111,7 @@ final class BanList implements CallbackHandler {
         if ($ban === null) {
             return sprintf(t('agent.bans.none'), $id);
         }
-        if (!$this->mayLift($who, $ban)) {
+        if (!$this->mayLift($sender, $ban)) {
             return t('agent.bans.not_yours');
         }
         $this->approvals->removeBan($id);
@@ -120,15 +120,15 @@ final class BanList implements CallbackHandler {
     }
 
     /** The owner of the agent lifts any; the owner of a project — a ban of their project set by someone but the owner of the agent. */
-    private function mayLift(Member $who, Ban $ban): bool {
-        if ($who->isAgentOwner()) {
+    private function mayLift(Member $sender, Ban $ban): bool {
+        if ($sender->isAgentOwner()) {
             return true;
         }
         if (!str_starts_with($ban->area, 'project:')) {
             return false;
         }
         $project = $this->projects?->find((int) substr($ban->area, 8));
-        if ($project === null || $project->ownerId !== $who->id) {
+        if ($project === null || $project->ownerId !== $sender->id) {
             return false;
         }
         $setter = $ban->createdBy === null ? null : $this->members->find($ban->createdBy);
@@ -136,17 +136,17 @@ final class BanList implements CallbackHandler {
     }
 
     /** Whether a member sees a ban in their list: the owner of the agent all, the owner of a project those of it. */
-    private function sees(Member $who, Ban $ban): bool {
-        if ($who->isAgentOwner()) {
+    private function sees(Member $sender, Ban $ban): bool {
+        if ($sender->isAgentOwner()) {
             return true;
         }
         $project = str_starts_with($ban->area, 'project:') ? $this->projects?->find((int) substr($ban->area, 8)) : null;
-        return $project !== null && $project->ownerId === $who->id;
+        return $project !== null && $project->ownerId === $sender->id;
     }
 
     /** @return array{string, list<list<Button>>} */
-    private function view(Member $who): array {
-        $bans = array_values(array_filter($this->approvals->bans(), fn(Ban $b): bool => $this->sees($who, $b)));
+    private function view(Member $sender): array {
+        $bans = array_values(array_filter($this->approvals->bans(), fn(Ban $b): bool => $this->sees($sender, $b)));
         if ($bans === []) {
             return [t('agent.bans.empty') . "\n\n" . t('agent.bans.usage'), []];
         }
@@ -154,7 +154,7 @@ final class BanList implements CallbackHandler {
         $rows = [];
         foreach (array_slice($bans, 0, self::SHOWN) as $ban) {
             $lines[] = sprintf('#%d · %s · %s', $ban->id, $this->scope($ban), $ban->label ?? GrantKeys::label($ban->key));
-            if ($this->mayLift($who, $ban)) {
+            if ($this->mayLift($sender, $ban)) {
                 $rows[] = [new Button(sprintf(t('agent.bans.btn_lift'), $ban->id), sprintf('%s:x:%d', self::PREFIX, $ban->id))];
             }
         }
@@ -163,15 +163,15 @@ final class BanList implements CallbackHandler {
 
     /** spec: brief/agent-loop.md#запреты — a ban is lifted from the list by its button */
     public function handleCallback(IncomingCallback $callback): void {
-        $who = $this->members->findByIdentity($callback->channel, $callback->userId);
-        if (preg_match('~^bn:x:(\d+)$~', $callback->data, $m) !== 1 || $who === null) {
+        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        if (preg_match('~^bn:x:(\d+)$~', $callback->data, $m) !== 1 || $presser === null) {
             $this->channel->answerCallback($callback->callbackId);
             return;
         }
-        $answer = $this->remove($who, (int) $m[1]);
+        $answer = $this->remove($presser, (int) $m[1]);
         $this->channel->answerCallback($callback->callbackId, mb_substr($answer, 0, 190));
         if ($callback->messageId !== null) {
-            [$text, $rows] = $this->view($who);
+            [$text, $rows] = $this->view($presser);
             $this->channel->edit($callback->chatId, $callback->messageId, $text, buttons: $rows);
         }
     }
@@ -185,13 +185,13 @@ final class BanList implements CallbackHandler {
         };
     }
 
-    private function member(string $who): ?int {
-        $id = ltrim($who, '#');
+    private function member(string $sender): ?int {
+        $id = ltrim($sender, '#');
         if (ctype_digit($id)) {
             return $this->members->find((int) $id)?->id;
         }
         foreach ($this->members->all() as $member) {
-            if ($who !== '' && mb_strtolower((string) $member->displayName) === mb_strtolower($who)) {
+            if ($sender !== '' && mb_strtolower((string) $member->displayName) === mb_strtolower($sender)) {
                 return $member->id;
             }
         }
@@ -199,8 +199,8 @@ final class BanList implements CallbackHandler {
     }
 
     /** "project:N" of a project the member sees, by number or a one-word name; null — none. */
-    private function project(Member $who, string $name): ?string {
-        $project = ctype_digit($name) ? $this->projects?->find((int) $name) : $this->projects?->byName($name, Project::scopeOf($who));
-        return $project === null || !$project->visibleTo($who) ? null : 'project:' . $project->id;
+    private function project(Member $sender, string $name): ?string {
+        $project = ctype_digit($name) ? $this->projects?->find((int) $name) : $this->projects?->byName($name, Project::scopeOf($sender));
+        return $project === null || !$project->visibleTo($sender) ? null : 'project:' . $project->id;
     }
 }

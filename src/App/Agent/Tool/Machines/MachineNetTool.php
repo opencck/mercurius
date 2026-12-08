@@ -192,13 +192,13 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
         return ToolResult::ok(sprintf(t('tool.machine_net.allowed'), $host, $port, $machine->name, $machine->id));
     }
 
-    private function listed(Machine $machine, string $ctx, Member $who): string {
+    private function listed(Machine $machine, string $ctx, Member $sender): string {
         $lines = [];
         foreach ($this->net->directions($machine->id, $ctx) as $d) {
             $lines[] = sprintf('%s:%d', $d['host'], $d['port']);
         }
         $out = $lines === [] ? sprintf(t('tool.machine_net.no_directions'), $machine->name) : sprintf(t('tool.machine_net.directions'), $machine->name) . "\n" . implode("\n", $lines);
-        foreach ($this->net->keysOf($who->id) as $key) {
+        foreach ($this->net->keysOf($sender->id) as $key) {
             if ($key->machineId === $machine->id && $key->context === $ctx) {
                 $out .= "\n" . ($key->kind === MachineDoorKey::ROUTE
                     ? sprintf(t('tool.machine_net.route_line'), $key->label)
@@ -209,7 +209,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
     }
 
     /** Door credentials as a secret of the context: the model sees the name only. */
-    private function route(Machine $machine, string $ctx, ?int $project, Member $who): ToolResult {
+    private function route(Machine $machine, string $ctx, ?int $project, Member $sender): ToolResult {
         $name = 'MACHINE_' . $machine->id . '_ROUTE';
         // one route per machine and context: the secret is shared there, so every older one goes, whoever made it
         foreach ($this->net->keysTo($machine->id) as $old) {
@@ -218,9 +218,9 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
             }
         }
         $password = bin2hex(random_bytes(32));
-        $id = $this->net->addKey(hash('sha256', $password), $who->id, $ctx, $machine->id, MachineDoorKey::ROUTE, null, null, $name, null);
+        $id = $this->net->addKey(hash('sha256', $password), $sender->id, $ctx, $machine->id, MachineDoorKey::ROUTE, null, null, $name, null);
         try {
-            ($this->storeSecret)($name, sprintf('socks5h://%s%d:%s@%s:%d', MachineDoor::LOGIN_PREFIX, $id, $password, $this->doorHost, $this->doorPort), $who, $project);
+            ($this->storeSecret)($name, sprintf('socks5h://%s%d:%s@%s:%d', MachineDoor::LOGIN_PREFIX, $id, $password, $this->doorHost, $this->doorPort), $sender, $project);
         } catch (Throwable $e) {
             $this->net->revokeKey($id);
             return ToolResult::error(sprintf(t('tool.machine_net.no_secret'), $e->getMessage()));

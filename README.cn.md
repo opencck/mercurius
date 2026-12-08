@@ -13,7 +13,7 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 - **Telegram：** webhook 或长轮询、流式回答、Markdown、长消息拆分、文件和按钮。智能体能看到消息编号、回复所针对的消息，以及写下它自己消息的那次运行。
 - **智能体循环：** 工具；对轮次、token 和时间的限制在代码中强制执行；重启后仍可继续的运行；上下文压缩；按请求选择的模型角色（OpenRouter 和 OpenAI API）。
 - **审批：** 不可逆的操作（`git push`、`ssh`、上传、非 GET 的 HTTP、在频道发帖、携带密钥的请求）会等待所有者的卡片；“始终允许”会为该确切的操作和目标保存一项授权。
-- **参与者：** 陌生人等待所有者决定（在群组中遇到的陌生人也一样）；每位参与者都有自己的工具、限制、项目和记忆。
+- **成员：** 访客等待智能体所有者决定（在群组中遇到的访客也一样）；每位成员都有自己的工具、限制、项目和记忆。
 - **记忆：** 带来源的分层事实、按语义搜索、`/memory`、`/forget`、夜间整合。
 - **服务器：** 密钥保险库、服务器登记表、带命令策略和日志的 SSH、经由 VLESS 的路由。
 - **互联网：** 通过 SearXNG、Brave、Tavily 或带网络搜索的模型进行网络搜索；读取网页和文档；运行在独立容器中的浏览器。
@@ -24,7 +24,7 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 - **思考强度与剩余额度：** 按角色设置思考强度（`LLM_<角色>_REASONING_EFFORT`），可用 `/effort` 在上下文中覆盖；委派的部分由智能体自行设置强度。订阅与密钥的剩余额度（OpenRouter、Kimi、Claude、Antigravity、ChatGPT）——智能体可查询，并显示在 `/usage` 中；不在订阅计划内的模型会暂时跳过。
 - **智能体网络：** Mercurius 实例之间通过 A2A 互相分配任务，以密钥相互识别：等待回答的调用、分给多个邻居再合并的部分、取消、截止时间、沿链路传递的花费。
 - **给邻居的模型：** 所有者把某个提供方的模型提供给一个智能体或角色（`/peer give`，或由智能体在所有者确认后操作）；接收方把它们视为提供方 `peer-<邻居>`，无需付费，由提供方付费，并用按天、周或月的上限加以约束。别名隐藏真实名称；图片、语音和视频同样可用；邻居处的花费显示在 `/usage` 和追踪中。
-- **WebSocket API：** 第二个通道：带 `Authorization: Bearer <key>` 的 `GET /api/ws`；所有者用 `/apikey new <participant>` 向参与者签发密钥；消息、按钮和文件的 JSON 帧。
+- **WebSocket API：** 第二个通道：带 `Authorization: Bearer <key>` 的 `GET /api/ws`；所有者用 `/apikey new <member>` 向成员签发密钥；消息、按钮和文件的 JSON 帧。
 - **自我改进：** 智能体回顾自己的轨迹，提出对其提示词的补充和模型角色的变更；变更需通过评估集和所有者的卡片，并且可以回滚（`/prompt`、`/models`、`/proposals`）。
 - **导出和导入：** `/export <password>` 把整个智能体（数据库、数据、工作文件夹、设置）打包成由密码加密的归档；`/import` 用归档替换一个智能体，或只取其记忆或技能。
 - **运维：** 在对话中修改设置（`/settings`、`/set`、`/restart`）、智能体的语言（`AGENT_LANGUAGE`，默认为俄语）、轨迹和花费、Prometheus 指标、备份和恢复（`bin/backup.sh`、`bin/restore.sh`）、一条命令完成更新（`bin/update.sh`）、安装检查（`/doctor`）、评估集。
@@ -57,7 +57,7 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 | [`mercurius-media-docs`](https://github.com/opencck/mercurius-media-docs) | `services/media-docs` | `media-docs` | `MEDIA_DOCS_TOKEN` | 办公文档和 PDF 的文本；新建 docx、xlsx、pptx |
 | [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`、`CLAUDE_CODE_UID`、`CLAUDE_CODE_GID` | 通过官方 Claude Code 使用所有者订阅的 Claude：模型 `claude:<模型>`。在所有者私聊中用 `/claude login` 登录（或把 `claude setup-token` 的令牌设为 `CLAUDE_CODE_OAUTH_TOKEN`），然后把模型加入类别列表。除非 `CLAUDE_CODE_EXTRA_USAGE` 允许，否则拒绝套餐外付费 |
 | [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | 在本机把语音转成文字（faster-whisper）；只需 profile 和令牌：模块可用且未指定语音模型时，由它识别语音 |
-| [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | 内置技能：智能体如何把参与者的 `MEMORY.md` 保持在限额之内 |
+| [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | 内置技能：智能体如何把成员的 `MEMORY.md` 保持在限额之内 |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | 内置技能：压缩对话时所写摘要的模板 |
 | [`mercurius-skill-creator`](https://github.com/opencck/mercurius-skill-creator) | `skills/skill-creator` | — | — | 内置技能：智能体如何创建和改进自己的技能（启动时加载，无服务） |
 | [`mercurius-mcp-ssh`](https://github.com/opencck/mercurius-mcp-ssh) | `mcp/ssh` | — | — | 随附的 MCP，启动时安装到沙箱：SSH 服务器是 `.mcp.json` 中的一个条目 |

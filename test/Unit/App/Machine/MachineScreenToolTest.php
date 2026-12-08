@@ -103,25 +103,25 @@ final class MachineScreenToolTest extends AsyncTestCase {
         return "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', $w, $h) . "\x08\x06\x00\x00\x00" . str_repeat("\0", 100);
     }
 
-    private function policy(Member $who): MemberPolicy {
-        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $who->id);
+    private function policy(Member $sender): MemberPolicy {
+        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $sender->id);
     }
 
     /**
      * @param array<string, mixed> $args
      * @return array<string, mixed>
      */
-    private function prepare(array $args, ?Member $who = null): array {
-        $who ??= $this->agentOwner;
-        $prepared = $this->tool->prepare($args, $who, $this->policy($who), new NullCancellation());
+    private function prepare(array $args, ?Member $sender = null): array {
+        $sender ??= $this->agentOwner;
+        $prepared = $this->tool->prepare($args, $sender, $this->policy($sender), new NullCancellation());
         self::assertIsArray($prepared, is_string($prepared) ? $prepared : '');
         return $prepared;
     }
 
     /** @param array<string, mixed> $args */
-    private function call(array $args, ?Member $who = null): ToolResult {
-        $who ??= $this->agentOwner;
-        return $this->tool->execute($args, new ToolContext(1, 1, $who, new NullCancellation(), $this->policy($who), approved: true));
+    private function call(array $args, ?Member $sender = null): ToolResult {
+        $sender ??= $this->agentOwner;
+        return $this->tool->execute($args, new ToolContext(1, 1, $sender, new NullCancellation(), $this->policy($sender), approved: true));
     }
 
     public function testAShotIsDescribedAndMarksTheRun(): void {

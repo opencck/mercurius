@@ -143,7 +143,7 @@ final class ProjectPoliciesTest extends TestCase {
         $this->projects->share($this->project->id, $this->bob->id, 'write', $this->alice->id);
         $carol = $this->member('53', 'Кэрол');
         $this->projects->share($this->project->id, $carol->id, 'read', $this->alice->id);
-        $stranger = $this->member('54', 'Дэйв');
+        $visitor = $this->member('54', 'Дэйв');
 
         $bob = $this->rights->forRun($this->project, $this->bob);
         $reader = $this->rights->forRun($this->project, $carol);
@@ -153,7 +153,7 @@ final class ProjectPoliciesTest extends TestCase {
         self::assertFalse($bob->readOnly);
         self::assertNotNull($reader);
         self::assertTrue($reader->readOnly);
-        self::assertNull($this->rights->forRun($this->project, $stranger), 'no access — the usual rights');
+        self::assertNull($this->rights->forRun($this->project, $visitor), 'no access — the usual rights');
     }
 
     public function testAProjectPassedOnIsNarrowedToItsNewAgentOwner(): void {

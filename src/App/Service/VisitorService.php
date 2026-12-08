@@ -24,12 +24,12 @@ use Psr\Log\NullLogger;
 use function Mercurius\I18n\t;
 
 /**
- * A stranger who writes becomes a pending visitor, and the owner gets one card: let them talk (no tools), make them a
- * user or an admin, or refuse. Until the owner decides, the stranger gets a short notice and the model is not called.
+ * A visitor who writes becomes a pending visitor, and the owner gets one card: let them talk (no tools), make them a
+ * user or an admin, or refuse. Until the owner decides, the visitor gets a short notice and the model is not called.
  * Once let in, the visitor is told so; a refusal is not announced.
  *
  * spec: brief/participants.md#участники-люди-и-агенты — an unknown writer is shown to the owner, who decides
- * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — hermes lets a stranger in only after the owner
+ * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — hermes lets a visitor in only after the owner
  *      approves a one-time code in the server CLI; here the owner decides with a button in their own chat instead, so
  *      there is no code to leak or guess, and the decision is taken once in the database
  */
@@ -38,14 +38,14 @@ final class VisitorService implements CallbackHandler {
     public const LET_IN_TALK = 'service.visitor_service.let_in_talk';
     public const LET_IN_USER = 'service.visitor_service.let_in_user';
     public const LET_IN_ADMIN = 'service.visitor_service.let_in_admin';
-    /** The stranger's first message shown on the card, cut to this many characters. */
+    /** The visitor's first message shown on the card, cut to this many characters. */
     private const PREVIEW = 500;
-    /** Strangers of one group with their own card; the next ones share one summary card of the group. */
+    /** Visitors of one group with their own card; the next ones share one summary card of the group. */
     public const GROUP_SINGLE_CARDS = 2;
     /** Names shown on a summary card; the rest is a count. */
     private const SUMMARY_NAMES = 30;
 
-    /** @var array<string, int> strangers of a group shown on own cards, by chat */
+    /** @var array<string, int> visitors of a group shown on own cards, by chat */
     private array $singles = [];
     /** @var array<string, int> the summary of a group, by chat */
     private array $summaryOf = [];
@@ -63,11 +63,11 @@ final class VisitorService implements CallbackHandler {
     ) {}
 
     /**
-     * Creates a pending visitor for a stranger and shows them to the owner once.
+     * Creates a pending visitor for a visitor and shows them to the owner once.
      *
-     * @param string|null $group the title of the group the stranger wrote in; null — a private chat
-     * @param string|null $groupChat the chat of that group: after a few strangers of one group the next ones share a
-     *                               summary card (spec: brief/channels.md#группа — one card of strangers in a big group)
+     * @param string|null $group the title of the group the visitor wrote in; null — a private chat
+     * @param string|null $groupChat the chat of that group: after a few visitors of one group the next ones share a
+     *                               summary card (spec: brief/channels.md#группа — one card of visitors in a big group)
      */
     public function admit(IncomingMessage $message, ?string $group = null, ?string $groupChat = null): Member {
         $visitor = $this->members->createVisitor($message->channel, $message->userId, $message->displayName ?? $message->userName);
@@ -81,12 +81,12 @@ final class VisitorService implements CallbackHandler {
         }
         $text = trim($message->text);
         $preview = mb_strlen($text) > self::PREVIEW ? mb_substr($text, 0, self::PREVIEW) . '…' : $text;
-        $who = self::who($visitor, $message->userName, $message->userId);
+        $name = self::who($visitor, $message->userName, $message->userId);
         $said = SecretMasker::mask($preview === '' ? t('service.visitor.ne_tekst') : $preview);
         $card = $group === null
-            ? sprintf(t('service.visitor.novyy_sobesednik_napisal_chto_emu'), $who, $said)
-            : sprintf(t('service.visitor.in_group'), $group, $who, $said);
-        // the stranger's words may carry a link: no preview of it in the owner's card
+            ? sprintf(t('service.visitor.novyy_sobesednik_napisal_chto_emu'), $name, $said)
+            : sprintf(t('service.visitor.in_group'), $group, $name, $said);
+        // the visitor's words may carry a link: no preview of it in the owner's card
         // spec: brief/participants.md#свои-роли — the card offers the roles in their order
         $buttons = array_map(static fn(Role $role): Button => new Button(RoleCatalog::label($role), sprintf('pv:%d', $visitor->id) . RoleCatalog::code($role)), Role::grantable());
         $buttons[] = new Button(t('service.visitor.otkazat'), sprintf('pv:%d:r', $visitor->id));
@@ -121,8 +121,8 @@ final class VisitorService implements CallbackHandler {
         if (AgentOwnerDirectory::isAgentOwner($this->agentOwnerChatId, $callback->userId)) {
             return null;
         }
-        $who = $this->members->findByIdentity($callback->channel, $callback->userId);
-        return $who !== null && $who->status === MemberStatus::Active && ($who->isAgentOwner() || $who->role->may(Permission::Admit)) ? ($who->isAgentOwner() ? null : $who) : false;
+        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        return $presser !== null && $presser->status === MemberStatus::Active && ($presser->isAgentOwner() || $presser->role->may(Permission::Admit)) ? ($presser->isAgentOwner() ? null : $presser) : false;
     }
 
     public function handleCallback(IncomingCallback $callback): void {
@@ -176,7 +176,7 @@ final class VisitorService implements CallbackHandler {
         $this->logger->info('Visitor decided', ['visitor' => $decided->id, 'role' => $role->value, 'status' => $status->value]);
     }
 
-    /** Adds a stranger to the summary card of the group: sent once, then edited. */
+    /** Adds a visitor to the summary card of the group: sent once, then edited. */
     private function summarize(string $chat, string $title, Member $visitor, IncomingMessage $message): void {
         $id = $this->summaryOf[$chat] ?? null;
         if ($id === null) {
@@ -202,7 +202,7 @@ final class VisitorService implements CallbackHandler {
         }
     }
 
-    /** One press decides every stranger still waiting on the summary; a new summary starts for the next ones. */
+    /** One press decides every visitor still waiting on the summary; a new summary starts for the next ones. */
     private function decideSummary(IncomingCallback $callback, int $id, bool $talk): void {
         $summary = $this->summaries[$id] ?? null;
         if ($summary === null) {

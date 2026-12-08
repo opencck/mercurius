@@ -16,7 +16,7 @@ use OpenCCK\Test\Support\ScriptedLlm;
 use function Mercurius\I18n\t;
 
 /**
- * spec: brief/participants.md#связь-учётных-записей — /link and /unlink in a private chat
+ * spec: brief/participants.md#связь-аккаунтов — /link and /unlink in a private chat
  */
 final class ChatLinkCommandsTest extends AsyncTestCase {
     private AgentStack $stack;
@@ -39,14 +39,14 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
         $this->stack->chat->handle(new \Mercurius\Messenger\IncomingMessage('ws', 'ws:w1', 'w1', null, 'Ws', $text, (string) mt_rand(), null, true, new \DateTimeImmutable(), (string) mt_rand()));
     }
 
-    public function testAStrangerWithACodeIsNotAVisitor(): void {
+    public function testAUnknownWithACodeIsNotAVisitor(): void {
         $anna = $this->stack->members->createVisitor('telegram', '10', 'Анна');
         $this->stack->members->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
         $code = $this->code('10');
 
         $this->sayInWs('/link ' . $code);
 
-        self::assertSame($anna->id, $this->stack->members->findByIdentity('ws', 'w1')?->id, 'the account is Anna’s, no visitor was made');
+        self::assertSame($anna->id, $this->stack->members->findByMessengerAccount('ws', 'w1')?->id, 'the account is Anna’s, no visitor was made');
         $sent = $this->stack->channel->texts('send');
         self::assertSame(sprintf(t('link.linked'), 'WebSocket API'), end($sent));
         self::assertCount(2, $this->stack->members->all(), 'the owner and Anna only');
@@ -80,7 +80,7 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
 
         $this->sayInWs('/link ' . $code . "\nспасибо");
 
-        self::assertSame($anna->id, $this->stack->members->findByIdentity('ws', 'w1')?->id);
+        self::assertSame($anna->id, $this->stack->members->findByMessengerAccount('ws', 'w1')?->id);
     }
 
     public function testUnlinkTheLastAccount(): void {

@@ -62,8 +62,8 @@ final class HttpRequestToolTest extends AsyncTestCase {
         $missing = $tool->execute(['url' => 'https://example.com/', 'secret' => 'nope'], self::context());
         self::assertTrue($missing->isError);
         self::assertStringContainsString('openrouter-management', $missing->content, 'the error lists the secrets there are');
-        $stranger = new Member(2, MemberType::Human, Role::user(), null);
-        self::assertTrue($tool->execute($args, new ToolContext(1, 1, $stranger, new NullCancellation()))->isError, 'only the owner of the secret uses it');
+        $visitor = new Member(2, MemberType::Human, Role::user(), null);
+        self::assertTrue($tool->execute($args, new ToolContext(1, 1, $visitor, new NullCancellation()))->isError, 'only the owner of the secret uses it');
     }
 
     public function testASecretNeverFollowsARedirectAwayAndMayGoOverHttp(): void {
@@ -169,7 +169,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
             'http://echo.example/anything?secret=agent-value-1' => [200, ['content-type' => 'text/plain'], 'ok'],
             'http://echo.example/anything?secret=owner-value-1' => [200, ['content-type' => 'text/plain'], 'ok'],
         ]);
-        $tool = new HttpRequestTool($this->http, new AddressGuard(static fn(string $host): array => ['93.184.216.34']), $vault, projectOf: static fn(int $conversation, Member $who): int => 5);
+        $tool = new HttpRequestTool($this->http, new AddressGuard(static fn(string $host): array => ['93.184.216.34']), $vault, projectOf: static fn(int $conversation, Member $sender): int => 5);
         $tool->useLayers($secrets->outside(...));
         $member = new ToolContext(1, 1, new Member(7, MemberType::Human, Role::user(), 'Member'), new NullCancellation());
         $call = static fn(string $name): array => ['url' => 'http://echo.example/anything?secret={{secret:' . $name . '}}'];

@@ -114,9 +114,9 @@ final class ProjectRemovalTest extends AsyncTestCase {
 
         self::assertFalse($result->isError, $result->content);
         self::assertSame(['projectOwner' => true, 'agent' => false, 'by' => 1], $inherit->of('project:' . $id));
-        $stranger = new Member(5, MemberType::Human, Role::user(), 'Коля');
+        $visitor = new Member(5, MemberType::Human, Role::user(), 'Коля');
         $this->projects->share($id, 5, 'full', 1);
-        self::assertTrue($this->tool->execute(['action' => 'inherit', 'project' => 'Сайт', 'layer' => 'agent', 'on' => true], new ToolContext(1, 1, $stranger, new NullCancellation()))->isError, 'the agent\'s secrets — only an owner of the agent');
+        self::assertTrue($this->tool->execute(['action' => 'inherit', 'project' => 'Сайт', 'layer' => 'agent', 'on' => true], new ToolContext(1, 1, $visitor, new NullCancellation()))->isError, 'the agent\'s secrets — only an owner of the agent');
     }
 
     public function testOnlyTheAgentOwnerOfTheProjectDeletesIt(): void {

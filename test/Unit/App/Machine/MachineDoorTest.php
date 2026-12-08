@@ -179,17 +179,17 @@ final class MachineDoorTest extends AsyncTestCase {
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $member = $members->setRole($members->createVisitor('telegram', '7', 'Roman')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
-        $stranger = $members->setRole($members->createVisitor('telegram', '8', 'Ivan')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $visitor = $members->setRole($members->createVisitor('telegram', '8', 'Ivan')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         self::assertNotNull($member);
-        self::assertNotNull($stranger);
+        self::assertNotNull($visitor);
         $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
         $project = $projects->create('lab', 'goal', $member->id);
-        $other = $projects->create('other', 'goal', $stranger->id);
+        $other = $projects->create('other', 'goal', $visitor->id);
         $in = MachineDoor::projectMembership($projects, $members);
 
         self::assertTrue($in($agentOwner->id, $project->id), 'the owner of the agent');
         self::assertTrue($in($member->id, $project->id), 'the owner of the project');
-        self::assertFalse($in($stranger->id, $project->id));
+        self::assertFalse($in($visitor->id, $project->id));
         self::assertFalse($in($member->id, $other->id));
         self::assertFalse($in($member->id, 999), 'no such project');
         self::assertFalse($in(999, $project->id), 'no such member');

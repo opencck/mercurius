@@ -89,9 +89,9 @@ final class MemoryCards implements CallbackHandler {
     public function show(Proposal $proposal): bool {
         $chatId = AgentOwnerDirectory::chat($this->agentOwnerChatId);
         // spec: brief/memory.md#постоянное-разрешение — what sleep found, in a member's memory too, goes to the owner
-        $who = $proposal->provenance === Proposal::SLEEP ? null : $this->memberOf($proposal);
-        if ($who !== null) {
-            $chatId = $this->members->externalId($who, $this->channel->name()) ?? AgentOwnerDirectory::chat($this->agentOwnerChatId);
+        $sender = $proposal->provenance === Proposal::SLEEP ? null : $this->memberOf($proposal);
+        if ($sender !== null) {
+            $chatId = $this->members->externalId($sender, $this->channel->name()) ?? AgentOwnerDirectory::chat($this->agentOwnerChatId);
         }
         // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — a fact the agent wrote itself comes as a notice the owner
         //       may undo with one press; anything else waits for the owner's decision
@@ -121,7 +121,7 @@ final class MemoryCards implements CallbackHandler {
             return;
         }
         $approve = $match[2] !== 'r';
-        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
         $card = $this->store->proposal((int) $match[1]);
         $kind = $card === null ? null : self::always($card);
         // a standing permission is the owner's to give, and only on a card of sleep
@@ -167,7 +167,7 @@ final class MemoryCards implements CallbackHandler {
 
     /** The owner undoes a fact the agent wrote: it is forgotten, as by /forget. */
     private function forgetWritten(IncomingCallback $callback, int $factId): void {
-        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
         $scope = $this->store->fact($factId)?->scope;
         // the owner forgets any fact; a member — one of their own memory
         $mine = $presser !== null && $scope === \Mercurius\Memory\App\Audience::member($presser->id);
@@ -184,7 +184,7 @@ final class MemoryCards implements CallbackHandler {
 
     /** The owner decides any proposal; a member only one of their own memory. */
     private function mayDecide(IncomingCallback $callback, int $id): bool {
-        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
         if ($presser !== null && $presser->isAgentOwner()) {
             return true;
         }

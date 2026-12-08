@@ -39,13 +39,13 @@ final class McpCommands {
      * spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — the commands work in the private
      *       context of the one who writes, member:<id>
      */
-    public function handle(string $argument, \OpenCCK\Domain\Entity\Member $who): string {
-        $context = 'member:' . $who->id;
+    public function handle(string $argument, \OpenCCK\Domain\Entity\Member $sender): string {
+        $context = 'member:' . $sender->id;
         // another context: /mcp project:<number>: … or /mcp member:<number>: …
         if (preg_match('~^\s*((?:project|member):\d+|owners):\s*(.*)$~s', $argument, $m) === 1) {
             $context = $m[1];
             $argument = $m[2];
-            if (!$this->mayManage($context, $who)) {
+            if (!$this->mayManage($context, $sender)) {
                 return t('service.mcp_commands.not_yours');
             }
         }
@@ -59,7 +59,7 @@ final class McpCommands {
                 '' => $this->list($context),
                 'add' => $this->add($context, $name, $parts[2] ?? '', $parts[3] ?? null),
                 'stdio' => $command === null || trim($command) === '' || $name === '' ? t('service.mcp_commands.stdio_usage') : $this->add($context, $name, 'stdio:' . trim($command), $parts[2] ?? null),
-                'on' => $this->files?->approve($context, $name, $who) ?? $this->manager->approve($context, $name, new TimeoutCancellation(60)),
+                'on' => $this->files?->approve($context, $name, $sender) ?? $this->manager->approve($context, $name, new TimeoutCancellation(60)),
                 'off' => ($this->files?->switch($context, $name, false) ?? $this->manager->disable($context, $name)) ? sprintf(t('service.mcp_commands.mcp_server_vyklyuchen'), $name) : sprintf(t('service.mcp_commands.mcp_servera_net'), $name),
                 'remove' => ($this->files?->drop($context, $name) ?? $this->manager->remove($context, $name)) ? sprintf(t('service.mcp_commands.mcp_server_udalen'), $name) : sprintf(t('service.mcp_commands.mcp_servera_net'), $name),
                 'tools' => $this->tools($context, $name, $parts[2] ?? '', $parts[3] ?? ''),
@@ -77,8 +77,8 @@ final class McpCommands {
      *
      * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
      */
-    private function mayManage(string $context, \OpenCCK\Domain\Entity\Member $who): bool {
-        if ($who->isAgentOwner()) {
+    private function mayManage(string $context, \OpenCCK\Domain\Entity\Member $sender): bool {
+        if ($sender->isAgentOwner()) {
             return true;
         }
         [$kind, $id] = array_pad(explode(':', $context, 2), 2, '');
@@ -87,9 +87,9 @@ final class McpCommands {
             return false;
         }
         if ($kind === 'member') {
-            return (int) $id === $who->id;
+            return (int) $id === $sender->id;
         }
-        return $this->projectOwner !== null && ($this->projectOwner)((int) $id) === $who->id;
+        return $this->projectOwner !== null && ($this->projectOwner)((int) $id) === $sender->id;
     }
 
     /** /mcp tools <name> include a,b* | exclude c* | all */

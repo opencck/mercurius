@@ -99,14 +99,14 @@ $jobScheduler->useSkills($skillLibrary);
 // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job marked cheap runs on the model of the cheap role
 $jobScheduler->useModels(static fn(string $role): string => (string) $modelRoles->model($role));
 // spec: brief/participants.md#контекст-по-месту-и-аудитории — the memory core only for a job that reports to its owner's private chat
-$jobScheduler->useCore(static function (Member $who, \OpenCCK\Domain\Job\Job $job) use ($scheduler, $members): string {
-    $private = $job->threadId === '' && $members->externalId($who->id, $job->channel) === $job->chatId;
-    return $private ? $scheduler->coreOf($who) : '';
+$jobScheduler->useCore(static function (Member $sender, \OpenCCK\Domain\Job\Job $job) use ($scheduler, $members): string {
+    $private = $job->threadId === '' && $members->externalId($sender->id, $job->channel) === $job->chatId;
+    return $private ? $scheduler->coreOf($sender) : '';
 });
 // spec: brief/memory.md#файл-памяти-места — a job of a project gets the project's MEMORY.md
 if ($contextMemory !== null) {
-    $jobScheduler->usePlaceMemory(static function (Member $who, string $channel, string $chat) use ($contextMemory, $memorySettings): array {
-        $place = $contextMemory->shared($who, $channel, $chat, '', false);
+    $jobScheduler->usePlaceMemory(static function (Member $sender, string $channel, string $chat) use ($contextMemory, $memorySettings): array {
+        $place = $contextMemory->shared($sender, $channel, $chat, '', false);
         if ($place === null || $place->kind !== \OpenCCK\App\Agent\MemoryPlace::PROJECT) {
             return ['', ''];
         }

@@ -121,12 +121,12 @@ final class ProjectArchive {
     }
 
     /**
-     * A project from an archive for $who: a new project of theirs, its rights brought under theirs; the answer names
+     * A project from an archive for $sender: a new project of theirs, its rights brought under theirs; the answer names
      * what they still have to do (bind a chat, put the secrets, connect mailboxes).
      *
      * @throws InvalidArgumentException a wrong password or not an archive of a project
      */
-    public function import(string $path, #[\SensitiveParameter] string $password, Member $who, Cancellation $cancellation): string {
+    public function import(string $path, #[\SensitiveParameter] string $password, Member $sender, Cancellation $cancellation): string {
         $plain = $path . '.json';
         try {
             ArchiveCrypto::decrypt($path, $plain, $password);
@@ -143,7 +143,7 @@ final class ProjectArchive {
         /** @var array<string, mixed> $m */
         $m = $data['manifest'];
         $name = self::text($m, 'name') ?: 'Project';
-        $scope = Project::scopeOf($who);
+        $scope = Project::scopeOf($sender);
         while ($this->projects->byName($name, $scope) !== null) {
             $name = mb_substr($name, 0, Project::NAME_MAX - 12) . ' ' . t('project.archive.imported_suffix');
         }
@@ -164,15 +164,15 @@ final class ProjectArchive {
         foreach (self::rows($m, 'bans') as $ban) {
             $key = self::text($ban, 'key');
             if ($key !== '') {
-                $this->approvals->addBan(null, $area, $key, self::maybe($ban, 'label'), $who->id);
+                $this->approvals->addBan(null, $area, $key, self::maybe($ban, 'label'), $sender->id);
             }
         }
         foreach (self::strings($m, 'grants') as $key) {
-            $this->approvals->addGrant($who->id, str_replace('{area}', $area, $key));
+            $this->approvals->addGrant($sender->id, str_replace('{area}', $area, $key));
         }
         $jobs = 0;
         foreach (self::rows($m, 'jobs') as $row) {
-            $jobs += $this->job($row, $project, $who) ? 1 : 0;
+            $jobs += $this->job($row, $project, $sender) ? 1 : 0;
         }
         $subscribed = [];
         foreach (self::strings($m, 'subscriptions') as $agent) {
@@ -184,7 +184,7 @@ final class ProjectArchive {
             }
         }
         $folder = base64_decode(self::text($data, 'folder'), true);
-        $unpacked = is_string($folder) && $folder !== '' ? $this->unpack($who->id, $project->id, $folder, $cancellation) : false;
+        $unpacked = is_string($folder) && $folder !== '' ? $this->unpack($sender->id, $project->id, $folder, $cancellation) : false;
         $secrets = array_map(static fn(array $s): string => sprintf('/secret %s: %s <значение> %s', '{project}', self::text($s, 'name'), self::text($s, 'site')), self::rows($m, 'secrets'));
         $mailboxes = self::strings($m, 'mailboxes');
         return sprintf(
@@ -199,7 +199,7 @@ final class ProjectArchive {
     }
 
     /** @param array<array-key, mixed> $row */
-    private function job(array $row, Project $project, Member $who): bool {
+    private function job(array $row, Project $project, Member $sender): bool {
         $title = mb_substr(self::text($row, 'title'), 0, 100);
         $prompt = self::text($row, 'prompt');
         $schedule = self::text($row, 'schedule');
@@ -211,9 +211,9 @@ final class ProjectArchive {
         } catch (InvalidArgumentException) {
             return false;
         }
-        $chat = \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->members->externalId($who->id, $this->home)) ?? '';
+        $chat = \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->members->externalId($sender->id, $this->home)) ?? '';
         // an imported text comes from outside: its runs carry that mark until the owner trusts the job
-        $job = $this->jobs->create($who->id, $this->home, $chat, $title, $prompt, (string) $parsed, null, 'project import');
+        $job = $this->jobs->create($sender->id, $this->home, $chat, $title, $prompt, (string) $parsed, null, 'project import');
         $this->jobs->setProject($job->id, $project->id);
         $this->jobs->setDelivery($job->id, Job::DELIVER_DEFAULT, '', '');
         if (self::text($row, 'hook_filter') !== '') {

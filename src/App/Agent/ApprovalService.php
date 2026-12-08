@@ -273,7 +273,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $id = (int) $match[1];
         $approval = $this->approvals->find($id);
         $refused = in_array($match[2], ['d', 'n', 'm'], true);
-        $presser = $this->members->findByIdentity($callback->channel, $callback->userId)?->id;
+        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId)?->id;
         $decided = $approval === null ? null : $this->approvals->decide(
             $id,
             $refused ? ApprovalStatus::Denied : ApprovalStatus::Approved,

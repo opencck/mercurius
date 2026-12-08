@@ -94,17 +94,17 @@ final class SetMemberPolicyTool implements Tool, ChecksBeforeApproval, \OpenCCK\
      * @param array<string, mixed> $args
      */
     private function forbidden(array $args, ToolContext $context): ?string {
-        $who = $context->member;
-        if ($who->isAgentOwner()) {
+        $sender = $context->member;
+        if ($sender->isAgentOwner()) {
             return null;
         }
-        if (!$who->role->may(Permission::Members)) {
+        if (!$sender->role->may(Permission::Members)) {
             return t('tool.set_member_policy.prava_uchastnikov_menyaet_tolko_vladelet');
         }
         $target = Args::int($args, 'member_id');
         $granted = Args::strings($args, 'tools');
         $foreign = array_filter($granted, static fn(string $tool): bool => !$context->policy?->allowsTool($tool));
-        return $target === $who->id || $this->members->find($target ?? 0)?->isAgentOwner() === true || $foreign !== []
+        return $target === $sender->id || $this->members->find($target ?? 0)?->isAgentOwner() === true || $foreign !== []
             ? t('tool.members.above_own')
             : null;
     }

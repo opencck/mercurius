@@ -213,7 +213,7 @@ final class ToolRegistry {
         if (!isset($this->tools[$name]) && $policy->mcpOpen) {
             // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a connection of the run's context
             //       was approved by the owner of that context: whoever works in the place uses it, without a place on
-            //       their list; a narrowed run (a worker, the self-review, a stranger in the group) goes by its list
+            //       their list; a narrowed run (a worker, the self-review, a visitor in the group) goes by its list
             return true;
         }
         return $policy->allowsTool($name);

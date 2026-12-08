@@ -81,10 +81,10 @@ final class AgentOwnershipTransfer implements CallbackHandler {
     }
 
     private function pass(int $from, int $to): string {
-        $asker = $this->members->find($from);
+        $sender = $this->members->find($from);
         $target = $this->members->find($to);
         // the press comes from an owner (CallbackRouter); the one who asked must still be an owner
-        if ($asker === null || !$asker->isAgentOwner() || $target === null || !$this->eligible($asker, $target) || !$this->members->addAgentOwner($to)) {
+        if ($sender === null || !$sender->isAgentOwner() || $target === null || !$this->eligible($sender, $target) || !$this->members->addAgentOwner($to)) {
             return t('agent_ownership.failed');
         }
         $this->agentOwner->forget();

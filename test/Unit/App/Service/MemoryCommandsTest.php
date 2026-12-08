@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Service;
 
 use Amp\PHPUnit\AsyncTestCase;
-use OpenCCK\App\Service\AccessService;
+use OpenCCK\App\Service\SenderResolver;
 use OpenCCK\App\Service\ChatService;
 use OpenCCK\App\Service\MemoryCommands;
 use Mercurius\Memory\App\MemoryContext;
@@ -34,7 +34,7 @@ final class MemoryCommandsTest extends AsyncTestCase {
         $aliases = new \Mercurius\Memory\App\Aliases(new \Mercurius\Memory\Infrastructure\InMemoryAliasStore(), $analyzer, $this->store, new ContentScreen());
         $this->probes = new \Mercurius\Memory\Infrastructure\InMemoryProbes();
         $commands = new MemoryCommands($this->store, $this->proposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), null, $aliases, probes: $this->probes);
-        $this->chat = new ChatService(new AccessService($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, memory: $commands);
+        $this->chat = new ChatService(new SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, memory: $commands);
     }
 
     private function lastReply(): string {

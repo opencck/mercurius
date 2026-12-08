@@ -64,7 +64,7 @@ final class PeerModelMediaTest extends AsyncTestCase {
             new ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000),
             new ModelInfo('g/imagen', 'Imagen', null, 0.000001, 0.0, ['text'], ['image']),
             new ModelInfo('g/veo', 'Veo', null, 0.000001, 0.0, ['text', 'image'], ['video']),
-            new ModelInfo('g/tts', 'Speaker', null, 0.000001, 0.0, ['text'], ['speech']),
+            new ModelInfo('g/tts', 'Sender', null, 0.000001, 0.0, ['text'], ['speech']),
             new ModelInfo('g/whisper', 'Whisper', null, 0.000001, 0.0, ['audio'], ['transcription']),
             new ModelInfo('g/eye', 'Eye', 100000, 0.000001, 0.000002, ['text', 'image', 'video'], ['text']),
         ]);

@@ -148,13 +148,13 @@ final class A2aSocketTest extends AsyncTestCase {
 
     public function testAnUnknownKeyIsDeniedWithItsFingerprint(): void {
         [$end, $follower] = $this->connection();
-        $stranger = AgentIdentity::generate();
+        $visitor = AgentIdentity::generate();
 
         try {
-            A2aSocket::open($end, $stranger, $this->followerKey->publicKey, audience: self::FOLLOWER);
-            self::fail('a stranger got in');
+            A2aSocket::open($end, $visitor, $this->followerKey->publicKey, audience: self::FOLLOWER);
+            self::fail('a visitor got in');
         } catch (RuntimeException $e) {
-            self::assertStringContainsString($stranger->fingerprint(), $e->getMessage(), 'its owner can let it in by this fingerprint');
+            self::assertStringContainsString($visitor->fingerprint(), $e->getMessage(), 'its owner can let it in by this fingerprint');
         }
         delay(0.01);
         self::assertTrue($follower->isClosed());
@@ -162,36 +162,36 @@ final class A2aSocketTest extends AsyncTestCase {
 
     public function testAnUnknownAgentKnocksAndTheAgentOwnerLetsItIn(): void {
         [$end] = $this->connection();
-        $stranger = AgentIdentity::generate();
+        $visitor = AgentIdentity::generate();
         try {
-            A2aSocket::open($end, $stranger, $this->followerKey->publicKey, about: ['name' => 'claude-tester', 'url' => 'https://tester.example'], audience: self::FOLLOWER);
-            self::fail('a stranger got in');
+            A2aSocket::open($end, $visitor, $this->followerKey->publicKey, about: ['name' => 'claude-tester', 'url' => 'https://tester.example'], audience: self::FOLLOWER);
+            self::fail('a visitor got in');
         } catch (RuntimeException $e) {
             self::assertStringContainsString('waits for the decision', $e->getMessage());
         }
         $card = array_values(array_filter($this->agentOwnerChat->texts('send'), static fn(string $t): bool => str_contains($t, 'claude-tester')));
         self::assertCount(1, $card, 'the owner sees who knocks');
         self::assertStringContainsString('https://tester.example', $card[0]);
-        self::assertStringContainsString($stranger->fingerprint(), $card[0]);
+        self::assertStringContainsString($visitor->fingerprint(), $card[0]);
 
         $this->requests->handleCallback(new \Mercurius\Messenger\IncomingCallback('telegram', 'cb', '42', '42', 'Owner', null, 'pa:1:u', 'u1'));
 
         [$again] = $this->connection();
-        $socket = A2aSocket::open($again, $stranger, $this->followerKey->publicKey, audience: self::FOLLOWER);
+        $socket = A2aSocket::open($again, $visitor, $this->followerKey->publicKey, audience: self::FOLLOWER);
         self::assertTrue($socket->alive());
         $socket->close();
     }
 
     public function testAnUnknownKeyOverHttpKnocksWithTheNameFromItsHeaders(): void {
-        $stranger = AgentIdentity::generate();
+        $visitor = AgentIdentity::generate();
         $nonce = bin2hex(random_bytes(8));
         $time = (string) time();
         [$agent, $status, $why] = $this->server->authenticate([
             'authorization' => 'Bearer entrance',
-            'x-a2a-key' => base64_encode($stranger->publicKey),
+            'x-a2a-key' => base64_encode($visitor->publicKey),
             'x-a2a-timestamp' => $time,
             'x-a2a-nonce' => $nonce,
-            'x-a2a-signature' => $stranger->sign(AgentIdentity::requestData('POST', '/a2a', $time, $nonce, '{}', self::FOLLOWER)),
+            'x-a2a-signature' => $visitor->sign(AgentIdentity::requestData('POST', '/a2a', $time, $nonce, '{}', self::FOLLOWER)),
             'x-a2a-name' => 'Http Agent',
             'x-a2a-url' => 'https://http-agent.example',
         ], 'POST', '/a2a', '{}');

@@ -58,8 +58,8 @@ final class ProjectTransfers implements CallbackHandler {
         return $id === null ? $this->members->agentOwner() : $this->members->find($id);
     }
 
-    private static function name(?Member $who): string {
-        return $who === null ? '—' : sprintf('%s (#%d)', $who->displayName ?? ($who->isAgentOwner() ? t('tool.project_edit.agent_owner') : '—'), $who->id);
+    private static function name(?Member $sender): string {
+        return $sender === null ? '—' : sprintf('%s (#%d)', $sender->displayName ?? ($sender->isAgentOwner() ? t('tool.project_edit.agent_owner') : '—'), $sender->id);
     }
 
     /**
@@ -87,9 +87,9 @@ final class ProjectTransfers implements CallbackHandler {
      *
      * @return list<array{ProjectTransfer, Project}>
      */
-    public function waitingFor(Member $who): array {
+    public function waitingFor(Member $sender): array {
         $found = [];
-        foreach ($this->projects->offersTo($who->isAgentOwner() ? null : $who->id) as $transfer) {
+        foreach ($this->projects->offersTo($sender->isAgentOwner() ? null : $sender->id) as $transfer) {
             $project = $this->projects->find($transfer->projectId);
             if ($project !== null) {
                 $found[] = [$transfer, $project];
@@ -155,14 +155,14 @@ final class ProjectTransfers implements CallbackHandler {
 " . sprintf(t('project.policy.narrowed'), $project->name, implode('; ', $changes));
     }
 
-    private function notify(?Member $who, string $text): void {
-        if ($who === null || $this->tell === null) {
+    private function notify(?Member $sender, string $text): void {
+        if ($sender === null || $this->tell === null) {
             return;
         }
         try {
-            ($this->tell)($who, $text, []);
+            ($this->tell)($sender, $text, []);
         } catch (Throwable $e) {
-            $this->logger->warning('A notice about a project was not delivered', ['member' => $who->id, 'error' => $e::class]);
+            $this->logger->warning('A notice about a project was not delivered', ['member' => $sender->id, 'error' => $e::class]);
         }
     }
 
@@ -175,7 +175,7 @@ final class ProjectTransfers implements CallbackHandler {
             return;
         }
         // whoever pressed is found by their account in the channel: the offer is theirs alone
-        $by = $this->members->findByIdentity($this->channel->name(), $callback->userId);
+        $by = $this->members->findByMessengerAccount($this->channel->name(), $callback->userId);
         try {
             $text = $by === null ? t('service.project_transfers.not_yours') : $this->decide((int) $m[1], $by, $m[2] === 'a');
         } catch (DomainException $e) {

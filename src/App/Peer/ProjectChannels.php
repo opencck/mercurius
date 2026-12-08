@@ -33,8 +33,8 @@ final class ProjectChannels {
         return 'a2a-' . $agent->id;
     }
 
-    public function levelOf(Project $project, Member $who): ?ProjectLevel {
-        return $project->levelOf($who, $this->projects->memberLevel($project->id, $who->id));
+    public function levelOf(Project $project, Member $sender): ?ProjectLevel {
+        return $project->levelOf($sender, $this->projects->memberLevel($project->id, $sender->id));
     }
 
     /**
@@ -42,35 +42,35 @@ final class ProjectChannels {
      *
      * @return list<array{id: int, name: string, access: string, subscribed: bool, working: bool}>
      */
-    public function available(Member $who): array {
-        $working = $this->working($who)?->id;
+    public function available(Member $sender): array {
+        $working = $this->working($sender)?->id;
         $found = [];
-        foreach ($this->projects->all(100, Project::scopeOf($who)) as $project) {
-            $level = $this->levelOf($project, $who);
+        foreach ($this->projects->all(100, Project::scopeOf($sender)) as $project) {
+            $level = $this->levelOf($project, $sender);
             if ($level !== null) {
-                $found[] = ['id' => $project->id, 'name' => $project->name, 'access' => $level->label(), 'subscribed' => $this->links->subscribed($project->id, $who->id), 'working' => $project->id === $working];
+                $found[] = ['id' => $project->id, 'name' => $project->name, 'access' => $level->label(), 'subscribed' => $this->links->subscribed($project->id, $sender->id), 'working' => $project->id === $working];
             }
         }
         return $found;
     }
 
     /** A project the member may work with, by its name or number. */
-    public function find(Member $who, string $project): ?Project {
+    public function find(Member $sender, string $project): ?Project {
         $project = trim($project);
-        $found = ctype_digit($project) ? $this->projects->find((int) $project) : $this->projects->byName($project, Project::scopeOf($who));
-        return $found !== null && $this->levelOf($found, $who) !== null ? $found : null;
+        $found = ctype_digit($project) ? $this->projects->find((int) $project) : $this->projects->byName($project, Project::scopeOf($sender));
+        return $found !== null && $this->levelOf($found, $sender) !== null ? $found : null;
     }
 
-    public function subscribe(Member $who, Project $project): void {
-        $this->links->subscribe($project->id, $who->id);
+    public function subscribe(Member $sender, Project $project): void {
+        $this->links->subscribe($project->id, $sender->id);
     }
 
     /** Stops listening; a working project that is left is no longer the working one. */
-    public function unsubscribe(Member $who, Project $project): bool {
-        if ($this->working($who)?->id === $project->id) {
-            $this->leave($who);
+    public function unsubscribe(Member $sender, Project $project): bool {
+        if ($this->working($sender)?->id === $project->id) {
+            $this->leave($sender);
         }
-        return $this->links->unsubscribe($project->id, $who->id);
+        return $this->links->unsubscribe($project->id, $sender->id);
     }
 
     public function subscribed(int $projectId, int $memberId): bool {

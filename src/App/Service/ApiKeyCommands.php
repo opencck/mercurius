@@ -29,12 +29,12 @@ final class ApiKeyCommands {
             return $this->keys->text();
         }
         if ($action === 'new') {
-            $who = $this->members->find((int) ltrim($parts[1] ?? '0', '#'));
-            if ($who === null || $who->status !== MemberStatus::Active) {
+            $target = $this->members->find((int) ltrim($parts[1] ?? '0', '#'));
+            if ($target === null || $target->status !== MemberStatus::Active) {
                 return t('api.keys.usage');
             }
-            $key = $this->keys->issue($who, $parts[2] ?? '');
-            return sprintf(t('api.keys.issued'), $who->displayName ?? ('#' . $who->id), $key);
+            $key = $this->keys->issue($target, $parts[2] ?? '');
+            return sprintf(t('api.keys.issued'), $target->displayName ?? ('#' . $target->id), $key);
         }
         if ($action === 'revoke') {
             return $this->keys->revoke((int) ltrim($parts[1] ?? '0', '#')) ? t('api.keys.revoked') : t('api.keys.no_key');

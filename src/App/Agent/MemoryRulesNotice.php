@@ -102,7 +102,7 @@ final class MemoryRulesNotice implements CallbackHandler {
             $this->channel->answerCallback($callback->callbackId, t('memory.rules.gone'));
             return;
         }
-        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
         $may = $presser !== null && ($presser->isAgentOwner() || ($change['kind'] === MemoryPlace::PERSON && $presser->id === $change['holder']));
         if (!$may) {
             $this->channel->answerCallback($callback->callbackId, t('memory.rules.not_yours'), true);

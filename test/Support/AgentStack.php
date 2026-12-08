@@ -14,7 +14,7 @@ use OpenCCK\App\Agent\Model\ModelRouter;
 use OpenCCK\App\Agent\RunScheduler;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
-use OpenCCK\App\Service\AccessService;
+use OpenCCK\App\Service\SenderResolver;
 use OpenCCK\App\Service\ChatService;
 use OpenCCK\App\Service\PolicyService;
 use OpenCCK\App\Agent\Trace\AgentEvents;
@@ -87,29 +87,29 @@ final class AgentStack {
         $this->approvalService->onDecision($this->scheduler->resumeRun(...));
         $this->visitors = new VisitorService($this->members, $this->channel, '42', retryDelays: [0.01, 0.01]);
         $this->callbacks = new CallbackRouter($this->channel, '42', ['ap' => $this->approvalService, 'pg' => $this->approvalService, 'gn' => $this->approvalService, 'pv' => $this->visitors], openPrefixes: ['pv']);
-        $this->chat = new ChatService(new AccessService($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, reports: $reports);
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, reports: $reports);
     }
 
     /** The chat with the commands of MCP servers. */
     public function useMcp(\OpenCCK\App\Service\McpCommands $mcp): void {
-        $this->chat = new ChatService(new AccessService($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, mcp: $mcp);
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, mcp: $mcp);
     }
 
     /** The chat with the commands of servers and secrets. */
     public function useServers(\OpenCCK\App\Service\ServerCommands $servers): void {
-        $this->chat = new ChatService(new AccessService($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, servers: $servers);
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, servers: $servers);
     }
 
     /** The chat where answers to the agent's personal messages go back to who asked. */
     public function useRelays(\OpenCCK\Domain\Repository\MessageRelayRepository $relays, ?\OpenCCK\App\Agent\Media\AttachmentIntake $intake = null): void {
         $service = new \OpenCCK\App\Service\RelayService($relays, $this->members, $this->conversations, $this->scheduler, $this->channel, intake: $intake, policies: $this->policies);
-        $this->chat = new ChatService(new AccessService($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, relays: $service);
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, relays: $service);
     }
 
     /** The chat with group chats behind the gate. */
     public function useGroups(\OpenCCK\App\Service\GroupGate $groups): void {
-        $this->scheduler->useGroupSpeakers($groups->speakers(...));
-        $this->chat = new ChatService(new AccessService($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, groups: $groups);
+        $this->scheduler->useGroupSenders($groups->senders(...));
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, groups: $groups);
     }
 
     /** A press on a button, as the channel delivers it. */

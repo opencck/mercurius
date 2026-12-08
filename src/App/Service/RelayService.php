@@ -53,17 +53,17 @@ final class RelayService {
         if ($relay === null) {
             return false;
         }
-        $asker = $this->members->find($relay->originMemberId);
+        $originMember = $this->members->find($relay->originMemberId);
         $meta = $this->conversations->meta($relay->originConversationId);
-        if ($asker === null || $meta === null) {
+        if ($originMember === null || $meta === null) {
             $this->logger->warning('Relay lost its conversation', ['relay' => $relay->id]);
             return false;
         }
         $name = $sender->displayName ?? '#' . $sender->id;
-        // spec: brief/internet.md#между-агентами — the files of the answer are taken as the asker's own, kept in its sandbox
+        // spec: brief/internet.md#между-агентами — the files of the answer are taken as the sender's own, kept in its sandbox
         $taken = '';
         if ($this->intake !== null && $this->policies !== null && $message->attachments !== []) {
-            $taken = $this->intake->intake($asker, $this->policies->forMember($asker), $message, new \Amp\NullCancellation(), $relay->originConversationId)->text;
+            $taken = $this->intake->intake($originMember, $this->policies->forMember($originMember), $message, new \Amp\NullCancellation(), $relay->originConversationId)->text;
         }
         $body = sprintf(t('relay.answer'), MessageMeta::inline($name), $relay->originRunId ?? 0, MessageMeta::inline($relay->question))
             . "\n" . UntrustedWrapper::wrap('direct-reply', trim($text . "\n\n" . $taken));
@@ -71,9 +71,9 @@ final class RelayService {
         $relayed = new IncomingMessage(
             $meta->channel,
             $meta->chatId,
-            $this->members->externalId($asker->id, $meta->channel) ?? '',
+            $this->members->externalId($originMember->id, $meta->channel) ?? '',
             null,
-            $asker->displayName,
+            $originMember->displayName,
             $body,
             '0',
             null,
@@ -82,11 +82,11 @@ final class RelayService {
             'relay-' . $relay->id,
             $meta->threadId === '' ? null : $meta->threadId,
         );
-        $this->channel->send(new OutgoingMessage($message->chatId, sprintf(t('relay.passed'), $asker->displayName ?? '#' . $asker->id), $message->messageId));
+        $this->channel->send(new OutgoingMessage($message->chatId, sprintf(t('relay.passed'), $originMember->displayName ?? '#' . $originMember->id), $message->messageId));
         $this->logger->info('Answer relayed', ['relay' => $relay->id, 'conversation' => $relay->originConversationId]);
         // in a group the agent may stay silent there after answering in private, as it was asked
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — someone's answer is data from outside: no saved grant in its run
-        $this->scheduler->submit($asker, $relayed, $relay->originConversationId, $shared, 'relay');
+        $this->scheduler->submit($originMember, $relayed, $relay->originConversationId, $shared, 'relay');
         return true;
     }
 }

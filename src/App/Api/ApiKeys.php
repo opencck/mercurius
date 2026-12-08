@@ -100,8 +100,8 @@ final class ApiKeys {
         }
         $lines = [];
         foreach ($keys as $key) {
-            $who = $this->members->find($key['member']);
-            $lines[] = sprintf('#%d %s — %s (#%d)%s', $key['id'], $key['name'] === '' ? '—' : $key['name'], ($who === null ? '?' : ($who->displayName ?? '?')), $key['member'], $key['used'] === null ? '' : ', ' . t('api.keys.used') . ' ' . gmdate('Y-m-d H:i', $key['used']) . ' UTC');
+            $target = $this->members->find($key['member']);
+            $lines[] = sprintf('#%d %s — %s (#%d)%s', $key['id'], $key['name'] === '' ? '—' : $key['name'], ($target === null ? '?' : ($target->displayName ?? '?')), $key['member'], $key['used'] === null ? '' : ', ' . t('api.keys.used') . ' ' . gmdate('Y-m-d H:i', $key['used']) . ' UTC');
         }
         return t('api.keys.list') . "\n" . implode("\n", $lines);
     }

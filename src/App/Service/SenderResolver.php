@@ -10,12 +10,12 @@ use OpenCCK\Domain\Repository\MemberRepository;
 
 /**
  * Who is writing — a person or another agent. The owner is recognised by the configured channel account
- * and created on first contact. A stranger writing in a private chat becomes a pending visitor shown to the owner;
- * without the visitor service, or in a group, a stranger is refused.
+ * and created on first contact. A visitor writing in a private chat becomes a pending visitor shown to the owner;
+ * without the visitor service, or in a group, a visitor is refused.
  *
  * spec: brief/participants.md#участники-люди-и-агенты
  */
-final class AccessService {
+final class SenderResolver {
     public function __construct(
         private readonly MemberRepository $members,
         /** the owner's accounts from the configuration, or the channel of the one account */
@@ -25,11 +25,11 @@ final class AccessService {
     ) {}
 
     public function resolve(string $channel, string $externalId, ?string $displayName): ?Member {
-        $member = $this->members->findByIdentity($channel, $externalId);
+        $member = $this->members->findByMessengerAccount($channel, $externalId);
         if ($member !== null) {
             return $member;
         }
-        // spec: brief/participants.md#связь-учётных-записей — every configured account of the owner is the owner's
+        // spec: brief/participants.md#связь-аккаунтов — every configured account of the owner is the owner's
         $owns = $this->agentOwnerChannel instanceof AgentOwnerAccounts
             ? $this->agentOwnerChannel->owns($channel, $externalId)
             : $channel === $this->agentOwnerChannel && $externalId === $this->agentOwnerExternalId;

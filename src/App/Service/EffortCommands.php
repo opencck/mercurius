@@ -25,21 +25,21 @@ final class EffortCommands {
         private readonly ConversationPlaces $places,
     ) {}
 
-    public function handle(Member $who, ConversationMeta $meta, string $argument): string {
+    public function handle(Member $sender, ConversationMeta $meta, string $argument): string {
         $split = preg_split('/\s+/', strtolower(trim($argument)), -1, PREG_SPLIT_NO_EMPTY);
         $parts = $split === false ? [] : $split;
-        if (!$who->isAgentOwner()) {
+        if (!$sender->isAgentOwner()) {
             return t('effort.owner_only');
         }
         if ($parts === []) {
-            return $this->summary($who, $meta);
+            return $this->summary($sender, $meta);
         }
-        return $this->set($who, $meta, $parts[0], $parts[1] ?? '');
+        return $this->set($sender, $meta, $parts[0], $parts[1] ?? '');
     }
 
     /** Sets ("reset" lifts) the effort of a role in the context of the conversation; the answer is the new summary. */
-    public function set(Member $who, ConversationMeta $meta, string $role, string $effort): string {
-        if (!$who->isAgentOwner()) {
+    public function set(Member $sender, ConversationMeta $meta, string $role, string $effort): string {
+        if (!$sender->isAgentOwner()) {
             return t('effort.owner_only');
         }
         if (!in_array($role, ReasoningEfforts::ROLES, true)) {
@@ -49,19 +49,19 @@ final class EffortCommands {
         if ($level === null && $effort !== 'reset') {
             return sprintf(t('effort.bad_level'), implode(', ', ReasoningEfforts::LEVELS));
         }
-        $scope = $this->places->effortScope($meta, $who);
+        $scope = $this->places->effortScope($meta, $sender);
         if ($scope === null) {
             return t('effort.no_context');
         }
         $this->store->set($scope, $role, $level);
-        return sprintf(t($level === null ? 'effort.lifted' : 'effort.saved'), $role) . "\n\n" . $this->summary($who, $meta);
+        return sprintf(t($level === null ? 'effort.lifted' : 'effort.saved'), $role) . "\n\n" . $this->summary($sender, $meta);
     }
 
     /** Each role: its effort now and where it comes from, in the context of the conversation. */
-    public function summary(Member $who, ConversationMeta $meta): string {
-        $scope = $this->places->effortScope($meta, $who);
+    public function summary(Member $sender, ConversationMeta $meta): string {
+        $scope = $this->places->effortScope($meta, $sender);
         // a group names its project: the scope of its effort
-        $lines = [sprintf(t('effort.head'), $this->places->of($who, $meta->channel, $meta->chatId, $meta->threadId)->title())];
+        $lines = [sprintf(t('effort.head'), $this->places->of($sender, $meta->channel, $meta->chatId, $meta->threadId)->title())];
         foreach (ReasoningEfforts::ROLES as $role) {
             $now = $this->efforts->explain($role, $scope);
             $lines[] = sprintf('%s: %s (%s)', $role, $now['effort'] ?? '—', t('effort.source.' . $now['source']));

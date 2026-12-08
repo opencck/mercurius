@@ -60,7 +60,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
         $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->agent = $this->stack->members->createAgent('helper', Role::user());
-        $this->other = $this->stack->members->createAgent('stranger', Role::user());
+        $this->other = $this->stack->members->createAgent('visitor', Role::user());
         $this->projects = new InMemoryProjectRepository();
         $this->links = new InMemoryProjectLinkRepository();
         $this->channels = new ProjectChannels($this->projects, $this->links);
@@ -354,9 +354,9 @@ final class ProjectChannelsTest extends AsyncTestCase {
             $http,
             new AddressGuard(static fn(string $host): array => ['93.184.216.34']),
             $vault,
-            projectOf: function (int $conversationId, Member $who) use (&$inProject): ?int {
+            projectOf: function (int $conversationId, Member $sender) use (&$inProject): ?int {
                 /** @var bool $inProject */
-                return $inProject && $who->id === $this->agent->id ? $this->project->id : null;
+                return $inProject && $sender->id === $this->agent->id ? $this->project->id : null;
             },
             members: $this->stack->members,
         );
@@ -393,7 +393,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
             $http,
             new AddressGuard(static fn(string $host): array => ['93.184.216.34']),
             $vault,
-            projectOf: fn(int $conversationId, Member $who): int => $this->project->id,
+            projectOf: fn(int $conversationId, Member $sender): int => $this->project->id,
             members: $this->stack->members,
         );
 
@@ -411,7 +411,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
             new FakeChannel(),
             '42',
             projectOf: fn(int $conversationId): ?int => $conversationId === 7 ? $this->project->id : null,
-            holderOf: fn(int $projectId, Member $who): int => $this->agentOwner->id,
+            holderOf: fn(int $projectId, Member $sender): int => $this->agentOwner->id,
             members: $this->stack->members,
         );
 

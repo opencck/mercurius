@@ -28,7 +28,7 @@ final class AgentOwnerRoleUpgradeTest extends TestCase {
         $id = $this->db->execute("INSERT INTO members (kind, role, display_name) VALUES ('human', ?, ?) RETURNING id", [$role, $role])->fetchRow()['id'] ?? null;
         self::assertIsInt($id);
         if ($telegram !== null) {
-            $this->db->execute("INSERT INTO channel_identities (channel, external_id, member_id) VALUES ('telegram', ?, ?)", [$telegram, $id]);
+            $this->db->execute("INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES ('telegram', ?, ?)", [$telegram, $id]);
         }
         return $id;
     }

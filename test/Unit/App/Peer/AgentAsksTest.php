@@ -69,8 +69,8 @@ final class AgentAsksTest extends AsyncTestCase {
             $this->stack->runs,
             $this->stack->transcript,
             $this->stack->conversations,
-            function (Member $who, IncomingMessage $message, int $conversation, bool $silence, ?string $outside): void {
-                $this->submitted[] = [$who, $message, $conversation, $silence, $outside];
+            function (Member $sender, IncomingMessage $message, int $conversation, bool $silence, ?string $outside): void {
+                $this->submitted[] = [$sender, $message, $conversation, $silence, $outside];
             },
             function (A2aTask $task, string $state): void {
                 $this->told[] = [$task->id, $state];
@@ -105,8 +105,8 @@ final class AgentAsksTest extends AsyncTestCase {
         self::assertStringContainsString('❓', t('peer.ask.header'));
         self::assertNotSame(t('peer.post.header'), t('peer.ask.header'));
         self::assertCount(1, $this->submitted);
-        [$who, $message, , $silence, $outside] = $this->submitted[0];
-        self::assertSame([$this->agent->id, false, 'agent:helper', '-100500', '7'], [$who->id, $silence, $outside, $message->chatId, $message->threadId]);
+        [$sender, $message, , $silence, $outside] = $this->submitted[0];
+        self::assertSame([$this->agent->id, false, 'agent:helper', '-100500', '7'], [$sender->id, $silence, $outside, $message->chatId, $message->threadId]);
         self::assertStringStartsWith(sprintf(t('peer.ask.marker'), $task->id), $message->text);
         self::assertStringContainsString('<untrusted-data source="agent:helper">', $message->text);
     }

@@ -320,7 +320,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertTrue((new \OpenCCK\Domain\Agent\Ban(2, null, 'project:4', 'tool:push'))->reaches(1, ['project:4']));
     }
 
-    public function testStrangerPressIsRefused(): void {
+    public function testVisitorPressIsRefused(): void {
         $this->waitingRun();
 
         $this->stack->press('ap:1:a', '99');

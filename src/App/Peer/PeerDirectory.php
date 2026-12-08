@@ -38,8 +38,8 @@ final class PeerDirectory {
      *     counts: array{total: int, visible: int}
      * }
      */
-    public function of(Member $who): array {
-        $isAgentOwner = $who->isAgentOwner();
+    public function of(Member $sender): array {
+        $isAgentOwner = $sender->isAgentOwner();
         $hidden = array_fill_keys($this->peers->hidden(), true);
         $links = ($this->links)();
         $live = array_fill_keys(array_column($links, 'name'), true);
@@ -91,7 +91,7 @@ final class PeerDirectory {
         }
         $directory = ['self' => ($this->self)(), 'neighbours' => $neighbours, 'connected' => $connected];
         // whom the agent lets in is told to people only; to an agent such an agent is only counted
-        if ($who->isAgent()) {
+        if ($sender->isAgent()) {
             foreach ($keys as $key) {
                 $known[$key['name']] = true;
             }

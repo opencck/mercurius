@@ -160,13 +160,13 @@ $httpCookieScope = static function (\OpenCCK\App\Agent\Tool\ToolContext $context
 $runCommandTool = null;
 $gitTool = null;
 $browserTool = null;
-$secretProjectOf = static function (int $conversationId, \OpenCCK\Domain\Entity\Member $who) use ($conversations, $httpCookieProjects): ?int {
+$secretProjectOf = static function (int $conversationId, \OpenCCK\Domain\Entity\Member $sender) use ($conversations, $httpCookieProjects): ?int {
     $meta = $conversations->meta($conversationId);
     $project = $meta === null ? null : $httpCookieProjects->active($meta->channel, $meta->chatId, $meta->threadId);
     if ($project === null) {
         return null;
     }
-    return $project->levelOf($who, $httpCookieProjects->memberLevel($project->id, $who->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true ? $project->id : null;
+    return $project->levelOf($sender, $httpCookieProjects->memberLevel($project->id, $sender->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true ? $project->id : null;
 };
 $tools->register($httpRequestTool = new HttpRequestTool(HttpClients::guarded($addressGuard), $addressGuard, $vault, $guardedClient, new \OpenCCK\Infrastructure\Repository\PostgresHttpCookieRepository($db), $httpCookieScope,
     $secretProjectOf,
@@ -362,9 +362,9 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
         \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'BROWSER_CONFIRM') === '1',
         // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — the profiles of a project are those of its owner for everyone
         //       who works in it: the owner logs in once, the jobs and the members of the project use that login
-        static function (int $projectId, \OpenCCK\Domain\Entity\Member $who) use ($httpCookieProjects, $members): ?int {
+        static function (int $projectId, \OpenCCK\Domain\Entity\Member $sender) use ($httpCookieProjects, $members): ?int {
             $project = $httpCookieProjects->find($projectId);
-            $level = $project?->levelOf($who, $httpCookieProjects->memberLevel($projectId, $who->id));
+            $level = $project?->levelOf($sender, $httpCookieProjects->memberLevel($projectId, $sender->id));
             if ($project === null || $level?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true) {
                 return null;
             }

@@ -15,7 +15,7 @@ use OpenCCK\Test\Support\FakeChannel;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 
 /**
- * In a big group the owner gets one card of strangers instead of a card per stranger: the first strangers of a group
+ * In a big group the owner gets one card of visitors instead of a card per visitor: the first visitors of a group
  * get their own cards, the next ones are gathered on one card that is edited, with buttons for all of them at once.
  */
 final class VisitorGroupSummaryTest extends AsyncTestCase {
@@ -31,13 +31,13 @@ final class VisitorGroupSummaryTest extends AsyncTestCase {
         $this->visitors = new VisitorService($this->members, $this->channel, '42', retryDelays: []);
     }
 
-    private function stranger(string $id, string $name, string $chat = '-100500'): void {
+    private function visitor(string $id, string $name, string $chat = '-100500'): void {
         $this->visitors->admit(new IncomingMessage('telegram', $chat, $id, null, $name, 'всем привет', '1' . $id, null, false, new DateTimeImmutable(), 'u' . $id), 'Клуб', $chat);
     }
 
-    public function testStrangersAfterTheFirstOnesShareOneEditedCard(): void {
+    public function testVisitorsAfterTheFirstOnesShareOneEditedCard(): void {
         foreach (['101' => 'Аня', '102' => 'Боря', '103' => 'Вера', '104' => 'Гоша', '105' => 'Дина'] as $id => $name) {
-            $this->stranger((string) $id, $name);
+            $this->visitor((string) $id, $name);
         }
 
         $sent = $this->channel->texts('send');
@@ -54,29 +54,29 @@ final class VisitorGroupSummaryTest extends AsyncTestCase {
 
     public function testOneButtonDecidesEveryoneOnTheSummary(): void {
         foreach (['101', '102', '103', '104'] as $id) {
-            $this->stranger($id, 'Гость ' . $id);
+            $this->visitor($id, 'Гость ' . $id);
         }
         $summaryId = (array_slice($this->channel->log, -1)[0] ?? ["", "", ""])[1];
 
         $this->visitors->handleCallback(new IncomingCallback('telegram', 'cb', '42', '42', 'Owner', $summaryId, 'pv:g1:t', 'u1'));
 
-        $third = $this->members->findByIdentity('telegram', '103');
-        $fourth = $this->members->findByIdentity('telegram', '104');
-        $first = $this->members->findByIdentity('telegram', '101');
+        $third = $this->members->findByMessengerAccount('telegram', '103');
+        $fourth = $this->members->findByMessengerAccount('telegram', '104');
+        $first = $this->members->findByMessengerAccount('telegram', '101');
         self::assertNotNull($third);
         self::assertSame(MemberStatus::Active, $third->status);
         self::assertSame(Role::reader(), $third->role);
         self::assertSame(MemberStatus::Active, $fourth?->status);
-        self::assertSame(MemberStatus::Pending, $first?->status, 'a stranger with an own card waits for that card');
+        self::assertSame(MemberStatus::Pending, $first?->status, 'a visitor with an own card waits for that card');
         self::assertSame([], $this->channel->buttons[$summaryId], 'the decided summary has no buttons left');
     }
 
     public function testAnotherGroupHasItsOwnCount(): void {
-        $this->stranger('101', 'Аня');
-        $this->stranger('102', 'Боря');
-        $this->stranger('201', 'Женя', '-100600');
+        $this->visitor('101', 'Аня');
+        $this->visitor('102', 'Боря');
+        $this->visitor('201', 'Женя', '-100600');
 
-        self::assertCount(3, $this->channel->texts('send'), 'the first stranger of another group gets an own card');
+        self::assertCount(3, $this->channel->texts('send'), 'the first visitor of another group gets an own card');
         self::assertSame([], $this->channel->texts('edit'));
     }
 

@@ -16,7 +16,7 @@ use OpenCCK\Domain\Repository\MemberMerge;
  * at once, without a code. The first one makes the owner; the others join that member, and whoever wrote from
  * such an account before is merged into the owner.
  *
- * spec: brief/participants.md#связь-учётных-записей — the accounts from .env are the owner's
+ * spec: brief/participants.md#связь-аккаунтов — the accounts from .env are the owner's
  */
 final class AgentOwnerAccounts {
     /** @var array<string, string> channel => external id */
@@ -53,14 +53,14 @@ final class AgentOwnerAccounts {
      * Each configured account is an owner: a member of its own until the person joins them with /link, so a card
      * reaches each in its own messenger. Whoever wrote from such an account before becomes that owner.
      *
-     * spec: brief/participants.md#связь-учётных-записей — the accounts from .env are owners; /link joins them
+     * spec: brief/participants.md#связь-аккаунтов — the accounts from .env are owners; /link joins them
      *
      * @return Member|null the owner of the first account; null — no account is configured
      */
     public function ensure(MemberRepository $members, MemberMerge $merge): ?Member {
         $first = null;
         foreach ($this->accounts as $channel => $id) {
-            $holder = $members->findByIdentity($channel, $id);
+            $holder = $members->findByMessengerAccount($channel, $id);
             if ($holder === null || $holder->type !== MemberType::Human) {
                 $agentOwner = $members->ensureAgentOwner($channel, $id, null);
             } elseif (!$holder->isAgentOwner() || $holder->status !== MemberStatus::Active) {

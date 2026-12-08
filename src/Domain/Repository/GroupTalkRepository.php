@@ -15,7 +15,7 @@ interface GroupTalkRepository {
     public function add(string $channel, string $chatId, string $threadId, string $line, string $userId = ''): void;
 
     /** @return list<string> who wrote in the chat or topic in the last $seconds, as the channel names them */
-    public function speakers(string $channel, string $chatId, string $threadId, int $seconds): array;
+    public function senders(string $channel, string $chatId, string $threadId, int $seconds): array;
 
     /**
      * The latest line of this author reached the agent as a turn of their conversation there.

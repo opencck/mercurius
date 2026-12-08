@@ -27,7 +27,7 @@ final class ContextMemoryTest extends TestCase {
     private ContextMemory $memory;
     private Member $agentOwner;
     private Member $member;
-    private Member $stranger;
+    private Member $visitor;
 
     protected function setUp(): void {
         $this->sandbox = new FakeSandbox();
@@ -35,7 +35,7 @@ final class ContextMemoryTest extends TestCase {
         $this->memory = new ContextMemory($this->sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), $this->projects, static fn(): int => 1);
         $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'owner');
         $this->member = new Member(7, MemberType::Human, Role::admin(), 'member');
-        $this->stranger = new Member(9, MemberType::Human, Role::user(), 'stranger');
+        $this->visitor = new Member(9, MemberType::Human, Role::user(), 'visitor');
     }
 
     public function testEachContextHasItsFile(): void {
@@ -61,7 +61,7 @@ final class ContextMemoryTest extends TestCase {
 
         self::assertNotNull($this->memory->shared($reader, 'a2a', 'a2a-agent-1', '', false), 'an agent of the network is a member like a person');
         self::assertNotNull($this->memory->shared($this->agentOwner, 'a2a', 'a2a-agent-1', '', false), 'the owner of the agent owns every project');
-        self::assertNull($this->memory->shared($this->stranger, 'a2a', 'a2a-agent-1', '', false));
+        self::assertNull($this->memory->shared($this->visitor, 'a2a', 'a2a-agent-1', '', false));
     }
 
     public function testNoFileReadsAsEmptyAndWritesGoToTheHolder(): void {

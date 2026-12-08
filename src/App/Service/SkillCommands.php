@@ -31,13 +31,13 @@ final class SkillCommands {
         private readonly ?\OpenCCK\App\Agent\Sandbox\Checkpoints $checkpoints = null,
     ) {}
 
-    public function list(Member $who, IncomingMessage $message): string {
+    public function list(Member $sender, IncomingMessage $message): string {
         $project = $this->project($message);
-        $catalog = $this->library->catalog($who, $project);
+        $catalog = $this->library->catalog($sender, $project);
         if ($catalog === []) {
             return t('service.skill_commands.skillov_net_poprosite_menya_predlozhit');
         }
-        $stats = $this->library->stats($who, $project, $catalog);
+        $stats = $this->library->stats($sender, $project, $catalog);
         $lines = [];
         foreach ($catalog as $name => $skill) {
             $off = ($stats[$name]['off'] ?? false) ? ' · ' . t('service.skill_commands.off') : '';
@@ -46,16 +46,16 @@ final class SkillCommands {
         return t('service.skill_commands.skilly') . implode("\n", $lines) . t('service.skill_commands.usage_files');
     }
 
-    public function skill(Member $who, IncomingMessage $message, string $argument): string {
+    public function skill(Member $sender, IncomingMessage $message, string $argument): string {
         $parts = preg_split('~\s+~', trim($argument)) ?: [];
         $name = $parts[0] ?? '';
         $action = $parts[1] ?? 'show';
         $project = $this->project($message);
         if ($name === 'import' && $this->importer !== null) {
             $where = ($parts[2] ?? '') === 'project' ? 'project' : 'mine';
-            $target = $this->library->target($who, $project, $where);
+            $target = $this->library->target($sender, $project, $where);
             if ($target === null) {
-                return $this->library->refusal($who, $project, $where);
+                return $this->library->refusal($sender, $project, $where);
             }
             try {
                 [$bundle, $findings] = $this->importer->fetch($parts[1] ?? '', new TimeoutCancellation(60));
@@ -70,14 +70,14 @@ final class SkillCommands {
             if (!$this->library->counts()) {
                 return t('service.skill_commands.skill_imya_show_on_off_2');
             }
-            if (!$this->library->mark($who, $project, $name, 'off', $action === 'off')) {
+            if (!$this->library->mark($sender, $project, $name, 'off', $action === 'off')) {
                 return sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name);
             }
             return sprintf($action === 'off' ? t('service.skill_commands.off_now') : t('service.skill_commands.on_now'), $name);
         }
         // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — an imported skill is taken again from its source when the revision changed
         if ($action === 'update' && $this->importer !== null) {
-            $origin = $this->library->origin($who, $project, $name, new TimeoutCancellation(30));
+            $origin = $this->library->origin($sender, $project, $name, new TimeoutCancellation(30));
             if ($origin === null) {
                 return sprintf(t('service.skill_commands.no_source'), $name);
             }
@@ -97,7 +97,7 @@ final class SkillCommands {
         }
         // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — the journal of a skill's edits and the rollback of one of them
         if ($action === 'history') {
-            $edits = $this->library->history($who, $project, $name);
+            $edits = $this->library->history($sender, $project, $name);
             if ($edits === []) {
                 return sprintf(t('service.skill_commands.history_none'), $name);
             }
@@ -108,12 +108,12 @@ final class SkillCommands {
         }
         if ($action === 'rollback') {
             $id = (int) ltrim($parts[2] ?? '', '#');
-            $why = $this->library->rollback($who, $project, $name, $id, new TimeoutCancellation(60));
+            $why = $this->library->rollback($sender, $project, $name, $id, new TimeoutCancellation(60));
             return $why ?? sprintf(t('service.skill_commands.rolled_back'), $name, $id);
         }
         if ($action === 'remove') {
             $checkpoints = $this->checkpoints;
-            $why = $this->library->remove($who, $project, $name, static function (int $holder, \OpenCCK\Domain\Agent\SandboxLimits $limits) use ($checkpoints, $name): void {
+            $why = $this->library->remove($sender, $project, $name, static function (int $holder, \OpenCCK\Domain\Agent\SandboxLimits $limits) use ($checkpoints, $name): void {
                 $checkpoints?->take($holder, $limits, 'before removing skill ' . $name, new TimeoutCancellation(60));
             }, new TimeoutCancellation(60));
             return $why ?? sprintf(t('service.skill_commands.removed_now'), $name);
@@ -122,12 +122,12 @@ final class SkillCommands {
             if (!$this->library->counts()) {
                 return t('service.skill_commands.skill_imya_show_on_off_2');
             }
-            if (!$this->library->mark($who, $project, $name, 'pin', $action === 'pin')) {
+            if (!$this->library->mark($sender, $project, $name, 'pin', $action === 'pin')) {
                 return sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name);
             }
             return sprintf($action === 'pin' ? t('service.skill_commands.pinned_now') : t('service.skill_commands.unpinned_now'), $name);
         }
-        $skill = $this->library->view($who, $project, $name, null, new TimeoutCancellation(30));
+        $skill = $this->library->view($sender, $project, $name, null, new TimeoutCancellation(30));
         if ($skill === null) {
             return sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name);
         }

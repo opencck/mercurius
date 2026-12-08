@@ -21,7 +21,7 @@ use OpenCCK\App\Agent\Tool\Memory\ExperienceSearchTool;
 use OpenCCK\App\Agent\Tool\Memory\HistorySearchTool;
 use OpenCCK\App\Agent\Tool\Memory\MemoryProposeTool;
 use OpenCCK\App\Agent\Tool\Memory\MemorySearchTool;
-use OpenCCK\App\Service\AccessService;
+use OpenCCK\App\Service\SenderResolver;
 use OpenCCK\App\Service\ChatService;
 use OpenCCK\App\Service\JobCommands;
 use OpenCCK\App\Service\McpCommands;
@@ -202,7 +202,7 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
     is_numeric($groupFreeTokens = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'GROUP_FREE_DAILY_TOKENS')) ? (int) $groupFreeTokens : 200000,
 );
 // spec: brief/channels.md#права-запуска-в-группе — a run in a group gets no more rights than the weakest one who spoke there
-$scheduler->useGroupSpeakers($groupGate->speakers(...));
+$scheduler->useGroupSenders($groupGate->senders(...));
 // spec: brief/channels.md#группа — other bots are heard in groups (as visitors, by mention), the guard ends their loops;
 // members name the bots and visitors not to hear
 $groupGate->useBots(new \OpenCCK\App\Service\BotLoopGuard());
@@ -267,7 +267,7 @@ if ($givenUsage !== null) {
     $agentOwnerReports->useGiven($givenUsage);
 }
 $chat = new ChatService(
-    new AccessService($members, $agentOwnerAccounts, visitors: $visitors),
+    new SenderResolver($members, $agentOwnerAccounts, visitors: $visitors),
     $conversations,
     $scheduler,
     $channel,
@@ -296,7 +296,7 @@ $chat = new ChatService(
     new \OpenCCK\App\Service\PromptCommands($promptNotes, $evalScores),
 );
 $chat->useFeed($placeFeed);
-// spec: brief/participants.md#связь-учётных-записей — /link and /unlink; a merged member's own memory file is carried over
+// spec: brief/participants.md#связь-аккаунтов — /link and /unlink; a merged member's own memory file is carried over
 $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $members,
     new \OpenCCK\Infrastructure\Repository\PostgresAccountLinkRepository($db),
@@ -549,7 +549,7 @@ if ($sandbox !== null) {
         $contextCommands,
         $conversationPlaces,
         new \OpenCCK\App\Service\FolderTree($sandbox, $projectRepository, static fn(): ?int => $agentOwnerDirectory->member()?->id),
-        static fn(\OpenCCK\Domain\Entity\Member $who): ?\OpenCCK\Domain\Agent\SandboxLimits => $policies->forMember($who)->sandbox,
+        static fn(\OpenCCK\Domain\Entity\Member $sender): ?\OpenCCK\Domain\Agent\SandboxLimits => $policies->forMember($sender)->sandbox,
         $sandboxHolders,
     );
 }
@@ -563,7 +563,7 @@ $chat->useStreams(new \OpenCCK\App\Peer\StreamCommands($placeStreams, $members, 
 $chat->useMachines($machineCommands);
 // spec: brief/servers.md#ключи-ssh-в-песочнице — one's own key file goes into ~/.ssh past the model
 if ($sandbox !== null && $sshKeys !== null) {
-    $chat->useSshKeys(new \OpenCCK\App\Service\SshKeyCommands($channel, $sandbox, $sshKeys, static fn(\OpenCCK\Domain\Entity\Member $who): ?\OpenCCK\Domain\Agent\SandboxLimits => $policies->forMember($who)->sandbox));
+    $chat->useSshKeys(new \OpenCCK\App\Service\SshKeyCommands($channel, $sandbox, $sshKeys, static fn(\OpenCCK\Domain\Entity\Member $sender): ?\OpenCCK\Domain\Agent\SandboxLimits => $policies->forMember($sender)->sandbox));
 }
 $chat->useProjectArchives(new \OpenCCK\App\Export\ProjectArchiveCommands(
     (new \OpenCCK\App\Export\ProjectArchive(

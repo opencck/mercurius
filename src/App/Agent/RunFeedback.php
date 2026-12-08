@@ -40,13 +40,13 @@ final class RunFeedback implements CallbackHandler {
             return;
         }
         $run = $this->runs->find((int) $m[1]);
-        $who = $this->members->findByIdentity($callback->channel, $callback->userId);
-        if ($run === null || $who === null || ($who->id !== $run->memberId && !$who->isAgentOwner())) {
+        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        if ($run === null || $presser === null || ($presser->id !== $run->memberId && !$presser->isAgentOwner())) {
             $this->channel->answerCallback($callback->callbackId, t('feedback.not_yours'));
             return;
         }
         try {
-            $this->feedback->record($run->id, $who->id, $m[2] === 'up', new DateTimeImmutable());
+            $this->feedback->record($run->id, $presser->id, $m[2] === 'up', new DateTimeImmutable());
         } catch (Throwable $e) {
             $this->logger->warning('Feedback was not recorded', ['run' => $run->id, 'error' => $e::class]);
             $this->channel->answerCallback($callback->callbackId);

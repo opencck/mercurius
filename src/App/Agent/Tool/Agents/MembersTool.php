@@ -46,8 +46,8 @@ final class MembersTool implements Tool, GrantKeyed {
     }
 
     /** The owner, or a member whose role has the permission over members. */
-    private static function manages(Member $who): bool {
-        return $who->isAgentOwner() || $who->role->may(Permission::Members);
+    private static function manages(Member $sender): bool {
+        return $sender->isAgentOwner() || $sender->role->may(Permission::Members);
     }
 
     public const NAME = 'members';
@@ -97,8 +97,8 @@ final class MembersTool implements Tool, GrantKeyed {
             return null;
         }
         $id = Args::int($args, 'id');
-        $who = $id !== null ? (string) $id : 'q:' . mb_strtolower(trim(Args::string($args, 'query') ?? ''));
-        return 'member-role:' . $who . ':' . (Args::string($args, 'role') ?? '');
+        $target = $id !== null ? (string) $id : 'q:' . mb_strtolower(trim(Args::string($args, 'query') ?? ''));
+        return 'member-role:' . $target . ':' . (Args::string($args, 'role') ?? '');
     }
 
     public function describe(array $args): string {
@@ -147,7 +147,7 @@ final class MembersTool implements Tool, GrantKeyed {
      *
      * spec: brief/participants.md#участники-люди-и-агенты — roles are the owner's decision
      */
-    private function decide(Member $who, ?int $id, string $query, string $role): ToolResult {
+    private function decide(Member $sender, ?int $id, string $query, string $role): ToolResult {
         if (in_array($role, Role::agentOwnerRoles(), true)) {
             return ToolResult::error(t('tool.members.owner_by_command'));
         }
@@ -163,12 +163,12 @@ final class MembersTool implements Tool, GrantKeyed {
         }
         // spec: brief/participants.md#свои-роли — an owner takes another owner's role away, never their own (and never
         //       the last owner's: setRole refuses)
-        if ($found[0]->isAgentOwner() && (!$who->isAgentOwner() || $found[0]->id === $who->id)) {
+        if ($found[0]->isAgentOwner() && (!$sender->isAgentOwner() || $found[0]->id === $sender->id)) {
             return ToolResult::error(t('tool.members.owner_stays'));
         }
         // spec: brief/participants.md#свои-роли — a holder of the permission changes others, not themselves, and
         //       gives no role with a permission they do not have
-        if (!$who->isAgentOwner() && ($found[0]->id === $who->id || array_diff(self::names($decision[0]->permissions()), self::names($who->role->permissions())) !== [])) {
+        if (!$sender->isAgentOwner() && ($found[0]->id === $sender->id || array_diff(self::names($decision[0]->permissions()), self::names($sender->role->permissions())) !== [])) {
             return ToolResult::error(t('tool.members.above_own'));
         }
         $decided = $this->members->setRole($found[0]->id, $decision[0], $decision[1]);

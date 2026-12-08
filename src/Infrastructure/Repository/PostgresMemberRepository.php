@@ -80,9 +80,9 @@ final class PostgresMemberRepository implements MemberRepository {
         return $row === null ? null : self::hydrate($row);
     }
 
-    public function findByIdentity(string $channel, string $externalId): ?Member {
+    public function findByMessengerAccount(string $channel, string $externalId): ?Member {
         $row = $this->db->execute(
-            'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN members p ON p.id = i.member_id
+            'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM messenger_accounts i JOIN members p ON p.id = i.member_id
              WHERE i.channel = ? AND i.external_id = ?',
             [$channel, $externalId],
         )->fetchRow();
@@ -92,7 +92,7 @@ final class PostgresMemberRepository implements MemberRepository {
 
     public function externalId(int $memberId, string $channel): ?string {
         $row = $this->db->execute(
-            'SELECT external_id FROM channel_identities WHERE member_id = ? AND channel = ? ORDER BY external_id LIMIT 1',
+            'SELECT external_id FROM messenger_accounts WHERE member_id = ? AND channel = ? ORDER BY external_id LIMIT 1',
             [$memberId, $channel],
         )->fetchRow();
         $id = $row['external_id'] ?? null;
@@ -100,13 +100,13 @@ final class PostgresMemberRepository implements MemberRepository {
         return is_string($id) ? $id : null;
     }
 
-    public function bindIdentity(int $memberId, string $channel, string $externalId): void {
-        $this->db->execute('INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING', [$channel, $externalId, $memberId]);
+    public function bindMessengerAccount(int $memberId, string $channel, string $externalId): void {
+        $this->db->execute('INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING', [$channel, $externalId, $memberId]);
     }
 
-    public function identities(int $memberId): array {
+    public function messengerAccounts(int $memberId): array {
         $found = [];
-        foreach ($this->db->execute('SELECT channel, external_id FROM channel_identities WHERE member_id = ? ORDER BY channel, external_id', [$memberId]) as $row) {
+        foreach ($this->db->execute('SELECT channel, external_id FROM messenger_accounts WHERE member_id = ? ORDER BY channel, external_id', [$memberId]) as $row) {
             $channel = $row['channel'] ?? null;
             $id = $row['external_id'] ?? null;
             if (is_string($channel) && is_string($id) && !isset($found[$channel])) {
@@ -119,7 +119,7 @@ final class PostgresMemberRepository implements MemberRepository {
     public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void {
         // a minute is precise enough: a burst of messages does not write the row on each one
         $this->db->execute(
-            "UPDATE channel_identities SET last_seen_at = ? WHERE channel = ? AND external_id = ?
+            "UPDATE messenger_accounts SET last_seen_at = ? WHERE channel = ? AND external_id = ?
              AND (last_seen_at IS NULL OR last_seen_at < ?::timestamptz - interval '1 minute' OR last_seen_at > ?::timestamptz)",
             [$at->format(DATE_ATOM), $channel, $externalId, $at->format(DATE_ATOM), $at->format(DATE_ATOM)],
         );
@@ -128,7 +128,7 @@ final class PostgresMemberRepository implements MemberRepository {
     public function lastSeen(int $memberId): array {
         $channels = [];
         foreach ($this->db->execute(
-            'SELECT channel, max(last_seen_at) AS at FROM channel_identities WHERE member_id = ? AND last_seen_at IS NOT NULL
+            'SELECT channel, max(last_seen_at) AS at FROM messenger_accounts WHERE member_id = ? AND last_seen_at IS NOT NULL
              GROUP BY channel ORDER BY at DESC, channel',
             [$memberId],
         ) as $row) {
@@ -140,19 +140,19 @@ final class PostgresMemberRepository implements MemberRepository {
         return $channels;
     }
 
-    public function moveIdentity(string $channel, string $externalId, int $to): void {
+    public function moveMessengerAccount(string $channel, string $externalId, int $to): void {
         $this->db->execute(
-            'INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?)
+            'INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?)
              ON CONFLICT (channel, external_id) DO UPDATE SET member_id = EXCLUDED.member_id',
             [$channel, $externalId, $to],
         );
     }
 
-    public function unbindIdentity(int $memberId, string $channel): bool {
+    public function unbindMessengerAccount(int $memberId, string $channel): bool {
         // the last account stays: without one the member could not write at all
         $row = $this->db->execute(
-            'DELETE FROM channel_identities WHERE member_id = ? AND channel = ?
-             AND (SELECT count(*) FROM channel_identities WHERE member_id = ? AND channel <> ?) > 0 RETURNING 1 AS gone',
+            'DELETE FROM messenger_accounts WHERE member_id = ? AND channel = ?
+             AND (SELECT count(*) FROM messenger_accounts WHERE member_id = ? AND channel <> ?) > 0 RETURNING 1 AS gone',
             [$memberId, $channel, $memberId, $channel],
         )->fetchRow();
         return $row !== null;
@@ -163,7 +163,7 @@ final class PostgresMemberRepository implements MemberRepository {
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::AGENT_OWNER_LOCK]);
             $row = $tx->execute(
-                'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN members p ON p.id = i.member_id
+                'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM messenger_accounts i JOIN members p ON p.id = i.member_id
                  WHERE i.channel = ? AND i.external_id = ?',
                 [$channel, $externalId],
             )->fetchRow()
@@ -176,7 +176,7 @@ final class PostgresMemberRepository implements MemberRepository {
             }
             $agentOwner = self::hydrate($row);
             $tx->execute(
-                'INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?)
+                'INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?)
                  ON CONFLICT (channel, external_id) DO NOTHING',
                 [$channel, $externalId, $agentOwner->id],
             );
@@ -198,7 +198,7 @@ final class PostgresMemberRepository implements MemberRepository {
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::AGENT_OWNER_LOCK, 'a2a:' . $name]);
             $found = $tx->execute(
-                'SELECT p.id FROM channel_identities i JOIN members p ON p.id = i.member_id WHERE i.channel = ? AND i.external_id = ?',
+                'SELECT p.id FROM messenger_accounts i JOIN members p ON p.id = i.member_id WHERE i.channel = ? AND i.external_id = ?',
                 ['a2a', $name],
             )->fetchRow();
             $row = isset($found['id']) && is_int($found['id'])
@@ -215,7 +215,7 @@ final class PostgresMemberRepository implements MemberRepository {
             }
             $agent = self::hydrate($row);
             $tx->execute(
-                'INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING',
+                'INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING',
                 ['a2a', $name, $agent->id],
             );
             $tx->commit();
@@ -230,10 +230,10 @@ final class PostgresMemberRepository implements MemberRepository {
     public function createVisitor(string $channel, string $externalId, ?string $displayName): Member {
         $tx = $this->db->beginTransaction();
         try {
-            // Serialises two first messages of the same stranger: one visitor, one card.
+            // Serialises two first messages of the same visitor: one visitor, one card.
             $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::AGENT_OWNER_LOCK, $channel . ':' . $externalId]);
             $row = $tx->execute(
-                'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN members p ON p.id = i.member_id
+                'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM messenger_accounts i JOIN members p ON p.id = i.member_id
                  WHERE i.channel = ? AND i.external_id = ?',
                 [$channel, $externalId],
             )->fetchRow() ?? $tx->execute(
@@ -246,7 +246,7 @@ final class PostgresMemberRepository implements MemberRepository {
             }
             $visitor = self::hydrate($row);
             $tx->execute(
-                'INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?)
+                'INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?)
                  ON CONFLICT (channel, external_id) DO NOTHING',
                 [$channel, $externalId, $visitor->id],
             );

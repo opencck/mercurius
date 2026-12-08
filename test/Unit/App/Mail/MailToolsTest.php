@@ -107,7 +107,7 @@ final class MailToolsTest extends AsyncTestCase {
             'mail_send',
             $this->inner('mcp_work_mail_send', DangerClass::Irreversible)->definition(),
             $this->entries,
-            static fn(int $conversation, Member $who): ?string => null,
+            static fn(int $conversation, Member $sender): ?string => null,
             static fn(string $context, string $name) => $tools[$name] ?? null,
         );
 

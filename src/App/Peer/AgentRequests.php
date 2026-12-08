@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
 
 /**
  * An agent that came with the entrance token and proved its key, but is not let in, is shown to the owner the way a
- * stranger writing to the bot is: one card per key with what it called itself, its address, how it came and the
+ * visitor writing to the bot is: one card per key with what it called itself, its address, how it came and the
  * fingerprint; the owner makes it a user or an admin, or refuses. Until then, and after a refusal, it is turned away;
  * a refused key is not shown again. The name and the address are its own words: cleaned, and a name already taken by a
  * known agent gets a tail of the key, so a claimed name never takes over someone else's agent.
@@ -32,7 +32,7 @@ use function Mercurius\I18n\t;
  * spec: brief/network.md#незнакомый-агент-стучится
  * ref: references/hermes-agent/plugins/platforms/a2a/security.py@e96221fa:L121-L129 — hermes refuses a peer outside
  *      the allow-list it reads from the config; here the owner adds to the list with a button when the peer knocks
- * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — a stranger waits for the owner's approval; as
+ * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — a visitor waits for the owner's approval; as
  *      VisitorService, a button in the owner's chat instead of a one-time code
  */
 final class AgentRequests implements CallbackHandler {
@@ -121,8 +121,8 @@ final class AgentRequests implements CallbackHandler {
         } elseif (($known = $this->peers->restoreKey($decided->fingerprint)) !== null) {
             // A key the owner revoked before goes back to its agent, with its rights: a second member for the same
             // key would get nothing (the key keeps pointing at the first one) and only confuse who is who.
-            $who = $this->members->find($known);
-            $outcome = sprintf(t('peer.agent_requests.restored'), $who->displayName ?? ('#' . $known), $decided->fingerprint, $who?->role->value ?? '?');
+            $target = $this->members->find($known);
+            $outcome = sprintf(t('peer.agent_requests.restored'), $target->displayName ?? ('#' . $known), $decided->fingerprint, $target?->role->value ?? '?');
         } else {
             $name = $this->freeName($decided->name, $decided->fingerprint);
             $agent = $this->members->createAgent($name, $role);
@@ -171,7 +171,7 @@ final class AgentRequests implements CallbackHandler {
         if ($this->conversations === null || $this->transcript === null) {
             return;
         }
-        $agentOwner = $this->members->findByIdentity($this->channel->name(), AgentOwnerDirectory::first($this->agentOwnerChatId));
+        $agentOwner = $this->members->findByMessengerAccount($this->channel->name(), AgentOwnerDirectory::first($this->agentOwnerChatId));
         if ($agentOwner === null) {
             return;
         }

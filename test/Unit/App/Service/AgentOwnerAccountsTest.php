@@ -12,7 +12,7 @@ use OpenCCK\Test\Support\InMemoryMemberMerge;
 use PHPUnit\Framework\TestCase;
 
 /**
- * spec: brief/participants.md#связь-учётных-записей — the accounts from .env are the owner's; the owner is reached
+ * spec: brief/participants.md#связь-аккаунтов — the accounts from .env are the owner's; the owner is reached
  * through any linked account
  */
 final class AgentOwnerAccountsTest extends TestCase {
@@ -25,24 +25,24 @@ final class AgentOwnerAccountsTest extends TestCase {
         $agentOwner = (new AgentOwnerAccounts(['telegram' => '42', 'slack' => 'U1', 'ws' => '']))->ensure($members, new InMemoryMemberMerge($members));
 
         self::assertNotNull($agentOwner);
-        self::assertSame(['telegram' => '42'], $members->identities($agentOwner->id), 'the first account is the member returned');
-        $second = $members->findByIdentity('slack', 'U1');
+        self::assertSame(['telegram' => '42'], $members->messengerAccounts($agentOwner->id), 'the first account is the member returned');
+        $second = $members->findByMessengerAccount('slack', 'U1');
         self::assertNotNull($second);
         self::assertNotSame($agentOwner->id, $second->id, 'two accounts are two owners until /link joins them');
         self::assertTrue($second->isAgentOwner());
     }
 
-    public function testAStrangerHoldingTheAccountBecomesAnAgentOwner(): void {
+    public function testAVisitorHoldingTheAccountBecomesAnAgentOwner(): void {
         $members = new InMemoryMemberRepository();
-        $stranger = $members->createVisitor('slack', 'U1', 'Кто-то');
+        $visitor = $members->createVisitor('slack', 'U1', 'Кто-то');
         $merge = new InMemoryMemberMerge($members);
 
         (new AgentOwnerAccounts(['telegram' => '42', 'slack' => 'U1']))->ensure($members, $merge);
 
         self::assertSame([], $merge->merged);
-        $holder = $members->findByIdentity('slack', 'U1');
+        $holder = $members->findByMessengerAccount('slack', 'U1');
         self::assertNotNull($holder);
-        self::assertSame($stranger->id, $holder->id);
+        self::assertSame($visitor->id, $holder->id);
         self::assertTrue($holder->isAgentOwner());
     }
 
@@ -50,7 +50,7 @@ final class AgentOwnerAccountsTest extends TestCase {
         HomeChannel::usePrefixes(['slack' => 'slack:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
-        $members->moveIdentity('slack', 'U1', $agentOwner->id);
+        $members->moveMessengerAccount('slack', 'U1', $agentOwner->id);
         $directory = new AgentOwnerDirectory($members, 'telegram', '42');
         self::assertSame(['42'], $directory->chatIds(), 'before anyone wrote — the home channel');
 
@@ -73,7 +73,7 @@ final class AgentOwnerAccountsTest extends TestCase {
     public function testAnAgentOwnerPressFromAnyMessenger(): void {
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
-        $members->moveIdentity('slack', 'U1', $agentOwner->id);
+        $members->moveMessengerAccount('slack', 'U1', $agentOwner->id);
         $directory = new AgentOwnerDirectory($members, 'telegram', '42');
 
         self::assertTrue($directory->isAgentOwnerAccount('U1'));
@@ -86,14 +86,14 @@ final class AgentOwnerAccountsTest extends TestCase {
         HomeChannel::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
-        $members->moveIdentity('ws', 'p' . $agentOwner->id, $agentOwner->id);
+        $members->moveMessengerAccount('ws', 'p' . $agentOwner->id, $agentOwner->id);
         $directory = new AgentOwnerDirectory($members, 'telegram', '42');
 
         $directory->useHome('ws', null);
         self::assertSame('ws:p' . $agentOwner->id, $directory->chatId());
         self::assertSame(['ws:p' . $agentOwner->id], $directory->chatIds());
 
-        $members->unbindIdentity($agentOwner->id, 'ws');
+        $members->unbindMessengerAccount($agentOwner->id, 'ws');
         self::assertSame('42', $directory->chatId(), 'no account at home — the configured one');
     }
 }

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\App\Service;
 
-use OpenCCK\App\Service\AccessService;
+use OpenCCK\App\Service\SenderResolver;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use PHPUnit\Framework\TestCase;
 
 final class AccessServiceTest extends TestCase {
     public function testAgentOwnerIsCreatedOnFirstContact(): void {
-        $access = new AccessService(new InMemoryMemberRepository(), 'telegram', '42');
+        $access = new SenderResolver(new InMemoryMemberRepository(), 'telegram', '42');
 
         $user = $access->resolve('telegram', '42', 'Owner');
 
@@ -19,14 +19,14 @@ final class AccessServiceTest extends TestCase {
         self::assertSame($user, $access->resolve('telegram', '42', 'Owner'));
     }
 
-    public function testStrangerIsRefused(): void {
-        $access = new AccessService(new InMemoryMemberRepository(), 'telegram', '42');
+    public function testVisitorIsRefused(): void {
+        $access = new SenderResolver(new InMemoryMemberRepository(), 'telegram', '42');
 
-        self::assertNull($access->resolve('telegram', '43', 'Stranger'));
+        self::assertNull($access->resolve('telegram', '43', 'Visitor'));
     }
 
     public function testAgentOwnerIdOnAnotherChannelIsNotAgentOwner(): void {
-        $access = new AccessService(new InMemoryMemberRepository(), 'telegram', '42');
+        $access = new SenderResolver(new InMemoryMemberRepository(), 'telegram', '42');
 
         self::assertNull($access->resolve('slack', '42', null));
     }

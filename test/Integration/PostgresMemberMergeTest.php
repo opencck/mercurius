@@ -16,7 +16,7 @@ use OpenCCK\Test\Support\TestDatabase;
 /**
  * Two members become one: nothing either held is lost.
  *
- * spec: brief/participants.md#связь-учётных-записей
+ * spec: brief/participants.md#связь-аккаунтов
  *
  * @group integration
  */
@@ -33,7 +33,7 @@ final class PostgresMemberMergeTest extends AsyncTestCase {
         $this->merge = new PostgresMemberMerge($this->db);
         [$this->from, $this->fromConversation] = TestDatabase::conversation($this->db, 'a');
         [$this->into] = TestDatabase::conversation($this->db, 'b');
-        $this->db->execute("INSERT INTO channel_identities (channel, external_id, member_id) VALUES ('telegram', 'f', ?), ('ws', 'i', ?)", [$this->from, $this->into]);
+        $this->db->execute("INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES ('telegram', 'f', ?), ('ws', 'i', ?)", [$this->from, $this->into]);
     }
 
     protected function tearDown(): void {
@@ -68,7 +68,7 @@ final class PostgresMemberMergeTest extends AsyncTestCase {
         $members = new PostgresMemberRepository($this->db);
         self::assertNull($members->find($this->from));
         self::assertSame('admin', $members->find($this->into)?->role->value);
-        self::assertSame(['telegram' => 'f', 'ws' => 'i'], $members->identities($this->into));
+        self::assertSame(['telegram' => 'f', 'ws' => 'i'], $members->messengerAccounts($this->into));
     }
 
     public function testMergeTakesTheHigherProjectLevel(): void {
@@ -99,12 +99,12 @@ final class PostgresMemberMergeTest extends AsyncTestCase {
     }
 
     public function testMergeSettlesBansGrantsLimitsUsageAndCodes(): void {
-        foreach ([$this->from, $this->into] as $who) {
-            $this->db->execute("INSERT INTO approval_bans (member_id, area, key) VALUES (?, 'tool', 'x')", [$who]);
-            $this->db->execute("INSERT INTO peer_model_grants (member_id, provider) VALUES (?, 'openrouter')", [$who]);
-            $this->db->execute("INSERT INTO peer_model_limits (member_id, tokens) VALUES (?, 100)", [$who]);
-            $this->db->execute("INSERT INTO peer_model_usage (member_id, period_start, tokens, usd) VALUES (?, '2026-12-01', 10, 1)", [$who]);
-            $this->db->execute("INSERT INTO link_codes (member_id, code_hash, expires_at) VALUES (?, ?, now() + interval '10 minutes')", [$who, 'h' . $who]);
+        foreach ([$this->from, $this->into] as $sender) {
+            $this->db->execute("INSERT INTO approval_bans (member_id, area, key) VALUES (?, 'tool', 'x')", [$sender]);
+            $this->db->execute("INSERT INTO peer_model_grants (member_id, provider) VALUES (?, 'openrouter')", [$sender]);
+            $this->db->execute("INSERT INTO peer_model_limits (member_id, tokens) VALUES (?, 100)", [$sender]);
+            $this->db->execute("INSERT INTO peer_model_usage (member_id, period_start, tokens, usd) VALUES (?, '2026-12-01', 10, 1)", [$sender]);
+            $this->db->execute("INSERT INTO link_codes (member_id, code_hash, expires_at) VALUES (?, ?, now() + interval '10 minutes')", [$sender, 'h' . $sender]);
         }
 
         $this->merge->merge($this->from, $this->into, Role::user(), MemberStatus::Active);

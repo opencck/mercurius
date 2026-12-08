@@ -38,8 +38,8 @@ final class GitToolTest extends AsyncTestCase {
         return new GitTool($this->sandbox, $this->sandbox, $this->vault, 120);
     }
 
-    private function context(?Member $who = null): ToolContext {
-        return new ToolContext(3, 9, $who ?? $this->agentOwner, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+    private function context(?Member $sender = null): ToolContext {
+        return new ToolContext(3, 9, $sender ?? $this->agentOwner, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     public function testATokenIsAHeaderOfTheOriginInTheEnvironmentOnly(): void {

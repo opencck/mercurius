@@ -7,7 +7,7 @@ namespace OpenCCK\Infrastructure\Repository;
 use Amp\Postgres\PostgresLink;
 use OpenCCK\Domain\Repository\AccountLinkRepository;
 
-/** spec: brief/participants.md#связь-учётных-записей */
+/** spec: brief/participants.md#связь-аккаунтов */
 final class PostgresAccountLinkRepository implements AccountLinkRepository {
     public function __construct(private readonly PostgresLink $db) {}
 

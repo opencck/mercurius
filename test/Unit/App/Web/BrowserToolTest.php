@@ -211,7 +211,7 @@ final class BrowserToolTest extends AsyncTestCase {
             $this->channel,
             '42',
             projectOf: static fn(int $conversationId): int => 3,
-            holderOf: static fn(int $project, Member $who): ?int => $who->id === 9 ? null : 1,
+            holderOf: static fn(int $project, Member $sender): ?int => $sender->id === 9 ? null : 1,
         );
         $member = new Member(5, MemberType::Agent, Role::user(), 'helper');
         $reader = new Member(9, MemberType::Human, Role::user(), null);

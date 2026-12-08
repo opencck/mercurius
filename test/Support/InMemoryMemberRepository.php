@@ -61,12 +61,12 @@ final class InMemoryMemberRepository implements MemberRepository {
         return $this->former;
     }
 
-    public function findByIdentity(string $channel, string $externalId): ?Member {
+    public function findByMessengerAccount(string $channel, string $externalId): ?Member {
         $id = $this->identities[$channel . ':' . $externalId] ?? null;
         return $id === null ? null : $this->find($id);
     }
 
-    public function bindIdentity(int $memberId, string $channel, string $externalId): void {
+    public function bindMessengerAccount(int $memberId, string $channel, string $externalId): void {
         $this->identities[$channel . ':' . $externalId] ??= $memberId;
     }
 
@@ -100,7 +100,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         return array_keys($at);
     }
 
-    public function identities(int $memberId): array {
+    public function messengerAccounts(int $memberId): array {
         $found = [];
         ksort($this->identities);
         foreach ($this->identities as $key => $id) {
@@ -112,11 +112,11 @@ final class InMemoryMemberRepository implements MemberRepository {
         return $found;
     }
 
-    public function moveIdentity(string $channel, string $externalId, int $to): void {
+    public function moveMessengerAccount(string $channel, string $externalId, int $to): void {
         $this->identities[$channel . ':' . $externalId] = $to;
     }
 
-    public function unbindIdentity(int $memberId, string $channel): bool {
+    public function unbindMessengerAccount(int $memberId, string $channel): bool {
         $mine = array_keys(array_filter($this->identities, static fn(int $id): bool => $id === $memberId));
         $there = array_values(array_filter($mine, static fn(string $key): bool => str_starts_with($key, $channel . ':')));
         if ($there === [] || count($mine) === count($there)) {
@@ -128,7 +128,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         return true;
     }
 
-    /** spec: brief/participants.md#связь-учётных-записей — a merged member is gone, their accounts pass on */
+    /** spec: brief/participants.md#связь-аккаунтов — a merged member is gone, their accounts pass on */
     public function absorb(int $from, int $into, Role $role, MemberStatus $status): void {
         foreach ($this->identities as $key => $id) {
             if ($id === $from) {
@@ -145,14 +145,14 @@ final class InMemoryMemberRepository implements MemberRepository {
 
     public function ensureAgentOwner(string $channel, string $externalId, ?string $displayName): Member {
         // as in Postgres: an account of nobody is a new owner
-        $agentOwner = $this->findByIdentity($channel, $externalId) ?? $this->add(Role::admin(), $displayName, MemberStatus::Active);
+        $agentOwner = $this->findByMessengerAccount($channel, $externalId) ?? $this->add(Role::admin(), $displayName, MemberStatus::Active);
         $this->ownerId ??= $agentOwner->id;
         $this->identities[$channel . ':' . $externalId] ??= $agentOwner->id;
         return $agentOwner;
     }
 
     public function createVisitor(string $channel, string $externalId, ?string $displayName): Member {
-        $existing = $this->findByIdentity($channel, $externalId);
+        $existing = $this->findByMessengerAccount($channel, $externalId);
         if ($existing !== null) {
             return $existing;
         }
@@ -197,7 +197,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         if ($role->isAgentOwner()) {
             throw new \InvalidArgumentException('An agent gets no owner role');
         }
-        $existing = $this->findByIdentity('a2a', $name);
+        $existing = $this->findByMessengerAccount('a2a', $name);
         $id = $existing !== null ? $existing->id : ($this->members === [] ? 1 : max(array_keys($this->members)) + 1);
         $this->identities['a2a:' . $name] = $id;
         return $this->members[$id] = new Member($id, MemberType::Agent, $role, $name, MemberStatus::Active);

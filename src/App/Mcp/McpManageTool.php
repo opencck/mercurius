@@ -51,12 +51,12 @@ final class McpManageTool implements Tool, GrantKeyed {
     }
 
     /** The connections of the contexts the caller may see, one line each. */
-    private function connectionsOf(string $here, \OpenCCK\Domain\Entity\Member $who): string {
+    private function connectionsOf(string $here, \OpenCCK\Domain\Entity\Member $sender): string {
         if ($this->connections === null) {
             return '';
         }
         $lines = [];
-        foreach (array_unique([$here, ...($who->isAgentOwner() ? ['owners'] : [])]) as $context) {
+        foreach (array_unique([$here, ...($sender->isAgentOwner() ? ['owners'] : [])]) as $context) {
             foreach ($this->connections->inContext($context) as $server) {
                 $note = trim($server->note);
                 $lines[] = sprintf('- %s: %s — %s%s', $context, $server->name, $server->status, $note === '' ? '' : ': ' . mb_substr($note, 0, 300));
@@ -120,16 +120,16 @@ final class McpManageTool implements Tool, GrantKeyed {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $who = $context->member;
+        $sender = $context->member;
         // mine — the caller's own file, whatever project the chat is in
-        $here = $context->policy->mcpContext ?? 'member:' . $who->id;
+        $here = $context->policy->mcpContext ?? 'member:' . $sender->id;
         $where = Args::string($args, 'context') ?? $here;
-        $where = $where === 'mine' ? 'member:' . $who->id : $where;
+        $where = $where === 'mine' ? 'member:' . $sender->id : $where;
         if (Args::string($args, 'action') === 'remove_entry') {
             if ($this->removal === null) {
                 return ToolResult::error(t('tool.mcp_manage.entry_needed'));
             }
-            [$removed, $answer] = ($this->removal)($where, Args::string($args, 'name') ?? '', $who);
+            [$removed, $answer] = ($this->removal)($where, Args::string($args, 'name') ?? '', $sender);
             return new ToolResult($answer, !$removed);
         }
         if (Args::string($args, 'action') === 'entry') {
@@ -139,26 +139,26 @@ final class McpManageTool implements Tool, GrantKeyed {
                 return ToolResult::error(t('tool.mcp_manage.entry_needed'));
             }
             // a refusal is an error: wrapped as data, it read as a written entry
-            [$written, $answer] = ($this->entries)($where, Args::string($args, 'name') ?? '', $entry, $who);
+            [$written, $answer] = ($this->entries)($where, Args::string($args, 'name') ?? '', $entry, $sender);
             // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a chat is served the MCP of its own context only
             if ($written && $where !== $here) {
                 $answer .= ' ' . sprintf(t('tool.mcp_manage.entry_elsewhere'), $where, $here);
             }
             return new ToolResult($answer, !$written);
         }
-        if (!$who->role->may(Permission::Mcp)) {
+        if (!$sender->role->may(Permission::Mcp)) {
             return ToolResult::error(t('tool.mcp_manage.no_right'));
         }
         $name = Args::string($args, 'name') ?? '';
         $target = Args::string($args, 'context') ?? '';
         return new ToolResult(match (Args::string($args, 'action')) {
-            'update' => $this->installer->update($who, $name),
-            'rollback' => $this->installer->rollback($who, $name),
-            'rebuild' => $this->installer->rebuild($who, $name),
-            'remove' => $this->installer->remove($who, $name),
-            'allow' => $this->installer->allow($who, $name, $target, true),
-            'disallow' => $this->installer->allow($who, $name, $target, false),
-            default => $this->installer->list() . $this->connectionsOf($here, $who),
+            'update' => $this->installer->update($sender, $name),
+            'rollback' => $this->installer->rollback($sender, $name),
+            'rebuild' => $this->installer->rebuild($sender, $name),
+            'remove' => $this->installer->remove($sender, $name),
+            'allow' => $this->installer->allow($sender, $name, $target, true),
+            'disallow' => $this->installer->allow($sender, $name, $target, false),
+            default => $this->installer->list() . $this->connectionsOf($here, $sender),
         });
     }
 }

@@ -25,8 +25,8 @@ use function Mercurius\I18n\t;
 final class ProjectSleepTest extends AsyncTestCase {
     private AgentStack $stack;
 
-    private function as(Member $who): ToolContext {
-        return new ToolContext($who->id, $this->stack->conversations->openConversation($who->id, 'telegram', 'chat-' . $who->id), $who, new NullCancellation());
+    private function as(Member $sender): ToolContext {
+        return new ToolContext($sender->id, $this->stack->conversations->openConversation($sender->id, 'telegram', 'chat-' . $sender->id), $sender, new NullCancellation());
     }
 
     public function testTheAgentOwnerTurnsSleepOfAProjectOnAndOffAndAMemberOnlyAsks(): void {

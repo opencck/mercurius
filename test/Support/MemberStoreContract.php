@@ -23,7 +23,7 @@ abstract class MemberStoreContract extends AsyncTestCase {
         self::assertSame(Role::reader(), $visitor->role);
         self::assertSame(MemberStatus::Pending, $visitor->status);
         self::assertSame($visitor->id, $this->members->createVisitor('telegram', $this->externalId, 'Гость')->id);
-        self::assertSame($visitor->id, $this->members->findByIdentity('telegram', $this->externalId)?->id);
+        self::assertSame($visitor->id, $this->members->findByMessengerAccount('telegram', $this->externalId)?->id);
         self::assertSame($this->externalId, $this->members->externalId($visitor->id, 'telegram'));
         self::assertNull($this->members->externalId($visitor->id, 'slack'));
     }
@@ -77,31 +77,31 @@ abstract class MemberStoreContract extends AsyncTestCase {
 
         $this->members->decideVisitor($visitor->id, Role::reader(), MemberStatus::Rejected);
 
-        self::assertSame(MemberStatus::Rejected, $this->members->findByIdentity('telegram', $this->externalId)?->status);
+        self::assertSame(MemberStatus::Rejected, $this->members->findByMessengerAccount('telegram', $this->externalId)?->status);
     }
 
-    public function testIdentitiesAreOnePerChannel(): void {
+    public function testMessengerAccountsAreOnePerChannel(): void {
         $visitor = $this->members->createVisitor('telegram', $this->externalId, 'Гость');
-        $this->members->moveIdentity('ws', 'w-' . $this->externalId, $visitor->id);
+        $this->members->moveMessengerAccount('ws', 'w-' . $this->externalId, $visitor->id);
 
-        self::assertSame(['telegram' => $this->externalId, 'ws' => 'w-' . $this->externalId], $this->members->identities($visitor->id));
+        self::assertSame(['telegram' => $this->externalId, 'ws' => 'w-' . $this->externalId], $this->members->messengerAccounts($visitor->id));
     }
 
-    public function testMoveIdentityTakesItFromAnother(): void {
+    public function testMoveMessengerAccountTakesItFromAnother(): void {
         $first = $this->members->createVisitor('telegram', $this->externalId, 'Первый');
         $second = $this->members->createVisitor('telegram', 'second-' . $this->externalId, 'Второй');
-        $this->members->moveIdentity('ws', 'w-' . $this->externalId, $first->id);
+        $this->members->moveMessengerAccount('ws', 'w-' . $this->externalId, $first->id);
 
-        $this->members->moveIdentity('ws', 'w-' . $this->externalId, $second->id);
+        $this->members->moveMessengerAccount('ws', 'w-' . $this->externalId, $second->id);
 
-        self::assertSame($second->id, $this->members->findByIdentity('ws', 'w-' . $this->externalId)?->id);
-        self::assertSame(['telegram' => $this->externalId], $this->members->identities($first->id));
+        self::assertSame($second->id, $this->members->findByMessengerAccount('ws', 'w-' . $this->externalId)?->id);
+        self::assertSame(['telegram' => $this->externalId], $this->members->messengerAccounts($first->id));
     }
 
     public function testTheMessengerWrittenFromLastComesFirst(): void {
         // spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
         $visitor = $this->members->createVisitor('telegram', $this->externalId, 'Гость');
-        $this->members->moveIdentity('slack', 's-' . $this->externalId, $visitor->id);
+        $this->members->moveMessengerAccount('slack', 's-' . $this->externalId, $visitor->id);
         self::assertSame([], $this->members->lastSeen($visitor->id), 'nobody wrote yet');
 
         $this->members->seen('telegram', $this->externalId, new \DateTimeImmutable('2026-12-05 10:00 UTC'));
@@ -114,14 +114,14 @@ abstract class MemberStoreContract extends AsyncTestCase {
         self::assertSame(['telegram', 'slack'], $this->members->lastSeen($visitor->id), 'an unknown account changes nothing');
     }
 
-    public function testTheLastIdentityIsNotUnbound(): void {
+    public function testTheLastMessengerAccountIsNotUnbound(): void {
         $visitor = $this->members->createVisitor('telegram', $this->externalId, 'Гость');
-        $this->members->moveIdentity('ws', 'w-' . $this->externalId, $visitor->id);
+        $this->members->moveMessengerAccount('ws', 'w-' . $this->externalId, $visitor->id);
 
-        self::assertFalse($this->members->unbindIdentity($visitor->id, 'slack'), 'none there');
-        self::assertTrue($this->members->unbindIdentity($visitor->id, 'ws'));
-        self::assertNull($this->members->findByIdentity('ws', 'w-' . $this->externalId));
-        self::assertFalse($this->members->unbindIdentity($visitor->id, 'telegram'), 'the last one stays');
-        self::assertSame($visitor->id, $this->members->findByIdentity('telegram', $this->externalId)?->id);
+        self::assertFalse($this->members->unbindMessengerAccount($visitor->id, 'slack'), 'none there');
+        self::assertTrue($this->members->unbindMessengerAccount($visitor->id, 'ws'));
+        self::assertNull($this->members->findByMessengerAccount('ws', 'w-' . $this->externalId));
+        self::assertFalse($this->members->unbindMessengerAccount($visitor->id, 'telegram'), 'the last one stays');
+        self::assertSame($visitor->id, $this->members->findByMessengerAccount('telegram', $this->externalId)?->id);
     }
 }

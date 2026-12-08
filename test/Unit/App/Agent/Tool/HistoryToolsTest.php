@@ -46,8 +46,8 @@ final class HistoryToolsTest extends AsyncTestCase {
     }
 
     /** @param array<string, mixed> $args */
-    private function history(Member $who, int $conversationId, array $args): string {
-        $result = (new HistorySearchTool($this->episodes, $this->audience))->execute($args, new ToolContext(1, $conversationId, $who, new NullCancellation()));
+    private function history(Member $sender, int $conversationId, array $args): string {
+        $result = (new HistorySearchTool($this->episodes, $this->audience))->execute($args, new ToolContext(1, $conversationId, $sender, new NullCancellation()));
         return $result->content;
     }
 

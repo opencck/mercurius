@@ -56,7 +56,7 @@ final class ProjectMirror {
 
     /**
      * Words of a person in a shared place of a project go to the other places. Commands, edits, the bot's own
-     * messages, strangers and guests waiting for a decision, and a text that carries a secret stay where they were.
+     * messages, visitors and guests waiting for a decision, and a text that carries a secret stay where they were.
      *
      * @return list<Future<void>> one delivery per place
      */
@@ -64,7 +64,7 @@ final class ProjectMirror {
         // the message is handled on whatever happens here: a copy never stops the place it came from
         try {
             $thread = MessageMeta::topicKey($message);
-            // a name and a title are the sender's words: one line, so they cannot fake another speaker there
+            // a name and a title are the sender's words: one line, so they cannot fake another sender there
             $title = MessageMeta::inline($message->topicName ?? $message->chatTitle ?? '', 80);
             $label = self::messengerOf($message->channel) . ($title === '' ? '' : ', ' . $title);
             $this->labels[self::key($message->channel, $message->chatId, $thread)] = $label;
@@ -72,8 +72,8 @@ final class ProjectMirror {
             if ($message->isPrivateChat || $message->isEdited || $message->fromBot || str_starts_with($text, '/') || SecretMasker::carriesSecret($message->text)) {
                 return [];
             }
-            $who = $this->members->findByIdentity($message->channel, $message->userId);
-            if ($who === null || $who->status !== MemberStatus::Active) {
+            $sender = $this->members->findByMessengerAccount($message->channel, $message->userId);
+            if ($sender === null || $sender->status !== MemberStatus::Active) {
                 return [];
             }
             $files = array_map(static fn(\Mercurius\Messenger\Attachment $a): string => sprintf(t('mirror.file'), MessageMeta::inline($a->fileName, 120)), $message->attachments);
@@ -81,7 +81,7 @@ final class ProjectMirror {
             if ($body === '') {
                 return [];
             }
-            $name = MessageMeta::inline($who->displayName ?? $message->displayName ?? ('#' . $who->id), 80);
+            $name = MessageMeta::inline($sender->displayName ?? $message->displayName ?? ('#' . $sender->id), 80);
             return $this->spread($message->channel, $message->chatId, $thread, null, static fn(): string => sprintf(t('mirror.said'), $name, $label, $body), $message->attachments);
         } catch (Throwable $e) {
             $this->logger->warning('Words were not copied to the places of the project', ['channel' => $message->channel, 'error' => $e->getMessage()]);
@@ -124,8 +124,8 @@ final class ProjectMirror {
             if ($answer === '' || ProjectEvents::carriedSecret($asked)) {
                 return [];
             }
-            $who = $this->members->find($run->memberId);
-            $name = MessageMeta::inline($who->displayName ?? ('#' . $run->memberId), 80);
+            $target = $this->members->find($run->memberId);
+            $name = MessageMeta::inline($target->displayName ?? ('#' . $run->memberId), 80);
             $label = $this->labels[self::key($meta->channel, $meta->chatId, $meta->threadId)] ?? self::messengerOf($meta->channel);
             return $this->spread($meta->channel, $meta->chatId, $meta->threadId, null, static fn(): string => sprintf(t('mirror.answer'), $name, $label, SecretMasker::mask($answer)));
         } catch (Throwable $e) {

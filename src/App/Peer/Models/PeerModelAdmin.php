@@ -60,11 +60,11 @@ final class PeerModelAdmin {
      * @throws DomainException
      */
     public function give(Member $by, string $target, string $what): string {
-        [$member, $role, $who] = $this->target($target);
+        [$member, $role, $sender] = $this->target($target);
         $provider = $this->provider($what);
         $this->shares->give($member?->id, $role, $what, $by->id);
         $this->changed($member?->id, $role);
-        $text = sprintf(t('peer.models_admin.given'), $who, trim($what)) . ' ' . $this->pays($provider);
+        $text = sprintf(t('peer.models_admin.given'), $sender, trim($what)) . ' ' . $this->pays($provider);
         if ($role !== null) {
             $text .= sprintf(t('peer.models_admin.role_count'), $role, count(array_filter($this->members->all(), static fn(Member $m): bool => $m->type === MemberType::Agent && $m->role->value === $role)));
         }
@@ -73,12 +73,12 @@ final class PeerModelAdmin {
 
     /** @throws DomainException */
     public function take(string $target, string $what): string {
-        [$member, $role, $who] = $this->target($target);
+        [$member, $role, $sender] = $this->target($target);
         if (!$this->shares->take($member?->id, $role, $what)) {
             return t('peer.models_admin.not_given');
         }
         $this->changed($member?->id, $role);
-        return sprintf(t('peer.models_admin.taken'), $who, trim($what));
+        return sprintf(t('peer.models_admin.taken'), $sender, trim($what));
     }
 
     /**
@@ -102,12 +102,12 @@ final class PeerModelAdmin {
      * @throws DomainException
      */
     public function limit(string $target, string $spec): string {
-        [$member, $role, $who] = $this->target($target);
+        [$member, $role, $sender] = $this->target($target);
         $spec = trim($spec);
         if ($spec === '-') {
             $this->shares->limit($member?->id, $role, null, null);
             $this->changed($member?->id, $role);
-            return sprintf(t('peer.models_admin.limit_off'), $who);
+            return sprintf(t('peer.models_admin.limit_off'), $sender);
         }
         $usd = null;
         $tokens = null;
@@ -129,7 +129,7 @@ final class PeerModelAdmin {
         }
         $this->shares->limit($member?->id, $role, $usd, $tokens, $period);
         $this->changed($member?->id, $role);
-        $text = sprintf(t('peer.models_admin.limit_set'), $who, self::limitText($usd, $tokens, $period));
+        $text = sprintf(t('peer.models_admin.limit_set'), $sender, self::limitText($usd, $tokens, $period));
         if ($usd !== null && $this->givesUnpriced($member?->id, $role)) {
             // spec: brief/network.md#расход-и-стоимость-моделей-соседа — nobody pays for a subscription: only tokens hold it
             $text .= t('peer.models_admin.tokens_only');

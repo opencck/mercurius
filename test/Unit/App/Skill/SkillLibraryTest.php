@@ -95,13 +95,13 @@ final class SkillLibraryTest extends AsyncTestCase {
         return array_filter($this->sandbox->calls, static fn(string $c): bool => str_starts_with($c, 'write')) !== [];
     }
 
-    private function context(Member $who): ToolContext {
-        return new ToolContext(1, 1, $who, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+    private function context(Member $sender): ToolContext {
+        return new ToolContext(1, 1, $sender, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     /** @return \Closure(int, ?string, Member): ?Project */
     private function projectOf(): \Closure {
-        return fn(int $conversation, ?string $name, Member $who): ?Project => $name !== null && $name !== '' ? ($this->projects[$name] ?? null) : null;
+        return fn(int $conversation, ?string $name, Member $sender): ?Project => $name !== null && $name !== '' ? ($this->projects[$name] ?? null) : null;
     }
 
     public function testThePlacesAddUpAndTheNearestWins(): void {
@@ -288,13 +288,13 @@ final class SkillLibraryTest extends AsyncTestCase {
         $inProjectJob = $view->execute(['name' => 'seo', 'project' => 'Сайт'], new ToolContext(1, 1, $this->agentOwner, new NullCancellation(),
             (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true))
                 ->withMcpContext('project:' . $project->id, holder: \OpenCCK\Sandbox\Workspace::projectHolder($project->id, $this->agentOwner->id))))->content;
-        $inStrangersChat = $view->execute(['name' => 'seo', 'project' => 'Сайт'], $this->context($this->user))->content;
+        $inVisitorsChat = $view->execute(['name' => 'seo', 'project' => 'Сайт'], $this->context($this->user))->content;
 
         self::assertStringContainsString('projects/12/.mercurius/skills/seo/SKILL.md', $inAgentOwnersChat);
         self::assertStringContainsString('write_file', $inAgentOwnersChat);
         self::assertStringContainsString(' .mercurius/skills/seo/SKILL.md', $inProjectJob, 'the folder of the project is the root of a job of the project');
         self::assertStringNotContainsString('projects/12/', $inProjectJob);
-        self::assertStringNotContainsString('SKILL.md', $inStrangersChat, 'not a folder of the reader: no path, only skill_save');
+        self::assertStringNotContainsString('SKILL.md', $inVisitorsChat, 'not a folder of the reader: no path, only skill_save');
         $builtin = $view->execute(['name' => 'skill-creator'], $this->context($this->agentOwner))->content;
         self::assertStringNotContainsString('папке твоего контекста', $builtin, 'a built-in skill has no file');
         self::assertStringNotContainsString('вне папки', $builtin);
@@ -391,7 +391,7 @@ final class SkillLibraryTest extends AsyncTestCase {
         // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — a skill with a project named goes into that project;
         //       a skill that is not in this chat but is in a project of the member is pointed at
         $library = $this->library();
-        $projects = fn(Member $who): array => array_values($this->projects);
+        $projects = fn(Member $sender): array => array_values($this->projects);
         $view = new SkillViewTool($library, $this->projectOf(), $projects);
         $save = new SkillSaveTool($library, $this->projectOf());
 
@@ -569,7 +569,7 @@ description: Отчёт
         $this->sandbox->files[5]['.mercurius/skills/mine-only/SKILL.md'] = self::skill('mine-only', 'Личный скилл Васи');
         $library = $this->library();
         $library->useUsage(new InMemorySkillUsageRepository());
-        $library->useMembers(static fn(Project $p, Member $who): ?string => $who->id === 5 ? 'write' : null);
+        $library->useMembers(static fn(Project $p, Member $sender): ?string => $sender->id === 5 ? 'write' : null);
 
         $catalog = $library->catalog($this->user, $project);
         self::assertArrayHasKey('digest', $catalog);

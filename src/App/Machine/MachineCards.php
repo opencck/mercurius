@@ -64,7 +64,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
             return false;
         }
         $machine = $this->machines->byId((int) $match[1]);
-        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
         return $machine !== null && $presser !== null && $presser->id === $machine->memberId;
     }
 
@@ -74,7 +74,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
             return;
         }
         $machine = $this->machines->byId((int) $match[1]);
-        $by = $this->members->findByIdentity($callback->channel, $callback->userId)?->id;
+        $by = $this->members->findByMessengerAccount($callback->channel, $callback->userId)?->id;
         $status = $match[2] === 'a' ? Machine::ACTIVE : Machine::REVOKED;
         if ($machine === null || !$this->machines->setStatus($machine->id, $status, $by)) {
             $this->channel->answerCallback($callback->callbackId, t('machine.decided'));

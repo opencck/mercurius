@@ -131,8 +131,8 @@ final class McpFileSyncTest extends AsyncTestCase {
         return array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, $buttons[0]);
     }
 
-    private function press(string $data, string $who): void {
-        $this->cards?->handleCallback(new \Mercurius\Messenger\IncomingCallback('telegram', 'c' . mt_rand(), '42', $who, null, '1', $data, 'u' . mt_rand()));
+    private function press(string $data, string $sender): void {
+        $this->cards?->handleCallback(new \Mercurius\Messenger\IncomingCallback('telegram', 'c' . mt_rand(), '42', $sender, null, '1', $data, 'u' . mt_rand()));
     }
 
     /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — an entry approved from its file starts from the cache */

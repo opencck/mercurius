@@ -36,8 +36,8 @@ final class ProjectsTest extends AsyncTestCase {
     }
 
     /** @param array<string, mixed> $args */
-    private function edit(array $args, ?Member $who = null): \OpenCCK\App\Agent\Tool\ToolResult {
-        return (new ProjectEditTool($this->projects, $this->conversations))->execute($args, new ToolContext(1, $this->conversation, $who ?? $this->agentOwner, new NullCancellation()));
+    private function edit(array $args, ?Member $sender = null): \OpenCCK\App\Agent\Tool\ToolResult {
+        return (new ProjectEditTool($this->projects, $this->conversations))->execute($args, new ToolContext(1, $this->conversation, $sender ?? $this->agentOwner, new NullCancellation()));
     }
 
     public function testInAForumAProjectGetsItsTopicAndClosesItWhenDone(): void {

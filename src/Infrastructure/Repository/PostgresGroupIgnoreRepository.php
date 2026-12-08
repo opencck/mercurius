@@ -10,20 +10,20 @@ use OpenCCK\Domain\Repository\GroupIgnoreRepository;
 final class PostgresGroupIgnoreRepository implements GroupIgnoreRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function add(string $channel, string $chatId, string $who, ?int $by): void {
-        $this->db->execute('INSERT INTO group_ignores (channel, chat_id, who, added_by) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', [$channel, $chatId, $who, $by]);
+    public function add(string $channel, string $chatId, string $sender, ?int $by): void {
+        $this->db->execute('INSERT INTO group_ignores (channel, chat_id, sender, added_by) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', [$channel, $chatId, $sender, $by]);
     }
 
-    public function remove(string $channel, string $chatId, string $who): bool {
-        return $this->db->execute('DELETE FROM group_ignores WHERE channel = ? AND chat_id = ? AND who = ? RETURNING who', [$channel, $chatId, $who])->fetchRow() !== null;
+    public function remove(string $channel, string $chatId, string $sender): bool {
+        return $this->db->execute('DELETE FROM group_ignores WHERE channel = ? AND chat_id = ? AND sender = ? RETURNING sender', [$channel, $chatId, $sender])->fetchRow() !== null;
     }
 
     public function list(string $channel, string $chatId): array {
         $out = [];
-        foreach ($this->db->execute('SELECT who FROM group_ignores WHERE channel = ? AND chat_id = ? ORDER BY who', [$channel, $chatId]) as $row) {
-            $who = $row['who'] ?? null;
-            if (is_string($who)) {
-                $out[] = $who;
+        foreach ($this->db->execute('SELECT sender FROM group_ignores WHERE channel = ? AND chat_id = ? ORDER BY sender', [$channel, $chatId]) as $row) {
+            $sender = $row['sender'] ?? null;
+            if (is_string($sender)) {
+                $out[] = $sender;
             }
         }
         return $out;
@@ -31,7 +31,7 @@ final class PostgresGroupIgnoreRepository implements GroupIgnoreRepository {
 
     public function ignored(string $channel, string $chatId, string $userId, ?string $userName): bool {
         return $this->db->execute(
-            'SELECT 1 FROM group_ignores WHERE channel = ? AND chat_id = ? AND (who = ? OR who = ?) LIMIT 1',
+            'SELECT 1 FROM group_ignores WHERE channel = ? AND chat_id = ? AND (sender = ? OR sender = ?) LIMIT 1',
             [$channel, $chatId, $userId, mb_strtolower(ltrim((string) $userName, '@'))],
         )->fetchRow() !== null;
     }

@@ -92,7 +92,7 @@ final class PeerDirectoryTest extends AsyncTestCase {
 
     public function testTheToolAndTheMethodAreForThePermissionOnly(): void {
         $tool = new PeerDirectoryTool($this->directory());
-        $context = static fn(Member $who): ToolContext => new ToolContext(1, 1, $who, new NullCancellation());
+        $context = static fn(Member $sender): ToolContext => new ToolContext(1, 1, $sender, new NullCancellation());
 
         self::assertSame(DangerClass::Read, $tool->danger([]));
         self::assertTrue($tool->execute([], $context($this->plain))->isError);

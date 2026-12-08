@@ -68,8 +68,8 @@ final class ProjectPolicies {
      * The rights of a run in the project for one who writes there: the project's for a member, read-only for a reader;
      * null — no level in the project, the usual rights apply.
      */
-    public function forRun(Project $project, Member $who): ?MemberPolicy {
-        $level = $project->levelOf($who, $this->projects->memberLevel($project->id, $who->id));
+    public function forRun(Project $project, Member $sender): ?MemberPolicy {
+        $level = $project->levelOf($sender, $this->projects->memberLevel($project->id, $sender->id));
         if ($level === null) {
             return null;
         }

@@ -45,7 +45,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
                 $this->observed->append([$channel, $chatId, $threadId, $line]);
             }
 
-            public function speakers(string $channel, string $chatId, string $threadId, int $seconds): array {
+            public function senders(string $channel, string $chatId, string $threadId, int $seconds): array {
                 return [];
             }
 
@@ -120,9 +120,9 @@ final class ProjectMirrorTest extends AsyncTestCase {
             $project = $this->projects->create('Сайт', '');
             $this->projects->activate('telegram', '-100', $project->id, '6');
             $this->projects->activate('slack', 'slack:C1', $project->id);
-            $anna = $this->members->findByIdentity('telegram', '10');
+            $anna = $this->members->findByMessengerAccount('telegram', '10');
             self::assertNotNull($anna);
-            $this->members->moveIdentity('slack', 'U1', $anna->id);
+            $this->members->moveMessengerAccount('slack', 'U1', $anna->id);
             $message = new IncomingMessage('slack', 'slack:C1', 'U1', null, 'Анна', 'привет', '4.1', '4.0', false, new DateTimeImmutable(), 'C1:4.1', '4.0', threadIsConversation: true, chatTitle: 'общий');
 
             await($this->mirror->heard($message));
@@ -142,7 +142,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
         self::assertSame([['telegram', '-100', '6', sprintf(t('mirror.said'), 'Анна', 'Telegram, Тема 5', 'привет')]], $this->observed->getArrayCopy());
     }
 
-    public function testCommandsEditsBotsAndStrangersStay(): void {
+    public function testCommandsEditsBotsAndVisitorsStay(): void {
         $this->project('5', '6');
 
         self::assertSame([], $this->mirror->heard($this->said('/help')));

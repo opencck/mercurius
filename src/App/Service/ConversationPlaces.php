@@ -40,7 +40,7 @@ final class ConversationPlaces {
      *
      * @return array{bool, string} whether it switched, and the answer
      */
-    public function switchTo(Member $who, string $channel, string $chatId, string $target): array {
+    public function switchTo(Member $sender, string $channel, string $chatId, string $target): array {
         if (!self::isPrivate($chatId)) {
             return [false, t('place.private_only')];
         }
@@ -49,16 +49,16 @@ final class ConversationPlaces {
             '' => null,
             'personal', 'личный', 'own', 'mine' => ConversationPlace::personal(),
             'global', 'owners', 'общий', 'глобальный' => ConversationPlace::agentOwners(),
-            default => $this->projectNamed($who, $target),
+            default => $this->projectNamed($sender, $target),
         };
         if ($place === null) {
-            $names = array_map(static fn(Project $p): string => $p->name, $this->choices($who));
+            $names = array_map(static fn(Project $p): string => $p->name, $this->choices($sender));
             return [false, $target === '' ? t('place.usage') : sprintf(t('place.no_project'), $target, $names === [] ? '—' : implode(', ', $names))];
         }
-        if ($place->kind === ConversationPlace::AGENT_OWNERS && !$who->isAgentOwner()) {
+        if ($place->kind === ConversationPlace::AGENT_OWNERS && !$sender->isAgentOwner()) {
             return [false, t('place.owners_only')];
         }
-        $id = $this->conversations->openConversation($who->id, $channel, $chatId);
+        $id = $this->conversations->openConversation($sender->id, $channel, $chatId);
         $this->conversations->setContext($id, $place->context());
         // the binding of a private chat by /project would outlive /new: the conversation's context takes its place
         $this->projects->activate($channel, $chatId, null);
@@ -71,11 +71,11 @@ final class ConversationPlaces {
      *
      * @return array{ConversationPlace, ?string}
      */
-    public function current(ConversationMeta $meta, Member $who): array {
+    public function current(ConversationMeta $meta, Member $sender): array {
         if (!self::isPrivate($meta->chatId, $meta->threadId) || $meta->context === null) {
             return [ConversationPlace::personal(), null];
         }
-        $place = $this->placeOf($meta->context, $who);
+        $place = $this->placeOf($meta->context, $sender);
         if ($place !== null) {
             return [$place, null];
         }
@@ -91,53 +91,53 @@ final class ConversationPlaces {
      *
      * @phpstan-impure reads the binding of the chat and the context of the conversation, which change
      */
-    public function effortScope(ConversationMeta $meta, Member $who): ?EffortScope {
+    public function effortScope(ConversationMeta $meta, Member $sender): ?EffortScope {
         if (!self::isPrivate($meta->chatId, $meta->threadId)) {
             $project = $this->projects->active($meta->channel, $meta->chatId, $meta->threadId);
             return $project === null ? null : EffortScope::project($project->id);
         }
-        $place = $this->current($meta, $who)[0];
+        $place = $this->current($meta, $sender)[0];
         return match ($place->kind) {
             ConversationPlace::AGENT_OWNERS => EffortScope::agentOwners(),
             ConversationPlace::PROJECT => $place->project === null ? null : EffortScope::project($place->project->id),
-            default => EffortScope::member($who->id),
+            default => EffortScope::member($sender->id),
         };
     }
 
     /** The place of the open conversation of a chat, for /context, /ls and the tool. */
-    public function of(Member $who, string $channel, string $chatId, string $threadId = ''): ConversationPlace {
+    public function of(Member $sender, string $channel, string $chatId, string $threadId = ''): ConversationPlace {
         if (!self::isPrivate($chatId, $threadId)) {
             $project = $this->projects->active($channel, $chatId, $threadId);
             return $project === null ? ConversationPlace::personal() : ConversationPlace::project($project);
         }
-        $meta = $this->conversations->meta($this->conversations->openConversation($who->id, $channel, $chatId));
-        return $meta === null ? ConversationPlace::personal() : $this->current($meta, $who)[0];
+        $meta = $this->conversations->meta($this->conversations->openConversation($sender->id, $channel, $chatId));
+        return $meta === null ? ConversationPlace::personal() : $this->current($meta, $sender)[0];
     }
 
     /** @return list<Project> the projects this member may switch to */
-    public function choices(Member $who): array {
+    public function choices(Member $sender): array {
         return array_values(array_filter(
-            $this->projects->all(self::CHOICES, Project::scopeOf($who)),
-            fn(Project $p): bool => $p->levelOf($who, $this->projects->memberLevel($p->id, $who->id)) !== null,
+            $this->projects->all(self::CHOICES, Project::scopeOf($sender)),
+            fn(Project $p): bool => $p->levelOf($sender, $this->projects->memberLevel($p->id, $sender->id)) !== null,
         ));
     }
 
     /** The place a kept context stands for, if the member still has it. */
-    private function placeOf(string $context, Member $who): ?ConversationPlace {
+    private function placeOf(string $context, Member $sender): ?ConversationPlace {
         if ($context === ConversationPlace::AGENT_OWNERS) {
-            return $who->isAgentOwner() ? ConversationPlace::agentOwners() : null;
+            return $sender->isAgentOwner() ? ConversationPlace::agentOwners() : null;
         }
         if (preg_match('/^project:(\d+)$/', $context, $m) !== 1) {
             return null;
         }
         $project = $this->projects->find((int) $m[1]);
-        return $project !== null && $project->levelOf($who, $this->projects->memberLevel($project->id, $who->id)) !== null
+        return $project !== null && $project->levelOf($sender, $this->projects->memberLevel($project->id, $sender->id)) !== null
             ? ConversationPlace::project($project)
             : null;
     }
 
-    private function projectNamed(Member $who, string $target): ?ConversationPlace {
-        foreach ($this->choices($who) as $project) {
+    private function projectNamed(Member $sender, string $target): ?ConversationPlace {
+        foreach ($this->choices($sender) as $project) {
             if ((ctype_digit($target) && $project->id === (int) $target) || mb_strtolower($project->name) === mb_strtolower($target)) {
                 return ConversationPlace::project($project);
             }

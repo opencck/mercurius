@@ -399,8 +399,8 @@ final class McpFiles {
      * @param array<array-key, mixed> $raw the entry: command, args, env with {SECRET} names, or url and headers
      * @return array{bool, string} whether it was written, and what happened, for the model
      */
-    public function request(string $context, string $name, array $raw, Member $who): array {
-        if (!$this->mayWrite($context, $who)) {
+    public function request(string $context, string $name, array $raw, Member $sender): array {
+        if (!$this->mayWrite($context, $sender)) {
             return [false, t('service.mcp_commands.not_yours')];
         }
         // ${INSTALL_DIR} belongs to a plan of an install; in an entry it would read as a secret of that name
@@ -433,8 +433,8 @@ final class McpFiles {
      *
      * @return array{bool, string} whether it was taken out, and what happened, for the model
      */
-    public function dismiss(string $context, string $name, Member $who): array {
-        if (!$this->mayWrite($context, $who)) {
+    public function dismiss(string $context, string $name, Member $sender): array {
+        if (!$this->mayWrite($context, $sender)) {
             return [false, t('service.mcp_commands.not_yours')];
         }
         try {
@@ -446,14 +446,14 @@ final class McpFiles {
         }
     }
 
-    private function mayWrite(string $context, Member $who): bool {
-        if ($who->isAgentOwner()) {
+    private function mayWrite(string $context, Member $sender): bool {
+        if ($sender->isAgentOwner()) {
             return true;
         }
         [$kind, $id] = array_pad(explode(':', $context, 2), 2, '');
         return match ($kind) {
-            'member' => (int) $id === $who->id,
-            'project' => ($this->projectOwner)((int) $id) === $who->id,
+            'member' => (int) $id === $sender->id,
+            'project' => ($this->projectOwner)((int) $id) === $sender->id,
             default => false,
         };
     }

@@ -36,13 +36,13 @@ final class SettingsCommands {
         return count($parts) === 2 && SettingsCatalog::secret(strtoupper($parts[0]));
     }
 
-    public function set(Member $who, #[SensitiveParameter] string $argument): string {
+    public function set(Member $sender, #[SensitiveParameter] string $argument): string {
         $parts = preg_split('~\s+~', trim($argument), 2) ?: [];
         if (($parts[0] ?? '') === '') {
             return t('service.settings_commands.set_klyuch_znachenie_naprimer_set');
         }
         try {
-            return $this->settings->set($who, $parts[0], $parts[1] ?? '');
+            return $this->settings->set($sender, $parts[0], $parts[1] ?? '');
         } catch (DomainException $e) {
             return $e->getMessage();
         }

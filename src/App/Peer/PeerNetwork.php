@@ -235,8 +235,8 @@ final class PeerNetwork {
      *
      * @return list<string>
      */
-    public function postTo(Member $who, string $peerName, ?string $place, ?string $project, string $text): array {
-        $this->mayAddress($who);
+    public function postTo(Member $sender, string $peerName, ?string $place, ?string $project, string $text): array {
+        $this->mayAddress($sender);
         $messageId = 'msg-' . bin2hex(random_bytes(8));
         $text = SecretMasker::forAgents($text);
         $answer = $this->callPeer(
@@ -282,8 +282,8 @@ final class PeerNetwork {
      *
      * @param list<string> $path
      */
-    public function askIn(Member $who, string $peerName, ?string $place, ?string $project, string $text, string $channel, string $chatId, int $depth, array $path, ?int $leaderRun = null): OutgoingTask {
-        $this->mayAddress($who);
+    public function askIn(Member $sender, string $peerName, ?string $place, ?string $project, string $text, string $channel, string $chatId, int $depth, array $path, ?int $leaderRun = null): OutgoingTask {
+        $this->mayAddress($sender);
         $messageId = 'msg-' . bin2hex(random_bytes(8));
         $me = $this->self !== '' ? $this->self : 'key:' . $this->identity->fingerprint();
         $path = end($path) === $me ? $path : [...$path, $me];
@@ -295,7 +295,7 @@ final class PeerNetwork {
         ));
         $remoteId = A2aClient::taskId($remote) ?? throw new DomainException(t('peer.peer_network.sosed_ne_vernul_nomer_zadachi'));
         $state = A2aClient::state($remote);
-        $out = $this->peers->addOutgoing($peerName, $remoteId, $who->id, $channel, $chatId, mb_substr($text, 0, 500), $state === '' ? A2aTask::SUBMITTED : $state, $leaderRun, A2aClient::contextOf($remote));
+        $out = $this->peers->addOutgoing($peerName, $remoteId, $sender->id, $channel, $chatId, mb_substr($text, 0, 500), $state === '' ? A2aTask::SUBMITTED : $state, $leaderRun, A2aClient::contextOf($remote));
         if (in_array($state, A2aTask::TERMINAL, true)) {
             $this->finish($out, $state, A2aClient::answer($remote), []);
         }
@@ -303,8 +303,8 @@ final class PeerNetwork {
     }
 
     /** Only the owner and agents address neighbours, as with tasks. */
-    private function mayAddress(Member $who): void {
-        if (!$who->isAgentOwner() && $who->type !== MemberType::Agent) {
+    private function mayAddress(Member $sender): void {
+        if (!$sender->isAgentOwner() && $sender->type !== MemberType::Agent) {
             throw new DomainException(t('peer.peer_network.otdavat_zadachi_sosedyam_mozhet_vladelet'));
         }
     }
@@ -735,7 +735,7 @@ final class PeerNetwork {
      * @param list<string> $path the chain the current run came by (empty — from a person)
      * @param list<array{name: string, bytes: string}> $files
      */
-    public function delegate(Member $who, string $peerName, string $task, string $channel, string $chatId, int $depth, array $path, array $files = [], ?int $leaderRun = null, bool $wait = false, ?string $contextId = null, ?int $tokens = null, ?string $parentTask = null): OutgoingTask {
+    public function delegate(Member $sender, string $peerName, string $task, string $channel, string $chatId, int $depth, array $path, array $files = [], ?int $leaderRun = null, bool $wait = false, ?string $contextId = null, ?int $tokens = null, ?string $parentTask = null): OutgoingTask {
         // spec: brief/network.md#вызов-и-раздача-соседям — the token cap, the leader's run and the task it works on go with the task
         $lead = [];
         if ($tokens !== null) {
@@ -750,7 +750,7 @@ final class PeerNetwork {
         $peer = $this->peers->peer($peerName);
         // spec: brief/network.md#подключения-агентов — an agent that connected here is reached over its connection
         $link = $peer === null ? $this->links?->named($peerName) : null;
-        if (!$who->isAgentOwner() && $who->type !== MemberType::Agent) {
+        if (!$sender->isAgentOwner() && $sender->type !== MemberType::Agent) {
             throw new DomainException(t('peer.peer_network.otdavat_zadachi_sosedyam_mozhet_vladelet'));
         }
         $messageId = 'msg-' . bin2hex(random_bytes(8));
@@ -774,7 +774,7 @@ final class PeerNetwork {
         }
         $remoteId = A2aClient::taskId($remote) ?? throw new DomainException(t('peer.peer_network.sosed_ne_vernul_nomer_zadachi'));
         $state = A2aClient::state($remote);
-        $out = $this->peers->addOutgoing($peerName, $remoteId, $who->id, $channel, $chatId, mb_substr($task, 0, 500), $state === '' ? A2aTask::SUBMITTED : $state, $leaderRun, A2aClient::contextOf($remote));
+        $out = $this->peers->addOutgoing($peerName, $remoteId, $sender->id, $channel, $chatId, mb_substr($task, 0, 500), $state === '' ? A2aTask::SUBMITTED : $state, $leaderRun, A2aClient::contextOf($remote));
         if ($wait) {
             /** @var \Amp\DeferredFuture<array{state: string, label: string, answer: string}> $deferred */
             $deferred = new \Amp\DeferredFuture();
@@ -827,9 +827,9 @@ final class PeerNetwork {
      *
      * spec: brief/network.md#вызов-и-раздача-соседям — the leader cancels a task (CancelTask)
      */
-    public function cancel(Member $who, int $id): ?string {
+    public function cancel(Member $sender, int $id): ?string {
         $out = $this->peers->findOutgoing($id);
-        if ($out === null || (!$who->isAgentOwner() && $out->memberId !== $who->id)) {
+        if ($out === null || (!$sender->isAgentOwner() && $out->memberId !== $sender->id)) {
             return sprintf(t('peer.peer_network.no_task'), $id);
         }
         if (!in_array($out->state, [A2aTask::SUBMITTED, A2aTask::WORKING], true)) {

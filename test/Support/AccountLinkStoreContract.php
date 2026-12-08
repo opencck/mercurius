@@ -10,7 +10,7 @@ use OpenCCK\Domain\Repository\AccountLinkRepository;
 /**
  * Behaviour of the store of link codes, run on the in-memory fake locally and on PostgreSQL on the server.
  *
- * spec: brief/participants.md#связь-учётных-записей
+ * spec: brief/participants.md#связь-аккаунтов
  */
 abstract class AccountLinkStoreContract extends AsyncTestCase {
     protected AccountLinkRepository $links;
@@ -44,13 +44,13 @@ abstract class AccountLinkStoreContract extends AsyncTestCase {
     }
 
     public function testAttemptsAreCountedSince(): void {
-        $who = 'u' . $this->salt;
-        $this->links->attempt('telegram', $who);
-        $this->links->attempt('telegram', $who);
-        $this->links->attempt('ws', $who);
+        $identity = 'u' . $this->salt;
+        $this->links->attempt('telegram', $identity);
+        $this->links->attempt('telegram', $identity);
+        $this->links->attempt('ws', $identity);
 
-        self::assertSame(2, $this->links->attempts('telegram', $who, time() - 3600));
-        self::assertSame(0, $this->links->attempts('telegram', $who, time() + 60));
+        self::assertSame(2, $this->links->attempts('telegram', $identity, time() - 3600));
+        self::assertSame(0, $this->links->attempts('telegram', $identity, time() + 60));
         self::assertSame(0, $this->links->attempts('telegram', 'other' . $this->salt, time() - 3600));
     }
 

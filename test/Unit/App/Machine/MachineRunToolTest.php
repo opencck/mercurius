@@ -86,14 +86,14 @@ final class MachineRunToolTest extends AsyncTestCase {
      * @param array<string, mixed> $args
      * @return array<string, mixed>|string
      */
-    private function prepare(array $args, ?Member $who = null, ?string $context = null): array|string {
-        $who ??= $this->agentOwner;
-        return $this->tool->prepare($args, $who, $this->policy($context ?? 'member:' . $who->id), new NullCancellation());
+    private function prepare(array $args, ?Member $sender = null, ?string $context = null): array|string {
+        $sender ??= $this->agentOwner;
+        return $this->tool->prepare($args, $sender, $this->policy($context ?? 'member:' . $sender->id), new NullCancellation());
     }
 
     /** @param array<string, mixed> $args */
-    private function call(array $args, ?Member $who = null, bool $approved = false): \OpenCCK\App\Agent\Tool\ToolResult {
-        return $this->tool->execute($args, new ToolContext(1, 1, $who ?? $this->agentOwner, new NullCancellation(), $this->policy('member:' . ($who ?? $this->agentOwner)->id), approved: $approved));
+    private function call(array $args, ?Member $sender = null, bool $approved = false): \OpenCCK\App\Agent\Tool\ToolResult {
+        return $this->tool->execute($args, new ToolContext(1, 1, $sender ?? $this->agentOwner, new NullCancellation(), $this->policy('member:' . ($sender ?? $this->agentOwner)->id), approved: $approved));
     }
 
     public function testAReadRunsAtOnceJournalledMaskedAndAsData(): void {

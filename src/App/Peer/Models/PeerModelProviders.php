@@ -99,17 +99,17 @@ final class PeerModelProviders {
      * @param list<PeerModel> $models
      */
     private function restore(string $fingerprint, array $models): void {
-        $who = ($this->neighbour)($fingerprint);
-        if ($who === null) {
+        $peer = ($this->neighbour)($fingerprint);
+        if ($peer === null) {
             $this->store->remove($fingerprint);
             return;
         }
         if ($models === []) {
             return;
         }
-        $provider = $this->nameFor($fingerprint, $who['name']);
+        $provider = $this->nameFor($fingerprint, $peer['name']);
         try {
-            $this->registry->known($provider, ProviderRegistry::PEER, self::AGENT_OWNER . $fingerprint, sprintf(t('peer.models.provider_about'), $who['name']), array_map(self::offered(...), $models), t('peer.models.no_link'));
+            $this->registry->known($provider, ProviderRegistry::PEER, self::AGENT_OWNER . $fingerprint, sprintf(t('peer.models.provider_about'), $peer['name']), array_map(self::offered(...), $models), t('peer.models.no_link'));
             $this->catalog->replace($provider, array_map(self::info(...), $models));
             $this->store->replace($fingerprint, $provider, $models);
         } catch (Throwable $e) {
@@ -242,11 +242,11 @@ final class PeerModelProviders {
     }
 
     private function read(string $fingerprint): void {
-        $who = ($this->neighbour)($fingerprint);
-        if ($who === null || !$who['declares']) {
+        $peer = ($this->neighbour)($fingerprint);
+        if ($peer === null || !$peer['declares']) {
             return;
         }
-        $provider = $this->nameFor($fingerprint, $who['name']);
+        $provider = $this->nameFor($fingerprint, $peer['name']);
         $holder = self::AGENT_OWNER . $fingerprint;
         try {
             $list = ($this->list)($fingerprint);
@@ -261,7 +261,7 @@ final class PeerModelProviders {
             // an agent that never gave models is not a provider: every agent that connects is asked
             return;
         }
-        $about = sprintf(t('peer.models.provider_about'), $who['name']);
+        $about = sprintf(t('peer.models.provider_about'), $peer['name']);
         try {
             if ($list->models === []) {
                 // one change, not "available" and then "suspended": every change tells the neighbours, and two agents

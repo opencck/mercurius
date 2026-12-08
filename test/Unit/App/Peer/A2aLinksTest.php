@@ -635,12 +635,12 @@ final class A2aLinksTest extends AsyncTestCase {
     }
 
     public function testHelloAddressIsOnlyShown(): void {
-        $stranger = \Mercurius\Peer\AgentIdentity::generate();
+        $visitor = \Mercurius\Peer\AgentIdentity::generate();
         [$mine, $theirs] = InProcessA2aChannel::pair();
         async(fn() => $this->of('b')['server']->serveSocket($theirs))->ignore();
         try {
-            \Mercurius\Peer\A2aSocket::open($mine, $stranger, $this->of('b')['key']->publicKey, about: ['name' => 'west', 'url' => 'https://west.example'], audience: 'https://b.example');
-            self::fail('a stranger is not let in');
+            \Mercurius\Peer\A2aSocket::open($mine, $visitor, $this->of('b')['key']->publicKey, about: ['name' => 'west', 'url' => 'https://west.example'], audience: 'https://b.example');
+            self::fail('a visitor is not let in');
         } catch (\RuntimeException) {
         }
         self::assertStringContainsString('https://west.example', implode("\n", $this->of('b')['stack']->channel->texts('send')), 'the owner sees the address');

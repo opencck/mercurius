@@ -45,7 +45,7 @@ final class ApiGateway {
      */
     public function open(Member $member, Connection $connection, int $apiKey = 0, ?Closure $close = null): ApiSession {
         $userId = 'p' . $member->id;
-        $this->keys->members()->bindIdentity($member->id, WebsocketChannel::NAME, $userId);
+        $this->keys->members()->bindMessengerAccount($member->id, WebsocketChannel::NAME, $userId);
         $chatId = WebsocketChannel::PREFIX . $userId;
         $session = new ApiSession($member, $chatId, $userId, $this->channel->attach($chatId, $connection), $connection, $apiKey, $close);
         $this->sessions[$this->next++] = $session;

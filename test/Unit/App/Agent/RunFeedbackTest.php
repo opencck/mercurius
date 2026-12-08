@@ -23,7 +23,7 @@ final class RunFeedbackTest extends TestCase {
         $agentOwner = $members->ensureAgentOwner('slack', 'U1', 'Owner');
         $anna = $members->createVisitor('slack', 'U2', 'Анна');
         $members->setRole($anna->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
-        $stranger = $members->createVisitor('slack', 'U3', 'Гость');
+        $visitor = $members->createVisitor('slack', 'U3', 'Гость');
         $runs = new InMemoryRunRepository();
         $run = $runs->start(1, $anna->id, 'm', new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120));
         self::assertNotNull($run);
@@ -35,8 +35,8 @@ final class RunFeedbackTest extends TestCase {
         $feedback->handleCallback(new IncomingCallback('slack', 'slack:2', 'slack:C1', 'U3', null, '7.0', 'fb:' . $run->id . ':up', 'u2'));
         $feedback->handleCallback(new IncomingCallback('slack', 'slack:3', 'slack:C1', 'U1', null, '7.0', 'fb:' . $run->id . ':up', 'u3'));
 
-        self::assertSame(['up' => 1, 'down' => 1], $store->summary(new DateTimeImmutable('-1 hour')), 'the stranger does not vote');
+        self::assertSame(['up' => 1, 'down' => 1], $store->summary(new DateTimeImmutable('-1 hour')), 'the visitor does not vote');
         self::assertSame([t('feedback.thanks'), t('feedback.not_yours'), t('feedback.thanks')], array_map(static fn(array $a): ?string => $a[1], $channel->answers));
-        unset($agentOwner, $stranger);
+        unset($agentOwner, $visitor);
     }
 }

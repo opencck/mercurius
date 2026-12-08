@@ -36,17 +36,17 @@ final class FolderTree {
     ) {}
 
     /** @param int<1, 3> $depth */
-    public function show(Member $who, ConversationPlace $place, SandboxLimits $limits, int $depth, Cancellation $cancellation): string {
+    public function show(Member $sender, ConversationPlace $place, SandboxLimits $limits, int $depth, Cancellation $cancellation): string {
         // spec: brief/agent-loop.md#папка-контекста — a project is listed by its own user, from its own folder
         $projectOwner = $place->project === null ? null : ($place->project->ownerId ?? ($this->agentOwner)());
         [$holder, $dir, $shown] = match (true) {
             $place->kind === ConversationPlace::AGENT_OWNERS => [0, '.', self::ROOT],
             $place->project !== null && $projectOwner !== null => [\OpenCCK\Sandbox\Workspace::projectHolder($place->project->id, $projectOwner), '.', self::ROOT . '/p' . $projectOwner . '/projects/' . $place->project->id],
-            default => [$who->id, '.', self::ROOT . '/p' . $who->id],
+            default => [$sender->id, '.', self::ROOT . '/p' . $sender->id],
         };
         $header = [sprintf(t('ls.context'), $place->title())];
         if ($place->project !== null) {
-            $level = $place->project->levelOf($who, $this->projects->memberLevel($place->project->id, $who->id));
+            $level = $place->project->levelOf($sender, $this->projects->memberLevel($place->project->id, $sender->id));
             $header[] = sprintf(t('ls.level'), $level?->label() ?? '—');
         }
         $command = sprintf(

@@ -74,11 +74,11 @@ final class PeerModelsTool implements Tool, GrantKeyed {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $action = Args::string($args, 'action') ?? 'given';
-        $who = $context->member;
-        if (!$who->role->may(Permission::Peers)) {
+        $sender = $context->member;
+        if (!$sender->role->may(Permission::Peers)) {
             return ToolResult::error(t('tool.peer_models.need_peers'));
         }
-        if (in_array($action, self::CHANGES, true) && !$who->role->may(Permission::Share)) {
+        if (in_array($action, self::CHANGES, true) && !$sender->role->may(Permission::Share)) {
             return ToolResult::error(t('tool.peer_models.need_share'));
         }
         $peer = Args::string($args, 'peer') ?? '';
@@ -87,11 +87,11 @@ final class PeerModelsTool implements Tool, GrantKeyed {
             return ToolResult::ok(match ($action) {
                 'received' => $this->admin->received(),
                 'usage' => $this->admin->usage($peer, Args::string($args, 'period') ?? 'day'),
-                'give' => $this->admin->give($who, $peer, $what),
+                'give' => $this->admin->give($sender, $peer, $what),
                 'take' => $this->admin->take($peer, $what),
                 'alias' => $this->admin->alias($what, Args::string($args, 'alias') ?? ''),
                 'limit' => $this->admin->limit($peer, Args::string($args, 'limit') ?? ''),
-                'rename' => $this->admin->rename($who, $peer, Args::string($args, 'name') ?? ''),
+                'rename' => $this->admin->rename($sender, $peer, Args::string($args, 'name') ?? ''),
                 default => $this->admin->given($peer === '' ? null : $peer),
             });
         } catch (DomainException $e) {

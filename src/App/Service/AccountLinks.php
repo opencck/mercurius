@@ -29,14 +29,14 @@ use function Mercurius\I18n\t;
  * touches an owner waits for an owner's card: the code may have leaked, and the account would get every right of the
  * owner. Nothing here knows a messenger: an account is a channel and an id.
  *
- * spec: brief/participants.md#связь-учётных-записей
+ * spec: brief/participants.md#связь-аккаунтов
  */
 final class AccountLinks implements CallbackHandler {
     public const PREFIX = 'lk';
     /** ref: references/hermes-agent/gateway/pairing.py@e96221f:L29-L30 (ALPHABET, CODE_LENGTH) — no letters that look alike */
     public const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     public const LENGTH = 8;
-    /** a code lives ten minutes (hermes: an hour — there a stranger waits for the owner, here the person types it) */
+    /** a code lives ten minutes (hermes: an hour — there a visitor waits for the owner, here the person types it) */
     public const TTL = 600;
     /** attempts to enter a code from one account in an hour, right or wrong */
     public const ATTEMPTS = 5;
@@ -67,8 +67,8 @@ final class AccountLinks implements CallbackHandler {
     }
 
     /** The answer to /link without a code: a new code; the former one stops working. */
-    public function issue(Member $who): string {
-        if ($who->type !== MemberType::Human) {
+    public function issue(Member $sender): string {
+        if ($sender->type !== MemberType::Human) {
             return t('link.agent');
         }
         $code = '';
@@ -76,7 +76,7 @@ final class AccountLinks implements CallbackHandler {
             $code .= self::ALPHABET[random_int(0, strlen(self::ALPHABET) - 1)];
         }
         // only the hash is kept: a leaked database gives no living code
-        $this->links->issue($who->id, self::hash($code), self::TTL);
+        $this->links->issue($sender->id, self::hash($code), self::TTL);
         return sprintf(t('link.code'), $code, intdiv(self::TTL, 60));
     }
 
@@ -90,7 +90,7 @@ final class AccountLinks implements CallbackHandler {
         if ($issuer === null) {
             return t('link.bad_code');
         }
-        $holder = $this->members->findByIdentity($channel, $externalId);
+        $holder = $this->members->findByMessengerAccount($channel, $externalId);
         if ($holder?->id === $issuer->id) {
             return t('link.already');
         }
@@ -108,7 +108,7 @@ final class AccountLinks implements CallbackHandler {
             return t('link.owner_issues');
         }
         // one account per messenger: the owner's cards, their chats and /unlink know one there
-        $mine = $this->members->identities($issuer->id);
+        $mine = $this->members->messengerAccounts($issuer->id);
         if (isset($mine[$channel])) {
             return sprintf(t('link.same_messenger'), self::messenger($channel), $channel);
         }
@@ -151,9 +151,9 @@ final class AccountLinks implements CallbackHandler {
     }
 
     /** The answer to /unlink <messenger>. */
-    public function unlink(Member $who, string $channel): string {
+    public function unlink(Member $sender, string $channel): string {
         $channel = strtolower(trim($channel));
-        $mine = $this->members->identities($who->id);
+        $mine = $this->members->messengerAccounts($sender->id);
         if ($channel === '') {
             return sprintf(t('link.unlink_usage'), implode(', ', array_keys($mine)));
         }
@@ -164,24 +164,24 @@ final class AccountLinks implements CallbackHandler {
         if ($this->configured?->owns($channel, $mine[$channel]) === true) {
             return sprintf(t('link.unlink_config'), self::messenger($channel));
         }
-        if (!$this->members->unbindIdentity($who->id, $channel)) {
+        if (!$this->members->unbindMessengerAccount($sender->id, $channel)) {
             return t('link.unlink_last');
         }
-        $this->links->log($who->id, 'unlink', $channel, $mine[$channel]);
-        $this->logger->notice('An account was unlinked', ['member' => $who->id, 'channel' => $channel]);
+        $this->links->log($sender->id, 'unlink', $channel, $mine[$channel]);
+        $this->logger->notice('An account was unlinked', ['member' => $sender->id, 'channel' => $channel]);
         return sprintf(t('link.unlinked'), self::messenger($channel));
     }
 
     /**
-     * spec: brief/participants.md#связь-учётных-записей — the person sees their accounts, the owner everyone's
+     * spec: brief/participants.md#связь-аккаунтов — the person sees their accounts, the owner everyone's
      */
-    public function identities(Member $who): string {
-        if (!$who->isAgentOwner()) {
-            return sprintf(t('self.channels.identities'), self::list($this->members->identities($who->id)));
+    public function messengerAccounts(Member $sender): string {
+        if (!$sender->isAgentOwner()) {
+            return sprintf(t('self.channels.identities'), self::list($this->members->messengerAccounts($sender->id)));
         }
         $all = [];
         foreach ($this->members->all() as $member) {
-            if ($member->type === MemberType::Human && ($ids = $this->members->identities($member->id)) !== []) {
+            if ($member->type === MemberType::Human && ($ids = $this->members->messengerAccounts($member->id)) !== []) {
                 $all[] = self::nameOf($member) . ' — ' . self::list($ids);
             }
         }
@@ -190,9 +190,9 @@ final class AccountLinks implements CallbackHandler {
 
     /** The account passes to the issuer; its former member merges in — into an owner, never out of one. */
     private function link(Member $issuer, string $channel, string $externalId): string {
-        $holder = $this->members->findByIdentity($channel, $externalId);
+        $holder = $this->members->findByMessengerAccount($channel, $externalId);
         if ($holder === null) {
-            $this->members->moveIdentity($channel, $externalId, $issuer->id);
+            $this->members->moveMessengerAccount($channel, $externalId, $issuer->id);
             $this->links->log($issuer->id, 'link', $channel, $externalId);
             $this->logger->notice('An account was linked', ['member' => $issuer->id, 'channel' => $channel]);
             $this->tellOthers($issuer->id, $channel, sprintf(t('link.linked'), self::messenger($channel)));
@@ -227,9 +227,9 @@ final class AccountLinks implements CallbackHandler {
         return $text;
     }
 
-    /** spec: brief/participants.md#связь-учётных-записей — the person learns of the link in every messenger they have */
+    /** spec: brief/participants.md#связь-аккаунтов — the person learns of the link in every messenger they have */
     private function tellOthers(int $memberId, string $except, string $text): void {
-        foreach ($this->members->identities($memberId) as $channel => $id) {
+        foreach ($this->members->messengerAccounts($memberId) as $channel => $id) {
             if ($channel !== $except && ($chat = HomeChannel::chatOf($channel, $id)) !== null) {
                 $this->tell($chat, $text);
             }
@@ -256,7 +256,7 @@ final class AccountLinks implements CallbackHandler {
         if ($this->configured === null) {
             return PHP_INT_MAX;
         }
-        $mine = $this->members->identities($member->id);
+        $mine = $this->members->messengerAccounts($member->id);
         $place = 0;
         foreach ($this->configured->all() as $channel => $id) {
             if (($mine[$channel] ?? null) === $id) {

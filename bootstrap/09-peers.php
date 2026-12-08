@@ -344,7 +344,7 @@ if ($a2aServer !== null) {
     //       key of the vault): a person keeps one sign across starts
     $placeKeySeed = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_KEY') ?? '';
     $placeKey = $placeKeySeed !== '' ? hash('sha256', 'place-feed:' . $placeKeySeed, true) : random_bytes(32);
-    $placeAgentOwner = static fn(string $channelName, string $userId): bool => $members->findByIdentity($channelName, $userId)?->isAgentOwner() === true;
+    $placeAgentOwner = static fn(string $channelName, string $userId): bool => $members->findByMessengerAccount($channelName, $userId)?->isAgentOwner() === true;
     $placeFiles = new \OpenCCK\App\Peer\PlaceFiles(
         $placeFeedRepository,
         static fn(string $fileId, int $max): ?string => $channel->download($fileId, $max),
@@ -378,9 +378,9 @@ if ($a2aServer !== null) {
         $runs,
         $transcript,
         $conversations,
-        static function (Member $who, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
+        static function (Member $sender, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
             // spec: brief/network.md#сообщения-агента-в-места — a question is a run of its own, never a note in the run going there
-            $scheduler->submitApart($who, $message, $conversation, $outside);
+            $scheduler->submitApart($sender, $message, $conversation, $outside);
         },
         $a2aServer->notifyTask(...),
     );

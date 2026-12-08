@@ -245,9 +245,9 @@ final class Vault {
         return $found;
     }
 
-    public function remove(string $name, Member $who): bool {
+    public function remove(string $name, Member $sender): bool {
         $secret = $this->secrets->find($name);
-        if ($secret === null || !$this->mayRead($secret['member'], $who)) {
+        if ($secret === null || !$this->mayRead($secret['member'], $sender)) {
             return false;
         }
         return $this->secrets->delete($name);

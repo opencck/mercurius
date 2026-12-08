@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 use function Mercurius\I18n\t;
 
 /**
- * spec: brief/participants.md#связь-учётных-записей
+ * spec: brief/participants.md#связь-аккаунтов
  */
 final class AccountLinksTest extends TestCase {
     private InMemoryMemberRepository $members;
@@ -54,19 +54,19 @@ final class AccountLinksTest extends TestCase {
         return $this->members->setRole($visitor->id, $role ?? Role::user(), MemberStatus::Active) ?? $visitor;
     }
 
-    private function code(Member $who): string {
-        $text = $this->links->issue($who);
+    private function code(Member $sender): string {
+        $text = $this->links->issue($sender);
         self::assertSame(1, preg_match('/[' . AccountLinks::ALPHABET . ']{8}/', $text, $m), $text);
         return $m[0] ?? '';
     }
 
-    public function testACodeLinksANewIdentity(): void {
+    public function testACodeLinksANewMessengerAccount(): void {
         $anna = $this->person('telegram', '10', 'Анна');
 
         $answer = $this->links->redeem('ws', 'w1', 'Анна', strtolower($this->code($anna)));
 
         self::assertSame(sprintf(t('link.linked'), 'WebSocket API'), $answer);
-        self::assertSame(['telegram' => '10', 'ws' => 'w1'], $this->members->identities($anna->id));
+        self::assertSame(['telegram' => '10', 'ws' => 'w1'], $this->members->messengerAccounts($anna->id));
         self::assertContains(['send', '10', $answer], $this->channel->log, 'told in the other messenger');
         self::assertSame('link', $this->store->journal[0][1]);
     }
@@ -116,10 +116,10 @@ final class AccountLinksTest extends TestCase {
         $anna = $this->person('telegram', '10', 'Анна');
 
         self::assertSame(t('link.too_many'), $this->links->redeem('ws', 'w1', null, $this->code($anna)));
-        self::assertNull($this->members->findByIdentity('ws', 'w1'));
+        self::assertNull($this->members->findByMessengerAccount('ws', 'w1'));
     }
 
-    public function testOwnIdentityIsAlreadyLinked(): void {
+    public function testOwnMessengerAccountIsAlreadyLinked(): void {
         $anna = $this->person('telegram', '10', 'Анна');
 
         self::assertSame(t('link.already'), $this->links->redeem('telegram', '10', null, $this->code($anna)));
@@ -132,13 +132,13 @@ final class AccountLinksTest extends TestCase {
         $answer = $this->links->redeem('ws', 'w9', null, $this->code($agentOwner));
 
         self::assertSame(t('link.wait_owner'), $answer);
-        self::assertNull($this->members->findByIdentity('ws', 'w9'), 'nothing linked before the press');
+        self::assertNull($this->members->findByMessengerAccount('ws', 'w9'), 'nothing linked before the press');
         $card = array_values(array_filter($this->channel->log, static fn(array $e): bool => $e[1] === 'owners'));
         self::assertCount(1, $card);
 
         $this->links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:y', 'u1'));
 
-        self::assertSame($agentOwner->id, $this->members->findByIdentity('ws', 'w9')?->id);
+        self::assertSame($agentOwner->id, $this->members->findByMessengerAccount('ws', 'w9')?->id);
         self::assertContains(['send', 'ws:w9', sprintf(t('link.linked'), 'WebSocket API')], $this->channel->log);
         // the card says what was decided; the result itself comes once, as a message, not twice in one chat
         self::assertSame([t('link.card_approved')], $this->channel->texts('edit'));
@@ -153,11 +153,11 @@ final class AccountLinksTest extends TestCase {
 
         $this->links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:n', 'u1'));
 
-        self::assertNull($this->members->findByIdentity('ws', 'w9'));
+        self::assertNull($this->members->findByMessengerAccount('ws', 'w9'));
         self::assertContains(['send', 'ws:w9', t('link.owner_declined')], $this->channel->log);
         self::assertSame(t('link.bad_code'), $this->links->redeem('ws', 'w9', null, $code));
         $this->links->handleCallback(new IncomingCallback('telegram', 'cb2', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:y', 'u2'));
-        self::assertNull($this->members->findByIdentity('ws', 'w9'), 'a decided card is not pressed twice');
+        self::assertNull($this->members->findByMessengerAccount('ws', 'w9'), 'a decided card is not pressed twice');
     }
 
     public function testTheAgentOwnerStays(): void {
@@ -169,7 +169,7 @@ final class AccountLinksTest extends TestCase {
 
         self::assertSame([[$anna->id, $agentOwner->id]], $this->merge->merged);
         self::assertTrue($this->members->find($agentOwner->id)?->isAgentOwner());
-        self::assertSame(['telegram' => '1', 'ws' => 'w1'], $this->members->identities($agentOwner->id));
+        self::assertSame(['telegram' => '1', 'ws' => 'w1'], $this->members->messengerAccounts($agentOwner->id));
     }
 
     public function testAnAgentOwnerAccountDoesNotTakeAnotherCode(): void {
@@ -203,23 +203,23 @@ final class AccountLinksTest extends TestCase {
         $links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:y', 'u1'));
 
         self::assertSame([[$slack->id, $telegram->id]], $this->merge->merged);
-        self::assertSame(['slack' => 'U1', 'telegram' => '1'], $this->members->identities($telegram->id));
+        self::assertSame(['slack' => 'U1', 'telegram' => '1'], $this->members->messengerAccounts($telegram->id));
     }
 
     public function testOneAccountPerMessenger(): void {
         $anna = $this->person('telegram', '10', 'Анна');
 
         self::assertSame(sprintf(t('link.same_messenger'), 'Telegram', 'telegram'), $this->links->redeem('telegram', '11', null, $this->code($anna)));
-        self::assertNull($this->members->findByIdentity('telegram', '11'));
+        self::assertNull($this->members->findByMessengerAccount('telegram', '11'));
     }
 
     public function testTheConfiguredAccountIsNotUnlinked(): void {
         $links = $this->configured();
         $agentOwner = $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
-        $this->members->moveIdentity('ws', 'w1', $agentOwner->id);
+        $this->members->moveMessengerAccount('ws', 'w1', $agentOwner->id);
 
         self::assertSame(sprintf(t('link.unlink_config'), 'Telegram'), $links->unlink($agentOwner, 'telegram'));
-        self::assertSame('1', $this->members->identities($agentOwner->id)['telegram'] ?? null);
+        self::assertSame('1', $this->members->messengerAccounts($agentOwner->id)['telegram'] ?? null);
     }
 
     public function testARejectedAccountIsNotLinked(): void {
@@ -244,8 +244,8 @@ final class AccountLinksTest extends TestCase {
         return new AccountLinks($this->members, $this->store, $this->merge, $this->channel, 'owners', configured: new \OpenCCK\App\Service\AgentOwnerAccounts(['telegram' => '1']));
     }
 
-    private function codeOf(AccountLinks $links, Member $who): string {
-        preg_match('/[' . AccountLinks::ALPHABET . ']{8}/', $links->issue($who), $m);
+    private function codeOf(AccountLinks $links, Member $sender): string {
+        preg_match('/[' . AccountLinks::ALPHABET . ']{8}/', $links->issue($sender), $m);
         return $m[0] ?? '';
     }
 
@@ -263,10 +263,10 @@ final class AccountLinksTest extends TestCase {
         $this->merge->fail = true;
 
         self::assertSame(t('link.failed'), $this->links->redeem('ws', 'w1', null, $this->code($anna)));
-        self::assertSame($other->id, $this->members->findByIdentity('ws', 'w1')?->id);
+        self::assertSame($other->id, $this->members->findByMessengerAccount('ws', 'w1')?->id);
     }
 
-    public function testTheLastIdentityStays(): void {
+    public function testTheLastMessengerAccountStays(): void {
         $anna = $this->person('telegram', '10', 'Анна');
         $this->links->redeem('ws', 'w1', null, $this->code($anna));
 

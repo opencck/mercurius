@@ -56,8 +56,8 @@ final class MachineConnectToolTest extends TestCase {
         return new MachineConnectTool(new EnrollCodes($this->machines), $this->conversations, $this->members, $this->channel, 'telegram', $server, $key, new ConnectRelease('84e5892', null, []));
     }
 
-    private function context(Member $who, int $conversation): ToolContext {
-        return new ToolContext(1, $conversation, $who, new NullCancellation(), approved: true);
+    private function context(Member $sender, int $conversation): ToolContext {
+        return new ToolContext(1, $conversation, $sender, new NullCancellation(), approved: true);
     }
 
     /** @return list<array{string, string, string}> */

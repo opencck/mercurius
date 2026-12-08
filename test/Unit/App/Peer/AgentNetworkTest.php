@@ -156,7 +156,7 @@ final class AgentNetworkTest extends AsyncTestCase {
 
         self::assertSame(401, $this->authenticate($call, token: 'wrong')[1], 'the entrance needs the token from .env');
         [, $status, $why] = $this->authenticate($call, AgentIdentity::generate());
-        self::assertSame(403, $status, 'a stranger key is not let in');
+        self::assertSame(403, $status, 'a visitor key is not let in');
         self::assertStringContainsString('/peer allow', $why);
         self::assertSame(401, $this->authenticate($call, at: time() - A2aServer::CLOCK_SKEW - 5)[1], 'an old signature');
         $this->authenticate($call, nonce: 'nonce-used-once-000');
@@ -437,8 +437,8 @@ final class AgentNetworkTest extends AsyncTestCase {
         $events = new \OpenCCK\App\Peer\ProjectEvents($this->follower->runs, $this->follower->conversations, $this->follower->transcript, $projects, $this->follower->members, static fn(): bool => true);
         $posts = new \OpenCCK\App\Peer\AgentPosts($places, new \OpenCCK\Test\Support\InMemoryAgentPostRepository(), $this->follower->channel, $events, static function (): void {}, new NullLogger());
         $scheduler = $this->follower->scheduler;
-        $posts->useAsks($this->followerPeers, $this->follower->runs, $this->follower->transcript, $this->follower->conversations, static function (Member $who, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
-            $scheduler->submit($who, $message, $conversation, $silence, $outside);
+        $posts->useAsks($this->followerPeers, $this->follower->runs, $this->follower->transcript, $this->follower->conversations, static function (Member $sender, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
+            $scheduler->submit($sender, $message, $conversation, $silence, $outside);
         }, $this->server->notifyTask(...));
         $this->server->useAgentPlaces($places);
         $this->server->useAgentPosts($posts);

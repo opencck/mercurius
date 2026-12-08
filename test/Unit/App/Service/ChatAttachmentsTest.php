@@ -11,7 +11,7 @@ use Mercurius\Messenger\Attachment;
 use Mercurius\Messenger\AttachmentKind;
 use Mercurius\Messenger\IncomingMessage;
 use OpenCCK\App\Agent\Media\AttachmentIntake;
-use OpenCCK\App\Service\AccessService;
+use OpenCCK\App\Service\SenderResolver;
 use OpenCCK\App\Service\ChatService;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Test\Support\AgentStack;
@@ -32,7 +32,7 @@ final class ChatAttachmentsTest extends AsyncTestCase {
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Вижу файл.'), ScriptedLlm::text('Ещё.')]));
         $this->sandbox = new FakeSandbox();
         $intake = new AttachmentIntake($this->stack->channel, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'));
-        $this->stack->chat = new ChatService(new AccessService($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, intake: $intake, policies: $this->stack->policies);
+        $this->stack->chat = new ChatService(new SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, intake: $intake, policies: $this->stack->policies);
     }
 
     /** @param list<Attachment> $attachments */

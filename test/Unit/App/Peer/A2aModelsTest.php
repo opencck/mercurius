@@ -202,8 +202,8 @@ final class A2aModelsTest extends AsyncTestCase {
         self::assertCount(1, self::glob($this->root . '/' . $this->leader->id . '/m-*.meta'), 'a body the signature does not hold is dropped');
         self::assertCount(2, self::glob($this->root . '/' . $this->leader->id . '/m-*'), 'the first file and its description, no more');
 
-        $stranger = $handler->handleRequest($this->upload($body, hash('sha256', $body), AgentIdentity::generate()));
-        self::assertSame(403, $stranger->getStatus());
+        $visitor = $handler->handleRequest($this->upload($body, hash('sha256', $body), AgentIdentity::generate()));
+        self::assertSame(403, $visitor->getStatus());
     }
 
     /** spec: brief/network.md#виды-моделей-и-файлы-соседа — the signature of the named hash is checked before the body */
@@ -312,8 +312,8 @@ final class A2aModelsTest extends AsyncTestCase {
 
         $known = $handler->handleRequest($this->post(self::rpc(A2a::CALL_MODEL, $call)));
         self::assertSame(200, $known->getStatus());
-        $stranger = $handler->handleRequest($this->post(self::rpc(A2a::CALL_MODEL, $call), key: AgentIdentity::generate()));
-        self::assertSame(413, $stranger->getStatus(), 'a key nobody let in gets the limit of tasks');
+        $visitor = $handler->handleRequest($this->post(self::rpc(A2a::CALL_MODEL, $call), key: AgentIdentity::generate()));
+        self::assertSame(413, $visitor->getStatus(), 'a key nobody let in gets the limit of tasks');
     }
 
     public function testAClientThatLeavesStopsTheCall(): void {

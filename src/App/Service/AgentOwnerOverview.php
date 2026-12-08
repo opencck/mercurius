@@ -48,8 +48,8 @@ final class AgentOwnerOverview {
         if ($argument === '') {
             return $this->everyone();
         }
-        $who = $this->find($argument);
-        return $who === null ? sprintf(t('overview.no_one'), $argument) : $this->member($who);
+        $target = $this->find($argument);
+        return $target === null ? sprintf(t('overview.no_one'), $argument) : $this->member($target);
     }
 
     private function everyone(): string {
@@ -61,13 +61,13 @@ final class AgentOwnerOverview {
         return implode("\n", $lines) . "\n\n" . t('overview.hint_all');
     }
 
-    private function member(Member $who): string {
-        $policy = $this->policies->forMember($who);
-        $parts = [sprintf(t('overview.head'), $who->displayName ?? '—', $who->id, $who->role->value, $who->status->value)];
+    private function member(Member $sender): string {
+        $policy = $this->policies->forMember($sender);
+        $parts = [sprintf(t('overview.head'), $sender->displayName ?? '—', $sender->id, $sender->role->value, $sender->status->value)];
         $parts[] = sprintf(t('overview.rights'), $policy->tools === null ? t('overview.all_tools') : (string) count($policy->tools), $policy->run->maxTurns, $policy->run->tokenBudget, $policy->dailySpendUsd > 0 ? sprintf('$%.2f', $policy->dailySpendUsd) : '—');
-        $jobs = array_slice($this->jobs->list($who->id), 0, self::JOBS);
+        $jobs = array_slice($this->jobs->list($sender->id), 0, self::JOBS);
         $parts[] = t('overview.jobs') . ($jobs === [] ? ' —' : "\n" . implode("\n", array_map(fn(Job $j): string => '  ' . \OpenCCK\App\Agent\Tool\Projects\JobManageTool::line($j, $this->scheduler), $jobs)));
-        $own = array_values(array_filter($this->projects->all(200, $who->isAgentOwner() ? null : $who->id), static fn(Project $p): bool => $p->ownerId === ($who->isAgentOwner() ? null : $who->id)));
+        $own = array_values(array_filter($this->projects->all(200, $sender->isAgentOwner() ? null : $sender->id), static fn(Project $p): bool => $p->ownerId === ($sender->isAgentOwner() ? null : $sender->id)));
         foreach ($own as $project) {
             $projectJobs = $this->jobs->ofProjects([$project->id]);
             $secrets = array_map(static fn(array $s): string => $s['name'] . '→' . $s['site'], $this->vault?->projectNames($project->id) ?? []);
@@ -76,11 +76,11 @@ final class AgentOwnerOverview {
                 . "\n  " . t('overview.jobs') . ($projectJobs === [] ? ' —' : "\n" . implode("\n", array_map(fn(Job $j): string => '    ' . \OpenCCK\App\Agent\Tool\Projects\JobManageTool::line($j, $this->scheduler), $projectJobs)))
                 . "\n  " . sprintf(t('overview.project_rest'), $secrets === [] ? '—' : implode(', ', $secrets), $mail === [] ? '—' : implode(', ', $mail), count(array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->area === 'project:' . $project->id)));
         }
-        $grants = $this->approvals->grants($who->id);
-        $bans = array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->memberId === $who->id);
-        $secrets = array_column($this->vault?->names($who) ?? [], 'name');
-        $mail = $this->mailboxes === null ? [] : ($this->mailboxes)('member:' . $who->id);
-        $streams = array_map(static fn(\OpenCCK\Domain\Peer\PlaceStream $s): string => $s->title . ($s->subscribed ? ' ✓' : ''), $this->streams?->of($who->id) ?? []);
+        $grants = $this->approvals->grants($sender->id);
+        $bans = array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->memberId === $sender->id);
+        $secrets = array_column($this->vault?->names($sender) ?? [], 'name');
+        $mail = $this->mailboxes === null ? [] : ($this->mailboxes)('member:' . $sender->id);
+        $streams = array_map(static fn(\OpenCCK\Domain\Peer\PlaceStream $s): string => $s->title . ($s->subscribed ? ' ✓' : ''), $this->streams?->of($sender->id) ?? []);
         $parts[] = sprintf(
             t('overview.rest'),
             count($grants),

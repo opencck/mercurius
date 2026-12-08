@@ -71,13 +71,13 @@ final class ConversationContextTool implements Tool {
         if ($meta === null || !ConversationPlaces::isPrivate($meta->chatId, $meta->threadId)) {
             return ToolResult::error(t('place.private_only'));
         }
-        $who = $context->member;
+        $sender = $context->member;
         if (Args::string($args, 'action') === 'switch') {
-            [$done, $answer] = $this->places->switchTo($who, $meta->channel, $meta->chatId, Args::string($args, 'target') ?? '');
+            [$done, $answer] = $this->places->switchTo($sender, $meta->channel, $meta->chatId, Args::string($args, 'target') ?? '');
             return new ToolResult($done ? $answer . ' ' . t('tool.conversation_context.next') : $answer, !$done);
         }
-        $names = array_map(static fn(Project $p): string => $p->name . ' (#' . $p->id . ')', $this->places->choices($who));
-        return new ToolResult(sprintf(t('place.now'), $this->places->of($who, $meta->channel, $meta->chatId)->title())
-            . "\n" . sprintf(t('tool.conversation_context.choices'), $who->isAgentOwner() ? 'personal, global' : 'personal', $names === [] ? '—' : implode(', ', $names)));
+        $names = array_map(static fn(Project $p): string => $p->name . ' (#' . $p->id . ')', $this->places->choices($sender));
+        return new ToolResult(sprintf(t('place.now'), $this->places->of($sender, $meta->channel, $meta->chatId)->title())
+            . "\n" . sprintf(t('tool.conversation_context.choices'), $sender->isAgentOwner() ? 'personal, global' : 'personal', $names === [] ? '—' : implode(', ', $names)));
     }
 }

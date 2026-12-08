@@ -15,7 +15,7 @@ use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 
 /**
- * An agent the owner has not let in knocks like a stranger writing to the bot: the owner gets one card and decides —
+ * An agent the owner has not let in knocks like a visitor writing to the bot: the owner gets one card and decides —
  * a user, an admin, or a refusal.
  */
 final class AgentRequestsTest extends AsyncTestCase {
@@ -150,7 +150,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         self::assertStringContainsString('mercurius-second', $said[0]);
         self::assertStringContainsString('untrusted', $said[0], 'the name and the address are the agent\'s words');
         self::assertStringContainsString('user', $said[1]);
-        $agentOwner = $this->members->findByIdentity('telegram', '42');
+        $agentOwner = $this->members->findByMessengerAccount('telegram', '42');
         self::assertSame($this->conversations->openConversation((int) $agentOwner?->id, 'telegram', '42'), $this->transcript->messages[0]['conversation']);
     }
 

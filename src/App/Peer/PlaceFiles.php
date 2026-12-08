@@ -179,7 +179,7 @@ final class PlaceFiles {
         }
         $from = ['kind' => 'person', 'name' => $entry->name];
         // the sign is of a number in one messenger: the messenger is named, so the same person in two messengers is
-        // not taken for two strangers; an agent of the network writes over the network, not a messenger
+        // not taken for two visitors; an agent of the network writes over the network, not a messenger
         $messenger = $entry->channel === A2aFeed::CHANNEL ? [] : ['messenger' => $entry->channel];
         if ($entry->userId === '') {
             return $from + $messenger;

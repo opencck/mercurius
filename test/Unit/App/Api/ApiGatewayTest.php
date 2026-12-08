@@ -110,7 +110,7 @@ final class ApiGatewayTest extends AsyncTestCase {
 
         $session = $gateway->open($this->agentOwner, $client);
         self::assertSame('ws:p' . $this->agentOwner->id, $session->chatId);
-        self::assertSame($this->agentOwner->id, $this->members->findByIdentity('ws', 'p' . $this->agentOwner->id)?->id, 'the member has an identity in the channel');
+        self::assertSame($this->agentOwner->id, $this->members->findByMessengerAccount('ws', 'p' . $this->agentOwner->id)?->id, 'the member has an identity in the channel');
 
         $gateway->frame($session, '{"type":"message","text":"привет"}');
         self::assertCount(1, $this->messages);

@@ -165,7 +165,7 @@ if ($machineDoor !== null) {
             }
             $vault->put($name, 'token', $value, $author, true);
         },
-        static fn(string $name, \OpenCCK\Domain\Entity\Member $who, ?int $project): bool => $project !== null ? $vault->removeProject($name, $project) : $vault->remove($name, $who),
+        static fn(string $name, \OpenCCK\Domain\Entity\Member $sender, ?int $project): bool => $project !== null ? $vault->removeProject($name, $project) : $vault->remove($name, $sender),
         $machineDoorHost,
         $machineDoorPort,
     ));

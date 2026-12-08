@@ -175,7 +175,7 @@ final class McpInstaller {
      *
      * spec: brief/skills-mcp.md#установка-и-обновление
      */
-    public function rebuild(Member $who, string $name): string {
+    public function rebuild(Member $sender, string $name): string {
         if (in_array($name, $this->bundled, true)) {
             return sprintf(t('mcp.install.bundled'), $name);
         }
@@ -183,7 +183,7 @@ final class McpInstaller {
         if ($install === null || $install->revision === null) {
             return sprintf(t('mcp.install.not_installed'), $name);
         }
-        if (!$this->mayChange($who, $install)) {
+        if (!$this->mayChange($sender, $install)) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
         if ($install->steps === []) {
@@ -198,12 +198,12 @@ final class McpInstaller {
      *
      * @param array{string, string}|null $archive file name and bytes of an archive
      */
-    public function fetch(Member $who, string $name, ?string $url, ?array $archive): string {
+    public function fetch(Member $sender, string $name, ?string $url, ?array $archive): string {
         if (preg_match(McpInstall::NAME_PATTERN, $name) !== 1) {
             return t('mcp.install.bad_name');
         }
         $install = $this->installs->find($name);
-        if ($install !== null && !$this->mayChange($who, $install)) {
+        if ($install !== null && !$this->mayChange($sender, $install)) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
         // spec: brief/skills-mcp.md#установка-и-обновление — a server or a mailbox of an installed MCP is an entry
@@ -212,7 +212,7 @@ final class McpInstaller {
             return sprintf(t('mcp.install.already_installed'), $same, $same);
         }
         try {
-            $install ??= $this->installs->add($name, $url ?? 'archive:' . ($archive[0] ?? ''), $who->id);
+            $install ??= $this->installs->add($name, $url ?? 'archive:' . ($archive[0] ?? ''), $sender->id);
             $fetched = $url !== null ? $this->sources->fromGit($install, $url) : ($archive !== null ? $this->sources->fromArchive($install, $archive[0], $archive[1]) : throw new DomainException(t('mcp.install.no_source')));
         } catch (DomainException $e) {
             return $e->getMessage();
@@ -227,7 +227,7 @@ final class McpInstaller {
      * @param list<string> $steps
      * @param array<array-key, mixed> $entry command, args, env with {SECRET} names and ${INSTALL_DIR}
      */
-    public function install(Member $who, string $context, string $name, array $steps, array $entry): string {
+    public function install(Member $sender, string $context, string $name, array $steps, array $entry): string {
         $install = $this->installs->find($name);
         if ($install === null || $install->latest === null) {
             // an entry that runs the code of another install asks for an entry, not an install
@@ -239,7 +239,7 @@ final class McpInstaller {
             }
             return sprintf(t('mcp.install.not_fetched_yet'), $name);
         }
-        if (!$this->mayChange($who, $install)) {
+        if (!$this->mayChange($sender, $install)) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
         if (count($steps) > self::STEPS_MAX || array_filter($steps, static fn(string $s): bool => strlen($s) > self::STEP_MAX || trim($s) === '') !== []) {
@@ -273,7 +273,7 @@ final class McpInstaller {
         if (is_string($tools)) {
             return $tools;
         }
-        $this->pending[$name] = ['context' => $context, 'revision' => $revision, 'entry' => self::placed($entry, $install->path() . '/current'), 'tools' => $tools, 'by' => $who->id, 'steps' => $steps, 'update' => false];
+        $this->pending[$name] = ['context' => $context, 'revision' => $revision, 'entry' => self::placed($entry, $install->path() . '/current'), 'tools' => $tools, 'by' => $sender->id, 'steps' => $steps, 'update' => false];
         return $this->toApprove($name, $revision, $tools);
     }
 
@@ -283,7 +283,7 @@ final class McpInstaller {
      *
      * spec: brief/skills-mcp.md#установка-и-обновление
      */
-    public function update(Member $who, string $name): string {
+    public function update(Member $sender, string $name): string {
         if (in_array($name, $this->bundled, true)) {
             return sprintf(t('mcp.install.bundled'), $name);
         }
@@ -291,7 +291,7 @@ final class McpInstaller {
         if ($install === null || $install->revision === null || $install->entry === null) {
             return sprintf(t('mcp.install.not_installed'), $name);
         }
-        if (!$this->mayChange($who, $install)) {
+        if (!$this->mayChange($sender, $install)) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
         if (!str_starts_with($install->source, 'https://')) {
@@ -333,17 +333,17 @@ final class McpInstaller {
         }
         /** @var array<string, mixed> $entry */
         $entry = $install->entry;
-        $this->pending[$name] = ['context' => 'member:' . $install->installedBy, 'revision' => $fetched->revision, 'entry' => $entry, 'tools' => $tools, 'by' => $who->id, 'steps' => $install->steps, 'update' => true];
+        $this->pending[$name] = ['context' => 'member:' . $install->installedBy, 'revision' => $fetched->revision, 'entry' => $entry, 'tools' => $tools, 'by' => $sender->id, 'steps' => $install->steps, 'update' => true];
         return t('mcp.install.update_changed') . "\n" . $this->toApprove($name, $fetched->revision, $tools);
     }
 
     /** Back to the revision before: its folder stays next to the current one. */
-    public function rollback(Member $who, string $name): string {
+    public function rollback(Member $sender, string $name): string {
         $install = $this->installs->find($name);
         if ($install === null || $install->previous === null || $install->entry === null || $install->toolsHash === null) {
             return sprintf(t('mcp.install.no_previous'), $name);
         }
-        if (!$this->mayChange($who, $install)) {
+        if (!$this->mayChange($sender, $install)) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
         $switched = $this->switchTo($install, $install->previous);
@@ -355,7 +355,7 @@ final class McpInstaller {
     }
 
     /** The code, the link and the record go; entries that still name it fail with their reason. */
-    public function remove(Member $who, string $name): string {
+    public function remove(Member $sender, string $name): string {
         if (in_array($name, $this->bundled, true)) {
             return sprintf(t('mcp.install.bundled'), $name);
         }
@@ -363,7 +363,7 @@ final class McpInstaller {
         if ($install === null) {
             return sprintf(t('mcp.install.not_installed'), $name);
         }
-        if (!$this->mayChange($who, $install)) {
+        if (!$this->mayChange($sender, $install)) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
         try {
@@ -408,12 +408,12 @@ final class McpInstaller {
     /**
      * Allows an installed MCP to another context, or takes it back.
      */
-    public function allow(Member $who, string $name, string $context, bool $allowed): string {
+    public function allow(Member $sender, string $name, string $context, bool $allowed): string {
         $install = $this->installs->find($name);
         if ($install === null) {
             return sprintf(t('mcp.install.not_installed'), $name);
         }
-        if (!$this->mayChange($who, $install)) {
+        if (!$this->mayChange($sender, $install)) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
         if (preg_match('~^(owners|member:\d+|project:\d+)$~', $context) !== 1) {
@@ -531,13 +531,13 @@ final class McpInstaller {
      *
      * @param string $mode hints — read and write as the server marks them, the rest irreversible; irreversible — all
      */
-    public function approve(Member $who, string $name, string $mode): string {
+    public function approve(Member $sender, string $name, string $mode): string {
         $pending = $this->pending[$name] ?? null;
         $install = $this->installs->find($name);
         if ($pending === null || $install === null) {
             return sprintf(t('mcp.install.nothing_to_approve'), $name);
         }
-        if ($pending['by'] !== $who->id && !$who->isAgentOwner()) {
+        if ($pending['by'] !== $sender->id && !$sender->isAgentOwner()) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
         $classes = [];
@@ -565,7 +565,7 @@ final class McpInstaller {
             $this->installs->allow($name, $pending['context'], true);
         }
         try {
-            $answer = ($this->persist)($pending['context'], $entry, $who);
+            $answer = ($this->persist)($pending['context'], $entry, $sender);
         } catch (Throwable $e) {
             return sprintf(t('mcp.install.entry_failed'), $e->getMessage());
         }
@@ -581,8 +581,8 @@ final class McpInstaller {
         };
     }
 
-    private function mayChange(Member $who, McpInstall $install): bool {
-        return $install->installedBy === $who->id || $who->isAgentOwner();
+    private function mayChange(Member $sender, McpInstall $install): bool {
+        return $install->installedBy === $sender->id || $sender->isAgentOwner();
     }
 
     /** The name of another install from this source; null — none. */

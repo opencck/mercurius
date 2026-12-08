@@ -192,13 +192,13 @@ final class McpOAuthTest extends TestCase {
         $nonce = $this->nonce($client);
         $this->signIn($nonce, $client, token: 'wrong-token-xyz');
         $done = $this->signIn($nonce, $client);
-        $stranger = AgentIdentity::generate();
-        $this->signIn($this->nonce($client), $client, $stranger);
+        $visitor = AgentIdentity::generate();
+        $this->signIn($this->nonce($client), $client, $visitor);
 
         $all = (string) json_encode($log->records);
         self::assertStringContainsString('bad_token', $all);
         self::assertStringContainsString($this->key->fingerprint(), $all);
-        self::assertStringContainsString($stranger->fingerprint(), $all);
+        self::assertStringContainsString($visitor->fingerprint(), $all);
         self::assertStringContainsString('203.0.113.5', $all);
         self::assertStringContainsString($client, $all);
         self::assertStringNotContainsString('wrong-token-xyz', $all);
@@ -230,12 +230,12 @@ final class McpOAuthTest extends TestCase {
     public function testAnUnknownKeyKnocksAndTheSameSignInGoesOnOnceLetIn(): void {
         $client = $this->client();
         $nonce = $this->nonce($client);
-        $stranger = AgentIdentity::generate();
+        $visitor = AgentIdentity::generate();
 
-        self::assertSame('wait', $this->signIn($nonce, $client, $stranger)['status']);
-        self::assertSame([$stranger->fingerprint() . ' browser'], $this->knocks);
+        self::assertSame('wait', $this->signIn($nonce, $client, $visitor)['status']);
+        self::assertSame([$visitor->fingerprint() . ' browser'], $this->knocks);
         self::assertSame('wait', $this->oauth->waitState($nonce)['status']);
-        $this->agents[$stranger->fingerprint()] = 42;
+        $this->agents[$visitor->fingerprint()] = 42;
 
         self::assertSame('redirect', $this->oauth->waitState($nonce)['status']);
         self::assertCount(1, $this->knocks, 'the owner is asked once');
