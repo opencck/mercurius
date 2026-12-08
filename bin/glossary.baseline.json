@@ -1,0 +1,97 @@
+{
+    "G-01": {
+        "": 1326,
+        "clients/connect": 2,
+        "clients/desktop": 4,
+        "mcp/a2a": 9,
+        "mcp/gemini-api": 5,
+        "mcp/ssh": 3,
+        "packages/connectors": 1,
+        "packages/device": 1,
+        "packages/i18n": 1,
+        "packages/llm": 6,
+        "packages/memory": 16,
+        "packages/peer": 2,
+        "services/antigravity": 15,
+        "services/browser": 9,
+        "services/claude-code": 9,
+        "services/llama": 1,
+        "services/web": 3,
+        "services/whisper": 1,
+        "skills/memory-file": 1
+    },
+    "G-02": {
+        "packages/i18n": 466
+    },
+    "G-03": {
+        "": 3889,
+        "packages/memory": 27
+    },
+    "G-04": {
+        "": 1576,
+        "clients/connect": 1,
+        "packages/i18n": 232,
+        "packages/memory": 7,
+        "services/antigravity": 1,
+        "services/browser": 7
+    },
+    "G-05": {
+        "": 1610,
+        "packages/memory": 2
+    },
+    "G-06": {
+        "": 746,
+        "packages/memory": 2
+    },
+    "G-07": {
+        "": 125,
+        "packages/i18n": 3
+    },
+    "G-08": {
+        "": 19,
+        "packages/i18n": 3
+    },
+    "G-09": {
+        "": 86,
+        "clients/connect": 5,
+        "clients/desktop": 2,
+        "clients/ui": 4,
+        "mcp/a2a": 22,
+        "mcp/gemini-api": 14,
+        "mcp/mail": 8,
+        "mcp/ssh": 6,
+        "packages/connectors": 4,
+        "packages/device": 4,
+        "packages/i18n": 17,
+        "packages/llm": 5,
+        "packages/mcp-client": 7,
+        "packages/memory": 6,
+        "packages/messenger": 4,
+        "packages/messenger-slack": 4,
+        "packages/messenger-telegram": 4,
+        "packages/peer": 10,
+        "packages/search": 3,
+        "packages/todo": 2,
+        "services/antigravity": 4,
+        "services/browser": 5,
+        "services/claude-code": 5,
+        "services/llama": 4,
+        "services/media-docs": 3,
+        "services/media-video": 4,
+        "services/telegram-bot-api": 5,
+        "services/web": 3,
+        "services/whisper": 8,
+        "skills/context-compact": 4,
+        "skills/memory-file": 4,
+        "skills/skill-creator": 6
+    },
+    "G-10": {
+        "": 328
+    },
+    "G-11": {
+        "": 384,
+        "packages/i18n": 42,
+        "packages/todo": 1,
+        "services/media-video": 1
+    }
+}
