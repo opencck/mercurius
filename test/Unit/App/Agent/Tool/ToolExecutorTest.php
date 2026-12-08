@@ -48,6 +48,13 @@ final class ToolExecutorTest extends AsyncTestCase {
         self::assertSame('Инструмент slow не уложился в 1 с.', $result->content);
     }
 
+    public function testATimeoutAskedAboveTheLimitOfTheCallIsNamedInTheError(): void {
+        $result = (new ToolExecutor())->run(self::call(new FakeTool('slow', delay: 2.0), ['timeout' => 600]), $this->context(), 1);
+
+        self::assertTrue($result->isError);
+        self::assertSame('Инструмент slow не уложился в 1 с. Это предел одного вызова в этом запуске: timeout=600 из аргументов выше него и не действует. Раздели работу на части, которые укладываются в 1 с.', $result->content);
+    }
+
     public function testExceptionBecomesErrorResultWithoutMessage(): void {
         $tool = new FakeTool('boom', handler: static function (array $args): ToolResult {
             if ($args === []) {

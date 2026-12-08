@@ -67,7 +67,15 @@ final class ToolExecutor {
                 throw $e;
             }
             $this->logger->warning('Tool timed out', ['tool' => $name, 'timeout' => $timeoutSeconds]);
-            return ToolResult::error(sprintf(t('tool.tool_executor.instrument_ne_ulozhilsya_v_s'), $name, $timeoutSeconds));
+            $text = sprintf(t('tool.tool_executor.instrument_ne_ulozhilsya_v_s'), $name, $timeoutSeconds);
+            // spec: brief/agent-loop.md#лимиты — a tool takes a longer timeout in its arguments than the run allows
+            //      one call: the model is told the argument did not count, or it asks for the same again
+            /** @var mixed $asked */
+            $asked = $call->args['timeout'] ?? null;
+            if (is_int($asked) && $asked > $timeoutSeconds) {
+                $text .= sprintf(t('tool.tool_executor.timeout_above_limit'), $asked, $timeoutSeconds);
+            }
+            return ToolResult::error($text);
         } catch (Throwable $e) {
             // The message may carry secrets or internals: the model and the log get the class only.
             $this->logger->error('Tool failed', ['tool' => $name, 'error' => $e::class]);
