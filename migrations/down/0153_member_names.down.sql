@@ -19,6 +19,17 @@ UPDATE approval_grants SET key = regexp_replace(regexp_replace(regexp_replace(ke
     '(^|\|)(tool|tool-grant):set_member_policy($|\|)', '\1\2:set_participant_policy\3', 'g')
 WHERE key ~ 'member';
 UPDATE roles SET permissions = array_replace(permissions, 'members', 'participants') WHERE 'members' = ANY(permissions);
+DO $$
+DECLARE r record;
+BEGIN
+    FOR r IN SELECT con.conname AS name, cl.relname AS tab FROM pg_constraint con JOIN pg_class cl ON cl.oid = con.conrelid
+             JOIN pg_namespace n ON n.oid = cl.relnamespace
+             WHERE n.nspname = current_schema() AND con.contype NOT IN ('p', 'u') AND cl.relname IN ('member_prefs', 'roles')
+               AND con.conname ~ '^(member_prefs|roles)_' LOOP
+        EXECUTE format('ALTER TABLE %I RENAME CONSTRAINT %I TO %I', r.tab, r.name,
+            regexp_replace(r.name, '^(member_prefs|roles)_', CASE r.tab WHEN 'roles' THEN 'participant_roles_' ELSE 'participant_prefs_' END));
+    END LOOP;
+END $$;
 ALTER INDEX IF EXISTS roles_pkey RENAME TO participant_roles_pkey;
 ALTER INDEX IF EXISTS member_prefs_pkey RENAME TO participant_prefs_pkey;
 ALTER TABLE roles RENAME TO participant_roles;

@@ -6,6 +6,17 @@ ALTER TABLE participant_prefs RENAME TO member_prefs;
 ALTER TABLE participant_roles RENAME TO roles;
 ALTER INDEX IF EXISTS participant_prefs_pkey RENAME TO member_prefs_pkey;
 ALTER INDEX IF EXISTS participant_roles_pkey RENAME TO roles_pkey;
+DO $$
+DECLARE r record;
+BEGIN
+    FOR r IN SELECT con.conname AS name, cl.relname AS tab FROM pg_constraint con JOIN pg_class cl ON cl.oid = con.conrelid
+             JOIN pg_namespace n ON n.oid = cl.relnamespace
+             WHERE n.nspname = current_schema() AND con.contype NOT IN ('p', 'u') AND cl.relname IN ('member_prefs', 'roles')
+               AND con.conname ~ '^participant_(prefs|roles)_' LOOP
+        EXECUTE format('ALTER TABLE %I RENAME CONSTRAINT %I TO %I', r.tab, r.name,
+            regexp_replace(r.name, '^participant_(prefs|roles)_', CASE r.tab WHEN 'roles' THEN 'roles_' ELSE 'member_prefs_' END));
+    END LOOP;
+END $$;
 
 UPDATE roles SET permissions = array_replace(permissions, 'participants', 'members') WHERE 'participants' = ANY(permissions);
 

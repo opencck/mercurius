@@ -59,17 +59,17 @@ DO $$
 DECLARE r record;
 BEGIN
     FOR r IN SELECT c.relname AS name, c.relkind AS kind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname = current_schema() AND c.relname LIKE '%member%' AND c.relname NOT LIKE 'project_members%' AND c.relkind IN ('i', 'S') LOOP
+             WHERE n.nspname = current_schema() AND c.relname ~ '(?<!project_)member' AND c.relkind IN ('i', 'S') LOOP
         IF r.kind = 'S' THEN
-            EXECUTE format('ALTER SEQUENCE %I RENAME TO %I', r.name, replace(r.name, 'member', 'principal'));
+            EXECUTE format('ALTER SEQUENCE %I RENAME TO %I', r.name, regexp_replace(r.name, '(?<!project_)member', 'principal', 'g'));
         ELSE
-            EXECUTE format('ALTER INDEX %I RENAME TO %I', r.name, replace(r.name, 'member', 'principal'));
+            EXECUTE format('ALTER INDEX %I RENAME TO %I', r.name, regexp_replace(r.name, '(?<!project_)member', 'principal', 'g'));
         END IF;
     END LOOP;
     FOR r IN SELECT con.conname AS name, cl.relname AS tab FROM pg_constraint con JOIN pg_class cl ON cl.oid = con.conrelid
              JOIN pg_namespace n ON n.oid = cl.relnamespace
-             WHERE n.nspname = current_schema() AND con.conname LIKE '%member%' AND con.conname NOT LIKE 'project_members%' AND con.contype <> 'p' AND con.contype <> 'u' LOOP
-        EXECUTE format('ALTER TABLE %I RENAME CONSTRAINT %I TO %I', r.tab, r.name, replace(r.name, 'member', 'principal'));
+             WHERE n.nspname = current_schema() AND con.conname ~ '(?<!project_)member' AND con.contype <> 'p' AND con.contype <> 'u' LOOP
+        EXECUTE format('ALTER TABLE %I RENAME CONSTRAINT %I TO %I', r.tab, r.name, regexp_replace(r.name, '(?<!project_)member', 'principal', 'g'));
     END LOOP;
 END $$;
 DELETE FROM schema_migrations WHERE version = 151;
