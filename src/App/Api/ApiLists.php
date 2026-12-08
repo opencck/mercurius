@@ -48,7 +48,7 @@ final class ApiLists {
         foreach ($this->visible($member) as $p) {
             foreach ($this->projects->placesOf($p->id) as $place) {
                 $out[] = [
-                    'id' => $place['messenger'] . ':' . $place['chatId'] . ($place['threadId'] === '' ? '' : ':' . $place['threadId']),
+                    'id' => (new \OpenCCK\Domain\Messenger\Place($place['messenger'], $place['chatId'], $place['threadId']))->apiId(),
                     'kind' => 'project',
                     'project' => $p->id,
                     'title' => $p->name,

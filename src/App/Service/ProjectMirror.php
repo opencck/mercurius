@@ -244,7 +244,7 @@ final class ProjectMirror {
     }
 
     private static function key(string $messenger, string $chatId, string $threadId): string {
-        return $messenger . "\0" . $chatId . "\0" . $threadId;
+        return (string) new \OpenCCK\Domain\Messenger\Place($messenger, $chatId, $threadId);
     }
 
     private static function messengerOf(string $messenger): string {

@@ -22,13 +22,13 @@ final class InMemoryGroupTalkRepository implements GroupTalkRepository {
     }
 
     public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = ''): void {
-        $key = $messenger . ':' . $chatId . ':' . $threadId;
+        $key = (string) new \OpenCCK\Domain\Messenger\Place($messenger, $chatId, $threadId);
         $this->talk[$key][] = [($this->clock)(), $line, $userId, false];
         $this->talk[$key] = array_slice($this->talk[$key], -self::KEEP);
     }
 
     public function delivered(string $messenger, string $chatId, string $threadId, string $userId): void {
-        $key = $messenger . ':' . $chatId . ':' . $threadId;
+        $key = (string) new \OpenCCK\Domain\Messenger\Place($messenger, $chatId, $threadId);
         $lines = $this->talk[$key] ?? [];
         for ($i = count($lines) - 1; $i >= 0; $i--) {
             if ($lines[$i][2] === $userId) {
@@ -45,7 +45,7 @@ final class InMemoryGroupTalkRepository implements GroupTalkRepository {
     public function recent(string $messenger, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
         $since = ($this->clock)() - $seconds;
         $lines = [];
-        foreach ($this->talk[$messenger . ':' . $chatId . ':' . $threadId] ?? [] as [$at, $line, $author, $delivered]) {
+        foreach ($this->talk[(string) new \OpenCCK\Domain\Messenger\Place($messenger, $chatId, $threadId)] ?? [] as [$at, $line, $author, $delivered]) {
             if ($at >= $since && !($delivered && $reader !== '' && $author === $reader)) {
                 $lines[] = $line;
             }
@@ -56,7 +56,7 @@ final class InMemoryGroupTalkRepository implements GroupTalkRepository {
     public function senders(string $messenger, string $chatId, string $threadId, int $seconds): array {
         $since = ($this->clock)() - $seconds;
         $sender = [];
-        foreach ($this->talk[$messenger . ':' . $chatId . ':' . $threadId] ?? [] as [$at, , $userId]) {
+        foreach ($this->talk[(string) new \OpenCCK\Domain\Messenger\Place($messenger, $chatId, $threadId)] ?? [] as [$at, , $userId]) {
             if ($at >= $since && $userId !== '') {
                 $sender[$userId] = true;
             }
@@ -66,7 +66,7 @@ final class InMemoryGroupTalkRepository implements GroupTalkRepository {
 
     public function forget(string $messenger, string $chatId): void {
         foreach (array_keys($this->talk) as $key) {
-            if (str_starts_with($key, $messenger . ':' . $chatId . ':')) {
+            if (\OpenCCK\Domain\Messenger\Place::parse($key)->chat()->equals(new \OpenCCK\Domain\Messenger\Place($messenger, $chatId))) {
                 unset($this->talk[$key]);
             }
         }

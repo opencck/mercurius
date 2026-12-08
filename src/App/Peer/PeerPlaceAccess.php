@@ -35,7 +35,7 @@ final readonly class PeerPlaceAccess {
     ) {}
 
     public static function idOf(string $chatId, string $threadId): string {
-        return $threadId === '' ? $chatId : $chatId . '/' . $threadId;
+        return (new \OpenCCK\Domain\Messenger\Place('', $chatId, $threadId))->peerId();
     }
 
     /** @return array{place: string, title: string, channel: string, project: ?int, via: string, write: bool, ask: bool} */

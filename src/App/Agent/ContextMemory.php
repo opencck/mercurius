@@ -63,10 +63,9 @@ final class ContextMemory {
         return $holder === null ? null : new MemoryPlace($holder, 'places/' . self::key($messenger, $chatId, $threadId) . '/' . self::FILE, MemoryPlace::PLACE);
     }
 
-    /** The folder of a place: its channel, chat and topic, in letters a path may hold. */
+    /** The folder of a place: its messenger, chat and thread, in letters a path may hold. */
     public static function key(string $messenger, string $chatId, string $threadId): string {
-        $key = $messenger . '_' . $chatId . ($threadId === '' ? '' : '_' . $threadId);
-        return (string) preg_replace('~[^A-Za-z0-9_-]~', '_', $key);
+        return (new \OpenCCK\Domain\Messenger\Place($messenger, $chatId, $threadId))->folder();
     }
 
     /** The text of the file; '' when there is none or the sandbox does not answer. */
