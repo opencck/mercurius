@@ -21,9 +21,9 @@ final class GrantListTest extends TestCase {
 
     protected function setUp(): void {
         $this->approvals = new InMemoryApprovalRepository();
-        $principals = new InMemoryMemberRepository();
-        $principals->ensureOwner('telegram', '42', 'Owner');
-        $this->list = new GrantList($this->approvals, $principals);
+        $members = new InMemoryMemberRepository();
+        $members->ensureAgentOwner('telegram', '42', 'Owner');
+        $this->list = new GrantList($this->approvals, $members);
     }
 
     /** Twelve grants of several groups. */
