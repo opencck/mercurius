@@ -6,12 +6,12 @@ namespace OpenCCK\Test\Support;
 
 use Amp\Cancellation;
 use Amp\DeferredFuture;
-use Mercurius\Device\Channel;
+use Mercurius\Device\Transport;
 
 /**
  * One end of a device connection held in memory: the entrance on one side, a fake device in the test on the other.
  */
-final class MemoryDeviceChannel implements Channel {
+final class MemoryDeviceTransport implements Transport {
     /** @var list<array{bool, string}> */
     private array $inbox = [];
     /** @var DeferredFuture<null>|null */

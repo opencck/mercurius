@@ -29,7 +29,7 @@ use OpenCCK\Test\Support\InMemoryPeerModels;
 use OpenCCK\Test\Support\InMemoryPeerModelShares;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
-use OpenCCK\Test\Support\InProcessA2aChannel;
+use OpenCCK\Test\Support\InProcessA2aTransport;
 use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
@@ -80,7 +80,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         $this->shares = new ModelShares($store, $this->followerCatalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
         $server->useModels(new PeerModelServer($this->shares, new ModelLedger($store, $this->shares), new ModelCalls(), new ProviderRouter(['openrouter' => new GatedLlm()]), $store, $this->followerKey->fingerprint()));
 
-        [$leaderEnd, $followerEnd] = InProcessA2aChannel::pair();
+        [$leaderEnd, $followerEnd] = InProcessA2aTransport::pair();
         async(static fn() => $server->serveSocket($followerEnd, 5.0))->ignore();
         $this->socket = A2aSocket::open($leaderEnd, $this->leaderKey, $this->followerKey->publicKey, audience: self::FOLLOWER);
 

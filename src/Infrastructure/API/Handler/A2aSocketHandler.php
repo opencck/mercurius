@@ -11,7 +11,7 @@ use Amp\Websocket\Server\WebsocketAcceptor;
 use Amp\Websocket\Server\WebsocketClientHandler;
 use Amp\Websocket\WebsocketClient;
 use OpenCCK\App\Peer\A2aServer;
-use OpenCCK\Infrastructure\Peer\WebsocketA2aChannel;
+use OpenCCK\Infrastructure\Peer\WebsocketA2aTransport;
 
 /**
  * GET /a2a/ws — neighbouring agents by WebSocket. The entrance token is checked before the upgrade (401 otherwise);
@@ -24,7 +24,7 @@ final class A2aSocketHandler implements WebsocketAcceptor, WebsocketClientHandle
         private readonly A2aServer $server,
         private readonly Rfc6455Acceptor $upgrade = new Rfc6455Acceptor(),
         /** the largest frame after the handshake */
-        private readonly int $frameMax = WebsocketA2aChannel::FRAME_MAX,
+        private readonly int $frameMax = WebsocketA2aTransport::FRAME_MAX,
     ) {}
 
     public function handleHandshake(Request $request): Response {
@@ -35,6 +35,6 @@ final class A2aSocketHandler implements WebsocketAcceptor, WebsocketClientHandle
     }
 
     public function handleClient(WebsocketClient $client, Request $request, Response $response): void {
-        $this->server->serveSocket(new WebsocketA2aChannel($client, $this->frameMax));
+        $this->server->serveSocket(new WebsocketA2aTransport($client, $this->frameMax));
     }
 }

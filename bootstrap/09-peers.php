@@ -69,19 +69,19 @@ $agentKeys = new \OpenCCK\App\Peer\AgentKeys($vault, static fn(): ?Member => $ag
 // spec: brief/network.md#запрос-к-текстовой-модели — a frame after the handshake may reach 28 MB: a call of a model of a
 //       neighbour the owner let in; the handshake itself stays at 256 KB
 $a2aFileTransport = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_FILE_TRANSPORT') === 'ws' ? 'ws' : 'http';
-$a2aFrameMax = \OpenCCK\Infrastructure\Peer\WebsocketA2aChannel::FILES_MAX;
+$a2aFrameMax = \OpenCCK\Infrastructure\Peer\WebsocketA2aTransport::FILES_MAX;
 $a2aParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: max($a2aFrameMax, 10_485_760));
 $a2aFiles = new \OpenCCK\App\Peer\A2aFiles(new \OpenCCK\Infrastructure\Repository\PostgresA2aFileRepository($db));
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, static function () use ($a2aFiles): void {
     $a2aFiles->sweep(new \DateTimeImmutable());
 }));
 $a2aConnector = new \Amp\Websocket\Client\Rfc6455Connector(new \Amp\Websocket\Client\Rfc6455ConnectionFactory(heartbeatQueue: new \Amp\Websocket\PeriodicHeartbeatQueue(heartbeatPeriod: 10, queuedPingLimit: 3), parserFactory: $a2aParser));
-$a2aConnect = static function (string $url, string $token) use ($a2aConnector, $a2aFrameMax): \Mercurius\Peer\A2aChannel {
+$a2aConnect = static function (string $url, string $token) use ($a2aConnector, $a2aFrameMax): \Mercurius\Peer\A2aTransport {
     if (preg_match('~^wss?://~', $url) !== 1) {
         throw new \RuntimeException('not a websocket address');
     }
     $handshake = (new \Amp\Websocket\Client\WebsocketHandshake($url, ['authorization' => 'Bearer ' . $token]))->withTcpConnectTimeout(10)->withTlsHandshakeTimeout(10);
-    return new \OpenCCK\Infrastructure\Peer\WebsocketA2aChannel($a2aConnector->connect($handshake, new \Amp\TimeoutCancellation(20)), $a2aFrameMax);
+    return new \OpenCCK\Infrastructure\Peer\WebsocketA2aTransport($a2aConnector->connect($handshake, new \Amp\TimeoutCancellation(20)), $a2aFrameMax);
 };
 // spec: brief/network.md#подключения-агентов — live connections both ways, shared by the client and
 // the server; requests a neighbour sends back on a connection this agent opened are answered by the server

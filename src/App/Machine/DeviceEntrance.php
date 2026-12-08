@@ -7,7 +7,7 @@ namespace OpenCCK\App\Machine;
 use Amp\CancelledException;
 use Amp\TimeoutCancellation;
 use Closure;
-use Mercurius\Device\Channel;
+use Mercurius\Device\Transport;
 use Mercurius\Device\DeviceKey;
 use Mercurius\Device\Handshake;
 use Mercurius\Device\MethodNotFound;
@@ -61,9 +61,9 @@ final class DeviceEntrance {
      *
      * @return array{Machine, Session}|null
      */
-    public function admit(Channel $channel, string $address): ?array {
+    public function admit(Transport $transport, string $address): ?array {
         try {
-            $hello = $this->text($channel);
+            $hello = $this->text($transport);
             if ($hello === null) {
                 return null;
             }
@@ -71,19 +71,19 @@ final class DeviceEntrance {
                 $pending = Handshake::challenge($hello, $this->serverKey, $this->audience, $this->policy);
             } catch (ProtocolError $e) {
                 if ($e->reason === 'version') {
-                    return $this->deny($channel, 'version', 'protocol version not supported', Session::CLOSE_VERSION, $address);
+                    return $this->deny($transport, 'version', 'protocol version not supported', Session::CLOSE_VERSION, $address);
                 }
-                $channel->close(Session::CLOSE_PROTOCOL, $e->reason);
+                $transport->close(Session::CLOSE_PROTOCOL, $e->reason);
                 $this->logger->notice('Machine handshake refused', ['reason' => $e->reason, 'address' => $address]);
                 return null;
             }
-            $channel->sendText($pending->json);
-            $auth = $this->text($channel);
+            $transport->sendText($pending->json);
+            $auth = $this->text($transport);
             if ($auth === null) {
                 return null;
             }
             if (!Handshake::verifyAuth($auth, $pending, $this->serverKey->fingerprint(), $this->audience)) {
-                return $this->deny($channel, 'auth', 'the signature of the device does not verify', Session::CLOSE_DENIED, $address);
+                return $this->deny($transport, 'auth', 'the signature of the device does not verify', Session::CLOSE_DENIED, $address);
             }
             $hello = $pending->hello;
             $machine = $this->machines->byFingerprint($hello->fingerprint);
@@ -92,40 +92,40 @@ final class DeviceEntrance {
                 // spec: brief/connections.md#вход-клиента-без-мессенджеров — a desktop client comes with a desktop
                 //       code only, and only when the server serves chat devices; a code of one kind never lets the other in
                 if ($hello->role === Machine::ROLE_CHAT && $this->chat === null) {
-                    return $this->deny($channel, 'role', 'this role cannot connect here', Session::CLOSE_DENIED, $address, $hello->fingerprint);
+                    return $this->deny($transport, 'role', 'this role cannot connect here', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
                 // the limit of waiting machines is checked before the code is spent: a refusal leaves the code usable
                 $holder = $hello->enroll === null ? null : $this->codes->holder($hello->enroll, $hello->role, $hello->fingerprint);
                 if ($holder !== null && !($this->isAgentOwner)($holder) && $this->machines->pendingOf($holder) >= self::MAX_PENDING) {
-                    return $this->deny($channel, 'pending_limit', 'too many machines wait for the owner', Session::CLOSE_DENIED, $address, $hello->fingerprint);
+                    return $this->deny($transport, 'pending_limit', 'too many machines wait for the owner', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
                 $grant = $hello->enroll === null ? null : $this->codes->spend($hello->enroll, $hello->role, $hello->fingerprint);
                 if ($grant === null) {
-                    return $this->deny($channel, 'enroll', 'unknown device: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
+                    return $this->deny($transport, 'enroll', 'unknown device: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
                 $isAgentOwner = ($this->isAgentOwner)($grant['memberId']);
                 $machine = $this->machines->add($grant['memberId'], $grant['projectId'], self::name($hello->info['host']), $hello->role, $hello->fingerprint, $hello->key, $hello->info, $isAgentOwner ? Machine::ACTIVE : Machine::PENDING, $grant['chatId'], $grant['threadId']);
                 $new = true;
             } elseif ($machine->status === Machine::REVOKED) {
-                return $this->deny($channel, 'revoked', 'this machine was disconnected: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
+                return $this->deny($transport, 'revoked', 'this machine was disconnected: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
             } elseif ($machine->role !== $hello->role) {
-                return $this->deny($channel, 'role', 'this key is registered with another role', Session::CLOSE_DENIED, $address, $hello->fingerprint);
+                return $this->deny($transport, 'role', 'this key is registered with another role', Session::CLOSE_DENIED, $address, $hello->fingerprint);
             }
             $chat = $this->chat;
-            $session = new Session($channel, $this->policy, $machine->role === Machine::ROLE_CHAT && $chat !== null ? $chat->handler($machine) : static function (string $method, mixed $params, Session $s): mixed {
+            $session = new Session($transport, $this->policy, $machine->role === Machine::ROLE_CHAT && $chat !== null ? $chat->handler($machine) : static function (string $method, mixed $params, Session $s): mixed {
                 throw new MethodNotFound();
             });
             if (!$this->hub->attach($machine->id, $session, $machine->role === Machine::ROLE_CHAT)) {
-                return $this->deny($channel, 'linked', 'this machine is already connected', Session::CLOSE_LINKED, $address, $hello->fingerprint);
+                return $this->deny($transport, 'linked', 'this machine is already connected', Session::CLOSE_LINKED, $address, $hello->fingerprint);
             }
             // revoked between the lookup and now: the place is not kept
             $fresh = $this->machines->byId($machine->id);
             if ($fresh === null || $fresh->status === Machine::REVOKED) {
                 $this->hub->detach($machine->id, $session);
-                return $this->deny($channel, 'revoked', 'this machine was disconnected', Session::CLOSE_DENIED, $address, $hello->fingerprint);
+                return $this->deny($transport, 'revoked', 'this machine was disconnected', Session::CLOSE_DENIED, $address, $hello->fingerprint);
             }
             try {
-                $channel->sendText(Handshake::ready((string) $fresh->id, $fresh->name, $fresh->status, $this->release?->forTarget($hello->info['os'], $hello->info['arch'])));
+                $transport->sendText(Handshake::ready((string) $fresh->id, $fresh->name, $fresh->status, $this->release?->forTarget($hello->info['os'], $hello->info['arch'])));
                 $this->machines->seen($fresh->id, $hello->client, $hello->info, $hello->capabilities);
                 $this->logger->info('Machine connected', ['machine' => $fresh->id, 'status' => $fresh->status, 'fingerprint' => $hello->fingerprint, 'new' => $new]);
                 if ($new) {
@@ -139,38 +139,38 @@ final class DeviceEntrance {
                 // machine stays "already connected" until a restart
                 $this->hub->detach($fresh->id, $session);
                 $session->close();
-                $channel->close(Session::CLOSE_PROTOCOL, 'failed');
+                $transport->close(Session::CLOSE_PROTOCOL, 'failed');
                 throw $e;
             }
             return [$fresh, $session];
         } catch (CancelledException) {
-            $channel->close(Session::CLOSE_PROTOCOL, 'timeout');
+            $transport->close(Session::CLOSE_PROTOCOL, 'timeout');
             return null;
         }
     }
 
     /** A message of the handshake: text, small, in time; anything else closes the connection. */
-    private function text(Channel $channel): ?string {
-        $message = $channel->receive(new TimeoutCancellation($this->stepTimeout));
+    private function text(Transport $transport): ?string {
+        $message = $transport->receive(new TimeoutCancellation($this->stepTimeout));
         if ($message === null) {
             return null;
         }
         [$binary, $text] = $message;
         if ($binary || strlen($text) > Handshake::MAX_MESSAGE) {
-            $channel->close(Session::CLOSE_PROTOCOL, $binary ? 'binary_in_handshake' : 'too_big');
+            $transport->close(Session::CLOSE_PROTOCOL, $binary ? 'binary_in_handshake' : 'too_big');
             return null;
         }
         return $text;
     }
 
     /** The device is turned away: the answer says why, the connection closes. */
-    private function deny(Channel $channel, string $code, string $message, int $close, string $address, string $fingerprint = ''): null {
+    private function deny(Transport $transport, string $code, string $message, int $close, string $address, string $fingerprint = ''): null {
         try {
-            $channel->sendText(Handshake::denied($code, $message));
+            $transport->sendText(Handshake::denied($code, $message));
         } catch (\Throwable) {
             // gone already
         }
-        $channel->close($close, $code);
+        $transport->close($close, $code);
         $this->logger->notice('Machine refused', ['code' => $code, 'address' => $address, 'fingerprint' => $fingerprint]);
         return null;
     }

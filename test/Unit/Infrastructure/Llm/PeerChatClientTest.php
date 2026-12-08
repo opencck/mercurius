@@ -39,7 +39,7 @@ use OpenCCK\Test\Support\InMemoryModelStores;
 use OpenCCK\Test\Support\InMemoryPeerModelShares;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
-use OpenCCK\Test\Support\InProcessA2aChannel;
+use OpenCCK\Test\Support\InProcessA2aTransport;
 use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
@@ -84,7 +84,7 @@ final class PeerChatClientTest extends AsyncTestCase {
         $server->useModels(new PeerModelServer($this->shares, new ModelLedger($store, $this->shares), new ModelCalls(), new ProviderRouter(['openrouter' => $this->llm]), $store, $this->followerKey->fingerprint()));
         $this->shares->give($this->leaderId, null, 'openrouter', 1);
 
-        [$leaderEnd, $followerEnd] = InProcessA2aChannel::pair();
+        [$leaderEnd, $followerEnd] = InProcessA2aTransport::pair();
         async(static fn() => $server->serveSocket($followerEnd, 5.0))->ignore();
         $this->socket = A2aSocket::open($leaderEnd, $this->leaderKey, $this->followerKey->publicKey, audience: self::FOLLOWER);
         $this->client = new A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->leaderKey);

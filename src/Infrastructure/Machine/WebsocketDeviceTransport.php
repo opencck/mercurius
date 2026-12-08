@@ -8,7 +8,7 @@ use Amp\Cancellation;
 use Amp\CancelledException;
 use Amp\TimeoutCancellation;
 use Amp\Websocket\WebsocketClient;
-use Mercurius\Device\Channel;
+use Mercurius\Device\Transport;
 use Mercurius\Device\Frame;
 use Mercurius\Device\Handshake;
 use Mercurius\Device\Policy;
@@ -24,7 +24,7 @@ use function Amp\async;
  *
  * spec: brief/connections.md#рукопожатие-и-опознание-устройства
  */
-final class WebsocketDeviceChannel implements Channel {
+final class WebsocketDeviceTransport implements Transport {
     /** hello and auth: two messages before anyone is known */
     private const HANDSHAKE_MESSAGES = 2;
     private int $received = 0;

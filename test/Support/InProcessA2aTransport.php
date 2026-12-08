@@ -6,12 +6,12 @@ namespace OpenCCK\Test\Support;
 
 use Amp\Cancellation;
 use Amp\DeferredFuture;
-use Mercurius\Peer\A2aChannel;
+use Mercurius\Peer\A2aTransport;
 
 /**
  * Two ends of one connection in memory: what one sends the other receives, in order; closing one closes both.
  */
-final class InProcessA2aChannel implements A2aChannel {
+final class InProcessA2aTransport implements A2aTransport {
     /** @var list<string> */
     private array $inbox = [];
     /** @var DeferredFuture<null>|null */

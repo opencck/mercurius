@@ -33,7 +33,7 @@ use OpenCCK\Test\Support\InMemoryModelStores;
 use OpenCCK\Test\Support\InMemoryPeerModelShares;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
-use OpenCCK\Test\Support\InProcessA2aChannel;
+use OpenCCK\Test\Support\InProcessA2aTransport;
 use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
@@ -105,7 +105,7 @@ final class PeerMediaTest extends AsyncTestCase {
         $server->useModels($models);
         $shares->give($leaderId, null, 'openrouter', 1);
 
-        [$leaderEnd, $followerEnd] = InProcessA2aChannel::pair();
+        [$leaderEnd, $followerEnd] = InProcessA2aTransport::pair();
         async(static fn() => $server->serveSocket($followerEnd, 5.0))->ignore();
         $this->socket = A2aSocket::open($leaderEnd, $leaderKey, $followerKey->publicKey, audience: self::FOLLOWER);
         $this->client = new A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $leaderKey);

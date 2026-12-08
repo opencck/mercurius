@@ -17,7 +17,7 @@ use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
-use OpenCCK\Test\Support\MemoryDeviceChannel;
+use OpenCCK\Test\Support\MemoryDeviceTransport;
 use Psr\Log\NullLogger;
 
 use function Amp\async;
@@ -88,10 +88,10 @@ final class DeviceEntranceTest extends AsyncTestCase {
      * A fake device: hello, check the challenge, sign, read the outcome.
      *
      * @param array<string, mixed> $override
-     * @return array{array<string, mixed>, Future<mixed>, MemoryDeviceChannel} [the outcome, the entrance, the device side]
+     * @return array{array<string, mixed>, Future<mixed>, MemoryDeviceTransport} [the outcome, the entrance, the device side]
      */
     private function connect(DeviceKey $key, array $override = [], ?string $audience = null): array {
-        [$entranceSide, $device] = MemoryDeviceChannel::pair();
+        [$entranceSide, $device] = MemoryDeviceTransport::pair();
         $admitted = async(fn() => $this->entrance()->admit($entranceSide, '203.0.113.7'));
         $nonce = base64_encode(random_bytes(32));
         $device->sendText(json_encode($override + [
@@ -266,7 +266,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
     }
 
     public function testAnOversizedHelloClosesWithoutParsing(): void {
-        [$entranceSide, $device] = MemoryDeviceChannel::pair();
+        [$entranceSide, $device] = MemoryDeviceTransport::pair();
         $admitted = async(fn() => $this->entrance()->admit($entranceSide, '203.0.113.7'));
         $device->sendText(str_repeat('x', Handshake::MAX_MESSAGE + 1));
 
@@ -275,7 +275,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
     }
 
     public function testABinaryMessageBeforeReadyIsRefused(): void {
-        [$entranceSide, $device] = MemoryDeviceChannel::pair();
+        [$entranceSide, $device] = MemoryDeviceTransport::pair();
         $admitted = async(fn() => $this->entrance()->admit($entranceSide, '203.0.113.7'));
         $device->sendBinary("\x01\x00\x00\x00\x00\x01x");
 
@@ -284,7 +284,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
     }
 
     public function testSilenceEndsTheHandshake(): void {
-        [$entranceSide] = MemoryDeviceChannel::pair();
+        [$entranceSide] = MemoryDeviceTransport::pair();
         // a timeout does not hold the event loop; the server always has other work, the test holds it here
         async(static fn() => \Amp\delay(1))->ignore();
 

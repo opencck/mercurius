@@ -16,7 +16,7 @@ use OpenCCK\Domain\Peer\A2aTask;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
-use OpenCCK\Test\Support\InProcessA2aChannel;
+use OpenCCK\Test\Support\InProcessA2aTransport;
 use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 use RuntimeException;
@@ -57,9 +57,9 @@ final class A2aSocketTest extends AsyncTestCase {
         $network->allow('leader', $this->leaderKey->fingerprint(), Role::user());
     }
 
-    /** @return array{InProcessA2aChannel, InProcessA2aChannel} the leader's end and the follower's end, served */
+    /** @return array{InProcessA2aTransport, InProcessA2aTransport} the leader's end and the follower's end, served */
     private function connection(float $timeout = 5.0): array {
-        [$leader, $follower] = InProcessA2aChannel::pair();
+        [$leader, $follower] = InProcessA2aTransport::pair();
         async(fn() => $this->server->serveSocket($follower, $timeout))->ignore();
         return [$leader, $follower];
     }
@@ -117,9 +117,9 @@ final class A2aSocketTest extends AsyncTestCase {
     }
     public function testAHandshakeRelayedThroughAnotherInstanceDoesNotOpen(): void {
         // M publishes the follower's key in its card; the leader dials M, and M passes every frame to the follower
-        [$leaderEnd, $relayFromLeader] = InProcessA2aChannel::pair();
+        [$leaderEnd, $relayFromLeader] = InProcessA2aTransport::pair();
         [$relayToFollower] = $this->connection();
-        $pump = static function (InProcessA2aChannel $from, InProcessA2aChannel $to): void {
+        $pump = static function (InProcessA2aTransport $from, InProcessA2aTransport $to): void {
             while (($frame = $from->receive()) !== null) {
                 try {
                     $to->send($frame);

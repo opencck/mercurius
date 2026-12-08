@@ -20,7 +20,7 @@ use OpenCCK\App\Machine\DeviceEntrance;
 use OpenCCK\App\Machine\HandshakeLimiter;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Domain\Machine\Machine;
-use OpenCCK\Infrastructure\Machine\WebsocketDeviceChannel;
+use OpenCCK\Infrastructure\Machine\WebsocketDeviceTransport;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -61,9 +61,9 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
             $client->close(1013, 'busy');
             return;
         }
-        $channel = new WebsocketDeviceChannel($client, $this->policy, logger: $this->logger);
+        $transport = new WebsocketDeviceTransport($client, $this->policy, logger: $this->logger);
         try {
-            $admitted = $this->entrance->admit($channel, $address);
+            $admitted = $this->entrance->admit($transport, $address);
         } catch (\Throwable $e) {
             // the entrance has freed the place and closed the connection; the reason goes to the log, not the device
             $this->logger->warning('Machine admission failed', ['address' => $address, 'error' => $e::class]);

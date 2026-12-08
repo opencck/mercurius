@@ -18,7 +18,7 @@ use OpenCCK\Test\Support\A2aWire;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
-use OpenCCK\Test\Support\InProcessA2aChannel;
+use OpenCCK\Test\Support\InProcessA2aTransport;
 use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
@@ -56,8 +56,8 @@ final class AgentKeysTest extends AsyncTestCase {
         $this->vault->put('follower-entrance', 'token', self::ENTRANCE, $this->agentOwner);
         $this->main = AgentKeys::loadMain($this->vault, $this->agentOwner);
         $keys = new AgentKeys($this->vault, fn(): Member => $this->agentOwner, $this->main);
-        $connect = static function (string $url, string $token) use ($server): InProcessA2aChannel {
-            [$mine, $theirs] = InProcessA2aChannel::pair();
+        $connect = static function (string $url, string $token) use ($server): InProcessA2aTransport {
+            [$mine, $theirs] = InProcessA2aTransport::pair();
             async(static fn() => $server->serveSocket($theirs))->ignore();
             return $mine;
         };

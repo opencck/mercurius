@@ -8,7 +8,7 @@ use Mercurius\Peer\A2a;
 use Mercurius\Peer\AgentIdentity;
 use Mercurius\Peer\A2aSocket;
 use Mercurius\Peer\A2aLinks;
-use Mercurius\Peer\A2aChannel;
+use Mercurius\Peer\A2aTransport;
 use Amp\DeferredCancellation;
 use Closure;
 use DateTimeImmutable;
@@ -561,9 +561,9 @@ final class A2aServer implements JobRuns {
      *
      * spec: brief/network.md#вход-по-websocket-и-несколько-ключей
      */
-    public function serveSocket(A2aChannel $channel, float $timeout = 10.0): void {
+    public function serveSocket(A2aTransport $transport, float $timeout = 10.0): void {
         try {
-            $known = $this->handshake($channel, $timeout);
+            $known = $this->handshake($transport, $timeout);
             if ($known === null) {
                 return;
             }
@@ -571,9 +571,9 @@ final class A2aServer implements JobRuns {
             // spec: brief/network.md#подключения-агентов — the connection goes both ways and is listed
             // spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — the key is checked on every request, not only at the
             //       handshake: a key revoked while the connection is open stops working on it at once
-            $socket = A2aSocket::accepted($channel, function (array $request, A2aSocket $socket) use ($agent, $fingerprint, $channel): array {
+            $socket = A2aSocket::accepted($transport, function (array $request, A2aSocket $socket) use ($agent, $fingerprint, $transport): array {
                 if ($this->peers->memberByFingerprint($fingerprint) !== $agent->id) {
-                    $channel->close();
+                    $transport->close();
                     return ['jsonrpc' => '2.0', 'id' => $request['id'] ?? null, 'error' => ['code' => -32001, 'message' => 'the key of this agent was revoked']];
                 }
                 return $this->handle($agent, $request, 'ws', $socket->notify(...), $socket->gone())[1];
@@ -583,7 +583,7 @@ final class A2aServer implements JobRuns {
         } catch (Throwable $e) {
             $this->logger->notice('A2A connection ended', ['error' => $e::class]);
         } finally {
-            $channel->close();
+            $transport->close();
         }
     }
 
@@ -593,38 +593,38 @@ final class A2aServer implements JobRuns {
      *
      * @return array{Member, string}|null
      */
-    private function handshake(A2aChannel $channel, float $timeout): ?array {
+    private function handshake(A2aTransport $transport, float $timeout): ?array {
         $deadline = new \Amp\TimeoutCancellation($timeout);
-        $hello = self::frame($channel->receive($deadline));
+        $hello = self::frame($transport->receive($deadline));
         $key = isset($hello['key']) && is_string($hello['key']) ? $hello['key'] : '';
         $clientNonce = isset($hello['nonce']) && is_string($hello['nonce']) ? $hello['nonce'] : '';
         $fingerprint = AgentIdentity::fingerprintOf($key);
         if (($hello['type'] ?? null) === 'hello' && ($hello['version'] ?? null) !== A2aSocket::VERSION) {
-            $this->deny($channel, 'handshake version ' . A2aSocket::VERSION . ' is expected: update the agent');
+            $this->deny($transport, 'handshake version ' . A2aSocket::VERSION . ' is expected: update the agent');
             return null;
         }
         if (($hello['type'] ?? null) !== 'hello' || $fingerprint === null || preg_match('~^[A-Za-z0-9_-]{16,64}$~', $clientNonce) !== 1) {
-            $this->deny($channel, 'a hello with a P-256 key and a random number was expected');
+            $this->deny($transport, 'a hello with a P-256 key and a random number was expected');
             return null;
         }
         $serverNonce = bin2hex(random_bytes(16));
-        $channel->send(json_encode([
+        $transport->send(json_encode([
             'type' => 'challenge',
             'nonce' => $serverNonce,
             'key' => $this->identity->publicKey,
             'signature' => $this->identity->sign(AgentIdentity::wsServerData($clientNonce, $serverNonce, $fingerprint, $this->self)),
         ], JSON_THROW_ON_ERROR));
-        $auth = self::frame($channel->receive($deadline));
+        $auth = self::frame($transport->receive($deadline));
         $signature = isset($auth['signature']) && is_string($auth['signature']) ? $auth['signature'] : '';
         if (($auth['type'] ?? null) !== 'auth' || !AgentIdentity::verify($key, AgentIdentity::wsClientData($serverNonce, $clientNonce, $this->identity->fingerprint(), $this->self), $signature)) {
-            $this->deny($channel, 'the random number is not signed by the key of the hello');
+            $this->deny($transport, 'the random number is not signed by the key of the hello');
             return null;
         }
         $id = $this->peers->memberByFingerprint($fingerprint);
         $agent = $id === null ? null : $this->members->find($id);
         if ($agent === null || $agent->type !== MemberType::Agent) {
             $this->logger->notice('Unknown agent key', ['fingerprint' => $fingerprint]);
-            $this->deny($channel, $this->unknown($fingerprint, isset($hello['name']) && is_string($hello['name']) ? $hello['name'] : '', isset($hello['url']) && is_string($hello['url']) ? $hello['url'] : '', 'ws'));
+            $this->deny($transport, $this->unknown($fingerprint, isset($hello['name']) && is_string($hello['name']) ? $hello['name'] : '', isset($hello['url']) && is_string($hello['url']) ? $hello['url'] : '', 'ws'));
             return null;
         }
         // spec: brief/network.md#одно-соединение-и-агент-без-адреса — the first connection stays; the old one is probed,
@@ -637,10 +637,10 @@ final class A2aServer implements JobRuns {
                     $live->close();
                 }
             })->ignore();
-            $this->deny($channel, 'a connection with this agent is open already', A2a::ERR_ALREADY_LINKED);
+            $this->deny($transport, 'a connection with this agent is open already', A2a::ERR_ALREADY_LINKED);
             return null;
         }
-        $channel->send(json_encode(['type' => 'ready', 'agent' => $agent->displayName], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $transport->send(json_encode(['type' => 'ready', 'agent' => $agent->displayName], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         return [$agent, $fingerprint];
     }
 
@@ -654,13 +654,13 @@ final class A2aServer implements JobRuns {
             ?? 'unknown agent ' . $fingerprint . ': its owner lets it in with /peer allow';
     }
 
-    private function deny(A2aChannel $channel, string $why, ?int $code = null): void {
+    private function deny(A2aTransport $transport, string $why, ?int $code = null): void {
         try {
-            $channel->send(json_encode(['type' => 'denied', 'reason' => $why] + ($code === null ? [] : ['code' => $code]), JSON_THROW_ON_ERROR));
+            $transport->send(json_encode(['type' => 'denied', 'reason' => $why] + ($code === null ? [] : ['code' => $code]), JSON_THROW_ON_ERROR));
         } catch (Throwable) {
             // already gone
         }
-        $channel->close();
+        $transport->close();
     }
 
     /** @return array<array-key, mixed> */

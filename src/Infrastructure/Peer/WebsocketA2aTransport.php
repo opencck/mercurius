@@ -6,16 +6,16 @@ namespace OpenCCK\Infrastructure\Peer;
 
 use Amp\Cancellation;
 use Amp\Websocket\WebsocketClient;
-use Mercurius\Peer\A2aChannel;
+use Mercurius\Peer\A2aTransport;
 use Throwable;
 
 /**
- * A WebSocket connection as a channel of text frames, on either side (amphp's server client and client connection
+ * A WebSocket connection as a transport of text frames, on either side (amphp's server client and client connection
  * share the interface). A frame bigger than the limit closes the connection: an agent does not need it.
  *
  * spec: brief/network.md#вход-по-websocket-и-несколько-ключей
  */
-final class WebsocketA2aChannel implements A2aChannel {
+final class WebsocketA2aTransport implements A2aTransport {
     public const FRAME_MAX = 262_144;
 
     /** bytes in a message after the handshake: files as bytes (base64 and JSON of 20 MB) or a call of a model of a neighbour */

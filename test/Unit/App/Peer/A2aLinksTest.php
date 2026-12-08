@@ -19,7 +19,7 @@ use OpenCCK\Test\Support\A2aWire;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
-use OpenCCK\Test\Support\InProcessA2aChannel;
+use OpenCCK\Test\Support\InProcessA2aTransport;
 use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
@@ -52,13 +52,13 @@ final class A2aLinksTest extends AsyncTestCase {
         $server = new A2aServer($peers, $stack->members, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->policies, 'test/model', $url, $name, 'test', new NullLogger(), $key, $addressless ? '' : 'entrance', transport: 'ws', links: $links, requests: $requests, probe: $probe);
         $stack->scheduler->useJobRuns($server);
         $test = $this;
-        $connect = function (string $wsUrl, string $token) use ($test): InProcessA2aChannel {
+        $connect = function (string $wsUrl, string $token) use ($test): InProcessA2aTransport {
             $test->connects++;
             if (parse_url($wsUrl, PHP_URL_HOST) === 'c.example') {
                 throw new \RuntimeException('Сосед не ответил (down).');
             }
             $target = $test->agents[parse_url($wsUrl, PHP_URL_HOST) === 'b.example' ? 'b' : 'a']['server'];
-            [$mine, $theirs] = InProcessA2aChannel::pair();
+            [$mine, $theirs] = InProcessA2aTransport::pair();
             async(static fn() => $target->serveSocket($theirs))->ignore();
             return $mine;
         };
@@ -576,7 +576,7 @@ final class A2aLinksTest extends AsyncTestCase {
 
     /** Dials b with the key of a by hand, as a second connection would. */
     private function dialB(): \Mercurius\Peer\A2aSocket {
-        [$mine, $theirs] = InProcessA2aChannel::pair();
+        [$mine, $theirs] = InProcessA2aTransport::pair();
         async(fn() => $this->of('b')['server']->serveSocket($theirs))->ignore();
         return \Mercurius\Peer\A2aSocket::open($mine, $this->of('a')['key'], $this->of('b')['key']->publicKey, audience: 'https://b.example');
     }
@@ -600,7 +600,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $this->agent('b', 'B: четыре', [], false, 0.1);
         $this->connectAgents();
         // a connection of a that went silent: the handshake passed, then nothing answers on it
-        [$mine, $theirs] = InProcessA2aChannel::pair();
+        [$mine, $theirs] = InProcessA2aTransport::pair();
         async(fn() => $this->of('b')['server']->serveSocket($theirs))->ignore();
         $hello = ['type' => 'hello', 'version' => \Mercurius\Peer\A2aSocket::VERSION, 'key' => $this->of('a')['key']->publicKey, 'nonce' => 'client-nonce-0123456789'];
         $mine->send(json_encode($hello, JSON_THROW_ON_ERROR));
@@ -636,7 +636,7 @@ final class A2aLinksTest extends AsyncTestCase {
 
     public function testHelloAddressIsOnlyShown(): void {
         $visitor = \Mercurius\Peer\AgentIdentity::generate();
-        [$mine, $theirs] = InProcessA2aChannel::pair();
+        [$mine, $theirs] = InProcessA2aTransport::pair();
         async(fn() => $this->of('b')['server']->serveSocket($theirs))->ignore();
         try {
             \Mercurius\Peer\A2aSocket::open($mine, $visitor, $this->of('b')['key']->publicKey, about: ['name' => 'west', 'url' => 'https://west.example'], audience: 'https://b.example');

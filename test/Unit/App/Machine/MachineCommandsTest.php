@@ -14,7 +14,7 @@ use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
-use OpenCCK\Test\Support\MemoryDeviceChannel;
+use OpenCCK\Test\Support\MemoryDeviceTransport;
 use PHPUnit\Framework\TestCase;
 
 use function Mercurius\I18n\t;
@@ -46,7 +46,7 @@ final class MachineCommandsTest extends TestCase {
     public function testTheListShowsStateAndLine(): void {
         $desk = $this->add($this->agentOwner, 'desk');
         $this->add($this->roman, 'laptop');
-        [$entrance] = MemoryDeviceChannel::pair();
+        [$entrance] = MemoryDeviceTransport::pair();
         $this->hub->attach($desk->id, new Session($entrance, new Policy(), static fn() => null));
 
         $mine = $this->commands->handle($this->roman, '');
@@ -66,7 +66,7 @@ final class MachineCommandsTest extends TestCase {
 
     public function testRevokingClosesTheConnection(): void {
         $desk = $this->add($this->roman, 'desk');
-        [$entrance] = MemoryDeviceChannel::pair();
+        [$entrance] = MemoryDeviceTransport::pair();
         $session = new Session($entrance, new Policy(), static fn() => null);
         $this->hub->attach($desk->id, $session);
 

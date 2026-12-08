@@ -27,7 +27,7 @@ use OpenCCK\Test\Support\InMemoryModelStores;
 use OpenCCK\Test\Support\InMemoryPeerModelShares;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
-use OpenCCK\Test\Support\InProcessA2aChannel;
+use OpenCCK\Test\Support\InProcessA2aTransport;
 use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
@@ -94,7 +94,7 @@ final class A2aModelsTest extends AsyncTestCase {
     }
 
     private function socket(): A2aSocket {
-        [$leaderEnd, $followerEnd] = InProcessA2aChannel::pair();
+        [$leaderEnd, $followerEnd] = InProcessA2aTransport::pair();
         async(fn() => $this->server->serveSocket($followerEnd, 5.0))->ignore();
         return A2aSocket::open($leaderEnd, $this->leaderKey, $this->followerKey->publicKey, audience: self::FOLLOWER);
     }

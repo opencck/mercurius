@@ -26,7 +26,7 @@ use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Test\Support\InMemoryCommandAuditRepository;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
-use OpenCCK\Test\Support\MemoryDeviceChannel;
+use OpenCCK\Test\Support\MemoryDeviceTransport;
 use Psr\Log\NullLogger;
 
 use function Amp\async;
@@ -65,7 +65,7 @@ final class MachineRunToolTest extends AsyncTestCase {
     private function machine(Member $holder, ?int $project = null, string $name = 'desk', bool $online = true): Machine {
         $m = $this->machines->add($holder->id, $project, $name, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => $name, 'user' => 'u'], Machine::ACTIVE, '42', null);
         if ($online) {
-            [$server, $device] = MemoryDeviceChannel::pair();
+            [$server, $device] = MemoryDeviceTransport::pair();
             $session = new Session($server, new Policy(), static fn() => null);
             $machine = new Session($device, new Policy(), function (string $method, mixed $params): mixed {
                 $this->asked[] = [$method, $params];

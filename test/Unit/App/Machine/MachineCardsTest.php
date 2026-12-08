@@ -17,7 +17,7 @@ use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Test\Support\FakeChannel;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
-use OpenCCK\Test\Support\MemoryDeviceChannel;
+use OpenCCK\Test\Support\MemoryDeviceTransport;
 use PHPUnit\Framework\TestCase;
 
 use function Mercurius\I18n\t;
@@ -56,7 +56,7 @@ final class MachineCardsTest extends TestCase {
     }
 
     private function online(Machine $m): Session {
-        [$entrance] = MemoryDeviceChannel::pair();
+        [$entrance] = MemoryDeviceTransport::pair();
         $session = new Session($entrance, new Policy(), static fn() => null);
         self::assertTrue($this->hub->attach($m->id, $session));
         return $session;

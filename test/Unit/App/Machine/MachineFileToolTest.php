@@ -28,7 +28,7 @@ use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryCommandAuditRepository;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
-use OpenCCK\Test\Support\MemoryDeviceChannel;
+use OpenCCK\Test\Support\MemoryDeviceTransport;
 use Psr\Log\NullLogger;
 
 use function Amp\async;
@@ -64,7 +64,7 @@ final class MachineFileToolTest extends AsyncTestCase {
 
     private function machine(Member $holder, ?int $project = null): Machine {
         $m = $this->machines->add($holder->id, $project, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
-        [$server, $device] = MemoryDeviceChannel::pair();
+        [$server, $device] = MemoryDeviceTransport::pair();
         $session = new Session($server, new Policy(), static fn() => null);
         $fake = new Session($device, new Policy(), fn(string $method, mixed $params, Session $s): mixed => $this->device($method, $params, $s));
         async($session->run(...))->ignore();

@@ -21,7 +21,7 @@ use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Test\Support\InMemoryApiKeyRepository;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
-use OpenCCK\Test\Support\MemoryDeviceChannel;
+use OpenCCK\Test\Support\MemoryDeviceTransport;
 use Psr\Log\NullLogger;
 
 use function Amp\async;
@@ -74,7 +74,7 @@ final class DeviceChatTest extends AsyncTestCase {
 
     /** @return array{Session, Session} [the server side, the device side] */
     private function link(Machine $device): array {
-        [$serverEnd, $deviceEnd] = MemoryDeviceChannel::pair();
+        [$serverEnd, $deviceEnd] = MemoryDeviceTransport::pair();
         $server = new Session($serverEnd, new Policy(), $this->chat->handler($device));
         $client = new Session($deviceEnd, new Policy(), function (string $method, mixed $params, Session $s): mixed {
             $this->heard[] = [$method, $params];

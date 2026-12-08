@@ -18,7 +18,7 @@ use OpenCCK\Test\Support\InMemoryCommandAuditRepository;
 use OpenCCK\Test\Support\InMemoryMachineNetRepository;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
-use OpenCCK\Test\Support\MemoryDeviceChannel;
+use OpenCCK\Test\Support\MemoryDeviceTransport;
 use Psr\Log\NullLogger;
 
 use function Amp\async;
@@ -50,7 +50,7 @@ final class MachineDoorTest extends AsyncTestCase {
         $members = new InMemoryMemberRepository();
         $this->agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->machine = $this->machines->add($this->agentOwner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
-        [$server, $device] = MemoryDeviceChannel::pair();
+        [$server, $device] = MemoryDeviceTransport::pair();
         $session = new Session($server, new Policy(), static fn() => null);
         // the machine echoes what comes, as a server only it sees would
         $fake = new Session($device, new Policy(), function (string $method, mixed $params, Session $s): mixed {
