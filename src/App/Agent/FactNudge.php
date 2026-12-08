@@ -16,7 +16,7 @@ use OpenCCK\App\Agent\Tool\Memory\MemoryProposeTool;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\StopReason;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\TranscriptRepository;
 use Mercurius\Memory\App\Proposals;
@@ -77,7 +77,7 @@ final class FactNudge {
     }
 
     public function afterRun(Run $run, Member $principal): void {
-        if ($this->every <= 0 || $run->stopReason !== StopReason::Answered || $principal->kind === MemberKind::Agent) {
+        if ($this->every <= 0 || $run->stopReason !== StopReason::Answered || $principal->type === MemberType::Agent) {
             return;
         }
         $meta = $this->conversations->meta($run->conversationId);

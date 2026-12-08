@@ -10,7 +10,7 @@ use Mercurius\Messenger\Channel;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Repository\MemberRepository;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -47,7 +47,7 @@ final class ParticipantInbox {
     public function tell(Member $to, string $text, array $buttons = []): bool {
         $text = SecretMasker::mask($text);
         try {
-            if ($to->kind === MemberKind::Agent) {
+            if ($to->type === MemberType::Agent) {
                 return $this->toAgent !== null && ($this->toAgent)($to, $text);
             }
             // spec: brief/channels.md#домашний-канал — where the person wrote from last, else at home

@@ -15,7 +15,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Ssh\SshKey;
 use OpenCCK\Test\Support\FakeSandbox;
@@ -38,7 +38,7 @@ final class SshKeyToolTest extends AsyncTestCase {
         $this->sandbox = new FakeSandbox();
         $this->keys = new InMemorySshKeyRepository();
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->member = new Member(7, MemberKind::Human, Role::admin(), 'Owner');
+        $this->member = new Member(7, MemberType::Human, Role::admin(), 'Owner');
     }
 
     private function tool(): SshKeyTool {

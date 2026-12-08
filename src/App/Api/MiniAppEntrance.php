@@ -7,7 +7,7 @@ namespace OpenCCK\App\Api;
 use Closure;
 use Mercurius\Device\DeviceKey;
 use OpenCCK\App\Machine\EnrollCodes;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
@@ -109,7 +109,7 @@ final class MiniAppEntrance {
             return [429, ['error' => 'too_many']];
         }
         $person = $this->members->findByIdentity('telegram', $userId);
-        if ($person === null || $person->kind !== MemberKind::Human || $person->status !== MemberStatus::Active) {
+        if ($person === null || $person->type !== MemberType::Human || $person->status !== MemberStatus::Active) {
             $this->logger->notice('Mini App sign-in of an unknown person refused', ['telegram' => $userId]);
             return [403, ['error' => 'unknown']];
         }

@@ -16,7 +16,7 @@ use OpenCCK\App\Peer\Models\ModelShares;
 use OpenCCK\App\Peer\Models\PeerModelAdmin;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
@@ -114,6 +114,6 @@ final class PeerModelsToolTest extends AsyncTestCase {
     }
 
     private static function context(Role $role): ToolContext {
-        return new ToolContext(1, 1, new Member(7, MemberKind::Human, $role, 'someone'), new NullCancellation());
+        return new ToolContext(1, 1, new Member(7, MemberType::Human, $role, 'someone'), new NullCancellation());
     }
 }

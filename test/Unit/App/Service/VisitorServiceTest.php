@@ -128,8 +128,8 @@ final class VisitorServiceTest extends AsyncTestCase {
         // spec: brief/participants.md#свои-роли
         Role::define('gate', 'Привратник', 15, [\OpenCCK\Domain\Entity\Permission::Admit, \OpenCCK\Domain\Entity\Permission::Tools]);
         try {
-            $this->stack->principals->put(new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberKind::Human, Role::of('gate'), 'Привратник', MemberStatus::Active), 'telegram', '77');
-            $this->stack->principals->put(new \OpenCCK\Domain\Entity\Member(6, \OpenCCK\Domain\Entity\MemberKind::Human, Role::user(), 'Пользователь', MemberStatus::Active), 'telegram', '66');
+            $this->stack->principals->put(new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, Role::of('gate'), 'Привратник', MemberStatus::Active), 'telegram', '77');
+            $this->stack->principals->put(new \OpenCCK\Domain\Entity\Member(6, \OpenCCK\Domain\Entity\MemberType::Human, Role::user(), 'Пользователь', MemberStatus::Active), 'telegram', '66');
             $this->stack->say('привет', '99');
             $visitor = $this->stack->principals->findByIdentity('telegram', '99');
             self::assertNotNull($visitor);

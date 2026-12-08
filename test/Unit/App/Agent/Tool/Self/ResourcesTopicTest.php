@@ -12,7 +12,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Host\HostResources;
 use OpenCCK\Test\Support\FakeSandbox;
@@ -29,7 +29,7 @@ final class ResourcesTopicTest extends AsyncTestCase {
         $sandbox = new FakeSandbox();
         $sandbox->files[5]['notes.txt'] = str_repeat('x', 25 * 1024 * 1024);
         $limits = new SandboxLimits(100 * 1024 * 1024, 64, 60, 0, 4);
-        $context = new ToolContext(1, 1, new Member(5, MemberKind::Human, Role::user(), 'Аня'), new NullCancellation(), new ParticipantPolicy([], new RunLimits(30, 1000, 900, 120), $limits, false));
+        $context = new ToolContext(1, 1, new Member(5, MemberType::Human, Role::user(), 'Аня'), new NullCancellation(), new ParticipantPolicy([], new RunLimits(30, 1000, 900, 120), $limits, false));
 
         $text = (new ResourcesTopic(new HostResources('/nonexistent', '/nonexistent', sys_get_temp_dir()), $sandbox))->text($context);
 
@@ -38,7 +38,7 @@ final class ResourcesTopicTest extends AsyncTestCase {
     }
 
     public function testWithoutASandboxItIsSaidSo(): void {
-        $context = new ToolContext(1, 1, new Member(5, MemberKind::Human, Role::user(), 'Аня'), new NullCancellation());
+        $context = new ToolContext(1, 1, new Member(5, MemberType::Human, Role::user(), 'Аня'), new NullCancellation());
 
         self::assertStringContainsString(t('self.resources.no_sandbox'), (new ResourcesTopic(new HostResources('/nonexistent', '/nonexistent', sys_get_temp_dir()), null))->text($context));
     }

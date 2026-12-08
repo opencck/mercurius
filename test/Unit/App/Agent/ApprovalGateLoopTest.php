@@ -20,7 +20,7 @@ use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Agent\ToolCallStatus;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeTool;
 use OpenCCK\Test\Support\InMemoryApprovalRepository;
@@ -86,7 +86,7 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
     }
 
     private function execute(AgentLoop $loop, Run $run, bool $mayAsk = true): Run {
-        $owner = new Member(1, MemberKind::Human, Role::admin(), null);
+        $owner = new Member(1, MemberType::Human, Role::admin(), null);
         return $loop->run($run, new ParticipantPolicy(null, $run->limits, null, $mayAsk), $owner, $this->observer, new NullCancellation());
     }
 
@@ -181,7 +181,7 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
         $this->registry->register(new \OpenCCK\App\Agent\Tool\Agents\RequestToolTool($this->registry, $policies));
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'request_tool', '{"tool":"read","reason":"нужно прочитать"}')), ScriptedLlm::text('выдали')]);
         $loop = $this->loop($llm);
-        $agent = new Member(7, MemberKind::Agent, Role::admin(), 'rekryt');
+        $agent = new Member(7, MemberType::Agent, Role::admin(), 'rekryt');
         $none = static fn(Run $run): ParticipantPolicy => new ParticipantPolicy([], $run->limits, null, false);
 
         $first = $this->start();

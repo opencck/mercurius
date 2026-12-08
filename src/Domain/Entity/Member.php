@@ -14,7 +14,7 @@ final class Member {
     /** @param positive-int $id */
     public function __construct(
         public readonly int $id,
-        public readonly MemberKind $kind,
+        public readonly MemberType $type,
         public readonly Role $role,
         public readonly ?string $displayName,
         public readonly MemberStatus $status = MemberStatus::Active,
@@ -22,10 +22,10 @@ final class Member {
 
     /** spec: brief/participants.md#свои-роли — an owner is a person whose role has the permission owner */
     public function isOwner(): bool {
-        return $this->kind === MemberKind::Human && $this->role->isOwner();
+        return $this->type === MemberType::Human && $this->role->isOwner();
     }
 
     public function isAgent(): bool {
-        return $this->kind === MemberKind::Agent;
+        return $this->type === MemberType::Agent;
     }
 }

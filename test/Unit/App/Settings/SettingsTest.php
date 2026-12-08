@@ -126,7 +126,7 @@ final class SettingsTest extends AsyncTestCase {
         self::assertSame('tvly-value', $this->settings->overlay()['TAVILY_API_KEY']);
 
         $guest = (new InMemoryMemberRepository())->ensureOwner('telegram', '43', 'x');
-        $notOwner = new Member($guest->id + 1, $guest->kind, \OpenCCK\Domain\Entity\Role::user(), 'Гость');
+        $notOwner = new Member($guest->id + 1, $guest->type, \OpenCCK\Domain\Entity\Role::user(), 'Гость');
         self::assertTrue($tool->execute(['action' => 'list'], new ToolContext(1, 1, $notOwner, new NullCancellation()))->isError);
 
         $tool->execute(['action' => 'restart'], $context);

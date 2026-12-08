@@ -11,7 +11,7 @@ use Mercurius\Messenger\Channel;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Repository\MemberRepository;
 use Psr\Log\LoggerInterface;
@@ -97,6 +97,6 @@ final class OwnershipTransfer implements CallbackHandler {
     }
 
     private function eligible(Member $owner, Member $target): bool {
-        return $target->id !== $owner->id && !$target->isOwner() && $target->kind === MemberKind::Human && $target->status === MemberStatus::Active;
+        return $target->id !== $owner->id && !$target->isOwner() && $target->type === MemberType::Human && $target->status === MemberStatus::Active;
     }
 }

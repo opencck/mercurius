@@ -18,7 +18,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Infrastructure\Media\DocsService;
@@ -40,7 +40,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         parent::setUp();
         $this->channel = new FakeChannel();
         $this->sandbox = new FakeSandbox();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Сергей');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Сергей');
     }
 
     /** @param array<string, string> $env */

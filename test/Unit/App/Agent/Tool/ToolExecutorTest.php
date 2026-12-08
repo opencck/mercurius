@@ -15,7 +15,7 @@ use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Agent\Tool\ValidatedCall;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\FakeTool;
@@ -26,7 +26,7 @@ use function Amp\delay;
 
 final class ToolExecutorTest extends AsyncTestCase {
     private function context(?\Amp\Cancellation $cancellation = null): ToolContext {
-        return new ToolContext(1, 1, new Member(1, MemberKind::Human, Role::admin(), null), $cancellation ?? new NullCancellation());
+        return new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), null), $cancellation ?? new NullCancellation());
     }
 
     /** @param array<string, mixed> $args */
@@ -89,7 +89,7 @@ final class ToolExecutorTest extends AsyncTestCase {
         return new ToolContext(
             5,
             1,
-            new Member(7, MemberKind::Human, Role::admin(), null),
+            new Member(7, MemberType::Human, Role::admin(), null),
             new NullCancellation(),
             new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), $withSandbox ? new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1) : null, true),
             'call/1',

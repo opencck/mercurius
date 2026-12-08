@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Messaging\GroupsTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Service\GroupGate;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Group\Group;
 use OpenCCK\Test\Support\AgentStack;
@@ -92,7 +92,7 @@ final class GroupsToolTest extends AsyncTestCase {
     }
 
     public function testOnlyAnOwnerManagesGroups(): void {
-        $stranger = new Member(9, MemberKind::Human, Role::user(), 'Гость');
+        $stranger = new Member(9, MemberType::Human, Role::user(), 'Гость');
 
         self::assertStringContainsString('владел', $this->call(['action' => 'ask', 'group' => '368'], $stranger));
         self::assertSame(Group::APPROVED, $this->groups->find('telegram', '-1005665676990')?->status);

@@ -17,7 +17,7 @@ use OpenCCK\App\Vault\Vault;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemoryCommandAuditRepository;
@@ -39,7 +39,7 @@ final class ServerToolsTest extends AsyncTestCase {
         $this->ssh = new SshFixture();
         $this->audit = $this->ssh->audit;
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), null);
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->ssh->entry('member:1', 'db', ['--host=10.0.0.7', '--user=ops', '--group=prod']);
         $this->vault->put('pg', 'password', 'pg-password-1', $this->owner);
         $this->ssh->answer = ['exit 0', false, ['exit' => 0, 'stdout' => "id\tname\n1\tfoo\n", 'stderr' => '', 'cut' => false]];

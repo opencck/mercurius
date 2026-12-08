@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Tool\Memory\HistorySearchTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Domain\Agent\Experience;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 use OpenCCK\Test\Support\InMemoryEpisodeRepository;
@@ -32,8 +32,8 @@ final class HistoryToolsTest extends AsyncTestCase {
         $this->episodes = new InMemoryEpisodeRepository();
         $this->experience = new InMemoryExperienceRepository();
         $this->audience = new ConversationAudience($this->conversations);
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), null);
-        $this->guest = new Member(2, MemberKind::Human, Role::user(), 'Гость');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
+        $this->guest = new Member(2, MemberType::Human, Role::user(), 'Гость');
     }
 
     private function conversation(int $principal, string $chatId, bool $private): int {

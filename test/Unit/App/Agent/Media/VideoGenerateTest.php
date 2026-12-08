@@ -14,7 +14,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Infrastructure\Media\MediaModels;
@@ -32,7 +32,7 @@ final class VideoGenerateTest extends AsyncTestCase {
     private const ALIBABA = 'https://ws-abcdefgh12.ap-southeast-1.maas.aliyuncs.com';
 
     private static function context(): ToolContext {
-        return new ToolContext(3, 9, new Member(1, MemberKind::Human, Role::admin(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+        return new ToolContext(3, 9, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     /** @param list<string> $film */

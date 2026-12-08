@@ -14,7 +14,7 @@ use OpenCCK\App\Improve\Improvements;
 use OpenCCK\App\Improve\PromptNotes;
 use OpenCCK\App\Service\PromptCommands;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeChannel;
 use OpenCCK\Test\Support\InMemoryImprovementRepository;
@@ -42,7 +42,7 @@ final class ImprovementsTest extends AsyncTestCase {
         $this->store = new InMemoryImprovementRepository();
         $this->channel = new FakeChannel(4096);
         $this->notes = new PromptNotes($this->store);
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
     }
 
     private function improvements(): Improvements {
@@ -225,7 +225,7 @@ final class ImprovementsTest extends AsyncTestCase {
 
     public function testOnlyTheOwnerProposesAndASecretIsNotAProposal(): void {
         $tool = new ImprovementProposeTool($this->improvements());
-        $user = new Member(5, MemberKind::Human, Role::user(), 'Вася');
+        $user = new Member(5, MemberType::Human, Role::user(), 'Вася');
 
         self::assertTrue($tool->execute(['kind' => 'idea', 'title' => 'x', 'text' => 'y', 'reason' => 'z'], new ToolContext(1, 1, $user, new NullCancellation()))->isError);
         self::assertTrue($tool->execute(['kind' => 'prompt', 'title' => 'x', 'text' => 'token=ghp_abcdefghijklmnopqrstuvwxyz0123', 'reason' => 'z'], new ToolContext(1, 1, $this->owner, new NullCancellation()))->isError);

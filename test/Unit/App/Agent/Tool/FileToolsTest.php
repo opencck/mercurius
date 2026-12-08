@@ -17,7 +17,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeSandbox;
 use PHPUnit\Framework\TestCase;
@@ -34,7 +34,7 @@ final class FileToolsTest extends TestCase {
         return new ToolContext(
             3,
             1,
-            new Member(7, MemberKind::Human, Role::admin(), null),
+            new Member(7, MemberType::Human, Role::admin(), null),
             new NullCancellation(),
             new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), $sandbox, true),
             'c1',
@@ -116,7 +116,7 @@ final class FileToolsTest extends TestCase {
             self::assertNotContains('area:job:5', $candidates, $name . ': not a grant of the whole job');
         }
 
-        $member = new ToolContext(3, 1, new Member(8, MemberKind::Human, Role::user(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true), 'c2');
+        $member = new ToolContext(3, 1, new Member(8, MemberType::Human, Role::user(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true), 'c2');
         $calls = count($this->sandbox->calls);
         self::assertTrue((new ReadFileTool($this->sandbox))->execute(['path' => 'notes.md', 'area' => 'owners'], $member)->isError);
         self::assertTrue((new RunCommandTool($this->sandbox, 120))->execute(['command' => 'ls', 'area' => 'owners'], $member)->isError);
@@ -126,7 +126,7 @@ final class FileToolsTest extends TestCase {
     public function testTheSharedContextOfAConversationWorksInTheOwnersArea(): void {
         // spec: brief/participants.md#контекст-беседы-в-личном-чате — in the shared context the folder is the root
         $policy = (new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true))->withMcpContext('owners', open: true);
-        $owner = new Member(7, MemberKind::Human, Role::admin(), null);
+        $owner = new Member(7, MemberType::Human, Role::admin(), null);
         $write = new WriteFileTool($this->sandbox);
 
         $prepared = $write->prepare(['path' => 'a.md', 'content' => 'x'], $owner, $policy, new NullCancellation());
@@ -134,7 +134,7 @@ final class FileToolsTest extends TestCase {
         self::assertSame(DangerClass::Irreversible, $write->danger(is_array($prepared) ? $prepared : []), 'a change of the root still waits for a card');
         self::assertSame('own', ($write->prepare(['path' => 'a.md', 'content' => 'x', 'area' => 'own'], $owner, $policy, new NullCancellation()))['area'] ?? null, 'an asked area stays');
 
-        $member = new Member(8, MemberKind::Human, Role::user(), null);
+        $member = new Member(8, MemberType::Human, Role::user(), null);
         self::assertArrayNotHasKey('area', (array) $write->prepare(['path' => 'a.md', 'content' => 'x'], $member, $policy, new NullCancellation()));
         $own = (new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true))->withMcpContext('member:7', open: true);
         self::assertArrayNotHasKey('area', (array) $write->prepare(['path' => 'a.md', 'content' => 'x'], $owner, $own, new NullCancellation()));
@@ -144,7 +144,7 @@ final class FileToolsTest extends TestCase {
         // spec: brief/agent-loop.md#папка-контекста — the folder of a run is its context's, its user the project's
         $holder = \OpenCCK\Sandbox\Workspace::projectHolder(12, 7);
         $policy = (new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true))->withMcpContext('project:12', open: true, holder: $holder);
-        $member = new ToolContext(3, 1, new Member(8, MemberKind::Human, Role::user(), null), new NullCancellation(), $policy, 'c2');
+        $member = new ToolContext(3, 1, new Member(8, MemberType::Human, Role::user(), null), new NullCancellation(), $policy, 'c2');
 
         (new WriteFileTool($this->sandbox))->execute(['path' => 'notes.md', 'content' => 'x'], $member);
         (new RunCommandTool($this->sandbox, 120))->execute(['command' => 'ls'], $member);

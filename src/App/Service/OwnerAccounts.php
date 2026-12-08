@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -61,7 +61,7 @@ final class OwnerAccounts {
         $first = null;
         foreach ($this->accounts as $channel => $id) {
             $holder = $principals->findByIdentity($channel, $id);
-            if ($holder === null || $holder->kind !== MemberKind::Human) {
+            if ($holder === null || $holder->type !== MemberType::Human) {
                 $owner = $principals->ensureOwner($channel, $id, null);
             } elseif (!$holder->isOwner() || $holder->status !== MemberStatus::Active) {
                 $owner = $principals->setRole($holder->id, $holder->isOwner() ? $holder->role : Role::admin(), MemberStatus::Active) ?? $holder;

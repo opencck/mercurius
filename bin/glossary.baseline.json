@@ -28,7 +28,7 @@
         "packages/memory": 27
     },
     "G-04": {
-        "": 1576,
+        "": 1577,
         "clients/connect": 1,
         "packages/i18n": 232,
         "packages/memory": 7,
@@ -84,9 +84,6 @@
         "skills/context-compact": 4,
         "skills/memory-file": 4,
         "skills/skill-creator": 6
-    },
-    "G-10": {
-        "": 328
     },
     "G-11": {
         "": 384,

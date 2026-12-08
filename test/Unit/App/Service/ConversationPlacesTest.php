@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Service;
 
 use OpenCCK\App\Service\ConversationPlaces;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
@@ -27,8 +27,8 @@ final class ConversationPlacesTest extends TestCase {
         $this->projects = new InMemoryProjectRepository();
         $this->projects->useConversations($this->conversations);
         $this->places = new ConversationPlaces($this->conversations, $this->projects);
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
-        $this->user = new Member(2, MemberKind::Human, Role::user(), 'User');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->user = new Member(2, MemberType::Human, Role::user(), 'User');
     }
 
     private function contextOf(Member $who, string $chat): ?string {
@@ -88,7 +88,7 @@ final class ConversationPlacesTest extends TestCase {
 
     public function testALostOwnerRoleFallsBackToTheMembersOwnContext(): void {
         $this->places->switchTo($this->owner, 'telegram', '1', 'global');
-        $former = new Member(1, MemberKind::Human, Role::user(), 'Owner');
+        $former = new Member(1, MemberType::Human, Role::user(), 'Owner');
 
         [$place, $notice] = $this->places->current($this->metaOf($former, '1'), $former);
         self::assertSame('personal', $place->kind);

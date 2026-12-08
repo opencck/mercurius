@@ -44,7 +44,7 @@ final class McpInstallToolTest extends TestCase {
     /** spec: brief/skills-mcp.md#установка-и-обновление — a name the install cannot take is an error that says the rule */
     public function testANameTheInstallCannotTakeIsAnError(): void {
         $tool = $this->tool();
-        $who = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberKind::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Я');
+        $who = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Я');
         $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $who, new \Amp\NullCancellation());
 
         $refused = $tool->execute(['action' => 'fetch', 'name' => 'Mercurius.Template', 'url' => 'https://github.com/opencck/mercurius-mcp-template'], $context);
@@ -79,7 +79,7 @@ final class McpInstallToolTest extends TestCase {
         $servers->update('member:1', 'mail', 'connected', 'h');
         $servers->add('member:2', 'other', 'stdio:php other', null);
         $manage->useConnections($servers);
-        $owner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberKind::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Я');
+        $owner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Я');
 
         $listed = $manage->execute(['action' => 'list'], new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $owner, new \Amp\NullCancellation()))->content;
 
@@ -93,7 +93,7 @@ final class McpInstallToolTest extends TestCase {
         $sandbox = new FakeSandbox();
         $manage = new \OpenCCK\App\Mcp\McpManageTool(new McpInstaller(new InMemoryMcpInstallRepository(), new McpSources($sandbox), $sandbox, static fn(): array => [], static fn(\OpenCCK\App\Mcp\McpEntry $e, string $c): \OpenCCK\App\Mcp\McpRendered => $e->render(static fn(): ?string => null), static fn(): string => ''));
         $manage->useEntries(static fn(string $context, string $name): array => $name === 'ok' ? [true, 'written'] : [false, 'bad name']);
-        $who = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberKind::Human, \OpenCCK\Domain\Entity\Role::user(), 'Я');
+        $who = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::user(), 'Я');
         $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $who, new \Amp\NullCancellation());
         $entry = ['command' => 'npx', 'args' => ['ssh-mcp']];
 
@@ -118,7 +118,7 @@ final class McpInstallToolTest extends TestCase {
             $asked[] = "$context|$name";
             return $name === 'box' ? [true, 'removed'] : [false, 'no such entry'];
         });
-        $who = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberKind::Human, \OpenCCK\Domain\Entity\Role::user(), 'Я');
+        $who = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::user(), 'Я');
         $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $who, new \Amp\NullCancellation());
 
         $removed = $manage->execute(['action' => 'remove_entry', 'name' => 'box', 'context' => 'mine'], $context);

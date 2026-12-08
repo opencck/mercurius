@@ -8,7 +8,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use Amp\Postgres\PostgresConnection;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository;
 use OpenCCK\Infrastructure\Repository\PostgresSecretRepository;
@@ -25,7 +25,7 @@ final class PostgresServersTest extends AsyncTestCase {
         parent::setUp();
         $this->db = TestDatabase::connect();
         [$id] = TestDatabase::conversation($this->db);
-        $this->owner = new Member(max(1, $id), MemberKind::Human, Role::admin(), null);
+        $this->owner = new Member(max(1, $id), MemberType::Human, Role::admin(), null);
     }
 
     protected function tearDown(): void {

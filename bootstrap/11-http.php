@@ -156,7 +156,7 @@ if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpO
     $mcpAgentOf = static function (string $fingerprint) use ($peerRepository, $principals): ?\OpenCCK\Domain\Entity\Member {
         $id = $peerRepository->principalByFingerprint($fingerprint);
         $agent = $id === null ? null : $principals->find($id);
-        return $agent !== null && $agent->kind === \OpenCCK\Domain\Entity\MemberKind::Agent ? $agent : null;
+        return $agent !== null && $agent->type === \OpenCCK\Domain\Entity\MemberType::Agent ? $agent : null;
     };
     $mcpOAuth = new \OpenCCK\App\Mcp\Http\McpOAuth(
         $mcpStore,

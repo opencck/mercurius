@@ -17,7 +17,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\SshFixture;
 
@@ -35,7 +35,7 @@ final class SshEntryToolTest extends AsyncTestCase {
         $this->ssh = new SshFixture();
         $server = $this->ssh->entry('project:2', 'web', ['--host=10.0.0.5', '--user=deploy']);
         $this->target = $this->ssh->entries->target($server) ?? self::fail();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), null);
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
     }
 
     /** @param list<string> $confirmGroups */

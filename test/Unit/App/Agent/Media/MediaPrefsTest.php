@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Files\MediaPrefsTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Test\Support\InMemoryMediaPrefRepository;
@@ -30,7 +30,7 @@ final class MediaPrefsTest extends AsyncTestCase {
         $this->repository = new InMemoryMediaPrefRepository();
         $settings = MediaSettings::fromEnv(['MEDIA_VISION_MODELS' => 'openrouter:z-ai/glm-5.3-flash, openrouter:anthropic/claude-haiku-5.5', 'MEDIA_AUTO' => 'voice,image,text,office']);
         $this->prefs = new MediaPrefs($this->repository, $settings);
-        $this->kostya = new Member(5, MemberKind::Human, Role::user(), 'Костя');
+        $this->kostya = new Member(5, MemberType::Human, Role::user(), 'Костя');
     }
 
     private function tool(): MediaPrefsTool {

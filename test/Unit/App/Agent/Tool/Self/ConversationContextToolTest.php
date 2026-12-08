@@ -10,7 +10,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Service\ConversationPlaces;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
@@ -26,7 +26,7 @@ final class ConversationContextToolTest extends TestCase {
         $conversations = new InMemoryConversationRepository();
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($conversations);
-        $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $projects->create('Shop', 'goal', 1);
         $tool = new ConversationContextTool(new ConversationPlaces($conversations, $projects), $conversations);
         $id = $conversations->openConversation(1, 'telegram', '42');
@@ -56,7 +56,7 @@ final class ConversationContextToolTest extends TestCase {
         $store = new \OpenCCK\Test\Support\InMemoryReasoningEffortRepository();
         $effort = new \OpenCCK\App\Service\EffortCommands(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static fn(string $key): ?string => null, $store), $store, $places);
         $tool = new ConversationContextTool($places, $conversations, $effort);
-        $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $context = new ToolContext(1, $conversations->openConversation(1, 'telegram', '42'), $owner, new NullCancellation());
 
         self::assertSame(DangerClass::Write, $tool->danger(['action' => 'effort', 'role' => 'main', 'effort' => 'high']));

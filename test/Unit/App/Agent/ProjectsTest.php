@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Service\ProjectCommands;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Project\Project;
 use OpenCCK\Test\Support\AgentStack;
@@ -31,7 +31,7 @@ final class ProjectsTest extends AsyncTestCase {
         parent::setUp();
         $this->projects = new InMemoryProjectRepository();
         $this->conversations = new InMemoryConversationRepository();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), null);
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->conversation = $this->conversations->openConversation(1, 'telegram', '42');
     }
 
@@ -108,7 +108,7 @@ final class ProjectsTest extends AsyncTestCase {
         self::assertStringContainsString('Главный проект', $block);
         self::assertStringNotContainsString('Чужое отношение', $block);
         self::assertStringNotContainsString('задач', $block, 'a project has no tasks of its own');
-        self::assertSame('', $context->block(new Member(3, MemberKind::Human, Role::reader(), null), 'telegram', '42'));
+        self::assertSame('', $context->block(new Member(3, MemberType::Human, Role::reader(), null), 'telegram', '42'));
         self::assertSame('', $context->block($this->owner, 'telegram', '43'));
     }
 

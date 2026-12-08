@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Sandbox\CommandOutcome;
 use OpenCCK\App\Service\SshKeyCommands;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeChannel;
 use OpenCCK\Test\Support\FakeSandbox;
@@ -32,7 +32,7 @@ final class SshKeyCommandsTest extends AsyncTestCase {
         $this->channel = new FakeChannel();
         $this->sandbox = new FakeSandbox();
         $this->keys = new InMemorySshKeyRepository();
-        $this->member = new Member(7, MemberKind::Human, Role::admin(), 'Owner');
+        $this->member = new Member(7, MemberType::Human, Role::admin(), 'Owner');
     }
 
     private function commands(?SandboxLimits $limits = new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4)): SshKeyCommands {

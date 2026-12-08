@@ -8,7 +8,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Peer\AgentIdentity;
 use OpenCCK\App\Peer\AgentRequests;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeChannel;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
@@ -70,7 +70,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         $id = $this->peers->principalByFingerprint($this->fingerprint);
         self::assertNotNull($id);
         $agent = $this->principals->find($id);
-        self::assertSame([MemberKind::Agent, Role::user(), 'claude-tester'], [$agent?->kind, $agent?->role, $agent?->displayName]);
+        self::assertSame([MemberType::Agent, Role::user(), 'claude-tester'], [$agent?->type, $agent?->role, $agent?->displayName]);
         self::assertSame('edit', $this->channel->log[1][0] ?? null, 'the card shows the decision');
         self::assertNotNull($this->channel->answers[2][1] ?? null, 'a second press is already decided');
         self::assertSame(Role::user(), $this->principals->find($id)?->role, 'the second press changes nothing');

@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
@@ -38,8 +38,8 @@ final class MemoryFileToolTest extends TestCase {
             new ConversationAudience($conversations),
         );
         $group = $conversations->openConversation(7, 'telegram', '-100');
-        $member = new ToolContext(1, $group, new Member(7, MemberKind::Human, Role::admin(), 'member'), new NullCancellation());
-        $stranger = new ToolContext(2, $conversations->openConversation(9, 'telegram', '-100'), new Member(9, MemberKind::Human, Role::user(), 'stranger'), new NullCancellation());
+        $member = new ToolContext(1, $group, new Member(7, MemberType::Human, Role::admin(), 'member'), new NullCancellation());
+        $stranger = new ToolContext(2, $conversations->openConversation(9, 'telegram', '-100'), new Member(9, MemberType::Human, Role::user(), 'stranger'), new NullCancellation());
 
         $saved = $tool->execute(['action' => 'write', 'content' => "## Правила\nВсё по-английски"], $member);
 

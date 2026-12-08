@@ -11,7 +11,7 @@ use Mercurius\Messenger\Channel;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\AccountLinkRepository;
@@ -68,7 +68,7 @@ final class AccountLinks implements CallbackHandler {
 
     /** The answer to /link without a code: a new code; the former one stops working. */
     public function issue(Member $who): string {
-        if ($who->kind !== MemberKind::Human) {
+        if ($who->type !== MemberType::Human) {
             return t('link.agent');
         }
         $code = '';
@@ -94,7 +94,7 @@ final class AccountLinks implements CallbackHandler {
         if ($holder?->id === $issuer->id) {
             return t('link.already');
         }
-        if ($issuer->kind !== MemberKind::Human || ($holder !== null && $holder->kind !== MemberKind::Human)) {
+        if ($issuer->type !== MemberType::Human || ($holder !== null && $holder->type !== MemberType::Human)) {
             return t('link.agent');
         }
         // an account the owner refused stays refused: a member's code does not let it in
@@ -181,7 +181,7 @@ final class AccountLinks implements CallbackHandler {
         }
         $all = [];
         foreach ($this->principals->all() as $member) {
-            if ($member->kind === MemberKind::Human && ($ids = $this->principals->identities($member->id)) !== []) {
+            if ($member->type === MemberType::Human && ($ids = $this->principals->identities($member->id)) !== []) {
                 $all[] = self::nameOf($member) . ' — ' . self::list($ids);
             }
         }

@@ -15,7 +15,7 @@ use Mercurius\Peer\AgentIdentity;
 use OpenCCK\App\Peer\PeerNetwork;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Peer\A2aTask;
 use OpenCCK\Test\Support\A2aWire;
@@ -152,7 +152,7 @@ final class AgentNetworkTest extends AsyncTestCase {
 
         [$agent, $status] = $this->authenticate($call);
         self::assertSame(200, $status);
-        self::assertSame([MemberKind::Agent, 'leader'], [$agent?->kind, $agent?->displayName]);
+        self::assertSame([MemberType::Agent, 'leader'], [$agent?->type, $agent?->displayName]);
 
         self::assertSame(401, $this->authenticate($call, token: 'wrong')[1], 'the entrance needs the token from .env');
         [, $status, $why] = $this->authenticate($call, AgentIdentity::generate());

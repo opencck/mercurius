@@ -13,7 +13,7 @@ use OpenCCK\App\Service\ProjectFolders;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Group\Group;
 use OpenCCK\Test\Support\FakeChannel;
@@ -47,7 +47,7 @@ final class ProjectRemovalTest extends AsyncTestCase {
         $groups->create('telegram', '-100500', 'Дом');
         $groups->decide('telegram', '-100500', Group::APPROVED, Group::MENTION);
         $groups->setForum('telegram', '-100500', true);
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), null);
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->tool = new ProjectEditTool($this->projects, $this->conversations, forum: new ForumTopics($this->channel, $groups, $this->projects, new NullLogger()));
         $this->tool->useRemoval(
             new ProjectFolders($this->sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(1_000_000, 10, 10, 1_000_000, 1)),
@@ -114,14 +114,14 @@ final class ProjectRemovalTest extends AsyncTestCase {
 
         self::assertFalse($result->isError, $result->content);
         self::assertSame(['owner' => true, 'agent' => false, 'by' => 1], $inherit->of('project:' . $id));
-        $stranger = new Member(5, MemberKind::Human, Role::user(), 'Коля');
+        $stranger = new Member(5, MemberType::Human, Role::user(), 'Коля');
         $this->projects->share($id, 5, 'full', 1);
         self::assertTrue($this->tool->execute(['action' => 'inherit', 'project' => 'Сайт', 'layer' => 'agent', 'on' => true], new ToolContext(1, 1, $stranger, new NullCancellation()))->isError, 'the agent\'s secrets — only an owner of the agent');
     }
 
     public function testOnlyTheOwnerOfTheProjectDeletesIt(): void {
         $this->project();
-        $member = new Member(5, MemberKind::Human, Role::user(), 'Коля');
+        $member = new Member(5, MemberType::Human, Role::user(), 'Коля');
         $this->projects->share($this->projects->byName('Сайт')->id ?? 0, 5, 'full', 1);
 
         $result = $this->tool->execute(['action' => 'delete', 'project' => 'Сайт'], new ToolContext(1, $this->conversations->openConversation(5, 'telegram', '5'), $member, new NullCancellation()));

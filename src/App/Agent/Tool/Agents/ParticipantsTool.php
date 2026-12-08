@@ -14,7 +14,7 @@ use OpenCCK\App\Service\PolicyService;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -194,11 +194,11 @@ final class ParticipantsTool implements Tool, GrantKeyed {
             t('tool.participants.rol'),
             $p->id,
             $p->displayName ?? t('tool.participants.bez_imeni'),
-            $p->kind === MemberKind::Agent ? t('tool.participants.agent') : t('tool.participants.chelovek'),
+            $p->type === MemberType::Agent ? t('tool.participants.agent') : t('tool.participants.chelovek'),
             $p->role->value,
             $p->status->value,
         );
-        if ($p->kind === MemberKind::Agent && $this->keys !== null) {
+        if ($p->type === MemberType::Agent && $this->keys !== null) {
             $head .= isset($keys[$p->id]) ? sprintf(t('tool.participants.key'), $keys[$p->id]) : t('tool.participants.no_key');
         }
         if ($p->isOwner()) {
@@ -206,7 +206,7 @@ final class ParticipantsTool implements Tool, GrantKeyed {
         }
         $policy = $this->policies->forPrincipal($p);
         $tools = $policy->tools === null ? t('tool.participants.vse') : ($policy->tools === [] ? t('tool.participants.net') : implode(', ', $policy->tools));
-        if ($p->kind === MemberKind::Agent) {
+        if ($p->type === MemberType::Agent) {
             // spec: brief/agent-loop.md#права-участника — these serve the agent's requests; its own tools over A2A and
             //       /mcp are a fixed set, so the owner is not told the agent can now call them itself
             $tools .= t('tool.participants.agent_tools');

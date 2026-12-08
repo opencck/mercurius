@@ -23,7 +23,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Project\Project;
 use OpenCCK\Test\Support\FakeHttpClient;
@@ -47,8 +47,8 @@ final class SkillLibraryTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
-        $this->user = new Member(5, MemberKind::Human, Role::user(), 'Вася');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->user = new Member(5, MemberType::Human, Role::user(), 'Вася');
         $this->projects['Сайт'] = new Project(12, 'Сайт', '', Project::ACTIVE, '', time());
     }
 
@@ -127,7 +127,7 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertStringContainsString('seo', $library->index($this->owner, $this->projects['Сайт']));
 
         self::assertArrayNotHasKey('seo', $library->catalog($this->user, $this->projects['Сайт']), 'a project the participant cannot see gives nothing');
-        self::assertSame('', $library->index(new Member(9, MemberKind::Human, Role::reader(), 'Гость'), null));
+        self::assertSame('', $library->index(new Member(9, MemberType::Human, Role::reader(), 'Гость'), null));
     }
 
     public function testGlobalSkillsOfTheOwnersAreEverywhereBelowTheNearerPlaces(): void {

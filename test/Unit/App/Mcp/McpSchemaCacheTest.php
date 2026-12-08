@@ -16,7 +16,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Mcp\McpServer;
 use OpenCCK\Infrastructure\Mcp\RoutingMcpClient;
@@ -41,7 +41,7 @@ final class McpSchemaCacheTest extends AsyncTestCase {
         parent::setUp();
         $this->servers = new InMemoryMcpServerRepository();
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
     }
 
     /** @return array{McpManager, FakeSandboxStreams, ToolRegistry} an application as it starts */

@@ -7,7 +7,7 @@ namespace OpenCCK\App\Agent\Tool\Messaging;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -143,7 +143,7 @@ final class Recipients {
         $to = trim($to);
         $people = array_values(array_filter(
             $principals->all(),
-            static fn(Member $p): bool => ($agents || $p->kind === MemberKind::Human) && $p->status === MemberStatus::Active,
+            static fn(Member $p): bool => ($agents || $p->type === MemberType::Human) && $p->status === MemberStatus::Active,
         ));
         // a participant as the agent itself shows them — «#2 · Имя» in lists, «Имя (#2)» in refusals — is that number
         if (preg_match('~^#(\d{1,10})(?:\D|$)~u', $to, $shown) === 1 || preg_match('~\(#(\d{1,10})\)$~u', $to, $shown) === 1) {

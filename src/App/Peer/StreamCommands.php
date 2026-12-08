@@ -7,7 +7,7 @@ namespace OpenCCK\App\Peer;
 use Mercurius\Messenger\IncomingMessage;
 use OpenCCK\App\Service\MessageMeta;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Peer\PlaceStream;
 use OpenCCK\Domain\Repository\PlaceStreamRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -114,7 +114,7 @@ final class StreamCommands {
     private function agent(string $named): ?Member {
         $id = ltrim($named, '#');
         foreach ($this->principals->all() as $principal) {
-            if ($principal->kind === MemberKind::Agent && (($id !== '' && ctype_digit($id) && $principal->id === (int) $id) || ($named !== '' && mb_strtolower((string) $principal->displayName) === mb_strtolower($named)))) {
+            if ($principal->type === MemberType::Agent && (($id !== '' && ctype_digit($id) && $principal->id === (int) $id) || ($named !== '' && mb_strtolower((string) $principal->displayName) === mb_strtolower($named)))) {
                 return $principal;
             }
         }

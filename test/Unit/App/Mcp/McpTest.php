@@ -17,7 +17,7 @@ use OpenCCK\App\Service\McpCommands;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Mcp\McpServer;
 use Mercurius\Mcp\HttpMcpClient;
@@ -53,7 +53,7 @@ final class McpTest extends AsyncTestCase {
         parent::setUp();
         $this->servers = new InMemoryMcpServerRepository();
         $this->registry = new ToolRegistry();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), null);
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $this->vault->put('gh-token', 'token', 'ghp_' . str_repeat('a', 36), $this->owner);
         $this->remoteTools = [
@@ -202,7 +202,7 @@ final class McpTest extends AsyncTestCase {
     /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — another's context only for the owners of the agent */
     public function testAnotherContextIsOnlyForItsOwnerOrTheOwnersOfTheAgent(): void {
         $commands = $this->commands($this->manager);
-        $user = new \OpenCCK\Domain\Entity\Member(3, \OpenCCK\Domain\Entity\MemberKind::Human, \OpenCCK\Domain\Entity\Role::user(), 'User');
+        $user = new \OpenCCK\Domain\Entity\Member(3, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::user(), 'User');
 
         $commands->handle('member:9: add docs https://mcp.example.com/mcp', $user);
         $commands->handle('project:6: add docs https://mcp.example.com/mcp', $user);
@@ -549,7 +549,7 @@ data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"echo\",\"
         $stack = new \OpenCCK\Test\Support\AgentStack();
         $stack->useMcp($this->commands($this->manager));
         $ops = Role::define('ops', '', 15, [\OpenCCK\Domain\Entity\Permission::Mcp]);
-        $stack->principals->put(new Member(7, MemberKind::Human, $ops, 'Ops'), 'telegram', '77');
+        $stack->principals->put(new Member(7, MemberType::Human, $ops, 'Ops'), 'telegram', '77');
         try {
             $stack->say('/mcp add docs https://mcp.example.com/mcp', '77');
 
@@ -562,7 +562,7 @@ data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"echo\",\"
     public function testUserWithoutMcpIsRefused(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack();
         $stack->useMcp($this->commands($this->manager));
-        $stack->principals->put(new Member(7, MemberKind::Human, Role::user(), 'User'), 'telegram', '77');
+        $stack->principals->put(new Member(7, MemberType::Human, Role::user(), 'User'), 'telegram', '77');
 
         $stack->say('/mcp add docs https://mcp.example.com/mcp', '77');
 

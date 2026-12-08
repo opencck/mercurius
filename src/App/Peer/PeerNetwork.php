@@ -17,7 +17,7 @@ use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Peer\A2aTask;
 use OpenCCK\Domain\Peer\OutgoingTask;
@@ -304,7 +304,7 @@ final class PeerNetwork {
 
     /** Only the owner and agents address neighbours, as with tasks. */
     private function mayAddress(Member $who): void {
-        if (!$who->isOwner() && $who->kind !== MemberKind::Agent) {
+        if (!$who->isOwner() && $who->type !== MemberType::Agent) {
             throw new DomainException(t('peer.peer_network.otdavat_zadachi_sosedyam_mozhet_vladelet'));
         }
     }
@@ -750,7 +750,7 @@ final class PeerNetwork {
         $peer = $this->peers->peer($peerName);
         // spec: brief/network.md#подключения-агентов — an agent that connected here is reached over its connection
         $link = $peer === null ? $this->links?->named($peerName) : null;
-        if (!$who->isOwner() && $who->kind !== MemberKind::Agent) {
+        if (!$who->isOwner() && $who->type !== MemberType::Agent) {
             throw new DomainException(t('peer.peer_network.otdavat_zadachi_sosedyam_mozhet_vladelet'));
         }
         $messageId = 'msg-' . bin2hex(random_bytes(8));

@@ -18,7 +18,7 @@ use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Mcp\McpServer;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
@@ -64,7 +64,7 @@ final class McpSshHooksTest extends AsyncTestCase {
             }
         };
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $this->vault->put('pass', 'password', 'secret-pass-1', $owner);
         $this->manager = new McpManager($this->servers, $client, $this->vault, $this->registry, static fn(string $c): Member => $owner, static function (string $t): void {
         }, new NullLogger());

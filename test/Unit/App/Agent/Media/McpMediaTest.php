@@ -25,7 +25,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Infrastructure\Media\MediaCall;
@@ -105,7 +105,7 @@ final class McpMediaTest extends AsyncTestCase {
         };
         $servers = new InMemoryMcpServerRepository();
         $registry = new ProviderRegistry(ModelCatalogView::known());
-        $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $manager = new McpManager($servers, $client, new Vault(new InMemorySecretRepository(), random_bytes(32)), new ToolRegistry(), static fn(string $c): Member => $owner, static function (string $t): void {
         }, new NullLogger());
         $providers = new McpModelProviders($registry, new InMemoryModelStores(), new NullLogger());
@@ -121,7 +121,7 @@ final class McpMediaTest extends AsyncTestCase {
     }
 
     private static function context(): ToolContext {
-        return new ToolContext(3, 9, new Member(1, MemberKind::Human, Role::admin(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+        return new ToolContext(3, 9, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     public function testAPictureIsDrawnByTheToolOfTheServerAndAQuotaTakesTheModelOff(): void {

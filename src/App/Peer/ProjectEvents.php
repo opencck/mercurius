@@ -8,7 +8,7 @@ use Closure;
 use Mercurius\Llm\Role as MessageRole;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -53,7 +53,7 @@ final class ProjectEvents {
         if ($this->people === null || $member === null) {
             return [];
         }
-        if ($member->kind === \OpenCCK\Domain\Entity\MemberKind::Agent) {
+        if ($member->type === \OpenCCK\Domain\Entity\MemberType::Agent) {
             return ['fromId' => 'agent-' . $member->id];
         }
         $user = $this->principals->externalId($member->id, $channel);
@@ -204,7 +204,7 @@ final class ProjectEvents {
         foreach (array_unique($ids) as $id) {
             $who = $id === $author ? null : $this->principals->find($id);
             // spec: brief/network.md#проект-как-канал-для-агентов — an event goes to those who subscribed
-            if ($who !== null && $who->kind === MemberKind::Agent && $who->status === MemberStatus::Active && ($this->subscribed === null || ($this->subscribed)($projectId, $who->id))) {
+            if ($who !== null && $who->type === MemberType::Agent && $who->status === MemberStatus::Active && ($this->subscribed === null || ($this->subscribed)($projectId, $who->id))) {
                 $found[] = $who;
             }
         }

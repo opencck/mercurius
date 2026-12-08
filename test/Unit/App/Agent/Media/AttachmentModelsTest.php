@@ -19,7 +19,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Infrastructure\Media\MediaModels;
@@ -64,7 +64,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
     private function take(AttachmentIntake $intake, Attachment ...$files): IntakeResult {
         $policy = new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true);
         $message = new IncomingMessage('telegram', '42', '42', 'kostya', 'Костя', '', '7', null, true, new DateTimeImmutable(), 'u7', attachments: array_values($files));
-        return $intake->intake(new Member(5, MemberKind::Human, Role::user(), 'Костя'), $policy, $message, new NullCancellation(), 12);
+        return $intake->intake(new Member(5, MemberType::Human, Role::user(), 'Костя'), $policy, $message, new NullCancellation(), 12);
     }
 
     /** @return array{int, array<non-empty-string, string>, string} */
@@ -124,7 +124,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
         $intake = $this->intake(['https://openrouter.ai/api/v1/chat/completions' => self::chat('Кот.')]);
         $policy = new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true);
         $message = new IncomingMessage('telegram', '42', '42', 'kostya', 'Костя', 'вот это фото', '8', null, true, new DateTimeImmutable(), 'u8', repliedAttachments: [$this->photo()]);
-        $intake->intake(new Member(5, MemberKind::Human, Role::user(), 'Костя'), $policy, $message, new NullCancellation(), 12);
+        $intake->intake(new Member(5, MemberType::Human, Role::user(), 'Костя'), $policy, $message, new NullCancellation(), 12);
         self::assertCount(1, $this->sandbox->files[5] ?? [], 'a photo of the message replied to is wanted again: kept');
     }
 

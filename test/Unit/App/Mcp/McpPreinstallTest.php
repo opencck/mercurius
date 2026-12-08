@@ -13,7 +13,7 @@ use OpenCCK\App\Mcp\McpPreinstall;
 use OpenCCK\App\Mcp\McpRendered;
 use OpenCCK\App\Mcp\McpSources;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Mcp\McpInstall;
 use OpenCCK\Domain\Mcp\McpServer;
@@ -38,7 +38,7 @@ final class McpPreinstallTest extends AsyncTestCase {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
         $this->installs = new InMemoryMcpInstallRepository();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
     }
 
     private function installer(): McpInstaller {

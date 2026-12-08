@@ -19,7 +19,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Mcp\McpServer;
 use OpenCCK\Test\Support\FakeSandbox;
@@ -53,7 +53,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->sandbox = new FakeSandbox();
         $this->servers = new InMemoryMcpServerRepository();
         $this->registry = new ToolRegistry();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $this->called = new \ArrayObject();
         $this->seen = new \ArrayObject();
         $client = new class ($this->called, $this->seen) implements McpClient {
@@ -109,7 +109,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $secrets = new McpSecrets($this->vault, static fn(int $project): ?int => $project === 5 ? 7 : null, new \OpenCCK\Test\Support\InMemorySecretInheritanceRepository());
         $manager->useSecrets($secrets);
         $this->channel = new \OpenCCK\Test\Support\FakeChannel();
-        $reader = new Member(9, MemberKind::Human, Role::reader(), 'Reader');
+        $reader = new Member(9, MemberType::Human, Role::reader(), 'Reader');
         $this->cards = new \OpenCCK\App\Mcp\McpEntryCards(
             $this->channel,
             '42',
@@ -118,7 +118,7 @@ final class McpFileSyncTest extends AsyncTestCase {
             fn(\Mercurius\Messenger\IncomingCallback $c): ?Member => match ($c->userId) {
                 '1' => $this->owner,
                 '9' => $reader,
-                '8' => new Member(8, MemberKind::Human, Role::define('mcp-ops', '', 15, [\OpenCCK\Domain\Entity\Permission::Mcp]), 'Ops'),
+                '8' => new Member(8, MemberType::Human, Role::define('mcp-ops', '', 15, [\OpenCCK\Domain\Entity\Permission::Mcp]), 'Ops'),
                 default => null,
             },
         );
@@ -221,7 +221,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     public function testTheAgentWritesAnEntryThatWaitsForItsCardOnlyInAContextOfTheCaller(): void {
         // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the agent writes an entry, its card approves it
         $raw = ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=mail.example.com', '--user=me@example.com'], 'env' => ['MAIL_PASSWORD' => '{mail-admin}']];
-        $member = new Member(4, MemberKind::Human, Role::user(), 'Аня');
+        $member = new Member(4, MemberType::Human, Role::user(), 'Аня');
 
         [$written, $answer] = $this->files->request('member:1', 'work', $raw, $this->owner);
 
@@ -245,7 +245,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — an entry goes out by the same right it came in
         $raw = ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=mail.example.com']];
         $this->files->request('member:1', 'work', $raw, $this->owner);
-        $member = new Member(4, MemberKind::Human, Role::user(), 'Аня');
+        $member = new Member(4, MemberType::Human, Role::user(), 'Аня');
 
         self::assertFalse($this->files->dismiss('member:1', 'work', $member)[0], 'not their file');
         self::assertNotNull($this->files->current('member:1', 'work'));

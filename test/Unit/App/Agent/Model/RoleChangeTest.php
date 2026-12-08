@@ -16,7 +16,7 @@ use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Domain\Agent\RoutingDecision;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
@@ -47,8 +47,8 @@ final class RoleChangeTest extends AsyncTestCase {
         $this->conversations = new InMemoryConversationRepository();
         $this->roles = new ModelRoles($this->stores, $this->stores, conversations: new RoleConversations($this->conversations, $this->stores, new NullLogger()));
         $this->roles->seed();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Владелец');
-        $this->agent = new Member(2, MemberKind::Human, Role::user(), 'Участник');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Владелец');
+        $this->agent = new Member(2, MemberType::Human, Role::user(), 'Участник');
         $this->stores->set(ModelRole::STRONG, ModelRef::parse(self::A), 'начальное', ModelRole::SET_BY_AGENT);
     }
 

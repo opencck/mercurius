@@ -13,7 +13,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeTool;
 use OpenCCK\Test\Support\ServiceToolStub;
@@ -51,7 +51,7 @@ final class UnavailableToolsToolTest extends AsyncTestCase {
 
     public function testTheOwnerHearsWhatIsOffAndWhereToSwitchItOn(): void {
         $tool = $this->tool($this->registry());
-        $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
 
         $text = $tool->execute([], $this->context($owner, new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), null, true)))->content;
 
@@ -63,7 +63,7 @@ final class UnavailableToolsToolTest extends AsyncTestCase {
 
     public function testAParticipantHearsWhatToAskTheOwnerForWithoutTheNameOfTheProject(): void {
         $tool = $this->tool($this->registry());
-        $user = new Member(5, MemberKind::Human, Role::user(), 'Ann');
+        $user = new Member(5, MemberType::Human, Role::user(), 'Ann');
         $policy = new ParticipantPolicy(['web_fetch'], new RunLimits(30, 1000, 900, 120), null, true, mcpContext: 'project:7');
 
         $text = $tool->execute([], $this->context($user, $policy))->content;
@@ -84,7 +84,7 @@ final class UnavailableToolsToolTest extends AsyncTestCase {
         $registry = new ToolRegistry();
         $registry->register(new FakeTool('read_file'));
         $tool = $this->tool($registry);
-        $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
 
         self::assertSame(t('tool.unavailable_tools.none'), $tool->execute([], $this->context($owner, new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), null, true)))->content);
     }

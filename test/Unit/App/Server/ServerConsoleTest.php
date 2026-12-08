@@ -10,7 +10,7 @@ use OpenCCK\App\Agent\Tool\Servers\SshRunTool;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\SshFixture;
 
@@ -25,7 +25,7 @@ final class ServerConsoleTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->ssh = new SshFixture();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), null);
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->ssh->entry('member:1', 'web', ['--host=10.0.0.5', '--user=deploy', '--group=prod']);
     }
 
@@ -46,7 +46,7 @@ final class ServerConsoleTest extends AsyncTestCase {
     }
 
     public function testAnEntryOfAnotherMemberIsNotReached(): void {
-        $guest = new Member(2, MemberKind::Human, Role::user(), 'Гость');
+        $guest = new Member(2, MemberType::Human, Role::user(), 'Гость');
 
         [$ok, $text] = $this->ssh->console()->run($guest, null, 'web', 'uptime', 30, new NullCancellation(), false, 'member:2');
 

@@ -11,7 +11,7 @@ use OpenCCK\App\Mcp\McpInstaller;
 use OpenCCK\App\Mcp\McpRendered;
 use OpenCCK\App\Mcp\McpSources;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Mcp\McpServer;
 use OpenCCK\Test\Support\FakeSandbox;
@@ -38,7 +38,7 @@ final class McpInstallerTest extends AsyncTestCase {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
         $this->installs = new InMemoryMcpInstallRepository();
-        $this->owner = new Member(7, MemberKind::Human, Role::admin(), 'Owner');
+        $this->owner = new Member(7, MemberType::Human, Role::admin(), 'Owner');
     }
 
     /** @param (\Closure(list<array{string, string, ?string}>): ?string)|null $osv */
@@ -162,7 +162,7 @@ final class McpInstallerTest extends AsyncTestCase {
         $installer = $this->installer();
         $this->fetched($installer);
         $installer->install($this->owner, 'member:7', 'ssh_mcp', ['npm ci'], self::entry());
-        $other = new Member(9, MemberKind::Human, Role::define('ops', '', 15, [\OpenCCK\Domain\Entity\Permission::Mcp]), 'Ops');
+        $other = new Member(9, MemberType::Human, Role::define('ops', '', 15, [\OpenCCK\Domain\Entity\Permission::Mcp]), 'Ops');
 
         self::assertNotSame('approved', $installer->approve($other, 'ssh_mcp', 'hints'));
         self::assertNull($this->installs->find('ssh_mcp')?->revision);

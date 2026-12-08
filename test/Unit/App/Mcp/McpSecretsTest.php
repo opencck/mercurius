@@ -8,7 +8,7 @@ use OpenCCK\App\Mcp\McpEntry;
 use OpenCCK\App\Mcp\McpSecrets;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemorySecretInheritanceRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
@@ -29,8 +29,8 @@ final class McpSecretsTest extends TestCase {
         $this->inherit = new InMemorySecretInheritanceRepository();
         // project 5 belongs to member 2
         $this->secrets = new McpSecrets($this->vault, static fn(int $project): ?int => $project === 5 ? 2 : null, $this->inherit);
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
-        $this->user = new Member(2, MemberKind::Human, Role::user(), 'User');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->user = new Member(2, MemberType::Human, Role::user(), 'User');
     }
 
     public function testNamesAreTakenFromTheNarrowestLayer(): void {

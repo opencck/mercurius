@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Vault;
 
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemorySecretRepository;
 use PHPUnit\Framework\TestCase;
@@ -22,8 +22,8 @@ final class VaultLayersTest extends TestCase {
 
     protected function setUp(): void {
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
-        $this->user = new Member(2, MemberKind::Human, Role::user(), 'User');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->user = new Member(2, MemberType::Human, Role::user(), 'User');
     }
 
     public function testTheNarrowestLayerWins(): void {

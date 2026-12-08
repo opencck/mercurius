@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemoryModelStores;
 
@@ -35,8 +35,8 @@ final class ModelRolesTest extends AsyncTestCase {
         ]);
         $this->roles = new ModelRoles($this->stores, $this->stores);
         $this->roles->seed();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Владелец');
-        $this->user = new Member(2, MemberKind::Human, Role::user(), 'Помощник');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Владелец');
+        $this->user = new Member(2, MemberType::Human, Role::user(), 'Помощник');
     }
 
     /** @param array<string, mixed> $args */

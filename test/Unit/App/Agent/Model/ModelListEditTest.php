@@ -19,7 +19,7 @@ use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemoryModelStores;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
@@ -318,7 +318,7 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame('openrouter:author/b', (string) $this->roles->model(ModelRole::MAIN));
         self::assertTrue($this->lists->allows(ModelRole::MAIN, \OpenCCK\Domain\Agent\ModelRef::parse('author/b')));
 
-        $agent = new Member(2, MemberKind::Agent, Role::admin(), 'agent');
+        $agent = new Member(2, MemberType::Agent, Role::admin(), 'agent');
         try {
             $this->roles->set(ModelRole::MAIN, 'author/c', 'хочу другую модель', $agent, false);
             self::fail('another participant widened the list');
@@ -346,7 +346,7 @@ final class ModelListEditTest extends AsyncTestCase {
     public function testTheToolEditsTheListsOfEveryCategoryOnlyForTheOwner(): void {
         $tool = new ModelListTool($this->editor);
         $owner = new ToolContext($this->owner->id, 1, $this->owner, new NullCancellation());
-        $guest = new Member(9, MemberKind::Human, Role::user(), null);
+        $guest = new Member(9, MemberType::Human, Role::user(), null);
 
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'list']));
         self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => 'add', 'category' => 'main', 'models' => ['author/b']]));

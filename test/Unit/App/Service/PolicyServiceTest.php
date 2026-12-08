@@ -8,7 +8,7 @@ use DomainException;
 use OpenCCK\App\Service\PolicyService;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemoryPolicyRepository;
@@ -25,7 +25,7 @@ final class PolicyServiceTest extends TestCase {
 
     /** @param positive-int $id */
     private function principal(Role $role, int $id = 2): Member {
-        return new Member($id, MemberKind::Human, $role, null);
+        return new Member($id, MemberType::Human, $role, null);
     }
 
     public function testOwnerHasAllToolsAndOwnerLimits(): void {

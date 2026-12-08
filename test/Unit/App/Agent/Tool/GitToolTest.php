@@ -15,7 +15,7 @@ use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemorySecretRepository;
@@ -32,7 +32,7 @@ final class GitToolTest extends AsyncTestCase {
 
     private function tool(): GitTool {
         $this->sandbox = new FakeSandbox();
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), null);
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), null);
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $this->vault->put('github', 'token', self::TOKEN, $this->owner);
         return new GitTool($this->sandbox, $this->sandbox, $this->vault, 120);
@@ -149,7 +149,7 @@ final class GitToolTest extends AsyncTestCase {
     public function testAnotherParticipantDoesNotGetTheOwnersSecret(): void {
         $tool = $this->tool();
 
-        $result = $tool->execute(['args' => ['pull'], 'secret' => 'github', 'origin' => 'https://github.com'], $this->context(new Member(5, MemberKind::Human, Role::user(), null)));
+        $result = $tool->execute(['args' => ['pull'], 'secret' => 'github', 'origin' => 'https://github.com'], $this->context(new Member(5, MemberType::Human, Role::user(), null)));
 
         self::assertTrue($result->isError);
         self::assertSame([], $this->sandbox->calls);
@@ -160,7 +160,7 @@ final class GitToolTest extends AsyncTestCase {
         $tool = $this->tool();
         $tool->useWiderSecrets(static fn(string $name, ToolContext $c): ?string => $name === 'agent-github' && $c->principal->id === 5 ? 'agent-token-1' : null);
 
-        $result = $tool->execute(['args' => ['pull'], 'secret' => 'agent-github', 'origin' => 'https://github.com'], $this->context(new Member(5, MemberKind::Human, Role::user(), null)));
+        $result = $tool->execute(['args' => ['pull'], 'secret' => 'agent-github', 'origin' => 'https://github.com'], $this->context(new Member(5, MemberType::Human, Role::user(), null)));
 
         self::assertFalse($result->isError);
         self::assertStringContainsString(base64_encode('x-access-token:agent-token-1'), $this->sandbox->env['GIT_CONFIG_VALUE_0'] ?? '');

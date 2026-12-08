@@ -12,7 +12,7 @@ use OpenCCK\App\Service\PolicyService;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemoryPolicyRepository;
@@ -48,7 +48,7 @@ final class ParticipantsToolTest extends AsyncTestCase {
         try {
             $principals = new InMemoryMemberRepository();
             $owner = $principals->ensureOwner('telegram', '42', 'Владелец');
-            $steward = new Member(2, MemberKind::Human, Role::of('steward'), 'Распорядитель', MemberStatus::Active);
+            $steward = new Member(2, MemberType::Human, Role::of('steward'), 'Распорядитель', MemberStatus::Active);
             $principals->put($steward, 'telegram', '2');
             $guest = $principals->createVisitor('telegram', '3', 'Гость');
             $tool = new ParticipantsTool($principals, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));

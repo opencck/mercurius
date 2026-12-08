@@ -16,7 +16,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Job\JobScheduler;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Job\Job;
 use OpenCCK\Domain\Job\Schedule;
@@ -116,7 +116,7 @@ final class JobsTest extends AsyncTestCase {
         $as = static fn(Member $who): ToolContext => new ToolContext(1, 1, $who, new NullCancellation());
 
         self::assertSame(DangerClass::Irreversible, $manage->danger(['action' => 'trust', 'id' => $job->id]));
-        $refused = $manage->execute(['action' => 'trust', 'id' => $job->id], $as(new Member(5, MemberKind::Human, Role::user(), null)));
+        $refused = $manage->execute(['action' => 'trust', 'id' => $job->id], $as(new Member(5, MemberType::Human, Role::user(), null)));
         self::assertTrue($refused->isError);
         self::assertFalse($this->jobs->find($job->id)?->trusted);
 

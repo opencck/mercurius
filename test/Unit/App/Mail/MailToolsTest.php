@@ -16,7 +16,7 @@ use OpenCCK\App\Mail\MailEntryTool;
 use OpenCCK\App\Mail\MailTool;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Mcp\McpServer;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
@@ -37,8 +37,8 @@ final class MailToolsTest extends AsyncTestCase {
         parent::setUp();
         $this->servers = new InMemoryMcpServerRepository();
         $this->entries = new MailEntries($this->servers, static fn(string $install): ?string => $install === 'mail' ? 'https://github.com/opencck/mercurius-mail-mcp' : null);
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
-        $this->guest = new Member(5, MemberKind::Human, Role::user(), 'Guest');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->guest = new Member(5, MemberType::Human, Role::user(), 'Guest');
         foreach ([['member:5', 'work', 'mail.example.com'], ['member:5', 'lan', 'lan.local']] as [$context, $name, $host]) {
             $this->servers->add($context, $name, 'stdio:php', null);
             $this->servers->setApproval($context, $name, 'h', 5, ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=' . $host, '--user=g@example.com'], 'env' => []]);

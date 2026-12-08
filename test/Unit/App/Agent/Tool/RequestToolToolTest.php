@@ -14,7 +14,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\ParticipantPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeTool;
 use OpenCCK\App\Service\ProjectPolicies;
@@ -41,7 +41,7 @@ final class RequestToolToolTest extends AsyncTestCase {
         $this->policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120));
         $this->tool = new RequestToolTool($this->registry, $this->policies);
         $this->registry->register($this->tool);
-        $this->agent = new Member(7, MemberKind::Agent, Role::admin(), 'mercurius-second');
+        $this->agent = new Member(7, MemberType::Agent, Role::admin(), 'mercurius-second');
     }
 
     private function context(): ToolContext {

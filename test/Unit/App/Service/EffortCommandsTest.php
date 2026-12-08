@@ -10,7 +10,7 @@ use OpenCCK\App\Service\ConversationPlaces;
 use OpenCCK\App\Service\EffortCommands;
 use OpenCCK\Domain\Agent\EffortScope;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
@@ -38,7 +38,7 @@ final class EffortCommandsTest extends AsyncTestCase {
         $this->store = new InMemoryReasoningEffortRepository();
         $settings = ['LLM_REASONING_EFFORT' => 'low', 'LLM_STRONG_REASONING_EFFORT' => 'high'];
         $this->effort = new EffortCommands(new ReasoningEfforts(static fn(string $key): ?string => $settings[$key] ?? null, $this->store), $this->store, $this->places);
-        $this->owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
     }
 
     private function meta(string $chatId = '42'): \OpenCCK\Domain\Agent\ConversationMeta {
@@ -73,7 +73,7 @@ final class EffortCommandsTest extends AsyncTestCase {
     }
 
     public function testOnlyTheOwnerAndOnlyKnownRolesAndLevels(): void {
-        $user = new Member(2, MemberKind::Human, Role::user(), 'User');
+        $user = new Member(2, MemberType::Human, Role::user(), 'User');
 
         self::assertSame(t('effort.owner_only'), $this->effort->handle($user, $this->meta(), 'main max'));
         self::assertStringContainsString('none, minimal, low, medium, high, xhigh, max', $this->effort->handle($this->owner, $this->meta(), 'main extreme'));

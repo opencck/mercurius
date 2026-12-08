@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Support;
 
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -37,7 +37,7 @@ final class InMemoryMemberRepository implements MemberRepository {
     }
 
     public function countActivePeople(array $roles): int {
-        return count(array_filter($this->principals, static fn(Member $p): bool => $p->kind === MemberKind::Human
+        return count(array_filter($this->principals, static fn(Member $p): bool => $p->type === MemberType::Human
             && $p->status === MemberStatus::Active && in_array($p->role->value, $roles, true)));
     }
 
@@ -46,14 +46,14 @@ final class InMemoryMemberRepository implements MemberRepository {
 
     public function addOwner(int $to): bool {
         $new = $this->principals[$to] ?? null;
-        if ($new === null || $new->kind !== MemberKind::Human || $new->status !== MemberStatus::Active || $new->isOwner()) {
+        if ($new === null || $new->type !== MemberType::Human || $new->status !== MemberStatus::Active || $new->isOwner()) {
             return false;
         }
         $role = Role::ownerRoles()[0] ?? null;
         if ($role === null) {
             return false;
         }
-        $this->principals[$new->id] = new Member($new->id, $new->kind, Role::of($role), $new->displayName, $new->status);
+        $this->principals[$new->id] = new Member($new->id, $new->type, Role::of($role), $new->displayName, $new->status);
         return true;
     }
 
@@ -139,7 +139,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         if ($kept === null) {
             return;
         }
-        $this->principals[$kept->id] = new Member($kept->id, $kept->kind, $role, $kept->displayName, $status);
+        $this->principals[$kept->id] = new Member($kept->id, $kept->type, $role, $kept->displayName, $status);
         unset($this->principals[$from]);
     }
 
@@ -166,12 +166,12 @@ final class InMemoryMemberRepository implements MemberRepository {
         if ($current === null || $current->status !== MemberStatus::Pending) {
             return null;
         }
-        return $this->principals[$current->id] = new Member($current->id, $current->kind, $role, $current->displayName, $status);
+        return $this->principals[$current->id] = new Member($current->id, $current->type, $role, $current->displayName, $status);
     }
 
     public function setRole(int $id, Role $role, MemberStatus $status): ?Member {
         $current = $this->principals[$id] ?? null;
-        if ($current === null || ($role->isOwner() && $current->kind !== MemberKind::Human)) {
+        if ($current === null || ($role->isOwner() && $current->type !== MemberType::Human)) {
             return null;
         }
         $keeps = $role->isOwner() && $status === MemberStatus::Active;
@@ -179,7 +179,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         if ($current->isOwner() && $current->status === MemberStatus::Active && !$keeps && $others === []) {
             return null;
         }
-        return $this->principals[$current->id] = new Member($current->id, $current->kind, $role, $current->displayName, $status);
+        return $this->principals[$current->id] = new Member($current->id, $current->type, $role, $current->displayName, $status);
     }
 
     /** Puts a ready participant in the store, bound to a channel identity. */
@@ -200,11 +200,11 @@ final class InMemoryMemberRepository implements MemberRepository {
         $existing = $this->findByIdentity('a2a', $name);
         $id = $existing !== null ? $existing->id : ($this->principals === [] ? 1 : max(array_keys($this->principals)) + 1);
         $this->identities['a2a:' . $name] = $id;
-        return $this->principals[$id] = new Member($id, MemberKind::Agent, $role, $name, MemberStatus::Active);
+        return $this->principals[$id] = new Member($id, MemberType::Agent, $role, $name, MemberStatus::Active);
     }
 
     private function add(Role $role, ?string $displayName, MemberStatus $status): Member {
         $id = $this->principals === [] ? 1 : max(array_keys($this->principals)) + 1;
-        return $this->principals[$id] = new Member($id, MemberKind::Human, $role, $displayName, $status);
+        return $this->principals[$id] = new Member($id, MemberType::Human, $role, $displayName, $status);
     }
 }

@@ -9,7 +9,7 @@ use DomainException;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -66,7 +66,7 @@ final class PeerModelAdmin {
         $this->changed($principal?->id, $role);
         $text = sprintf(t('peer.models_admin.given'), $who, trim($what)) . ' ' . $this->pays($provider);
         if ($role !== null) {
-            $text .= sprintf(t('peer.models_admin.role_count'), $role, count(array_filter($this->members->all(), static fn(Member $m): bool => $m->kind === MemberKind::Agent && $m->role->value === $role)));
+            $text .= sprintf(t('peer.models_admin.role_count'), $role, count(array_filter($this->members->all(), static fn(Member $m): bool => $m->type === MemberType::Agent && $m->role->value === $role)));
         }
         return $text;
     }
@@ -172,7 +172,7 @@ final class PeerModelAdmin {
             $lines[] = sprintf(t('peer.models_admin.alias_row'), $ref, $alias);
         }
         foreach ($this->members->all() as $member) {
-            if ($member->kind !== MemberKind::Agent || ($only !== null && $only[0]?->id !== $member->id && $only[1] !== $member->role->value)) {
+            if ($member->type !== MemberType::Agent || ($only !== null && $only[0]?->id !== $member->id && $only[1] !== $member->role->value)) {
                 continue;
             }
             $state = $this->ledger->state($member);
@@ -256,7 +256,7 @@ final class PeerModelAdmin {
             return [null, $role, sprintf(t('peer.models_admin.role_who'), $role)];
         }
         foreach ($this->members->all() as $member) {
-            if ($member->kind === MemberKind::Agent && $member->displayName === $target) {
+            if ($member->type === MemberType::Agent && $member->displayName === $target) {
                 return [$member, null, $target];
             }
         }

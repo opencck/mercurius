@@ -10,7 +10,7 @@ use OpenCCK\App\Service\ConversationPlace;
 use OpenCCK\App\Service\FolderTree;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
@@ -49,7 +49,7 @@ final class FolderTreeTest extends TestCase {
         $projects = new InMemoryProjectRepository();
         $shop = $projects->create('Shop', 'goal', 5);
         $projects->share($shop->id, 2, 'write', 5);
-        $member = new Member(2, MemberKind::Human, Role::user(), 'User');
+        $member = new Member(2, MemberType::Human, Role::user(), 'User');
         $tree = new FolderTree($sandbox, $projects, static fn(): int => 1);
 
         $text = $tree->show($member, ConversationPlace::project($shop), new SandboxLimits(100, 10, 5, 1000, 1), 2, new NullCancellation());
@@ -65,7 +65,7 @@ final class FolderTreeTest extends TestCase {
     public function testTheSharedContextListsTheRootAndAMissingFolderIsSaid(): void {
         $sandbox = new FakeSandbox();
         $sandbox->outcome = new CommandOutcome(0, FolderTree::MISSING . "\n", '', false, false, 1);
-        $owner = new Member(1, MemberKind::Human, Role::admin(), 'Owner');
+        $owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $tree = new FolderTree($sandbox, new InMemoryProjectRepository(), static fn(): int => 1);
 
         $text = $tree->show($owner, ConversationPlace::owners(), new SandboxLimits(100, 10, 5, 1000, 1), 3, new NullCancellation());

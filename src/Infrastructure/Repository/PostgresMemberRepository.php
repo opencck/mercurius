@@ -6,7 +6,7 @@ namespace OpenCCK\Infrastructure\Repository;
 
 use Amp\Postgres\PostgresLink;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -310,6 +310,6 @@ final class PostgresMemberRepository implements MemberRepository {
         }
         $name = isset($row['display_name']) && is_string($row['display_name']) ? $row['display_name'] : null;
         $status = isset($row['status']) && is_string($row['status']) ? MemberStatus::from($row['status']) : MemberStatus::Active;
-        return new Member($id, MemberKind::from($kind), Role::from($role), $name, $status);
+        return new Member($id, MemberType::from($kind), Role::from($role), $name, $status);
     }
 }

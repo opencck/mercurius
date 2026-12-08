@@ -22,7 +22,7 @@ use OpenCCK\App\Service\PolicyService;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberKind;
+use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Peer\A2aTask;
 use OpenCCK\Domain\Peer\OutgoingTask;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -481,7 +481,7 @@ final class A2aServer implements JobRuns {
         return function (array $request, A2aSocket $socket) use ($fingerprint, $name, $url): array {
             $id = $this->peers->principalByFingerprint($fingerprint);
             $agent = $id === null ? null : $this->principals->find($id);
-            if ($agent === null || $agent->kind !== MemberKind::Agent) {
+            if ($agent === null || $agent->type !== MemberType::Agent) {
                 /** @var mixed $requestId */
                 $requestId = $request['id'] ?? null;
                 return self::error($requestId, self::ERR_UNAUTHORIZED, $this->unknown($fingerprint, $name, $url, 'out'));
@@ -547,7 +547,7 @@ final class A2aServer implements JobRuns {
         }
         $id = $this->peers->principalByFingerprint($fingerprint);
         $principal = $id === null ? null : $this->principals->find($id);
-        if ($principal === null || $principal->kind !== MemberKind::Agent) {
+        if ($principal === null || $principal->type !== MemberType::Agent) {
             $this->logger->notice('Unknown agent key', ['fingerprint' => $fingerprint]);
             return [null, 403, $this->unknown($fingerprint, $headers['x-a2a-name'] ?? '', $headers['x-a2a-url'] ?? '', 'http')];
         }
@@ -622,7 +622,7 @@ final class A2aServer implements JobRuns {
         }
         $id = $this->peers->principalByFingerprint($fingerprint);
         $agent = $id === null ? null : $this->principals->find($id);
-        if ($agent === null || $agent->kind !== MemberKind::Agent) {
+        if ($agent === null || $agent->type !== MemberType::Agent) {
             $this->logger->notice('Unknown agent key', ['fingerprint' => $fingerprint]);
             $this->deny($channel, $this->unknown($fingerprint, isset($hello['name']) && is_string($hello['name']) ? $hello['name'] : '', isset($hello['url']) && is_string($hello['url']) ? $hello['url'] : '', 'ws'));
             return null;
