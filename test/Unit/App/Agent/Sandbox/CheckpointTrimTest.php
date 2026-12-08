@@ -99,12 +99,14 @@ sub dir/a.txt", $this->sh("$g -c core.quotePath=false ls-tree -r --name-only HEA
         }
         $this->sh(Checkpoints::capScript(100_000));
         self::assertSame('5', $this->sh("$g rev-list --count HEAD"), 'under the cap nothing changes');
+        $before = (int) $this->sh("du -sk .checkpoints | cut -f1");
 
         $this->sh(Checkpoints::capScript(300));
 
         self::assertSame('3', $this->sh("$g rev-list --count HEAD"));
         self::assertSame('snap 5', $this->sh("$g log -1 --format=%s HEAD"));
-        self::assertLessThan(330, (int) $this->sh("du -sk .checkpoints | cut -f1"), 'the space is given back at once');
+        // two snapshots of 90 KB that do not compress are gone; the blocks of the file system vary, so no exact size
+        self::assertLessThan($before - 150, (int) $this->sh("du -sk .checkpoints | cut -f1"), 'the space is given back at once');
 
         $this->sh(Checkpoints::capScript(1));
         $this->sh(Checkpoints::capScript(1));
