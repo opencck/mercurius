@@ -50,7 +50,7 @@ final class AccountLinks implements CallbackHandler {
         private readonly MemberRepository $members,
         private readonly AccountLinkRepository $links,
         private readonly MemberMerge $merge,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwners,
         private readonly ?Closure $readPersonal = null,
         private readonly ?Closure $appendPersonal = null,
@@ -81,16 +81,16 @@ final class AccountLinks implements CallbackHandler {
     }
 
     /** The answer to /link <code> from an account. */
-    public function redeem(string $channel, string $externalId, ?string $name, string $code): string {
-        if ($this->links->attempts($channel, $externalId, time() - 3600) >= self::ATTEMPTS) {
+    public function redeem(string $messenger, string $externalId, ?string $name, string $code): string {
+        if ($this->links->attempts($messenger, $externalId, time() - 3600) >= self::ATTEMPTS) {
             return t('link.too_many');
         }
-        $this->links->attempt($channel, $externalId);
+        $this->links->attempt($messenger, $externalId);
         $issuer = ($id = $this->links->take(self::hash($code))) === null ? null : $this->members->find($id);
         if ($issuer === null) {
             return t('link.bad_code');
         }
-        $holder = $this->members->findByMessengerAccount($channel, $externalId);
+        $holder = $this->members->findByMessengerAccount($messenger, $externalId);
         if ($holder?->id === $issuer->id) {
             return t('link.already');
         }
@@ -109,31 +109,31 @@ final class AccountLinks implements CallbackHandler {
         }
         // one account per messenger: the owner's cards, their chats and /unlink know one there
         $mine = $this->members->messengerAccounts($issuer->id);
-        if (isset($mine[$channel])) {
-            return sprintf(t('link.same_messenger'), self::messenger($channel), $channel);
+        if (isset($mine[$messenger])) {
+            return sprintf(t('link.same_messenger'), self::messengerTitle($messenger), $messenger);
         }
         if ($issuer->isAgentOwner() || $heldByAgentOwner) {
-            $request = $this->links->pend($issuer->id, $channel, $externalId, $name);
-            $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwners), sprintf(t('link.owner_card'), self::nameOf($issuer), self::messenger($channel), $externalId), buttons: [[
+            $request = $this->links->pend($issuer->id, $messenger, $externalId, $name);
+            $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwners), sprintf(t('link.owner_card'), self::nameOf($issuer), self::messengerTitle($messenger), $externalId), buttons: [[
                 new Button(t('link.owner_yes'), sprintf('%s:%d:y', self::PREFIX, $request)),
                 new Button(t('link.owner_no'), sprintf('%s:%d:n', self::PREFIX, $request)),
             ]]));
             return t('link.wait_owner');
         }
-        return $this->link($issuer, $channel, $externalId);
+        return $this->link($issuer, $messenger, $externalId);
     }
 
     /** An owner decides a link that touches an owner. */
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('/^' . self::PREFIX . ':(\d+):([yn])$/', $callback->data, $m) !== 1 || ($request = $this->links->pending((int) $m[1])) === null) {
-            $this->channel->answerCallback($callback->callbackId, t('link.gone'));
+            $this->messenger->answerCallback($callback->callbackId, t('link.gone'));
             return;
         }
         $this->links->dropPending((int) $m[1]);
         $issuer = $this->members->find($request['member']);
         $chat = HomeMessenger::chatOf($request['channel'], $request['external']);
         if ($m[2] === 'n' || $issuer === null) {
-            $this->channel->answerCallback($callback->callbackId, t('link.owner_declined'));
+            $this->messenger->answerCallback($callback->callbackId, t('link.owner_declined'));
             if ($chat !== null) {
                 $this->tell($chat, t('link.owner_declined'));
             }
@@ -141,7 +141,7 @@ final class AccountLinks implements CallbackHandler {
             return;
         }
         $answer = $this->link($issuer, $request['channel'], $request['external']);
-        $this->channel->answerCallback($callback->callbackId);
+        $this->messenger->answerCallback($callback->callbackId);
         if ($chat !== null) {
             $this->tell($chat, $answer);
         }
@@ -151,25 +151,25 @@ final class AccountLinks implements CallbackHandler {
     }
 
     /** The answer to /unlink <messenger>. */
-    public function unlink(Member $sender, string $channel): string {
-        $channel = strtolower(trim($channel));
+    public function unlink(Member $sender, string $messenger): string {
+        $messenger = strtolower(trim($messenger));
         $mine = $this->members->messengerAccounts($sender->id);
-        if ($channel === '') {
+        if ($messenger === '') {
             return sprintf(t('link.unlink_usage'), implode(', ', array_keys($mine)));
         }
-        if (!isset($mine[$channel])) {
-            return sprintf(t('link.unlink_none'), self::messenger($channel));
+        if (!isset($mine[$messenger])) {
+            return sprintf(t('link.unlink_none'), self::messengerTitle($messenger));
         }
         // the account from .env would make a new, empty owner at its next message
-        if ($this->configured?->owns($channel, $mine[$channel]) === true) {
-            return sprintf(t('link.unlink_config'), self::messenger($channel));
+        if ($this->configured?->owns($messenger, $mine[$messenger]) === true) {
+            return sprintf(t('link.unlink_config'), self::messengerTitle($messenger));
         }
-        if (!$this->members->unbindMessengerAccount($sender->id, $channel)) {
+        if (!$this->members->unbindMessengerAccount($sender->id, $messenger)) {
             return t('link.unlink_last');
         }
-        $this->links->log($sender->id, 'unlink', $channel, $mine[$channel]);
-        $this->logger->notice('An account was unlinked', ['member' => $sender->id, 'channel' => $channel]);
-        return sprintf(t('link.unlinked'), self::messenger($channel));
+        $this->links->log($sender->id, 'unlink', $messenger, $mine[$messenger]);
+        $this->logger->notice('An account was unlinked', ['member' => $sender->id, 'channel' => $messenger]);
+        return sprintf(t('link.unlinked'), self::messengerTitle($messenger));
     }
 
     /**
@@ -189,14 +189,14 @@ final class AccountLinks implements CallbackHandler {
     }
 
     /** The account passes to the issuer; its former member merges in — into an owner, never out of one. */
-    private function link(Member $issuer, string $channel, string $externalId): string {
-        $holder = $this->members->findByMessengerAccount($channel, $externalId);
+    private function link(Member $issuer, string $messenger, string $externalId): string {
+        $holder = $this->members->findByMessengerAccount($messenger, $externalId);
         if ($holder === null) {
-            $this->members->moveMessengerAccount($channel, $externalId, $issuer->id);
-            $this->links->log($issuer->id, 'link', $channel, $externalId);
-            $this->logger->notice('An account was linked', ['member' => $issuer->id, 'channel' => $channel]);
-            $this->tellOthers($issuer->id, $channel, sprintf(t('link.linked'), self::messenger($channel)));
-            return sprintf(t('link.linked'), self::messenger($channel));
+            $this->members->moveMessengerAccount($messenger, $externalId, $issuer->id);
+            $this->links->log($issuer->id, 'link', $messenger, $externalId);
+            $this->logger->notice('An account was linked', ['member' => $issuer->id, 'channel' => $messenger]);
+            $this->tellOthers($issuer->id, $messenger, sprintf(t('link.linked'), self::messengerTitle($messenger)));
+            return sprintf(t('link.linked'), self::messengerTitle($messenger));
         }
         if ($holder->id === $issuer->id) {
             return t('link.already');
@@ -220,17 +220,17 @@ final class AccountLinks implements CallbackHandler {
             // a former owner may have been merged: whose personal secrets are hidden is read anew
             $this->agentOwners->forget();
         }
-        $this->links->log($stays->id, 'merge', $channel, $externalId, $leaves->id, $report);
+        $this->links->log($stays->id, 'merge', $messenger, $externalId, $leaves->id, $report);
         $this->logger->notice('Members were merged', ['from' => $leaves->id, 'into' => $stays->id, 'renamed' => count($report['renamed'])]);
-        $text = sprintf(t('link.merged'), self::messenger($channel), self::nameOf($leaves));
-        $this->tellOthers($stays->id, $channel, $text);
+        $text = sprintf(t('link.merged'), self::messengerTitle($messenger), self::nameOf($leaves));
+        $this->tellOthers($stays->id, $messenger, $text);
         return $text;
     }
 
     /** spec: brief/participants.md#связь-аккаунтов — the person learns of the link in every messenger they have */
     private function tellOthers(int $memberId, string $except, string $text): void {
-        foreach ($this->members->messengerAccounts($memberId) as $channel => $id) {
-            if ($channel !== $except && ($chat = HomeMessenger::chatOf($channel, $id)) !== null) {
+        foreach ($this->members->messengerAccounts($memberId) as $messenger => $id) {
+            if ($messenger !== $except && ($chat = HomeMessenger::chatOf($messenger, $id)) !== null) {
                 $this->tell($chat, $text);
             }
         }
@@ -238,7 +238,7 @@ final class AccountLinks implements CallbackHandler {
 
     private function tell(string $chat, string $text): void {
         try {
-            $this->channel->send(new OutgoingMessage($chat, $text));
+            $this->messenger->send(new OutgoingMessage($chat, $text));
         } catch (Throwable $e) {
             $this->logger->notice('A note about a link was not sent', ['error' => $e->getMessage()]);
         }
@@ -247,7 +247,7 @@ final class AccountLinks implements CallbackHandler {
     private function settled(IncomingCallback $callback, string $outcome): void {
         $message = $callback->messageId;
         if ($message !== null) {
-            self::quietly(fn() => $this->channel->edit($callback->chatId, $message, $outcome), null);
+            self::quietly(fn() => $this->messenger->edit($callback->chatId, $message, $outcome), null);
         }
     }
 
@@ -258,8 +258,8 @@ final class AccountLinks implements CallbackHandler {
         }
         $mine = $this->members->messengerAccounts($member->id);
         $place = 0;
-        foreach ($this->configured->all() as $channel => $id) {
-            if (($mine[$channel] ?? null) === $id) {
+        foreach ($this->configured->all() as $messenger => $id) {
+            if (($mine[$messenger] ?? null) === $id) {
                 return $place;
             }
             $place++;
@@ -276,8 +276,8 @@ final class AccountLinks implements CallbackHandler {
     }
 
     /** How a messenger is named to a person. */
-    public static function messenger(string $channel): string {
-        return $channel === 'ws' ? 'WebSocket API' : ucfirst($channel);
+    public static function messengerTitle(string $messenger): string {
+        return $messenger === 'ws' ? 'WebSocket API' : ucfirst($messenger);
     }
 
     /** A code as the person may type it: any case, spaces and dashes do not count. */
@@ -292,8 +292,8 @@ final class AccountLinks implements CallbackHandler {
     /** @param array<string, string> $identities */
     private static function list(array $identities): string {
         $parts = [];
-        foreach ($identities as $channel => $id) {
-            $parts[] = self::messenger($channel) . ' ' . $id;
+        foreach ($identities as $messenger => $id) {
+            $parts[] = self::messengerTitle($messenger) . ' ' . $id;
         }
         return $parts === [] ? '—' : implode(', ', $parts);
     }

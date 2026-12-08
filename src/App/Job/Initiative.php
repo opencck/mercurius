@@ -49,7 +49,7 @@ final class Initiative {
      * Brings the owner's initiative job in line with the setting: '' pauses it; a schedule creates or reschedules it.
      * False when the schedule cannot be read; nothing is changed then.
      */
-    public function sync(Member $agentOwner, string $channel, string $chatId, string $schedule): bool {
+    public function sync(Member $agentOwner, string $messenger, string $chatId, string $schedule): bool {
         $schedule = trim($schedule);
         $job = null;
         foreach ($this->jobs->list($agentOwner->id) as $candidate) {
@@ -74,7 +74,7 @@ final class Initiative {
         }
         $next = $parsed->next(($this->now)(), $this->zone, true);
         if ($job === null) {
-            $this->jobs->create($agentOwner->id, $channel, $chatId, $this->title, t($this->promptKey), (string) $parsed, $next);
+            $this->jobs->create($agentOwner->id, $messenger, $chatId, $this->title, t($this->promptKey), (string) $parsed, $next);
             return true;
         }
         if ($job->schedule !== (string) $parsed || $job->status !== Job::ACTIVE) {

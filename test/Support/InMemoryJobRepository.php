@@ -16,9 +16,9 @@ final class InMemoryJobRepository implements JobRepository {
     /** @var array<int, array<string, DateTimeImmutable>> */
     public array $deliveries = [];
 
-    public function create(int $memberId, string $channel, string $chatId, string $title, string $prompt, string $schedule, ?DateTimeImmutable $nextRunAt, ?string $origin = null, string $threadId = ''): Job {
+    public function create(int $memberId, string $messenger, string $chatId, string $title, string $prompt, string $schedule, ?DateTimeImmutable $nextRunAt, ?string $origin = null, string $threadId = ''): Job {
         $id = count($this->jobs) + 1;
-        return $this->jobs[$id] = new Job($id, $memberId, $channel, $chatId, $title, $prompt, $schedule, $nextRunAt, 0, null, null, Job::ACTIVE, origin: $origin, threadId: $threadId);
+        return $this->jobs[$id] = new Job($id, $memberId, $messenger, $chatId, $title, $prompt, $schedule, $nextRunAt, 0, null, null, Job::ACTIVE, origin: $origin, threadId: $threadId);
     }
 
     public function setHookFilter(int $id, string $filter): bool {
@@ -35,7 +35,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->channel, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId, $deliver, $chat, $thread);
+        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId, $deliver, $chat, $thread);
         return true;
     }
 
@@ -66,7 +66,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->channel, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $projectId, $j->deliver, $j->deliverChat, $j->deliverThread);
+        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $projectId, $j->deliver, $j->deliverChat, $j->deliverThread);
         return true;
     }
 
@@ -133,7 +133,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->channel, $j->chatId, $title, $prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $origin ?? $j->origin, $origin === null && $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId);
+        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $title, $prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $origin ?? $j->origin, $origin === null && $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId);
         return true;
     }
 
@@ -142,7 +142,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->channel, $j->chatId, $j->title, $j->prompt, $schedule, $next, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId);
+        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $schedule, $next, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId);
         return true;
     }
 
@@ -234,7 +234,7 @@ final class InMemoryJobRepository implements JobRepository {
         return new Job(
             $j->id,
             $j->memberId,
-            $j->channel,
+            $j->messenger,
             $j->chatId,
             $j->title,
             $j->prompt,

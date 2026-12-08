@@ -39,7 +39,7 @@ final class InitiativeTest extends AsyncTestCase {
         $zone = new DateTimeZone('UTC');
         return new JobScheduler(
             $this->jobs, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations,
-            $this->stack->members, $this->stack->policies, $this->stack->registry, $this->stack->channel, 'test/model',
+            $this->stack->members, $this->stack->policies, $this->stack->registry, $this->stack->messenger, 'test/model',
             $zone, null, new NullLogger(), fn(): DateTimeImmutable => $this->now,
             budget: new ProactiveBudget($perDay, $zone, fn(): DateTimeImmutable => $this->now),
         );
@@ -53,17 +53,17 @@ final class InitiativeTest extends AsyncTestCase {
 
         $scheduler->tick(true);
 
-        self::assertCount(2, $this->stack->channel->texts('send'), 'two a day');
+        self::assertCount(2, $this->stack->messenger->texts('send'), 'two a day');
         self::assertCount(1, $this->jobs->pendingReports(), 'the third waits');
 
         $this->now = $this->now->modify('+1 hour');
         $scheduler->tick(true);
-        self::assertCount(2, $this->stack->channel->texts('send'), 'still the same day');
+        self::assertCount(2, $this->stack->messenger->texts('send'), 'still the same day');
 
         $this->now = new DateTimeImmutable('2026-11-18 00:05:00 UTC');
         $scheduler->tick(true);
-        self::assertCount(3, $this->stack->channel->texts('send'), 'the next day it comes');
-        self::assertStringContainsString('Отчёт 3', implode("\n", $this->stack->channel->texts('send')));
+        self::assertCount(3, $this->stack->messenger->texts('send'), 'the next day it comes');
+        self::assertStringContainsString('Отчёт 3', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testNoCapWhenZero(): void {
@@ -74,7 +74,7 @@ final class InitiativeTest extends AsyncTestCase {
 
         $scheduler->tick(true);
 
-        self::assertCount(2, $this->stack->channel->texts('send'));
+        self::assertCount(2, $this->stack->messenger->texts('send'));
     }
 
     public function testTheInitiativeJobFollowsTheSetting(): void {

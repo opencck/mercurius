@@ -36,7 +36,7 @@ use function Amp\delay;
 final class DeviceChatTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
     private InMemoryMachineRepository $machines;
-    private WebsocketMessenger $channel;
+    private WebsocketMessenger $messenger;
     private DeviceChat $chat;
     private Member $agentOwner;
     /** @var list<IncomingMessage> */
@@ -51,9 +51,9 @@ final class DeviceChatTest extends AsyncTestCase {
         $this->members = new InMemoryMemberRepository();
         $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->machines = new InMemoryMachineRepository();
-        $this->channel = new WebsocketMessenger();
+        $this->messenger = new WebsocketMessenger();
         $gateway = new ApiGateway(
-            $this->channel,
+            $this->messenger,
             new ApiKeys(new InMemoryApiKeyRepository(), $this->members),
             function (IncomingMessage $m): void {
                 $this->messages[] = $m;
@@ -90,7 +90,7 @@ final class DeviceChatTest extends AsyncTestCase {
         [$server] = $this->link($device);
         self::assertTrue($this->chat->open($device, $server));
 
-        $this->channel->send(new OutgoingMessage('ws:p' . $this->agentOwner->id, 'hello from the agent'));
+        $this->messenger->send(new OutgoingMessage('ws:p' . $this->agentOwner->id, 'hello from the agent'));
         delay(0.05);
 
         $first = $this->heard[0] ?? null;

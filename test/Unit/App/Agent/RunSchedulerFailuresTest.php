@@ -38,7 +38,7 @@ final class RunSchedulerFailuresTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         self::assertSame(RunStatus::Failed, self::status($stack, 1));
-        $edits = $stack->channel->texts('edit');
+        $edits = $stack->messenger->texts('edit');
         self::assertSame(\Mercurius\I18n\t(RunScheduler::CRASHED), end($edits));
 
         $stack->transcript->beforeToolResult = null;
@@ -71,7 +71,7 @@ final class RunSchedulerFailuresTest extends AsyncTestCase {
             ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}')),
         ]), maxMessageLength: 50);
         $stack->registry->register(new FakeTool('slow', delay: 3.0));
-        $stack->channel->sendDelay = 0.1;
+        $stack->messenger->sendDelay = 0.1;
 
         $stack->say('длинный ответ');
         delay(0.25);
@@ -125,7 +125,7 @@ final class RunSchedulerFailuresTest extends AsyncTestCase {
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        self::assertContains(\Mercurius\I18n\t(RunScheduler::NOT_STARTED), $stack->channel->texts('send'));
+        self::assertContains(\Mercurius\I18n\t(RunScheduler::NOT_STARTED), $stack->messenger->texts('send'));
     }
 
     /** I4: a message right after /stop starts a new run instead of vanishing into the stopped one. */

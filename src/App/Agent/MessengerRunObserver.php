@@ -52,7 +52,7 @@ final class MessengerRunObserver implements RunObserver {
 
     /** @param (Closure(): float)|null $clock */
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly string $chatId,
         private readonly ?string $replyTo = null,
         private readonly float $editInterval = 1.5,
@@ -82,18 +82,18 @@ final class MessengerRunObserver implements RunObserver {
     public function start(?string $notice = null): void {
         $this->started = true;
         $this->startedAt = ($this->clock)();
-        $this->channel->typing($this->chatId);
+        $this->messenger->typing($this->chatId);
         // spec: brief/channels.md#slack-ответ-статус-и-стрим — a messenger with sessions shows that the agent works, and a
         //      native stream shows the steps and the answer instead of a status message edited again and again
         //      a run that may stay silent (a free group nobody addressed) shows its work from its first step or text
         if (!$this->silenceAllowed) {
             $this->working();
         }
-        if ($this->channel instanceof \Mercurius\Messenger\AnswerStreamMessenger && $this->threadId !== null) {
-            $this->stream = $this->channel->startStream($this->chatId, $this->threadId, '');
+        if ($this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger && $this->threadId !== null) {
+            $this->stream = $this->messenger->startStream($this->chatId, $this->threadId, '');
             if ($this->stream !== null) {
                 $this->messageId = null;
-                if ($notice !== null && !$this->channel->appendStream($this->chatId, $this->stream, $notice . "\n\n")) {
+                if ($notice !== null && !$this->messenger->appendStream($this->chatId, $this->stream, $notice . "\n\n")) {
                     $this->stream = null;
                 }
             }
@@ -104,12 +104,12 @@ final class MessengerRunObserver implements RunObserver {
         // spec: brief/agent-loop.md#канал — a channel that cannot edit gets no status message, only what is final
         if (!$this->capabilities()->canEdit) {
             if ($notice !== null) {
-                $this->channel->send(new OutgoingMessage($this->chatId, $notice, $this->replyTo, threadId: $this->threadId));
+                $this->messenger->send(new OutgoingMessage($this->chatId, $notice, $this->replyTo, threadId: $this->threadId));
             }
             $this->messageId = null;
             return;
         }
-        $result = $this->channel->send(new OutgoingMessage($this->chatId, $notice ?? self::PLACEHOLDER, $this->replyTo, threadId: $this->threadId));
+        $result = $this->messenger->send(new OutgoingMessage($this->chatId, $notice ?? self::PLACEHOLDER, $this->replyTo, threadId: $this->threadId));
         $this->messageId = $result->success ? $result->messageId : null;
     }
 
@@ -125,9 +125,9 @@ final class MessengerRunObserver implements RunObserver {
         }
         $this->working();
         $stream = $this->stream;
-        if ($stream !== null && $this->channel instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
+        if ($stream !== null && $this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
             $this->closeStep();
-            if ($this->channel->appendStream($this->chatId, $stream, trim($text) . "\n\n")) {
+            if ($this->messenger->appendStream($this->chatId, $stream, trim($text) . "\n\n")) {
                 return;
             }
             $this->sendPart($run, trim($text), ParseMode::Markdown);
@@ -137,7 +137,7 @@ final class MessengerRunObserver implements RunObserver {
         $parts = (new TextSplitter($this->capabilities()->maxMessageLength))->split(trim($text));
         $first = array_shift($parts) ?? trim($text);
         // a commentary sitting out a flood counts as kept: it is not sent a second time
-        $kept = $messageId !== null && $this->delivered(fn(): SendResult => $this->channel->edit($this->chatId, $messageId, $first, ParseMode::Markdown)) !== false;
+        $kept = $messageId !== null && $this->delivered(fn(): SendResult => $this->messenger->edit($this->chatId, $messageId, $first, ParseMode::Markdown)) !== false;
         if ($kept) {
             $this->remember($run, $messageId);
         } else {
@@ -146,7 +146,7 @@ final class MessengerRunObserver implements RunObserver {
         foreach ($parts as $part) {
             $this->sendPart($run, $part, ParseMode::Markdown);
         }
-        $result = $this->capabilities()->canEdit ? $this->channel->send(new OutgoingMessage($this->chatId, self::PLACEHOLDER, threadId: $this->threadId)) : null;
+        $result = $this->capabilities()->canEdit ? $this->messenger->send(new OutgoingMessage($this->chatId, self::PLACEHOLDER, threadId: $this->threadId)) : null;
         $this->messageId = $result !== null && $result->success ? $result->messageId : null;
         $this->lastEdit = 0.0;
     }
@@ -193,7 +193,7 @@ final class MessengerRunObserver implements RunObserver {
             return;
         }
         if ($this->messageId !== null) {
-            $this->channel->edit($this->chatId, $this->messageId, $text);
+            $this->messenger->edit($this->chatId, $this->messageId, $text);
         }
     }
 
@@ -227,13 +227,13 @@ final class MessengerRunObserver implements RunObserver {
         }
         if ($reason === StopReason::Answered && str_starts_with(ltrim($finalText), '[SILENT]')) {
             $stream = $this->stream;
-            if ($stream !== null && $this->channel instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
+            if ($stream !== null && $this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
                 $this->closeStep();
-                $this->channel->stopStream($this->chatId, $stream);
+                $this->messenger->stopStream($this->chatId, $stream);
                 $this->stream = null;
             }
             if ($this->messageId !== null) {
-                $this->channel->delete($this->chatId, $this->messageId);
+                $this->messenger->delete($this->chatId, $this->messageId);
             }
             $this->logger->info('Run stayed silent', ['run' => $run->id, 'chat' => $this->chatId]);
             return;
@@ -253,7 +253,7 @@ final class MessengerRunObserver implements RunObserver {
         // spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — more than 8 parts go as a file: a flood
         //       of messages is hard to read and hits the messenger's limits; the references have no such rule
         if (count($parts) > self::MAX_PARTS) {
-            $file = $this->channel->sendFile($this->chatId, sprintf('answer-%d.md', $run->id), $finalText, null, $this->threadId);
+            $file = $this->messenger->sendFile($this->chatId, sprintf('answer-%d.md', $run->id), $finalText, null, $this->threadId);
             if ($file->success) {
                 $finalText = $parts[0] . "\n\n" . t('agent.channel_run_observer.answer_in_file');
                 $parts = $splitter->split($finalText);
@@ -272,7 +272,7 @@ final class MessengerRunObserver implements RunObserver {
             $then = function (bool $ok) use ($run, $messageId, $parts, $mode, $obligation): void {
                 $ok ? $this->firstDelivered($run, $messageId, null, $parts, $mode, $obligation) : $this->notDelivered($run, $obligation);
             };
-            $edited = $this->delivered(fn(): SendResult => $this->channel->edit($this->chatId, $messageId, $first, $mode), $then);
+            $edited = $this->delivered(fn(): SendResult => $this->messenger->edit($this->chatId, $messageId, $first, $mode), $then);
             if ($edited === null) {
                 return;
             }
@@ -303,7 +303,7 @@ final class MessengerRunObserver implements RunObserver {
         }
         $this->logger->info('Run answer delivered', ['run' => $run->id, 'chat' => $this->chatId, 'how' => $edited !== null ? 'edit' : 'send'] + ($edited !== null ? ['message' => $edited] : []));
         if ($preview !== null) {
-            $this->channel->edit($this->chatId, $preview, \Mercurius\I18n\t(self::ANSWER_BELOW), ParseMode::Plain);
+            $this->messenger->edit($this->chatId, $preview, \Mercurius\I18n\t(self::ANSWER_BELOW), ParseMode::Plain);
         }
         $this->note($obligation, fn(int $id) => $this->deliveries?->progress($id, 1));
         $this->sendRest($run, $parts, $mode, $obligation, 1);
@@ -353,7 +353,7 @@ final class MessengerRunObserver implements RunObserver {
             return null;
         }
         try {
-            $id = $this->deliveries->open($run->id, $this->channel->name(), $this->chatId, $this->threadId, $this->replyTo, $text, $mode->value);
+            $id = $this->deliveries->open($run->id, $this->messenger->name(), $this->chatId, $this->threadId, $this->replyTo, $text, $mode->value);
             $this->deliveries->attempting($id);
             return $id;
         } catch (\Throwable $e) {
@@ -382,11 +382,11 @@ final class MessengerRunObserver implements RunObserver {
         $this->closeStep();
         $stream = $this->stream;
         $this->stream = null;
-        if ($stream === null || !$this->channel instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
+        if ($stream === null || !$this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
             return false;
         }
         $feedback = $reason === StopReason::Answered && $this->feedback !== null ? $this->feedback . ':' . $run->id : null;
-        if (!$this->channel->stopStream($this->chatId, $stream, $finalText, $feedback)) {
+        if (!$this->messenger->stopStream($this->chatId, $stream, $finalText, $feedback)) {
             $this->logger->info('The answer did not fit the stream; it goes as messages', ['run' => $run->id]);
             return false;
         }
@@ -399,11 +399,11 @@ final class MessengerRunObserver implements RunObserver {
     /** A new step of the run in the stream; the one before it is done. */
     private function openStep(string $kind, string $title): void {
         $this->closeStep();
-        if ($this->stream === null || !$this->channel instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
+        if ($this->stream === null || !$this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
             return;
         }
         $id = $kind . ++$this->steps;
-        if ($this->channel->streamStep($this->chatId, $this->stream, $id, $title, \Mercurius\Messenger\StepState::Running)) {
+        if ($this->messenger->streamStep($this->chatId, $this->stream, $id, $title, \Mercurius\Messenger\StepState::Running)) {
             $this->step = [$id, $title];
         }
     }
@@ -411,8 +411,8 @@ final class MessengerRunObserver implements RunObserver {
     private function closeStep(): void {
         $step = $this->step;
         $this->step = null;
-        if ($step !== null && $this->stream !== null && $this->channel instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
-            $this->channel->streamStep($this->chatId, $this->stream, $step[0], $step[1], \Mercurius\Messenger\StepState::Done);
+        if ($step !== null && $this->stream !== null && $this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
+            $this->messenger->streamStep($this->chatId, $this->stream, $step[0], $step[1], \Mercurius\Messenger\StepState::Done);
         }
     }
 
@@ -426,14 +426,14 @@ final class MessengerRunObserver implements RunObserver {
 
     /** The state of the session where the messenger shows it; best effort. */
     private function status(\Mercurius\Messenger\SessionStatus $status): void {
-        if ($this->channel instanceof \Mercurius\Messenger\SessionStatusMessenger) {
-            $this->channel->setStatus($this->chatId, $this->threadId, $status);
+        if ($this->messenger instanceof \Mercurius\Messenger\SessionStatusMessenger) {
+            $this->messenger->setStatus($this->chatId, $this->threadId, $status);
         }
     }
 
     /** What the channel of this chat can do: a chat of the WebSocket API has its own limits. */
     private function capabilities(): \Mercurius\Messenger\Capabilities {
-        return \OpenCCK\App\Service\MessengerLimits::of($this->channel, $this->chatId);
+        return \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $this->chatId);
     }
 
     /** A group or a channel: the channel of the chat tells it. spec: brief/channels.md#место-и-вид-чата */
@@ -451,7 +451,7 @@ final class MessengerRunObserver implements RunObserver {
         /** @var \ArrayObject<int, string> $id the id of the sent message, once there is one */
         $id = new \ArrayObject();
         $sent = $this->delivered(function () use ($text, $mode, $replyTo, $id): SendResult {
-            $result = $this->channel->send(new OutgoingMessage($this->chatId, $text, $replyTo, $mode, threadId: $this->threadId));
+            $result = $this->messenger->send(new OutgoingMessage($this->chatId, $text, $replyTo, $mode, threadId: $this->threadId));
             if ($result->messageId !== null) {
                 $id[0] = $result->messageId;
             }
@@ -475,7 +475,7 @@ final class MessengerRunObserver implements RunObserver {
             return;
         }
         try {
-            $this->messages->record($run->id, $this->channel->name(), $this->chatId, $messageId);
+            $this->messages->record($run->id, $this->messenger->name(), $this->chatId, $messageId);
         } catch (\Throwable $e) {
             $this->logger->warning('Run message was not remembered', ['run' => $run->id, 'error' => $e::class]);
         }
@@ -532,7 +532,7 @@ final class MessengerRunObserver implements RunObserver {
         }
         // While streaming the text is cut, not split: continuations would multiply with every edit.
         $limit = $this->capabilities()->maxMessageLength;
-        $result = $this->channel->edit($this->chatId, $messageId, mb_strlen($text) > $limit ? mb_substr($text, 0, $limit - 2) . ' ' . self::PLACEHOLDER : $text, $mode);
+        $result = $this->messenger->edit($this->chatId, $messageId, mb_strlen($text) > $limit ? mb_substr($text, 0, $limit - 2) . ' ' . self::PLACEHOLDER : $text, $mode);
         if (!$result->success) {
             $this->logger->notice('Run status was not shown', ['chat' => $this->chatId, 'message' => $messageId, 'kind' => $result->errorKind?->value]);
         }

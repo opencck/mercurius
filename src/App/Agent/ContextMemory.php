@@ -47,8 +47,8 @@ final class ContextMemory {
      * The file of the place a conversation is in: the project's when the chat (or topic, or task) is bound to one the
      * person has access to; else, outside a private chat, the place's own. A private chat without a project has none.
      */
-    public function shared(Member $member, string $channel, string $chatId, string $threadId, bool $private): ?MemoryPlace {
-        $project = $member->role->may(Permission::Projects) ? $this->projects->active($channel, $chatId, $threadId) : null;
+    public function shared(Member $member, string $messenger, string $chatId, string $threadId, bool $private): ?MemoryPlace {
+        $project = $member->role->may(Permission::Projects) ? $this->projects->active($messenger, $chatId, $threadId) : null;
         if ($project !== null) {
             if ($project->levelOf($member, $this->projects->memberLevel($project->id, $member->id)) === null) {
                 return null;
@@ -60,12 +60,12 @@ final class ContextMemory {
             return null;
         }
         $holder = ($this->ownerId)();
-        return $holder === null ? null : new MemoryPlace($holder, 'places/' . self::key($channel, $chatId, $threadId) . '/' . self::FILE, MemoryPlace::PLACE);
+        return $holder === null ? null : new MemoryPlace($holder, 'places/' . self::key($messenger, $chatId, $threadId) . '/' . self::FILE, MemoryPlace::PLACE);
     }
 
     /** The folder of a place: its channel, chat and topic, in letters a path may hold. */
-    public static function key(string $channel, string $chatId, string $threadId): string {
-        $key = $channel . '_' . $chatId . ($threadId === '' ? '' : '_' . $threadId);
+    public static function key(string $messenger, string $chatId, string $threadId): string {
+        $key = $messenger . '_' . $chatId . ($threadId === '' ? '' : '_' . $threadId);
         return (string) preg_replace('~[^A-Za-z0-9_-]~', '_', $key);
     }
 

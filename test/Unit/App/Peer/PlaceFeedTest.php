@@ -22,7 +22,7 @@ final class PlaceFeedTest extends TestCase {
         $this->repository = new InMemoryPlaceFeedRepository();
         $this->feed = new PlaceFeed(
             $this->repository,
-            static fn(string $channel, string $chatId): bool => $chatId === '-100' || $chatId === '42',
+            static fn(string $messenger, string $chatId): bool => $chatId === '-100' || $chatId === '42',
             static fn(string $chatId): string => 'telegram',
             static fn(): DateTimeImmutable => new DateTimeImmutable('2026-12-04T10:00:00Z'),
         );
@@ -44,7 +44,7 @@ final class PlaceFeedTest extends TestCase {
         $this->feed->heard(self::said('смотри кадр', attachments: [$photo]));
 
         $entry = $this->entries()[0];
-        self::assertSame(['telegram', '-100', '12', '5', PlaceFeedEntry::PERSON, 'Аня', 'смотри кадр', '3', '7'], [$entry->channel, $entry->chatId, $entry->threadId, $entry->messageId, $entry->author, $entry->name, $entry->text, $entry->replyTo, $entry->userId]);
+        self::assertSame(['telegram', '-100', '12', '5', PlaceFeedEntry::PERSON, 'Аня', 'смотри кадр', '3', '7'], [$entry->messenger, $entry->chatId, $entry->threadId, $entry->messageId, $entry->author, $entry->name, $entry->text, $entry->replyTo, $entry->userId]);
         self::assertSame([['kind' => 'photo', 'name' => 'photo-5.jpg', 'mime' => 'image/jpeg', 'size' => 1200, 'fileId' => 'AgACphoto', 'duration' => null, 'width' => 1280, 'height' => 720, 'kept' => false]], $entry->files);
         self::assertNull($this->repository->kept($entry->id, 0), 'the file of a person is not copied: it is taken from the messenger when asked');
     }
@@ -120,7 +120,7 @@ final class PlaceFeedTest extends TestCase {
 
         $entries = $this->entries();
         self::assertSame([['a2a', 'a2a-9', 'ctx-1', 'task-1:in', 'person', 'claude', 'сделай кадр'], ['a2a', 'a2a-9', 'ctx-1', 'task-1:file:0', 'bot', '', '']],
-            array_map(static fn(PlaceFeedEntry $e): array => [$e->channel, $e->chatId, $e->threadId, $e->messageId, $e->author, $e->name, $e->text], array_slice($entries, 0, 2)));
+            array_map(static fn(PlaceFeedEntry $e): array => [$e->messenger, $e->chatId, $e->threadId, $e->messageId, $e->author, $e->name, $e->text], array_slice($entries, 0, 2)));
         self::assertSame("PNG", $this->repository->kept($entries[0]->id, 0));
         self::assertSame('agent-9', $entries[0]->userId);
         self::assertSame("JPEG", $this->repository->kept($entries[1]->id, 0));

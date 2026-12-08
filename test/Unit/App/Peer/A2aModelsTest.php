@@ -74,7 +74,7 @@ final class A2aModelsTest extends AsyncTestCase {
         $peers = new InMemoryPeerRepository();
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
         $this->server = new A2aServer($peers, $follower->members, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', self::FOLLOWER, 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance');
-        $network = new PeerNetwork($peers, $follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->channel, self::FOLLOWER, new NullLogger(), $this->followerKey, static fn(): ?Member => null);
+        $network = new PeerNetwork($peers, $follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->messenger, self::FOLLOWER, new NullLogger(), $this->followerKey, static fn(): ?Member => null);
         $network->allow('leader', $this->leaderKey->fingerprint(), Role::user());
         $id = $peers->memberByFingerprint($this->leaderKey->fingerprint());
         $leader = $id === null ? null : $follower->members->find($id);

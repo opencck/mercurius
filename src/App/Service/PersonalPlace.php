@@ -28,10 +28,10 @@ final class PersonalPlace {
     private ?Closure $toAgent = null;
 
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly MemberRepository $members,
         /** the channel where people have private chats */
-        private readonly string $channelName,
+        private readonly string $messengerName,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 
@@ -51,8 +51,8 @@ final class PersonalPlace {
                 return $this->toAgent !== null && ($this->toAgent)($to, $text);
             }
             // spec: brief/channels.md#домашний-канал — where the person wrote from last, else at home
-            $chat = HomeMessenger::personChat($this->members, $to->id, $this->channelName)[1] ?? null;
-            return $chat !== null && $this->channel->send(new OutgoingMessage($chat, $text, buttons: $buttons))->success;
+            $chat = HomeMessenger::personChat($this->members, $to->id, $this->messengerName)[1] ?? null;
+            return $chat !== null && $this->messenger->send(new OutgoingMessage($chat, $text, buttons: $buttons))->success;
         } catch (Throwable $e) {
             $this->logger->warning('A member was not told', ['member' => $to->id, 'error' => $e::class]);
             return false;

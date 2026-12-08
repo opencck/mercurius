@@ -14,7 +14,7 @@ use function Mercurius\I18n\t;
  */
 final class PublicChannel {
     public function __construct(
-        public readonly string $channel,
+        public readonly string $messenger,
         public readonly string $chatId,
         public readonly string $title,
         public readonly bool $canPost,

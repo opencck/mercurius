@@ -34,14 +34,14 @@ final class OwnFactsTest extends AsyncTestCase {
         $members->decideVisitor($petya->id, Role::user(), MemberStatus::Active);
         $store = new InMemoryMemoryStore();
         $proposals = new Proposals($store, new TextAnalyzer(), new ContentScreen(), 'k');
-        $channel = new FakeMessenger(4096);
-        $cards = new MemoryCards($proposals, $store, $channel, '42', $members);
-        $router = new CallbackRouter($channel, '42', [MemoryCards::PREFIX => $cards, MemoryCards::FORGET => $cards], openPrefixes: [MemoryCards::PREFIX, MemoryCards::FORGET]);
+        $messenger = new FakeMessenger(4096);
+        $cards = new MemoryCards($proposals, $store, $messenger, '42', $members);
+        $router = new CallbackRouter($messenger, '42', [MemoryCards::PREFIX => $cards, MemoryCards::FORGET => $cards], openPrefixes: [MemoryCards::PREFIX, MemoryCards::FORGET]);
 
         // a new fact is written at once; the notice goes to the one whose memory it is, and they may forget it
         $own = $proposals->propose('add', null, 'Вася пьёт чай без сахара', 'сказал сам', [Audience::member($vasya->id)], $vasya->id, null);
         $cards->show($own);
-        self::assertSame('77', $channel->log[0][1] ?? null, 'the notice goes to Vasya, not the owner');
+        self::assertSame('77', $messenger->log[0][1] ?? null, 'the notice goes to Vasya, not the owner');
         $factId = (int) $own->factId;
         $router->handleCallback(new IncomingCallback('telegram', 'cb0', '88', '88', 'Петя', '1', sprintf('mf:%d:f', $factId), 'u0'));
         self::assertNotNull($store->fact($factId), 'another member cannot forget it');
@@ -60,7 +60,7 @@ final class OwnFactsTest extends AsyncTestCase {
         $agentOwnersFact = $store->addFact(Audience::AGENT_OWNER, 'knowledge', 'Владелец живёт в Паттайе', ['патт'], 0.6, 'agent', null);
         $agentOwners = $proposals->propose('change', $agentOwnersFact->id, 'Владелец живёт в Бангкоке', 'сказал сам', [Audience::AGENT_OWNER], $agentOwner->id, null);
         $cards->show($agentOwners);
-        self::assertSame('42', (array_slice($channel->log, -1)[0] ?? ['', '', ''])[1], 'the owner\'s facts stay with the owner');
+        self::assertSame('42', (array_slice($messenger->log, -1)[0] ?? ['', '', ''])[1], 'the owner\'s facts stay with the owner');
         $router->handleCallback(new IncomingCallback('telegram', 'cb4', '77', '77', 'Вася', '3', sprintf('mp:%d:a', $agentOwners->id), 'u4'));
         self::assertSame('pending', $store->proposal($agentOwners->id)?->status);
     }

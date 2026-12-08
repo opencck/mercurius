@@ -122,7 +122,7 @@ final class SpendingTool implements Tool {
             if ($meta === null) {
                 return ToolResult::error(t('tool.spending.no_place'));
             }
-            $place = [$meta->channel, $meta->chatId, $meta->threadId];
+            $place = [$meta->messenger, $meta->chatId, $meta->threadId];
             $scope[] = $meta->threadId === '' ? t('tool.spending.this_chat') : t('tool.spending.this_topic');
         }
         $query = new \OpenCCK\Domain\Agent\SpendQuery($by, $from, $to, $member, $place);
@@ -197,7 +197,7 @@ final class SpendingTool implements Tool {
         $prefix = '';
         if ($messageId !== null) {
             $meta = $this->conversations?->meta($context->conversationId);
-            $found = $meta === null ? null : $this->messages?->runOf($meta->channel, $meta->chatId, (string) $messageId);
+            $found = $meta === null ? null : $this->messages?->runOf($meta->messenger, $meta->chatId, (string) $messageId);
             if ($found === null) {
                 return ToolResult::error(sprintf(t('tool.spending.neizvestno_kakoy_zapusk_napisal_soobsche'), $messageId));
             }

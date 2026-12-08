@@ -55,7 +55,7 @@ use function Mercurius\I18n\t;
  *      credential, never the body. Here the credential is a signature by the agent's key, the token only opens the entrance; answers are signed too, hermes does not sign them
  */
 final class A2aServer implements JobRuns {
-    public const CHANNEL = 'a2a';
+    public const MESSENGER = 'a2a';
     public const MAX_DEPTH = 3;
     public const MAX_TURNS = 5;
     public const RATE = 60;
@@ -331,11 +331,11 @@ final class A2aServer implements JobRuns {
         $this->tell($task, $state);
     }
 
-    private ?ProjectWatch $channels = null;
+    private ?ProjectWatch $projectWatch = null;
 
     /** spec: brief/network.md#проект-как-канал-для-агентов */
-    public function useProjects(ProjectWatch $channels): void {
-        $this->channels = $channels;
+    public function useProjects(ProjectWatch $projectWatch): void {
+        $this->projectWatch = $projectWatch;
     }
 
     private ?\OpenCCK\App\Service\ProjectPolicies $projectRights = null;
@@ -361,7 +361,7 @@ final class A2aServer implements JobRuns {
         $rights = $this->projectRights;
         if ($rights !== null) {
             $meta = $this->conversations->meta($conversationId);
-            $project = $meta === null ? null : $this->projectsOfChats?->active($meta->channel, $meta->chatId, $meta->threadId);
+            $project = $meta === null ? null : $this->projectsOfChats?->active($meta->messenger, $meta->chatId, $meta->threadId);
             if ($project !== null) {
                 $inProject = $rights->forRun($project, $agent);
                 if ($inProject !== null) {
@@ -380,25 +380,25 @@ final class A2aServer implements JobRuns {
      * @return array<string, mixed>
      */
     private function projects(Member $agent, mixed $id, string $handler, array $params): array {
-        if ($this->channels === null) {
+        if ($this->projectWatch === null) {
             return self::error($id, self::ERR_METHOD_NOT_FOUND, 'projects are not available');
         }
         if ($handler !== 'projects') {
             /** @var mixed $named */
             $named = $params['project'] ?? null;
-            $project = is_string($named) || is_int($named) ? $this->channels->find($agent, (string) $named) : null;
+            $project = is_string($named) || is_int($named) ? $this->projectWatch->find($agent, (string) $named) : null;
             if ($project === null) {
                 return self::error($id, self::ERR_INVALID_PARAMS, 'no such project among the projects of this agent (ListProjects)');
             }
             if ($handler === 'unsubscribe') {
-                $this->channels->unsubscribe($agent, $project);
+                $this->projectWatch->unsubscribe($agent, $project);
             } elseif (($params['work'] ?? false) === true) {
-                $this->channels->enter($agent, $project);
+                $this->projectWatch->enter($agent, $project);
             } else {
-                $this->channels->subscribe($agent, $project);
+                $this->projectWatch->subscribe($agent, $project);
             }
         }
-        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['projects' => $this->channels->available($agent)]];
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['projects' => $this->projectWatch->available($agent)]];
     }
 
     /** @var array<int, list<float>> request times by agent */
@@ -831,7 +831,7 @@ final class A2aServer implements JobRuns {
     }
 
     public function owns(Run $run): bool {
-        return $this->conversations->meta($run->conversationId)?->channel === self::CHANNEL;
+        return $this->conversations->meta($run->conversationId)?->messenger === self::MESSENGER;
     }
 
     public function continueRun(Run $run, bool $decided): void {
@@ -904,12 +904,12 @@ final class A2aServer implements JobRuns {
     private function start(Member $agent, string $taskId, string $contextId, string $text, string $via = 'http', ?int $tokens = null, ?string $project = null): void {
         // spec: brief/network.md#проект-как-канал-для-агентов — a task of an agent runs in its working project (or in the one
         //       it names): the chat of the task is put there before anything looks for the project of the chat
-        $misplaced = $this->channels?->place($agent, 'a2a-' . $agent->id . '-' . $contextId, $project);
+        $misplaced = $this->projectWatch?->place($agent, 'a2a-' . $agent->id . '-' . $contextId, $project);
         if ($misplaced !== null) {
             $this->finishTask($taskId, A2aTask::REJECTED, $misplaced);
             return;
         }
-        $conversation = $this->conversations->openConversation($agent->id, self::CHANNEL, 'a2a-' . $agent->id . '-' . $contextId);
+        $conversation = $this->conversations->openConversation($agent->id, self::MESSENGER, 'a2a-' . $agent->id . '-' . $contextId);
         $this->conversations->setMeta($conversation, PromptBuilder::system($agent, ($this->now)()), $this->model);
         $policy = $this->policyIn($agent, $conversation);
         // spec: brief/network.md#вызов-и-раздача-соседям — the token cap the leader sent is taken as the smaller of the two budgets
@@ -982,7 +982,7 @@ final class A2aServer implements JobRuns {
      *      chains; a task left waiting is failed by the same sweep of stale tasks here
      */
     public function chainAnswered(OutgoingTask $out): void {
-        if ($out->leaderRun === null || $out->channel !== self::CHANNEL) {
+        if ($out->leaderRun === null || $out->messenger !== self::MESSENGER) {
             return;
         }
         $task = $this->peers->taskByRun($out->leaderRun);

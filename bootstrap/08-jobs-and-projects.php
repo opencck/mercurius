@@ -27,9 +27,9 @@ use Mercurius\Memory\Domain\ContentScreen;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
- * @var string $homeChannel
- * @var list<string> $messengerChannels
- * @var Mercurius\Messenger\RoutingMessenger $channel
+ * @var string $homeMessenger
+ * @var list<string> $connectedMessengers
+ * @var Mercurius\Messenger\RoutingMessenger $messenger
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var OpenCCK\App\Agent\Model\ReasoningEfforts $reasoningEfforts
  * @var OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository $reasoningEffortStore
@@ -84,7 +84,7 @@ $memberClock = new \OpenCCK\App\Job\MemberClock($memberPrefs, $agentOwnerZone, $
 $projectPrefs = new \OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository($db);
 $memberClock->useProjects($projectPrefs);
 $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool($memberPrefs, $memberClock, $contextLimitRepository));
-$jobScheduler = new JobScheduler($jobRepository, $loop, $runs, $transcript, $conversations, $members, $policies, $tools, $channel, $llmSettings->model, $agentOwnerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $memberClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
+$jobScheduler = new JobScheduler($jobRepository, $loop, $runs, $transcript, $conversations, $members, $policies, $tools, $messenger, $llmSettings->model, $agentOwnerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $memberClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
     $request = new \Amp\Http\Client\Request($url);
     $request->setTransferTimeout(30);
     $request->setBodySizeLimit(2_000_000);
@@ -100,13 +100,13 @@ $jobScheduler->useSkills($skillLibrary);
 $jobScheduler->useModels(static fn(string $role): string => (string) $modelRoles->model($role));
 // spec: brief/participants.md#контекст-по-месту-и-аудитории — the memory core only for a job that reports to its owner's private chat
 $jobScheduler->useCore(static function (Member $sender, \OpenCCK\Domain\Job\Job $job) use ($scheduler, $members): string {
-    $private = $job->threadId === '' && $members->externalId($sender->id, $job->channel) === $job->chatId;
+    $private = $job->threadId === '' && $members->externalId($sender->id, $job->messenger) === $job->chatId;
     return $private ? $scheduler->coreOf($sender) : '';
 });
 // spec: brief/memory.md#файл-памяти-места — a job of a project gets the project's MEMORY.md
 if ($contextMemory !== null) {
-    $jobScheduler->usePlaceMemory(static function (Member $sender, string $channel, string $chat) use ($contextMemory, $memorySettings): array {
-        $place = $contextMemory->shared($sender, $channel, $chat, '', false);
+    $jobScheduler->usePlaceMemory(static function (Member $sender, string $messenger, string $chat) use ($contextMemory, $memorySettings): array {
+        $place = $contextMemory->shared($sender, $messenger, $chat, '', false);
         if ($place === null || $place->kind !== \OpenCCK\App\Agent\MemoryPlace::PROJECT) {
             return ['', ''];
         }
@@ -114,8 +114,8 @@ if ($contextMemory !== null) {
     });
 }
 // spec: brief/scheduler.md#задания-проекта — a job of a project runs in the name of the project's owner and reports to them
-$personalPlace = new \OpenCCK\App\Service\PersonalPlace($channel, $members, $homeChannel, $logger);
-$jobScheduler->useHomeChannel($homeChannel);
+$personalPlace = new \OpenCCK\App\Service\PersonalPlace($messenger, $members, $homeMessenger, $logger);
+$jobScheduler->useHomeMessenger($homeMessenger);
 $jobScheduler->useProjects($projectRepository);
 $jobScheduler->useInbox(static fn(Member $to, string $text): bool => $personalPlace->tell($to, $text));
 $jobText = new ContentScreen(static fn(string $text): bool => SecretMasker::mask($text) !== $text);
@@ -124,7 +124,7 @@ $jobManage = new JobManageTool($jobRepository, $jobScheduler, $projectRepository
     $approvals->forgetArea('job:' . $jobId);
 });
 // spec: brief/scheduler.md#место-итога-задания — a job reports where its setter chose
-$jobManage->usePlaces($conversations, $members, $messengerChannels);
+$jobManage->usePlaces($conversations, $members, $connectedMessengers);
 $tools->register($jobManage);
 // spec: brief/scheduler.md#разрешения-задания — a job run is not asked by a card: what it lacked is one list after the run
 $loop->useAreas(new \OpenCCK\App\Job\JobAreas($conversations, $projectRepository));
@@ -132,7 +132,7 @@ $jobScheduler->useNeeds(static function (\OpenCCK\Domain\Job\Job $job) use ($app
     $approvals->afterRun($job->status === \OpenCCK\Domain\Job\Job::DONE, 'job:' . $job->id, sprintf('#%d «%s»', $job->id, $job->title));
 });
 // spec: brief/scheduler.md#инициатива-агента — the agent's own initiative on the schedule of INITIATIVE_SCHEDULE
-if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $agentOwnerZone))->sync($configAgentOwner, $homeChannel, $agentOwnerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'INITIATIVE_SCHEDULE') ?? '')) {
+if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $agentOwnerZone))->sync($configAgentOwner, $homeMessenger, $agentOwnerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'INITIATIVE_SCHEDULE') ?? '')) {
     $logger->warning('INITIATIVE_SCHEDULE is not a schedule (daily:HH:MM, every:<minutes>, weekly:...)');
 }
 
@@ -143,7 +143,7 @@ $projectContext->usePrefs($projectPrefs);
 $projectContext->useJobs(static fn(int $projectId): array => array_map(static fn(\OpenCCK\Domain\Job\Job $job): string => JobManageTool::line($job, $jobScheduler), $jobRepository->ofProjects([$projectId])));
 $scheduler->useProjects($projectContext);
 // what a run of a job sends "here" goes where its report goes
-$recipients->useHome(static fn(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?array => $meta->channel === JobScheduler::CHANNEL ? $jobScheduler->homeOf($meta->chatId) : null);
+$recipients->useHome(static fn(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?array => $meta->messenger === JobScheduler::MESSENGER ? $jobScheduler->homeOf($meta->chatId) : null);
 // spec: brief/self-improvement.md#самоулучшение — the agent proposes, the owner accepts; notes come into new prompts
 $improvementRepository = new \OpenCCK\Infrastructure\Repository\PostgresImprovementRepository($db);
 $evalScores = new \OpenCCK\Infrastructure\Repository\PostgresEvalScoreRepository($db);
@@ -158,7 +158,7 @@ $traceReview->useSkills($skillLibrary);
 $tools->register($traceReview);
 $tools->register(new ProjectTool($projectRepository, $conversations, $projectContext));
 $groupRepository = new \OpenCCK\Infrastructure\Repository\PostgresGroupRepository($db);
-$forumTopics = new \OpenCCK\App\Service\ForumTopics($channel, $groupRepository, $projectRepository, $logger);
+$forumTopics = new \OpenCCK\App\Service\ForumTopics($messenger, $groupRepository, $projectRepository, $logger);
 // spec: brief/participants.md#доступ-к-проектам-и-передача — a project passes to another member with their consent: the
 //       taker is told in their private place, the folder of the project follows it into the taker's sandbox
 $projectFolders = $sandbox === null ? null : new \OpenCCK\App\Service\ProjectFolders($sandbox, static function (int $id) use ($members, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
@@ -172,14 +172,14 @@ $projectTransfers = new \OpenCCK\App\Service\ProjectTransfers(
     static function (Member $to, string $text, array $buttons) use ($personalPlace): void {
         $personalPlace->tell($to, $text, $buttons);
     },
-    $channel,
+    $messenger,
     $logger,
 );
 $projectLinks = new \OpenCCK\Infrastructure\Repository\PostgresProjectLinkRepository($db);
 // spec: brief/network.md#проект-как-канал-для-агентов — an agent of the network enters a project, listens to it, leaves it
-$projectChannels = new \OpenCCK\App\Peer\ProjectWatch($projectRepository, $projectLinks);
+$projectWatch = new \OpenCCK\App\Peer\ProjectWatch($projectRepository, $projectLinks);
 $projectEditTool = new ProjectEditTool($projectRepository, $conversations, $forumTopics, $members, $projectTransfers);
-$projectEditTool->useChannels($projectChannels);
+$projectEditTool->useProjectWatch($projectWatch);
 // spec: brief/skills-mcp.md#подстановка-секретов — the agent opens a wider layer of secrets to a project, with the owner's card
 $projectEditTool->useInheritance($secretInheritance, static fn(): ?int => $members->agentOwner()?->id);
 // spec: brief/participants.md#удаление-проекта — a deleted project leaves no folder and no running MCP entries
@@ -231,8 +231,8 @@ $policies->onChange($projectPolicies->reconcileAll(...));
 $roleCatalog->onChange($policies->changed(...));
 // the owner's limits come from the environment: a change there reaches the projects at the start
 $projectPolicies->reconcileAll();
-$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\ForumTopicTool($channel, $conversations));
-$channelRepository = new \OpenCCK\Infrastructure\Repository\PostgresPublicChannelRepository($db);
-$channelRegistry = new \OpenCCK\App\Service\PublicChannelRegistry($channelRepository, $channel, $agentOwnerDirectory, $logger);
-$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\PublicChannelPostTool($channel, $channelRepository));
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\ForumTopicTool($messenger, $conversations));
+$publicChannelRepository = new \OpenCCK\Infrastructure\Repository\PostgresPublicChannelRepository($db);
+$publicChannelRegistry = new \OpenCCK\App\Service\PublicChannelRegistry($publicChannelRepository, $messenger, $agentOwnerDirectory, $logger);
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\PublicChannelPostTool($messenger, $publicChannelRepository));
 $scheduler->useJobRuns($jobScheduler);

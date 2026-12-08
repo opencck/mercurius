@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  */
 final class ForumTopics {
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly GroupRepository $groups,
         private readonly ProjectRepository $projects,
         private readonly LoggerInterface $logger,
@@ -38,21 +38,21 @@ final class ForumTopics {
     /** After a project was created in a conversation; a line for the agent, '' when the chat is not a forum. */
     public function created(Project $project, ConversationMeta $meta): string {
         // spec: brief/channels.md#форум-темы--проекты — topics are an optional part of a channel
-        if (!$this->channel instanceof ForumMessenger || !$this->forum($meta->channel, $meta->chatId)) {
+        if (!$this->messenger instanceof ForumMessenger || !$this->forum($meta->messenger, $meta->chatId)) {
             return '';
         }
-        if ($meta->threadId !== '' && $this->projects->active($meta->channel, $meta->chatId, $meta->threadId) === null) {
-            $this->channel->editTopic($meta->chatId, $meta->threadId, $project->name);
-            $this->projects->activate($meta->channel, $meta->chatId, $project->id, $meta->threadId);
+        if ($meta->threadId !== '' && $this->projects->active($meta->messenger, $meta->chatId, $meta->threadId) === null) {
+            $this->messenger->editTopic($meta->chatId, $meta->threadId, $project->name);
+            $this->projects->activate($meta->messenger, $meta->chatId, $project->id, $meta->threadId);
             $this->logger->notice('Forum topic linked to a project', ['chat' => $meta->chatId, 'thread' => $meta->threadId, 'project' => $project->id]);
             return sprintf(t('service.forum_topics.eta_tema_teper_proekt'), $project->name);
         }
-        $thread = $this->channel->createTopic($meta->chatId, $project->name);
+        $thread = $this->messenger->createTopic($meta->chatId, $project->name);
         if ($thread === null) {
             return t('service.forum_topics.temu_dlya_proekta_sozdat_ne');
         }
-        $this->projects->activate($meta->channel, $meta->chatId, $project->id, $thread);
-        $this->channel->send(new OutgoingMessage($meta->chatId, sprintf(t('service.forum_topics.tema_proekta_zdes_ego_beseda'), $project->name), threadId: $thread));
+        $this->projects->activate($meta->messenger, $meta->chatId, $project->id, $thread);
+        $this->messenger->send(new OutgoingMessage($meta->chatId, sprintf(t('service.forum_topics.tema_proekta_zdes_ego_beseda'), $project->name), threadId: $thread));
         $this->logger->notice('Forum topic created for a project', ['chat' => $meta->chatId, 'thread' => $thread, 'project' => $project->id]);
         return sprintf(t('service.forum_topics.sozdal_temu_dlya_proekta'), $project->name);
     }
@@ -66,12 +66,12 @@ final class ForumTopics {
      * @return array{int, int} topics renamed, topics not renamed
      */
     public function renamed(int $projectId, string $name): array {
-        if (!$this->channel instanceof ForumMessenger) {
+        if (!$this->messenger instanceof ForumMessenger) {
             return [0, 0];
         }
         $counts = [0, 0];
         foreach ($this->projects->topicsOf($projectId) as $topic) {
-            $done = $this->channel->editTopic($topic['chatId'], $topic['threadId'], $name);
+            $done = $this->messenger->editTopic($topic['chatId'], $topic['threadId'], $name);
             $counts[$done ? 0 : 1]++;
             $this->logger->notice('Forum topic renamed with its project', ['chat' => $topic['chatId'], 'thread' => $topic['threadId'], 'project' => $projectId, 'done' => $done]);
         }
@@ -87,12 +87,12 @@ final class ForumTopics {
      * @return array{int, int} topics deleted, topics not deleted
      */
     public function removeTopics(int $projectId): array {
-        if (!$this->channel instanceof ForumMessenger) {
+        if (!$this->messenger instanceof ForumMessenger) {
             return [0, count($this->projects->topicsOf($projectId))];
         }
         $counts = [0, 0];
         foreach ($this->projects->topicsOf($projectId) as $topic) {
-            $done = $this->channel->deleteTopic($topic['chatId'], $topic['threadId']);
+            $done = $this->messenger->deleteTopic($topic['chatId'], $topic['threadId']);
             $counts[$done ? 0 : 1]++;
             $this->logger->notice('Forum topic deleted with its project', ['chat' => $topic['chatId'], 'thread' => $topic['threadId'], 'project' => $projectId, 'done' => $done]);
         }
@@ -103,11 +103,11 @@ final class ForumTopics {
     public function statusChanged(Project $before, string $status): void {
         $closing = $status === Project::DONE && $before->status !== Project::DONE;
         $reopening = $before->status === Project::DONE && $status !== Project::DONE;
-        if ((!$closing && !$reopening) || !$this->channel instanceof ForumMessenger) {
+        if ((!$closing && !$reopening) || !$this->messenger instanceof ForumMessenger) {
             return;
         }
         foreach ($this->projects->topicsOf($before->id) as $topic) {
-            $done = $closing ? $this->channel->closeTopic($topic['chatId'], $topic['threadId']) : $this->channel->reopenTopic($topic['chatId'], $topic['threadId']);
+            $done = $closing ? $this->messenger->closeTopic($topic['chatId'], $topic['threadId']) : $this->messenger->reopenTopic($topic['chatId'], $topic['threadId']);
             $this->logger->notice($closing ? 'Forum topic closed' : 'Forum topic reopened', ['chat' => $topic['chatId'], 'thread' => $topic['threadId'], 'project' => $before->id, 'done' => $done]);
         }
     }
@@ -118,8 +118,8 @@ final class ForumTopics {
      *
      * @param int|null $ownerId null — the agent's owner; otherwise the member who opened it
      */
-    public function opened(string $channel, string $chatId, string $threadId, string $name, ?int $ownerId): ?Project {
-        if (!$this->forum($channel, $chatId) || $this->projects->active($channel, $chatId, $threadId) !== null) {
+    public function opened(string $messenger, string $chatId, string $threadId, string $name, ?int $ownerId): ?Project {
+        if (!$this->forum($messenger, $chatId) || $this->projects->active($messenger, $chatId, $threadId) !== null) {
             return null;
         }
         $name = mb_substr(trim($name), 0, Project::NAME_MAX);
@@ -132,14 +132,14 @@ final class ForumTopics {
                 return null;
             }
         }
-        $this->projects->activate($channel, $chatId, $project->id, $threadId);
-        $this->channel->send(new OutgoingMessage($chatId, sprintf(t('service.forum_topics.svyazal_temu_s_proektom_tsel'), $project->name), threadId: $threadId));
+        $this->projects->activate($messenger, $chatId, $project->id, $threadId);
+        $this->messenger->send(new OutgoingMessage($chatId, sprintf(t('service.forum_topics.svyazal_temu_s_proektom_tsel'), $project->name), threadId: $threadId));
         $this->logger->notice('Forum topic became a project', ['chat' => $chatId, 'thread' => $threadId, 'project' => $project->id]);
         return $project;
     }
 
-    private function forum(string $channel, string $chatId): bool {
-        $group = $this->groups->find($channel, $chatId);
+    private function forum(string $messenger, string $chatId): bool {
+        $group = $this->groups->find($messenger, $chatId);
         return $group !== null && $group->forum && $group->status === Group::APPROVED;
     }
 }

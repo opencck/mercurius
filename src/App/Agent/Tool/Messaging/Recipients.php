@@ -31,7 +31,7 @@ final class Recipients {
     public function __construct(
         private readonly MemberRepository $members,
         /** the channel the people are written to in: their identities there are their chats */
-        private readonly string $channel,
+        private readonly string $messenger,
     ) {}
 
     /**
@@ -185,7 +185,7 @@ final class Recipients {
                 return t('tool.send_file.no_chat');
             }
             $home = $this->home === null ? null : ($this->home)($meta);
-            if ($home === null && $meta->channel === \OpenCCK\App\Job\JobScheduler::CHANNEL) {
+            if ($home === null && $meta->messenger === \OpenCCK\App\Job\JobScheduler::MESSENGER) {
                 return t('tool.send_file.no_chat');
             }
             return $home ?? [$meta->chatId, $meta->threadId === '' ? null : $meta->threadId];
@@ -199,7 +199,7 @@ final class Recipients {
             return is_string($place) ? $place : [$place['chat'], $place['thread']];
         }
         // spec: brief/channels.md#домашний-канал — a person is written to where they wrote from last, else at home
-        $chat = \OpenCCK\App\Service\HomeMessenger::personChat($this->members, $person->id, $this->channel)[1] ?? null;
+        $chat = \OpenCCK\App\Service\HomeMessenger::personChat($this->members, $person->id, $this->messenger)[1] ?? null;
         return $chat === null ? sprintf(t('tool.send_message.no_chat'), $person->displayName ?? '#' . $person->id) : [$chat, null];
     }
 

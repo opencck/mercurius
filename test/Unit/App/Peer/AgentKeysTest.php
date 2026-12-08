@@ -44,7 +44,7 @@ final class AgentKeysTest extends AsyncTestCase {
         $this->followerPeers = new InMemoryPeerRepository();
         $key = AgentIdentity::generate();
         $server = new A2aServer($this->followerPeers, $this->follower->members, $this->follower->loop, $this->follower->runs, $this->follower->transcript, $this->follower->conversations, $this->follower->policies, 'test/model', 'https://follower.example', 'Follower', 'test', new NullLogger(), $key, self::ENTRANCE, transport: $transport);
-        $this->followerNetwork = new PeerNetwork($this->followerPeers, $this->follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new A2aClient(new HttpClient(new A2aWire($server), []), $key), $this->follower->conversations, $this->follower->transcript, $this->follower->channel, 'https://follower.example', new NullLogger(), $key, static fn(): ?Member => null);
+        $this->followerNetwork = new PeerNetwork($this->followerPeers, $this->follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new A2aClient(new HttpClient(new A2aWire($server), []), $key), $this->follower->conversations, $this->follower->transcript, $this->follower->messenger, 'https://follower.example', new NullLogger(), $key, static fn(): ?Member => null);
         return $server;
     }
 
@@ -62,7 +62,7 @@ final class AgentKeysTest extends AsyncTestCase {
             return $mine;
         };
         $peers = new InMemoryPeerRepository();
-        $network = new PeerNetwork($peers, $stack->members, $this->vault, new A2aClient(new HttpClient(new A2aWire($server), []), $this->main, $keys, $connect), $stack->conversations, $stack->transcript, $stack->channel, 'https://leader.example', new NullLogger(), $this->main, fn(): Member => $this->agentOwner, $keys);
+        $network = new PeerNetwork($peers, $stack->members, $this->vault, new A2aClient(new HttpClient(new A2aWire($server), []), $this->main, $keys, $connect), $stack->conversations, $stack->transcript, $stack->messenger, 'https://leader.example', new NullLogger(), $this->main, fn(): Member => $this->agentOwner, $keys);
         return [$network, $keys, $peers];
     }
 

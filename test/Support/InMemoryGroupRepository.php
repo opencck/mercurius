@@ -13,53 +13,53 @@ final class InMemoryGroupRepository implements GroupRepository {
     /** @var array<string, string> channel:former number => channel:number */
     private array $former = [];
 
-    public function find(string $channel, string $chatId): ?Group {
-        return $this->groups[$channel . ':' . $chatId] ?? null;
+    public function find(string $messenger, string $chatId): ?Group {
+        return $this->groups[$messenger . ':' . $chatId] ?? null;
     }
 
-    public function setForum(string $channel, string $chatId, bool $forum): void {
-        $this->with($channel, $chatId, static fn(Group $g): Group => new Group($g->channel, $g->chatId, $g->title, $g->status, $g->mode, $forum, $g->dailyTokens, $g->card));
+    public function setForum(string $messenger, string $chatId, bool $forum): void {
+        $this->with($messenger, $chatId, static fn(Group $g): Group => new Group($g->messenger, $g->chatId, $g->title, $g->status, $g->mode, $forum, $g->dailyTokens, $g->card));
     }
 
-    public function setTitle(string $channel, string $chatId, string $title): void {
-        $this->with($channel, $chatId, static fn(Group $g): Group => new Group($g->channel, $g->chatId, $title, $g->status, $g->mode, $g->forum, $g->dailyTokens, $g->card));
+    public function setTitle(string $messenger, string $chatId, string $title): void {
+        $this->with($messenger, $chatId, static fn(Group $g): Group => new Group($g->messenger, $g->chatId, $title, $g->status, $g->mode, $g->forum, $g->dailyTokens, $g->card));
     }
 
-    public function create(string $channel, string $chatId, string $title): bool {
-        if (isset($this->groups[$channel . ':' . $chatId])) {
+    public function create(string $messenger, string $chatId, string $title): bool {
+        if (isset($this->groups[$messenger . ':' . $chatId])) {
             return false;
         }
-        $this->groups[$channel . ':' . $chatId] = new Group($channel, $chatId, $title, Group::PENDING, Group::MENTION);
+        $this->groups[$messenger . ':' . $chatId] = new Group($messenger, $chatId, $title, Group::PENDING, Group::MENTION);
         return true;
     }
 
-    public function decide(string $channel, string $chatId, string $status, string $mode): ?Group {
-        return $this->with($channel, $chatId, static fn(Group $g): Group => new Group($g->channel, $g->chatId, $g->title, $status, $mode, $g->forum, $g->dailyTokens, $g->card));
+    public function decide(string $messenger, string $chatId, string $status, string $mode): ?Group {
+        return $this->with($messenger, $chatId, static fn(Group $g): Group => new Group($g->messenger, $g->chatId, $g->title, $status, $mode, $g->forum, $g->dailyTokens, $g->card));
     }
 
-    public function setDailyTokens(string $channel, string $chatId, ?int $tokens): ?Group {
-        return $this->with($channel, $chatId, static fn(Group $g): Group => new Group($g->channel, $g->chatId, $g->title, $g->status, $g->mode, $g->forum, $tokens, $g->card));
+    public function setDailyTokens(string $messenger, string $chatId, ?int $tokens): ?Group {
+        return $this->with($messenger, $chatId, static fn(Group $g): Group => new Group($g->messenger, $g->chatId, $g->title, $g->status, $g->mode, $g->forum, $tokens, $g->card));
     }
 
-    public function setCard(string $channel, string $chatId, ?string $card): void {
-        $this->with($channel, $chatId, static fn(Group $g): Group => new Group($g->channel, $g->chatId, $g->title, $g->status, $g->mode, $g->forum, $g->dailyTokens, $card));
+    public function setCard(string $messenger, string $chatId, ?string $card): void {
+        $this->with($messenger, $chatId, static fn(Group $g): Group => new Group($g->messenger, $g->chatId, $g->title, $g->status, $g->mode, $g->forum, $g->dailyTokens, $card));
     }
 
-    public function reset(string $channel, string $chatId): ?Group {
-        return $this->with($channel, $chatId, static fn(Group $g): Group => new Group($g->channel, $g->chatId, $g->title, Group::PENDING, Group::MENTION, $g->forum, $g->dailyTokens, $g->card));
+    public function reset(string $messenger, string $chatId): ?Group {
+        return $this->with($messenger, $chatId, static fn(Group $g): Group => new Group($g->messenger, $g->chatId, $g->title, Group::PENDING, Group::MENTION, $g->forum, $g->dailyTokens, $g->card));
     }
 
-    public function move(string $channel, string $fromChatId, string $toChatId): ?Group {
-        $g = $this->groups[$channel . ':' . $fromChatId] ?? null;
+    public function move(string $messenger, string $fromChatId, string $toChatId): ?Group {
+        $g = $this->groups[$messenger . ':' . $fromChatId] ?? null;
         if ($g === null) {
             return null;
         }
-        unset($this->groups[$channel . ':' . $fromChatId]);
-        $this->former[$channel . ':' . $fromChatId] = $channel . ':' . $toChatId;
-        $now = $this->groups[$channel . ':' . $toChatId] ?? null;
+        unset($this->groups[$messenger . ':' . $fromChatId]);
+        $this->former[$messenger . ':' . $fromChatId] = $messenger . ':' . $toChatId;
+        $now = $this->groups[$messenger . ':' . $toChatId] ?? null;
         $decided = $now !== null && $now->status !== Group::PENDING;
-        return $this->groups[$channel . ':' . $toChatId] = new Group(
-            $channel,
+        return $this->groups[$messenger . ':' . $toChatId] = new Group(
+            $messenger,
             $toChatId,
             $now->title ?? $g->title,
             $decided ? $now->status : $g->status,
@@ -70,8 +70,8 @@ final class InMemoryGroupRepository implements GroupRepository {
         );
     }
 
-    public function formerly(string $channel, string $chatId): ?Group {
-        $key = $this->former[$channel . ':' . $chatId] ?? null;
+    public function formerly(string $messenger, string $chatId): ?Group {
+        $key = $this->former[$messenger . ':' . $chatId] ?? null;
         return $key === null ? null : ($this->groups[$key] ?? null);
     }
 
@@ -80,8 +80,8 @@ final class InMemoryGroupRepository implements GroupRepository {
     }
 
     /** @param \Closure(Group): Group $change */
-    private function with(string $channel, string $chatId, \Closure $change): ?Group {
-        $g = $this->groups[$channel . ':' . $chatId] ?? null;
-        return $g === null ? null : $this->groups[$channel . ':' . $chatId] = $change($g);
+    private function with(string $messenger, string $chatId, \Closure $change): ?Group {
+        $g = $this->groups[$messenger . ':' . $chatId] ?? null;
+        return $g === null ? null : $this->groups[$messenger . ':' . $chatId] = $change($g);
     }
 }

@@ -23,8 +23,8 @@ use OpenCCK\Test\Support\RecordingLogger;
 final class MessengerRunObserverTest extends AsyncTestCase {
     private float $now = 1000.0;
 
-    private function observer(FakeMessenger $channel): MessengerRunObserver {
-        return new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now);
+    private function observer(FakeMessenger $messenger): MessengerRunObserver {
+        return new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now);
     }
 
     private static function finishedRun(): Run {
@@ -33,23 +33,23 @@ final class MessengerRunObserverTest extends AsyncTestCase {
 
     public function testAnAnswerOfMoreThanEightPartsGoesAsAFile(): void {
         // spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — a long answer is a file, not a flood
-        $channel = new FakeMessenger(maxLength: 100);
-        $observer = $this->observer($channel);
+        $messenger = new FakeMessenger(maxLength: 100);
+        $observer = $this->observer($messenger);
         $observer->start();
         $answer = str_repeat('Строка ответа номер такая-то. ', 40);
 
         $observer->finished(self::finishedRun(), $answer, StopReason::Answered);
 
-        self::assertSame([['42', 'answer-1.md', $answer]], $channel->files);
-        $texts = array_merge($channel->texts('send'), $channel->texts('edit'));
+        self::assertSame([['42', 'answer-1.md', $answer]], $messenger->files);
+        $texts = array_merge($messenger->texts('send'), $messenger->texts('edit'));
         self::assertLessThanOrEqual(2, count(array_filter($texts, static fn(string $t): bool => str_contains($t, 'Строка ответа'))), 'only the beginning in the chat');
         self::assertStringContainsString(\Mercurius\I18n\t('agent.channel_run_observer.answer_in_file'), implode("\n", $texts));
     }
 
     public function testAChannelWithoutEditsGetsOnlyWhatIsFinal(): void {
         // spec: brief/agent-loop.md#канал — the core reads what a channel can do: no edits, no status message
-        $channel = new FakeMessenger(canEdit: false);
-        $observer = $this->observer($channel);
+        $messenger = new FakeMessenger(canEdit: false);
+        $observer = $this->observer($messenger);
         $observer->start();
 
         $observer->textDelta(self::finishedRun(), 'Сейчас посмотрю.');
@@ -57,24 +57,24 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         $observer->toolStarted(self::finishedRun(), 'spending', '{}');
         $observer->finished(self::finishedRun(), 'Токены: 9012.', StopReason::Answered);
 
-        self::assertSame([['send', '42', 'Сейчас посмотрю.'], ['send', '42', 'Токены: 9012.']], array_values(array_filter($channel->log, static fn(array $e): bool => $e[0] === 'send')));
-        self::assertSame([], array_values(array_filter($channel->log, static fn(array $e): bool => $e[0] === 'edit')));
+        self::assertSame([['send', '42', 'Сейчас посмотрю.'], ['send', '42', 'Токены: 9012.']], array_values(array_filter($messenger->log, static fn(array $e): bool => $e[0] === 'send')));
+        self::assertSame([], array_values(array_filter($messenger->log, static fn(array $e): bool => $e[0] === 'edit')));
     }
 
     public function testTheAnswerCarriesTheMarkOfTheContext(): void {
         // spec: brief/participants.md#контекст-беседы-в-личном-чате — outside one's own context each answer is marked
-        $channel = new FakeMessenger(canEdit: false);
-        $observer = new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, mark: '📁 Shop');
+        $messenger = new FakeMessenger(canEdit: false);
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, mark: '📁 Shop');
         $observer->start();
 
         $observer->finished(self::finishedRun(), 'Готово.', StopReason::Answered);
 
-        self::assertSame([['send', '42', "📁 Shop\n\nГотово."]], array_values(array_filter($channel->log, static fn(array $e): bool => $e[0] === 'send')));
+        self::assertSame([['send', '42', "📁 Shop\n\nГотово."]], array_values(array_filter($messenger->log, static fn(array $e): bool => $e[0] === 'send')));
     }
 
     public function testCommentaryStaysAsItsOwnMessageAndTheRunGoesOnBelow(): void {
-        $channel = new FakeMessenger();
-        $observer = $this->observer($channel);
+        $messenger = new FakeMessenger();
+        $observer = $this->observer($messenger);
         $observer->start();
 
         $observer->textDelta(self::finishedRun(), 'Вы отвечаете на #288.');
@@ -84,39 +84,39 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         $observer->commentary(self::finishedRun(), '[SILENT]');
         $observer->finished(self::finishedRun(), 'Токены: 9012.', StopReason::Answered);
 
-        self::assertSame([['send', '42', MessengerRunObserver::PLACEHOLDER], ['send', '42', MessengerRunObserver::PLACEHOLDER]], array_values(array_filter($channel->log, static fn(array $e): bool => $e[0] === 'send')));
-        $edits = array_values(array_filter($channel->log, static fn(array $e): bool => $e[0] === 'edit'));
+        self::assertSame([['send', '42', MessengerRunObserver::PLACEHOLDER], ['send', '42', MessengerRunObserver::PLACEHOLDER]], array_values(array_filter($messenger->log, static fn(array $e): bool => $e[0] === 'send')));
+        $edits = array_values(array_filter($messenger->log, static fn(array $e): bool => $e[0] === 'edit'));
         self::assertContains(['edit', '100', 'Вы отвечаете на #288.'], $edits, 'the first message keeps the commentary');
         self::assertSame(['edit', '101', 'Токены: 9012.'], end($edits), 'the answer replaces the new status message below');
         self::assertNotContains(['edit', '100', 'Токены: 9012.'], $edits);
     }
 
     public function testFinalEditWaitsOutAShortFlood(): void {
-        $channel = new FakeMessenger();
-        $channel->editResults = [SendResult::failed(SendErrorKind::RateLimited, 'flood', 0)];
-        $observer = $this->observer($channel);
+        $messenger = new FakeMessenger();
+        $messenger->editResults = [SendResult::failed(SendErrorKind::RateLimited, 'flood', 0)];
+        $observer = $this->observer($messenger);
         $observer->start();
 
         $observer->finished(self::finishedRun(), 'Итог', StopReason::Answered);
 
-        self::assertSame(['Итог'], $channel->texts('edit'));
+        self::assertSame(['Итог'], $messenger->texts('edit'));
     }
 
     public function testFailedFinalEditBecomesANewMessage(): void {
-        $channel = new FakeMessenger();
-        $channel->editResults = [SendResult::failed(SendErrorKind::Transient, 'down'), SendResult::failed(SendErrorKind::Transient, 'down')];
-        $observer = $this->observer($channel);
+        $messenger = new FakeMessenger();
+        $messenger->editResults = [SendResult::failed(SendErrorKind::Transient, 'down'), SendResult::failed(SendErrorKind::Transient, 'down')];
+        $observer = $this->observer($messenger);
         $observer->start();
 
         $observer->finished(self::finishedRun(), 'Итог', StopReason::Answered);
 
-        self::assertContains('Итог', $channel->texts('send'), 'the answer is not lost');
+        self::assertContains('Итог', $messenger->texts('send'), 'the answer is not lost');
     }
 
     public function testLostAnswerIsLogged(): void {
-        $channel = new FakeMessenger(sendFails: true);
+        $messenger = new FakeMessenger(sendFails: true);
         $logger = new RecordingLogger();
-        $observer = new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, logger: $logger);
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, logger: $logger);
         $observer->start();
 
         $observer->finished(self::finishedRun(), 'Итог', StopReason::Answered);
@@ -125,24 +125,24 @@ final class MessengerRunObserverTest extends AsyncTestCase {
     }
 
     public function testLongFloodIsSatOutInTheBackground(): void {
-        $channel = new FakeMessenger();
+        $messenger = new FakeMessenger();
         // The flood is longer than the observer waits in line: the answer goes once it is over.
-        $channel->editResults = [SendResult::failed(SendErrorKind::RateLimited, 'flood', 1)];
-        $observer = new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, maxFloodWait: 0.5);
+        $messenger->editResults = [SendResult::failed(SendErrorKind::RateLimited, 'flood', 1)];
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, maxFloodWait: 0.5);
         $observer->start();
 
         $observer->finished(self::finishedRun(), 'Итог', StopReason::Answered);
-        self::assertNotContains('Итог', $channel->texts('edit'), 'not yet');
+        self::assertNotContains('Итог', $messenger->texts('edit'), 'not yet');
         \Amp\delay(2.2);
 
-        self::assertContains('Итог', $channel->texts('edit'));
+        self::assertContains('Итог', $messenger->texts('edit'));
     }
 
     public function testAnAnswerWaitingOutAFloodIsDeliveredOnlyOnceItIsSent(): void {
-        $channel = new FakeMessenger(maxLength: 20);
-        $channel->editResults = [SendResult::failed(SendErrorKind::RateLimited, 'flood', 1)];
+        $messenger = new FakeMessenger(maxLength: 20);
+        $messenger->editResults = [SendResult::failed(SendErrorKind::RateLimited, 'flood', 1)];
         $deliveries = new InMemoryAnswerDeliveryRepository();
-        $observer = new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, maxFloodWait: 0.5, deliveries: $deliveries);
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, maxFloodWait: 0.5, deliveries: $deliveries);
         $observer->start();
 
         $observer->finished(self::finishedRun(), str_repeat('а', 15) . "
@@ -150,24 +150,24 @@ final class MessengerRunObserverTest extends AsyncTestCase {
 " . str_repeat('б', 15), StopReason::Answered);
 
         self::assertSame(AnswerDelivery::ATTEMPTING, $deliveries->all()[0]->status, 'nothing has reached the chat yet');
-        self::assertNotContains(str_repeat('б', 15), $channel->texts('send'), 'the rest waits for the first part');
+        self::assertNotContains(str_repeat('б', 15), $messenger->texts('send'), 'the rest waits for the first part');
         \Amp\delay(2.2);
 
         self::assertSame(AnswerDelivery::DELIVERED, $deliveries->all()[0]->status);
         self::assertSame(2, $deliveries->all()[0]->sent);
-        self::assertContains(str_repeat('б', 15), $channel->texts('send'), 'the rest follows the first part');
+        self::assertContains(str_repeat('б', 15), $messenger->texts('send'), 'the rest follows the first part');
     }
 
     public function testSilenceIsShownWhereAnAnswerIsExpected(): void {
-        $channel = new FakeMessenger();
-        $observer = new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now);
+        $messenger = new FakeMessenger();
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now);
         $observer->start();
 
         $observer->finished(self::finishedRun(), '[SILENT]', StopReason::Answered);
 
-        self::assertSame([], $channel->deleted, 'someone asked: the status is not removed');
-        self::assertNotContains('[SILENT]', $channel->texts('edit'));
-        self::assertNotSame([], $channel->texts('edit'));
+        self::assertSame([], $messenger->deleted, 'someone asked: the status is not removed');
+        self::assertNotContains('[SILENT]', $messenger->texts('edit'));
+        self::assertNotSame([], $messenger->texts('edit'));
 
         $quiet = new FakeMessenger();
         $free = new MessengerRunObserver($quiet, '-100', null, 0.0, fn(): float => $this->now, silenceAllowed: true);
@@ -177,13 +177,13 @@ final class MessengerRunObserverTest extends AsyncTestCase {
     }
 
     public function testAGroupSeesTheToolButNotItsArguments(): void {
-        $channel = new FakeMessenger();
-        $group = new MessengerRunObserver($channel, '-100500', null, 0.0, fn(): float => $this->now);
+        $messenger = new FakeMessenger();
+        $group = new MessengerRunObserver($messenger, '-100500', null, 0.0, fn(): float => $this->now);
         $group->start();
         $group->toolStarted(self::finishedRun(), 'read_file', '{"path":"/srv/secret/plan.md"}');
 
-        self::assertStringNotContainsString('plan.md', implode("\n", $channel->texts('edit')));
-        self::assertStringContainsString('read_file', implode("\n", $channel->texts('edit')));
+        self::assertStringNotContainsString('plan.md', implode("\n", $messenger->texts('edit')));
+        self::assertStringContainsString('read_file', implode("\n", $messenger->texts('edit')));
 
         $private = new FakeMessenger();
         $own = new MessengerRunObserver($private, '42', null, 0.0, fn(): float => $this->now);
@@ -194,10 +194,10 @@ final class MessengerRunObserverTest extends AsyncTestCase {
 
     public function testAThreadOfAStreamingChannelShowsTheStepsAndTheAnswerInTheStream(): void {
         // spec: brief/channels.md#slack-ответ-статус-и-стрим — status, steps and the answer of a run in the stream of Slack
-        $channel = new FakeMessenger();
-        $channel->streaming = true;
+        $messenger = new FakeMessenger();
+        $messenger->streaming = true;
         $deliveries = new InMemoryAnswerDeliveryRepository();
-        $observer = new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, threadId: '4.0', deliveries: $deliveries, feedback: 'fb');
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, threadId: '4.0', deliveries: $deliveries, feedback: 'fb');
 
         $observer->start();
         $observer->toolStarted(self::finishedRun(), 'read_file', '{"path":"a.md"}');
@@ -205,7 +205,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         $observer->toolStarted(self::finishedRun(), 'web_search', '{"q":"x"}');
         $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
 
-        self::assertSame([], $channel->texts('send'), 'no status message: the stream shows the run');
+        self::assertSame([], $messenger->texts('send'), 'no status message: the stream shows the run');
         self::assertSame([
             ['status', 'working'],
             ['start', '42', '4.0', ''],
@@ -215,67 +215,67 @@ final class MessengerRunObserverTest extends AsyncTestCase {
             ['step', 'c2', sprintf(\Mercurius\I18n\t('agent.channel_run_observer.vypolnyayu'), 'web_search', '{"q":"x"}'), 'done'],
             ['stop', 'Ответ', 'fb:1'],
             ['status', 'idle'],
-        ], $channel->stream);
+        ], $messenger->stream);
         self::assertSame([], $deliveries->undelivered(), 'the answer in the stream is delivered');
     }
 
     public function testAnAnswerTheStreamCannotTakeGoesAsMessages(): void {
-        $channel = new FakeMessenger();
-        $channel->streaming = true;
-        $channel->streamFits = false;
-        $observer = new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, threadId: '4.0', feedback: 'fb');
+        $messenger = new FakeMessenger();
+        $messenger->streaming = true;
+        $messenger->streamFits = false;
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, threadId: '4.0', feedback: 'fb');
 
         $observer->start();
         $observer->finished(self::finishedRun(), 'Длинный ответ', StopReason::Answered);
 
-        self::assertSame(['Длинный ответ'], $channel->texts('send'));
-        self::assertSame(['status', 'idle'], end($channel->stream));
+        self::assertSame(['Длинный ответ'], $messenger->texts('send'));
+        self::assertSame(['status', 'idle'], end($messenger->stream));
     }
 
     public function testWithoutAThreadTheRunIsShownAsBefore(): void {
-        $channel = new FakeMessenger();
-        $channel->streaming = true;
-        $observer = new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, feedback: 'fb');
+        $messenger = new FakeMessenger();
+        $messenger->streaming = true;
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, feedback: 'fb');
 
         $observer->start();
         $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
 
-        self::assertSame([], $channel->stream);
-        self::assertSame(['Ответ'], $channel->texts('edit'), 'the status message becomes the answer');
+        self::assertSame([], $messenger->stream);
+        self::assertSame(['Ответ'], $messenger->texts('edit'), 'the status message becomes the answer');
     }
 
     public function testASilentRunClosesItsStreamWithoutAWord(): void {
-        $channel = new FakeMessenger();
-        $channel->streaming = true;
-        $observer = new MessengerRunObserver($channel, '-100500', null, 0.0, fn(): float => $this->now, threadId: '4.0', silenceAllowed: true, feedback: 'fb');
+        $messenger = new FakeMessenger();
+        $messenger->streaming = true;
+        $observer = new MessengerRunObserver($messenger, '-100500', null, 0.0, fn(): float => $this->now, threadId: '4.0', silenceAllowed: true, feedback: 'fb');
 
         $observer->start();
         $observer->finished(self::finishedRun(), '[SILENT]', StopReason::Answered);
 
-        self::assertSame([], $channel->texts('send'));
-        self::assertNotContains(['status', 'working'], $channel->stream, 'a message the agent may let pass shows no work');
-        self::assertNotContains(['status', 'idle'], $channel->stream);
+        self::assertSame([], $messenger->texts('send'));
+        self::assertNotContains(['status', 'working'], $messenger->stream, 'a message the agent may let pass shows no work');
+        self::assertNotContains(['status', 'idle'], $messenger->stream);
     }
 
     public function testAFreeRunShowsItsWorkFromItsFirstStep(): void {
         // spec: brief/channels.md#slack-ответ-статус-и-стрим — in a free group the status comes with the first step or text:
         //      a message the agent stays silent on leaves no «working» behind
-        $channel = new FakeMessenger();
-        $channel->streaming = true;
-        $observer = new MessengerRunObserver($channel, '-100500', null, 0.0, fn(): float => $this->now, threadId: '4.0', silenceAllowed: true, feedback: 'fb');
+        $messenger = new FakeMessenger();
+        $messenger->streaming = true;
+        $observer = new MessengerRunObserver($messenger, '-100500', null, 0.0, fn(): float => $this->now, threadId: '4.0', silenceAllowed: true, feedback: 'fb');
 
         $observer->start();
         $observer->toolStarted(self::finishedRun(), 'web_search', '{}');
         $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
 
-        self::assertContains(['status', 'working'], $channel->stream);
-        self::assertSame(['status', 'idle'], end($channel->stream));
+        self::assertContains(['status', 'working'], $messenger->stream);
+        self::assertSame(['status', 'idle'], end($messenger->stream));
     }
 
     public function testEveryDeliveredMessageRemembersItsRun(): void {
-        $channel = new FakeMessenger(maxLength: 20);
+        $messenger = new FakeMessenger(maxLength: 20);
         $messages = new \OpenCCK\Test\Support\InMemoryRunMessageRepository();
-        $observer = new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, messages: $messages);
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, messages: $messages);
         $observer->start();
 
         $observer->commentary(self::finishedRun(), 'Сначала проверю.');
@@ -285,28 +285,28 @@ final class MessengerRunObserverTest extends AsyncTestCase {
     }
 
     public function testAnswerOfALongRunComesAsANewMessage(): void {
-        $channel = new FakeMessenger();
-        $observer = $this->observer($channel);
+        $messenger = new FakeMessenger();
+        $observer = $this->observer($messenger);
         $observer->start();
         // Telegram does not notify on edits: the owner of a long run must hear that it ended.
         $this->now += 120.0;
 
         $observer->finished(self::finishedRun(), 'Итог', StopReason::Answered);
 
-        self::assertContains('Итог', $channel->texts('send'));
-        self::assertSame([\Mercurius\I18n\t(MessengerRunObserver::ANSWER_BELOW)], $channel->texts('edit'));
+        self::assertContains('Итог', $messenger->texts('send'));
+        self::assertSame([\Mercurius\I18n\t(MessengerRunObserver::ANSWER_BELOW)], $messenger->texts('edit'));
     }
 
     public function testQuickAnswerReplacesThePreview(): void {
-        $channel = new FakeMessenger();
-        $observer = $this->observer($channel);
+        $messenger = new FakeMessenger();
+        $observer = $this->observer($messenger);
         $observer->start();
         $this->now += 5.0;
 
         $observer->finished(self::finishedRun(), 'Итог', StopReason::Answered);
 
-        self::assertSame(['Итог'], $channel->texts('edit'));
-        self::assertNotContains('Итог', $channel->texts('send'));
+        self::assertSame(['Итог'], $messenger->texts('edit'));
+        self::assertNotContains('Итог', $messenger->texts('send'));
     }
 
     private static function longText(mixed $text): bool {

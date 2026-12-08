@@ -127,14 +127,14 @@ final class GrokTest extends AsyncTestCase {
             self::DEVICE => [self::device()],
             self::TOKEN => [[200, json_encode(['access_token' => self::jwt(['exp' => time() + 99999]), 'refresh_token' => 'r'], JSON_THROW_ON_ERROR)]],
         ]);
-        $channel = new FakeMessenger();
-        $commands = new GrokCommands($this->account($http), $channel, new NullLogger());
+        $messenger = new FakeMessenger();
+        $commands = new GrokCommands($this->account($http), $messenger, new NullLogger());
         self::assertSame(t('grok.not_signed_in'), $commands->handle('42', ''));
         $text = $commands->handle('42', 'login');
         self::assertStringContainsString('ABCD-EFGH', $text);
         self::assertStringContainsString('https://accounts.x.ai/device', $text);
         \Amp\delay(0.2);
-        self::assertStringContainsString(t('grok.done'), implode("\n", $channel->texts('send')));
+        self::assertStringContainsString(t('grok.done'), implode("\n", $messenger->texts('send')));
         self::assertSame(t('grok.signed_in'), $commands->handle('42', ''));
         self::assertSame(t('grok.signed_out'), $commands->handle('42', 'logout'));
     }

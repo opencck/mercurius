@@ -41,12 +41,12 @@ final class ProjectsTest extends AsyncTestCase {
     }
 
     public function testInAForumAProjectGetsItsTopicAndClosesItWhenDone(): void {
-        $channel = new \OpenCCK\Test\Support\FakeMessenger();
+        $messenger = new \OpenCCK\Test\Support\FakeMessenger();
         $groups = new \OpenCCK\Test\Support\InMemoryGroupRepository();
         $groups->create('telegram', '-100500', 'Дом');
         $groups->decide('telegram', '-100500', \OpenCCK\Domain\Group\Group::APPROVED, \OpenCCK\Domain\Group\Group::MENTION);
         $groups->setForum('telegram', '-100500', true);
-        $forum = new \OpenCCK\App\Service\ForumTopics($channel, $groups, $this->projects, new \Psr\Log\NullLogger());
+        $forum = new \OpenCCK\App\Service\ForumTopics($messenger, $groups, $this->projects, new \Psr\Log\NullLogger());
         $conversation = $this->conversations->openConversation(1, 'telegram', '-100500');
         $tool = new ProjectEditTool($this->projects, $this->conversations, forum: $forum);
         $context = new ToolContext(1, $conversation, $this->agentOwner, new NullCancellation());
@@ -56,7 +56,7 @@ final class ProjectsTest extends AsyncTestCase {
 
         self::assertStringContainsString('Создал тему «Сайт»', $created->content);
         self::assertFalse($done->isError);
-        self::assertSame(['create', 'close'], array_column($channel->topics, 0));
+        self::assertSame(['create', 'close'], array_column($messenger->topics, 0));
     }
 
     public function testGoalStatusNewProjectAndRelationWaitForTheAgentOwner(): void {

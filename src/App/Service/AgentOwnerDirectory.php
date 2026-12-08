@@ -29,11 +29,11 @@ final class AgentOwnerDirectory {
     public function __construct(
         private readonly MemberRepository $members,
         /** the channel of the configured account: the home until another is set */
-        private readonly string $channel,
+        private readonly string $messenger,
         /** the owner's account from the configuration: the first owner, and the address until the owner is known */
         private readonly string $initialId,
     ) {
-        $this->home = $channel;
+        $this->home = $messenger;
     }
 
     /**
@@ -68,35 +68,35 @@ final class AgentOwnerDirectory {
      */
     private function chatOfAgentOwner(Member $agentOwner): ?string {
         $mine = $this->members->messengerAccounts($agentOwner->id);
-        $order = [...array_diff($this->members->lastSeen($agentOwner->id), ['a2a', 'mcp']), $this->home, $this->channel];
+        $order = [...array_diff($this->members->lastSeen($agentOwner->id), ['a2a', 'mcp']), $this->home, $this->messenger];
         $reach = $this->reach;
         if ($reach !== null) {
-            foreach ($order as $channel) {
-                if (isset($mine[$channel]) && $this->on($channel) && $reach($channel, $agentOwner->id)) {
-                    return HomeMessenger::chatOf($channel, $mine[$channel]);
+            foreach ($order as $messenger) {
+                if (isset($mine[$messenger]) && $this->on($messenger) && $reach($messenger, $agentOwner->id)) {
+                    return HomeMessenger::chatOf($messenger, $mine[$messenger]);
                 }
             }
         }
-        foreach ($order as $channel) {
-            if (isset($mine[$channel]) && $this->on($channel)) {
-                return HomeMessenger::chatOf($channel, $mine[$channel]);
+        foreach ($order as $messenger) {
+            if (isset($mine[$messenger]) && $this->on($messenger)) {
+                return HomeMessenger::chatOf($messenger, $mine[$messenger]);
             }
         }
-        foreach ($mine as $channel => $id) {
-            if ($this->on($channel) && ($chat = HomeMessenger::chatOf($channel, $id)) !== null && !in_array($channel, ['a2a', 'mcp'], true)) {
+        foreach ($mine as $messenger => $id) {
+            if ($this->on($messenger) && ($chat = HomeMessenger::chatOf($messenger, $id)) !== null && !in_array($messenger, ['a2a', 'mcp'], true)) {
                 return $chat;
             }
         }
         return null;
     }
 
-    private function on(string $channel): bool {
-        return $this->connected === [] || in_array($channel, $this->connected, true);
+    private function on(string $messenger): bool {
+        return $this->connected === [] || in_array($messenger, $this->connected, true);
     }
 
     /** The configured address until an owner has one. */
     private function initial(): ?string {
-        return $this->homeInitial ?? ($this->initialId === '' ? null : HomeMessenger::chatOf($this->channel, $this->initialId));
+        return $this->homeInitial ?? ($this->initialId === '' ? null : HomeMessenger::chatOf($this->messenger, $this->initialId));
     }
 
     /** spec: brief/participants.md#свои-роли — read anew each time: a role may make or unmake an owner at any moment */

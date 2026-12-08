@@ -36,17 +36,17 @@ final class InMemoryAccountLinkRepository implements AccountLinkRepository {
         return null;
     }
 
-    public function attempts(string $channel, string $externalId, int $since): int {
-        return count(array_filter($this->attempts, static fn(array $a): bool => $a[0] === $channel && $a[1] === $externalId && $a[2] >= $since));
+    public function attempts(string $messenger, string $externalId, int $since): int {
+        return count(array_filter($this->attempts, static fn(array $a): bool => $a[0] === $messenger && $a[1] === $externalId && $a[2] >= $since));
     }
 
-    public function attempt(string $channel, string $externalId): void {
-        $this->attempts[] = [$channel, $externalId, $this->now()];
+    public function attempt(string $messenger, string $externalId): void {
+        $this->attempts[] = [$messenger, $externalId, $this->now()];
     }
 
-    public function pend(int $memberId, string $channel, string $externalId, ?string $name): int {
+    public function pend(int $memberId, string $messenger, string $externalId, ?string $name): int {
         $id = count($this->pending) + 1;
-        $this->pending[$id] = ['member' => $memberId, 'channel' => $channel, 'external' => $externalId, 'name' => $name];
+        $this->pending[$id] = ['member' => $memberId, 'channel' => $messenger, 'external' => $externalId, 'name' => $name];
         return $id;
     }
 
@@ -58,7 +58,7 @@ final class InMemoryAccountLinkRepository implements AccountLinkRepository {
         unset($this->pending[$id]);
     }
 
-    public function log(?int $memberId, string $action, string $channel, string $externalId, ?int $mergedFrom = null, array $details = []): void {
-        $this->journal[] = [$memberId, $action, $channel, $externalId, $mergedFrom, $details];
+    public function log(?int $memberId, string $action, string $messenger, string $externalId, ?int $mergedFrom = null, array $details = []): void {
+        $this->journal[] = [$memberId, $action, $messenger, $externalId, $mergedFrom, $details];
     }
 }

@@ -75,7 +75,7 @@ final class StreamCommands {
         $thread = MessageMeta::topicKey($message);
         if ($action === 'take') {
             foreach ($this->streams->of($agent->id) as $stream) {
-                if ($stream->channel === $message->channel && $stream->chatId === $message->chatId && $stream->threadId === $thread) {
+                if ($stream->messenger === $message->messenger && $stream->chatId === $message->chatId && $stream->threadId === $thread) {
                     $this->streams->revoke($stream->id);
                     $this->logger->info('Stream of a place taken back', ['stream' => $stream->id]);
                     return sprintf(t('peer.streams.taken'), $agent->displayName ?? ('#' . $agent->id), $stream->title);
@@ -83,10 +83,10 @@ final class StreamCommands {
             }
             return t('peer.streams.none');
         }
-        $project = $this->projects?->active($message->channel, $message->chatId, $thread);
+        $project = $this->projects?->active($message->messenger, $message->chatId, $thread);
         // the owner's own private chat is the owner's to give: only the owner writes these commands
         $title = $message->isPrivateChat ? t('peer.streams.title_private') : ($project !== null ? sprintf(t('peer.streams.title_project'), $project->name) : ($thread === '' ? sprintf(t('peer.streams.title_chat'), $message->chatId) : sprintf(t('peer.streams.title_topic'), $message->chatId, $thread)));
-        $stream = $this->streams->grant($agent->id, $message->channel, $message->chatId, $thread, $title, $sender->id, $write);
+        $stream = $this->streams->grant($agent->id, $message->messenger, $message->chatId, $thread, $title, $sender->id, $write);
         $this->logger->info('Stream of a place given', ['stream' => $stream->id, 'agent' => $agent->id, 'write' => $write]);
         return sprintf(t('peer.streams.given'), $agent->displayName ?? ('#' . $agent->id), $title, $stream->id) . ($write ? '' : ' ' . t('peer.streams.read_only') . '.');
     }

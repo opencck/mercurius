@@ -23,7 +23,7 @@ final readonly class PeerPlaceAccess {
         /** "<chat>" or "<chat>/<topic>" */
         public string $id,
         public string $title,
-        public string $channel,
+        public string $messenger,
         public string $chatId,
         public string $threadId,
         /** the project the place is bound to */
@@ -40,12 +40,12 @@ final readonly class PeerPlaceAccess {
 
     /** @return array{place: string, title: string, channel: string, project: ?int, via: string, write: bool, ask: bool} */
     public function toArray(): array {
-        return ['place' => $this->id, 'title' => $this->title, 'channel' => $this->channel, 'project' => $this->project, 'via' => $this->via, 'write' => $this->write, 'ask' => $this->write && $this->asks()];
+        return ['place' => $this->id, 'title' => $this->title, 'channel' => $this->messenger, 'project' => $this->project, 'via' => $this->via, 'write' => $this->write, 'ask' => $this->write && $this->asks()];
     }
 
     /** The private conversation of the agent: its tasks given by message_send and their answers, every context. */
     public static function privateOf(int $agentId): self {
-        return new self(self::PRIVATE, 'private conversation with the agent (message_send)', A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), self::ANY_THREAD, null, self::VIA_OWN, false);
+        return new self(self::PRIVATE, 'private conversation with the agent (message_send)', A2aFeed::MESSENGER, A2aFeed::chatOf($agentId), self::ANY_THREAD, null, self::VIA_OWN, false);
     }
 
     /**

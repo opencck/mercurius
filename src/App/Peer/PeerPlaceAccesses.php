@@ -27,7 +27,7 @@ final class PeerPlaceAccesses {
     public function __construct(
         private readonly PlaceStreamRepository $streams,
         private readonly ProjectRepository $projects,
-        private readonly ProjectWatch $channels,
+        private readonly ProjectWatch $projectWatch,
         private readonly Closure $open,
     ) {}
 
@@ -39,18 +39,18 @@ final class PeerPlaceAccesses {
     public function of(Member $agent, bool $reading = false): array {
         $found = [];
         foreach ($this->streamsOf($agent, $reading) as $stream) {
-            $place = $this->place($stream->channel, $stream->chatId, $stream->threadId, $stream->title, PeerPlaceAccess::VIA_STREAM, $stream->write);
-            $found[$stream->channel . ':' . $place->id] ??= $place;
+            $place = $this->place($stream->messenger, $stream->chatId, $stream->threadId, $stream->title, PeerPlaceAccess::VIA_STREAM, $stream->write);
+            $found[$stream->messenger . ':' . $place->id] ??= $place;
         }
         foreach ($this->projects->all(200, \OpenCCK\Domain\Project\Project::scopeOf($agent)) as $project) {
-            $level = $this->channels->levelOf($project, $agent);
+            $level = $this->projectWatch->levelOf($project, $agent);
             $write = $level?->atLeast(ProjectLevel::Write) ?? false;
             if (!$write && !($reading && $level !== null)) {
                 continue;
             }
             foreach ($this->projectPlaces($project->id, $project->name, $write) as $place) {
-                $known = $found[$place->channel . ':' . $place->id] ?? null;
-                $found[$place->channel . ':' . $place->id] = $known === null || (!$known->write && $place->write) ? $place : $known;
+                $known = $found[$place->messenger . ':' . $place->id] ?? null;
+                $found[$place->messenger . ':' . $place->id] = $known === null || (!$known->write && $place->write) ? $place : $known;
             }
         }
         // spec: brief/network.md#личка-агента-как-место — every agent reads its own private conversation, nobody gives it
@@ -72,7 +72,7 @@ final class PeerPlaceAccesses {
         foreach ($this->streamsOf($agent, $reading) as $stream) {
             if ($stream->chatId === $chat && ($stream->threadId === $thread || $stream->threadId === '')) {
                 $title = $stream->threadId === $thread ? $stream->title : $stream->title . ' / ' . $thread;
-                return $this->place($stream->channel, $chat, $thread, $title, PeerPlaceAccess::VIA_STREAM, $stream->write);
+                return $this->place($stream->messenger, $chat, $thread, $title, PeerPlaceAccess::VIA_STREAM, $stream->write);
             }
         }
         foreach ($this->of($agent, $reading) as $place) {
@@ -89,11 +89,11 @@ final class PeerPlaceAccesses {
      * @return array{int, list<PeerPlaceAccess>}|string
      */
     public function ofProject(Member $agent, string $project): array|string {
-        $found = $this->channels->find($agent, $project);
+        $found = $this->projectWatch->find($agent, $project);
         if ($found === null) {
             return 'no such project for this agent (ListProjects)';
         }
-        if (!($this->channels->levelOf($found, $agent)?->atLeast(ProjectLevel::Write) ?? false)) {
+        if (!($this->projectWatch->levelOf($found, $agent)?->atLeast(ProjectLevel::Write) ?? false)) {
             return 'this agent only reads the project: writing needs the level write';
         }
         return [$found->id, $this->projectPlaces($found->id, $found->name)];
@@ -101,7 +101,7 @@ final class PeerPlaceAccesses {
 
     /** @return list<PlaceStream> */
     private function streamsOf(Member $agent, bool $reading): array {
-        return array_values(array_filter($this->streams->of($agent->id), fn(PlaceStream $s): bool => ($reading || $s->write) && ($this->open)($s->channel, $s->chatId)));
+        return array_values(array_filter($this->streams->of($agent->id), fn(PlaceStream $s): bool => ($reading || $s->write) && ($this->open)($s->messenger, $s->chatId)));
     }
 
     /** @return list<PeerPlaceAccess> */
@@ -115,7 +115,7 @@ final class PeerPlaceAccesses {
         return $found;
     }
 
-    private function place(string $channel, string $chatId, string $threadId, string $title, string $via, bool $write): PeerPlaceAccess {
-        return new PeerPlaceAccess(PeerPlaceAccess::idOf($chatId, $threadId), $title, $channel, $chatId, $threadId, $this->projects->active($channel, $chatId, $threadId)?->id, $via, $write);
+    private function place(string $messenger, string $chatId, string $threadId, string $title, string $via, bool $write): PeerPlaceAccess {
+        return new PeerPlaceAccess(PeerPlaceAccess::idOf($chatId, $threadId), $title, $messenger, $chatId, $threadId, $this->projects->active($messenger, $chatId, $threadId)?->id, $via, $write);
     }
 }

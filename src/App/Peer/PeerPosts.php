@@ -55,7 +55,7 @@ final class PeerPosts {
     public function __construct(
         private readonly PeerPlaceAccesses $places,
         private readonly PeerPostRepository $posts,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly ProjectEvents $events,
         private readonly Closure $note,
         private readonly LoggerInterface $logger,
@@ -180,13 +180,13 @@ final class PeerPosts {
         // spec: brief/network.md#сообщения-агента-в-места — the header tells people a question (the agent answers it
         //       here) from a message (nobody answers it)
         $header = t($asks ? 'peer.ask.header' : 'peer.post.header');
-        $sent = $this->channel->send(new OutgoingMessage($place->chatId, sprintf($header, $agent->displayName ?? '#' . $agent->id) . $text, threadId: $thread));
+        $sent = $this->messenger->send(new OutgoingMessage($place->chatId, sprintf($header, $agent->displayName ?? '#' . $agent->id) . $text, threadId: $thread));
         if (!$sent->success) {
             $this->logger->notice('A message of an agent was not delivered', ['agent' => $agent->id, 'error' => $sent->error]);
             return $sent->error ?? 'the messenger refused it';
         }
         foreach ($files as $file) {
-            $attached = $this->channel->sendFile($place->chatId, $file['name'], $file['bytes'], null, $thread);
+            $attached = $this->messenger->sendFile($place->chatId, $file['name'], $file['bytes'], null, $thread);
             if (!$attached->success) {
                 $this->logger->notice('A file of an agent was not delivered', ['agent' => $agent->id, 'error' => $attached->error]);
             }
@@ -266,10 +266,10 @@ final class PeerPosts {
         $words = $files === [] ? $text : $text . "\n" . sprintf(t('tool.send_message.with_files'), implode(', ', array_column($files, 'name')));
         // the line with the task stands outside the frame: inside it the words of the agent are data, a number there is not believed
         $body = sprintf(t('peer.ask.marker'), $taskId) . "\n" . UntrustedWrapper::wrap('agent:' . $name, $words);
-        $conversation = $conversations->openConversation($agent->id, $place->channel, $place->chatId, $place->threadId);
+        $conversation = $conversations->openConversation($agent->id, $place->messenger, $place->chatId, $place->threadId);
         $now = ($this->now)();
         $submit($agent, new IncomingMessage(
-            $place->channel,
+            $place->messenger,
             $place->chatId,
             '',
             null,

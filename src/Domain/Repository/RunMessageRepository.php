@@ -9,7 +9,7 @@ namespace OpenCCK\Domain\Repository;
  * looks up the right spend instead of guessing.
  */
 interface RunMessageRepository {
-    public function record(int $runId, string $channel, string $chatId, string $messageId): void;
+    public function record(int $runId, string $messenger, string $chatId, string $messageId): void;
 
-    public function runOf(string $channel, string $chatId, string $messageId): ?int;
+    public function runOf(string $messenger, string $chatId, string $messageId): ?int;
 }

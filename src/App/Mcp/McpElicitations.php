@@ -41,7 +41,7 @@ final class McpElicitations implements CallbackHandler {
      * @param Closure(string): bool $isAgentOwner whether an account is an owner of the agent
      */
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly Closure $whoAnswers,
         private readonly Closure $isAgentOwner,
         private readonly float $seconds = 600.0,
@@ -61,7 +61,7 @@ final class McpElicitations implements CallbackHandler {
         $id = ++$this->next;
         $message = isset($params['message']) && is_string($params['message']) ? McpManager::clean(mb_substr($params['message'], 0, self::MESSAGE_MAX)) : '';
         try {
-            $this->channel->send(new OutgoingMessage($chat, sprintf(t('mcp.elicit.ask'), $server, $context, $message), buttons: [[
+            $this->messenger->send(new OutgoingMessage($chat, sprintf(t('mcp.elicit.ask'), $server, $context, $message), buttons: [[
                 new Button(t('mcp.elicit.allow'), sprintf('%s:%d:a', self::PREFIX, $id)),
                 new Button(t('mcp.elicit.refuse'), sprintf('%s:%d:d', self::PREFIX, $id)),
             ]]));
@@ -110,25 +110,25 @@ final class McpElicitations implements CallbackHandler {
 
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('~^me:(\d+):([ad])$~', $callback->data, $m) !== 1 || !isset($this->waiting[(int) $m[1]])) {
-            $this->channel->answerCallback($callback->callbackId, t('mcp.elicit.decided'));
+            $this->messenger->answerCallback($callback->callbackId, t('mcp.elicit.decided'));
             return;
         }
         [$answer, $chat, $member, $fields] = $this->waiting[(int) $m[1]];
         // a member's card is pressed by them in their private chat; the owners' card — by an owner in their own chat
-        $private = \OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId);
+        $private = \OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->messenger, $callback->chatId, $callback->userId);
         $theirs = $member !== null
             ? $callback->chatId === $chat && $private
             : $private && ($this->isAgentOwner)($callback->userId);
         if (!$theirs) {
-            $this->channel->answerCallback($callback->callbackId, t('mcp.elicit.not_yours'));
+            $this->messenger->answerCallback($callback->callbackId, t('mcp.elicit.not_yours'));
             return;
         }
         unset($this->waiting[(int) $m[1]]);
         $allowed = $m[2] === 'a';
         $answer->complete($allowed ? ['action' => 'accept', 'content' => array_fill_keys($fields, true)] : ['action' => 'decline']);
-        $this->channel->answerCallback($callback->callbackId, t($allowed ? 'mcp.elicit.allowed' : 'mcp.elicit.refused'));
+        $this->messenger->answerCallback($callback->callbackId, t($allowed ? 'mcp.elicit.allowed' : 'mcp.elicit.refused'));
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, t($allowed ? 'mcp.elicit.allowed' : 'mcp.elicit.refused'));
+            $this->messenger->edit($callback->chatId, $callback->messageId, t($allowed ? 'mcp.elicit.allowed' : 'mcp.elicit.refused'));
         }
     }
 }

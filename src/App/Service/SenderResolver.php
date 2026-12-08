@@ -19,28 +19,28 @@ final class SenderResolver {
     public function __construct(
         private readonly MemberRepository $members,
         /** the owner's accounts from the configuration, or the channel of the one account */
-        private readonly AgentOwnerAccounts|string $agentOwnerChannel,
+        private readonly AgentOwnerAccounts|string $agentOwnerMessenger,
         private readonly string $agentOwnerExternalId = '',
         private readonly ?VisitorService $visitors = null,
     ) {}
 
-    public function resolve(string $channel, string $externalId, ?string $displayName): ?Member {
-        $member = $this->members->findByMessengerAccount($channel, $externalId);
+    public function resolve(string $messenger, string $externalId, ?string $displayName): ?Member {
+        $member = $this->members->findByMessengerAccount($messenger, $externalId);
         if ($member !== null) {
             return $member;
         }
         // spec: brief/participants.md#связь-аккаунтов — every configured account of the owner is the owner's
-        $owns = $this->agentOwnerChannel instanceof AgentOwnerAccounts
-            ? $this->agentOwnerChannel->owns($channel, $externalId)
-            : $channel === $this->agentOwnerChannel && $externalId === $this->agentOwnerExternalId;
+        $owns = $this->agentOwnerMessenger instanceof AgentOwnerAccounts
+            ? $this->agentOwnerMessenger->owns($messenger, $externalId)
+            : $messenger === $this->agentOwnerMessenger && $externalId === $this->agentOwnerExternalId;
         if ($owns) {
-            return $this->members->ensureAgentOwner($channel, $externalId, $displayName);
+            return $this->members->ensureAgentOwner($messenger, $externalId, $displayName);
         }
         return null;
     }
 
     public function resolveMessage(IncomingMessage $message): ?Member {
-        $member = $this->resolve($message->channel, $message->userId, $message->displayName ?? $message->userName);
+        $member = $this->resolve($message->messenger, $message->userId, $message->displayName ?? $message->userName);
         if ($member !== null || $this->visitors === null || !$message->isPrivateChat) {
             return $member;
         }

@@ -39,9 +39,9 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
  * Made by the parts before this one:
  *
  * @var OpenCCK\Infrastructure\Config\AgentSettings $agentSettings
- * @var string $homeChannel
+ * @var string $homeMessenger
  * @var OpenCCK\App\Agent\ApprovalService $approvals
- * @var Mercurius\Messenger\RoutingMessenger $channel
+ * @var Mercurius\Messenger\RoutingMessenger $messenger
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\Infrastructure\Repository\PostgresAnswerDeliveryRepository $deliveryRepository
@@ -75,7 +75,7 @@ $workers->allowOnly(explode(',', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 
 $background = new BackgroundDelegations($workers, new PostgresDelegationRepository($db), $runs, $members, $policies, $logger);
 $delegateTask = new DelegateTaskTool($workers, $background);
 // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job run waits for its workers: a late report has nobody to reach
-$delegateTask->foregroundIn(static fn(int $conversationId): bool => $conversations->meta($conversationId)?->channel === \OpenCCK\App\Job\JobScheduler::CHANNEL);
+$delegateTask->foregroundIn(static fn(int $conversationId): bool => $conversations->meta($conversationId)?->messenger === \OpenCCK\App\Job\JobScheduler::MESSENGER);
 $tools->register($delegateTask);
 $tools->register(new WorkerReportTool($runs, $transcript));
 $scheduler = new RunScheduler(
@@ -85,7 +85,7 @@ $scheduler = new RunScheduler(
     $conversations,
     $members,
     $policies,
-    $channel,
+    $messenger,
     $llmSettings->model,
     $logger,
     router: $modelRouter,
@@ -156,11 +156,11 @@ try {
 $projectRepository = new PostgresProjectRepository($db);
 // spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the facts of the active project of a chat, for
 // those who may see the project
-$audience = new ConversationAudience($conversations, $agentOwnerDirectory->formerAgentOwners(...), static function (\OpenCCK\Domain\Entity\Member $member, string $channel, string $chatId, string $threadId) use ($projectRepository): ?int {
+$audience = new ConversationAudience($conversations, $agentOwnerDirectory->formerAgentOwners(...), static function (\OpenCCK\Domain\Entity\Member $member, string $messenger, string $chatId, string $threadId) use ($projectRepository): ?int {
     if (!$member->role->may(\OpenCCK\Domain\Entity\Permission::Projects)) {
         return null;
     }
-    $project = $projectRepository->active($channel, $chatId, $threadId);
+    $project = $projectRepository->active($messenger, $chatId, $threadId);
     return $project !== null && $project->visibleTo($member) ? $project->id : null;
 });
 $memoryContext = new MemoryContext($memoryStore, $recall);
@@ -190,8 +190,8 @@ if ($sandbox !== null) {
         $place = $contextMemory->personal($member);
         return $place === null ? '' : $contextMemory->read($place);
     }, $memorySettings->fileLimit);
-    $scheduler->usePlaceMemory(static function (\OpenCCK\Domain\Entity\Member $member, string $channel, string $chatId, string $threadId, bool $private) use ($contextMemory): string {
-        $place = $contextMemory->shared($member, $channel, $chatId, $threadId, $private);
+    $scheduler->usePlaceMemory(static function (\OpenCCK\Domain\Entity\Member $member, string $messenger, string $chatId, string $threadId, bool $private) use ($contextMemory): string {
+        $place = $contextMemory->shared($member, $messenger, $chatId, $threadId, $private);
         return $place === null ? '' : $contextMemory->read($place);
     });
 }
@@ -207,7 +207,7 @@ $proposals = new Proposals(
     // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — «завтра» of a fact gets its date, by the owner's day
     static fn(): DateTimeImmutable => new DateTimeImmutable('now', new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00')),
 );
-$memoryCards = new MemoryCards($proposals, $memoryStore, $channel, $agentOwnerDirectory, $members, $logger);
+$memoryCards = new MemoryCards($proposals, $memoryStore, $messenger, $agentOwnerDirectory, $members, $logger);
 $proposals->onForget($memoryCards->forgotten(...));
 // spec: brief/memory.md#консолидация-dreaming — the card says on how many days the person said it, by their own messages
 $corroboration = new \Mercurius\Memory\App\Corroboration($textAnalyzer);
@@ -242,12 +242,12 @@ if ($contextMemory !== null) {
         new \OpenCCK\Infrastructure\Repository\PostgresMemoryRuleRepository($db),
         $conversations,
         $audience,
-        $channel,
+        $messenger,
         $members,
         $agentOwnerDirectory,
         static fn(): bool => $settingsService->current('MEMORY_RULES_NOTICE') === '1',
         $logger,
-        $homeChannel,
+        $homeMessenger,
     );
     $scheduler->useAfterRun($rulesNotice->afterRun(...));
 }
@@ -284,7 +284,7 @@ $memoryProbes = new \Mercurius\Memory\Infrastructure\PostgresProbes($db);
 $lossGuard = new \Mercurius\Memory\App\LossGuard(
     $memoryStore,
     new \Mercurius\Memory\Infrastructure\PostgresGuardJournal($db),
-    static fn(string $text): bool => $channel->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text))->success,
+    static fn(string $text): bool => $messenger->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text))->success,
     $sleepEdits,
     $memoryProbes,
     $recall,
@@ -309,8 +309,8 @@ $consolidation = new Consolidation(
     $proposals,
     $consolidationJournal,
     $memoryCards->show(...),
-    static function (string $text) use ($channel): bool {
-        return $channel->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text))->success;
+    static function (string $text) use ($messenger): bool {
+        return $messenger->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text))->success;
     },
 );
 // spec: brief/memory.md#судья-пары — the model of sleep judges the gray zone; its verdicts are kept while the texts stay

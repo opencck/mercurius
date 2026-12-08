@@ -37,8 +37,8 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
     private const TEXT_MAX = 4096;
 
     public function __construct(
-        private readonly Messenger $channel,
-        private readonly PublicChannelRepository $channels,
+        private readonly Messenger $messenger,
+        private readonly PublicChannelRepository $publicChannels,
     ) {}
 
     public function definition(): ToolDefinition {
@@ -108,29 +108,29 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
         }
         $id = (string) $messageId;
         if ($action === 'publish') {
-            $sent = $this->channel->send(new OutgoingMessage($target->chatId, $text, parseMode: ParseMode::Markdown));
+            $sent = $this->messenger->send(new OutgoingMessage($target->chatId, $text, parseMode: ParseMode::Markdown));
             if (!$sent->success || $sent->messageId === null) {
-                return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_post'), ucfirst($target->channel)));
+                return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_post'), ucfirst($target->messenger)));
             }
-            $this->channels->savePost($target->channel, $target->chatId, $sent->messageId, $text, new DateTimeImmutable(), false);
+            $this->publicChannels->savePost($target->messenger, $target->chatId, $sent->messageId, $text, new DateTimeImmutable(), false);
             return ToolResult::ok(sprintf(t('tool.channel_post.opublikovano_v_post'), $target->title, $sent->messageId));
         }
         if ($action === 'edit') {
-            if (!$this->channel->edit($target->chatId, $id, $text, ParseMode::Markdown)->success) {
-                return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_edit'), ucfirst($target->channel)));
+            if (!$this->messenger->edit($target->chatId, $id, $text, ParseMode::Markdown)->success) {
+                return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_edit'), ucfirst($target->messenger)));
             }
-            $this->channels->savePost($target->channel, $target->chatId, $id, $text, new DateTimeImmutable(), true);
+            $this->publicChannels->savePost($target->messenger, $target->chatId, $id, $text, new DateTimeImmutable(), true);
             return ToolResult::ok(sprintf(t('tool.channel_post.post_v_izmenen'), $id, $target->title));
         }
-        if (!$this->channel->delete($target->chatId, $id)) {
-            return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_delete'), ucfirst($target->channel)));
+        if (!$this->messenger->delete($target->chatId, $id)) {
+            return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_delete'), ucfirst($target->messenger)));
         }
-        $this->channels->deletePost($target->channel, $target->chatId, $id);
+        $this->publicChannels->deletePost($target->messenger, $target->chatId, $id);
         return ToolResult::ok(sprintf(t('tool.channel_post.post_v_udalen'), $id, $target->title));
     }
 
     private function list(): string {
-        $all = $this->channels->all();
+        $all = $this->publicChannels->all();
         if ($all === []) {
             return t('tool.channel_post.kanalov_net_bota_nuzhno_sdelat');
         }
@@ -141,7 +141,7 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
     }
 
     private function history(PublicChannel $target): string {
-        $posts = $this->channels->posts($target->channel, $target->chatId, self::HISTORY);
+        $posts = $this->publicChannels->posts($target->messenger, $target->chatId, self::HISTORY);
         if ($posts === []) {
             return sprintf(t('tool.channel_post.v_kanale_postov_poka_ne'), $target->title);
         }
@@ -186,14 +186,14 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
      */
     private function target(array $args): ?PublicChannel {
         $name = mb_strtolower(trim(Args::string($args, 'channel') ?? ''));
-        $all = $this->channels->all();
+        $all = $this->publicChannels->all();
         if ($name === '') {
             $available = array_values(array_filter($all, static fn(PublicChannel $c): bool => $c->available));
             return count($available) === 1 ? $available[0] : null;
         }
-        foreach ($all as $channel) {
-            if ($channel->chatId === $name || mb_strtolower($channel->title) === $name) {
-                return $channel;
+        foreach ($all as $publicChannel) {
+            if ($publicChannel->chatId === $name || mb_strtolower($publicChannel->title) === $name) {
+                return $publicChannel;
             }
         }
         return null;

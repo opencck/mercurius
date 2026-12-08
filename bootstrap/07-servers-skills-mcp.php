@@ -32,7 +32,7 @@ use OpenCCK\Infrastructure\Repository\PostgresProjectRepository;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
- * @var Mercurius\Messenger\RoutingMessenger $channel
+ * @var Mercurius\Messenger\RoutingMessenger $messenger
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
@@ -61,7 +61,7 @@ $commandAudit = new PostgresCommandAuditRepository($db);
 // spec: brief/servers.md#ssh-как-предустановленный-mcp — a server is an SSH entry of our MCP; the core wraps its tools
 //       and keeps the host key the owner trusted by the entry
 $sshHostKeys = new \OpenCCK\Infrastructure\Repository\PostgresSshHostKeyRepository($db);
-$hostKeyCards = new HostKeyCards($sshHostKeys, $channel, $agentOwnerDirectory);
+$hostKeyCards = new HostKeyCards($sshHostKeys, $messenger, $agentOwnerDirectory);
 $mcpInstalls = new \OpenCCK\Infrastructure\Repository\PostgresMcpInstallRepository($db);
 $sshEntries = new \OpenCCK\App\Server\SshEntries(
     new PostgresMcpServerRepository($db),
@@ -150,7 +150,7 @@ if ($sandbox !== null) {
 // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — a project named by the agent (a private chat about it), else the conversation's active one
 $skillProjectOf = static function (int $conversationId, ?string $name, \OpenCCK\Domain\Entity\Member $sender) use ($conversations, $skillProjects): ?\OpenCCK\Domain\Project\Project {
     $meta = $conversations->meta($conversationId);
-    $here = $meta === null ? null : $skillProjects->active($meta->channel, $meta->chatId, $meta->threadId);
+    $here = $meta === null ? null : $skillProjects->active($meta->messenger, $meta->chatId, $meta->threadId);
     if ($name !== null && trim($name) !== '') {
         // the project of this chat counts when named, whoever writes: the library then says the writer has no right in
         // it, instead of "no project here" (found on F: a member without a level named the topic's project)
@@ -208,8 +208,8 @@ $mcpManager = new McpManager(
         $member = $members->find((int) substr($context, 7));
         return $member !== null && $member->status === \OpenCCK\Domain\Entity\MemberStatus::Active ? $member : null;
     },
-    static function (string $text) use ($channel): void {
-        $channel->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text));
+    static function (string $text) use ($messenger): void {
+        $messenger->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text));
     },
     $logger,
     stdio: $stdioMcp !== null,
@@ -231,14 +231,14 @@ $mediaModels->useMedia(new \OpenCCK\Infrastructure\Media\McpMedia($mcpModelProvi
 $secretInheritance = new \OpenCCK\Infrastructure\Repository\PostgresSecretInheritanceRepository($db);
 // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a server asks the owner of its entry
 $mcpElicitations = new \OpenCCK\App\Mcp\McpElicitations(
-    $channel,
-    static function (string $context) use ($members, $skillProjects, $channel): ?array {
+    $messenger,
+    static function (string $context) use ($members, $skillProjects, $messenger): ?array {
         if (preg_match('~^project:(\d+)$~', $context, $m) === 1) {
             $agentOwner = $skillProjects->find((int) $m[1])?->ownerId;
             $context = $agentOwner === null ? 'owners' : 'member:' . $agentOwner;
         }
         if (preg_match('~^member:(\d+)$~', $context, $m) === 1) {
-            $chat = $members->externalId((int) $m[1], $channel->name());
+            $chat = $members->externalId((int) $m[1], $messenger->name());
             return $chat === null ? null : [$chat, (int) $m[1]];
         }
         return [\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, null];
@@ -361,11 +361,11 @@ if ($sandbox !== null) {
     );
     // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the owners approve an entry from its card
     $mcpCards = new \OpenCCK\App\Mcp\McpEntryCards(
-        $channel,
+        $messenger,
         $agentOwnerDirectory,
         $mcpFiles,
         $mcpSecrets,
-        static fn(\Mercurius\Messenger\IncomingCallback $press): ?Member => $members->findByMessengerAccount($channel->name(), $press->userId),
+        static fn(\Mercurius\Messenger\IncomingCallback $press): ?Member => $members->findByMessengerAccount($messenger->name(), $press->userId),
     );
     $mcpCardsHolder['cards'] = $mcpCards;
     // spec: brief/skills-mcp.md#установка-и-обновление — sources, the agent's plan, steps by the install's own user, a
@@ -419,10 +419,10 @@ if ($sandbox !== null) {
         static fn(string $context): bool => $mcpServers->inContext($context) !== [],
         $logger,
         // the installer of an MCP built again for new environments is told in their chat
-        static function (int $by, string $text) use ($members, $channel): void {
-            $chat = $members->externalId($by, $channel->name());
+        static function (int $by, string $text) use ($members, $messenger): void {
+            $chat = $members->externalId($by, $messenger->name());
             if ($chat !== null) {
-                $channel->send(new \Mercurius\Messenger\OutgoingMessage($chat, $text));
+                $messenger->send(new \Mercurius\Messenger\OutgoingMessage($chat, $text));
             }
         },
         PATH_ROOT . '/storage/' . \OpenCCK\App\Export\AgentImport::RESTORED_FLAG,
@@ -442,12 +442,12 @@ if ($sandbox !== null) {
     };
     \Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(5, static function () use ($preinstall): void { $preinstall(10); }));
     // spec: brief/skills-mcp.md#установка-и-обновление — new revisions are looked for once a day; nothing updates by itself
-    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($mcpInstaller, $members, $channel, $logger): void {
+    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($mcpInstaller, $members, $messenger, $logger): void {
         try {
             foreach ($mcpInstaller->checkUpdates() as [$by, $name, $revision]) {
-                $chat = $members->externalId($by, $channel->name());
+                $chat = $members->externalId($by, $messenger->name());
                 if ($chat !== null) {
-                    $channel->send(new \Mercurius\Messenger\OutgoingMessage($chat, sprintf(\Mercurius\I18n\t('mcp.install.new_revision'), $name, $revision)));
+                    $messenger->send(new \Mercurius\Messenger\OutgoingMessage($chat, sprintf(\Mercurius\I18n\t('mcp.install.new_revision'), $name, $revision)));
                 }
             }
         } catch (\Throwable $e) {

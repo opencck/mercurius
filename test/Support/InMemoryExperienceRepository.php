@@ -43,8 +43,8 @@ final class InMemoryExperienceRepository implements ExperienceRepository {
         $terms = SearchWords::terms($words);
         $ranked = [];
         foreach ($this->records as $record) {
-            [$channel, $chatId] = $this->conversations[$record->conversationId] ?? ['test', '1'];
-            if (!$scope->allows($channel, $chatId) || ($model !== null && $record->model !== $model && $record->firstModel !== $model)) {
+            [$messenger, $chatId] = $this->conversations[$record->conversationId] ?? ['test', '1'];
+            if (!$scope->allows($messenger, $chatId) || ($model !== null && $record->model !== $model && $record->firstModel !== $model)) {
                 continue;
             }
             $tokens = SearchWords::split(mb_strtolower($record->goal));

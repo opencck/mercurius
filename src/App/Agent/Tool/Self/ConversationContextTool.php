@@ -73,11 +73,11 @@ final class ConversationContextTool implements Tool {
         }
         $sender = $context->member;
         if (Args::string($args, 'action') === 'switch') {
-            [$done, $answer] = $this->places->switchTo($sender, $meta->channel, $meta->chatId, Args::string($args, 'target') ?? '');
+            [$done, $answer] = $this->places->switchTo($sender, $meta->messenger, $meta->chatId, Args::string($args, 'target') ?? '');
             return new ToolResult($done ? $answer . ' ' . t('tool.conversation_context.next') : $answer, !$done);
         }
         $names = array_map(static fn(Project $p): string => $p->name . ' (#' . $p->id . ')', $this->places->choices($sender));
-        return new ToolResult(sprintf(t('place.now'), $this->places->of($sender, $meta->channel, $meta->chatId)->title())
+        return new ToolResult(sprintf(t('place.now'), $this->places->of($sender, $meta->messenger, $meta->chatId)->title())
             . "\n" . sprintf(t('tool.conversation_context.choices'), $sender->isAgentOwner() ? 'personal, global' : 'personal', $names === [] ? '—' : implode(', ', $names)));
     }
 }

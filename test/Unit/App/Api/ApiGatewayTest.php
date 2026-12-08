@@ -41,8 +41,8 @@ final class ApiGatewayTest extends AsyncTestCase {
         $this->keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
     }
 
-    private function gateway(WebsocketMessenger $channel): ApiGateway {
-        return new ApiGateway($channel, $this->keys, fn(IncomingMessage $m) => $this->messages[] = $m, fn(IncomingCallback $c) => $this->presses[] = $c);
+    private function gateway(WebsocketMessenger $messenger): ApiGateway {
+        return new ApiGateway($messenger, $this->keys, fn(IncomingMessage $m) => $this->messages[] = $m, fn(IncomingCallback $c) => $this->presses[] = $c);
     }
 
     public function testAKeyIsShownOnceAndOnlyItsHashIsKept(): void {
@@ -104,8 +104,8 @@ final class ApiGatewayTest extends AsyncTestCase {
     }
 
     public function testFramesOfAClientReachTheAgentAsItsMember(): void {
-        $channel = new WebsocketMessenger();
-        $gateway = $this->gateway($channel);
+        $messenger = new WebsocketMessenger();
+        $gateway = $this->gateway($messenger);
         $client = new RecordingConnection();
 
         $session = $gateway->open($this->agentOwner, $client);
@@ -114,7 +114,7 @@ final class ApiGatewayTest extends AsyncTestCase {
 
         $gateway->frame($session, '{"type":"message","text":"привет"}');
         self::assertCount(1, $this->messages);
-        self::assertSame('ws', $this->messages[0]->channel);
+        self::assertSame('ws', $this->messages[0]->messenger);
         self::assertSame('p' . $this->agentOwner->id, $this->messages[0]->userId);
 
         $gateway->frame($session, '{"type":"callback","data":"ap:1:y"}');
@@ -123,13 +123,13 @@ final class ApiGatewayTest extends AsyncTestCase {
         $gateway->frame($session, 'garbage');
         self::assertContains('error', array_column($client->frames, 'type'), 'a bad frame is answered, not dropped silently');
 
-        $channel->send(new OutgoingMessage($session->chatId, 'ответ'));
+        $messenger->send(new OutgoingMessage($session->chatId, 'ответ'));
         self::assertContains('ответ', array_column($client->frames, 'text'));
 
         self::assertTrue($gateway->online($this->agentOwner->id), 'an open client: the owner is reachable here');
         $gateway->close($session);
         self::assertFalse($gateway->online($this->agentOwner->id));
-        $channel->send(new OutgoingMessage($session->chatId, 'потом'));
+        $messenger->send(new OutgoingMessage($session->chatId, 'потом'));
         self::assertNotContains('потом', array_column($client->frames, 'text'));
     }
 

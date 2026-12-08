@@ -32,20 +32,20 @@ use OpenCCK\Test\Support\FakeSandbox;
  * note that the model for this kind is not set and how to set it.
  */
 final class AttachmentIntakeTest extends AsyncTestCase {
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private FakeSandbox $sandbox;
     private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->sandbox = new FakeSandbox();
         $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Сергей');
     }
 
     /** @param array<string, string> $env */
     private function intake(array $env = []): AttachmentIntake {
-        return new AttachmentIntake($this->channel, $this->sandbox, MediaSettings::fromEnv($env), new DateTimeZone('+03:00'), static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-17 12:00:00+03:00'));
+        return new AttachmentIntake($this->messenger, $this->sandbox, MediaSettings::fromEnv($env), new DateTimeZone('+03:00'), static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-17 12:00:00+03:00'));
     }
 
     private static function policy(bool $sandbox = true): MemberPolicy {
@@ -66,7 +66,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testAPhotoIsKeptAndTheAgentIsToldNoVisionModelIsSet(): void {
-        $this->channel->downloads['p1'] = 'JPEG';
+        $this->messenger->downloads['p1'] = 'JPEG';
 
         $result = $this->take(new Attachment(AttachmentKind::Photo, 'p1', 'photo-7.jpg', 'image/jpeg', 4, null, 1280, 853));
 
@@ -78,8 +78,8 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testVoiceAndVideoNameTheirModels(): void {
-        $this->channel->downloads['v'] = 'OGG';
-        $this->channel->downloads['w'] = 'MP4';
+        $this->messenger->downloads['v'] = 'OGG';
+        $this->messenger->downloads['w'] = 'MP4';
 
         $result = $this->take(new Attachment(AttachmentKind::Voice, 'v', 'voice-7.ogg', 'audio/ogg', 3, 4), new Attachment(AttachmentKind::Video, 'w', 'video-7.mp4', 'video/mp4', 3, 30));
 
@@ -91,7 +91,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testATextFileComesInsideTheUntrustedFrame(): void {
-        $this->channel->downloads['f1'] = "# Заметки\nключ sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef";
+        $this->messenger->downloads['f1'] = "# Заметки\nключ sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef";
 
         $result = $this->take(self::document('notes.md'));
 
@@ -101,7 +101,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testAnOfficeDocumentIsReadByTheDocsModule(): void {
-        $this->channel->downloads['f1'] = 'PK...';
+        $this->messenger->downloads['f1'] = 'PK...';
         $http = new FakeHttpClient([
             'http://media-docs:8092/health' => [200, [], '{"status":"ok"}'],
             'http://media-docs:8092/extract?name=report.docx&limit=20001' => [200, [], '{"text":"Отчёт за неделю"}'],
@@ -116,7 +116,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testABrokenDocumentSaysSo(): void {
-        $this->channel->downloads['f1'] = 'PK...';
+        $this->messenger->downloads['f1'] = 'PK...';
         $http = new FakeHttpClient([
             'http://media-docs:8092/health' => [200, [], '{"status":"ok"}'],
             'http://media-docs:8092/extract?name=report.docx&limit=20001' => [422, [], '{"error":"BadZipFile: File is not a zip file"}'],
@@ -128,7 +128,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testWithoutTheDocsModuleTheAgentIsToldHowToTurnItOn(): void {
-        $this->channel->downloads['f1'] = 'PK...';
+        $this->messenger->downloads['f1'] = 'PK...';
 
         $result = $this->take(self::document('report.docx'));
 
@@ -141,11 +141,11 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         $modules = new ServiceModules($client);
         $modules->add(DocsService::MODULE, 'http://media-docs:8092', 'token-0123456789abcdef');
         $modules->check();
-        return new AttachmentIntake($this->channel, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-17 12:00:00+03:00'), docs: new DocsService($client, $modules));
+        return new AttachmentIntake($this->messenger, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-17 12:00:00+03:00'), docs: new DocsService($client, $modules));
     }
 
     public function testALongTextIsCutWithThePath(): void {
-        $this->channel->downloads['f1'] = str_repeat('а', 21_000);
+        $this->messenger->downloads['f1'] = str_repeat('а', 21_000);
 
         $result = $this->take(self::document('long.txt'));
 
@@ -155,8 +155,8 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testNoSandboxNoFilesKept(): void {
-        $this->channel->downloads['f1'] = 'PK...';
-        $this->channel->downloads['f2'] = 'просто текст';
+        $this->messenger->downloads['f1'] = 'PK...';
+        $this->messenger->downloads['f2'] = 'просто текст';
 
         $result = $this->intake()->intake($this->agentOwner, self::policy(false), self::message([self::document('report.docx'), self::document('note.txt', 'f2')]), new NullCancellation());
 
@@ -170,7 +170,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         $lost = self::document('lost.txt', 'lost');
         $many = array_map(static fn(int $i): Attachment => self::document("n{$i}.txt", "n{$i}"), range(1, 10));
         foreach (range(1, 10) as $i) {
-            $this->channel->downloads["n{$i}"] = 'x';
+            $this->messenger->downloads["n{$i}"] = 'x';
         }
 
         $result = $this->take($big, $lost, ...$many);
@@ -182,7 +182,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testANameCannotLeaveTheInbox(): void {
-        $this->channel->downloads['f1'] = 'x';
+        $this->messenger->downloads['f1'] = 'x';
 
         $this->take(self::document('../../etc/passwd'));
 
@@ -190,8 +190,8 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testTheSameNameTheSameDayGetsANumber(): void {
-        $this->channel->downloads['f1'] = 'first';
-        $this->channel->downloads['f2'] = 'second';
+        $this->messenger->downloads['f1'] = 'first';
+        $this->messenger->downloads['f2'] = 'second';
 
         $this->take(self::document('report.txt'));
         $this->take(self::document('report.txt', 'f2'));
@@ -200,7 +200,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testCp1251TextIsConverted(): void {
-        $this->channel->downloads['f1'] = (string) mb_convert_encoding('Привет из Windows', 'Windows-1251', 'UTF-8');
+        $this->messenger->downloads['f1'] = (string) mb_convert_encoding('Привет из Windows', 'Windows-1251', 'UTF-8');
 
         self::assertStringContainsString('Привет из Windows', $this->take(self::document('old.txt'))->text);
     }
@@ -212,7 +212,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
     }
 
     public function testTheFileOfTheMessageRepliedToComesToo(): void {
-        $this->channel->downloads['old'] = 'JPEG';
+        $this->messenger->downloads['old'] = 'JPEG';
         $photo = new Attachment(AttachmentKind::Photo, 'old', 'photo-5.jpg', 'image/jpeg', 4, null, 640, 480);
         $message = new IncomingMessage('telegram', '42', '42', 'owner', 'Сергей', 'что тут?', '7', '5', true, new DateTimeImmutable(), 'u7', attachments: [$photo], repliedAttachments: [$photo]);
 
@@ -226,8 +226,8 @@ final class AttachmentIntakeTest extends AsyncTestCase {
 
     public function testALocalServerStillGivesTheAgentFilesUpTo25Mb(): void {
         // a local Bot API server gives files up to 2000 MB
-        $this->channel->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 2_000_000_000);
-        $intake = new AttachmentIntake($this->channel, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), maxFile: 200_000_000);
+        $this->messenger->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 2_000_000_000);
+        $intake = new AttachmentIntake($this->messenger, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), maxFile: 200_000_000);
 
         $result = $intake->intake($this->agentOwner, self::policy(), self::message([self::document('film.mp4', 'big', 30_000_000)]), new NullCancellation());
 
@@ -236,8 +236,8 @@ final class AttachmentIntakeTest extends AsyncTestCase {
 
     /** spec: brief/channels.md#возможности-канала — a file is not asked of a channel that does not give one so big */
     public function testAFileOverTheDownloadLimitOfTheChannelIsNotAsked(): void {
-        $this->channel->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 5_000_000);
-        $this->channel->downloads['f1'] = 'x';
+        $this->messenger->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 5_000_000);
+        $this->messenger->downloads['f1'] = 'x';
 
         $result = $this->take(self::document('six.zip', 'f1', 6_000_000));
 

@@ -19,7 +19,7 @@ final class AnswerDelivery {
     public function __construct(
         public readonly int $id,
         public readonly ?int $runId,
-        public readonly string $channel,
+        public readonly string $messenger,
         public readonly string $chatId,
         public readonly ?string $threadId,
         public readonly ?string $replyTo,

@@ -26,7 +26,7 @@ final class ImportCommandsTest extends AsyncTestCase {
     private const PASSWORD = 'пароль владельца 1';
 
     private string $storage = '';
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     /** @var list<string> */
     private array $exported = [];
     private int $restarts = 0;
@@ -35,7 +35,7 @@ final class ImportCommandsTest extends AsyncTestCase {
         parent::setUp();
         $this->storage = sys_get_temp_dir() . '/import-cmd-' . bin2hex(random_bytes(4));
         mkdir($this->storage . '/import', 0700, true);
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->exported = [];
         $this->restarts = 0;
     }
@@ -83,7 +83,7 @@ final class ImportCommandsTest extends AsyncTestCase {
             function (): void {
                 $this->restarts++;
             },
-            $this->channel,
+            $this->messenger,
             new NullLogger(),
             $storage . '/import',
             $partial,
@@ -95,11 +95,11 @@ final class ImportCommandsTest extends AsyncTestCase {
     }
 
     private function texts(): string {
-        return implode("\n", $this->channel->texts('send'));
+        return implode("\n", $this->messenger->texts('send'));
     }
 
     public function testAnAttachedArchiveIsCheckedThenAppliedOnYes(): void {
-        $this->channel->downloads['f1'] = $this->sealed();
+        $this->messenger->downloads['f1'] = $this->sealed();
         $commands = $this->commands();
         $file = new Attachment(AttachmentKind::Document, 'f1', 'agent.mrcx', null, 100);
 
@@ -118,7 +118,7 @@ final class ImportCommandsTest extends AsyncTestCase {
     }
 
     public function testAWrongPasswordIsSaidAndYesFindsNothing(): void {
-        $this->channel->downloads['f1'] = $this->sealed();
+        $this->messenger->downloads['f1'] = $this->sealed();
         $commands = $this->commands();
 
         $commands->start('42', 'другой пароль 1234', new Attachment(AttachmentKind::Document, 'f1', 'agent.mrcx', null, 100));

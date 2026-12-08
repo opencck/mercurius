@@ -42,7 +42,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
     }
 
     private function card(): string {
-        foreach ($this->stack->channel->log as $entry) {
+        foreach ($this->stack->messenger->log as $entry) {
             if ($entry[0] === 'send' && str_starts_with($entry[2], 'Подтвердите действие')) {
                 return $entry[2];
             }
@@ -56,13 +56,13 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $card = $this->card();
         self::assertStringContainsString('push действие', $card);
         self::assertStringContainsString('"remote": "origin"', $card);
-        self::assertTrue($this->stack->channel->previewOff('push действие'), 'an address in the arguments is not opened by Telegram');
-        $buttons = array_values(array_filter($this->stack->channel->buttons, static fn(array $rows) => $rows !== []));
+        self::assertTrue($this->stack->messenger->previewOff('push действие'), 'an address in the arguments is not opened by Telegram');
+        $buttons = array_values(array_filter($this->stack->messenger->buttons, static fn(array $rows) => $rows !== []));
         // spec: brief/agent-loop.md#разрешения-навсегда — three terms and a refusal
         self::assertSame(['ap:1:a', 'ap:1:s', 'ap:1:g', 'ap:1:d', 'ap:1:n'], array_map(static fn($b) => $b->data, array_merge(...$buttons[0])));
         self::assertSame(['Только в этот раз', 'На эту беседу', 'Разрешить навсегда', 'Отказать', '⛔ Никогда'], array_map(static fn($b) => $b->text, array_merge(...$buttons[0])));
         self::assertStringContainsString('Разрешение: git-push:origin', $card, 'the card names what "for good" allows');
-        self::assertContains('Жду подтверждения владельца агента…', $this->stack->channel->texts('edit'));
+        self::assertContains('Жду подтверждения владельца агента…', $this->stack->messenger->texts('edit'));
     }
 
     public function testAGrantForTheConversationEndsWithIt(): void {
@@ -94,7 +94,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $stack->registry->register($wipe);
         $stack->say('сотри');
         $stack->scheduler->awaitIdle();
-        self::assertStringContainsString('любой вызов wipe', implode("\n", $stack->channel->texts('send')));
+        self::assertStringContainsString('любой вызов wipe', implode("\n", $stack->messenger->texts('send')));
 
         $stack->press('ap:1:g');
         $stack->scheduler->awaitIdle();
@@ -139,7 +139,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
         $keys = array_map(static fn($g): string => $g->key . ($g->outside ? '!' : ''), $this->stack->approvals->grants(1));
         self::assertSame(['area:job:5!', 'ssh-any:base'], $keys);
-        self::assertStringContainsString('Формат: /permissions allow', implode("\n", $this->stack->channel->texts('send')));
+        self::assertStringContainsString('Формат: /permissions allow', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testAfterOutsideDataTheCardSaysWhyAGrantWasNotUsed(): void {
@@ -162,7 +162,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
     public function testCardThatDidNotArriveIsARefusalAtOnce(): void {
         // The placeholder goes, the card does not.
-        $this->stack->channel->sendResults = [\Mercurius\Messenger\SendResult::ok('1'), \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'down')];
+        $this->stack->messenger->sendResults = [\Mercurius\Messenger\SendResult::ok('1'), \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'down')];
 
         $this->stack->say('отправь изменения');
         $this->stack->scheduler->awaitIdle();
@@ -184,14 +184,14 @@ final class ApprovalServiceTest extends AsyncTestCase {
             ScriptedLlm::text('Готово.'),
         ]));
         $this->stack->registry->register($this->push);
-        $this->stack->channel->sendFileFails = true;
+        $this->stack->messenger->sendFileFails = true;
 
         $this->stack->say('отправь изменения');
         $this->stack->scheduler->awaitIdle();
 
         self::assertStringContainsString('показать целиком не удалось', $this->card());
         $labels = [];
-        foreach ($this->stack->channel->buttons as $rows) {
+        foreach ($this->stack->messenger->buttons as $rows) {
             foreach ($rows as $row) {
                 foreach ($row as $button) {
                     $labels[] = $button->text;
@@ -211,7 +211,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $stack = new AgentStack(new ScriptedLlm($script));
         $push = new FakeKeyedTool('push', 'git-push:origin');
         $stack->registry->register($push);
-        $cards = static fn(): int => count(array_filter($stack->channel->log, static fn(array $e): bool => $e[0] === 'send' && str_starts_with($e[2], 'Подтвердите действие')));
+        $cards = static fn(): int => count(array_filter($stack->messenger->log, static fn(array $e): bool => $e[0] === 'send' && str_starts_with($e[2], 'Подтвердите действие')));
 
         for ($i = 1; $i <= 3; $i++) {
             $stack->say('отправь изменения');
@@ -241,8 +241,8 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
         self::assertSame(RunStatus::Done, $this->stack->runs->find(1)?->status);
         self::assertSame(1, $this->push->runs);
-        self::assertSame('Разрешено.', $this->stack->channel->answers[0][1]);
-        self::assertStringContainsString('Разрешено владельцем агента', implode("\n", $this->stack->channel->texts('edit')));
+        self::assertSame('Разрешено.', $this->stack->messenger->answers[0][1]);
+        self::assertStringContainsString('Разрешено владельцем агента', implode("\n", $this->stack->messenger->texts('edit')));
     }
 
     public function testSecondPressSaysDecided(): void {
@@ -254,19 +254,19 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $this->stack->scheduler->awaitIdle();
 
         self::assertSame(RunStatus::Done, $this->stack->runs->find(1)?->status);
-        self::assertSame(\Mercurius\I18n\t('agent.approval_service.uzhe_resheno'), $this->stack->channel->answers[1][1] ?? null);
-        self::assertCount(1, array_filter($this->stack->channel->texts('edit'), static fn(string $t): bool => str_contains($t, 'Разрешено владельцем агента')));
+        self::assertSame(\Mercurius\I18n\t('agent.approval_service.uzhe_resheno'), $this->stack->messenger->answers[1][1] ?? null);
+        self::assertCount(1, array_filter($this->stack->messenger->texts('edit'), static fn(string $t): bool => str_contains($t, 'Разрешено владельцем агента')));
     }
 
     public function testTheWaitingMessageSaysTheDecisionCameAfterThePress(): void {
         $this->waitingRun();
-        $edits = count($this->stack->channel->texts('edit'));
+        $edits = count($this->stack->messenger->texts('edit'));
 
         $this->stack->press('ap:1:a');
         $this->stack->scheduler->awaitIdle();
 
         // spec: brief/agent-loop.md#подтверждения-и-запреты — «waiting for the owner» does not stay after the decision
-        $after = array_slice($this->stack->channel->texts('edit'), $edits);
+        $after = array_slice($this->stack->messenger->texts('edit'), $edits);
         self::assertContains('Решение владельца агента получено — продолжаю.', $after);
     }
 
@@ -289,7 +289,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $this->stack->press('ap:1:n');
         $this->stack->scheduler->awaitIdle();
         self::assertSame(['git-push:origin'], array_map(static fn(\OpenCCK\Domain\Agent\Ban $b): string => $b->key, $this->stack->approvals->bans()));
-        self::assertStringContainsString('Запрещено владельцем агента навсегда', implode("\n", $this->stack->channel->texts('edit')));
+        self::assertStringContainsString('Запрещено владельцем агента навсегда', implode("\n", $this->stack->messenger->texts('edit')));
 
         // a grant of any call of the tool does not beat the ban
         $this->stack->approvals->addGrant(1, 'tool:push');
@@ -341,7 +341,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
         $this->stack->press('ap:1:a', '99');
 
-        self::assertSame(['Это может только владелец агента.', true], array_slice($this->stack->channel->answers[0], 1));
+        self::assertSame(['Это может только владелец агента.', true], array_slice($this->stack->messenger->answers[0], 1));
         self::assertSame(ApprovalStatus::Pending, $this->stack->approvals->find(1)?->status);
     }
 
@@ -351,7 +351,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $this->stack->press('ap:1:a');
         $this->stack->scheduler->awaitIdle();
 
-        self::assertSame('Уже решено.', $this->stack->channel->answers[1][1]);
+        self::assertSame('Уже решено.', $this->stack->messenger->answers[1][1]);
         self::assertSame(ApprovalStatus::Denied, $this->stack->approvals->find(1)?->status);
         self::assertSame(0, $this->push->runs);
     }
@@ -379,7 +379,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
         self::assertSame(ApprovalStatus::Expired, $this->stack->approvals->find(1)?->status);
         self::assertSame(0, $this->push->runs);
-        self::assertStringContainsString('Время вышло', implode("\n", $this->stack->channel->texts('edit')));
+        self::assertStringContainsString('Время вышло', implode("\n", $this->stack->messenger->texts('edit')));
     }
 
     public function testStopWhileWaitingStopsTheRun(): void {
@@ -448,7 +448,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $this->stack->say('/stop');
         delay(0.05);
 
-        self::assertStringContainsString('Остановлено владельцем агента', implode("\n", $this->stack->channel->texts('edit')));
+        self::assertStringContainsString('Остановлено владельцем агента', implode("\n", $this->stack->messenger->texts('edit')));
     }
 
     public function testWaitingRunIsLeftAloneOnRestartAndAPressContinuesIt(): void {
@@ -475,7 +475,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $stack->say('отправь');
         $stack->scheduler->awaitIdle();
 
-        $shown = implode("\n", array_merge($stack->channel->texts('send'), $stack->channel->texts('edit')))
+        $shown = implode("\n", array_merge($stack->messenger->texts('send'), $stack->messenger->texts('edit')))
             . ($stack->approvals->find(1)->summary ?? '');
         self::assertStringContainsString('Выполняю read', $shown);
         self::assertStringNotContainsString('tok-zzzz-9999', $shown);

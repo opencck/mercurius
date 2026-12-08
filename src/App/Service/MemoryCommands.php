@@ -137,11 +137,11 @@ final class MemoryCommands {
      *
      * spec: brief/memory.md#как-сделано-области-и-факты — /memory <words> and pages
      */
-    public function show(string $argument, string $channel, string $chatId): string {
+    public function show(string $argument, string $messenger, string $chatId): string {
         $argument = trim($argument);
-        $scopes = [Audience::AGENT_OWNER, Audience::chat($channel, $chatId)];
+        $scopes = [Audience::AGENT_OWNER, Audience::chat($messenger, $chatId)];
         if ($argument === '') {
-            return $this->overview($channel, $chatId);
+            return $this->overview($messenger, $chatId);
         }
         if (ctype_digit($argument)) {
             $all = $this->store->recent($scopes, self::ALL);
@@ -154,13 +154,13 @@ final class MemoryCommands {
         return $found === [] ? t('service.memory_commands.nothing_found') : t('service.memory_commands.found') . "\n" . self::lines($found);
     }
 
-    public function overview(string $channel, string $chatId): string {
+    public function overview(string $messenger, string $chatId): string {
         $parts = [];
         $core = $this->context->core();
         if ($core !== '') {
             $parts[] = $core;
         }
-        $facts = $this->store->recent([Audience::AGENT_OWNER, Audience::chat($channel, $chatId)], self::RECENT);
+        $facts = $this->store->recent([Audience::AGENT_OWNER, Audience::chat($messenger, $chatId)], self::RECENT);
         $parts[] = $facts === []
             ? t('service.memory_commands.faktov_poka_net')
             : t('service.memory_commands.poslednie_fakty') . self::lines($facts);

@@ -33,19 +33,19 @@ final class PlaceFeed {
 
     /**
      * @param Closure(string, string): bool $isPlace whether the chat of the channel is a place
-     * @param Closure(string): string $channelOf the channel of a chat the bot sends to
+     * @param Closure(string): string $messengerOf the channel of a chat the bot sends to
      * @param Closure(): DateTimeImmutable $now
      */
     public function __construct(
         private readonly PlaceFeedRepository $feed,
         private readonly Closure $isPlace,
-        private readonly Closure $channelOf,
+        private readonly Closure $messengerOf,
         private readonly Closure $now,
     ) {}
 
     /** A person wrote (or edited) a message in a chat. */
     public function heard(IncomingMessage $message): void {
-        if (str_starts_with(ltrim($message->text), '/') || !$this->place($message->channel, $message->chatId)) {
+        if (str_starts_with(ltrim($message->text), '/') || !$this->place($message->messenger, $message->chatId)) {
             return;
         }
         $files = [];
@@ -54,15 +54,15 @@ final class PlaceFeed {
                 'duration' => $attachment->duration, 'width' => $attachment->width, 'height' => $attachment->height, 'kept' => false];
         }
         $text = $message->attachments === [] ? MessageMeta::content($message) : trim($message->text);
-        $this->feed->put(new PlaceFeedEntry(0, $message->channel, $message->chatId, MessageMeta::topicKey($message), $message->messageId, PlaceFeedEntry::PERSON,
+        $this->feed->put(new PlaceFeedEntry(0, $message->messenger, $message->chatId, MessageMeta::topicKey($message), $message->messageId, PlaceFeedEntry::PERSON,
             mb_substr($message->displayName ?? $message->userName ?? $message->userId, 0, 200), self::words($text), $message->replyToMessageId, $files, $message->receivedAt, $message->userId));
     }
 
     /** The bot sent a message. */
     public function sent(string $chatId, ?string $threadId, string $messageId, string $text, ?string $replyTo): void {
-        $channel = ($this->channelOf)($chatId);
-        if ($this->place($channel, $chatId)) {
-            $this->feed->put(new PlaceFeedEntry(0, $channel, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($text), $replyTo, [], ($this->now)()));
+        $messenger = ($this->messengerOf)($chatId);
+        if ($this->place($messenger, $chatId)) {
+            $this->feed->put(new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($text), $replyTo, [], ($this->now)()));
         }
     }
 
@@ -87,13 +87,13 @@ final class PlaceFeed {
 
     /** @param string|null $bytes the file, when it is to be kept; null — only named */
     private function record(string $chatId, ?string $threadId, string $messageId, string $name, ?string $bytes, int $size, string $kind, ?string $caption): void {
-        $channel = ($this->channelOf)($chatId);
-        if (!$this->place($channel, $chatId)) {
+        $messenger = ($this->messengerOf)($chatId);
+        if (!$this->place($messenger, $chatId)) {
             return;
         }
         $kept = $bytes !== null && $size <= self::FILE_MAX;
         $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => $size, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
-        $id = $this->feed->put(new PlaceFeedEntry(0, $channel, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($caption ?? ''), null, [$file], ($this->now)()));
+        $id = $this->feed->put(new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($caption ?? ''), null, [$file], ($this->now)()));
         if ($kept && $id > 0) {
             $this->feed->keep($id, 0, $bytes);
         }
@@ -101,15 +101,15 @@ final class PlaceFeed {
 
     /** The bot edited its message: the entry gets the last words. */
     public function edited(string $chatId, string $messageId, string $text): void {
-        $channel = ($this->channelOf)($chatId);
-        if ($this->place($channel, $chatId)) {
-            $this->feed->edit($channel, $chatId, $messageId, self::words($text));
+        $messenger = ($this->messengerOf)($chatId);
+        if ($this->place($messenger, $chatId)) {
+            $this->feed->edit($messenger, $chatId, $messageId, self::words($text));
         }
     }
 
     /** The bot deleted a message (a secret, a status): it leaves the feed. */
     public function deleted(string $chatId, string $messageId): void {
-        $this->feed->remove(($this->channelOf)($chatId), $chatId, $messageId);
+        $this->feed->remove(($this->messengerOf)($chatId), $chatId, $messageId);
     }
 
     /**
@@ -124,7 +124,7 @@ final class PlaceFeed {
         foreach ($files as $file) {
             $described[] = self::copy($file['name'], $file['bytes'], 'document');
         }
-        $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), $context, $taskId . ':in', PlaceFeedEntry::PERSON, mb_substr($agentName, 0, 200), self::words($text), null, $described, ($this->now)(), 'agent-' . $agentId));
+        $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::MESSENGER, A2aFeed::chatOf($agentId), $context, $taskId . ':in', PlaceFeedEntry::PERSON, mb_substr($agentName, 0, 200), self::words($text), null, $described, ($this->now)(), 'agent-' . $agentId));
         foreach ($files as $no => $file) {
             if ($described[$no]['kept'] && $id > 0) {
                 $this->feed->keep($id, $no, $file['bytes']);
@@ -134,7 +134,7 @@ final class PlaceFeed {
 
     /** The answer of a task of an agent ended: it goes to the private conversation after its question. */
     public function answered(int $agentId, string $context, string $taskId, string $text): void {
-        $this->feed->put(new PlaceFeedEntry(0, A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), $context, $taskId . ':out', PlaceFeedEntry::BOT, '', self::words($text), $taskId . ':in', [], ($this->now)()));
+        $this->feed->put(new PlaceFeedEntry(0, A2aFeed::MESSENGER, A2aFeed::chatOf($agentId), $context, $taskId . ':out', PlaceFeedEntry::BOT, '', self::words($text), $taskId . ':in', [], ($this->now)()));
     }
 
     /** A file the agent put into the answer of a task (send_file): an entry of its own, kept as a copy. */
@@ -144,7 +144,7 @@ final class PlaceFeed {
         if (count($this->fileNo) > 1000) {
             $this->fileNo = [$taskId => $this->fileNo[$taskId]];
         }
-        $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::CHANNEL, A2aFeed::chatOf($agentId), $context, $taskId . ':file:' . $this->fileNo[$taskId], PlaceFeedEntry::BOT, '', '', $taskId . ':in', [$file], ($this->now)()));
+        $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::MESSENGER, A2aFeed::chatOf($agentId), $context, $taskId . ':file:' . $this->fileNo[$taskId], PlaceFeedEntry::BOT, '', '', $taskId . ':in', [$file], ($this->now)()));
         if ($file['kept'] && $id > 0) {
             $this->feed->keep($id, 0, $bytes);
         }
@@ -164,14 +164,14 @@ final class PlaceFeed {
         $this->feed->prune($days);
     }
 
-    private function place(string $channel, string $chatId): bool {
-        $key = $channel . "\0" . $chatId;
+    private function place(string $messenger, string $chatId): bool {
+        $key = $messenger . "\0" . $chatId;
         $now = ($this->now)()->getTimestamp();
         if (!isset($this->open[$key]) || $this->open[$key][1] < $now) {
             if (count($this->open) > 1000) {
                 $this->open = [];
             }
-            $this->open[$key] = [($this->isPlace)($channel, $chatId), $now + self::OPEN_SECONDS];
+            $this->open[$key] = [($this->isPlace)($messenger, $chatId), $now + self::OPEN_SECONDS];
         }
         return $this->open[$key][0];
     }

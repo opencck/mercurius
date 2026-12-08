@@ -15,7 +15,7 @@ use OpenCCK\Domain\Repository\ExperienceRepository;
 abstract class ExperienceRepositoryContract extends AsyncTestCase {
     protected ExperienceRepository $experience;
 
-    abstract protected function conversation(string $channel, string $chatId): int;
+    abstract protected function conversation(string $messenger, string $chatId): int;
 
     public function testRecordsComeBackWhole(): void {
         $chat = $this->conversation('telegram', '10');

@@ -178,13 +178,13 @@ final class InMemoryProjectRepository implements ProjectRepository {
         $this->conversations = $conversations;
     }
 
-    public function active(string $channel, string $chatId, string $threadId = ''): ?Project {
+    public function active(string $messenger, string $chatId, string $threadId = ''): ?Project {
         $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
-        $context = $threadId === '' && !str_starts_with($chatId, '-') ? $this->conversations?->openContext($channel, $chatId) : null;
+        $context = $threadId === '' && !str_starts_with($chatId, '-') ? $this->conversations?->openContext($messenger, $chatId) : null;
         if ($context !== null && preg_match('/^project:(\d+)$/', $context, $m) === 1 && isset($this->projects[(int) $m[1]])) {
             return $this->projects[(int) $m[1]];
         }
-        $id = $this->chats[$channel . ':' . $chatId . ':' . $threadId] ?? null;
+        $id = $this->chats[$messenger . ':' . $chatId . ':' . $threadId] ?? null;
         return $id === null ? null : ($this->projects[$id] ?? null);
     }
 
@@ -203,20 +203,20 @@ final class InMemoryProjectRepository implements ProjectRepository {
         $found = [];
         foreach ($this->chats as $key => $id) {
             $place = $this->places[$key] ?? null;
-            if ($id === $projectId && $place !== null && $place['channel'] !== \OpenCCK\App\Peer\A2aServer::CHANNEL) {
+            if ($id === $projectId && $place !== null && $place['channel'] !== \OpenCCK\App\Peer\A2aServer::MESSENGER) {
                 $found[] = $place;
             }
         }
         return $found;
     }
 
-    public function activate(string $channel, string $chatId, ?int $projectId, string $threadId = ''): void {
+    public function activate(string $messenger, string $chatId, ?int $projectId, string $threadId = ''): void {
         $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
         if ($projectId === null) {
-            unset($this->chats[$channel . ':' . $chatId . ':' . $threadId]);
+            unset($this->chats[$messenger . ':' . $chatId . ':' . $threadId]);
             return;
         }
-        $this->chats[$channel . ':' . $chatId . ':' . $threadId] = $projectId;
-        $this->places[$channel . ':' . $chatId . ':' . $threadId] = ['channel' => $channel, 'chatId' => $chatId, 'threadId' => $threadId];
+        $this->chats[$messenger . ':' . $chatId . ':' . $threadId] = $projectId;
+        $this->places[$messenger . ':' . $chatId . ':' . $threadId] = ['channel' => $messenger, 'chatId' => $chatId, 'threadId' => $threadId];
     }
 }

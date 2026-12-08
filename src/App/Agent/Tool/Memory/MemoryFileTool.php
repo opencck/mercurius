@@ -105,7 +105,7 @@ final class MemoryFileTool implements Tool {
             return $private ? $this->memory->personal($context->member) : null;
         }
         $meta = $this->conversations->meta($context->conversationId);
-        $shared = $meta === null ? null : $this->memory->shared($context->member, $meta->channel, $meta->chatId, $meta->threadId, $private);
+        $shared = $meta === null ? null : $this->memory->shared($context->member, $meta->messenger, $meta->chatId, $meta->threadId, $private);
         if ($shared !== null || $file === 'here' || !$private) {
             return $shared;
         }

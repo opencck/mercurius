@@ -29,7 +29,7 @@ use Psr\Log\NullLogger;
  */
 final class MemoryRulesNoticeTest extends AsyncTestCase {
     private FakeSandbox $sandbox;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private InMemoryMemoryRuleRepository $rules;
     private InMemoryConversationRepository $conversations;
     private InMemoryMemberRepository $members;
@@ -40,7 +40,7 @@ final class MemoryRulesNoticeTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->rules = new InMemoryMemoryRuleRepository();
         $this->conversations = new InMemoryConversationRepository();
         $this->members = new InMemoryMemberRepository();
@@ -50,7 +50,7 @@ final class MemoryRulesNoticeTest extends AsyncTestCase {
             $this->rules,
             $this->conversations,
             new ConversationAudience($this->conversations),
-            $this->channel,
+            $this->messenger,
             $this->members,
             new AgentOwnerDirectory($this->members, 'telegram', '100'),
             fn(): bool => $this->on,
@@ -75,7 +75,7 @@ final class MemoryRulesNoticeTest extends AsyncTestCase {
 
         $this->notice->afterRun($this->finished($chat), $this->agentOwner);
 
-        self::assertSame([], $this->channel->texts('send'));
+        self::assertSame([], $this->messenger->texts('send'));
         self::assertSame([], $this->rules->snapshots, 'with the notice off nothing is kept');
     }
 
@@ -84,15 +84,15 @@ final class MemoryRulesNoticeTest extends AsyncTestCase {
         $this->conversations->setPrivateChat($chat, true);
         $this->write("## Правила\n- Отвечай коротко\n## Заметки\nдочь Аня");
         $this->notice->afterRun($this->finished($chat), $this->agentOwner);
-        self::assertSame([], $this->channel->texts('send'), 'the first look is the starting point');
+        self::assertSame([], $this->messenger->texts('send'), 'the first look is the starting point');
 
         $this->write("## Правила\n- Отвечай коротко\n- Всегда по-английски\n## Заметки\nдочь Аня, сын Петя");
         $this->notice->afterRun($this->finished($chat), $this->agentOwner);
 
-        $told = $this->channel->texts('send');
+        $told = $this->messenger->texts('send');
         self::assertCount(1, $told);
         self::assertStringContainsString('+ - Всегда по-английски', $told[0]);
-        $button = end($this->channel->buttons)[0][0] ?? null;
+        $button = end($this->messenger->buttons)[0][0] ?? null;
         self::assertNotNull($button);
 
         $this->notice->handleCallback(new IncomingCallback('telegram', 'cb1', '100', '100', 'Owner', '1', $button->data, '7'));
@@ -110,13 +110,13 @@ final class MemoryRulesNoticeTest extends AsyncTestCase {
         $this->notice->afterRun($this->finished($chat), $this->agentOwner);
         $this->write("## Правила\n- Отвечай подробно");
         $this->notice->afterRun($this->finished($chat), $this->agentOwner);
-        $button = end($this->channel->buttons)[0][0] ?? null;
+        $button = end($this->messenger->buttons)[0][0] ?? null;
         self::assertNotNull($button);
         $this->write("## Правила\n- Отвечай подробно\n- И с примерами");
 
         $this->notice->handleCallback(new IncomingCallback('telegram', 'cb1', '100', '100', 'Owner', '1', $button->data, '7'));
 
         self::assertStringContainsString('И с примерами', $this->sandbox->files[$this->agentOwner->id]['MEMORY.md'] ?? '');
-        self::assertTrue(end($this->channel->answers)[2] ?? false, 'told why, as an alert');
+        self::assertTrue(end($this->messenger->answers)[2] ?? false, 'told why, as an alert');
     }
 }

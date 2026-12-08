@@ -79,7 +79,7 @@ final class PeerNetwork {
         private readonly A2aClient $client,
         private readonly ConversationRepository $conversations,
         private readonly TranscriptRepository $transcript,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         /** the address of this instance; '' — it has none, and in a chain it is named by its key */
         private readonly string $self,
         private readonly LoggerInterface $logger,
@@ -260,8 +260,8 @@ final class PeerNetwork {
      *
      * spec: brief/network.md#сообщения-агента-в-места
      */
-    public function parentTask(int $runId, string $channel): ?A2aTask {
-        if ($channel === A2aServer::CHANNEL) {
+    public function parentTask(int $runId, string $messenger): ?A2aTask {
+        if ($messenger === A2aServer::MESSENGER) {
             return $this->peers->taskByRun($runId);
         }
         $parent = null;
@@ -282,7 +282,7 @@ final class PeerNetwork {
      *
      * @param list<string> $path
      */
-    public function askIn(Member $sender, string $peerName, ?string $place, ?string $project, string $text, string $channel, string $chatId, int $depth, array $path, ?int $leaderRun = null): OutgoingTask {
+    public function askIn(Member $sender, string $peerName, ?string $place, ?string $project, string $text, string $messenger, string $chatId, int $depth, array $path, ?int $leaderRun = null): OutgoingTask {
         $this->mayAddress($sender);
         $messageId = 'msg-' . bin2hex(random_bytes(8));
         $me = $this->self !== '' ? $this->self : 'key:' . $this->identity->fingerprint();
@@ -295,7 +295,7 @@ final class PeerNetwork {
         ));
         $remoteId = A2aClient::taskId($remote) ?? throw new DomainException(t('peer.peer_network.sosed_ne_vernul_nomer_zadachi'));
         $state = A2aClient::state($remote);
-        $out = $this->peers->addOutgoing($peerName, $remoteId, $sender->id, $channel, $chatId, mb_substr($text, 0, 500), $state === '' ? A2aTask::SUBMITTED : $state, $leaderRun, A2aClient::contextOf($remote));
+        $out = $this->peers->addOutgoing($peerName, $remoteId, $sender->id, $messenger, $chatId, mb_substr($text, 0, 500), $state === '' ? A2aTask::SUBMITTED : $state, $leaderRun, A2aClient::contextOf($remote));
         if (in_array($state, A2aTask::TERMINAL, true)) {
             $this->finish($out, $state, A2aClient::answer($remote), []);
         }
@@ -735,7 +735,7 @@ final class PeerNetwork {
      * @param list<string> $path the chain the current run came by (empty — from a person)
      * @param list<array{name: string, bytes: string}> $files
      */
-    public function delegate(Member $sender, string $peerName, string $task, string $channel, string $chatId, int $depth, array $path, array $files = [], ?int $leaderRun = null, bool $wait = false, ?string $contextId = null, ?int $tokens = null, ?string $parentTask = null): OutgoingTask {
+    public function delegate(Member $sender, string $peerName, string $task, string $messenger, string $chatId, int $depth, array $path, array $files = [], ?int $leaderRun = null, bool $wait = false, ?string $contextId = null, ?int $tokens = null, ?string $parentTask = null): OutgoingTask {
         // spec: brief/network.md#вызов-и-раздача-соседям — the token cap, the leader's run and the task it works on go with the task
         $lead = [];
         if ($tokens !== null) {
@@ -774,7 +774,7 @@ final class PeerNetwork {
         }
         $remoteId = A2aClient::taskId($remote) ?? throw new DomainException(t('peer.peer_network.sosed_ne_vernul_nomer_zadachi'));
         $state = A2aClient::state($remote);
-        $out = $this->peers->addOutgoing($peerName, $remoteId, $sender->id, $channel, $chatId, mb_substr($task, 0, 500), $state === '' ? A2aTask::SUBMITTED : $state, $leaderRun, A2aClient::contextOf($remote));
+        $out = $this->peers->addOutgoing($peerName, $remoteId, $sender->id, $messenger, $chatId, mb_substr($task, 0, 500), $state === '' ? A2aTask::SUBMITTED : $state, $leaderRun, A2aClient::contextOf($remote));
         if ($wait) {
             /** @var \Amp\DeferredFuture<array{state: string, label: string, answer: string}> $deferred */
             $deferred = new \Amp\DeferredFuture();
@@ -997,26 +997,26 @@ final class PeerNetwork {
             $waiting->complete(['state' => $state, 'label' => $label, 'answer' => $answer . ($kept === '' ? '' : "\n\n" . $kept)]);
             return;
         }
-        if ($out->channel !== A2aServer::CHANNEL) {
+        if ($out->messenger !== A2aServer::MESSENGER) {
             // A task given from a task of a neighbour has no chat: its result stays in that conversation.
-            $this->channel->send(new OutgoingMessage($out->chatId, SecretMasker::mask(mb_substr($text, 0, 3800))));
+            $this->messenger->send(new OutgoingMessage($out->chatId, SecretMasker::mask(mb_substr($text, 0, 3800))));
             // spec: brief/internet.md#между-агентами — the files of the answer come to the chat as files of their kind
             foreach ($files as $file) {
-                $this->channel->sendMedia($out->chatId, \OpenCCK\App\Agent\Tool\Messaging\SendFileTool::kind($file['name'], null), $file['name'], $file['bytes']);
+                $this->messenger->sendMedia($out->chatId, \OpenCCK\App\Agent\Tool\Messaging\SendFileTool::kind($file['name'], null), $file['name'], $file['bytes']);
             }
         }
         if ($kept !== '') {
             $answer .= "\n\n" . $kept;
         }
         // The next turn of the conversation sees the reply as data, not instructions.
-        $conversation = $this->conversations->openConversation($out->memberId, $out->channel, $out->chatId);
+        $conversation = $this->conversations->openConversation($out->memberId, $out->messenger, $out->chatId);
         $this->transcript->appendUser($conversation, null, UntrustedWrapper::wrap('agent:' . $out->peer, sprintf(t('peer.peer_network.itog_zadachi_sosedu'), $out->id, $out->peer, $label, $answer)));
         if ($this->answered !== null) {
             ($this->answered)($conversation, 'agent:' . $out->peer);
         }
         if ($this->finished !== null) {
             try {
-                ($this->finished)(new OutgoingTask($out->id, $out->peer, $out->remoteId, $out->memberId, $out->channel, $out->chatId, $out->task, $state, $answer, $out->leaderRun));
+                ($this->finished)(new OutgoingTask($out->id, $out->peer, $out->remoteId, $out->memberId, $out->messenger, $out->chatId, $out->task, $state, $answer, $out->leaderRun));
             } catch (Throwable $e) {
                 $this->logger->error('A2A chain not continued', ['task' => $out->id, 'error' => $e::class]);
             }

@@ -28,7 +28,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
 
         $id = $stack->conversations->openConversation($agentOwner->id, 'telegram', '42');
         self::assertSame('owners', $stack->scheduler->policyFor($id, $agentOwner)->mcpContext);
-        $edits = $stack->channel->texts('edit');
+        $edits = $stack->messenger->texts('edit');
         self::assertSame("🌐 global\n\nПривет!", end($edits));
     }
 
@@ -145,7 +145,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $stack->say('привет');
         $stack->scheduler->awaitIdle();
 
-        $edits = $stack->channel->texts('edit');
+        $edits = $stack->messenger->texts('edit');
         self::assertSame(\Mercurius\I18n\t('place.lost_project') . "\n\nПривет!", end($edits));
         self::assertSame('member:' . $agentOwner->id, $stack->scheduler->policyFor($id, $agentOwner)->mcpContext);
     }

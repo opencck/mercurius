@@ -11,13 +11,13 @@ namespace OpenCCK\Domain\Repository;
  * spec: brief/channels.md#группа
  */
 interface GroupIgnoreRepository {
-    public function add(string $channel, string $chatId, string $sender, ?int $by): void;
+    public function add(string $messenger, string $chatId, string $sender, ?int $by): void;
 
-    public function remove(string $channel, string $chatId, string $sender): bool;
+    public function remove(string $messenger, string $chatId, string $sender): bool;
 
     /** @return list<string> */
-    public function list(string $channel, string $chatId): array;
+    public function list(string $messenger, string $chatId): array;
 
     /** Whether a message of this user (by id or by name) is not heard in the chat. */
-    public function ignored(string $channel, string $chatId, string $userId, ?string $userName): bool;
+    public function ignored(string $messenger, string $chatId, string $userId, ?string $userName): bool;
 }

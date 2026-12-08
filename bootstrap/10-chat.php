@@ -46,7 +46,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var string|null $machinesOff
  * @var OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount|null $codexAccount
- * @var string $homeChannel
+ * @var string $homeMessenger
  * @var OpenCCK\Domain\Repository\RunFeedbackRepository $runFeedbackStore
  * @var OpenCCK\Infrastructure\Llm\Grok\GrokAccount|null $grokAccount
  * @var OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount|null $minimaxAccount
@@ -59,8 +59,8 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\App\Agent\ApprovalService $approvals
  * @var OpenCCK\App\Agent\ConversationAudience $audience
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
- * @var Mercurius\Messenger\RoutingMessenger $channel
- * @var OpenCCK\App\Service\PublicChannelRegistry $channelRegistry
+ * @var Mercurius\Messenger\RoutingMessenger $messenger
+ * @var OpenCCK\App\Service\PublicChannelRegistry $publicChannelRegistry
  * @var OpenCCK\App\Peer\PlaceFeed $placeFeed
  * @var OpenCCK\App\Agent\Sandbox\Checkpoints|null $checkpoints
  * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
@@ -167,7 +167,7 @@ $tools->register(new HistorySearchTool(new PostgresEpisodeRepository($db), $audi
 $tools->register(new ExperienceSearchTool($experience, $audience));
 $background->useScheduler($scheduler);
 $approvals->onDecision($scheduler->resumeRun(...));
-$visitors = new VisitorService($members, $channel, $agentOwnerDirectory, $logger);
+$visitors = new VisitorService($members, $messenger, $agentOwnerDirectory, $logger);
 // spec: brief/channels.md#группа — groups approved by the owner; the bot's name finds mentions
 try {
     // Telegram off: no bot, no name to look up
@@ -180,7 +180,7 @@ try {
 $groupGate = new \OpenCCK\App\Service\GroupGate(
     $groupRepository,
     $members,
-    $channel,
+    $messenger,
     $agentOwnerDirectory,
     explode(':', $telegram->token(), 2)[0],
     $botUsername,
@@ -190,11 +190,11 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
     $visitors,
     new \OpenCCK\Infrastructure\Repository\PostgresGroupTalkRepository($db),
     // spec: brief/channels.md#группа — tokens the runs of a group spent since midnight UTC
-    static function (string $channel, string $chatId) use ($db): int {
+    static function (string $messenger, string $chatId) use ($db): int {
         $row = $db->execute(
             "SELECT coalesce(sum(r.tokens_used), 0)::bigint AS spent FROM runs r JOIN conversations c ON c.id = r.conversation_id
              WHERE c.channel = ? AND c.chat_id = ? AND r.created_at >= date_trunc('day', now())",
-            [$channel, $chatId],
+            [$messenger, $chatId],
         )->fetchRow();
         $spent = $row['spent'] ?? 0;
         return is_int($spent) ? $spent : 0;
@@ -212,7 +212,7 @@ $groupGate->useFeed($placeFeed);
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\GroupIgnoreTool($groupIgnores, $conversations, $groupRepository));
 // spec: brief/channels.md#группа — the owner sees the groups with the bot's rights there, asks a group again and deletes
 //       a topic on request
-$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\GroupsTool($groupRepository, $groupGate, $channel, $projectRepository));
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\GroupsTool($groupRepository, $groupGate, $messenger, $projectRepository));
 // spec: brief/channels.md#личные-сообщения-участникам — personal messages to members, their answers come back to who asked
 $messageRelays = new \OpenCCK\Infrastructure\Repository\PostgresMessageRelayRepository($db);
 // spec: brief/channels.md#сообщение-в-группу-или-тему-по-просьбе — the places a message may go to: the groups the owner
@@ -222,12 +222,12 @@ $recipients->usePlaces(static function () use ($groupRepository, $projectReposit
     $titles = [];
     // spec: brief/channels.md#slack-каналы-и-треды — the approved groups of every messenger: a channel of Slack is one
     $groups = array_values(array_filter($groupRepository->all(), static fn(\OpenCCK\Domain\Group\Group $g): bool => $g->status === \OpenCCK\Domain\Group\Group::APPROVED));
-    $supers = array_map(static fn(\OpenCCK\Domain\Group\Group $g): string => $g->title, array_filter($groups, static fn(\OpenCCK\Domain\Group\Group $g): bool => $g->channel === TelegramMessenger::NAME && str_starts_with($g->chatId, '-100')));
+    $supers = array_map(static fn(\OpenCCK\Domain\Group\Group $g): string => $g->title, array_filter($groups, static fn(\OpenCCK\Domain\Group\Group $g): bool => $g->messenger === TelegramMessenger::NAME && str_starts_with($g->chatId, '-100')));
     $count = array_count_values(array_map(static fn(\OpenCCK\Domain\Group\Group $g): string => mb_strtolower($g->title), $groups));
     foreach ($groups as $group) {
         // a group Telegram turned into a supergroup stays in the list under its old number: it cannot be written
         // to any more, the supergroup of the same title is the place
-        if ($group->channel === TelegramMessenger::NAME && !str_starts_with($group->chatId, '-100') && in_array($group->title, $supers, true)) {
+        if ($group->messenger === TelegramMessenger::NAME && !str_starts_with($group->chatId, '-100') && in_array($group->title, $supers, true)) {
             continue;
         }
         $titles[$group->chatId] = $group->title;
@@ -254,7 +254,7 @@ $recipients->useRecorder(static function (string $chat, ?string $thread, string 
         sprintf(\Mercurius\I18n\t('tool.send_message.place_note'), $by->displayName ?? '#' . $by->id, mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($what), 0, 2000)),
     );
 });
-$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($members, $channel, $messageRelays, $homeChannel, $sandbox, $peerNetwork, $recipients));
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($members, $messenger, $messageRelays, $homeMessenger, $sandbox, $peerNetwork, $recipients));
 // spec: brief/operations.md#второй-канал-websocket-api — keys of members for the WebSocket API
 $apiKeys = new \OpenCCK\App\Api\ApiKeys(new \OpenCCK\Infrastructure\Repository\PostgresApiKeyRepository($db), $members);
 /**
@@ -270,14 +270,14 @@ $chat = new ChatService(
     new SenderResolver($members, $agentOwnerAccounts, visitors: $visitors),
     $conversations,
     $scheduler,
-    $channel,
+    $messenger,
     $approvals,
     $agentOwnerReports,
     $logger,
     new MemoryCommands($memoryStore, $proposals, $memoryContext, $consolidation, $memoryAliases, $lossGuard, $sleeps, $memoryProbes),
     new ProjectCommands($projectRepository),
     $serverCommands = new ServerCommands($vault, $sshEntries, $commandAudit, $sshHostKeys),
-    new SkillCommands($skillLibrary, static fn(string $channel, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($channel, $chatId, $thread), $skillImporter, $checkpoints),
+    new SkillCommands($skillLibrary, static fn(string $messenger, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($messenger, $chatId, $thread), $skillImporter, $checkpoints),
     new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
     new JobCommands($jobRepository, $jobScheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
@@ -289,7 +289,7 @@ $chat = new ChatService(
     $runMessages,
     // spec: brief/internet.md#приём — files of messages go into the sandbox and are described to the agent; the files of
     // an answer to the agent's question go to the one who asked
-    new \OpenCCK\App\Service\RelayService($messageRelays, $members, $conversations, $scheduler, $channel, $logger, $attachmentIntake = new \OpenCCK\App\Agent\Media\AttachmentIntake($channel, $sandbox, $mediaSettings, $agentOwnerZone, logger: $logger, maxFile: $telegram->fileLimit, models: $mediaModels, prefs: $mediaPrefs, docs: $docsService), $policies),
+    new \OpenCCK\App\Service\RelayService($messageRelays, $members, $conversations, $scheduler, $messenger, $logger, $attachmentIntake = new \OpenCCK\App\Agent\Media\AttachmentIntake($messenger, $sandbox, $mediaSettings, $agentOwnerZone, logger: $logger, maxFile: $telegram->fileLimit, models: $mediaModels, prefs: $mediaPrefs, docs: $docsService), $policies),
     $attachmentIntake,
     $policies,
     new \OpenCCK\App\Service\ApiKeyCommands($apiKeys, $members),
@@ -301,7 +301,7 @@ $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $members,
     new \OpenCCK\Infrastructure\Repository\PostgresAccountLinkRepository($db),
     new \OpenCCK\Infrastructure\Repository\PostgresMemberMerge($db),
-    $channel,
+    $messenger,
     $agentOwnerDirectory,
     $contextMemory === null ? null : static fn(int $id): string => $contextMemory->read(new \OpenCCK\App\Agent\MemoryPlace($id, \OpenCCK\App\Agent\ContextMemory::FILE, \OpenCCK\App\Agent\MemoryPlace::PERSON)),
     $contextMemory === null ? null : static function (int $id, string $text) use ($contextMemory): void {
@@ -318,7 +318,7 @@ $chat->useSeen($members->seen(...));
 $projectMirror = new \OpenCCK\App\Service\ProjectMirror(
     $projectRepository,
     $members,
-    $channel,
+    $messenger,
     new \OpenCCK\Infrastructure\Repository\PostgresGroupTalkRepository($db),
     $runs,
     $conversations,
@@ -367,7 +367,7 @@ $promptGate->useScores($evalScores);
 $improvements = new \OpenCCK\App\Improve\Improvements(
     $improvementRepository,
     $promptNotes,
-    $channel,
+    $messenger,
     $agentOwnerDirectory,
     // spec: brief/self-improvement.md#ворота-изменения-промпта — the owner may switch off the check of a prompt change by the set
     \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'IMPROVE_GATE') === '0'
@@ -411,23 +411,23 @@ $exportAgent = static function (string $password, \Amp\Cancellation $cancellatio
 };
 // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — /codex: sign in to the owner's ChatGPT subscription
 if ($codexAccount !== null) {
-    $chat->useCodex(new \OpenCCK\App\Service\CodexCommands($codexAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::CODEX)));
+    $chat->useCodex(new \OpenCCK\App\Service\CodexCommands($codexAccount, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::CODEX)));
 }
 // spec: brief/models.md#подписка-supergrok — /grok: sign in to the owner's SuperGrok subscription
 if ($grokAccount !== null) {
-    $chat->useGrok(new \OpenCCK\App\Service\GrokCommands($grokAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::GROK)));
+    $chat->useGrok(new \OpenCCK\App\Service\GrokCommands($grokAccount, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::GROK)));
 }
 // spec: brief/models.md#github-copilot — /copilot: sign in to the owner's GitHub Copilot
 if ($copilotAccount !== null && $vault->enabled()) {
-    $chat->useCopilot(new \OpenCCK\App\Service\CopilotCommands($copilotAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::COPILOT)));
+    $chat->useCopilot(new \OpenCCK\App\Service\CopilotCommands($copilotAccount, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::COPILOT)));
 }
 // spec: brief/models.md#вход-в-kilo-code — /kilo: sign in to the owner's Kilo Code without a key
 if ($kiloAccount !== null) {
-    $chat->useKilo(new \OpenCCK\App\Service\KiloCommands($kiloAccount, $channel, $logger, static fn(): bool => $llmSettings->key(\OpenCCK\Domain\Agent\ModelRef::KILOCODE) !== null, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::KILOCODE)));
+    $chat->useKilo(new \OpenCCK\App\Service\KiloCommands($kiloAccount, $messenger, $logger, static fn(): bool => $llmSettings->key(\OpenCCK\Domain\Agent\ModelRef::KILOCODE) !== null, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::KILOCODE)));
 }
 // spec: brief/models.md#minimax-coding-plan — /minimax: sign in to the owner's MiniMax Coding Plan
 if ($minimaxAccount !== null) {
-    $chat->useMiniMax(new \OpenCCK\App\Service\MiniMaxCommands($minimaxAccount, $channel, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN)));
+    $chat->useMiniMax(new \OpenCCK\App\Service\MiniMaxCommands($minimaxAccount, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN)));
 }
 // spec: brief/models.md#вход-в-подписку-claude — /claude: sign in to the owner's Claude subscription
 if ($claudeSubscription !== null) {
@@ -459,23 +459,23 @@ $chat->useKimi(new \OpenCCK\App\Service\KimiCommands(
 unset($kimiKey);
 // spec: brief/models.md#лимиты-подписки-и-переход-на-модель-категории — one message to the owner per window of a plan,
 // and one when a subscription lost its sign-in
-$providerPauses->tellWith(static function (string $provider, string $why, int $until, ?string $said = null) use ($channel, $logger): void {
+$providerPauses->tellWith(static function (string $provider, string $why, int $until, ?string $said = null) use ($messenger, $logger): void {
     $text = \OpenCCK\App\Agent\Model\ProviderPauses::notice($provider, $why, $until, $said);
-    \Amp\async(static function () use ($channel, $logger, $text): void {
+    \Amp\async(static function () use ($messenger, $logger, $text): void {
         try {
-            $channel->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text));
+            $messenger->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, $text));
         } catch (\Throwable $e) {
             $logger->warning('The notice of a provider off the choice was not sent', ['error' => $e::class]);
         }
     })->ignore();
 });
-$chat->useExport(new \OpenCCK\App\Export\ExportCommands($exportAgent, $channel, $logger));
+$chat->useExport(new \OpenCCK\App\Export\ExportCommands($exportAgent, $messenger, $logger));
 // spec: brief/operations.md#экспорт-и-импорт-агента — /import: the archive checked, the current state sealed, then a restart
 $chat->useImport(new \OpenCCK\App\Export\ImportCommands(
     $agentImport,
     $exportAgent,
     static fn() => $restarter->request(),
-    $channel,
+    $messenger,
     $logger,
     PATH_ROOT . '/storage/import',
     // spec: brief/operations.md#экспорт-и-импорт-агента — /import memory, /import skills: a part of the archive, nothing replaced
@@ -492,10 +492,10 @@ $chat->useImport(new \OpenCCK\App\Export\ImportCommands(
 ));
 // after an import: the working folders back through the executor, and the owner told how it went
 if ($imported !== null || $importFailed) {
-    \Amp\async(static function () use ($imported, $sandbox, $channel, $logger): void {
+    \Amp\async(static function () use ($imported, $sandbox, $messenger, $logger): void {
         \Amp\delay(5);
         if ($imported === null) {
-            $channel->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, \Mercurius\I18n\t('import.start_failed')));
+            $messenger->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, \Mercurius\I18n\t('import.start_failed')));
             return;
         }
         $workspace = $imported['dir'] . '/workspace.tar.gz';
@@ -516,11 +516,11 @@ if ($imported !== null || $importFailed) {
         if ($state !== \Mercurius\I18n\t('import.workspace_failed')) {
             \OpenCCK\App\Export\AgentImport::remove($imported['dir']);
         }
-        $channel->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, sprintf(\Mercurius\I18n\t('import.done'), $imported['commit'] === '' ? '?' : substr($imported['commit'], 0, 12), $state)));
+        $messenger->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, sprintf(\Mercurius\I18n\t('import.done'), $imported['commit'] === '' ? '?' : substr($imported['commit'], 0, 12), $state)));
     })->ignore();
 }
 // spec: brief/participants.md#несколько-пользователей — the owner passes ownership on by /owner and a card
-$agentOwnership = new \OpenCCK\App\Service\AgentOwnershipTransfer($members, $channel, $agentOwnerDirectory, $logger);
+$agentOwnership = new \OpenCCK\App\Service\AgentOwnershipTransfer($members, $messenger, $agentOwnerDirectory, $logger);
 $chat->useAgentOwnership($agentOwnership);
 $chat->useRoles($roleCatalog);
 // spec: brief/participants.md#секреты-проекта — "/secret <project>: …" keeps a secret of a project
@@ -540,10 +540,10 @@ $serverCommands->useSecretSaved(static function (string $name) use ($mcpManager,
 // spec: brief/skills-mcp.md#подстановка-секретов — a project of the owner of the agent has no owner id: its owner is the owner of the agent
 $serverCommands->useInheritance($secretInheritance, static fn(): ?int => $agentOwnerDirectory->member()?->id);
 // spec: brief/agent-loop.md#запреты — bans by command and from a card; a project's owner bans in their project
-$banList = new \OpenCCK\App\Agent\BanList($approvalStore, $members, $channel, $logger, $projectRepository);
+$banList = new \OpenCCK\App\Agent\BanList($approvalStore, $members, $messenger, $logger, $projectRepository);
 $chat->useBans($banList);
 // spec: brief/participants.md#контекст-беседы-в-личном-чате — /context and its buttons, /ls of the folder of the context
-$contextCommands = new \OpenCCK\App\Service\ContextCommands($conversationPlaces, $channel, $members);
+$contextCommands = new \OpenCCK\App\Service\ContextCommands($conversationPlaces, $messenger, $members);
 if ($sandbox !== null) {
     $chat->useContexts(
         $contextCommands,
@@ -563,7 +563,7 @@ $chat->useStreams(new \OpenCCK\App\Peer\StreamCommands($placeStreams, $members, 
 $chat->useMachines($machineCommands);
 // spec: brief/servers.md#ключи-ssh-в-песочнице — one's own key file goes into ~/.ssh past the model
 if ($sandbox !== null && $sshKeys !== null) {
-    $chat->useSshKeys(new \OpenCCK\App\Service\SshKeyCommands($channel, $sandbox, $sshKeys, static fn(\OpenCCK\Domain\Entity\Member $sender): ?\OpenCCK\Domain\Agent\SandboxLimits => $policies->forMember($sender)->sandbox));
+    $chat->useSshKeys(new \OpenCCK\App\Service\SshKeyCommands($messenger, $sandbox, $sshKeys, static fn(\OpenCCK\Domain\Entity\Member $sender): ?\OpenCCK\Domain\Agent\SandboxLimits => $policies->forMember($sender)->sandbox));
 }
 $chat->useProjectArchives(new \OpenCCK\App\Export\ProjectArchiveCommands(
     (new \OpenCCK\App\Export\ProjectArchive(
@@ -584,9 +584,9 @@ $chat->useProjectArchives(new \OpenCCK\App\Export\ProjectArchiveCommands(
         $projectLinks,
         $projectPolicies,
         $jobScheduler,
-    ))->useHomeChannel($homeChannel),
+    ))->useHomeMessenger($homeMessenger),
     $projectRepository,
-    $channel,
+    $messenger,
     $logger,
     PATH_ROOT . '/storage/app/import',
 ));
@@ -596,15 +596,15 @@ $chat->useRunVisibility(static function (int $runId, Member $viewer) use ($runs,
     $meta = $run === null ? null : $conversations->meta($run->conversationId);
     return $run !== null && $meta !== null && ($run->memberId === $viewer->id || \OpenCCK\App\Service\PlaceKind::shared($meta->chatId));
 });
-if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $agentOwnerZone, title: 'self-review', promptKey: 'job.self_review.prompt'))->sync($apiAgentOwner, $homeChannel, $agentOwnerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SELF_REVIEW_SCHEDULE') ?? '')) {
+if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $agentOwnerZone, title: 'self-review', promptKey: 'job.self_review.prompt'))->sync($apiAgentOwner, $homeMessenger, $agentOwnerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SELF_REVIEW_SCHEDULE') ?? '')) {
     $logger->warning('SELF_REVIEW_SCHEDULE is not a schedule (daily:HH:MM, every:<minutes>, weekly:...)');
 }
-$presses = new CallbackRouter($channel, $agentOwnerDirectory, [\OpenCCK\App\Improve\Improvements::PREFIX => $improvements, 'ap' => $approvals, 'pg' => $approvals, 'gn' => $approvals, \OpenCCK\App\Agent\BanList::PREFIX => $banList, 'pv' => $visitors, \OpenCCK\App\Peer\AgentRequests::PREFIX => $agentRequests, \OpenCCK\App\Machine\MachineCards::PREFIX => $machineCards, 'gr' => $groupGate, MemoryCards::PREFIX => $memoryCards, MemoryCards::FORGET => $memoryCards, ...($rulesNotice === null ? [] : [\OpenCCK\App\Agent\MemoryRulesNotice::PREFIX => $rulesNotice]), HostKeyCards::PREFIX => $hostKeyCards, ...($mcpCards === null ? [] : [\OpenCCK\App\Mcp\McpEntryCards::PREFIX => $mcpCards]), \OpenCCK\App\Mcp\McpElicitations::PREFIX => $mcpElicitations, \OpenCCK\App\Service\AgentOwnershipTransfer::PREFIX => $agentOwnership, \OpenCCK\App\Service\ProjectTransfers::PREFIX => $projectTransfers, \OpenCCK\App\Service\ContextCommands::PREFIX => $contextCommands, \OpenCCK\App\Service\AccountLinks::PREFIX => $accountLinks, \OpenCCK\App\Agent\RunFeedback::PREFIX => new \OpenCCK\App\Agent\RunFeedback($runs, $members, $runFeedbackStore, $channel, $logger)], ['p' . $apiAgentOwner->id], [\OpenCCK\App\Agent\RunFeedback::PREFIX, MemoryCards::PREFIX, \OpenCCK\App\Mcp\McpElicitations::PREFIX, 'pv', \OpenCCK\App\Agent\BanList::PREFIX, \OpenCCK\App\Service\ProjectTransfers::PREFIX, \OpenCCK\App\Agent\MemoryRulesNotice::PREFIX, \OpenCCK\App\Service\ContextCommands::PREFIX]);
+$presses = new CallbackRouter($messenger, $agentOwnerDirectory, [\OpenCCK\App\Improve\Improvements::PREFIX => $improvements, 'ap' => $approvals, 'pg' => $approvals, 'gn' => $approvals, \OpenCCK\App\Agent\BanList::PREFIX => $banList, 'pv' => $visitors, \OpenCCK\App\Peer\AgentRequests::PREFIX => $agentRequests, \OpenCCK\App\Machine\MachineCards::PREFIX => $machineCards, 'gr' => $groupGate, MemoryCards::PREFIX => $memoryCards, MemoryCards::FORGET => $memoryCards, ...($rulesNotice === null ? [] : [\OpenCCK\App\Agent\MemoryRulesNotice::PREFIX => $rulesNotice]), HostKeyCards::PREFIX => $hostKeyCards, ...($mcpCards === null ? [] : [\OpenCCK\App\Mcp\McpEntryCards::PREFIX => $mcpCards]), \OpenCCK\App\Mcp\McpElicitations::PREFIX => $mcpElicitations, \OpenCCK\App\Service\AgentOwnershipTransfer::PREFIX => $agentOwnership, \OpenCCK\App\Service\ProjectTransfers::PREFIX => $projectTransfers, \OpenCCK\App\Service\ContextCommands::PREFIX => $contextCommands, \OpenCCK\App\Service\AccountLinks::PREFIX => $accountLinks, \OpenCCK\App\Agent\RunFeedback::PREFIX => new \OpenCCK\App\Agent\RunFeedback($runs, $members, $runFeedbackStore, $messenger, $logger)], ['p' . $apiAgentOwner->id], [\OpenCCK\App\Agent\RunFeedback::PREFIX, MemoryCards::PREFIX, \OpenCCK\App\Mcp\McpElicitations::PREFIX, 'pv', \OpenCCK\App\Agent\BanList::PREFIX, \OpenCCK\App\Service\ProjectTransfers::PREFIX, \OpenCCK\App\Agent\MemoryRulesNotice::PREFIX, \OpenCCK\App\Service\ContextCommands::PREFIX]);
 
 $botId = (int) explode(':', $telegram->token(), 2)[0];
 $parser = new UpdateParser($botId, allowBots: true);
 // spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — a text Telegram split at 4096 characters is glued back (2 s, as hermes)
-$dispatcher = new ChatDispatcher($chat, $logger, callbacks: $presses, memberships: new \OpenCCK\App\Service\MembershipRouter([$groupGate, $channelRegistry]), posts: $channelRegistry, splitDelay: 2.0);
+$dispatcher = new ChatDispatcher($chat, $logger, callbacks: $presses, memberships: new \OpenCCK\App\Service\MembershipRouter([$groupGate, $publicChannelRegistry]), posts: $publicChannelRegistry, splitDelay: 2.0);
 // spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — updates taken are kept a day in the database:
 // a redelivery after a restart is not run twice
 $seenUpdates = new \OpenCCK\Infrastructure\Repository\PostgresSeenUpdates($db);

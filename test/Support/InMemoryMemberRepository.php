@@ -61,19 +61,19 @@ final class InMemoryMemberRepository implements MemberRepository {
         return $this->former;
     }
 
-    public function findByMessengerAccount(string $channel, string $externalId): ?Member {
-        $id = $this->identities[$channel . ':' . $externalId] ?? null;
+    public function findByMessengerAccount(string $messenger, string $externalId): ?Member {
+        $id = $this->identities[$messenger . ':' . $externalId] ?? null;
         return $id === null ? null : $this->find($id);
     }
 
-    public function bindMessengerAccount(int $memberId, string $channel, string $externalId): void {
-        $this->identities[$channel . ':' . $externalId] ??= $memberId;
+    public function bindMessengerAccount(int $memberId, string $messenger, string $externalId): void {
+        $this->identities[$messenger . ':' . $externalId] ??= $memberId;
     }
 
-    public function externalId(int $memberId, string $channel): ?string {
+    public function externalId(int $memberId, string $messenger): ?string {
         foreach ($this->identities as $key => $id) {
-            if ($id === $memberId && str_starts_with($key, $channel . ':')) {
-                return substr($key, strlen($channel) + 1);
+            if ($id === $memberId && str_starts_with($key, $messenger . ':')) {
+                return substr($key, strlen($messenger) + 1);
             }
         }
         return null;
@@ -82,18 +82,18 @@ final class InMemoryMemberRepository implements MemberRepository {
     /** @var array<string, \DateTimeImmutable> channel:external id => when written from */
     private array $seen = [];
 
-    public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void {
-        if (isset($this->identities[$channel . ':' . $externalId])) {
-            $this->seen[$channel . ':' . $externalId] = $at;
+    public function seen(string $messenger, string $externalId, \DateTimeImmutable $at): void {
+        if (isset($this->identities[$messenger . ':' . $externalId])) {
+            $this->seen[$messenger . ':' . $externalId] = $at;
         }
     }
 
     public function lastSeen(int $memberId): array {
         $at = [];
         foreach ($this->seen as $key => $when) {
-            [$channel] = explode(':', $key, 2);
-            if (($this->identities[$key] ?? null) === $memberId && (!isset($at[$channel]) || $at[$channel] < $when)) {
-                $at[$channel] = $when;
+            [$messenger] = explode(':', $key, 2);
+            if (($this->identities[$key] ?? null) === $memberId && (!isset($at[$messenger]) || $at[$messenger] < $when)) {
+                $at[$messenger] = $when;
             }
         }
         uksort($at, static fn(string $a, string $b): int => [$at[$b], $a] <=> [$at[$a], $b]);
@@ -104,21 +104,21 @@ final class InMemoryMemberRepository implements MemberRepository {
         $found = [];
         ksort($this->identities);
         foreach ($this->identities as $key => $id) {
-            [$channel, $external] = explode(':', $key, 2) + ['', ''];
-            if ($id === $memberId && !isset($found[$channel])) {
-                $found[$channel] = $external;
+            [$messenger, $external] = explode(':', $key, 2) + ['', ''];
+            if ($id === $memberId && !isset($found[$messenger])) {
+                $found[$messenger] = $external;
             }
         }
         return $found;
     }
 
-    public function moveMessengerAccount(string $channel, string $externalId, int $to): void {
-        $this->identities[$channel . ':' . $externalId] = $to;
+    public function moveMessengerAccount(string $messenger, string $externalId, int $to): void {
+        $this->identities[$messenger . ':' . $externalId] = $to;
     }
 
-    public function unbindMessengerAccount(int $memberId, string $channel): bool {
+    public function unbindMessengerAccount(int $memberId, string $messenger): bool {
         $mine = array_keys(array_filter($this->identities, static fn(int $id): bool => $id === $memberId));
-        $there = array_values(array_filter($mine, static fn(string $key): bool => str_starts_with($key, $channel . ':')));
+        $there = array_values(array_filter($mine, static fn(string $key): bool => str_starts_with($key, $messenger . ':')));
         if ($there === [] || count($mine) === count($there)) {
             return false;
         }
@@ -143,21 +143,21 @@ final class InMemoryMemberRepository implements MemberRepository {
         unset($this->members[$from]);
     }
 
-    public function ensureAgentOwner(string $channel, string $externalId, ?string $displayName): Member {
+    public function ensureAgentOwner(string $messenger, string $externalId, ?string $displayName): Member {
         // as in Postgres: an account of nobody is a new owner
-        $agentOwner = $this->findByMessengerAccount($channel, $externalId) ?? $this->add(Role::admin(), $displayName, MemberStatus::Active);
+        $agentOwner = $this->findByMessengerAccount($messenger, $externalId) ?? $this->add(Role::admin(), $displayName, MemberStatus::Active);
         $this->ownerId ??= $agentOwner->id;
-        $this->identities[$channel . ':' . $externalId] ??= $agentOwner->id;
+        $this->identities[$messenger . ':' . $externalId] ??= $agentOwner->id;
         return $agentOwner;
     }
 
-    public function createVisitor(string $channel, string $externalId, ?string $displayName): Member {
-        $existing = $this->findByMessengerAccount($channel, $externalId);
+    public function createVisitor(string $messenger, string $externalId, ?string $displayName): Member {
+        $existing = $this->findByMessengerAccount($messenger, $externalId);
         if ($existing !== null) {
             return $existing;
         }
         $visitor = $this->add(Role::reader(), $displayName, MemberStatus::Pending);
-        $this->identities[$channel . ':' . $externalId] = $visitor->id;
+        $this->identities[$messenger . ':' . $externalId] = $visitor->id;
         return $visitor;
     }
 
@@ -183,9 +183,9 @@ final class InMemoryMemberRepository implements MemberRepository {
     }
 
     /** Puts a ready member in the store, bound to a channel identity. */
-    public function put(Member $member, string $channel, string $externalId): void {
+    public function put(Member $member, string $messenger, string $externalId): void {
         $this->members[$member->id] = $member;
-        $this->identities[$channel . ':' . $externalId] = $member->id;
+        $this->identities[$messenger . ':' . $externalId] = $member->id;
     }
 
     public function all(): array {

@@ -84,7 +84,7 @@ final class AgentNetworkTest extends AsyncTestCase {
             new A2aClient(new HttpClient(new A2aWire($this->server), []), $key),
             $stack->conversations,
             $stack->transcript,
-            $stack->channel,
+            $stack->messenger,
             $self,
             new NullLogger(),
             $key,
@@ -214,7 +214,7 @@ final class AgentNetworkTest extends AsyncTestCase {
                 return new \Amp\Http\Client\Response('1.1', 200, null, [], json_encode($this->server->card($nonce), JSON_THROW_ON_ERROR), $request);
             }
         };
-        $network = new PeerNetwork(new InMemoryPeerRepository(), $leader->members, $vault, new A2aClient(new HttpClient($relay, []), $this->leaderKey), $leader->conversations, $leader->transcript, $leader->channel, self::LEADER, new NullLogger(), $this->leaderKey, static fn(): Member => $agentOwner);
+        $network = new PeerNetwork(new InMemoryPeerRepository(), $leader->members, $vault, new A2aClient(new HttpClient($relay, []), $this->leaderKey), $leader->conversations, $leader->transcript, $leader->messenger, self::LEADER, new NullLogger(), $this->leaderKey, static fn(): Member => $agentOwner);
 
         try {
             $network->add($agentOwner, 'm', 'https://m.example', 'm-entrance');
@@ -324,7 +324,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         delay(0.05);
         $network->poll();
 
-        $sent = implode("\n", $leader->channel->texts('send'));
+        $sent = implode("\n", $leader->messenger->texts('send'));
         self::assertStringContainsString('📨 Агент «follower», задача #1', $sent);
         self::assertStringContainsString('Париж', $sent);
         self::assertSame(A2aTask::COMPLETED, $leaderPeers->outgoing[1]->state ?? null);
@@ -354,13 +354,13 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertNotNull($task->runId);
         // The run gives a task to C while it works: the task of the leader waits for C.
         $chat = 'a2a-' . $task->memberId . '-ctx-chain';
-        $out = $this->followerPeers->addOutgoing('c', 'remote-1', $task->memberId, A2aServer::CHANNEL, $chat, 'столица Франции', A2aTask::WORKING, $task->runId);
+        $out = $this->followerPeers->addOutgoing('c', 'remote-1', $task->memberId, A2aServer::MESSENGER, $chat, 'столица Франции', A2aTask::WORKING, $task->runId);
         delay(0.1);
         self::assertSame(A2aTask::WORKING, $this->followerPeers->task($taskId)?->state, 'the run ended, but C has not answered yet');
 
         // C answers: the reply is in the conversation, a new run sums up and the leader's task is completed with it.
         $this->followerPeers->finishOutgoing($out->id, A2aTask::COMPLETED, 'Париж');
-        $conversation = $this->follower->conversations->openConversation($task->memberId, A2aServer::CHANNEL, $chat);
+        $conversation = $this->follower->conversations->openConversation($task->memberId, A2aServer::MESSENGER, $chat);
         $this->follower->transcript->appendUser($conversation, null, 'Итог задачи #1 соседу «c»: Париж');
         $this->server->chainAnswered($this->followerPeers->outgoing[$out->id]);
         delay(0.1);
@@ -387,7 +387,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         $network->add($agentOwner, 'follower', self::FOLLOWER, 'follower-entrance');
 
         // the run is a task that came from someone else: its stored path already ends with this instance
-        $network->delegate($agentOwner, 'follower', 'Сделай', A2aServer::CHANNEL, 'a2a-1-ctx', 1, ['https://first.example', self::LEADER]);
+        $network->delegate($agentOwner, 'follower', 'Сделай', A2aServer::MESSENGER, 'a2a-1-ctx', 1, ['https://first.example', self::LEADER]);
 
         $first = array_key_first($this->followerPeers->tasks);
         self::assertNotNull($first);
@@ -433,9 +433,9 @@ final class AgentNetworkTest extends AsyncTestCase {
         $streams = new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository();
         $streams->grant($this->leaderAgent()->id, 'telegram', '-100500', '7', 'the topic', null);
         $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
-        $places = new \OpenCCK\App\Peer\PeerPlaceAccesses($streams, $projects, new \OpenCCK\App\Peer\ProjectWatch($projects, new \OpenCCK\Test\Support\InMemoryProjectLinkRepository()), static fn(string $channel, string $chat): bool => $chat === '-100500');
+        $places = new \OpenCCK\App\Peer\PeerPlaceAccesses($streams, $projects, new \OpenCCK\App\Peer\ProjectWatch($projects, new \OpenCCK\Test\Support\InMemoryProjectLinkRepository()), static fn(string $messenger, string $chat): bool => $chat === '-100500');
         $events = new \OpenCCK\App\Peer\ProjectEvents($this->follower->runs, $this->follower->conversations, $this->follower->transcript, $projects, $this->follower->members, static fn(): bool => true);
-        $posts = new \OpenCCK\App\Peer\PeerPosts($places, new \OpenCCK\Test\Support\InMemoryPeerPostRepository(), $this->follower->channel, $events, static function (): void {}, new NullLogger());
+        $posts = new \OpenCCK\App\Peer\PeerPosts($places, new \OpenCCK\Test\Support\InMemoryPeerPostRepository(), $this->follower->messenger, $events, static function (): void {}, new NullLogger());
         $scheduler = $this->follower->scheduler;
         $posts->useAsks($this->followerPeers, $this->follower->runs, $this->follower->transcript, $this->follower->conversations, static function (Member $sender, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
             $scheduler->submit($sender, $message, $conversation, $silence, $outside);
@@ -466,7 +466,7 @@ final class AgentNetworkTest extends AsyncTestCase {
 
         $posted = $tool->execute(['action' => 'post', 'peer' => 'follower', 'place' => '-100500/7', 'text' => 'Сборка готова'], $context);
         self::assertFalse($posted->isError, $posted->content);
-        self::assertSame([sprintf(t('peer.post.header'), 'leader') . 'Сборка готова'], $this->follower->channel->texts('send'));
+        self::assertSame([sprintf(t('peer.post.header'), 'leader') . 'Сборка готова'], $this->follower->messenger->texts('send'));
 
         $asked = $tool->execute(['action' => 'ask', 'peer' => 'follower', 'place' => '-100500/7', 'text' => 'Как дела?'], $context);
         self::assertFalse($asked->isError, $asked->content);
@@ -485,7 +485,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         $out = $leaderPeers->outgoingOfRun(41);
         self::assertCount(1, $out);
         self::assertSame(A2aTask::COMPLETED, $out[0]['state'], 'the answer came back to the leader');
-        self::assertStringContainsString('Всё идёт по плану.', (string) json_encode($this->follower->channel->log, JSON_UNESCAPED_UNICODE), 'the answer is said in the place');
+        self::assertStringContainsString('Всё идёт по плану.', (string) json_encode($this->follower->messenger->log, JSON_UNESCAPED_UNICODE), 'the answer is said in the place');
     }
 
     /** spec: brief/network.md#сообщения-агента-в-места — a place the neighbour did not give is refused with why */
@@ -497,7 +497,7 @@ final class AgentNetworkTest extends AsyncTestCase {
 
         self::assertTrue($refused->isError);
         self::assertStringContainsString('ListPlaces', $refused->content);
-        self::assertSame([], $this->follower->channel->texts('send'));
+        self::assertSame([], $this->follower->messenger->texts('send'));
         self::assertTrue($tool->execute(['action' => 'post', 'peer' => 'nobody', 'place' => '-100500/7', 'text' => 'Привет'], $context)->isError, 'an unknown neighbour');
         self::assertTrue($tool->execute(['action' => 'post', 'peer' => 'follower', 'text' => 'Привет'], $context)->isError, 'no place and no project');
     }
@@ -592,8 +592,8 @@ final class AgentNetworkTest extends AsyncTestCase {
         $network->poll();
 
         self::assertStringContainsString('Отчёт готов', implode("
-", $leader->channel->texts('send')));
-        self::assertSame([['7', 'report.pdf', 'PDF-BYTES']], array_map(static fn(array $f): array => array_slice($f, 0, 3), $leader->channel->files), 'the file of the answer comes to the chat');
+", $leader->messenger->texts('send')));
+        self::assertSame([['7', 'report.pdf', 'PDF-BYTES']], array_map(static fn(array $f): array => array_slice($f, 0, 3), $leader->messenger->files), 'the file of the answer comes to the chat');
     }
 
     /**

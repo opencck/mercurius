@@ -43,8 +43,8 @@ final class MessengerRunObserverTelegramTest extends AsyncTestCase {
                 return new Response('1.1', 200, null, ['content-type' => 'application/json'], '{"ok":true,"result":' . $result . '}', $request);
             }
         };
-        $channel = new TelegramMessenger(new TelegramApi('1:abc', new HttpClient($api, [])), 0.2);
-        $observer = new MessengerRunObserver($channel, '42', '7', 0.1);
+        $messenger = new TelegramMessenger(new TelegramApi('1:abc', new HttpClient($api, [])), 0.2);
+        $observer = new MessengerRunObserver($messenger, '42', '7', 0.1);
         $run = new Run(1, 1, 1, null, 'm', RunStatus::Running, null, new RunLimits(30, 1000, 900, 120), 0, 0, 0, 0);
 
         $observer->start();

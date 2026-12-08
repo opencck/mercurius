@@ -32,7 +32,7 @@ final class PeerPlaceAccessesTest extends AsyncTestCase {
         $this->streams = new InMemoryPlaceStreamRepository();
         $this->projects = new InMemoryProjectRepository();
         // the approved groups and the owner's private chat are open; the group -100999 is not approved
-        $open = static fn(string $channel, string $chatId): bool => $channel === 'telegram' && in_array($chatId, ['-100500', '-100600', '42'], true);
+        $open = static fn(string $messenger, string $chatId): bool => $messenger === 'telegram' && in_array($chatId, ['-100500', '-100600', '42'], true);
         $this->places = new PeerPlaceAccesses($this->streams, $this->projects, new ProjectWatch($this->projects, new InMemoryProjectLinkRepository()), $open);
     }
 
@@ -42,7 +42,7 @@ final class PeerPlaceAccessesTest extends AsyncTestCase {
         $places = $this->places->of($this->agent);
 
         self::assertCount(1, $places);
-        self::assertSame(['-100500/7', 'stream', 'telegram', '-100500', '7'], [$places[0]->id, $places[0]->via, $places[0]->channel, $places[0]->chatId, $places[0]->threadId]);
+        self::assertSame(['-100500/7', 'stream', 'telegram', '-100500', '7'], [$places[0]->id, $places[0]->via, $places[0]->messenger, $places[0]->chatId, $places[0]->threadId]);
         self::assertSame('-100500/7', $this->places->find($this->agent, '-100500/7')?->id);
     }
 
@@ -113,7 +113,7 @@ final class PeerPlaceAccessesTest extends AsyncTestCase {
     public function testThePrivateConversationOfTheAgentIsAPlaceToReadOnly(): void {
         $read = $this->places->of($this->agent, true);
 
-        self::assertSame([['private', 'a2a', 'a2a-' . $this->agent->id, '*', false, false]], array_map(static fn($p): array => [$p->id, $p->channel, $p->chatId, $p->threadId, $p->write, $p->toArray()['ask']], $read));
+        self::assertSame([['private', 'a2a', 'a2a-' . $this->agent->id, '*', false, false]], array_map(static fn($p): array => [$p->id, $p->messenger, $p->chatId, $p->threadId, $p->write, $p->toArray()['ask']], $read));
         self::assertSame('private', $this->places->find($this->agent, 'private', true)?->id);
         self::assertNull($this->places->find($this->agent, 'private'), 'no post or ask there: message_send writes there');
         self::assertSame([], $this->places->of($this->agent));

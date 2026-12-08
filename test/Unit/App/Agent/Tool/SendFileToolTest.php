@@ -24,16 +24,16 @@ use OpenCCK\Test\Support\InMemoryConversationRepository;
  */
 final class SendFileToolTest extends AsyncTestCase {
     private FakeSandbox $sandbox;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private InMemoryConversationRepository $conversations;
     private SendFileTool $tool;
 
     protected function setUp(): void {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->conversations = new InMemoryConversationRepository();
-        $this->tool = new SendFileTool($this->sandbox, $this->channel, $this->conversations);
+        $this->tool = new SendFileTool($this->sandbox, $this->messenger, $this->conversations);
     }
 
     private function context(int $conversation, bool $withSandbox = true): ToolContext {
@@ -47,8 +47,8 @@ final class SendFileToolTest extends AsyncTestCase {
         $result = $this->tool->execute(['path' => 'out/demo.pptx', 'caption' => 'Презентация'], $this->context($topic));
 
         self::assertFalse($result->isError, $result->content);
-        self::assertSame([['-100500', 'demo.pptx', "PK\x03\x04binary"]], $this->channel->files);
-        self::assertSame('119', $this->channel->fileThreads[0] ?? null);
+        self::assertSame([['-100500', 'demo.pptx', "PK\x03\x04binary"]], $this->messenger->files);
+        self::assertSame('119', $this->messenger->fileThreads[0] ?? null);
         self::assertStringContainsString('demo.pptx', $result->content);
         self::assertSame(DangerClass::Write, $this->tool->danger(['path' => 'x']), 'like an answer in the same chat: no card');
     }
@@ -61,14 +61,14 @@ final class SendFileToolTest extends AsyncTestCase {
     public function testAFileGoesAsAStreamUpToTheLimitOfTheChannel(): void {
         $this->sandbox->files[7]['video/clip.mp4'] = str_repeat('v', 120);
         $topic = $this->conversations->openConversation(7, 'telegram', '-100500', '119');
-        $this->channel->uploadLimit = 200;
+        $this->messenger->uploadLimit = 200;
 
         $sent = $this->tool->execute(['path' => 'video/clip.mp4'], $this->context($topic));
         self::assertFalse($sent->isError, $sent->content);
-        self::assertSame(['clip.mp4'], $this->channel->streamed, 'from the disk, not from a string');
-        self::assertSame(str_repeat('v', 120), $this->channel->content[0][2]['bytes'] ?? null);
+        self::assertSame(['clip.mp4'], $this->messenger->streamed, 'from the disk, not from a string');
+        self::assertSame(str_repeat('v', 120), $this->messenger->content[0][2]['bytes'] ?? null);
 
-        $this->channel->uploadLimit = 100;
+        $this->messenger->uploadLimit = 100;
         $refused = $this->tool->execute(['path' => 'video/clip.mp4'], $this->context($topic));
         self::assertTrue($refused->isError);
         self::assertStringContainsString('100', $refused->content, 'the limit of the channel is named');
@@ -78,7 +78,7 @@ final class SendFileToolTest extends AsyncTestCase {
         $this->sandbox->files[7]['out/report.pdf'] = 'PDF';
         $task = $this->conversations->openConversation(7, 'a2a', 'a2a-7-ctx-1');
         $answered = [];
-        $tool = new SendFileTool($this->sandbox, $this->channel, $this->conversations, answerTask: static function (int $runId, string $name, string $bytes) use (&$answered): bool {
+        $tool = new SendFileTool($this->sandbox, $this->messenger, $this->conversations, answerTask: static function (int $runId, string $name, string $bytes) use (&$answered): bool {
             $answered[] = [$runId, $name, $bytes];
             return true;
         });
@@ -87,7 +87,7 @@ final class SendFileToolTest extends AsyncTestCase {
 
         self::assertFalse($result->isError, $result->content);
         self::assertSame([[3, 'report.pdf', 'PDF']], $answered);
-        self::assertSame([], $this->channel->files, 'not to a chat');
+        self::assertSame([], $this->messenger->files, 'not to a chat');
     }
 
     public function testAMissingFileOrNoSandboxIsAnError(): void {
@@ -95,13 +95,13 @@ final class SendFileToolTest extends AsyncTestCase {
 
         self::assertTrue($this->tool->execute(['path' => 'none.pptx'], $this->context($chat))->isError);
         self::assertTrue($this->tool->execute(['path' => 'none.pptx'], $this->context($chat, false))->isError);
-        self::assertSame([], $this->channel->files);
+        self::assertSame([], $this->messenger->files);
     }
 
     public function testAFileTheMessengerDidNotTakeIsReported(): void {
         $this->sandbox->files[7]['a.txt'] = 'x';
         $chat = $this->conversations->openConversation(7, 'telegram', '42');
-        $this->channel->sendFileFails = true;
+        $this->messenger->sendFileFails = true;
 
         $result = $this->tool->execute(['path' => 'a.txt'], $this->context($chat));
 
@@ -112,8 +112,8 @@ final class SendFileToolTest extends AsyncTestCase {
     public function testTheLimitIsTheChannelsUploadLimit(): void {
         $this->sandbox->files[7]['video/clip.mp4'] = str_repeat('v', 160);
         $topic = $this->conversations->openConversation(7, 'telegram', '-100500', '119');
-        $this->channel->uploadLimit = 1000;
-        $this->channel->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, uploadLimitBytes: 150);
+        $this->messenger->uploadLimit = 1000;
+        $this->messenger->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, uploadLimitBytes: 150);
 
         $refused = $this->tool->execute(['path' => 'video/clip.mp4'], $this->context($topic));
 

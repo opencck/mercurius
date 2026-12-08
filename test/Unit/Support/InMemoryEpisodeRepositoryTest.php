@@ -15,8 +15,8 @@ final class InMemoryEpisodeRepositoryTest extends EpisodeRepositoryContract {
         $this->episodes = $this->store = new InMemoryEpisodeRepository();
     }
 
-    protected function conversation(string $channel, string $chatId): int {
-        return $this->store->addConversation($channel, $chatId);
+    protected function conversation(string $messenger, string $chatId): int {
+        return $this->store->addConversation($messenger, $chatId);
     }
 
     protected function message(int $conversationId, string $role, string $content): int {

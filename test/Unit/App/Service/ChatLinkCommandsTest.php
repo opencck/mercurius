@@ -24,13 +24,13 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm());
-        $this->stack->chat->useLinks(new AccountLinks($this->stack->members, new InMemoryAccountLinkRepository(), new InMemoryMemberMerge($this->stack->members), $this->stack->channel, 'owners'));
+        $this->stack->chat->useLinks(new AccountLinks($this->stack->members, new InMemoryAccountLinkRepository(), new InMemoryMemberMerge($this->stack->members), $this->stack->messenger, 'owners'));
         $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     private function code(string $userId): string {
         $this->stack->say('/link', $userId);
-        $sent = $this->stack->channel->texts('send');
+        $sent = $this->stack->messenger->texts('send');
         self::assertSame(1, preg_match('/[' . AccountLinks::ALPHABET . ']{8}/', (string) end($sent), $m), (string) end($sent));
         return $m[0] ?? '';
     }
@@ -47,7 +47,7 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
         $this->sayInWs('/link ' . $code);
 
         self::assertSame($anna->id, $this->stack->members->findByMessengerAccount('ws', 'w1')?->id, 'the account is Anna’s, no visitor was made');
-        $sent = $this->stack->channel->texts('send');
+        $sent = $this->stack->messenger->texts('send');
         self::assertSame(sprintf(t('link.linked'), 'WebSocket API'), end($sent));
         self::assertCount(2, $this->stack->members->all(), 'the owner and Anna only');
     }
@@ -55,7 +55,7 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
     public function testLinkInAGroupIsRefused(): void {
         $this->stack->sayInGroup('/link');
 
-        $sent = $this->stack->channel->texts('send');
+        $sent = $this->stack->messenger->texts('send');
         self::assertSame(t('link.private_only'), end($sent));
     }
 
@@ -65,11 +65,11 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
         $code = $this->code('10');
 
         $this->stack->sayInGroup('/link ' . $code, '10');
-        $sent = $this->stack->channel->texts('send');
+        $sent = $this->stack->messenger->texts('send');
         self::assertSame(t('link.code_burned'), end($sent));
 
         $this->sayInWs('/link ' . $code);
-        $sent = $this->stack->channel->texts('send');
+        $sent = $this->stack->messenger->texts('send');
         self::assertSame(t('link.bad_code'), end($sent));
     }
 
@@ -86,7 +86,7 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
     public function testUnlinkTheLastAccount(): void {
         $this->stack->say('/unlink telegram');
 
-        $sent = $this->stack->channel->texts('send');
+        $sent = $this->stack->messenger->texts('send');
         self::assertSame(t('link.unlink_last'), end($sent));
     }
 }

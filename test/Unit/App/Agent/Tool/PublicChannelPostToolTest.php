@@ -22,17 +22,17 @@ use OpenCCK\Test\Support\InMemoryPublicChannelRepository;
  */
 final class PublicChannelPostToolTest extends AsyncTestCase {
     private FakeMessenger $chat;
-    private InMemoryPublicChannelRepository $channels;
+    private InMemoryPublicChannelRepository $publicChannels;
     private PublicChannelPostTool $tool;
     private ToolContext $context;
 
     protected function setUp(): void {
         parent::setUp();
         $this->chat = new FakeMessenger();
-        $this->channels = new InMemoryPublicChannelRepository();
-        $this->channels->save(new PublicChannel('telegram', '-1002', 'Блог', true, true, false, true));
-        $this->channels->save(new PublicChannel('telegram', '-1003', 'Старый', false, false, false, false));
-        $this->tool = new PublicChannelPostTool($this->chat, $this->channels);
+        $this->publicChannels = new InMemoryPublicChannelRepository();
+        $this->publicChannels->save(new PublicChannel('telegram', '-1002', 'Блог', true, true, false, true));
+        $this->publicChannels->save(new PublicChannel('telegram', '-1003', 'Старый', false, false, false, false));
+        $this->tool = new PublicChannelPostTool($this->chat, $this->publicChannels);
         $this->context = new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation());
     }
 
@@ -52,10 +52,10 @@ final class PublicChannelPostToolTest extends AsyncTestCase {
 
         self::assertFalse($result->isError, $result->content);
         self::assertSame([['send', '-1002', 'Привет, подписчики']], $this->chat->log, 'the only available channel is taken');
-        self::assertSame('Привет, подписчики', $this->channels->posts('telegram', '-1002', 5)[0]->text ?? null);
+        self::assertSame('Привет, подписчики', $this->publicChannels->posts('telegram', '-1002', 5)[0]->text ?? null);
         $edit = $this->tool->execute(['action' => 'edit', 'channel' => 'Блог', 'message_id' => 100, 'text' => 'Привет всем'], $this->context);
         self::assertFalse($edit->isError, $edit->content);
-        self::assertSame('Привет всем', $this->channels->post('telegram', '-1002', '100')?->text);
+        self::assertSame('Привет всем', $this->publicChannels->post('telegram', '-1002', '100')?->text);
         self::assertStringContainsString('Привет всем', $this->tool->execute(['action' => 'history', 'channel' => 'Блог'], $this->context)->content);
     }
 

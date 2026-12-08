@@ -42,7 +42,7 @@ final class FactNudge {
     public const MAX_FACTS = 3;
     public const MAX_RULES = 2;
     private const TURNS_TEXT = 12_000;
-    private const SKIPPED_CHANNELS = ['a2a', 'eval'];
+    private const SKIPPED_MESSENGERS = ['a2a', 'eval'];
 
     /** @var array<int, int> turns since the last review, by conversation */
     private array $turns = [];
@@ -81,7 +81,7 @@ final class FactNudge {
             return;
         }
         $meta = $this->conversations->meta($run->conversationId);
-        if ($meta === null || in_array($meta->channel, self::SKIPPED_CHANNELS, true)) {
+        if ($meta === null || in_array($meta->messenger, self::SKIPPED_MESSENGERS, true)) {
             return;
         }
         foreach ($this->transcript->runMessages($run->id) as $message) {
@@ -164,7 +164,7 @@ final class FactNudge {
             return;
         }
         $private = $this->audience->isPrivate($run->conversationId);
-        $place = $this->files->shared($member, $meta->channel, $meta->chatId, $meta->threadId, $private) ?? ($private ? $this->files->personal($member) : null);
+        $place = $this->files->shared($member, $meta->messenger, $meta->chatId, $meta->threadId, $private) ?? ($private ? $this->files->personal($member) : null);
         if ($place === null) {
             return;
         }

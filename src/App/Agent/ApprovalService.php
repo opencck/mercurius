@@ -57,14 +57,14 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     public function __construct(
         private readonly ApprovalRepository $approvals,
         private readonly MemberRepository $members,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly int $timeoutSeconds,
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly AgentEvents $events = new NullEvents(),
     ) {}
 
-    private ?string $memberChannel = null;
+    private ?string $memberMessenger = null;
     private ?\OpenCCK\Domain\Repository\RunRepository $runs = null;
 
     /** The runs, to know the conversation a grant "for this conversation" lasts for and whether the run read outside data. */
@@ -123,7 +123,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $inFile = mb_strlen($shown) > self::CARD_LIMIT;
         // ref: references/hermes-agent/gateway/platforms/base.py@e96221fa:L2744-L2763 (send_exec_approval) — an action
         //      the owner could not read in full can only be refused
-        $unreadable = $inFile && !$this->channel->sendFile($chat, sprintf('approval-%d.json', $approval->id), $shown, t('agent.approval_service.deystvie_tselikom'))->success;
+        $unreadable = $inFile && !$this->messenger->sendFile($chat, sprintf('approval-%d.json', $approval->id), $shown, t('agent.approval_service.deystvie_tselikom'))->success;
         $text = sprintf(
             t('agent.approval_service.podtverdite_deystvie_instrument_argument'),
             $label,
@@ -162,11 +162,11 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $rows[] = $never;
         // arguments may carry an address from outside data: no preview of it in the card
         $card = new OutgoingMessage($chat, $text, disableLinkPreview: true, buttons: $rows);
-        $sent = $this->channel->send($card);
+        $sent = $this->messenger->send($card);
         // The run streams into the same chat: a short flood is waited out before the action is refused.
         if (!$sent->success && $sent->errorKind === \Mercurius\Messenger\SendErrorKind::RateLimited && $sent->retryAfter !== null && $sent->retryAfter <= self::FLOOD_WAIT) {
             \Amp\delay((float) $sent->retryAfter);
-            $sent = $this->channel->send($card);
+            $sent = $this->messenger->send($card);
         }
         if ($sent->success && $sent->messageId !== null) {
             $this->approvals->setCard($approval->id, $chat, $sent->messageId);
@@ -191,16 +191,16 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      *
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов
      */
-    public function useMemberCards(string $channelName): void {
-        $this->memberChannel = $channelName;
+    public function useMemberCards(string $messengerName): void {
+        $this->memberMessenger = $messengerName;
     }
 
     /** The private chat of a person; an agent and a person with no chat have none. */
     private function privateChat(Member $decider): ?string {
-        if ($this->memberChannel === null || $decider->isAgent()) {
+        if ($this->memberMessenger === null || $decider->isAgent()) {
             return null;
         }
-        return \OpenCCK\App\Service\HomeMessenger::chatOf($this->memberChannel, $this->members->externalId($decider->id, $this->memberChannel));
+        return \OpenCCK\App\Service\HomeMessenger::chatOf($this->memberMessenger, $this->members->externalId($decider->id, $this->memberMessenger));
     }
 
     /**
@@ -209,7 +209,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов — the owner of a mailbox confirms what is sent from it
      */
     public function ownPress(IncomingCallback $callback): bool {
-        if (preg_match('/^ap:(\d+):[asgwdnm]$/', $callback->data, $match) !== 1 || !\OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId)) {
+        if (preg_match('/^ap:(\d+):[asgwdnm]$/', $callback->data, $match) !== 1 || !\OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->messenger, $callback->chatId, $callback->userId)) {
             return false;
         }
         $approval = $this->approvals->find((int) $match[1]);
@@ -227,7 +227,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             if ($bans === 0) {
                 return false;
             }
-            $this->channel->send(new OutgoingMessage($chatId, sprintf(t('agent.bans.in_list'), $bans), $replyTo));
+            $this->messenger->send(new OutgoingMessage($chatId, sprintf(t('agent.bans.in_list'), $bans), $replyTo));
             return true;
         }
         $selector = GrantList::selectorOf($argument);
@@ -236,7 +236,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         if ($selector === '' && $bans > 0) {
             $text .= "\n\n" . sprintf(t('agent.bans.in_list'), $bans);
         }
-        $this->channel->send(new OutgoingMessage($chatId, $text, $replyTo, disableLinkPreview: true, buttons: $rows));
+        $this->messenger->send(new OutgoingMessage($chatId, $text, $replyTo, disableLinkPreview: true, buttons: $rows));
         return true;
     }
 
@@ -249,16 +249,16 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             // spec: brief/agent-loop.md#список-разрешений — every press redraws the same message
             $pressed = $this->list()->press($callback->data);
             if ($pressed === null) {
-                $this->channel->answerCallback($callback->callbackId);
+                $this->messenger->answerCallback($callback->callbackId);
                 return;
             }
             [$answer, [$text, $rows]] = $pressed;
-            $this->channel->answerCallback($callback->callbackId, $answer === '' ? null : $answer);
+            $this->messenger->answerCallback($callback->callbackId, $answer === '' ? null : $answer);
             if ($answer !== '') {
                 $this->logger->info('Grants changed from the list', ['press' => preg_replace('~^(pg:\w+):.*$~', '$1', $callback->data)]);
             }
             if ($callback->messageId !== null) {
-                $this->channel->edit($callback->chatId, $callback->messageId, $text, buttons: $rows);
+                $this->messenger->edit($callback->chatId, $callback->messageId, $text, buttons: $rows);
             }
             return;
         }
@@ -267,13 +267,13 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             return;
         }
         if (preg_match('/^ap:(\d+):([asgwdnm])$/', $callback->data, $match) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $id = (int) $match[1];
         $approval = $this->approvals->find($id);
         $refused = in_array($match[2], ['d', 'n', 'm'], true);
-        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId)?->id;
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId)?->id;
         $decided = $approval === null ? null : $this->approvals->decide(
             $id,
             $refused ? ApprovalStatus::Denied : ApprovalStatus::Approved,
@@ -281,7 +281,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $presser,
         );
         if ($decided === null) {
-            $this->channel->answerCallback($callback->callbackId, t('agent.approval_service.uzhe_resheno'));
+            $this->messenger->answerCallback($callback->callbackId, t('agent.approval_service.uzhe_resheno'));
             return;
         }
         if ($match[2] === 'n' || $match[2] === 'm') {
@@ -293,7 +293,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
                 $this->approvals->addBan($decided->memberId, '', $key, $words === '' ? null : $words, $presser);
                 $this->logger->info('Ban saved from a card', ['key' => $key]);
             }
-            $this->channel->answerCallback($callback->callbackId, t('agent.bans.saved_short'));
+            $this->messenger->answerCallback($callback->callbackId, t('agent.bans.saved_short'));
             $this->closeCard($decided, sprintf(t('agent.bans.saved'), GrantKeys::label($key ?? '')));
             $this->continue($decided);
             return;
@@ -314,7 +314,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $this->approvals->addGrant($decided->memberId, $saved, $match[2] === 's' ? $run?->conversationId : null, $outside, $words === '' ? null : $words);
             $this->logger->info('Grant saved', ['key' => $saved, 'term' => $match[2], 'outside' => $outside]);
         }
-        $this->channel->answerCallback($callback->callbackId, match ($match[2]) {
+        $this->messenger->answerCallback($callback->callbackId, match ($match[2]) {
             'a' => t('agent.approval_service.razresheno'),
             's' => t('agent.grants.saved_session_short'),
             'g', 'w' => t('agent.approval_service.razresheno_i_zapomneno'),
@@ -367,7 +367,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         if ($approval->cardChatId === null || $approval->cardMessageId === null) {
             return;
         }
-        $this->channel->edit(
+        $this->messenger->edit(
             $approval->cardChatId,
             $approval->cardMessageId,
             sprintf(t('agent.approval_service.deystvie'), $approval->summary, $outcome),
@@ -387,7 +387,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             return;
         }
         $lines = array_map(static fn(array $item): string => sprintf('• %s — %s', GrantKeys::label($item['key']), $item['label']), $needs->items);
-        $sent = $this->channel->send(new OutgoingMessage(
+        $sent = $this->messenger->send(new OutgoingMessage(
             $chat,
             sprintf(t('agent.grants.needs_card'), $title, mb_substr(implode("\n", $lines), 0, self::CARD_LIMIT)),
             disableLinkPreview: true,
@@ -405,7 +405,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     private function decideNeeds(IncomingCallback $callback, int $id, string $choice): void {
         $decided = $this->approvals->closeNeeds($id, $choice === 'd' ? 'denied' : 'granted');
         if ($decided === null) {
-            $this->channel->answerCallback($callback->callbackId, t('agent.approval_service.uzhe_resheno'));
+            $this->messenger->answerCallback($callback->callbackId, t('agent.approval_service.uzhe_resheno'));
             return;
         }
         // the grants of an area are given for that area and apply after outside data too: a job reads outside data by its nature
@@ -421,9 +421,9 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             'j' => sprintf(t('agent.grants.needs_these_done'), count($decided->items), $decided->area),
             default => t('agent.approval_service.otkazano_vladeltsem'),
         };
-        $this->channel->answerCallback($callback->callbackId, $choice === 'd' ? t('agent.approval_service.otkazano') : t('agent.approval_service.razresheno_i_zapomneno'));
+        $this->messenger->answerCallback($callback->callbackId, $choice === 'd' ? t('agent.approval_service.otkazano') : t('agent.approval_service.razresheno_i_zapomneno'));
         if ($decided->cardChatId !== null && $decided->cardMessageId !== null) {
-            $this->channel->edit($decided->cardChatId, $decided->cardMessageId, $outcome, buttons: []);
+            $this->messenger->edit($decided->cardChatId, $decided->cardMessageId, $outcome, buttons: []);
         }
         $this->logger->info('Lacking grants decided', ['area' => $decided->area, 'choice' => $choice, 'items' => count($decided->items)]);
     }

@@ -31,7 +31,7 @@ final class AnswerDeliveryRecovery {
 
     public function __construct(
         private readonly AnswerDeliveryRepository $deliveries,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
     ) {}
 
@@ -54,7 +54,7 @@ final class AnswerDeliveryRecovery {
 
     private function redeliver(AnswerDelivery $delivery): void {
         $mode = ParseMode::tryFrom($delivery->parseMode) ?? ParseMode::Plain;
-        $parts = (new TextSplitter(\OpenCCK\App\Service\MessengerLimits::of($this->channel, $delivery->chatId)->maxMessageLength))->split($delivery->text);
+        $parts = (new TextSplitter(\OpenCCK\App\Service\MessengerLimits::of($this->messenger, $delivery->chatId)->maxMessageLength))->split($delivery->text);
         $left = array_slice($parts, $delivery->sent);
         if ($left === []) {
             $this->deliveries->delivered($delivery->id);
@@ -66,7 +66,7 @@ final class AnswerDeliveryRecovery {
         $this->deliveries->attempting($delivery->id);
         $sent = $delivery->sent;
         foreach ($left as $i => $part) {
-            $result = $this->channel->send(new OutgoingMessage($delivery->chatId, $part, $i === 0 && $sent === 0 ? $delivery->replyTo : null, $mode, threadId: $delivery->threadId));
+            $result = $this->messenger->send(new OutgoingMessage($delivery->chatId, $part, $i === 0 && $sent === 0 ? $delivery->replyTo : null, $mode, threadId: $delivery->threadId));
             if (!$result->success) {
                 $this->deliveries->failed($delivery->id, $result->error ?? '');
                 $this->logger->warning('Answer was not redelivered', ['delivery' => $delivery->id, 'kind' => $result->errorKind?->value]);

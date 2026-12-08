@@ -80,92 +80,92 @@ final class PostgresMemberRepository implements MemberRepository {
         return $row === null ? null : self::hydrate($row);
     }
 
-    public function findByMessengerAccount(string $channel, string $externalId): ?Member {
+    public function findByMessengerAccount(string $messenger, string $externalId): ?Member {
         $row = $this->db->execute(
             'SELECT p.id, p.type, p.role, p.display_name, p.status FROM messenger_accounts i JOIN members p ON p.id = i.member_id
              WHERE i.channel = ? AND i.external_id = ?',
-            [$channel, $externalId],
+            [$messenger, $externalId],
         )->fetchRow();
 
         return $row === null ? null : self::hydrate($row);
     }
 
-    public function externalId(int $memberId, string $channel): ?string {
+    public function externalId(int $memberId, string $messenger): ?string {
         $row = $this->db->execute(
             'SELECT external_id FROM messenger_accounts WHERE member_id = ? AND channel = ? ORDER BY external_id LIMIT 1',
-            [$memberId, $channel],
+            [$memberId, $messenger],
         )->fetchRow();
         $id = $row['external_id'] ?? null;
 
         return is_string($id) ? $id : null;
     }
 
-    public function bindMessengerAccount(int $memberId, string $channel, string $externalId): void {
-        $this->db->execute('INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING', [$channel, $externalId, $memberId]);
+    public function bindMessengerAccount(int $memberId, string $messenger, string $externalId): void {
+        $this->db->execute('INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING', [$messenger, $externalId, $memberId]);
     }
 
     public function messengerAccounts(int $memberId): array {
         $found = [];
         foreach ($this->db->execute('SELECT channel, external_id FROM messenger_accounts WHERE member_id = ? ORDER BY channel, external_id', [$memberId]) as $row) {
-            $channel = $row['channel'] ?? null;
+            $messenger = $row['channel'] ?? null;
             $id = $row['external_id'] ?? null;
-            if (is_string($channel) && is_string($id) && !isset($found[$channel])) {
-                $found[$channel] = $id;
+            if (is_string($messenger) && is_string($id) && !isset($found[$messenger])) {
+                $found[$messenger] = $id;
             }
         }
         return $found;
     }
 
-    public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void {
+    public function seen(string $messenger, string $externalId, \DateTimeImmutable $at): void {
         // a minute is precise enough: a burst of messages does not write the row on each one
         $this->db->execute(
             "UPDATE messenger_accounts SET last_seen_at = ? WHERE channel = ? AND external_id = ?
              AND (last_seen_at IS NULL OR last_seen_at < ?::timestamptz - interval '1 minute' OR last_seen_at > ?::timestamptz)",
-            [$at->format(DATE_ATOM), $channel, $externalId, $at->format(DATE_ATOM), $at->format(DATE_ATOM)],
+            [$at->format(DATE_ATOM), $messenger, $externalId, $at->format(DATE_ATOM), $at->format(DATE_ATOM)],
         );
     }
 
     public function lastSeen(int $memberId): array {
-        $channels = [];
+        $messengers = [];
         foreach ($this->db->execute(
             'SELECT channel, max(last_seen_at) AS at FROM messenger_accounts WHERE member_id = ? AND last_seen_at IS NOT NULL
              GROUP BY channel ORDER BY at DESC, channel',
             [$memberId],
         ) as $row) {
-            $channel = $row['channel'] ?? null;
-            if (is_string($channel)) {
-                $channels[] = $channel;
+            $messenger = $row['channel'] ?? null;
+            if (is_string($messenger)) {
+                $messengers[] = $messenger;
             }
         }
-        return $channels;
+        return $messengers;
     }
 
-    public function moveMessengerAccount(string $channel, string $externalId, int $to): void {
+    public function moveMessengerAccount(string $messenger, string $externalId, int $to): void {
         $this->db->execute(
             'INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?)
              ON CONFLICT (channel, external_id) DO UPDATE SET member_id = EXCLUDED.member_id',
-            [$channel, $externalId, $to],
+            [$messenger, $externalId, $to],
         );
     }
 
-    public function unbindMessengerAccount(int $memberId, string $channel): bool {
+    public function unbindMessengerAccount(int $memberId, string $messenger): bool {
         // the last account stays: without one the member could not write at all
         $row = $this->db->execute(
             'DELETE FROM messenger_accounts WHERE member_id = ? AND channel = ?
              AND (SELECT count(*) FROM messenger_accounts WHERE member_id = ? AND channel <> ?) > 0 RETURNING 1 AS gone',
-            [$memberId, $channel, $memberId, $channel],
+            [$memberId, $messenger, $memberId, $messenger],
         )->fetchRow();
         return $row !== null;
     }
 
-    public function ensureAgentOwner(string $channel, string $externalId, ?string $displayName): Member {
+    public function ensureAgentOwner(string $messenger, string $externalId, ?string $displayName): Member {
         $tx = $this->db->beginTransaction();
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::AGENT_OWNER_LOCK]);
             $row = $tx->execute(
                 'SELECT p.id, p.type, p.role, p.display_name, p.status FROM messenger_accounts i JOIN members p ON p.id = i.member_id
                  WHERE i.channel = ? AND i.external_id = ?',
-                [$channel, $externalId],
+                [$messenger, $externalId],
             )->fetchRow()
                 ?? $tx->execute(
                     "INSERT INTO members (type, role, display_name) VALUES ('human', 'admin', ?) RETURNING id, type, role, display_name, status",
@@ -178,7 +178,7 @@ final class PostgresMemberRepository implements MemberRepository {
             $tx->execute(
                 'INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?)
                  ON CONFLICT (channel, external_id) DO NOTHING',
-                [$channel, $externalId, $agentOwner->id],
+                [$messenger, $externalId, $agentOwner->id],
             );
             $tx->commit();
             return $agentOwner;
@@ -227,15 +227,15 @@ final class PostgresMemberRepository implements MemberRepository {
         }
     }
 
-    public function createVisitor(string $channel, string $externalId, ?string $displayName): Member {
+    public function createVisitor(string $messenger, string $externalId, ?string $displayName): Member {
         $tx = $this->db->beginTransaction();
         try {
             // Serialises two first messages of the same visitor: one visitor, one card.
-            $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::AGENT_OWNER_LOCK, $channel . ':' . $externalId]);
+            $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::AGENT_OWNER_LOCK, $messenger . ':' . $externalId]);
             $row = $tx->execute(
                 'SELECT p.id, p.type, p.role, p.display_name, p.status FROM messenger_accounts i JOIN members p ON p.id = i.member_id
                  WHERE i.channel = ? AND i.external_id = ?',
-                [$channel, $externalId],
+                [$messenger, $externalId],
             )->fetchRow() ?? $tx->execute(
                 "INSERT INTO members (type, role, display_name, status) VALUES ('human', 'reader', ?, 'pending')
                  RETURNING id, type, role, display_name, status",
@@ -248,7 +248,7 @@ final class PostgresMemberRepository implements MemberRepository {
             $tx->execute(
                 'INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES (?, ?, ?)
                  ON CONFLICT (channel, external_id) DO NOTHING',
-                [$channel, $externalId, $visitor->id],
+                [$messenger, $externalId, $visitor->id],
             );
             $tx->commit();
             return $visitor;

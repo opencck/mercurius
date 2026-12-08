@@ -111,10 +111,10 @@ interface ProjectRepository {
     public function setRelation(int $projectId, int $memberId, string $text): void;
 
     /** @param string $threadId the forum topic; '' — the chat itself */
-    public function active(string $channel, string $chatId, string $threadId = ''): ?Project;
+    public function active(string $messenger, string $chatId, string $threadId = ''): ?Project;
 
     /** Binds the chat to a project; null unbinds it. */
-    public function activate(string $channel, string $chatId, ?int $projectId, string $threadId = ''): void;
+    public function activate(string $messenger, string $chatId, ?int $projectId, string $threadId = ''): void;
 
     /**
      * The forum topics the project is bound to.

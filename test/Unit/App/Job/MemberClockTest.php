@@ -64,7 +64,7 @@ final class MemberClockTest extends AsyncTestCase {
         $prefs->save($user->id, 'Asia/Bangkok', '22-7');
         $jobs = new InMemoryJobRepository();
         $clock = new MemberClock($prefs, new DateTimeZone('+03:00'), [23, 8]);
-        $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->channel, 'test/model', new DateTimeZone('+03:00'), [23, 8], new NullLogger(), static fn(): DateTimeImmutable => $now, clock: $clock);
+        $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->messenger, 'test/model', new DateTimeZone('+03:00'), [23, 8], new NullLogger(), static fn(): DateTimeImmutable => $now, clock: $clock);
         $jobs->create($user->id, 'telegram', '77', 'Сводка', 'Сделай сводку', 'daily:09:00', $now->modify('-1 minute'));
 
         self::assertSame('Asia/Bangkok', $scheduler->zone($user->id)->getName());
@@ -73,7 +73,7 @@ final class MemberClockTest extends AsyncTestCase {
 
         $scheduler->tick(true);
 
-        self::assertSame([], $stack->channel->texts('send'), 'the report waits for his morning');
+        self::assertSame([], $stack->messenger->texts('send'), 'the report waits for his morning');
         $next = $jobs->list($user->id)[0]->nextRunAt;
         self::assertSame('09:00', $next?->setTimezone(new DateTimeZone('Asia/Bangkok'))->format('H:i'), 'the next run is 09:00 of his zone');
     }

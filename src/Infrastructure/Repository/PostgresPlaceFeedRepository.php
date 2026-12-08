@@ -27,18 +27,18 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
              ON CONFLICT (channel, chat_id, message_id) DO UPDATE SET text = EXCLUDED.text, files = EXCLUDED.files
              RETURNING id',
-            [$entry->channel, $entry->chatId, $entry->threadId, $entry->messageId, $entry->author, $entry->name, $entry->text, $entry->replyTo,
+            [$entry->messenger, $entry->chatId, $entry->threadId, $entry->messageId, $entry->author, $entry->name, $entry->text, $entry->replyTo,
                 json_encode($entry->files, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), $entry->at->format(self::TIME), $entry->userId],
         )->fetchRow();
         return isset($row['id']) && is_int($row['id']) ? $row['id'] : 0;
     }
 
-    public function edit(string $channel, string $chatId, string $messageId, string $text): void {
-        $this->db->execute('UPDATE place_feed SET text = ? WHERE channel = ? AND chat_id = ? AND message_id = ?', [$text, $channel, $chatId, $messageId]);
+    public function edit(string $messenger, string $chatId, string $messageId, string $text): void {
+        $this->db->execute('UPDATE place_feed SET text = ? WHERE channel = ? AND chat_id = ? AND message_id = ?', [$text, $messenger, $chatId, $messageId]);
     }
 
-    public function remove(string $channel, string $chatId, string $messageId): void {
-        $this->db->execute('DELETE FROM place_feed WHERE channel = ? AND chat_id = ? AND message_id = ?', [$channel, $chatId, $messageId]);
+    public function remove(string $messenger, string $chatId, string $messageId): void {
+        $this->db->execute('DELETE FROM place_feed WHERE channel = ? AND chat_id = ? AND message_id = ?', [$messenger, $chatId, $messageId]);
     }
 
     public function keep(int $entryId, int $fileNo, string $bytes): void {
@@ -58,7 +58,7 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         return $row === null ? null : self::entry($row);
     }
 
-    public function page(string $channel, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
+    public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
         $entries = [];
         $rows = $this->db->execute(
             'SELECT * FROM (SELECT ' . self::COLUMNS . ', created_at AS sort_at FROM place_feed
@@ -67,7 +67,7 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
                  AND (?::timestamptz IS NULL OR created_at <= ?::timestamptz)
                  AND (?::bigint IS NULL OR id < ?::bigint)
                ORDER BY created_at DESC, id DESC LIMIT ?) newest ORDER BY sort_at, id',
-            [$channel, $chatId, $threadId, $threadId, $since?->format(self::TIME), $since?->format(self::TIME), $until?->format(self::TIME), $until?->format(self::TIME), $beforeId, $beforeId, max(1, $limit)],
+            [$messenger, $chatId, $threadId, $threadId, $since?->format(self::TIME), $since?->format(self::TIME), $until?->format(self::TIME), $until?->format(self::TIME), $beforeId, $beforeId, max(1, $limit)],
         );
         foreach ($rows as $row) {
             $entries[] = self::entry($row);

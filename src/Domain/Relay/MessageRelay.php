@@ -13,7 +13,7 @@ namespace OpenCCK\Domain\Relay;
 final class MessageRelay {
     public function __construct(
         public readonly int $id,
-        public readonly string $channel,
+        public readonly string $messenger,
         /** the recipient's private chat */
         public readonly string $recipientChatId,
         public readonly int $recipientMemberId,

@@ -27,7 +27,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
         $next = $members->createVisitor('telegram', '200', 'Второй');
         $members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
         $agentOwner = new AgentOwnerDirectory($members, 'telegram', '100');
-        $channel = new FakeMessenger();
+        $messenger = new FakeMessenger();
         $handler = new class implements CallbackHandler {
             /** @var list<string> */
             public array $pressed = [];
@@ -36,7 +36,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
                 $this->pressed[] = $callback->userId;
             }
         };
-        $router = new CallbackRouter($channel, $agentOwner, ['ap' => $handler]);
+        $router = new CallbackRouter($messenger, $agentOwner, ['ap' => $handler]);
         $press = static fn(string $user): IncomingCallback => new IncomingCallback('telegram', 'cb', $user, $user, null, '1', 'ap:1:a', 'u');
 
         self::assertSame('100', $agentOwner->chatId());
@@ -95,7 +95,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
         };
         $directory = new AgentOwnerDirectory($members, 'telegram', '100');
         $directory->useHome('telegram', '100', ['telegram', 'ws']);
-        $directory->useReach(static fn(string $channel, int $memberId): bool => $channel !== 'ws' || $client->open);
+        $directory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== 'ws' || $client->open);
 
         self::assertSame('100', $directory->chatId(), 'the client is closed: Telegram');
         $client->open = true;
@@ -103,7 +103,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
 
         $only = new AgentOwnerDirectory($members, 'ws', 'p' . $agentOwner->id);
         $only->useHome('ws', null, ['ws']);
-        $only->useReach(static fn(string $channel, int $memberId): bool => false);
+        $only->useReach(static fn(string $messenger, int $memberId): bool => false);
         self::assertSame('ws:p' . $agentOwner->id, $only->chatId(), 'no messenger at all: the card waits in the client');
     }
 

@@ -32,19 +32,19 @@ final class AgentOwnerAccounts {
         return $this->accounts;
     }
 
-    public function owns(string $channel, string $externalId): bool {
-        return ($this->accounts[$channel] ?? null) === $externalId;
+    public function owns(string $messenger, string $externalId): bool {
+        return ($this->accounts[$messenger] ?? null) === $externalId;
     }
 
     /** The configured account in a channel; null — none there. */
-    public function in(string $channel): ?string {
-        return $this->accounts[$channel] ?? null;
+    public function in(string $messenger): ?string {
+        return $this->accounts[$messenger] ?? null;
     }
 
     /** @return array{0: string, 1: string}|null the first account: channel and id */
     public function first(): ?array {
-        foreach ($this->accounts as $channel => $id) {
-            return [$channel, $id];
+        foreach ($this->accounts as $messenger => $id) {
+            return [$messenger, $id];
         }
         return null;
     }
@@ -59,10 +59,10 @@ final class AgentOwnerAccounts {
      */
     public function ensure(MemberRepository $members, MemberMerge $merge): ?Member {
         $first = null;
-        foreach ($this->accounts as $channel => $id) {
-            $holder = $members->findByMessengerAccount($channel, $id);
+        foreach ($this->accounts as $messenger => $id) {
+            $holder = $members->findByMessengerAccount($messenger, $id);
             if ($holder === null || $holder->type !== MemberType::Human) {
-                $agentOwner = $members->ensureAgentOwner($channel, $id, null);
+                $agentOwner = $members->ensureAgentOwner($messenger, $id, null);
             } elseif (!$holder->isAgentOwner() || $holder->status !== MemberStatus::Active) {
                 $agentOwner = $members->setRole($holder->id, $holder->isAgentOwner() ? $holder->role : Role::admin(), MemberStatus::Active) ?? $holder;
             } else {

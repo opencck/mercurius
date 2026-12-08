@@ -111,7 +111,7 @@ interface PeerRepository {
     public function setHidden(string $name, bool $hidden): bool;
 
     /** @param int|null $leaderRun the run that gave the task, for its trace */
-    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $channel, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask;
+    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $messenger, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask;
 
     public function findOutgoing(int $id): ?OutgoingTask;
 

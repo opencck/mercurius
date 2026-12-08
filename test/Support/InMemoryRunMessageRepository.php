@@ -10,11 +10,11 @@ final class InMemoryRunMessageRepository implements RunMessageRepository {
     /** @var array<string, int> */
     public array $runs = [];
 
-    public function record(int $runId, string $channel, string $chatId, string $messageId): void {
-        $this->runs[$channel . ':' . $chatId . ':' . $messageId] = $runId;
+    public function record(int $runId, string $messenger, string $chatId, string $messageId): void {
+        $this->runs[$messenger . ':' . $chatId . ':' . $messageId] = $runId;
     }
 
-    public function runOf(string $channel, string $chatId, string $messageId): ?int {
-        return $this->runs[$channel . ':' . $chatId . ':' . $messageId] ?? null;
+    public function runOf(string $messenger, string $chatId, string $messageId): ?int {
+        return $this->runs[$messenger . ':' . $chatId . ':' . $messageId] ?? null;
     }
 }

@@ -59,7 +59,7 @@ final class ProjectTool implements Tool {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $meta = $this->conversations->meta($context->conversationId);
-        $active = $meta === null ? null : $this->projects->active($meta->channel, $meta->chatId, $meta->threadId);
+        $active = $meta === null ? null : $this->projects->active($meta->messenger, $meta->chatId, $meta->threadId);
         if ($active !== null && $active->levelOf($context->member, $this->projects->memberLevel($active->id, $context->member->id)) === null) {
             $active = null;
         }

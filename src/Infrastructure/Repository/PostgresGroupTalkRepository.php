@@ -13,20 +13,20 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function add(string $channel, string $chatId, string $threadId, string $line, string $userId = ''): void {
-        $this->db->execute('INSERT INTO group_talk (channel, chat_id, thread_id, line, user_id) VALUES (?, ?, ?, ?, ?)', [$channel, $chatId, $threadId, $line, $userId]);
+    public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = ''): void {
+        $this->db->execute('INSERT INTO group_talk (channel, chat_id, thread_id, line, user_id) VALUES (?, ?, ?, ?, ?)', [$messenger, $chatId, $threadId, $line, $userId]);
         $this->db->execute(
             "DELETE FROM group_talk WHERE channel = ? AND chat_id = ? AND created_at < now() - make_interval(days => ?)",
-            [$channel, $chatId, self::KEEP_DAYS],
+            [$messenger, $chatId, self::KEEP_DAYS],
         );
     }
 
-    public function senders(string $channel, string $chatId, string $threadId, int $seconds): array {
+    public function senders(string $messenger, string $chatId, string $threadId, int $seconds): array {
         $sender = [];
         foreach ($this->db->execute(
             "SELECT DISTINCT user_id FROM group_talk
              WHERE channel = ? AND chat_id = ? AND thread_id = ? AND user_id <> '' AND created_at >= now() - make_interval(secs => ?)",
-            [$channel, $chatId, $threadId, $seconds],
+            [$messenger, $chatId, $threadId, $seconds],
         ) as $row) {
             $id = $row['user_id'] ?? null;
             if (is_string($id)) {
@@ -36,16 +36,16 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
         return $sender;
     }
 
-    public function delivered(string $channel, string $chatId, string $threadId, string $userId): void {
+    public function delivered(string $messenger, string $chatId, string $threadId, string $userId): void {
         $this->db->execute(
             'UPDATE group_talk SET delivered = true WHERE id = (
                 SELECT max(id) FROM group_talk WHERE channel = ? AND chat_id = ? AND thread_id = ? AND user_id = ?
              )',
-            [$channel, $chatId, $threadId, $userId],
+            [$messenger, $chatId, $threadId, $userId],
         );
     }
 
-    public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
+    public function recent(string $messenger, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
         $lines = [];
         foreach ($this->db->execute(
             "SELECT line FROM (
@@ -54,7 +54,7 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
                   AND NOT (delivered AND ? <> '' AND user_id = ?)
                 ORDER BY id DESC LIMIT ?
              ) t ORDER BY id",
-            [$channel, $chatId, $threadId, $seconds, $reader, $reader, $limit],
+            [$messenger, $chatId, $threadId, $seconds, $reader, $reader, $limit],
         ) as $row) {
             $line = $row['line'] ?? null;
             if (is_string($line)) {
@@ -64,7 +64,7 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
         return $lines;
     }
 
-    public function forget(string $channel, string $chatId): void {
-        $this->db->execute('DELETE FROM group_talk WHERE channel = ? AND chat_id = ?', [$channel, $chatId]);
+    public function forget(string $messenger, string $chatId): void {
+        $this->db->execute('DELETE FROM group_talk WHERE channel = ? AND chat_id = ?', [$messenger, $chatId]);
     }
 }

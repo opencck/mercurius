@@ -49,8 +49,8 @@ final class ConversationAudience {
             return [];
         }
         // spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the facts of the chat's active project
-        $project = $this->project === null ? null : ($this->project)($member, $meta->channel, $meta->chatId, $meta->threadId);
-        return Audience::scopes($member->isAgentOwner(), $member->id, $meta->channel, $meta->chatId, $this->isPrivate($conversationId), $project);
+        $project = $this->project === null ? null : ($this->project)($member, $meta->messenger, $meta->chatId, $meta->threadId);
+        return Audience::scopes($member->isAgentOwner(), $member->id, $meta->messenger, $meta->chatId, $this->isPrivate($conversationId), $project);
     }
 
     /**
@@ -62,6 +62,6 @@ final class ConversationAudience {
         if ($meta === null) {
             return null;
         }
-        return $member->isAgentOwner() && $this->isPrivate($conversationId) ? HistoryScope::all($this->formerAgentOwners === null ? [] : ($this->formerAgentOwners)()) : HistoryScope::chat($meta->channel, $meta->chatId);
+        return $member->isAgentOwner() && $this->isPrivate($conversationId) ? HistoryScope::all($this->formerAgentOwners === null ? [] : ($this->formerAgentOwners)()) : HistoryScope::chat($meta->messenger, $meta->chatId);
     }
 }

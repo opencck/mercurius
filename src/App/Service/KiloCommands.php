@@ -30,7 +30,7 @@ final class KiloCommands {
      */
     public function __construct(
         private readonly KiloAccount $account,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly Closure $byKey,
         private readonly ?Closure $signedIn = null,
@@ -64,10 +64,10 @@ final class KiloCommands {
                 if ($this->signedIn !== null) {
                     ($this->signedIn)();
                 }
-                $this->channel->send(new OutgoingMessage($chatId, t('kilo.done')));
+                $this->messenger->send(new OutgoingMessage($chatId, t('kilo.done')));
             } catch (Throwable $e) {
                 $this->logger->warning('Kilo Code sign-in not finished', ['error' => $e::class, 'message' => mb_substr($e->getMessage(), 0, 200)]);
-                $this->channel->send(new OutgoingMessage($chatId, t('kilo.failed')));
+                $this->messenger->send(new OutgoingMessage($chatId, t('kilo.failed')));
             } finally {
                 $this->waiting = false;
             }

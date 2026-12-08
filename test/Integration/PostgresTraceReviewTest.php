@@ -22,8 +22,8 @@ final class PostgresTraceReviewTest extends AsyncTestCase {
         $row = $db->execute("INSERT INTO members (type, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
         $member = $row['id'] ?? null;
         Assert::assertIsInt($member);
-        $run = static function (string $channel, string $reason) use ($db, $member, $tag): void {
-            $row = $db->execute('INSERT INTO conversations (member_id, channel, chat_id) VALUES (?, ?, ?) RETURNING id', [$member, $channel, 'review-' . $tag])->fetchRow();
+        $run = static function (string $messenger, string $reason) use ($db, $member, $tag): void {
+            $row = $db->execute('INSERT INTO conversations (member_id, channel, chat_id) VALUES (?, ?, ?) RETURNING id', [$member, $messenger, 'review-' . $tag])->fetchRow();
             $conversation = $row['id'] ?? null;
             Assert::assertIsInt($conversation);
             $db->execute(

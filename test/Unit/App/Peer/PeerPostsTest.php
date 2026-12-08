@@ -53,16 +53,16 @@ final class PeerPostsTest extends AsyncTestCase {
         $this->streams = new InMemoryPlaceStreamRepository();
         $this->projects = new InMemoryProjectRepository();
         $this->now = new DateTimeImmutable('2026-12-03 10:00:00');
-        $channels = new ProjectWatch($this->projects, new InMemoryProjectLinkRepository());
+        $messengers = new ProjectWatch($this->projects, new InMemoryProjectLinkRepository());
         $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, function (int $memberId, string $method, array $params): bool {
             $this->pushed[] = [$memberId, $method, $params];
             return true;
         });
         $events->useStreams($this->streams);
         $this->posts = new PeerPosts(
-            new PeerPlaceAccesses($this->streams, $this->projects, $channels, static fn(string $channel, string $chat): bool => $channel === 'telegram' && str_starts_with($chat, '-100')),
+            new PeerPlaceAccesses($this->streams, $this->projects, $messengers, static fn(string $messenger, string $chat): bool => $messenger === 'telegram' && str_starts_with($chat, '-100')),
             new InMemoryPeerPostRepository(),
-            $this->stack->channel,
+            $this->stack->messenger,
             $events,
             function (PeerPlaceAccess $place, string $what, Member $by): void {
                 $this->notes[] = [$place->id, $what, $by->id];
@@ -91,8 +91,8 @@ final class PeerPostsTest extends AsyncTestCase {
 
         self::assertSame(['posted' => ['-100500/7']], $this->posts->post($this->agent, ['place' => '-100500/7', 'text' => 'Сборка готова', 'messageId' => 'm1']));
 
-        self::assertSame([['send', '-100500', sprintf(t('peer.post.header'), 'helper') . 'Сборка готова']], $this->stack->channel->log);
-        self::assertSame(['7'], $this->stack->channel->threads);
+        self::assertSame([['send', '-100500', sprintf(t('peer.post.header'), 'helper') . 'Сборка готова']], $this->stack->messenger->log);
+        self::assertSame(['7'], $this->stack->messenger->threads);
         self::assertStringContainsString('📢', t('peer.post.header'), 'a message, nobody answers it');
     }
 
@@ -141,7 +141,7 @@ final class PeerPostsTest extends AsyncTestCase {
         $posted = $this->posts->post($this->agent, ['project' => 'Сайт', 'text' => 'Привет', 'messageId' => 'm1']);
 
         self::assertEqualsCanonicalizing(['-100600', '-100700/3'], $posted['posted']);
-        self::assertCount(2, $this->stack->channel->texts('send'));
+        self::assertCount(2, $this->stack->messenger->texts('send'));
     }
 
     public function testRepeatMessageIdDoesNotResend(): void {
@@ -151,14 +151,14 @@ final class PeerPostsTest extends AsyncTestCase {
         $again = $this->posts->post($this->agent, ['place' => '-100500/7', 'text' => 'Раз', 'messageId' => 'm1']);
 
         self::assertSame($first, $again);
-        self::assertCount(1, $this->stack->channel->texts('send'));
+        self::assertCount(1, $this->stack->messenger->texts('send'));
     }
 
     public function testTooLongTextRefused(): void {
         $this->topic();
 
         self::assertStringContainsString('4000', $this->refused(['place' => '-100500/7', 'text' => str_repeat('я', 4001), 'messageId' => 'm1']));
-        self::assertSame([], $this->stack->channel->log);
+        self::assertSame([], $this->stack->messenger->log);
     }
 
     public function testTwentyFirstPostInMinuteRefused(): void {
@@ -176,14 +176,14 @@ final class PeerPostsTest extends AsyncTestCase {
         $this->streams->grant($this->agent->id, 'telegram', '-100500', '7', 'the topic', null, false);
 
         self::assertStringContainsString('ListPlaces', $this->refused(['place' => '-100500/7', 'text' => 'Раз', 'messageId' => 'm1']));
-        self::assertSame([], $this->stack->channel->log);
+        self::assertSame([], $this->stack->messenger->log);
     }
 
     public function testChannelFailureLeavesNoNoteAndNoEvent(): void {
         $this->topic();
         $theirs = $this->streams->grant($this->other->id, 'telegram', '-100500', '', 'the chat', null);
         $this->streams->setSubscribed($theirs->id, true);
-        $this->stack->channel->sendResults[] = SendResult::failed(SendErrorKind::Transient, 'down');
+        $this->stack->messenger->sendResults[] = SendResult::failed(SendErrorKind::Transient, 'down');
 
         self::assertStringContainsString('down', $this->refused(['place' => '-100500/7', 'text' => 'Раз', 'messageId' => 'm1']));
         self::assertSame([[], []], [$this->notes, $this->pushed]);

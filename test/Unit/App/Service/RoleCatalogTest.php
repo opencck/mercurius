@@ -115,7 +115,7 @@ final class RoleCatalogTest extends TestCase {
         $stack->say('/roles');
         $stack->sayInGroup('/roles');
 
-        $sent = $stack->channel->texts('send');
+        $sent = $stack->messenger->texts('send');
         self::assertContains(sprintf(\Mercurius\I18n\t('roles.added'), 'trader'), $sent);
         self::assertContains(sprintf(\Mercurius\I18n\t('roles.changed'), 'trader'), $sent);
         self::assertStringContainsString('fly', implode("\n", $sent));

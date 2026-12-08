@@ -87,13 +87,13 @@ final class MiniMaxSignInTest extends AsyncTestCase {
 
     public function testTheCommandGivesThePageAndTheCode(): void {
         $http = self::http([[200, json_encode(['status' => 'success', 'access_token' => 'a', 'refresh_token' => 'r', 'expired_in' => 3600], JSON_THROW_ON_ERROR)]]);
-        $channel = new FakeMessenger();
-        $commands = new MiniMaxCommands($this->account($http), $channel, new NullLogger());
+        $messenger = new FakeMessenger();
+        $commands = new MiniMaxCommands($this->account($http), $messenger, new NullLogger());
         $text = $commands->handle('42', 'login');
         self::assertStringContainsString('MM-1234', $text);
         // MiniMax is asked no more often than every two seconds; the account of the test waits a hundredth of that
         \Amp\delay(0.2);
-        self::assertStringContainsString(t('minimax.done'), implode("\n", $channel->texts('send')));
+        self::assertStringContainsString(t('minimax.done'), implode("\n", $messenger->texts('send')));
         self::assertSame(t('minimax.signed_in'), $commands->handle('42', ''));
     }
 }

@@ -91,7 +91,7 @@ final class GroupsTool implements Tool, GrantKeyed {
         if (Args::string($args, 'action') === 'delete_topic') {
             return $this->deleteTopic($found, Args::string($args, 'topic') ?? '');
         }
-        $group = $this->gate->ask($found->channel, $found->chatId);
+        $group = $this->gate->ask($found->messenger, $found->chatId);
         return $group === null ? ToolResult::error(t('service.group_gate.group_unknown')) : ToolResult::ok(sprintf(t('tool.groups.asked'), $group->title));
     }
 
@@ -103,7 +103,7 @@ final class GroupsTool implements Tool, GrantKeyed {
         if ($this->forum === null || !$this->forum->deleteTopic($group->chatId, $topic)) {
             return ToolResult::error(sprintf(t('tool.groups.topic_not_deleted'), $topic, $group->title));
         }
-        $this->projects?->activate($group->channel, $group->chatId, null, $topic);
+        $this->projects?->activate($group->messenger, $group->chatId, null, $topic);
         return ToolResult::ok(sprintf(t('tool.groups.topic_deleted'), $topic, $group->title));
     }
 
@@ -114,14 +114,14 @@ final class GroupsTool implements Tool, GrantKeyed {
             $g->mode === Group::FREE => t('tool.groups.free'),
             default => t('tool.groups.mention'),
         };
-        $messenger = $g->channel === \Mercurius\Messenger\Telegram\TelegramMessenger::NAME ? '' : \OpenCCK\App\Service\AccountLinks::messenger($g->channel) . ': ';
+        $messenger = $g->messenger === \Mercurius\Messenger\Telegram\TelegramMessenger::NAME ? '' : \OpenCCK\App\Service\AccountLinks::messengerTitle($g->messenger) . ': ';
         $line = sprintf('%s«%s» (%s) — %s%s', $messenger, $g->title, $g->chatId, $state, $g->forum ? t('tool.groups.forum') : '');
         if ($g->status === Group::REFUSED) {
             return $line;
         }
         // spec: brief/channels.md#slack-каналы-и-треды — the rights of an administrator are of Telegram; a bot in a channel
         //      of Slack gets every message there (message.channels, message.groups)
-        if ($g->channel !== \Mercurius\Messenger\Telegram\TelegramMessenger::NAME) {
+        if ($g->messenger !== \Mercurius\Messenger\Telegram\TelegramMessenger::NAME) {
             return $line . '; ' . t('tool.groups.sees_all');
         }
         $rights = $this->gate->rights($g->chatId);

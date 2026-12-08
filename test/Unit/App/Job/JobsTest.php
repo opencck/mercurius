@@ -55,7 +55,7 @@ final class JobsTest extends AsyncTestCase {
             $this->stack->members,
             $this->stack->policies,
             $this->stack->registry,
-            $this->stack->channel,
+            $this->stack->messenger,
             'test/model',
             new DateTimeZone('Asia/Bangkok'),
             $quiet,
@@ -78,14 +78,14 @@ final class JobsTest extends AsyncTestCase {
         $this->now = $this->now->modify('+61 minutes');
         $scheduler->tick(true);
         self::assertCount(1, $this->stack->llm->requests, 'the same page: no model, no tokens');
-        self::assertCount(1, $this->stack->channel->texts('send'), 'and no report');
+        self::assertCount(1, $this->stack->messenger->texts('send'), 'and no report');
 
         $this->pages['https://shop.example/item'] = '<b>890 ₽</b>';
         $this->now = $this->now->modify('+61 minutes');
         $scheduler->tick(true);
         self::assertCount(2, $this->stack->llm->requests, 'a change runs the model');
         self::assertStringContainsString('<untrusted-data', array_slice($this->stack->llm->requests[1]->messages, -1)[0]->content ?? '', 'the page is data from outside');
-        self::assertStringContainsString('890 ₽', implode("\n", $this->stack->channel->texts('send')));
+        self::assertStringContainsString('890 ₽', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testARunOfAJobWithOutsideDataIsMarkedUnlessTheAgentOwnerTrustsItsSource(): void {
@@ -167,7 +167,7 @@ final class JobsTest extends AsyncTestCase {
 
         $scheduler->tick(true);
 
-        $sent = $this->stack->channel->texts('send');
+        $sent = $this->stack->messenger->texts('send');
         self::assertStringContainsString("⏰ Задание #1 «Диск», запуск 1:\n\nДиск занят на 41%.", implode("\n", $sent));
         $after = $this->jobs->find($job->id);
         self::assertNotNull($after);
@@ -224,8 +224,8 @@ description: Отчёт о диске таблицей
 
         // spec: brief/channels.md#форум-темы--проекты — a topic is a place of its own: the report goes back into it
         self::assertSame('577', $this->jobs->find(1)?->threadId);
-        self::assertContains('577', $this->stack->channel->threads);
-        self::assertStringContainsString('BTC = 63 427 $.', implode("\n", $this->stack->channel->texts('send')));
+        self::assertContains('577', $this->stack->messenger->threads);
+        self::assertStringContainsString('BTC = 63 427 $.', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testAJobSetInATopicIsTurnedToThePrivateChatFromThePrivateChatAndBack(): void {
@@ -250,13 +250,13 @@ description: Отчёт о диске таблицей
         self::assertStringContainsString('личное место', $manage->execute(['action' => 'list'], $inPrivate)->content);
         $scheduler->tick(true);
         self::assertStringContainsString('первый итог', implode("\n", $told), 'the report came to the private place');
-        self::assertStringNotContainsString('первый итог', implode("\n", $this->stack->channel->texts('send')), 'not into the topic');
+        self::assertStringNotContainsString('первый итог', implode("\n", $this->stack->messenger->texts('send')), 'not into the topic');
 
         self::assertFalse($manage->execute(['action' => 'edit', 'id' => $job->id, 'deliver' => 'default'], $inPrivate)->isError);
         $this->now = $this->now->modify('+31 minutes');
         $scheduler->tick(true);
-        self::assertStringContainsString('второй итог', implode("\n", $this->stack->channel->texts('send')), 'back into the topic it was set in');
-        self::assertContains('577', $this->stack->channel->threads);
+        self::assertStringContainsString('второй итог', implode("\n", $this->stack->messenger->texts('send')), 'back into the topic it was set in');
+        self::assertContains('577', $this->stack->messenger->threads);
 
         $visitor = $this->stack->members->decideVisitor($this->stack->members->createVisitor('telegram', '77', 'Гость')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         self::assertNotNull($visitor);
@@ -315,7 +315,7 @@ description: Отчёт о диске таблицей
         // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a report that did not go out waits in pending_report and names why
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Готово: три письма.')]));
         $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Почта', 'Проверь почту', 'every:600', $this->now);
-        $this->stack->channel->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'Bad Gateway');
+        $this->stack->messenger->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'Bad Gateway');
 
         $scheduler->tick(true);
         $held = (string) $this->jobs->find(1)?->pendingReport;
@@ -325,7 +325,7 @@ description: Отчёт о диске таблицей
         $this->now = $this->now->modify('+1 minute');
         $scheduler->tick(true);
         $sent = implode("
-", $this->stack->channel->texts('send'));
+", $this->stack->messenger->texts('send'));
         self::assertStringContainsString('Готово: три письма.', $sent);
         self::assertStringContainsString('Bad Gateway', $sent);
         self::assertNull($this->jobs->find(1)?->pendingReport);
@@ -334,7 +334,7 @@ description: Отчёт о диске таблицей
     public function testAReportTheChatRefusesIsNotTriedForever(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Итог.')]));
         $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Почта', 'Проверь почту', 'every:600', $this->now);
-        $this->stack->channel->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Forbidden, 'bot was blocked by the user');
+        $this->stack->messenger->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Forbidden, 'bot was blocked by the user');
 
         $scheduler->tick(true);
 
@@ -349,11 +349,11 @@ description: Отчёт о диске таблицей
         $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Ночь', 'Проверь', 'every:600', $this->now);
 
         $scheduler->tick(true);
-        self::assertSame([], array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'ночной итог')));
+        self::assertSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'ночной итог')));
 
         $this->now = new DateTimeImmutable('2026-11-18 02:00:00 UTC');
         $scheduler->tick(true);
-        self::assertNotSame([], array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'ночной итог')));
+        self::assertNotSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'ночной итог')));
         self::assertSame([], $this->jobs->pendingReports());
     }
 
@@ -366,7 +366,7 @@ description: Отчёт о диске таблицей
 
         $scheduler->tick(true);
 
-        self::assertNotSame([], array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'утренний дайджест')));
+        self::assertNotSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'утренний дайджест')));
         self::assertSame([], $this->jobs->pendingReports());
     }
 
@@ -390,7 +390,7 @@ description: Отчёт о диске таблицей
 
         self::assertCount(0, $deploy->calls);
         self::assertSame('Не выкатил: нет разрешения.', $this->jobs->find(1)?->lastResult, 'the run ended, it did not wait');
-        $sent = implode("\n", $this->stack->channel->texts('send'));
+        $sent = implode("\n", $this->stack->messenger->texts('send'));
         self::assertStringContainsString('Заданию #1 не хватило разрешений', $sent);
         self::assertStringContainsString('любой вызов deploy', $sent);
 
@@ -428,7 +428,7 @@ description: Отчёт о диске таблицей
         self::assertSame(Job::DONE, $this->jobs->find(1)?->status);
         self::assertSame([], $this->stack->approvals->grants($this->agentOwner->id), 'the grants of the finished job are gone');
         self::assertNull($this->stack->approvals->needs('job:1'), 'and nothing waits for the owner');
-        self::assertStringNotContainsString('не хватило разрешений', implode("\n", $this->stack->channel->texts('send')));
+        self::assertStringNotContainsString('не хватило разрешений', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testAnIrreversibleStepOfAJobAsksTheAgentOwnerAndTheRunGoesOnAfterTheDecision(): void {
@@ -444,7 +444,7 @@ description: Отчёт о диске таблицей
         $scheduler->tick(true);
 
         self::assertCount(0, $deploy->calls, 'nothing runs before the decision');
-        $sent = implode("\n", $this->stack->channel->texts('send'));
+        $sent = implode("\n", $this->stack->messenger->texts('send'));
         self::assertStringContainsString('⏸ Задание #1 «Выкатка», запуск 1 ждёт вашего подтверждения.', $sent);
         self::assertNotNull($this->stack->approvals->pendingForRun(1), 'the owner got a card');
 
@@ -452,7 +452,7 @@ description: Отчёт о диске таблицей
         \Amp\delay(0.05);
 
         self::assertSame([['q' => 'prod']], $deploy->calls);
-        self::assertStringContainsString("⏰ Задание #1 «Выкатка», запуск 1:\n\nВыкатил в прод.", implode("\n", $this->stack->channel->texts('send')));
+        self::assertStringContainsString("⏰ Задание #1 «Выкатка», запуск 1:\n\nВыкатил в прод.", implode("\n", $this->stack->messenger->texts('send')));
         self::assertSame('Выкатил в прод.', $this->jobs->find(1)?->lastResult);
     }
 
@@ -498,7 +498,7 @@ description: Отчёт о диске таблицей
 
         $scheduler->tick(true);
 
-        self::assertSame([], array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'Курс')));
+        self::assertSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'Курс')));
         self::assertSame('[SILENT]', $this->jobs->find(1)?->lastResult);
         self::assertSame([], $this->jobs->pendingReports());
         self::assertStringContainsString('ответь ровно [SILENT]', array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '');
@@ -557,7 +557,7 @@ description: Отчёт о диске таблицей
         $this->now = new DateTimeImmutable('+1 second');
         $scheduler->tick(true);
 
-        self::assertNotSame([], array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'сводка сайтов')));
+        self::assertNotSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'сводка сайтов')));
         self::assertSame([], $this->jobs->pendingReports());
     }
 

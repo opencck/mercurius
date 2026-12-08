@@ -109,7 +109,7 @@ final class HistorySearchTool implements Tool {
             $m->id,
             $at,
             $m->role === 'assistant' ? t('tool.history_search.agent') : t('tool.history_search.polzovatel'),
-            $withChat ? sprintf(t('tool.history_search.chat'), $m->channel, $m->chatId) : '',
+            $withChat ? sprintf(t('tool.history_search.chat'), $m->messenger, $m->chatId) : '',
         );
     }
 

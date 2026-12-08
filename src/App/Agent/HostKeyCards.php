@@ -28,7 +28,7 @@ final class HostKeyCards implements CallbackHandler {
 
     public function __construct(
         private readonly SshHostKeyRepository $keys,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
     ) {}
 
@@ -40,7 +40,7 @@ final class HostKeyCards implements CallbackHandler {
         $user = $jump ? (string) $target->jumpUser : $target->user;
         $login = $user . '@' . $row->address;
         if ($changed) {
-            $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(
+            $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(
                 t('agent.host_key_cards.klyuch_hosta_servera_izmenilsya_byl'),
                 $target->name,
                 $login,
@@ -51,7 +51,7 @@ final class HostKeyCards implements CallbackHandler {
             ]]));
             return;
         }
-        $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(
+        $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(
             t('agent.host_key_cards.novyy_server_otpechatok_klyucha_hosta'),
             $target->name,
             $user,
@@ -70,7 +70,7 @@ final class HostKeyCards implements CallbackHandler {
 
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('/^hk:(\d+):([arf]):([0-9a-f]{12})$/', $callback->data, $match) !== 1) {
-            $this->channel->answerCallback($callback->callbackId, t('agent.host_key_cards.uzhe_resheno'));
+            $this->messenger->answerCallback($callback->callbackId, t('agent.host_key_cards.uzhe_resheno'));
             return;
         }
         $id = (int) $match[1];
@@ -95,12 +95,12 @@ final class HostKeyCards implements CallbackHandler {
 
     private function finish(IncomingCallback $callback, ?string $text, string $answer): void {
         if ($text === null) {
-            $this->channel->answerCallback($callback->callbackId, t('agent.host_key_cards.uzhe_resheno'));
+            $this->messenger->answerCallback($callback->callbackId, t('agent.host_key_cards.uzhe_resheno'));
             return;
         }
-        $this->channel->answerCallback($callback->callbackId, $answer);
+        $this->messenger->answerCallback($callback->callbackId, $answer);
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, $text);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $text);
         }
     }
 

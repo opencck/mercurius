@@ -567,7 +567,7 @@ data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"echo\",\"
         $stack->say('/mcp add docs https://mcp.example.com/mcp', '77');
 
         self::assertNull($this->servers->find('member:7', 'docs'));
-        self::assertContains(\Mercurius\I18n\t(\OpenCCK\App\Service\ChatService::AGENT_OWNER_ONLY), $stack->channel->texts('send'));
+        self::assertContains(\Mercurius\I18n\t(\OpenCCK\App\Service\ChatService::AGENT_OWNER_ONLY), $stack->messenger->texts('send'));
     }
 
 }

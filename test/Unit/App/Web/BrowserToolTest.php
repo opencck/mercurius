@@ -20,12 +20,12 @@ use OpenCCK\Test\Support\FakeHttpClient;
 use function Mercurius\I18n\t;
 
 final class BrowserToolTest extends AsyncTestCase {
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
 
     private function tool(FakeHttpClient $http): BrowserTool {
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $guard = new \OpenCCK\App\Agent\Tool\Guard\AddressGuard(static fn(string $host): array => $host === 'nas.home.lan' ? ['192.168.1.10'] : ['93.184.216.34']);
-        return new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->channel, '42', $guard);
+        return new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->messenger, '42', $guard);
     }
 
     /** spec: brief/internet.md#сброс-профиля-браузера-и-маршруты-выхода — the cache of a profile goes freely, the profile with its sign-ins by a card */
@@ -181,8 +181,8 @@ final class BrowserToolTest extends AsyncTestCase {
     public function testEachMemberHasProfilesOfTheirOwnAndOfTheirProject(): void {
         $page = '{"url":"https://example.com/","title":"Example","text":"ok","elements":[]}';
         $http = new FakeHttpClient(['http://browser:3000/navigate' => [200, ['content-type' => 'application/json'], $page], 'http://browser:3000/close' => [200, ['content-type' => 'application/json'], '{"ok":true}']]);
-        $this->channel = new FakeMessenger();
-        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->channel, '42', projectOf: static fn(int $conversationId): ?int => $conversationId === 7 ? 3 : null);
+        $this->messenger = new FakeMessenger();
+        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->messenger, '42', projectOf: static fn(int $conversationId): ?int => $conversationId === 7 ? 3 : null);
         $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $user = new Member(5, MemberType::Human, Role::user(), null);
 
@@ -205,10 +205,10 @@ final class BrowserToolTest extends AsyncTestCase {
         // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — a login made in a chat of the project serves its jobs and members
         $page = '{"url":"https://example.com/","title":"Example","text":"ok","elements":[]}';
         $http = new FakeHttpClient(['http://browser:3000/navigate' => [200, ['content-type' => 'application/json'], $page]]);
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $tool = new BrowserTool(
             new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'),
-            $this->channel,
+            $this->messenger,
             '42',
             projectOf: static fn(int $conversationId): int => 3,
             holderOf: static fn(int $project, Member $sender): ?int => $sender->id === 9 ? null : 1,
@@ -242,7 +242,7 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertSame(DangerClass::Write, $tool->danger(['action' => 'click', 'ref' => 3]));
         self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => 'open', 'url' => 'http://nas.home.lan/']), 'an internal address still asks');
 
-        $careful = new BrowserTool(new BrowserClient(new HttpClient(new FakeHttpClient(), []), 'http://browser:3000', 'token-token-token'), $this->channel, '42', confirm: true);
+        $careful = new BrowserTool(new BrowserClient(new HttpClient(new FakeHttpClient(), []), 'http://browser:3000', 'token-token-token'), $this->messenger, '42', confirm: true);
         self::assertSame(DangerClass::Irreversible, $careful->danger(['action' => 'type', 'ref' => 1, 'text' => 'x', 'submit' => true]));
         self::assertSame(DangerClass::Irreversible, $careful->danger(['action' => 'click', 'ref' => 3]));
         self::assertSame(DangerClass::Write, $careful->danger(['action' => 'type', 'ref' => 1, 'text' => 'x']));
@@ -367,7 +367,7 @@ final class BrowserToolTest extends AsyncTestCase {
 
         $shot = $tool->execute(['action' => 'screenshot'], self::context());
         self::assertSame('Снимок страницы https://example.com/ отправлен в чат.', $shot->content);
-        self::assertSame(['42', 'screenshot.png', 'PNGDATA'], $this->channel->files[0], 'without a conversation — to the owner');
+        self::assertSame(['42', 'screenshot.png', 'PNGDATA'], $this->messenger->files[0], 'without a conversation — to the owner');
     }
 
     public function testAScreenshotGoesToTheTopicItWasAskedInAndIsKeptForSending(): void {
@@ -375,14 +375,14 @@ final class BrowserToolTest extends AsyncTestCase {
         $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $topic = $conversations->openConversation(1, 'telegram', '-100500', '119');
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
-        $this->channel = new FakeMessenger();
-        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->channel, '42', null, $conversations, $sandbox);
+        $this->messenger = new FakeMessenger();
+        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->messenger, '42', null, $conversations, $sandbox);
         $context = new ToolContext(1, $topic, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true));
 
         $shot = $tool->execute(['action' => 'screenshot'], $context);
 
-        self::assertSame(['-100500', 'screenshot.png', 'QRPNG'], $this->channel->files[0]);
-        self::assertSame('119', $this->channel->fileThreads[0] ?? null);
+        self::assertSame(['-100500', 'screenshot.png', 'QRPNG'], $this->messenger->files[0]);
+        self::assertSame('119', $this->messenger->fileThreads[0] ?? null);
         $kept = array_keys($sandbox->files[1] ?? []);
         self::assertCount(1, $kept);
         self::assertStringStartsWith('screenshots/shot-', $kept[0]);
@@ -399,14 +399,14 @@ final class BrowserToolTest extends AsyncTestCase {
         $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $task = $conversations->openConversation(1, 'a2a', 'a2a-3-ctx-ceab44827c00a42c', '');
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
-        $this->channel = new FakeMessenger();
-        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->channel, '42', null, $conversations, $sandbox);
+        $this->messenger = new FakeMessenger();
+        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->messenger, '42', null, $conversations, $sandbox);
         $context = new ToolContext(1, $task, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true));
 
         $shot = $tool->execute(['action' => 'screenshot'], $context);
 
         self::assertFalse($shot->isError, $shot->content);
-        self::assertSame([], $this->channel->files, 'nothing goes to the messenger');
+        self::assertSame([], $this->messenger->files, 'nothing goes to the messenger');
         $kept = array_keys($sandbox->files[1] ?? []);
         self::assertCount(1, $kept);
         self::assertStringContainsString($kept[0], $shot->content);
@@ -425,7 +425,7 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertFalse($result->isError, $result->content);
         self::assertStringContainsString('неверный пароль', $result->content);
         self::assertStringContainsString('z-ai/glm-5.3-flash', $result->content);
-        self::assertSame([], $this->channel->files, 'send: false — not to the chat');
+        self::assertSame([], $this->messenger->files, 'send: false — not to the chat');
         $toModel = array_search('POST https://openrouter.ai/api/v1/chat/completions', $http->requested, true);
         self::assertIsInt($toModel);
         self::assertStringContainsString(base64_encode('PNGDATA'), $http->bodies[$toModel]);
@@ -439,22 +439,22 @@ final class BrowserToolTest extends AsyncTestCase {
         $result = $tool->execute(['action' => 'screenshot', 'question' => 'Что на экране?'], self::context());
 
         self::assertFalse($result->isError, $result->content);
-        self::assertCount(1, $this->channel->files);
+        self::assertCount(1, $this->messenger->files);
         self::assertStringContainsString('MEDIA_VISION_MODELS', $result->content);
     }
 
     /** @param array<string, string> $env */
     private function seeing(FakeHttpClient $http, array $env): BrowserTool {
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $client = new HttpClient($http, []);
         $settings = \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv($env);
         $models = new \OpenCCK\Infrastructure\Media\MediaModels($client, 'or-key', null, $settings, static fn(string $n): ?string => null, new \OpenCCK\Test\Support\InMemoryLlmCallRepository());
-        return new BrowserTool(new BrowserClient($client, 'http://browser:3000', 'token-token-token'), $this->channel, '42', models: $models, prefs: new \OpenCCK\App\Agent\Media\MediaPrefs(new \OpenCCK\Test\Support\InMemoryMediaPrefRepository(), $settings));
+        return new BrowserTool(new BrowserClient($client, 'http://browser:3000', 'token-token-token'), $this->messenger, '42', models: $models, prefs: new \OpenCCK\App\Agent\Media\MediaPrefs(new \OpenCCK\Test\Support\InMemoryMediaPrefRepository(), $settings));
     }
 
     private function scripted(FakeHttpClient $http, \OpenCCK\Test\Support\FakeSandbox $sandbox): BrowserTool {
-        $this->channel = new FakeMessenger();
-        return new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->channel, '42', null, null, $sandbox);
+        $this->messenger = new FakeMessenger();
+        return new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->messenger, '42', null, null, $sandbox);
     }
 
     private static function policy(): \OpenCCK\Domain\Agent\MemberPolicy {

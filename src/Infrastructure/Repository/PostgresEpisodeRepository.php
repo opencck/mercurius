@@ -88,7 +88,7 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
             // spec: brief/participants.md#несколько-пользователей — the private chats of a former owner stay theirs
             return $scope->hidden === [] ? ['', []] : [' AND c.member_id <> ALL(?::bigint[])', ['{' . implode(',', $scope->hidden) . '}']];
         }
-        return [' AND c.channel = ? AND c.chat_id = ?', [(string) $scope->channel, (string) $scope->chatId]];
+        return [' AND c.channel = ? AND c.chat_id = ?', [(string) $scope->messenger, (string) $scope->chatId]];
     }
 
     /** @param array<string, mixed> $row */

@@ -9,7 +9,7 @@ use OpenCCK\Domain\Agent\AnswerDelivery;
 /** Obligations to deliver final answers. Every call is best effort: a failure here never blocks a send. */
 interface AnswerDeliveryRepository {
     /** @param int|null $createdAt unix time; null — now */
-    public function open(?int $runId, string $channel, string $chatId, ?string $threadId, ?string $replyTo, string $text, string $parseMode, ?int $createdAt = null): int;
+    public function open(?int $runId, string $messenger, string $chatId, ?string $threadId, ?string $replyTo, string $text, string $parseMode, ?int $createdAt = null): int;
 
     public function attempting(int $id): void;
 

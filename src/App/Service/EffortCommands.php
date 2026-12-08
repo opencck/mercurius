@@ -61,7 +61,7 @@ final class EffortCommands {
     public function summary(Member $sender, ConversationMeta $meta): string {
         $scope = $this->places->effortScope($meta, $sender);
         // a group names its project: the scope of its effort
-        $lines = [sprintf(t('effort.head'), $this->places->of($sender, $meta->channel, $meta->chatId, $meta->threadId)->title())];
+        $lines = [sprintf(t('effort.head'), $this->places->of($sender, $meta->messenger, $meta->chatId, $meta->threadId)->title())];
         foreach (ReasoningEfforts::ROLES as $role) {
             $now = $this->efforts->explain($role, $scope);
             $lines[] = sprintf('%s: %s (%s)', $role, $now['effort'] ?? '—', t('effort.source.' . $now['source']));

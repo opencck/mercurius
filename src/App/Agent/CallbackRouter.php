@@ -25,7 +25,7 @@ final class CallbackRouter implements CallbackHandler {
      * @param list<string> $otherAgentOwnerIds the owner's ids in other channels (`p<id>` of the WebSocket API)
      */
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         /** the owner: their account, asked at each press — ownership may pass on */
         private readonly AgentOwnerDirectory|string $agentOwnerUserId,
         private readonly array $handlers,
@@ -44,17 +44,17 @@ final class CallbackRouter implements CallbackHandler {
         $prefix = explode(':', $callback->data, 2)[0];
         $handler = $this->handlers[$prefix] ?? null;
         if (!$open && !$this->byAgentOwner($callback->userId) && !($handler instanceof TakesOwnPresses && $handler->ownPress($callback))) {
-            $this->channel->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
+            $this->messenger->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
             return;
         }
         if ($handler === null) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         // spec: brief/participants.md#свои-роли — every copy of an owner's card shows who decided
         $name = $this->agentOwnerUserId instanceof AgentOwnerDirectory ? $this->agentOwnerUserId->nameOf($callback->userId) : null;
-        if ($this->channel instanceof \OpenCCK\App\Service\AgentOwnersBroadcast && $name !== null) {
-            $this->channel->pressedBy($name, static fn() => $handler->handleCallback($callback));
+        if ($this->messenger instanceof \OpenCCK\App\Service\AgentOwnersBroadcast && $name !== null) {
+            $this->messenger->pressedBy($name, static fn() => $handler->handleCallback($callback));
             return;
         }
         $handler->handleCallback($callback);

@@ -27,7 +27,7 @@ final class CopilotCommands {
     /** @param (Closure(): void)|null $signedIn called once the sign-in succeeds: the subscription's models load at once */
     public function __construct(
         private readonly CopilotAccount $account,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly ?Closure $signedIn = null,
     ) {}
@@ -57,10 +57,10 @@ final class CopilotCommands {
                 if ($this->signedIn !== null) {
                     ($this->signedIn)();
                 }
-                $this->channel->send(new OutgoingMessage($chatId, t('copilot.done')));
+                $this->messenger->send(new OutgoingMessage($chatId, t('copilot.done')));
             } catch (Throwable $e) {
                 $this->logger->warning('GitHub Copilot sign-in not finished', ['error' => $e::class, 'message' => mb_substr($e->getMessage(), 0, 200)]);
-                $this->channel->send(new OutgoingMessage($chatId, t('copilot.failed')));
+                $this->messenger->send(new OutgoingMessage($chatId, t('copilot.failed')));
             } finally {
                 $this->waiting = false;
             }

@@ -10,6 +10,6 @@ use OpenCCK\Test\Support\InMemoryPublicChannelRepository;
 final class InMemoryPublicChannelRepositoryTest extends PublicChannelRepositoryContract {
     protected function setUp(): void {
         parent::setUp();
-        $this->channels = new InMemoryPublicChannelRepository();
+        $this->publicChannels = new InMemoryPublicChannelRepository();
     }
 }

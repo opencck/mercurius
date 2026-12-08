@@ -357,7 +357,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        self::assertSame([], array_filter($stack->channel->texts('send'), static fn(string $t): bool => str_starts_with($t, 'Подтвердите')));
+        self::assertSame([], array_filter($stack->messenger->texts('send'), static fn(string $t): bool => str_starts_with($t, 'Подтвердите')));
         self::assertSame(RunStatus::Done, $stack->runs->find(1)?->status);
         self::assertStringContainsString('только по сохранённому разрешению', $llm->requests[2]->messages[3]->content);
     }
@@ -658,7 +658,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
 
         self::assertSame(1, $send->runs);
         self::assertStringContainsString('отправил', self::report($llm));
-        self::assertSame([], array_filter($stack->channel->texts('send'), static fn(string $t): bool => str_starts_with($t, 'Подтвердите')), 'no card: the grant decided');
+        self::assertSame([], array_filter($stack->messenger->texts('send'), static fn(string $t): bool => str_starts_with($t, 'Подтвердите')), 'no card: the grant decided');
     }
 
     public function testWorkerWithoutAGrantGetsNoIrreversibleAction(): void {

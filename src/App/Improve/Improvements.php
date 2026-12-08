@@ -42,7 +42,7 @@ final class Improvements implements CallbackHandler {
     public function __construct(
         private readonly ImprovementRepository $store,
         private readonly PromptNotes $notes,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly Closure $gate,
         private readonly Closure $setSetting,
@@ -130,25 +130,25 @@ final class Improvements implements CallbackHandler {
         if (in_array($kind, self::GRANTABLE, true) && $this->grant !== null) {
             $row[] = new Button(t('improve.always'), sprintf('%s:%d:g', self::PREFIX, $id));
         }
-        $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $card, disableLinkPreview: true, buttons: [$row]));
+        $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $card, disableLinkPreview: true, buttons: [$row]));
     }
 
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('~^im:(\d+):([arg])$~', $callback->data, $m) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $id = (int) $m[1];
         $proposal = $this->store->find($id);
         if ($proposal === null) {
-            $this->channel->answerCallback($callback->callbackId, t('improve.gone'));
+            $this->messenger->answerCallback($callback->callbackId, t('improve.gone'));
             return;
         }
         if ($m[2] === 'r') {
             $done = $this->store->move($id, ['proposed'], 'rejected');
-            $this->channel->answerCallback($callback->callbackId, $done ? t('improve.rejected') : t('improve.decided'));
+            $this->messenger->answerCallback($callback->callbackId, $done ? t('improve.rejected') : t('improve.decided'));
             if ($done && $callback->messageId !== null) {
-                $this->channel->edit($callback->chatId, $callback->messageId, sprintf(t('improve.closed'), $id, $proposal['title'], t('improve.rejected')));
+                $this->messenger->edit($callback->chatId, $callback->messageId, sprintf(t('improve.closed'), $id, $proposal['title'], t('improve.rejected')));
             }
             return;
         }
@@ -171,14 +171,14 @@ final class Improvements implements CallbackHandler {
         $next = $proposal['kind'] === 'prompt' ? 'checking' : 'accepted';
         if (!$this->store->move($id, ['proposed'], $next)) {
             if ($callback !== null) {
-                $this->channel->answerCallback($callback->callbackId, t('improve.decided'));
+                $this->messenger->answerCallback($callback->callbackId, t('improve.decided'));
             }
             return false;
         }
         if ($callback !== null) {
-            $this->channel->answerCallback($callback->callbackId, $proposal['kind'] === 'prompt' ? t('improve.checking') : t('improve.accepted'));
+            $this->messenger->answerCallback($callback->callbackId, $proposal['kind'] === 'prompt' ? t('improve.checking') : t('improve.accepted'));
             if ($callback->messageId !== null) {
-                $this->channel->edit($callback->chatId, $callback->messageId, sprintf(t('improve.closed'), $id, $proposal['title'], $proposal['kind'] === 'prompt' ? t('improve.checking') : t('improve.accepted')));
+                $this->messenger->edit($callback->chatId, $callback->messageId, sprintf(t('improve.closed'), $id, $proposal['title'], $proposal['kind'] === 'prompt' ? t('improve.checking') : t('improve.accepted')));
             }
         }
         match ($proposal['kind']) {
@@ -227,6 +227,6 @@ final class Improvements implements CallbackHandler {
     }
 
     private function tell(string $text): void {
-        $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text));
+        $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text));
     }
 }

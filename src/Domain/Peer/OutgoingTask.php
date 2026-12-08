@@ -15,7 +15,7 @@ final class OutgoingTask {
         public readonly string $peer,
         public readonly string $remoteId,
         public readonly int $memberId,
-        public readonly string $channel,
+        public readonly string $messenger,
         public readonly string $chatId,
         public readonly string $task,
         public readonly string $state,

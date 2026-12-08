@@ -32,7 +32,7 @@ final class MachineConnectToolTest extends TestCase {
     private InMemoryMachineRepository $machines;
     private InMemoryMemberRepository $members;
     private InMemoryConversationRepository $conversations;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private Member $agentOwner;
     private Member $roman;
 
@@ -40,7 +40,7 @@ final class MachineConnectToolTest extends TestCase {
         $this->machines = new InMemoryMachineRepository();
         $this->members = new InMemoryMemberRepository();
         $this->conversations = new InMemoryConversationRepository();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         // spec: brief/connections.md#права-и-принадлежность — a member connects machines with the permission machines
@@ -53,7 +53,7 @@ final class MachineConnectToolTest extends TestCase {
     }
 
     private function tool(?string $server = 'https://agent.example', ?string $key = self::KEY): MachineConnectTool {
-        return new MachineConnectTool(new EnrollCodes($this->machines), $this->conversations, $this->members, $this->channel, 'telegram', $server, $key, new ConnectRelease('84e5892', null, []));
+        return new MachineConnectTool(new EnrollCodes($this->machines), $this->conversations, $this->members, $this->messenger, 'telegram', $server, $key, new ConnectRelease('84e5892', null, []));
     }
 
     private function context(Member $sender, int $conversation): ToolContext {
@@ -62,7 +62,7 @@ final class MachineConnectToolTest extends TestCase {
 
     /** @return list<array{string, string, string}> */
     private function sends(): array {
-        return array_values(array_filter($this->channel->log, static fn(array $e): bool => $e[0] === 'send'));
+        return array_values(array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send'));
     }
 
     public function testTheCommandGoesToThePrivateChatAndTheModelDoesNotSeeTheCode(): void {

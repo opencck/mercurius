@@ -42,7 +42,7 @@ final class ProjectTransfers implements CallbackHandler {
         private readonly MemberRepository $members,
         private readonly ?Closure $move = null,
         private readonly ?Closure $tell = null,
-        private readonly ?Messenger $channel = null,
+        private readonly ?Messenger $messenger = null,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 
@@ -167,24 +167,24 @@ final class ProjectTransfers implements CallbackHandler {
     }
 
     public function handleCallback(IncomingCallback $callback): void {
-        if ($this->channel === null) {
+        if ($this->messenger === null) {
             return;
         }
         if (preg_match('/^pt:(\d+):([ad])$/', $callback->data, $m) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         // whoever pressed is found by their account in the channel: the offer is theirs alone
-        $by = $this->members->findByMessengerAccount($this->channel->name(), $callback->userId);
+        $by = $this->members->findByMessengerAccount($this->messenger->name(), $callback->userId);
         try {
             $text = $by === null ? t('service.project_transfers.not_yours') : $this->decide((int) $m[1], $by, $m[2] === 'a');
         } catch (DomainException $e) {
-            $this->channel->answerCallback($callback->callbackId, mb_substr($e->getMessage(), 0, 190), true);
+            $this->messenger->answerCallback($callback->callbackId, mb_substr($e->getMessage(), 0, 190), true);
             return;
         }
-        $this->channel->answerCallback($callback->callbackId);
+        $this->messenger->answerCallback($callback->callbackId);
         if ($by !== null && $callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, $text);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $text);
         }
     }
 }

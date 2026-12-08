@@ -29,13 +29,13 @@ final class VisitorServiceTest extends AsyncTestCase {
 
     /** @return list<string> */
     private function cards(): array {
-        return array_values(array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => str_starts_with($t, 'Новый собеседник')));
+        return array_values(array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_starts_with($t, 'Новый собеседник')));
     }
 
     /** @return list<string> data of the buttons on the last message that has any */
     private function lastButtons(): array {
         $data = [];
-        foreach ($this->stack->channel->buttons as $rows) {
+        foreach ($this->stack->messenger->buttons as $rows) {
             if ($rows === []) {
                 continue;
             }
@@ -56,15 +56,15 @@ final class VisitorServiceTest extends AsyncTestCase {
 
         self::assertCount(1, $this->cards());
         self::assertStringContainsString('привет, я Вася', $this->cards()[0]);
-        self::assertTrue($this->stack->channel->previewOff('привет, я Вася'), 'a link of a visitor is not opened by Telegram in the card');
+        self::assertTrue($this->stack->messenger->previewOff('привет, я Вася'), 'a link of a visitor is not opened by Telegram in the card');
         self::assertSame(['pv:2:u', 'pv:2:t', 'pv:2:r'], $this->lastButtons(), 'the roles in their order without an owner role, then refusal');
-        self::assertContains(\Mercurius\I18n\t(VisitorService::WAITING), $this->stack->channel->texts('send'));
+        self::assertContains(\Mercurius\I18n\t(VisitorService::WAITING), $this->stack->messenger->texts('send'));
         self::assertSame([], $this->stack->llm->requests);
         self::assertSame(MemberStatus::Pending, $this->stack->members->find(2)?->status);
     }
 
     public function testACardTheMessengerDidNotTakeIsSentAgain(): void {
-        $this->stack->channel->sendResults = [\Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'Allowed transfer timeout exceeded')];
+        $this->stack->messenger->sendResults = [\Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'Allowed transfer timeout exceeded')];
 
         $this->stack->say('привет, я Роман', '99');
         $this->stack->scheduler->awaitIdle();
@@ -93,8 +93,8 @@ final class VisitorServiceTest extends AsyncTestCase {
         self::assertSame(MemberStatus::Active, $visitor->status);
         self::assertCount(1, $this->stack->llm->requests);
         self::assertSame([], $this->stack->llm->requests[0]->tools);
-        self::assertSame('Разговор разрешён.', $this->stack->channel->answers[0][1]);
-        self::assertStringContainsString('Разговор разрешён', implode("\n", $this->stack->channel->texts('edit')));
+        self::assertSame('Разговор разрешён.', $this->stack->messenger->answers[0][1]);
+        self::assertStringContainsString('Разговор разрешён', implode("\n", $this->stack->messenger->texts('edit')));
     }
 
     public function testAnOldAdminButtonMakesNobodyAnAgentOwner(): void {
@@ -134,7 +134,7 @@ final class VisitorServiceTest extends AsyncTestCase {
             $visitor = $this->stack->members->findByMessengerAccount('telegram', '99');
             self::assertNotNull($visitor);
 
-            $toGate = array_filter($this->stack->channel->log, static fn(array $e): bool => $e[0] === 'send' && $e[1] === '77' && str_starts_with($e[2], 'Новый собеседник'));
+            $toGate = array_filter($this->stack->messenger->log, static fn(array $e): bool => $e[0] === 'send' && $e[1] === '77' && str_starts_with($e[2], 'Новый собеседник'));
             self::assertCount(1, $toGate, 'the holder of the permission gets the card too');
 
             $this->stack->press(sprintf('pv:%d:a', $visitor->id), '77');
@@ -155,7 +155,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack->scheduler->awaitIdle();
 
         self::assertSame(MemberStatus::Rejected, $this->stack->members->find(2)?->status);
-        self::assertContains(\Mercurius\I18n\t(ChatService::REFUSAL), $this->stack->channel->texts('send'));
+        self::assertContains(\Mercurius\I18n\t(ChatService::REFUSAL), $this->stack->messenger->texts('send'));
         self::assertSame([], $this->stack->llm->requests);
     }
 
@@ -164,7 +164,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack->press('pv:2:r');
         $this->stack->press('pv:2:a');
 
-        self::assertSame('Уже решено.', $this->stack->channel->answers[1][1]);
+        self::assertSame('Уже решено.', $this->stack->messenger->answers[1][1]);
         self::assertSame(MemberStatus::Rejected, $this->stack->members->find(2)?->status);
     }
 
@@ -172,15 +172,15 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack->approvals->addGrant(1, 'git-push:origin');
 
         $this->stack->say('/permissions');
-        self::assertStringContainsString('git-push:origin', implode("\n", $this->stack->channel->texts('send')));
+        self::assertStringContainsString('git-push:origin', implode("\n", $this->stack->messenger->texts('send')));
         self::assertSame(['pg:r:1::0'], $this->lastButtons());
 
         $this->stack->press('pg:r:1::0');
         self::assertFalse($this->stack->approvals->hasGrant(1, 'git-push:origin'));
-        self::assertSame('Отозвано.', $this->stack->channel->answers[0][1]);
+        self::assertSame('Отозвано.', $this->stack->messenger->answers[0][1]);
         self::assertSame([], $this->stack->llm->requests);
         // spec: brief/agent-loop.md#подтверждения-и-запреты — the list is updated after a revoke
-        $edited = $this->stack->channel->texts('edit');
+        $edited = $this->stack->messenger->texts('edit');
         self::assertNotSame([], $edited, 'the message of the list changes');
         self::assertStringNotContainsString('git-push:origin', (string) end($edited));
     }
@@ -188,7 +188,7 @@ final class VisitorServiceTest extends AsyncTestCase {
     public function testPermissionsWithNoGrantsSaysSo(): void {
         $this->stack->say('/permissions');
 
-        self::assertSame([\Mercurius\I18n\t(ChatService::NO_GRANTS)], $this->stack->channel->texts('send'));
+        self::assertSame([\Mercurius\I18n\t(ChatService::NO_GRANTS)], $this->stack->messenger->texts('send'));
     }
 
     public function testPermissionsIsForTheAgentOwnerOnly(): void {
@@ -196,14 +196,14 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack->press('pv:2:u');
         $this->stack->say('/permissions', '99');
 
-        self::assertContains(\Mercurius\I18n\t(ChatService::AGENT_OWNER_ONLY), $this->stack->channel->texts('send'));
+        self::assertContains(\Mercurius\I18n\t(ChatService::AGENT_OWNER_ONLY), $this->stack->messenger->texts('send'));
         self::assertSame([], $this->stack->llm->requests);
     }
 
     /** @return list<string> texts sent to one chat */
     private function sentTo(string $chatId): array {
         $texts = [];
-        foreach ($this->stack->channel->log as [$action, $chat, $text]) {
+        foreach ($this->stack->messenger->log as [$action, $chat, $text]) {
             if ($action === 'send' && $chat === $chatId) {
                 $texts[] = $text;
             }
@@ -227,9 +227,9 @@ final class VisitorServiceTest extends AsyncTestCase {
 
     public function testRefusedVisitorIsNotToldAnything(): void {
         $this->stack->say('привет', '99');
-        $before = count($this->stack->channel->log);
+        $before = count($this->stack->messenger->log);
         $this->stack->press('pv:2:r');
 
-        self::assertSame([], array_filter(array_slice($this->stack->channel->log, $before), static fn(array $e): bool => $e[0] === 'send'));
+        self::assertSame([], array_filter(array_slice($this->stack->messenger->log, $before), static fn(array $e): bool => $e[0] === 'send'));
     }
 }

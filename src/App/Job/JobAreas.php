@@ -26,11 +26,11 @@ final class JobAreas implements RunAreas {
             return [];
         }
         $areas = [];
-        $job = self::job($meta->channel, $meta->chatId);
+        $job = self::job($meta->messenger, $meta->chatId);
         if ($job !== null) {
             $areas[] = 'job:' . $job;
         }
-        $project = $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId);
+        $project = $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId);
         if ($project !== null) {
             $areas[] = 'project:' . $project->id;
         }
@@ -39,11 +39,11 @@ final class JobAreas implements RunAreas {
 
     public function unattended(Run $run): ?string {
         $meta = $this->conversations->meta($run->conversationId);
-        $job = $meta === null ? null : self::job($meta->channel, $meta->chatId);
+        $job = $meta === null ? null : self::job($meta->messenger, $meta->chatId);
         return $job === null ? null : 'job:' . $job;
     }
 
-    private static function job(string $channel, string $chat): ?int {
-        return $channel === JobScheduler::CHANNEL && preg_match('~^job-(\d+)-\d+$~', $chat, $m) === 1 ? (int) $m[1] : null;
+    private static function job(string $messenger, string $chat): ?int {
+        return $messenger === JobScheduler::MESSENGER && preg_match('~^job-(\d+)-\d+$~', $chat, $m) === 1 ? (int) $m[1] : null;
     }
 }

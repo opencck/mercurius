@@ -113,9 +113,9 @@ final class PeerCallTool implements Tool, ReadsOutside, LongRunning {
             return t('tool.peer_delegate.beseda_ne_naydena');
         }
         // a run that is itself a task from a neighbour carries its chain on
-        $parent = $network->parentTask($context->runId, $meta->channel);
+        $parent = $network->parentTask($context->runId, $meta->messenger);
         try {
-            $out = $network->delegate($context->member, $peer, $task, $meta->channel, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, [], $context->runId, true, $contextId, $context->policy?->run->tokenBudget, $parent?->id);
+            $out = $network->delegate($context->member, $peer, $task, $meta->messenger, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, [], $context->runId, true, $contextId, $context->policy?->run->tokenBudget, $parent?->id);
         } catch (DomainException | RuntimeException $e) {
             return $e->getMessage();
         }

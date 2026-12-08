@@ -79,7 +79,7 @@ final class ProjectEventsTest extends AsyncTestCase {
 
     /** spec: brief/network.md#кто-пишет-в-ленте — an event names who wrote by the same steady sign the feed uses */
     public function testAnEventNamesWhoWroteByTheSignOfTheFeed(): void {
-        $signs = new \OpenCCK\App\Peer\PeopleSigns(str_repeat('k', 32), fn(string $channel, string $user): bool => $user === '42');
+        $signs = new \OpenCCK\App\Peer\PeopleSigns(str_repeat('k', 32), fn(string $messenger, string $user): bool => $user === '42');
         $this->events->usePeople($signs);
         $project = $this->projects->create('Поиск', 'работа');
         $this->projects->activate('telegram', '-100500', $project->id, '4');

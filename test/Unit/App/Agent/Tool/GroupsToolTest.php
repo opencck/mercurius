@@ -34,8 +34,8 @@ final class GroupsToolTest extends AsyncTestCase {
         $this->stack = new AgentStack(new ScriptedLlm([]));
         $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->groups = new InMemoryGroupRepository();
-        $gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', '700', 'bot', new NullLogger());
-        $this->tool = new GroupsTool($this->groups, $gate, $this->stack->channel);
+        $gate = new GroupGate($this->groups, $this->stack->members, $this->stack->messenger, '42', '700', 'bot', new NullLogger());
+        $this->tool = new GroupsTool($this->groups, $gate, $this->stack->messenger);
         $this->groups->create('telegram', '-1005665676990', 'Mercurius - 368');
         $this->groups->decide('telegram', '-1005665676990', Group::APPROVED, Group::MENTION);
         $this->groups->setForum('telegram', '-1005665676990', true);
@@ -48,7 +48,7 @@ final class GroupsToolTest extends AsyncTestCase {
     }
 
     public function testTheListSaysTheModeAndWhatTheBotLacks(): void {
-        $this->stack->channel->rights = new BotRights('member', false, false, false);
+        $this->stack->messenger->rights = new BotRights('member', false, false, false);
 
         $list = $this->call(['action' => 'list']);
 
@@ -73,7 +73,7 @@ final class GroupsToolTest extends AsyncTestCase {
         $answer = $this->call(['action' => 'ask', 'group' => '368']);
 
         self::assertSame(Group::PENDING, $this->groups->find('telegram', '-1005665676990')?->status);
-        self::assertNotEmpty(array_filter($this->stack->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'Меня добавили в группу «Mercurius - 368»')));
+        self::assertNotEmpty(array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'Меня добавили в группу «Mercurius - 368»')));
         self::assertStringContainsString('Mercurius - 368', $answer);
     }
 
@@ -84,10 +84,10 @@ final class GroupsToolTest extends AsyncTestCase {
         self::assertStringContainsString('Mercurius - 368', $this->tool->describe(['action' => 'delete_topic', 'group' => '368', 'topic' => '2']));
 
         $answer = $this->call(['action' => 'delete_topic', 'group' => '368', 'topic' => '2']);
-        self::assertSame([['delete', '-1005665676990', '2', '']], $this->stack->channel->topics);
+        self::assertSame([['delete', '-1005665676990', '2', '']], $this->stack->messenger->topics);
         self::assertStringContainsString('#2', $answer);
 
-        $this->stack->channel->topicsFail = true;
+        $this->stack->messenger->topicsFail = true;
         self::assertStringContainsString('администратор', $this->call(['action' => 'delete_topic', 'group' => '368', 'topic' => '3']));
     }
 

@@ -16,7 +16,7 @@ final class MessageCopy {
     /** @param bool|null $isPrivate another privacy of the copy (a group message handed on as shared); null — the same */
     public static function withText(IncomingMessage $message, string $text, ?bool $isPrivate = null): IncomingMessage {
         return new IncomingMessage(
-            channel: $message->channel,
+            messenger: $message->messenger,
             chatId: $message->chatId,
             userId: $message->userId,
             userName: $message->userName,

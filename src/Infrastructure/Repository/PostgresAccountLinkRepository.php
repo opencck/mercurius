@@ -25,25 +25,25 @@ final class PostgresAccountLinkRepository implements AccountLinkRepository {
         return is_int($id) && ($row['alive'] ?? false) === true ? $id : null;
     }
 
-    public function attempts(string $channel, string $externalId, int $since): int {
+    public function attempts(string $messenger, string $externalId, int $since): int {
         $row = $this->db->execute(
             'SELECT count(*) AS n FROM link_attempts WHERE channel = ? AND external_id = ? AND at >= to_timestamp(?)',
-            [$channel, $externalId, $since],
+            [$messenger, $externalId, $since],
         )->fetchRow();
         $n = $row['n'] ?? 0;
         return is_int($n) ? $n : 0;
     }
 
-    public function attempt(string $channel, string $externalId): void {
-        $this->db->execute('INSERT INTO link_attempts (channel, external_id) VALUES (?, ?)', [$channel, $externalId]);
+    public function attempt(string $messenger, string $externalId): void {
+        $this->db->execute('INSERT INTO link_attempts (channel, external_id) VALUES (?, ?)', [$messenger, $externalId]);
         // attempts older than a day count for nothing
         $this->db->query("DELETE FROM link_attempts WHERE at < now() - interval '1 day'");
     }
 
-    public function pend(int $memberId, string $channel, string $externalId, ?string $name): int {
+    public function pend(int $memberId, string $messenger, string $externalId, ?string $name): int {
         $row = $this->db->execute(
             'INSERT INTO link_pending (member_id, channel, external_id, display_name) VALUES (?, ?, ?, ?) RETURNING id',
-            [$memberId, $channel, $externalId, $name],
+            [$memberId, $messenger, $externalId, $name],
         )->fetchRow();
         $id = $row['id'] ?? null;
         return is_int($id) ? $id : 0;
@@ -52,23 +52,23 @@ final class PostgresAccountLinkRepository implements AccountLinkRepository {
     public function pending(int $id): ?array {
         $row = $this->db->execute("SELECT member_id, channel, external_id, display_name FROM link_pending WHERE id = ? AND created_at > now() - interval '1 day'", [$id])->fetchRow();
         $member = $row['member_id'] ?? null;
-        $channel = $row['channel'] ?? null;
+        $messenger = $row['channel'] ?? null;
         $external = $row['external_id'] ?? null;
-        if (!is_int($member) || !is_string($channel) || !is_string($external)) {
+        if (!is_int($member) || !is_string($messenger) || !is_string($external)) {
             return null;
         }
         $name = $row['display_name'] ?? null;
-        return ['member' => $member, 'channel' => $channel, 'external' => $external, 'name' => is_string($name) ? $name : null];
+        return ['member' => $member, 'channel' => $messenger, 'external' => $external, 'name' => is_string($name) ? $name : null];
     }
 
     public function dropPending(int $id): void {
         $this->db->execute('DELETE FROM link_pending WHERE id = ?', [$id]);
     }
 
-    public function log(?int $memberId, string $action, string $channel, string $externalId, ?int $mergedFrom = null, array $details = []): void {
+    public function log(?int $memberId, string $action, string $messenger, string $externalId, ?int $mergedFrom = null, array $details = []): void {
         $this->db->execute(
             'INSERT INTO account_links (member_id, action, channel, external_id, merged_from, details) VALUES (?, ?, ?, ?, ?, ?::jsonb)',
-            [$memberId, $action, $channel, $externalId, $mergedFrom, json_encode($details === [] ? new \stdClass() : $details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
+            [$memberId, $action, $messenger, $externalId, $mergedFrom, json_encode($details === [] ? new \stdClass() : $details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
         );
     }
 }

@@ -39,11 +39,11 @@ final class HomeMessenger {
      * The private chat of an identity in a channel: the identity itself in Telegram, `ws:<identity>` over the
      * WebSocket API. Null — no identity there.
      */
-    public static function chatOf(string $channel, ?string $externalId): ?string {
+    public static function chatOf(string $messenger, ?string $externalId): ?string {
         if ($externalId === null || $externalId === '') {
             return null;
         }
-        $prefix = self::$prefixes[$channel] ?? '';
+        $prefix = self::$prefixes[$messenger] ?? '';
         return $prefix === '' || str_starts_with($externalId, $prefix) ? $externalId : $prefix . $externalId;
     }
 
@@ -58,18 +58,18 @@ final class HomeMessenger {
     public static function personChat(\OpenCCK\Domain\Repository\MemberRepository $members, int $memberId, string $home, ?string $messenger = null): ?array {
         $mine = $members->messengerAccounts($memberId);
         if ($messenger !== null && trim($messenger) !== '') {
-            $channel = strtolower(trim($messenger));
-            $chat = self::chatOf($channel, $mine[$channel] ?? null);
-            return $chat === null ? null : [$channel, $chat];
+            $candidate = strtolower(trim($messenger));
+            $chat = self::chatOf($candidate, $mine[$candidate] ?? null);
+            return $chat === null ? null : [$candidate, $chat];
         }
         $order = [...$members->lastSeen($memberId), $home, ...array_keys($mine)];
-        foreach (array_unique($order) as $channel) {
-            if (in_array($channel, ['a2a', 'mcp'], true)) {
+        foreach (array_unique($order) as $candidate) {
+            if (in_array($candidate, ['a2a', 'mcp'], true)) {
                 continue;
             }
-            $chat = self::chatOf($channel, $mine[$channel] ?? null);
+            $chat = self::chatOf($candidate, $mine[$candidate] ?? null);
             if ($chat !== null) {
-                return [$channel, $chat];
+                return [$candidate, $chat];
             }
         }
         return null;
@@ -79,10 +79,10 @@ final class HomeMessenger {
      * The messenger of a chat by the prefix of its id; a chat without a prefix is of Telegram, as the routing channel
      * takes it. A card pressed in one messenger may decide about a chat of another.
      */
-    public static function channelOfChat(string $chatId): string {
-        foreach (self::$prefixes as $channel => $prefix) {
+    public static function messengerOfChat(string $chatId): string {
+        foreach (self::$prefixes as $messenger => $prefix) {
             if ($prefix !== '' && str_starts_with($chatId, $prefix)) {
-                return $channel;
+                return $messenger;
             }
         }
         return \Mercurius\Messenger\Telegram\TelegramMessenger::NAME;
@@ -94,8 +94,8 @@ final class HomeMessenger {
      *
      * spec: brief/channels.md#slack-личка-и-вкладка-агента — a private chat is named by its person in every messenger
      */
-    public static function isPrivateChatOf(string $channel, string $chatId, string $userId): bool {
-        $own = self::chatOf($channel, $userId);
+    public static function isPrivateChatOf(string $messenger, string $chatId, string $userId): bool {
+        $own = self::chatOf($messenger, $userId);
         return $own !== null && $own === $chatId;
     }
 }

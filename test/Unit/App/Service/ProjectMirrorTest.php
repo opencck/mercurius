@@ -26,7 +26,7 @@ use function Mercurius\I18n\t;
 final class ProjectMirrorTest extends AsyncTestCase {
     private InMemoryProjectRepository $projects;
     private InMemoryMemberRepository $members;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     /** @var \ArrayObject<int, array{string, string, string, string}> */
     private \ArrayObject $observed;
     private ProjectMirror $mirror;
@@ -35,29 +35,29 @@ final class ProjectMirrorTest extends AsyncTestCase {
         parent::setUp();
         $this->projects = new InMemoryProjectRepository();
         $this->members = new InMemoryMemberRepository();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->observed = new \ArrayObject();
         $talk = new class ($this->observed) implements GroupTalkRepository {
             /** @param \ArrayObject<int, array{string, string, string, string}> $observed */
             public function __construct(private readonly \ArrayObject $observed) {}
 
-            public function add(string $channel, string $chatId, string $threadId, string $line, string $userId = ''): void {
-                $this->observed->append([$channel, $chatId, $threadId, $line]);
+            public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = ''): void {
+                $this->observed->append([$messenger, $chatId, $threadId, $line]);
             }
 
-            public function senders(string $channel, string $chatId, string $threadId, int $seconds): array {
+            public function senders(string $messenger, string $chatId, string $threadId, int $seconds): array {
                 return [];
             }
 
-            public function delivered(string $channel, string $chatId, string $threadId, string $userId): void {}
+            public function delivered(string $messenger, string $chatId, string $threadId, string $userId): void {}
 
-            public function recent(string $channel, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
+            public function recent(string $messenger, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
                 return [];
             }
 
-            public function forget(string $channel, string $chatId): void {}
+            public function forget(string $messenger, string $chatId): void {}
         };
-        $this->mirror = new ProjectMirror($this->projects, $this->members, $this->channel, $talk);
+        $this->mirror = new ProjectMirror($this->projects, $this->members, $this->messenger, $talk);
         $anna = $this->members->createVisitor('telegram', '10', 'Анна');
         $this->members->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
     }
@@ -75,7 +75,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
 
     /** @return list<array{string, string}> chat and text of what was sent */
     private function sent(): array {
-        return array_values(array_map(static fn(array $e): array => [$e[1], $e[2]], array_filter($this->channel->log, static fn(array $e): bool => $e[0] === 'send')));
+        return array_values(array_map(static fn(array $e): array => [$e[1], $e[2]], array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send')));
     }
 
     public function testWordsGoToTheOtherPlaces(): void {
@@ -85,19 +85,19 @@ final class ProjectMirrorTest extends AsyncTestCase {
 
         $copy = sprintf(t('mirror.said'), 'Анна', 'Telegram, Тема 5', 'привет');
         self::assertSame([['-100', $copy], ['-100', $copy]], $this->sent());
-        self::assertSame(['6', '7'], array_values(array_filter($this->channel->threads, static fn(?string $t): bool => $t !== null)));
+        self::assertSame(['6', '7'], array_values(array_filter($this->messenger->threads, static fn(?string $t): bool => $t !== null)));
     }
 
     public function testAFileGoesToTheOtherPlacesAsAFile(): void {
         // spec: brief/channels.md#поток-проекта-в-нескольких-местах — a file of a person reaches the other places itself
         $this->project('5', '6');
-        $this->channel->downloads['f1'] = 'PDF';
+        $this->messenger->downloads['f1'] = 'PDF';
         $message = new IncomingMessage('telegram', '-100', '10', null, 'Анна', 'смотри', '1', null, false, new DateTimeImmutable(), '1', '5', isForum: true, threadIsConversation: true, topicName: 'Тема 5', attachments: [new \Mercurius\Messenger\Attachment(\Mercurius\Messenger\AttachmentKind::Document, 'f1', 'plan.pdf', 'application/pdf', 3)]);
 
         await($this->mirror->heard($message));
 
-        self::assertSame([['-100', 'plan.pdf', 'PDF']], $this->channel->files);
-        self::assertSame(['6'], $this->channel->fileThreads);
+        self::assertSame([['-100', 'plan.pdf', 'PDF']], $this->messenger->files);
+        self::assertSame(['6'], $this->messenger->fileThreads);
         self::assertCount(1, $this->sent(), 'the line says who sent it and where from');
     }
 
@@ -107,7 +107,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
 
         await($this->mirror->heard($message));
 
-        self::assertSame([], $this->channel->files);
+        self::assertSame([], $this->messenger->files);
         self::assertStringContainsString('plan.pdf', $this->sent()[0][1] ?? '');
     }
 
@@ -166,7 +166,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
 
     public function testAFailedPlaceDoesNotHoldTheOthers(): void {
         $this->project('5', '6', '7');
-        $this->channel->sendResults = [SendResult::failed(SendErrorKind::Forbidden, 'gone')];
+        $this->messenger->sendResults = [SendResult::failed(SendErrorKind::Forbidden, 'gone')];
 
         await($this->mirror->heard($this->said('привет')));
 
@@ -179,7 +179,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
         $runs = new \OpenCCK\Test\Support\InMemoryRunRepository();
         $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $transcript = new \OpenCCK\Test\Support\InMemoryTranscriptRepository();
-        $mirror = new ProjectMirror($this->projects, $this->members, $this->channel, null, $runs, $conversations, $transcript);
+        $mirror = new ProjectMirror($this->projects, $this->members, $this->messenger, null, $runs, $conversations, $transcript);
         $conversation = $conversations->openConversation(1, 'telegram', '-100', '5');
         $run = $runs->start($conversation, 1, 'a/m', new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120));
         self::assertNotNull($run);
@@ -196,7 +196,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
         $runs = new \OpenCCK\Test\Support\InMemoryRunRepository();
         $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $transcript = new \OpenCCK\Test\Support\InMemoryTranscriptRepository();
-        $mirror = new ProjectMirror($this->projects, $this->members, $this->channel, null, $runs, $conversations, $transcript);
+        $mirror = new ProjectMirror($this->projects, $this->members, $this->messenger, null, $runs, $conversations, $transcript);
         return [$mirror, $runs, $transcript, $conversations->openConversation(1, 'telegram', '-100', $thread)];
     }
 
@@ -221,7 +221,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
         $projects = $this->createMock(\OpenCCK\Domain\Repository\ProjectRepository::class);
         $projects->method('active')->willThrowException(new \UnexpectedValueException('broken row'));
         $projects->method('placesOf')->willThrowException(new \UnexpectedValueException('broken row'));
-        $mirror = new ProjectMirror($projects, $this->members, $this->channel);
+        $mirror = new ProjectMirror($projects, $this->members, $this->messenger);
 
         self::assertSame([], $mirror->heard($this->said('привет')));
         self::assertSame([], $mirror->posted(1, '-100', '5', 'итог'));
@@ -252,6 +252,6 @@ final class ProjectMirrorTest extends AsyncTestCase {
         await($this->mirror->posted(1, '-100', '5', 'готово'));
 
         self::assertSame([['-100', sprintf(t('mirror.job'), 'Telegram', 'готово')]], $this->sent());
-        self::assertSame(['6'], array_values(array_filter($this->channel->threads, static fn(?string $t): bool => $t !== null)));
+        self::assertSame(['6'], array_values(array_filter($this->messenger->threads, static fn(?string $t): bool => $t !== null)));
     }
 }

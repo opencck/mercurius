@@ -135,7 +135,7 @@ final class SkillCommands {
     }
 
     private function project(IncomingMessage $message): ?Project {
-        return ($this->projectOf)($message->channel, $message->chatId, MessageMeta::topicKey($message));
+        return ($this->projectOf)($message->messenger, $message->chatId, MessageMeta::topicKey($message));
     }
 
     /**

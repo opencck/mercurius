@@ -35,7 +35,7 @@ final class RelayService {
         private readonly MemberRepository $members,
         private readonly ConversationRepository $conversations,
         private readonly RunScheduler $scheduler,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger = new NullLogger(),
         /** files of the answer go into the sandbox of the one who asked, as files of their own message would */
         private readonly ?\OpenCCK\App\Agent\Media\AttachmentIntake $intake = null,
@@ -49,7 +49,7 @@ final class RelayService {
         if (!$message->isPrivateChat || ($text === '' && !$files) || str_starts_with($text, '/')) {
             return false;
         }
-        $relay = $this->relays->takeOpen($message->channel, $message->chatId, new DateTimeImmutable(self::WAIT));
+        $relay = $this->relays->takeOpen($message->messenger, $message->chatId, new DateTimeImmutable(self::WAIT));
         if ($relay === null) {
             return false;
         }
@@ -69,9 +69,9 @@ final class RelayService {
             . "\n" . UntrustedWrapper::wrap('direct-reply', trim($text . "\n\n" . $taken));
         $shared = PlaceKind::shared($meta->chatId);
         $relayed = new IncomingMessage(
-            $meta->channel,
+            $meta->messenger,
             $meta->chatId,
-            $this->members->externalId($originMember->id, $meta->channel) ?? '',
+            $this->members->externalId($originMember->id, $meta->messenger) ?? '',
             null,
             $originMember->displayName,
             $body,
@@ -82,7 +82,7 @@ final class RelayService {
             'relay-' . $relay->id,
             $meta->threadId === '' ? null : $meta->threadId,
         );
-        $this->channel->send(new OutgoingMessage($message->chatId, sprintf(t('relay.passed'), $originMember->displayName ?? '#' . $originMember->id), $message->messageId));
+        $this->messenger->send(new OutgoingMessage($message->chatId, sprintf(t('relay.passed'), $originMember->displayName ?? '#' . $originMember->id), $message->messageId));
         $this->logger->info('Answer relayed', ['relay' => $relay->id, 'conversation' => $relay->originConversationId]);
         // in a group the agent may stay silent there after answering in private, as it was asked
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — someone's answer is data from outside: no saved grant in its run

@@ -31,8 +31,8 @@ final class ChatAttachmentsTest extends AsyncTestCase {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Вижу файл.'), ScriptedLlm::text('Ещё.')]));
         $this->sandbox = new FakeSandbox();
-        $intake = new AttachmentIntake($this->stack->channel, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'));
-        $this->stack->chat = new ChatService(new SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, intake: $intake, policies: $this->stack->policies);
+        $intake = new AttachmentIntake($this->stack->messenger, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'));
+        $this->stack->chat = new ChatService(new SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->messenger, $this->stack->approvalService, intake: $intake, policies: $this->stack->policies);
     }
 
     /** @param list<Attachment> $attachments */
@@ -42,7 +42,7 @@ final class ChatAttachmentsTest extends AsyncTestCase {
     }
 
     private function photo(string $id): Attachment {
-        $this->stack->channel->downloads[$id] = 'JPEG' . $id;
+        $this->stack->messenger->downloads[$id] = 'JPEG' . $id;
         return new Attachment(AttachmentKind::Photo, $id, 'photo-' . $id . '.jpg', 'image/jpeg', 5, null, 800, 600);
     }
 
@@ -59,7 +59,7 @@ final class ChatAttachmentsTest extends AsyncTestCase {
         $this->stack->scheduler->awaitIdle();
 
         self::assertStringContainsString('MEDIA_VISION_MODELS', $this->asked());
-        self::assertContains('Вижу файл.', [...$this->stack->channel->texts('send'), ...$this->stack->channel->texts('edit')], 'the agent answered');
+        self::assertContains('Вижу файл.', [...$this->stack->messenger->texts('send'), ...$this->stack->messenger->texts('edit')], 'the agent answered');
     }
 
     public function testACaptionAndItsPhotoGoTogether(): void {
@@ -99,7 +99,7 @@ final class ChatAttachmentsTest extends AsyncTestCase {
 
     public function testAQuestionToAPhotoSentEarlierBringsThePhoto(): void {
         $id = (string) ++$this->id;
-        $this->stack->channel->downloads['old'] = 'JPEG';
+        $this->stack->messenger->downloads['old'] = 'JPEG';
         $photo = new Attachment(AttachmentKind::Photo, 'old', 'photo-5.jpg', 'image/jpeg', 4, null, 640, 480);
         $this->stack->chat->handle(new IncomingMessage('telegram', '42', '42', 'owner', 'Owner', 'видишь фото?', $id, '5', true, new DateTimeImmutable(), 'u' . $id, repliedAttachments: [$photo]));
         $this->stack->scheduler->awaitIdle();

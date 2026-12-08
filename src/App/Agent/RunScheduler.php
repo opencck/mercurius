@@ -109,7 +109,7 @@ final class RunScheduler {
         private readonly ConversationRepository $conversations,
         private readonly MemberRepository $members,
         private readonly PolicyService $policies,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly string $model,
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly float $debounce = 0.35,
@@ -163,8 +163,8 @@ final class RunScheduler {
         if (!$member->isAgentOwner() || $this->senders === null) {
             return true;
         }
-        foreach (($this->senders)($meta->channel, $meta->chatId, $meta->threadId) as $userId) {
-            if ($this->members->findByMessengerAccount($meta->channel, $userId)?->id !== $member->id) {
+        foreach (($this->senders)($meta->messenger, $meta->chatId, $meta->threadId) as $userId) {
+            if ($this->members->findByMessengerAccount($meta->messenger, $userId)?->id !== $member->id) {
                 return true;
             }
         }
@@ -231,7 +231,7 @@ final class RunScheduler {
 
     /** The project of the conversation's chat or topic, when project rights apply here. */
     private function projectAt(?ConversationMeta $meta): ?\OpenCCK\Domain\Project\Project {
-        return $meta === null || $this->projectPolicies === null ? null : $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId);
+        return $meta === null || $this->projectPolicies === null ? null : $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId);
     }
 
     private function policyIn(int $conversationId, Member $member): MemberPolicy {
@@ -260,14 +260,14 @@ final class RunScheduler {
         if ($senders === null || $meta === null) {
             return $policy;
         }
-        $channel = $meta->channel;
+        $messenger = $meta->messenger;
         $chatId = $meta->chatId;
         if (!\OpenCCK\App\Service\PlaceKind::shared($chatId)) {
             return $policy;
         }
         $visitor = null;
-        foreach ($senders($channel, $chatId, $meta->threadId) as $userId) {
-            $sender = $this->members->findByMessengerAccount($channel, $userId);
+        foreach ($senders($messenger, $chatId, $meta->threadId) as $userId) {
+            $sender = $this->members->findByMessengerAccount($messenger, $userId);
             if ($sender !== null && $sender->id === $member->id) {
                 continue;
             }
@@ -517,7 +517,7 @@ final class RunScheduler {
         $paused = $this->waiting[$run->id] ?? null;
         unset($this->waiting[$run->id]);
         $paused?->settled(\Mercurius\I18n\t('agent.run_scheduler.decided'));
-        $observer = new MessengerRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
+        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
         $observer->start();
         $this->launch($claimed, $member, $observer);
     }
@@ -543,7 +543,7 @@ final class RunScheduler {
         $this->transcript->consumeInbox($run->id);
         $meta = $this->conversations->meta($run->conversationId);
         if ($meta !== null) {
-            $this->channel->send(new OutgoingMessage($meta->chatId, t('agent.run_scheduler.ostanovleno')));
+            $this->messenger->send(new OutgoingMessage($meta->chatId, t('agent.run_scheduler.ostanovleno')));
         }
         $this->logger->info('Waiting run stopped', ['run' => $run->id]);
         return true;
@@ -633,7 +633,7 @@ final class RunScheduler {
             $this->start($pending['member'], $conversationId, implode("\n\n", $pending['texts']), $pending['message']->messageId, outside: $pending['outside'], own: implode("\n\n", $pending['own']));
         } catch (Throwable $e) {
             $this->logger->error('Could not start a run', ['conversation' => $conversationId, 'error' => $e::class]);
-            $this->channel->send(new OutgoingMessage($pending['message']->chatId, \Mercurius\I18n\t(self::NOT_STARTED), $pending['message']->messageId));
+            $this->messenger->send(new OutgoingMessage($pending['message']->chatId, \Mercurius\I18n\t(self::NOT_STARTED), $pending['message']->messageId));
         }
     }
 
@@ -685,7 +685,7 @@ final class RunScheduler {
         }
         $parts = [];
         if (in_array('project', $of, true)) {
-            $project = $this->project($parent->member, $meta->channel, $meta->chatId, $meta->threadId);
+            $project = $this->project($parent->member, $meta->messenger, $meta->chatId, $meta->threadId);
             if ($project !== '') {
                 $parts[] = UntrustedWrapper::wrap('project', $project);
             }
@@ -707,12 +707,12 @@ final class RunScheduler {
         return $meta->threadId !== '' ? $meta->threadId : ($this->threads[$conversationId] ?? null);
     }
 
-    private function project(Member $member, string $channel, string $chatId, string $threadId = ''): string {
+    private function project(Member $member, string $messenger, string $chatId, string $threadId = ''): string {
         if ($this->projects === null) {
             return '';
         }
         try {
-            return $this->projects->block($member, $channel, $chatId, $threadId);
+            return $this->projects->block($member, $messenger, $chatId, $threadId);
         } catch (Throwable $e) {
             $this->logger->warning('Project context is not available', ['error' => $e::class]);
             return '';
@@ -828,7 +828,7 @@ final class RunScheduler {
             return ['', ''];
         }
         try {
-            $file = MemoryFile::parse(($this->placeFile)($member, $meta->channel, $meta->chatId, $meta->threadId, $this->audience()->isPrivate($conversationId)));
+            $file = MemoryFile::parse(($this->placeFile)($member, $meta->messenger, $meta->chatId, $meta->threadId, $this->audience()->isPrivate($conversationId)));
         } catch (Throwable $e) {
             $this->logger->warning('MEMORY.md of the place is not available', ['error' => $e::class]);
             return ['', ''];
@@ -909,7 +909,7 @@ final class RunScheduler {
         $key = $conversationId . ':' . $member->id;
         try {
             $before = $this->skillSnapshots[$key] ?? null;
-            $now = $this->skills->index($member, $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId));
+            $now = $this->skills->index($member, $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId));
             $this->skillSnapshots[$key] = $now;
         } catch (Throwable) {
             return $text;
@@ -991,14 +991,14 @@ final class RunScheduler {
             $skills = '';
             if ($this->skills !== null && $member->role->may(Permission::Skills)) {
                 try {
-                    $skills = $this->skills->index($member, $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId));
+                    $skills = $this->skills->index($member, $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId));
                     $this->skillSnapshots[$conversationId . ':' . $member->id] = $skills;
                 } catch (Throwable $e) {
                     $this->logger->warning('Skills index is not available', ['error' => $e::class]);
                 }
             }
             $notes = $this->notes();
-            $this->conversations->setMeta($conversationId, PromptBuilder::system($member, new DateTimeImmutable(), $this->core($member, $conversationId), $this->project($member, $meta->channel, $meta->chatId, $meta->threadId), $skills, $meta->channel, $notes, $this->instance, $this->rules($member, $conversationId)), $model, SystemPrompt::VERSION);
+            $this->conversations->setMeta($conversationId, PromptBuilder::system($member, new DateTimeImmutable(), $this->core($member, $conversationId), $this->project($member, $meta->messenger, $meta->chatId, $meta->threadId), $skills, $meta->messenger, $notes, $this->instance, $this->rules($member, $conversationId)), $model, SystemPrompt::VERSION);
             $model = $this->conversations->meta($conversationId)->model ?? $model;
         }
         $policy = $this->policyIn($conversationId, $member);
@@ -1020,7 +1020,7 @@ final class RunScheduler {
         }
         try {
             $this->transcript->appendUser($conversationId, $run->id, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text)), $messageId);
-            $observer = new MessengerRunObserver($this->channel, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
+            $observer = new MessengerRunObserver($this->messenger, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
             $observer->start();
         } catch (Throwable $e) {
             // The run exists but will never run: free the conversation.
@@ -1044,7 +1044,7 @@ final class RunScheduler {
             }
         }
         $this->logger->info('Resuming run after restart', ['run' => $run->id]);
-        $observer = new MessengerRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
+        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
         $observer->start(\Mercurius\I18n\t(self::RESUMED));
         $this->launch($run, $member, $observer);
     }

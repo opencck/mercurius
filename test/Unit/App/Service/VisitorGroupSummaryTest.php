@@ -20,15 +20,15 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  */
 final class VisitorGroupSummaryTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private VisitorService $visitors;
 
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
         $this->members->ensureAgentOwner('telegram', '42', 'Owner');
-        $this->channel = new FakeMessenger(4096);
-        $this->visitors = new VisitorService($this->members, $this->channel, '42', retryDelays: []);
+        $this->messenger = new FakeMessenger(4096);
+        $this->visitors = new VisitorService($this->members, $this->messenger, '42', retryDelays: []);
     }
 
     private function visitor(string $id, string $name, string $chat = '-100500'): void {
@@ -40,14 +40,14 @@ final class VisitorGroupSummaryTest extends AsyncTestCase {
             $this->visitor((string) $id, $name);
         }
 
-        $sent = $this->channel->texts('send');
+        $sent = $this->messenger->texts('send');
         self::assertCount(VisitorService::GROUP_SINGLE_CARDS + 1, $sent, 'two own cards and one summary');
-        $summary = (array_slice($this->channel->log, -1)[0] ?? ["", "", ""]);
+        $summary = (array_slice($this->messenger->log, -1)[0] ?? ["", "", ""]);
         self::assertSame('edit', $summary[0], 'the summary is edited, not sent again');
         self::assertStringContainsString('Вера', $summary[2]);
         self::assertStringContainsString('Дина', $summary[2]);
         self::assertStringContainsString('3', $summary[2]);
-        $buttons = $this->channel->buttons[$summary[1]];
+        $buttons = $this->messenger->buttons[$summary[1]];
         $data = array_map(static fn($b) => $b->data, array_merge(...$buttons));
         self::assertSame(['pv:g1:t', 'pv:g1:r'], $data);
     }
@@ -56,7 +56,7 @@ final class VisitorGroupSummaryTest extends AsyncTestCase {
         foreach (['101', '102', '103', '104'] as $id) {
             $this->visitor($id, 'Гость ' . $id);
         }
-        $summaryId = (array_slice($this->channel->log, -1)[0] ?? ["", "", ""])[1];
+        $summaryId = (array_slice($this->messenger->log, -1)[0] ?? ["", "", ""])[1];
 
         $this->visitors->handleCallback(new IncomingCallback('telegram', 'cb', '42', '42', 'Owner', $summaryId, 'pv:g1:t', 'u1'));
 
@@ -68,7 +68,7 @@ final class VisitorGroupSummaryTest extends AsyncTestCase {
         self::assertSame(Role::reader(), $third->role);
         self::assertSame(MemberStatus::Active, $fourth?->status);
         self::assertSame(MemberStatus::Pending, $first?->status, 'a visitor with an own card waits for that card');
-        self::assertSame([], $this->channel->buttons[$summaryId], 'the decided summary has no buttons left');
+        self::assertSame([], $this->messenger->buttons[$summaryId], 'the decided summary has no buttons left');
     }
 
     public function testAnotherGroupHasItsOwnCount(): void {
@@ -76,13 +76,13 @@ final class VisitorGroupSummaryTest extends AsyncTestCase {
         $this->visitor('102', 'Боря');
         $this->visitor('201', 'Женя', '-100600');
 
-        self::assertCount(3, $this->channel->texts('send'), 'the first visitor of another group gets an own card');
-        self::assertSame([], $this->channel->texts('edit'));
+        self::assertCount(3, $this->messenger->texts('send'), 'the first visitor of another group gets an own card');
+        self::assertSame([], $this->messenger->texts('edit'));
     }
 
     public function testAnOldSummaryButtonAnswersThatItIsGone(): void {
         $this->visitors->handleCallback(new IncomingCallback('telegram', 'cb', '42', '42', 'Owner', '9', 'pv:g7:r', 'u1'));
 
-        self::assertNotSame([], $this->channel->answers);
+        self::assertNotSame([], $this->messenger->answers);
     }
 }

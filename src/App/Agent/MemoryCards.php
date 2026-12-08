@@ -66,7 +66,7 @@ final class MemoryCards implements CallbackHandler {
     public function __construct(
         private readonly Proposals $proposals,
         private readonly MemoryStore $store,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly MemberRepository $members,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -91,12 +91,12 @@ final class MemoryCards implements CallbackHandler {
         // spec: brief/memory.md#постоянное-разрешение — what sleep found, in a member's memory too, goes to the owner
         $sender = $proposal->provenance === Proposal::SLEEP ? null : $this->memberOf($proposal);
         if ($sender !== null) {
-            $chatId = $this->members->externalId($sender, $this->channel->name()) ?? AgentOwnerDirectory::chat($this->agentOwnerChatId);
+            $chatId = $this->members->externalId($sender, $this->messenger->name()) ?? AgentOwnerDirectory::chat($this->agentOwnerChatId);
         }
         // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — a fact the agent wrote itself comes as a notice the owner
         //       may undo with one press; anything else waits for the owner's decision
         $written = $proposal->kind === Proposal::ADD && $proposal->status === Proposal::APPROVED && $proposal->factId !== null;
-        $result = $this->channel->send(new OutgoingMessage($chatId, $written ? t('agent.memory_cards.written') . "\n" . $this->card($proposal) : $this->card($proposal, true), buttons: [$written ? [
+        $result = $this->messenger->send(new OutgoingMessage($chatId, $written ? t('agent.memory_cards.written') . "\n" . $this->card($proposal) : $this->card($proposal, true), buttons: [$written ? [
             new Button(t('agent.memory_cards.forget'), sprintf('%s:%d:f', self::FORGET, $proposal->factId)),
         ] : [
             new Button(t('agent.memory_cards.prinyat'), sprintf('%s:%d:a', self::PREFIX, $proposal->id)),
@@ -117,31 +117,31 @@ final class MemoryCards implements CallbackHandler {
             return;
         }
         if (preg_match('/^mp:(\d+):([arw])$/', $callback->data, $match) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $approve = $match[2] !== 'r';
-        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
         $card = $this->store->proposal((int) $match[1]);
         $kind = $card === null ? null : self::always($card);
         // a standing permission is the owner's to give, and only on a card of sleep
         if ($match[2] === 'w' && ($presser === null || !$presser->isAgentOwner() || $kind === null || $this->always === null)) {
-            $this->channel->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
+            $this->messenger->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
             return;
         }
         if (!$this->mayDecide($callback, (int) $match[1])) {
-            $this->channel->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
+            $this->messenger->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
             return;
         }
         try {
             $decision = $this->proposals->decide((int) $match[1], $approve);
         } catch (Throwable $e) {
             $this->logger->error('Memory proposal could not be applied', ['proposal' => (int) $match[1], 'error' => $e::class]);
-            $this->channel->answerCallback($callback->callbackId, t('agent.memory_cards.ne_poluchilos_izmenit_pamyat_nazhmite'), true);
+            $this->messenger->answerCallback($callback->callbackId, t('agent.memory_cards.ne_poluchilos_izmenit_pamyat_nazhmite'), true);
             return;
         }
         if ($decision === null) {
-            $this->channel->answerCallback($callback->callbackId, t('agent.memory_cards.uzhe_resheno'));
+            $this->messenger->answerCallback($callback->callbackId, t('agent.memory_cards.uzhe_resheno'));
             return;
         }
         $outcome = $decision->outcome;
@@ -149,9 +149,9 @@ final class MemoryCards implements CallbackHandler {
             ($this->always)($presser, $kind);
             $outcome .= "\n" . sprintf(t('agent.memory_cards.always_set'), $kind);
         }
-        $this->channel->answerCallback($callback->callbackId, $decision->outcome);
+        $this->messenger->answerCallback($callback->callbackId, $decision->outcome);
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, $this->card($decision->proposal) . "\n\n" . $outcome);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $this->card($decision->proposal) . "\n\n" . $outcome);
         }
         $this->logger->info('Memory proposal decided', ['proposal' => $decision->proposal->id, 'kind' => $decision->proposal->kind, 'approved' => $approve, 'applied' => $decision->applied]);
     }
@@ -167,24 +167,24 @@ final class MemoryCards implements CallbackHandler {
 
     /** The owner undoes a fact the agent wrote: it is forgotten, as by /forget. */
     private function forgetWritten(IncomingCallback $callback, int $factId): void {
-        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
         $scope = $this->store->fact($factId)?->scope;
         // the owner forgets any fact; a member — one of their own memory
         $mine = $presser !== null && $scope === \Mercurius\Memory\App\Audience::member($presser->id);
         if ($presser === null || (!$presser->isAgentOwner() && !$mine)) {
-            $this->channel->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
+            $this->messenger->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
             return;
         }
         $done = $this->proposals->forget($factId);
-        $this->channel->answerCallback($callback->callbackId, $done ? t('agent.memory_cards.forgotten') : t('agent.memory_cards.uzhe_resheno'));
+        $this->messenger->answerCallback($callback->callbackId, $done ? t('agent.memory_cards.forgotten') : t('agent.memory_cards.uzhe_resheno'));
         if ($done && $callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, t('agent.memory_cards.forgotten'));
+            $this->messenger->edit($callback->chatId, $callback->messageId, t('agent.memory_cards.forgotten'));
         }
     }
 
     /** The owner decides any proposal; a member only one of their own memory. */
     private function mayDecide(IncomingCallback $callback, int $id): bool {
-        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
         if ($presser !== null && $presser->isAgentOwner()) {
             return true;
         }
@@ -198,7 +198,7 @@ final class MemoryCards implements CallbackHandler {
      */
     public function forgotten(Fact $fact, array $cards): void {
         foreach ($cards as [$chatId, $messageId]) {
-            $this->channel->edit($chatId, $messageId, sprintf(t('agent.memory_cards.pamyat_fakt_zabyt_vladeltsem'), $fact->id));
+            $this->messenger->edit($chatId, $messageId, sprintf(t('agent.memory_cards.pamyat_fakt_zabyt_vladeltsem'), $fact->id));
         }
     }
 

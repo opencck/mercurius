@@ -36,7 +36,7 @@ final class ExportCommands {
      */
     public function __construct(
         private readonly Closure $build,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly int $sendLimit = self::SEND_LIMIT,
     ) {}
@@ -73,8 +73,8 @@ final class ExportCommands {
         $this->logger->info('Export ready', ['file' => $name, 'bytes' => $size]);
         $where = 'storage/app/exports/' . $name;
         // spec: brief/channels.md#возможности-канала — with a margin under what the channel of the chat takes
-        if ($size <= min($this->sendLimit, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $chatId)->uploadLimitBytes - self::MARGIN)) {
-            $sent = $this->channel->sendFile($chatId, $name, (string) file_get_contents($path), sprintf(t('export.ready'), $where), $threadId);
+        if ($size <= min($this->sendLimit, \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chatId)->uploadLimitBytes - self::MARGIN)) {
+            $sent = $this->messenger->sendFile($chatId, $name, (string) file_get_contents($path), sprintf(t('export.ready'), $where), $threadId);
             if ($sent->success) {
                 return;
             }
@@ -83,6 +83,6 @@ final class ExportCommands {
     }
 
     private function say(string $chatId, ?string $threadId, string $text): void {
-        $this->channel->send(new OutgoingMessage($chatId, $text, threadId: $threadId));
+        $this->messenger->send(new OutgoingMessage($chatId, $text, threadId: $threadId));
     }
 }

@@ -43,13 +43,13 @@ final class MemoryRulesNotice implements CallbackHandler {
         private readonly MemoryRuleRepository $rules,
         private readonly ConversationRepository $conversations,
         private readonly ConversationAudience $audience,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly MemberRepository $members,
         private readonly AgentOwnerDirectory $agentOwner,
         private readonly Closure $enabled,
         private readonly LoggerInterface $logger,
         /** the channel of private chats, where a person's own file is told */
-        private readonly string $channelName = \OpenCCK\App\Service\HomeMessenger::PREFERRED,
+        private readonly string $messengerName = \OpenCCK\App\Service\HomeMessenger::PREFERRED,
     ) {}
 
     public function afterRun(Run $run, Member $member): void {
@@ -63,7 +63,7 @@ final class MemoryRulesNotice implements CallbackHandler {
                 return;
             }
             $private = $this->audience->isPrivate($run->conversationId);
-            foreach ([$private ? $this->files->personal($member) : null, $this->files->shared($member, $meta->channel, $meta->chatId, $meta->threadId, $private)] as $place) {
+            foreach ([$private ? $this->files->personal($member) : null, $this->files->shared($member, $meta->messenger, $meta->chatId, $meta->threadId, $private)] as $place) {
                 if ($place !== null) {
                     $this->check($place);
                 }
@@ -82,11 +82,11 @@ final class MemoryRulesNotice implements CallbackHandler {
             return;
         }
         $id = $this->rules->record($place->holder, $place->path, $place->kind, $place->project, $before, $now);
-        $chatId = $place->kind === MemoryPlace::PERSON ? \OpenCCK\App\Service\HomeMessenger::chatOf($this->channelName, $this->members->externalId($place->holder, $this->channelName)) : AgentOwnerDirectory::chat($this->agentOwner);
+        $chatId = $place->kind === MemoryPlace::PERSON ? \OpenCCK\App\Service\HomeMessenger::chatOf($this->messengerName, $this->members->externalId($place->holder, $this->messengerName)) : AgentOwnerDirectory::chat($this->agentOwner);
         if ($chatId === null || $chatId === '') {
             return;
         }
-        $this->channel->send(new OutgoingMessage($chatId, self::text($place->kind, $place->project, $before, $now), buttons: [[
+        $this->messenger->send(new OutgoingMessage($chatId, self::text($place->kind, $place->project, $before, $now), buttons: [[
             new Button(t('memory.rules.undo'), sprintf('%s:%d', self::PREFIX, $id)),
         ]]));
         $this->logger->info('Rules of MEMORY.md changed', ['change' => $id, 'kind' => $place->kind]);
@@ -94,27 +94,27 @@ final class MemoryRulesNotice implements CallbackHandler {
 
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('/^mr:(\d+)$/', $callback->data, $m) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $change = $this->rules->change((int) $m[1]);
         if ($change === null || $change['undone']) {
-            $this->channel->answerCallback($callback->callbackId, t('memory.rules.gone'));
+            $this->messenger->answerCallback($callback->callbackId, t('memory.rules.gone'));
             return;
         }
-        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
         $may = $presser !== null && ($presser->isAgentOwner() || ($change['kind'] === MemoryPlace::PERSON && $presser->id === $change['holder']));
         if (!$may) {
-            $this->channel->answerCallback($callback->callbackId, t('memory.rules.not_yours'), true);
+            $this->messenger->answerCallback($callback->callbackId, t('memory.rules.not_yours'), true);
             return;
         }
         $place = new MemoryPlace($change['holder'], $change['path'], self::kind($change['kind']), $change['projectId']);
         $file = MemoryFile::parse($this->files->read($place));
         if ($file->rules !== $change['after']) {
             // a newer change is not overwritten by an old button
-            $this->channel->answerCallback($callback->callbackId, t('memory.rules.moved_on'), true);
+            $this->messenger->answerCallback($callback->callbackId, t('memory.rules.moved_on'), true);
             if ($callback->messageId !== null) {
-                $this->channel->edit($callback->chatId, $callback->messageId, sprintf(t('memory.rules.moved_on_now'), self::cut(SecretMasker::mask($file->rules))));
+                $this->messenger->edit($callback->chatId, $callback->messageId, sprintf(t('memory.rules.moved_on_now'), self::cut(SecretMasker::mask($file->rules))));
             }
             return;
         }
@@ -122,14 +122,14 @@ final class MemoryRulesNotice implements CallbackHandler {
             $this->files->write($place, MemoryFile::of($change['before'], $file->notes)->text(), new TimeoutCancellation(10));
         } catch (Throwable $e) {
             $this->logger->warning('Rules of MEMORY.md were not put back', ['change' => (int) $m[1], 'error' => $e::class]);
-            $this->channel->answerCallback($callback->callbackId, t('memory.rules.failed'), true);
+            $this->messenger->answerCallback($callback->callbackId, t('memory.rules.failed'), true);
             return;
         }
         $this->rules->keep($place->key(), $change['before']);
         $this->rules->undone((int) $m[1]);
-        $this->channel->answerCallback($callback->callbackId, t('memory.rules.undone'));
+        $this->messenger->answerCallback($callback->callbackId, t('memory.rules.undone'));
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, t('memory.rules.undone'));
+            $this->messenger->edit($callback->chatId, $callback->messageId, t('memory.rules.undone'));
         }
     }
 

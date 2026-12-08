@@ -21,7 +21,7 @@ use Psr\Log\NullLogger;
  */
 final class AgentOwnershipTransferTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private AgentOwnerDirectory $agentOwner;
     private AgentOwnershipTransfer $transfer;
     private int $now = 1_000_000;
@@ -32,14 +32,14 @@ final class AgentOwnershipTransferTest extends AsyncTestCase {
         $this->members->ensureAgentOwner('telegram', '100', 'Первый');
         $next = $this->members->createVisitor('telegram', '200', 'Второй');
         $this->members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->agentOwner = new AgentOwnerDirectory($this->members, 'telegram', '100');
-        $this->transfer = new AgentOwnershipTransfer($this->members, $this->channel, $this->agentOwner, new NullLogger(), fn(): int => $this->now);
+        $this->transfer = new AgentOwnershipTransfer($this->members, $this->messenger, $this->agentOwner, new NullLogger(), fn(): int => $this->now);
     }
 
     /** The data of the last button of the given text on the card. */
     private function button(string $label): string {
-        $last = end($this->channel->buttons);
+        $last = end($this->messenger->buttons);
         foreach ($last === false ? [] : $last as $row) {
             foreach ($row as $button) {
                 if ($button->text === $label) {
@@ -66,19 +66,19 @@ final class AgentOwnershipTransferTest extends AsyncTestCase {
         self::assertSame(Role::admin(), $this->members->find(2)?->role);
         self::assertSame(Role::admin(), $this->members->find($first->id)?->role, 'the one who asked stays an owner');
         self::assertSame(\Mercurius\I18n\t('agent_ownership.not_eligible'), $this->transfer->ask($first, '100', '2'), 'already an owner');
-        self::assertContains(['200', \Mercurius\I18n\t('agent_ownership.welcome')], array_map(static fn(array $e): array => [$e[1], $e[2]], array_filter($this->channel->log, static fn(array $e): bool => $e[0] === 'send')));
+        self::assertContains(['200', \Mercurius\I18n\t('agent_ownership.welcome')], array_map(static fn(array $e): array => [$e[1], $e[2]], array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send')));
     }
 
     public function testTheCommandIsTheAgentOwnersAndOnlyInTheirPrivateChat(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack();
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Владелец');
         $directory = new AgentOwnerDirectory($stack->members, 'telegram', '42');
-        $stack->chat->useAgentOwnership(new AgentOwnershipTransfer($stack->members, $stack->channel, $directory, new NullLogger()));
+        $stack->chat->useAgentOwnership(new AgentOwnershipTransfer($stack->members, $stack->messenger, $directory, new NullLogger()));
 
         $stack->sayInGroup('/owner 2');
         $stack->say('/owner');
 
-        $sent = $stack->channel->texts('send');
+        $sent = $stack->messenger->texts('send');
         self::assertContains(\Mercurius\I18n\t(\OpenCCK\App\Service\ChatService::PRIVATE_ONLY), $sent);
         self::assertContains(\Mercurius\I18n\t('agent_ownership.usage'), $sent);
         self::assertSame($agentOwner->id, $stack->members->agentOwner()?->id);
@@ -95,7 +95,7 @@ final class AgentOwnershipTransferTest extends AsyncTestCase {
         $this->press($confirm);
 
         self::assertSame($first->id, $this->members->agentOwner()?->id);
-        self::assertSame([\Mercurius\I18n\t('agent_ownership.cancelled'), \Mercurius\I18n\t('agent_ownership.expired')], array_column($this->channel->answers, 1));
+        self::assertSame([\Mercurius\I18n\t('agent_ownership.cancelled'), \Mercurius\I18n\t('agent_ownership.expired')], array_column($this->messenger->answers, 1));
     }
 
     public function testAnAgentOwnerGetsTheRoleThatHoldsAgentOwner(): void {

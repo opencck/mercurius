@@ -20,27 +20,27 @@ use OpenCCK\Test\Support\InMemorySshHostKeyRepository;
  */
 final class HostKeyCardsTest extends AsyncTestCase {
     private InMemorySshHostKeyRepository $keys;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private HostKeyCards $cards;
     private SshTarget $web;
 
     protected function setUp(): void {
         parent::setUp();
         $this->keys = new InMemorySshHostKeyRepository();
-        $this->channel = new FakeMessenger();
-        $this->cards = new HostKeyCards($this->keys, $this->channel, '42');
+        $this->messenger = new FakeMessenger();
+        $this->cards = new HostKeyCards($this->keys, $this->messenger, '42');
         $this->web = new SshTarget('member:1|web', 'member:1', 'web', 'web.example', 22, 'deploy');
     }
 
     /** @return list<string> */
     private function lastButtons(): array {
-        $buttons = end($this->channel->buttons);
+        $buttons = end($this->messenger->buttons);
         self::assertNotFalse($buttons);
         return array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, $buttons[0]);
     }
 
     private function lastText(): string {
-        $sent = array_values(array_filter($this->channel->log, static fn(array $l): bool => $l[0] === 'send'));
+        $sent = array_values(array_filter($this->messenger->log, static fn(array $l): bool => $l[0] === 'send'));
         return $sent === [] ? '' : $sent[count($sent) - 1][2];
     }
 

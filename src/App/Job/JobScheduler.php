@@ -63,7 +63,7 @@ final class JobScheduler implements JobRuns {
     public const SELF_REVIEW_TOOLS = ['trace_review', 'spending', 'self_info', 'history_search', 'experience_search', 'memory_search', 'skill_view', 'improvement_propose'];
     /** The answer of a run when there is nothing to tell: the result is kept, nothing is delivered. */
     public const SILENT = '[SILENT]';
-    public const CHANNEL = 'job';
+    public const MESSENGER = 'job';
     private const BATCH = 5;
     private const REPORT_MAX = 3500;
 
@@ -86,7 +86,7 @@ final class JobScheduler implements JobRuns {
         private readonly MemberRepository $members,
         private readonly PolicyService $policies,
         private readonly ToolRegistry $registry,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly string $model,
         private readonly DateTimeZone $zone,
         private readonly ?array $quiet,
@@ -235,7 +235,7 @@ final class JobScheduler implements JobRuns {
 
     /** A run of a job: its conversation is on the channel "job". */
     public function owns(Run $run): bool {
-        return $this->conversations->meta($run->conversationId)?->channel === self::CHANNEL;
+        return $this->conversations->meta($run->conversationId)?->messenger === self::MESSENGER;
     }
 
     /**
@@ -409,7 +409,7 @@ final class JobScheduler implements JobRuns {
     /** spec: brief/channels.md#домашний-канал — the messenger of a member's private chat */
     private string $home = \OpenCCK\App\Service\HomeMessenger::PREFERRED;
 
-    public function useHomeChannel(string $home): void {
+    public function useHomeMessenger(string $home): void {
         $this->home = $home;
     }
 
@@ -486,17 +486,17 @@ final class JobScheduler implements JobRuns {
         $member = $this->runnerOf($job, $project);
         $policy = $this->policy($member, $job, $project);
         $chat = sprintf('job-%d-%d', $job->id, $number);
-        $conversation = $this->conversations->openConversation($member->id, self::CHANNEL, $chat);
+        $conversation = $this->conversations->openConversation($member->id, self::MESSENGER, $chat);
         $block = '';
         if ($project !== null && $this->projects !== null) {
             // the run is bound to the project while it lasts: its card, skills and browser profile are found as in a chat of the project
-            $this->projects->activate(self::CHANNEL, $chat, $project->id);
-            $block = (new \OpenCCK\App\Agent\ProjectContext($this->projects))->block($member, self::CHANNEL, $chat);
+            $this->projects->activate(self::MESSENGER, $chat, $project->id);
+            $block = (new \OpenCCK\App\Agent\ProjectContext($this->projects))->block($member, self::MESSENGER, $chat);
         }
         // spec: brief/models.md#подписка-kimi-code-условия-и-лимиты — a job runs on the model of its role, main by default,
         //       as the roles answer now; without roles — the starting model
         $model = $this->modelOf !== null ? (($this->modelOf)($job->modelRole !== '' ? $job->modelRole : ModelRole::MAIN) ?? $this->model) : $this->model;
-        [$rules, $notes] = $project !== null && $this->placeMemory !== null ? ($this->placeMemory)($member, self::CHANNEL, $chat) : ['', ''];
+        [$rules, $notes] = $project !== null && $this->placeMemory !== null ? ($this->placeMemory)($member, self::MESSENGER, $chat) : ['', ''];
         $core = $this->core === null ? '' : ($this->core)($member, $job);
         $core = implode("\n\n", array_filter([$core, $notes], static fn(string $p): bool => $p !== ''));
         $this->conversations->setMeta($conversation, PromptBuilder::system($member, ($this->now)(), $core, project: $block, skills: $this->skills?->index($member, $project) ?? '', rules: $rules), $model);
@@ -524,8 +524,8 @@ final class JobScheduler implements JobRuns {
         if ($final->status === RunStatus::WaitingApproval) {
             return null;
         }
-        $this->conversations->close(self::CHANNEL, sprintf('job-%d-%d', $job->id, $number));
-        $this->projects?->activate(self::CHANNEL, sprintf('job-%d-%d', $job->id, $number), null);
+        $this->conversations->close(self::MESSENGER, sprintf('job-%d-%d', $job->id, $number));
+        $this->projects?->activate(self::MESSENGER, sprintf('job-%d-%d', $job->id, $number), null);
         foreach (array_reverse($this->transcript->runMessages($final->id)) as $message) {
             if ($message->role === Role::Assistant && $message->toolCalls === [] && trim($message->content) !== '') {
                 return trim($message->content);
@@ -575,7 +575,7 @@ final class JobScheduler implements JobRuns {
         if ($topic !== null) {
             return [$topic['chatId'], $topic['threadId'] === '' ? null : $topic['threadId']];
         }
-        if ($project !== null || $job->channel === \OpenCCK\App\Peer\A2aServer::CHANNEL) {
+        if ($project !== null || $job->messenger === \OpenCCK\App\Peer\A2aServer::MESSENGER) {
             return null;
         }
         return [$job->chatId, $job->threadId === '' ? null : $job->threadId];
@@ -621,11 +621,11 @@ final class JobScheduler implements JobRuns {
             $chatId = $topic['chatId'];
             $threadId = $topic['threadId'] === '' ? null : $topic['threadId'];
             // an agent that set the job hears its outcome too: the topic is a chat of people, the agent is not in it
-            $setter = $job->channel === \OpenCCK\App\Peer\A2aServer::CHANNEL ? $this->members->find($job->memberId) : null;
+            $setter = $job->messenger === \OpenCCK\App\Peer\A2aServer::MESSENGER ? $this->members->find($job->memberId) : null;
             if ($setter !== null && $setter->isAgent() && $this->inbox !== null && !($this->inbox)($setter, $report)) {
                 $this->logger->info('Job report did not reach the agent that set it', ['job' => $job->id]);
             }
-        } elseif ($project !== null || $job->channel === \OpenCCK\App\Peer\A2aServer::CHANNEL) {
+        } elseif ($project !== null || $job->messenger === \OpenCCK\App\Peer\A2aServer::MESSENGER) {
             try {
                 $to = $this->runnerOf($job, $project);
             } catch (\RuntimeException) {
@@ -638,7 +638,7 @@ final class JobScheduler implements JobRuns {
             return ['reason' => 'the member is not reachable now', 'permanent' => false];
         }
         // spec: brief/channels.md#форум-темы--проекты — the report goes back into the topic the job was set in
-        $result = $this->channel->send(new OutgoingMessage($chatId, SecretMasker::mask($report), threadId: $threadId));
+        $result = $this->messenger->send(new OutgoingMessage($chatId, SecretMasker::mask($report), threadId: $threadId));
         if ($result->success) {
             if ($project !== null && $this->mirror !== null) {
                 // a copy never makes a delivered report fail: it would be sent again on the next tick

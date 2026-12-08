@@ -48,7 +48,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $peers = new InMemoryPeerRepository();
         $links = new A2aLinks();
         $url = $addressless ? '' : 'https://' . $name . '.example';
-        $requests = new \OpenCCK\App\Peer\AgentRequests($peers, $stack->members, $stack->channel, $name, retryDelays: []);
+        $requests = new \OpenCCK\App\Peer\AgentRequests($peers, $stack->members, $stack->messenger, $name, retryDelays: []);
         $server = new A2aServer($peers, $stack->members, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->policies, 'test/model', $url, $name, 'test', new NullLogger(), $key, $addressless ? '' : 'entrance', transport: 'ws', links: $links, requests: $requests, probe: $probe);
         $stack->scheduler->useJobRuns($server);
         $test = $this;
@@ -63,7 +63,7 @@ final class A2aLinksTest extends AsyncTestCase {
             return $mine;
         };
         $client = new A2aClient(new HttpClient(new A2aWire($server), []), $key, null, $connect, $links, $server->handlerFor(...));
-        $network = new PeerNetwork($peers, $stack->members, $vault, $client, $stack->conversations, $stack->transcript, $stack->channel, $url, new NullLogger(), $key, static fn(): Member => $agentOwner, null, $links);
+        $network = new PeerNetwork($peers, $stack->members, $vault, $client, $stack->conversations, $stack->transcript, $stack->messenger, $url, new NullLogger(), $key, static fn(): Member => $agentOwner, null, $links);
         $this->agents[$name] = ['stack' => $stack, 'server' => $server, 'network' => $network, 'links' => $links, 'key' => $key, 'owner' => $agentOwner, 'peers' => $peers, 'requests' => $requests];
     }
 
@@ -108,7 +108,7 @@ final class A2aLinksTest extends AsyncTestCase {
         }
 
         self::assertSame(A2aTask::COMPLETED, $b['peers']->outgoing[$task->id]->state ?? null, 'b knows no address of a: the connection a opened carries the task');
-        self::assertStringContainsString('A: готово', implode("\n", $b['stack']->channel->texts('send')));
+        self::assertStringContainsString('A: готово', implode("\n", $b['stack']->messenger->texts('send')));
         self::assertSame(1, $this->connects);
     }
 
@@ -124,7 +124,7 @@ final class A2aLinksTest extends AsyncTestCase {
 
         self::assertSame(A2aTask::COMPLETED, $a['peers']->outgoing[$task->id]->state ?? null);
         self::assertStringContainsString('B: четыре', implode("
-", $a['stack']->channel->texts('send')));
+", $a['stack']->messenger->texts('send')));
     }
 
     public function testPeerCallWaitsForTheAnswerAndOrchestrateMergesTheParts(): void {
@@ -137,7 +137,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $called = (new \OpenCCK\App\Agent\Tool\Agents\PeerCallTool($a['network'], $a['peers'], $a['stack']->conversations))->execute(['peer' => 'b', 'task' => 'Посчитай', 'wait' => 5], $context);
         self::assertFalse($called->isError, $called->content);
         self::assertStringContainsString('B: четыре', $called->content, 'the answer comes back to the call');
-        self::assertStringNotContainsString('B: четыре', implode("\n", $a['stack']->channel->texts('send')), 'not to the chat');
+        self::assertStringNotContainsString('B: четыре', implode("\n", $a['stack']->messenger->texts('send')), 'not to the chat');
 
         $merged = (new \OpenCCK\App\Agent\Tool\Agents\PeerOrchestrateTool($a['network'], $a['peers'], $a['stack']->conversations))->execute(['parts' => [['peer' => 'b', 'task' => 'Часть один'], ['peer' => 'b', 'task' => 'Часть два']], 'wait' => 5], $context);
         self::assertFalse($merged->isError, $merged->content);
@@ -215,7 +215,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $a = $this->agents['a'];
         $a['network']->noticed('b', 'TaskStatusUpdate', ['id' => 'task-unknown', 'state' => A2aTask::COMPLETED]);
         $a['network']->noticed('b', 'Whatever', []);
-        self::assertSame([], $a['stack']->channel->texts('send'));
+        self::assertSame([], $a['stack']->messenger->texts('send'));
     }
 
     public function testARevokedKeyStopsWorkingOnTheOpenConnectionAndTheConnectionCloses(): void {
@@ -338,7 +338,7 @@ final class A2aLinksTest extends AsyncTestCase {
         } catch (\DomainException $e) {
             self::assertStringContainsString('waits for the decision', $e->getMessage());
         }
-        $cards = array_values(array_filter($a['stack']->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'хочет ставить мне задачи')));
+        $cards = array_values(array_filter($a['stack']->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'хочет ставить мне задачи')));
         self::assertCount(1, $cards, 'the owner of a is asked');
         self::assertStringContainsString('b', $cards[0]);
 
@@ -643,7 +643,7 @@ final class A2aLinksTest extends AsyncTestCase {
             self::fail('a visitor is not let in');
         } catch (\RuntimeException) {
         }
-        self::assertStringContainsString('https://west.example', implode("\n", $this->of('b')['stack']->channel->texts('send')), 'the owner sees the address');
+        self::assertStringContainsString('https://west.example', implode("\n", $this->of('b')['stack']->messenger->texts('send')), 'the owner sees the address');
         self::assertSame(0, $this->connects, 'nothing dials it');
     }
 }

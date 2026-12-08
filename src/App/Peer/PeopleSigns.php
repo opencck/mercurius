@@ -23,11 +23,11 @@ final class PeopleSigns {
     ) {}
 
     /** The sign of a user of a channel: u-<8 hex>; an agent of the network (agent-<n>) keeps its own. */
-    public function of(string $channel, string $userId): string {
-        return str_starts_with($userId, 'agent-') ? $userId : 'u-' . substr(hash_hmac('sha256', 'who:' . $channel . "\0" . $userId, $this->key), 0, 8);
+    public function of(string $messenger, string $userId): string {
+        return str_starts_with($userId, 'agent-') ? $userId : 'u-' . substr(hash_hmac('sha256', 'who:' . $messenger . "\0" . $userId, $this->key), 0, 8);
     }
 
-    public function agentOwner(string $channel, string $userId): bool {
-        return !str_starts_with($userId, 'agent-') && $this->isAgentOwner !== null && ($this->isAgentOwner)($channel, $userId);
+    public function agentOwner(string $messenger, string $userId): bool {
+        return !str_starts_with($userId, 'agent-') && $this->isAgentOwner !== null && ($this->isAgentOwner)($messenger, $userId);
     }
 }

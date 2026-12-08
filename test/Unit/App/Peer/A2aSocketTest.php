@@ -48,12 +48,12 @@ final class A2aSocketTest extends AsyncTestCase {
         $this->sandbox = new \OpenCCK\Test\Support\FakeSandbox();
         // agents of this follower get a sandbox: files from a neighbour are kept there
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
-        $this->agentOwnerChat = $follower->channel;
+        $this->agentOwnerChat = $follower->messenger;
         $this->follower = $follower;
-        $this->requests = new \OpenCCK\App\Peer\AgentRequests($peers, $follower->members, $follower->channel, '42', retryDelays: []);
+        $this->requests = new \OpenCCK\App\Peer\AgentRequests($peers, $follower->members, $follower->messenger, '42', retryDelays: []);
         $this->server = new A2aServer($peers, $follower->members, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', 'https://follower.example', 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance', sandbox: $this->sandbox, requests: $this->requests);
         $follower->scheduler->useJobRuns($this->server);
-        $network = new PeerNetwork($peers, $follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->channel, 'https://follower.example', new NullLogger(), $this->followerKey, static fn(): ?Member => null);
+        $network = new PeerNetwork($peers, $follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->messenger, 'https://follower.example', new NullLogger(), $this->followerKey, static fn(): ?Member => null);
         $network->allow('leader', $this->leaderKey->fingerprint(), Role::user());
     }
 

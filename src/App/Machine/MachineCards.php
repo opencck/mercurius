@@ -36,7 +36,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
         private readonly MemberRepository $members,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwner,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
@@ -44,7 +44,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
     /** A machine of a member waits: the owner decides. */
     public function pending(Machine $m): void {
         $text = sprintf(t('machine.card'), $this->who($m->memberId), self::about($m), $m->fingerprint);
-        $sent = $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwner), $text, disableLinkPreview: true, buttons: [[
+        $sent = $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwner), $text, disableLinkPreview: true, buttons: [[
             new Button(t('machine.allow'), sprintf('%s:%d:a', self::PREFIX, $m->id)),
             new Button(t('machine.refuse'), sprintf('%s:%d:r', self::PREFIX, $m->id)),
         ]]));
@@ -64,20 +64,20 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
             return false;
         }
         $machine = $this->machines->byId((int) $match[1]);
-        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
         return $machine !== null && $presser !== null && $presser->id === $machine->memberId;
     }
 
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match(self::DATA, $callback->data, $match) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $machine = $this->machines->byId((int) $match[1]);
-        $by = $this->members->findByMessengerAccount($callback->channel, $callback->userId)?->id;
+        $by = $this->members->findByMessengerAccount($callback->messenger, $callback->userId)?->id;
         $status = $match[2] === 'a' ? Machine::ACTIVE : Machine::REVOKED;
         if ($machine === null || !$this->machines->setStatus($machine->id, $status, $by)) {
-            $this->channel->answerCallback($callback->callbackId, t('machine.decided'));
+            $this->messenger->answerCallback($callback->callbackId, t('machine.decided'));
             return;
         }
         // a revoked device goes; an approved desktop client is closed too, so it comes back and is served
@@ -89,9 +89,9 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
             'r' => 'machine.refused',
             default => 'machine.disconnected',
         }), $machine->name, $machine->id);
-        $this->channel->answerCallback($callback->callbackId, mb_substr($outcome, 0, 190));
+        $this->messenger->answerCallback($callback->callbackId, mb_substr($outcome, 0, 190));
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, $outcome);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $outcome);
         }
         if ($match[2] !== 'x') {
             // the chat where the machine was asked for learns the owner's decision
@@ -126,7 +126,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
 
     private function news(Machine $m, string $text, bool $withButton = true): void {
         $buttons = $withButton ? [[new Button(t('machine.disconnect'), sprintf('%s:%d:x', self::PREFIX, $m->id))]] : [];
-        $sent = $this->channel->send(new OutgoingMessage($m->chatId, $text, threadId: $m->threadId, disableLinkPreview: true, buttons: $buttons));
+        $sent = $this->messenger->send(new OutgoingMessage($m->chatId, $text, threadId: $m->threadId, disableLinkPreview: true, buttons: $buttons));
         if (!$sent->success) {
             $this->logger->warning('Machine news were not delivered', ['machine' => $m->id]);
         }

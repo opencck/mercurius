@@ -28,14 +28,14 @@ use function Mercurius\I18n\t;
 final class AgentOwnersBroadcastTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
     private FakeMessenger $inner;
-    private AgentOwnersBroadcast $channel;
+    private AgentOwnersBroadcast $messenger;
 
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
         $this->members->ensureAgentOwner('telegram', '100', 'Анна');
         $this->inner = new FakeMessenger();
-        $this->channel = new AgentOwnersBroadcast($this->inner, new AgentOwnerDirectory($this->members, 'telegram', '100'), new InMemoryAgentOwnerCardRepository());
+        $this->messenger = new AgentOwnersBroadcast($this->inner, new AgentOwnerDirectory($this->members, 'telegram', '100'), new InMemoryAgentOwnerCardRepository());
     }
 
     private function secondAgentOwner(): void {
@@ -52,7 +52,7 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
     public function testSendGoesToEveryAgentOwner(): void {
         $this->secondAgentOwner();
 
-        $sent = $this->channel->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Разрешить?', buttons: [[new Button('Да', 'ap:1:a')]]));
+        $sent = $this->messenger->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Разрешить?', buttons: [[new Button('Да', 'ap:1:a')]]));
 
         self::assertTrue($sent->success);
         self::assertSame([['100', 'Разрешить?'], ['200', 'Разрешить?']], $this->sends());
@@ -62,11 +62,11 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
 
     public function testEditOfOneCopyEditsAll(): void {
         $this->secondAgentOwner();
-        $card = $this->channel->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Разрешить?'));
+        $card = $this->messenger->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Разрешить?'));
         $copies = array_values(array_map(static fn(array $e): string => $e[0], array_filter($this->inner->log, static fn(array $e): bool => $e[0] === 'send')));
         self::assertCount(2, $copies);
 
-        $this->channel->pressedBy('Борис', fn() => $this->channel->edit('200', '101', 'Разрешено'));
+        $this->messenger->pressedBy('Борис', fn() => $this->messenger->edit('200', '101', 'Разрешено'));
 
         $edits = array_values(array_filter($this->inner->log, static fn(array $e): bool => $e[0] === 'edit'));
         self::assertSame(['100', '101'], array_map(static fn(array $e): string => $e[1], $edits), 'every copy');
@@ -74,7 +74,7 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
             self::assertSame('Разрешено' . "\n\n" . sprintf(t('agent_owners.decided_by'), 'Борис'), $edit[2]);
         }
         self::assertNotNull($card->messageId);
-        $this->channel->edit(AgentOwnersBroadcast::AGENT_OWNERS, $card->messageId, 'Истекло');
+        $this->messenger->edit(AgentOwnersBroadcast::AGENT_OWNERS, $card->messageId, 'Истекло');
         self::assertCount(4, array_filter($this->inner->log, static fn(array $e): bool => $e[0] === 'edit'), 'the card is edited by its own id too');
     }
 
@@ -82,38 +82,38 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
         $next = $this->members->createAgent('peer', Role::user());
         self::assertFalse($this->members->addAgentOwner($next->id), 'an agent is never an owner');
 
-        $sent = $this->channel->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Уведомление'));
+        $sent = $this->messenger->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Уведомление'));
 
         self::assertTrue($sent->success);
         self::assertSame([['100', 'Уведомление']], $this->sends());
     }
 
     public function testNoReachableAgentOwnerFails(): void {
-        $channel = new AgentOwnersBroadcast($this->inner, new AgentOwnerDirectory(new InMemoryMemberRepository(), 'telegram', ''), new InMemoryAgentOwnerCardRepository());
+        $messenger = new AgentOwnersBroadcast($this->inner, new AgentOwnerDirectory(new InMemoryMemberRepository(), 'telegram', ''), new InMemoryAgentOwnerCardRepository());
 
-        self::assertFalse($channel->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Уведомление'))->success);
+        self::assertFalse($messenger->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Уведомление'))->success);
         self::assertSame([], $this->sends());
     }
 
     public function testOtherChatsPassThrough(): void {
-        $this->channel->send(new OutgoingMessage('555', 'Привет'));
-        $this->channel->edit('555', '100', 'Пока');
+        $this->messenger->send(new OutgoingMessage('555', 'Привет'));
+        $this->messenger->edit('555', '100', 'Пока');
 
         self::assertSame([['send', '555', 'Привет'], ['edit', '100', 'Пока']], $this->inner->log);
     }
 
     public function testAPressThroughTheRouterNamesTheAgentOwner(): void {
         $this->secondAgentOwner();
-        $this->channel->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Разрешить?'));
-        $channel = $this->channel;
-        $handler = new class($channel) implements CallbackHandler {
-            public function __construct(private readonly AgentOwnersBroadcast $channel) {}
+        $this->messenger->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Разрешить?'));
+        $messenger = $this->messenger;
+        $handler = new class($messenger) implements CallbackHandler {
+            public function __construct(private readonly AgentOwnersBroadcast $messenger) {}
 
             public function handleCallback(IncomingCallback $callback): void {
-                $this->channel->edit($callback->chatId, $callback->messageId ?? '', 'Разрешено');
+                $this->messenger->edit($callback->chatId, $callback->messageId ?? '', 'Разрешено');
             }
         };
-        $router = new CallbackRouter($this->channel, new AgentOwnerDirectory($this->members, 'telegram', '100'), ['ap' => $handler]);
+        $router = new CallbackRouter($this->messenger, new AgentOwnerDirectory($this->members, 'telegram', '100'), ['ap' => $handler]);
 
         $router->handleCallback(new IncomingCallback('telegram', 'cb', '200', '200', 'Борис', '101', 'ap:1:a', 'u'));
 
@@ -125,16 +125,16 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
 
     public function testAnAgentOwnersPressOnAnOpenCardNamesThemToo(): void {
         $this->secondAgentOwner();
-        $this->channel->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Новый собеседник'));
-        $channel = $this->channel;
-        $handler = new class($channel) implements CallbackHandler {
-            public function __construct(private readonly AgentOwnersBroadcast $channel) {}
+        $this->messenger->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Новый собеседник'));
+        $messenger = $this->messenger;
+        $handler = new class($messenger) implements CallbackHandler {
+            public function __construct(private readonly AgentOwnersBroadcast $messenger) {}
 
             public function handleCallback(IncomingCallback $callback): void {
-                $this->channel->edit($callback->chatId, $callback->messageId ?? '', 'Роль: пользователь');
+                $this->messenger->edit($callback->chatId, $callback->messageId ?? '', 'Роль: пользователь');
             }
         };
-        $router = new CallbackRouter($this->channel, new AgentOwnerDirectory($this->members, 'telegram', '100'), ['pv' => $handler], openPrefixes: ['pv']);
+        $router = new CallbackRouter($this->messenger, new AgentOwnerDirectory($this->members, 'telegram', '100'), ['pv' => $handler], openPrefixes: ['pv']);
 
         $router->handleCallback(new IncomingCallback('telegram', 'cb', '200', '200', 'Борис', '101', 'pv:3:u', 'u'));
 
@@ -145,30 +145,30 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
     /** spec: brief/channels.md#возможности-канала — a chat of the WebSocket API gets the limits of its own channel */
     public function testCapabilitiesOfAWebsocketChatPassThrough(): void {
         $routing = new \Mercurius\Messenger\RoutingMessenger($this->inner, ['ws:' => new \Mercurius\Messenger\Websocket\WebsocketMessenger()]);
-        $channel = new AgentOwnersBroadcast($routing, new AgentOwnerDirectory($this->members, 'telegram', '100'), new InMemoryAgentOwnerCardRepository());
+        $messenger = new AgentOwnersBroadcast($routing, new AgentOwnerDirectory($this->members, 'telegram', '100'), new InMemoryAgentOwnerCardRepository());
 
-        self::assertInstanceOf(\Mercurius\Messenger\ChatCapabilities::class, $channel);
-        self::assertSame(\Mercurius\Messenger\Websocket\WebsocketMessenger::TEXT_MAX, $channel->capabilitiesOf('ws:p1')->maxMessageLength);
-        self::assertSame(\Mercurius\Messenger\ChatType::Private, $channel->kindOf('ws:p1'));
+        self::assertInstanceOf(\Mercurius\Messenger\ChatCapabilities::class, $messenger);
+        self::assertSame(\Mercurius\Messenger\Websocket\WebsocketMessenger::TEXT_MAX, $messenger->capabilitiesOf('ws:p1')->maxMessageLength);
+        self::assertSame(\Mercurius\Messenger\ChatType::Private, $messenger->kindOf('ws:p1'));
     }
 
     public function testFilesFromTheDiskGoThroughTheInnerChannel(): void {
         $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'owners-' . bin2hex(random_bytes(4));
         file_put_contents($path, 'отчёт');
         try {
-            self::assertInstanceOf(\Mercurius\Messenger\FileUploads::class, $this->channel);
-            $sent = $this->channel->sendMediaFrom('100', \Mercurius\Messenger\MediaKind::Document, 'a.txt', $path);
+            self::assertInstanceOf(\Mercurius\Messenger\FileUploads::class, $this->messenger);
+            $sent = $this->messenger->sendMediaFrom('100', \Mercurius\Messenger\MediaKind::Document, 'a.txt', $path);
         } finally {
             unlink($path);
         }
 
         self::assertTrue($sent->success);
         self::assertSame(['a.txt'], $this->inner->streamed);
-        self::assertSame($this->inner->uploadLimit, $this->channel->uploadLimit());
+        self::assertSame($this->inner->uploadLimit, $this->messenger->uploadLimit());
     }
 
     public function testKindOfAgentOwnersIsPrivate(): void {
-        self::assertSame(\Mercurius\Messenger\ChatType::Private, $this->channel->kindOf(AgentOwnersBroadcast::AGENT_OWNERS));
+        self::assertSame(\Mercurius\Messenger\ChatType::Private, $this->messenger->kindOf(AgentOwnersBroadcast::AGENT_OWNERS));
     }
 
     /** A button the channel refused is a line in the log: the card is lost, and nobody would know why. */
@@ -180,10 +180,10 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
                 $this->records[] = [$level, (string) $message];
             }
         };
-        $channel = new AgentOwnersBroadcast($this->inner, new AgentOwnerDirectory($this->members, 'telegram', '100'), new InMemoryAgentOwnerCardRepository(), $logger);
+        $messenger = new AgentOwnersBroadcast($this->inner, new AgentOwnerDirectory($this->members, 'telegram', '100'), new InMemoryAgentOwnerCardRepository(), $logger);
         $this->inner->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::BadFormat, 'button data over 64 bytes');
 
-        $channel->send(new OutgoingMessage('100', 'Карточка', buttons: [[new Button('Да', 'ap:1:a')]]));
+        $messenger->send(new OutgoingMessage('100', 'Карточка', buttons: [[new Button('Да', 'ap:1:a')]]));
 
         self::assertCount(1, $logger->records);
         self::assertSame(\Psr\Log\LogLevel::WARNING, $logger->records[0][0]);

@@ -216,13 +216,13 @@ final class ServerToolsTest extends AsyncTestCase {
         $stack->say('добавь сервер, вот ключ sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef');
         $stack->scheduler->awaitIdle();
 
-        self::assertCount(1, $stack->channel->deleted);
+        self::assertCount(1, $stack->messenger->deleted);
         $last = array_slice($stack->llm->requests[0]->messages, -1)[0] ?? null;
         self::assertNotNull($last);
         $seen = $last->content;
         self::assertStringNotContainsString('0123456789abcdef0123', $seen);
         self::assertMatchesRegularExpression('/в хранилище секретов как «msg-\d+»/u', $seen);
-        $name = 'msg-' . $stack->channel->deleted[0][1];
+        $name = 'msg-' . $stack->messenger->deleted[0][1];
         self::assertStringContainsString('0123456789abcdef0123', (string) $this->vault->reveal($name, $this->agentOwner));
     }
 }

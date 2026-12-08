@@ -37,11 +37,11 @@ final class PromptBuilderTest extends TestCase {
         $agentOwner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Owner');
         $at = new \DateTimeImmutable('2026-11-18 10:00 UTC');
 
-        self::assertStringContainsString('WebSocket API', \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, channel: 'ws'));
-        self::assertStringNotContainsString('WebSocket API', \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, channel: 'telegram'));
-        self::assertStringContainsString(\Mercurius\I18n\t('agent.prompt_builder.channel_slack'), \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, channel: 'slack'));
-        self::assertStringContainsString('/mercurius', \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, channel: 'slack'));
-        self::assertStringNotContainsString('/mercurius', \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, channel: 'telegram'));
+        self::assertStringContainsString('WebSocket API', \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, messenger: 'ws'));
+        self::assertStringNotContainsString('WebSocket API', \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, messenger: 'telegram'));
+        self::assertStringContainsString(\Mercurius\I18n\t('agent.prompt_builder.channel_slack'), \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, messenger: 'slack'));
+        self::assertStringContainsString('/mercurius', \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, messenger: 'slack'));
+        self::assertStringNotContainsString('/mercurius', \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, messenger: 'telegram'));
     }
 
     public function testEachMessengerTellsItsOwnWays(): void {
@@ -49,17 +49,17 @@ final class PromptBuilderTest extends TestCase {
         $at = new \DateTimeImmutable('2026-11-18 10:00 UTC');
         $lines = ['telegram' => 'agent.prompt_builder.channel_telegram', 'slack' => 'agent.prompt_builder.channel_slack', 'ws' => 'agent.prompt_builder.channel_ws'];
 
-        foreach ($lines as $channel => $key) {
-            $prompt = \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, channel: $channel);
+        foreach ($lines as $messenger => $key) {
+            $prompt = \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, messenger: $messenger);
             foreach ($lines as $other => $otherKey) {
-                if ($other === $channel) {
-                    self::assertStringContainsString(\Mercurius\I18n\t($otherKey), $prompt, $channel);
+                if ($other === $messenger) {
+                    self::assertStringContainsString(\Mercurius\I18n\t($otherKey), $prompt, $messenger);
                 } else {
-                    self::assertStringNotContainsString(\Mercurius\I18n\t($otherKey), $prompt, $channel . ' / ' . $other);
+                    self::assertStringNotContainsString(\Mercurius\I18n\t($otherKey), $prompt, $messenger . ' / ' . $other);
                 }
             }
         }
-        $none = \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, channel: '');
+        $none = \OpenCCK\App\Agent\PromptBuilder::system($agentOwner, $at, messenger: '');
         foreach ($lines as $key) {
             self::assertStringNotContainsString(\Mercurius\I18n\t($key), $none);
         }

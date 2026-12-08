@@ -27,8 +27,8 @@ use function Mercurius\I18n\t;
  */
 final class PublicChannelRegistry implements MembershipHandler, PostHandler {
     public function __construct(
-        private readonly PublicChannelRepository $channels,
-        private readonly Messenger $channel,
+        private readonly PublicChannelRepository $publicChannels,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly LoggerInterface $logger,
     ) {}
@@ -41,7 +41,7 @@ final class PublicChannelRegistry implements MembershipHandler, PostHandler {
         $admin = $creator || $change->status === 'administrator';
         $right = static fn(string $name): bool => $creator || ($admin && ($change->rights[$name] ?? false));
         $now = new PublicChannel(
-            $change->channel,
+            $change->messenger,
             $change->chatId,
             mb_substr($change->chatTitle ?? $change->chatId, 0, 200),
             $right('can_post_messages'),
@@ -49,7 +49,7 @@ final class PublicChannelRegistry implements MembershipHandler, PostHandler {
             $right('can_delete_messages'),
             $right('can_post_messages'),
         );
-        $before = $this->channels->save($now);
+        $before = $this->publicChannels->save($now);
         $this->logger->notice('Channel rights recorded', ['chat' => $now->chatId, 'available' => $now->available, 'rights' => $now->rights()]);
         $changed = $before !== null && $before->rights() !== $now->rights();
         $text = match (true) {
@@ -63,11 +63,11 @@ final class PublicChannelRegistry implements MembershipHandler, PostHandler {
             default => null,
         };
         if ($text !== null) {
-            $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text));
+            $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text));
         }
     }
 
     public function handlePost(IncomingPost $post): void {
-        $this->channels->savePost($post->channel, $post->chatId, $post->messageId, $post->text, $post->postedAt, $post->isEdited);
+        $this->publicChannels->savePost($post->messenger, $post->chatId, $post->messageId, $post->text, $post->postedAt, $post->isEdited);
     }
 }

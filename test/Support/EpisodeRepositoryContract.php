@@ -15,7 +15,7 @@ use OpenCCK\Domain\Repository\EpisodeRepository;
 abstract class EpisodeRepositoryContract extends AsyncTestCase {
     protected EpisodeRepository $episodes;
 
-    abstract protected function conversation(string $channel, string $chatId): int;
+    abstract protected function conversation(string $messenger, string $chatId): int;
 
     abstract protected function message(int $conversationId, string $role, string $content): int;
 

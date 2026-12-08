@@ -19,7 +19,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  * a user, an admin, or a refusal.
  */
 final class AgentRequestsTest extends AsyncTestCase {
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private InMemoryPeerRepository $peers;
     private InMemoryMemberRepository $members;
     private AgentRequests $requests;
@@ -29,13 +29,13 @@ final class AgentRequestsTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->peers = new InMemoryPeerRepository();
         $this->members = new InMemoryMemberRepository();
         $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $this->transcript = new \OpenCCK\Test\Support\InMemoryTranscriptRepository();
-        $this->requests = new AgentRequests($this->peers, $this->members, $this->channel, '42', maxPending: 2, retryDelays: [], conversations: $this->conversations, transcript: $this->transcript);
+        $this->requests = new AgentRequests($this->peers, $this->members, $this->messenger, '42', maxPending: 2, retryDelays: [], conversations: $this->conversations, transcript: $this->transcript);
         $this->fingerprint = AgentIdentity::generate()->fingerprint();
     }
 
@@ -49,12 +49,12 @@ final class AgentRequestsTest extends AsyncTestCase {
 
         self::assertStringContainsString($this->fingerprint, $why);
         self::assertStringContainsString('owner', $why);
-        $cards = $this->channel->texts('send');
+        $cards = $this->messenger->texts('send');
         self::assertCount(1, $cards, 'one card per key');
         self::assertStringContainsString('claude-tester', $cards[0]);
         self::assertStringContainsString('https://tester.example', $cards[0]);
         self::assertStringContainsString($this->fingerprint, $cards[0]);
-        $buttons = array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, $this->channel->buttons['100'][0] ?? []);
+        $buttons = array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, $this->messenger->buttons['100'][0] ?? []);
         self::assertSame(['pa:1:u', 'pa:1:r'], $buttons, 'an agent is never offered an owner role');
         self::assertNull($this->peers->memberByFingerprint($this->fingerprint), 'not let in before the owner decides');
     }
@@ -71,8 +71,8 @@ final class AgentRequestsTest extends AsyncTestCase {
         self::assertNotNull($id);
         $agent = $this->members->find($id);
         self::assertSame([MemberType::Agent, Role::user(), 'claude-tester'], [$agent?->type, $agent?->role, $agent?->displayName]);
-        self::assertSame('edit', $this->channel->log[1][0] ?? null, 'the card shows the decision');
-        self::assertNotNull($this->channel->answers[2][1] ?? null, 'a second press is already decided');
+        self::assertSame('edit', $this->messenger->log[1][0] ?? null, 'the card shows the decision');
+        self::assertNotNull($this->messenger->answers[2][1] ?? null, 'a second press is already decided');
         self::assertSame(Role::user(), $this->members->find($id)?->role, 'the second press changes nothing');
     }
 
@@ -88,7 +88,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         self::assertSame($agent->id, $this->peers->memberByFingerprint($this->fingerprint), 'the key is its agent again');
         self::assertCount($before, $this->members->all(), 'no second member for the same key');
         self::assertStringContainsString('mercurius', implode("
-", $this->channel->texts('edit')));
+", $this->messenger->texts('edit')));
     }
 
     public function testATakenNameGetsATailOfTheKey(): void {
@@ -111,7 +111,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         $why = $this->requests->knock($this->fingerprint, 'pest', '', 'ws');
 
         self::assertStringContainsString('refused', $why);
-        self::assertCount(1, $this->channel->texts('send'));
+        self::assertCount(1, $this->messenger->texts('send'));
         self::assertNull($this->peers->memberByFingerprint($this->fingerprint));
     }
 
@@ -122,23 +122,23 @@ final class AgentRequestsTest extends AsyncTestCase {
         $why = $this->requests->knock($this->fingerprint, 'c', '', 'ws');
 
         self::assertStringContainsString('later', $why);
-        self::assertCount(2, $this->channel->texts('send'));
+        self::assertCount(2, $this->messenger->texts('send'));
     }
 
     public function testACardThatDidNotReachTheAgentOwnerIsSentOnTheNextKnock(): void {
-        $this->channel->sendResults = [\Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'down')];
+        $this->messenger->sendResults = [\Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'down')];
 
         $this->requests->knock($this->fingerprint, 'tester', '', 'ws');
         $this->requests->knock($this->fingerprint, 'tester', '', 'ws');
 
-        self::assertCount(1, $this->channel->texts('send'));
+        self::assertCount(1, $this->messenger->texts('send'));
     }
 
     public function testTheCardSaysWhoConnectsToWhomAndShowsNoPreviewOfTheClaimedAddress(): void {
         $this->requests->knock($this->fingerprint, 'mercurius-second', 'https://mercurius-second.example', 'ws');
 
-        self::assertStringContainsString('Ко мне подключается агент', $this->channel->texts('send')[0] ?? '');
-        self::assertTrue($this->channel->previewsOff[0] ?? false, 'the address is the agent\'s own words: Telegram must not open it');
+        self::assertStringContainsString('Ко мне подключается агент', $this->messenger->texts('send')[0] ?? '');
+        self::assertTrue($this->messenger->previewsOff[0] ?? false, 'the address is the agent\'s own words: Telegram must not open it');
     }
 
     public function testTheAgentKnowsAboutTheCardAndTheDecision(): void {
@@ -160,6 +160,6 @@ final class AgentRequestsTest extends AsyncTestCase {
         self::assertSame('mercurius-neighbour', AgentRequests::nameFrom(AgentRequests::nameOfUrl('https://mercurius-neighbour.srv.example.com/'), $this->fingerprint));
 
         $this->requests->knock($this->fingerprint, 'x', "javascript:alert(1)\n", 'ws');
-        self::assertStringNotContainsString('javascript', $this->channel->texts('send')[0] ?? '');
+        self::assertStringNotContainsString('javascript', $this->messenger->texts('send')[0] ?? '');
     }
 }

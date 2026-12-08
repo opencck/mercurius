@@ -58,12 +58,12 @@ final class GroupIgnoreTool implements Tool {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $meta = $this->conversations->meta($context->conversationId);
-        if ($meta === null || $this->groups->find($meta->channel, $meta->chatId) === null) {
+        if ($meta === null || $this->groups->find($meta->messenger, $meta->chatId) === null) {
             return ToolResult::error(t('tool.group_ignore.group_only'));
         }
         $action = Args::string($args, 'action') ?? 'list';
         if ($action === 'list') {
-            $list = $this->ignores->list($meta->channel, $meta->chatId);
+            $list = $this->ignores->list($meta->messenger, $meta->chatId);
             return ToolResult::ok($list === [] ? t('tool.group_ignore.empty') : t('tool.group_ignore.list') . ' ' . implode(', ', $list));
         }
         // the old name of the parameter is read for one release
@@ -73,10 +73,10 @@ final class GroupIgnoreTool implements Tool {
             return ToolResult::error(t('tool.group_ignore.bad_who'));
         }
         if ($action === 'add') {
-            $this->ignores->add($meta->channel, $meta->chatId, $sender, $context->member->id);
+            $this->ignores->add($meta->messenger, $meta->chatId, $sender, $context->member->id);
             return ToolResult::ok(sprintf(t('tool.group_ignore.added'), $sender));
         }
-        return $this->ignores->remove($meta->channel, $meta->chatId, $sender)
+        return $this->ignores->remove($meta->messenger, $meta->chatId, $sender)
             ? ToolResult::ok(sprintf(t('tool.group_ignore.removed'), $sender))
             : ToolResult::error(sprintf(t('tool.group_ignore.not_listed'), $sender));
     }

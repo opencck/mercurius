@@ -30,29 +30,29 @@ final class RunFeedback implements CallbackHandler {
         private readonly RunRepository $runs,
         private readonly MemberRepository $members,
         private readonly RunFeedbackRepository $feedback,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('/^' . self::PREFIX . ':(\\d+):(up|down)$/', $callback->data, $m) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $run = $this->runs->find((int) $m[1]);
-        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
         if ($run === null || $presser === null || ($presser->id !== $run->memberId && !$presser->isAgentOwner())) {
-            $this->channel->answerCallback($callback->callbackId, t('feedback.not_yours'));
+            $this->messenger->answerCallback($callback->callbackId, t('feedback.not_yours'));
             return;
         }
         try {
             $this->feedback->record($run->id, $presser->id, $m[2] === 'up', new DateTimeImmutable());
         } catch (Throwable $e) {
             $this->logger->warning('Feedback was not recorded', ['run' => $run->id, 'error' => $e::class]);
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $this->logger->info('Feedback on an answer', ['run' => $run->id, 'up' => $m[2] === 'up']);
-        $this->channel->answerCallback($callback->callbackId, t('feedback.thanks'));
+        $this->messenger->answerCallback($callback->callbackId, t('feedback.thanks'));
     }
 }

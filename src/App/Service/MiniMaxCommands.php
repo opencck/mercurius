@@ -27,7 +27,7 @@ final class MiniMaxCommands {
     /** @param (Closure(): void)|null $signedIn called once the sign-in succeeds: the subscription's models load at once */
     public function __construct(
         private readonly MiniMaxAccount $account,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly ?Closure $signedIn = null,
     ) {}
@@ -57,10 +57,10 @@ final class MiniMaxCommands {
                 if ($this->signedIn !== null) {
                     ($this->signedIn)();
                 }
-                $this->channel->send(new OutgoingMessage($chatId, t('minimax.done')));
+                $this->messenger->send(new OutgoingMessage($chatId, t('minimax.done')));
             } catch (Throwable $e) {
                 $this->logger->warning('MiniMax sign-in not finished', ['error' => $e::class, 'message' => mb_substr($e->getMessage(), 0, 200)]);
-                $this->channel->send(new OutgoingMessage($chatId, t('minimax.failed')));
+                $this->messenger->send(new OutgoingMessage($chatId, t('minimax.failed')));
             } finally {
                 $this->waiting = false;
             }

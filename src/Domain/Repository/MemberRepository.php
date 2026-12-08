@@ -14,7 +14,7 @@ interface MemberRepository {
     /** @return list<Member> every member, by id */
     public function all(): array;
 
-    public function findByMessengerAccount(string $channel, string $externalId): ?Member;
+    public function findByMessengerAccount(string $messenger, string $externalId): ?Member;
 
     /**
      * The first owner of the agent: the one ownership was last passed to while it was passed whole, else the earliest
@@ -49,10 +49,10 @@ interface MemberRepository {
     public function formerAgentOwners(): array;
 
     /** The member's account in a channel (in Telegram, the user id), or null when they have none there. */
-    public function externalId(int $memberId, string $channel): ?string;
+    public function externalId(int $memberId, string $messenger): ?string;
 
     /** Gives the member an identity in a channel; an identity that already exists is kept as it is. */
-    public function bindMessengerAccount(int $memberId, string $channel, string $externalId): void;
+    public function bindMessengerAccount(int $memberId, string $messenger, string $externalId): void;
 
     /**
      * spec: brief/participants.md#связь-аккаунтов — the accounts of a member, one per messenger
@@ -62,7 +62,7 @@ interface MemberRepository {
     public function messengerAccounts(int $memberId): array;
 
     /** The person wrote from this account at this moment; an account of nobody changes nothing. */
-    public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void;
+    public function seen(string $messenger, string $externalId, \DateTimeImmutable $at): void;
 
     /**
      * The channels a member wrote from, the last one first; channels never written from are not listed.
@@ -72,20 +72,20 @@ interface MemberRepository {
     public function lastSeen(int $memberId): array;
 
     /** The account passes to a member: added when it is nobody's, taken from its holder otherwise. */
-    public function moveMessengerAccount(string $channel, string $externalId, int $to): void;
+    public function moveMessengerAccount(string $messenger, string $externalId, int $to): void;
 
     /** Unbinds the account of a member in a channel; false — they have none there, or it is their last one. */
-    public function unbindMessengerAccount(int $memberId, string $channel): bool;
+    public function unbindMessengerAccount(int $memberId, string $messenger): bool;
 
     /**
      * The member of the account from the configuration: an existing one as it is, else a new administrator (a person).
      *
      * spec: brief/participants.md#свои-роли — on the first start TELEGRAM_AGENT_OWNER_ID becomes an administrator
      */
-    public function ensureAgentOwner(string $channel, string $externalId, ?string $displayName): Member;
+    public function ensureAgentOwner(string $messenger, string $externalId, ?string $displayName): Member;
 
     /** Creates a pending visitor (a person) and binds the identity; returns the existing member when the identity is taken. */
-    public function createVisitor(string $channel, string $externalId, ?string $displayName): Member;
+    public function createVisitor(string $messenger, string $externalId, ?string $displayName): Member;
 
     /**
      * A connecting agent of the network under its name (channel "a2a"); an existing one keeps its id and gets the role.

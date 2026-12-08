@@ -62,7 +62,7 @@ if ($telegram->enabled && $telegram->apiUrl !== null && !is_file($cloudLoggedOut
 }
 $logger->info('Telegram route', ['proxy' => $telegram->route() === null ? 'direct' : (str_starts_with($telegram->route(), 'vless') ? 'vless' : 'proxy'), 'api' => $telegram->apiUrl ?? 'cloud']);
 // spec: brief/operations.md#второй-канал-websocket-api — chats ws:… go to the WebSocket API, the rest to Telegram
-$wsChannel = new \Mercurius\Messenger\Websocket\WebsocketMessenger();
+$wsMessenger = new \Mercurius\Messenger\Websocket\WebsocketMessenger();
 // spec: brief/channels.md#slack-подключение — Slack is on when both tokens are set; its chats are slack:…; the route is
 // SLACK_PROXY (direct — none), else the proxy of the installation
 $slackGateway = null;
@@ -80,16 +80,16 @@ $slackSigningSecret = $slackGateway !== null && strtolower(\OpenCCK\Infrastructu
     : null;
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — Telegram off: its place in the routing is a channel that
 //       refuses, so a message for a Telegram chat fails instead of going out
-$channel = new \Mercurius\Messenger\RoutingMessenger($telegramApi !== null ? new TelegramMessenger($telegramApi, logger: $logger) : new \OpenCCK\Infrastructure\Messenger\OffMessenger(TelegramMessenger::NAME), [\Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX => $wsChannel, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::PREFIX => $slackGateway->channel])]);
+$messenger = new \Mercurius\Messenger\RoutingMessenger($telegramApi !== null ? new TelegramMessenger($telegramApi, logger: $logger) : new \OpenCCK\Infrastructure\Messenger\OffMessenger(TelegramMessenger::NAME), [\Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX => $wsMessenger, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::PREFIX => $slackGateway->messenger])]);
 // the names of the messenger channels of the instance (not the agent network, not jobs)
-$messengerChannels = [...($telegram->enabled ? [TelegramMessenger::NAME] : []), \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::NAME])];
+$connectedMessengers = [...($telegram->enabled ? [TelegramMessenger::NAME] : []), \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::NAME])];
 // spec: brief/channels.md#домашний-канал — where a member is reached when no chat is given
-$homeChannel = \OpenCCK\App\Service\HomeMessenger::choose($settingsService->current('HOME_CHANNEL'), $messengerChannels);
+$homeMessenger = \OpenCCK\App\Service\HomeMessenger::choose($settingsService->current('HOME_CHANNEL'), $connectedMessengers);
 \OpenCCK\App\Service\HomeMessenger::usePrefixes([\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME => \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX, \Mercurius\Messenger\Slack\SlackMessenger::NAME => \Mercurius\Messenger\Slack\SlackMessenger::PREFIX]);
-$agentOwnerDirectory->useHome($homeChannel, $agentOwnerAccounts->in($homeChannel), $messengerChannels);
+$agentOwnerDirectory->useHome($homeMessenger, $agentOwnerAccounts->in($homeMessenger), $connectedMessengers);
 // spec: brief/channels.md#место-и-вид-чата — whether a place is shared is the word of its channel
-\OpenCCK\App\Service\PlaceKind::use($channel->kindOf(...));
+\OpenCCK\App\Service\PlaceKind::use($messenger->kindOf(...));
 // spec: brief/channels.md#slack-каналы-и-треды — a forum topic is a place of its own, a thread of Slack is its channel
-\OpenCCK\App\Service\PlaceKind::useTopics(static fn(string $chatId): bool => $channel->capabilitiesOf($chatId)->topics);
+\OpenCCK\App\Service\PlaceKind::useTopics(static fn(string $chatId): bool => $messenger->capabilitiesOf($chatId)->topics);
 // spec: brief/participants.md#свои-роли — the chat of the owners: a card or a notice for the owner reaches every owner
-$channel = new \OpenCCK\App\Service\AgentOwnersBroadcast($channel, $agentOwnerDirectory, new \OpenCCK\Infrastructure\Repository\PostgresAgentOwnerCardRepository($db), $logger);
+$messenger = new \OpenCCK\App\Service\AgentOwnersBroadcast($messenger, $agentOwnerDirectory, new \OpenCCK\Infrastructure\Repository\PostgresAgentOwnerCardRepository($db), $logger);

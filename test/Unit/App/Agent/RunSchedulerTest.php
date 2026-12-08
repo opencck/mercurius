@@ -27,7 +27,7 @@ final class RunSchedulerTest extends AsyncTestCase {
         $stack->say('привет');
         $stack->scheduler->awaitIdle();
 
-        $edits = $stack->channel->texts('edit');
+        $edits = $stack->messenger->texts('edit');
         self::assertSame('Привет!', end($edits));
         self::assertSame(RunStatus::Done, $stack->runs->runs[1]->status);
         self::assertNotNull($stack->conversations->meta(1)?->systemPrompt);
@@ -89,7 +89,7 @@ final class RunSchedulerTest extends AsyncTestCase {
         self::assertNotNull($meta);
         $member = $stack->members->find($run->memberId);
         self::assertNotNull($member);
-        $stack->conversations->close($meta->channel, $meta->chatId, $meta->threadId);
+        $stack->conversations->close($meta->messenger, $meta->chatId, $meta->threadId);
         $delivered = [];
 
         $stack->scheduler->deliver($member, $run->conversationId, 'отчёт воркеров', static function (int $runId) use (&$delivered): void {
@@ -171,7 +171,7 @@ final class RunSchedulerTest extends AsyncTestCase {
 
         self::assertSame(RunStatus::Failed, $stack->runs->find($worker->id)?->status);
         self::assertSame([], $stack->llm->requests);
-        self::assertSame([], $stack->channel->texts('send'));
+        self::assertSame([], $stack->messenger->texts('send'));
     }
 
     public function testResumeRerunsInterruptedRead(): void {
@@ -185,7 +185,7 @@ final class RunSchedulerTest extends AsyncTestCase {
 
         self::assertCount(1, $tool->calls);
         self::assertSame(RunStatus::Done, $stack->runs->runs[1]->status);
-        self::assertContains('Продолжаю задачу после перезапуска.', $stack->channel->texts('send'));
+        self::assertContains('Продолжаю задачу после перезапуска.', $stack->messenger->texts('send'));
     }
 
     public function testResumeDoesNotRepeatInterruptedWrite(): void {
@@ -226,7 +226,7 @@ final class RunSchedulerTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         self::assertSame(StopReason::Stopped, $stack->runs->runs[1]->stopReason);
-        self::assertContains('Остановлено.', $stack->channel->texts('edit'));
+        self::assertContains('Остановлено.', $stack->messenger->texts('edit'));
     }
 
     public function testToolStepIsShownInStatus(): void {
@@ -236,6 +236,6 @@ final class RunSchedulerTest extends AsyncTestCase {
         $stack->say('найди');
         $stack->scheduler->awaitIdle();
 
-        self::assertContains('Выполняю search: {"q":"x"} …', $stack->channel->texts('edit'));
+        self::assertContains('Выполняю search: {"q":"x"} …', $stack->messenger->texts('edit'));
     }
 }

@@ -30,15 +30,15 @@ final class ModelsCommandTest extends AsyncTestCase {
         $roles->set('cheap', 'openrouter:x/other', 'вторая модель для сравнения', $agentOwner, false);
 
         $stack->say('/models');
-        $list = implode("\n", $stack->channel->texts('send'));
+        $list = implode("\n", $stack->messenger->texts('send'));
         self::assertStringContainsString('cheap: openrouter:x/other', $list);
         self::assertStringContainsString('#1 cheap → openrouter:x/tools', $list);
 
         $stack->say('/models rollback 1');
         self::assertSame('openrouter:x/tools', (string) $roles->model('cheap'));
-        self::assertStringContainsString('#1', $stack->channel->texts('send')[1] ?? '');
+        self::assertStringContainsString('#1', $stack->messenger->texts('send')[1] ?? '');
 
-        $lists = static fn(): int => count(array_filter($stack->channel->texts('send'), static fn(string $t): bool => str_contains($t, 'cheap: openrouter')));
+        $lists = static fn(): int => count(array_filter($stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'cheap: openrouter')));
         $before = $lists();
         $stack->say('/models', '77');
         self::assertSame($before, $lists(), 'someone else does not get the list');
@@ -60,6 +60,6 @@ final class ModelsCommandTest extends AsyncTestCase {
 
         $stack->say('/models');
 
-        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('model.lists.paused_plan'), 'openrouter:x/tools', gmdate('Y-m-d H:i', $until) . ' UTC'), implode("\n", $stack->channel->texts('send')));
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('model.lists.paused_plan'), 'openrouter:x/tools', gmdate('Y-m-d H:i', $until) . ' UTC'), implode("\n", $stack->messenger->texts('send')));
     }
 }

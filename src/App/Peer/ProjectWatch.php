@@ -22,7 +22,7 @@ use function Mercurius\I18n\t;
  */
 final class ProjectWatch {
     /** the chats of agents: the place of the working project of an agent is `a2a-<agent>` there */
-    private const CHANNEL = A2aServer::CHANNEL;
+    private const MESSENGER = A2aServer::MESSENGER;
 
     public function __construct(
         private readonly ProjectRepository $projects,
@@ -79,24 +79,24 @@ final class ProjectWatch {
 
     /** Makes the project the working one of the agent: its next tasks run there. Entering is also listening. */
     public function enter(Member $agent, Project $project): void {
-        $this->projects->activate(self::CHANNEL, self::home($agent), $project->id);
+        $this->projects->activate(self::MESSENGER, self::home($agent), $project->id);
         $this->links->subscribe($project->id, $agent->id);
     }
 
     public function leave(Member $agent): bool {
-        if ($this->projects->active(self::CHANNEL, self::home($agent)) === null) {
+        if ($this->projects->active(self::MESSENGER, self::home($agent)) === null) {
             return false;
         }
-        $this->projects->activate(self::CHANNEL, self::home($agent), null);
+        $this->projects->activate(self::MESSENGER, self::home($agent), null);
         return true;
     }
 
     /** The working project of the agent, while it may still work with it. */
     public function working(Member $agent): ?Project {
-        $project = $this->projects->active(self::CHANNEL, self::home($agent));
+        $project = $this->projects->active(self::MESSENGER, self::home($agent));
         if ($project !== null && $this->levelOf($project, $agent) === null) {
             // the access was taken back: the agent is out of the project
-            $this->projects->activate(self::CHANNEL, self::home($agent), null);
+            $this->projects->activate(self::MESSENGER, self::home($agent), null);
             return null;
         }
         return $project;
@@ -118,7 +118,7 @@ final class ProjectWatch {
             $project = $this->working($agent);
         }
         if ($project !== null) {
-            $this->projects->activate(self::CHANNEL, $chatId, $project->id);
+            $this->projects->activate(self::MESSENGER, $chatId, $project->id);
         }
         return null;
     }

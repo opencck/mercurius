@@ -45,8 +45,8 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         private readonly EnrollCodes $codes,
         private readonly ConversationRepository $conversations,
         private readonly MemberRepository $members,
-        private readonly Messenger $channel,
-        private readonly string $channelName,
+        private readonly Messenger $messenger,
+        private readonly string $messengerName,
         /** the address of the agent (APP_URL); null — the entrance is off */
         private readonly ?string $server,
         /** the fingerprint of the server's key; null — no vault to keep the key in, the entrance is off */
@@ -110,7 +110,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
             return ToolResult::error(t('tool.machine_connect.no_right'));
         }
         $meta = $this->conversations->meta($context->conversationId);
-        $private = HomeMessenger::personChat($this->members, $sender->id, $this->channelName);
+        $private = HomeMessenger::personChat($this->members, $sender->id, $this->messengerName);
         if ($meta === null || $private === null) {
             return ToolResult::error(t('tool.machine_connect.no_chat'));
         }
@@ -127,13 +127,13 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         }
         $until = gmdate('H:i', time() + EnrollCodes::TTL) . ' UTC';
         $text = sprintf(t('tool.machine_connect.command'), $this->server, $this->serverKey, $until, $command, t('tool.machine_connect.shell_' . $os));
-        $sent = $this->channel->send(new OutgoingMessage($private[1], $text, parseMode: ParseMode::Markdown, disableLinkPreview: true));
+        $sent = $this->messenger->send(new OutgoingMessage($private[1], $text, parseMode: ParseMode::Markdown, disableLinkPreview: true));
         if (!$sent->success) {
             return ToolResult::error(t('tool.machine_connect.not_sent'));
         }
         // spec: brief/connections.md#регистрация-машины — the group learns only that the command went to the private chat
         if ($meta->chatId !== $private[1]) {
-            $this->channel->send(new OutgoingMessage($meta->chatId, sprintf(t('tool.machine_connect.in_private'), $sender->displayName ?? '#' . $sender->id), threadId: $meta->threadId === '' ? null : $meta->threadId));
+            $this->messenger->send(new OutgoingMessage($meta->chatId, sprintf(t('tool.machine_connect.in_private'), $sender->displayName ?? '#' . $sender->id), threadId: $meta->threadId === '' ? null : $meta->threadId));
         }
         return ToolResult::ok(sprintf(t('tool.machine_connect.sent'), $until));
     }

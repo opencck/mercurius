@@ -13,11 +13,11 @@ final class PostgresAnswerDeliveryRepository implements AnswerDeliveryRepository
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function open(?int $runId, string $channel, string $chatId, ?string $threadId, ?string $replyTo, string $text, string $parseMode, ?int $createdAt = null): int {
+    public function open(?int $runId, string $messenger, string $chatId, ?string $threadId, ?string $replyTo, string $text, string $parseMode, ?int $createdAt = null): int {
         $row = $this->db->execute(
             'INSERT INTO delivery_obligations (run_id, channel, chat_id, thread_id, reply_to, text, parse_mode, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, coalesce(to_timestamp(?::bigint), now())) RETURNING id',
-            [$runId, $channel, $chatId, $threadId, $replyTo, $text, $parseMode, $createdAt],
+            [$runId, $messenger, $chatId, $threadId, $replyTo, $text, $parseMode, $createdAt],
         )->fetchRow();
         $id = $row['id'] ?? null;
         return is_int($id) ? $id : 0;

@@ -33,7 +33,7 @@ final class SshKeyCommands {
 
     /** @param Closure(Member): ?SandboxLimits $limits the sandbox of a member; null — none */
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly Sandbox $sandbox,
         private readonly SshKeyRepository $keys,
         private readonly Closure $limits,
@@ -54,7 +54,7 @@ final class SshKeyCommands {
         if ($file->size !== null && $file->size > self::MAX_BYTES) {
             return t('sshkey.not_a_key');
         }
-        $bytes = $this->channel->download($file->fileId, self::MAX_BYTES);
+        $bytes = $this->messenger->download($file->fileId, self::MAX_BYTES);
         if ($bytes === null) {
             return t('sshkey.not_a_key');
         }

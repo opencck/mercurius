@@ -47,7 +47,7 @@ final class ProjectArchive {
     /** spec: brief/channels.md#домашний-канал — the messenger the jobs of an imported project report to */
     private string $home = \OpenCCK\App\Service\HomeMessenger::PREFERRED;
 
-    public function useHomeChannel(string $home): self {
+    public function useHomeMessenger(string $home): self {
         $this->home = $home;
         return $this;
     }

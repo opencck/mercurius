@@ -47,7 +47,7 @@ final class ProjectWatchTest extends AsyncTestCase {
     private AgentStack $stack;
     private InMemoryProjectRepository $projects;
     private InMemoryProjectLinkRepository $links;
-    private ProjectWatch $channels;
+    private ProjectWatch $messengers;
     private Member $agentOwner;
     private Member $agent;
     private Member $other;
@@ -63,7 +63,7 @@ final class ProjectWatchTest extends AsyncTestCase {
         $this->other = $this->stack->members->createAgent('visitor', Role::user());
         $this->projects = new InMemoryProjectRepository();
         $this->links = new InMemoryProjectLinkRepository();
-        $this->channels = new ProjectWatch($this->projects, $this->links);
+        $this->messengers = new ProjectWatch($this->projects, $this->links);
         $this->project = $this->projects->create('Job Hunt', 'работа');
         $this->projects->share($this->project->id, $this->agent->id, 'full', null);
     }
@@ -85,7 +85,7 @@ final class ProjectWatchTest extends AsyncTestCase {
             AgentIdentity::generate(),
             'entrance-token-entrance-token',
         );
-        $server->useProjects($this->channels);
+        $server->useProjects($this->messengers);
         return $server;
     }
 
@@ -134,7 +134,7 @@ final class ProjectWatchTest extends AsyncTestCase {
         $server = $this->server();
         self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, self::errorOf($this->call($server, $this->agent, 'ListPlaces'))['code'], 'no places without AgentPlaces');
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
-        $server->useAgentPlaces(new \OpenCCK\App\Peer\PeerPlaceAccesses(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram'));
+        $server->useAgentPlaces(new \OpenCCK\App\Peer\PeerPlaceAccesses(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->messengers, static fn(string $messenger): bool => $messenger === 'telegram'));
 
         self::assertSame(['places' => [['place' => '-100600/3', 'title' => 'Job Hunt', 'channel' => 'telegram', 'project' => $this->project->id, 'via' => 'project', 'write' => true, 'ask' => true], \OpenCCK\App\Peer\PeerPlaceAccess::privateOf($this->agent->id)->toArray()]], $this->call($server, $this->agent, 'ListPlaces')['result'] ?? null);
         self::assertSame(['places' => [\OpenCCK\App\Peer\PeerPlaceAccess::privateOf($this->other->id)->toArray()]], $this->call($server, $this->other, 'ListPlaces')['result'] ?? null, 'only its own private conversation');
@@ -145,12 +145,12 @@ final class ProjectWatchTest extends AsyncTestCase {
         $server = $this->server();
         self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, self::errorOf($this->call($server, $this->agent, 'PostMessage'))['code'], 'no posting without AgentPosts');
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
-        $places = new \OpenCCK\App\Peer\PeerPlaceAccesses(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram');
+        $places = new \OpenCCK\App\Peer\PeerPlaceAccesses(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->messengers, static fn(string $messenger): bool => $messenger === 'telegram');
         $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, static fn(): bool => true);
-        $server->useAgentPosts(new \OpenCCK\App\Peer\PeerPosts($places, new \OpenCCK\Test\Support\InMemoryPeerPostRepository(), $this->stack->channel, $events, static function (): void {}, new NullLogger()));
+        $server->useAgentPosts(new \OpenCCK\App\Peer\PeerPosts($places, new \OpenCCK\Test\Support\InMemoryPeerPostRepository(), $this->stack->messenger, $events, static function (): void {}, new NullLogger()));
 
         self::assertSame(['posted' => ['-100600/3']], $this->call($server, $this->agent, 'PostMessage', ['place' => '-100600/3', 'text' => 'Готово', 'messageId' => 'm1'])['result'] ?? null);
-        self::assertSame(1, count($this->stack->channel->texts('send')));
+        self::assertSame(1, count($this->stack->messenger->texts('send')));
         $refused = $this->call($server, $this->other, 'PostMessage', ['place' => '-100600/3', 'text' => 'Готово', 'messageId' => 'm1']);
         self::assertSame(A2aServer::ERR_INVALID_PARAMS, self::errorOf($refused)['code']);
         self::assertStringContainsString('ListPlaces', self::errorOf($refused)['message']);
@@ -160,9 +160,9 @@ final class ProjectWatchTest extends AsyncTestCase {
     public function testAskMessageAnswersWithATaskAndRefusesALoop(): void {
         $server = $this->server();
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
-        $places = new \OpenCCK\App\Peer\PeerPlaceAccesses(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram');
+        $places = new \OpenCCK\App\Peer\PeerPlaceAccesses(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->messengers, static fn(string $messenger): bool => $messenger === 'telegram');
         $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, static fn(): bool => true);
-        $posts = new \OpenCCK\App\Peer\PeerPosts($places, new \OpenCCK\Test\Support\InMemoryPeerPostRepository(), $this->stack->channel, $events, static function (): void {}, new NullLogger());
+        $posts = new \OpenCCK\App\Peer\PeerPosts($places, new \OpenCCK\Test\Support\InMemoryPeerPostRepository(), $this->stack->messenger, $events, static function (): void {}, new NullLogger());
         $submitted = 0;
         $posts->useAsks(new InMemoryPeerRepository(), $this->stack->runs, $this->stack->transcript, $this->stack->conversations, static function () use (&$submitted): void {
             $submitted++;
@@ -171,7 +171,7 @@ final class ProjectWatchTest extends AsyncTestCase {
 
         $loop = $this->call($server, $this->agent, 'AskMessage', ['place' => '-100600/3', 'text' => 'Кто тут?', 'messageId' => 'q1', 'metadata' => ['mercurius' => ['path' => [$server->chainName()]]]]);
         self::assertSame(A2aServer::ERR_INVALID_PARAMS, self::errorOf($loop)['code']);
-        self::assertSame([[], 0], [$this->stack->channel->log, $submitted], 'nothing is sent for a question that came around');
+        self::assertSame([[], 0], [$this->stack->messenger->log, $submitted], 'nothing is sent for a question that came around');
 
         /** @var array{result?: array{task?: array{status?: array{state?: string}}}} $asked */
         $asked = $this->call($server, $this->agent, 'AskMessage', ['place' => '-100600/3', 'text' => 'Кто тут?', 'messageId' => 'q2']);
@@ -190,14 +190,14 @@ final class ProjectWatchTest extends AsyncTestCase {
 
         $working = $this->listed($server, $this->agent, 'SubscribeProject', ['project' => $this->project->id, 'work' => true]) ?? [];
         self::assertTrue($working[0]['working'] ?? false);
-        self::assertSame($this->project->id, $this->channels->working($this->agent)?->id);
+        self::assertSame($this->project->id, $this->messengers->working($this->agent)?->id);
 
         self::assertNull($this->listed($server, $this->other, 'SubscribeProject', ['project' => 'Job Hunt']), 'not their project');
         self::assertFalse($this->links->subscribed($this->project->id, $this->other->id));
 
         $left = $this->listed($server, $this->agent, 'UnsubscribeProject', ['project' => 'Job Hunt']) ?? [];
         self::assertSame([false, false], [$left[0]['subscribed'] ?? null, $left[0]['working'] ?? null]);
-        self::assertNull($this->channels->working($this->agent));
+        self::assertNull($this->messengers->working($this->agent));
     }
 
     public function testATaskOfAnAgentRunsInItsWorkingProject(): void {
@@ -207,13 +207,13 @@ final class ProjectWatchTest extends AsyncTestCase {
         $send('m1');
         self::assertNull($this->projects->active('a2a', 'a2a-' . $this->agent->id . '-ctx-m1'), 'no working project: the task is in no project');
 
-        $this->channels->enter($this->agent, $this->project);
+        $this->messengers->enter($this->agent, $this->project);
         self::assertTrue($this->links->subscribed($this->project->id, $this->agent->id), 'entering is also listening');
         $send('m2');
         self::assertSame($this->project->id, $this->projects->active('a2a', 'a2a-' . $this->agent->id . '-ctx-m2')?->id);
 
         // a task may name its project itself; a project of someone else is refused
-        $this->channels->leave($this->agent);
+        $this->messengers->leave($this->agent);
         $send('m3', ['project' => 'Job Hunt']);
         self::assertSame($this->project->id, $this->projects->active('a2a', 'a2a-' . $this->agent->id . '-ctx-m3')?->id);
         $foreign = $this->projects->create('Чужой', 'не его');
@@ -222,9 +222,9 @@ final class ProjectWatchTest extends AsyncTestCase {
         self::assertNull($this->projects->active('a2a', 'a2a-' . $this->agent->id . '-ctx-m4'));
 
         // access taken back: the agent is out of the project
-        $this->channels->enter($this->agent, $this->project);
+        $this->messengers->enter($this->agent, $this->project);
         $this->projects->unshare($this->project->id, $this->agent->id);
-        self::assertNull($this->channels->working($this->agent));
+        self::assertNull($this->messengers->working($this->agent));
         \Amp\delay(0.02);
     }
 
@@ -287,16 +287,16 @@ final class ProjectWatchTest extends AsyncTestCase {
 
     public function testAnAgentEntersAProjectFromItsOwnTask(): void {
         $edit = new ProjectEditTool($this->projects, $this->stack->conversations, members: $this->stack->members);
-        $edit->useChannels($this->channels);
+        $edit->useProjectWatch($this->messengers);
         $conversation = $this->stack->conversations->openConversation($this->agent->id, 'a2a', 'a2a-' . $this->agent->id . '-ctx-1');
         $context = new ToolContext(1, $conversation, $this->agent, new NullCancellation());
 
         $entered = $edit->execute(['action' => 'activate', 'project' => 'Job Hunt'], $context);
         self::assertFalse($entered->isError, $entered->content);
-        self::assertSame($this->project->id, $this->channels->working($this->agent)?->id, 'the next tasks of the agent run in the project too');
+        self::assertSame($this->project->id, $this->messengers->working($this->agent)?->id, 'the next tasks of the agent run in the project too');
 
         self::assertFalse($edit->execute(['action' => 'deactivate'], $context)->isError);
-        self::assertNull($this->channels->working($this->agent));
+        self::assertNull($this->messengers->working($this->agent));
     }
 
     /** @return list<int> the agents an event was sent to */
@@ -318,7 +318,7 @@ final class ProjectWatchTest extends AsyncTestCase {
                 return true;
             },
             new NullLogger(),
-            $this->channels->subscribed(...),
+            $this->messengers->subscribed(...),
         );
         $say = function () use ($events): void {
             $conversation = $this->stack->conversations->openConversation($this->agentOwner->id, 'telegram', '-100500', '4');
@@ -332,7 +332,7 @@ final class ProjectWatchTest extends AsyncTestCase {
         $say();
         self::assertSame([], $this->told(), 'a member that did not subscribe hears nothing');
 
-        $this->channels->subscribe($this->agent, $this->project);
+        $this->messengers->subscribe($this->agent, $this->project);
         $say();
         self::assertSame([$this->agent->id], $this->told());
     }

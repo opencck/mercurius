@@ -43,7 +43,7 @@ final class ImportCommands {
         private readonly AgentImport $import,
         private readonly Closure $export,
         private readonly Closure $restart,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         /** storage/app/import: archives the owner put there and the downloaded one */
         private readonly string $folder,
@@ -178,14 +178,14 @@ final class ImportCommands {
 
     /** spec: brief/channels.md#возможности-канала — no more than the channel of the chat gives */
     private function limit(string $chatId): int {
-        return min(self::DOWNLOAD_LIMIT, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $chatId)->downloadLimitBytes);
+        return min(self::DOWNLOAD_LIMIT, \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chatId)->downloadLimitBytes);
     }
 
     private function download(?Attachment $file, int $limit): ?string {
         if ($file === null) {
             return null;
         }
-        $bytes = $this->channel->download($file->fileId, $limit);
+        $bytes = $this->messenger->download($file->fileId, $limit);
         if ($bytes === null) {
             return null;
         }
@@ -199,6 +199,6 @@ final class ImportCommands {
     }
 
     private function say(string $chatId, string $text): void {
-        $this->channel->send(new OutgoingMessage($chatId, $text));
+        $this->messenger->send(new OutgoingMessage($chatId, $text));
     }
 }

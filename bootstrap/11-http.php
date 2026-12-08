@@ -40,7 +40,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Job\JobScheduler $jobScheduler
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Service\AccountLinks $accountLinks
- * @var list<string> $messengerChannels
+ * @var list<string> $connectedMessengers
  * @var Mercurius\Messenger\Slack\SlackGateway|null $slackGateway
  * @var string|null $slackSigningSecret
  * @var Mercurius\Messenger\Telegram\UpdateParser $parser
@@ -64,7 +64,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresSecretInheritanceRepository $secretInheritance
  * @var non-empty-string $version
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
- * @var Mercurius\Messenger\Websocket\WebsocketMessenger $wsChannel
+ * @var Mercurius\Messenger\Websocket\WebsocketMessenger $wsMessenger
  * @var OpenCCK\Infrastructure\Repository\PostgresPeerRepository $peerRepository
  * @var OpenCCK\App\Peer\AgentRequests $agentRequests
  * @var OpenCCK\App\Peer\AgentListeners $agentListeners
@@ -239,7 +239,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — whether the entrance /mcp is on, and where
     'network' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => $networkText . "\n\n" . \Mercurius\I18n\t('self.project_events') . \Mercurius\I18n\t('self.streams') . \Mercurius\I18n\t('self.places') .\Mercurius\I18n\t('self.peer_directory') . \Mercurius\I18n\t('self.peer_models')
         . ($mcpHttpUrl !== null ? sprintf(\Mercurius\I18n\t('self.mcp_http'), $mcpHttpUrl) : \Mercurius\I18n\t('self.mcp_http_off')),
-    'channels' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($config, $recipients, $accountLinks, $messengerChannels): string {
+    'channels' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($config, $recipients, $accountLinks, $connectedMessengers): string {
         $host = $config->appUrl === null ? null : parse_url($config->appUrl, PHP_URL_HOST);
         $places = $recipients->places();
         return sprintf(\Mercurius\I18n\t('self.channels'), is_string($host) ? 'wss://' . $host . '/api/ws' : '—')
@@ -248,7 +248,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
             // spec: brief/participants.md#связь-аккаунтов — the person's linked accounts; the owner sees everyone's
             . "\n\n" . $accountLinks->messengerAccounts($c->member)
             // spec: brief/channels.md#slack-подключение — the messengers connected now, Slack among them when its tokens are set
-            . "\n\n" . sprintf(\Mercurius\I18n\t('self.channels.connected'), implode(', ', $messengerChannels));
+            . "\n\n" . sprintf(\Mercurius\I18n\t('self.channels.connected'), implode(', ', $connectedMessengers));
     },
     'commands' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t(ChatService::GREETING),
     'tools' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($tools): string {
@@ -368,14 +368,14 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\UnavailableToolsTool($tools, s
 )));
 
 // spec: brief/operations.md#второй-канал-websocket-api — members with a key talk to the agent over WebSocket
-$apiGateway = new \OpenCCK\App\Api\ApiGateway($wsChannel, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
+$apiGateway = new \OpenCCK\App\Api\ApiGateway($wsMessenger, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
     $dispatcher->dispatchCallback($c);
 }, (new \OpenCCK\App\Api\ApiLists($projectRepository))(...));
 $apiSocket = new \OpenCCK\Infrastructure\API\Handler\ApiSocketHandler($apiGateway);
 // spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients of /connect/ws ride the same gateway
 $deviceChat->useGateway($apiGateway);
 // spec: brief/connections.md#клиент-для-рабочего-стола — a card for an owner whose client is closed goes to a messenger
-$agentOwnerDirectory->useReach(static fn(string $channel, int $memberId): bool => $channel !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $apiGateway->online($memberId));
+$agentOwnerDirectory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $apiGateway->online($memberId));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
     $http,

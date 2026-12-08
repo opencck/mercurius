@@ -15,9 +15,9 @@ final class InMemoryExperienceRepositoryTest extends ExperienceRepositoryContrac
         $this->experience = $this->store = new InMemoryExperienceRepository();
     }
 
-    protected function conversation(string $channel, string $chatId): int {
+    protected function conversation(string $messenger, string $chatId): int {
         $id = count($this->store->conversations) + 1;
-        $this->store->conversations[$id] = [$channel, $chatId];
+        $this->store->conversations[$id] = [$messenger, $chatId];
         return $id;
     }
 }

@@ -28,14 +28,14 @@ final class AnswerDeliveryRecoveryTest extends AsyncTestCase {
         return new Run(7, 1, 1, null, 'm', RunStatus::Done, StopReason::Answered, new RunLimits(30, 1000, 900, 120));
     }
 
-    private function observer(FakeMessenger $channel, InMemoryAnswerDeliveryRepository $deliveries): MessengerRunObserver {
-        return new MessengerRunObserver($channel, '42', null, 0.0, fn(): float => $this->now, maxFloodWait: 0.0, deliveries: $deliveries);
+    private function observer(FakeMessenger $messenger, InMemoryAnswerDeliveryRepository $deliveries): MessengerRunObserver {
+        return new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, maxFloodWait: 0.0, deliveries: $deliveries);
     }
 
     public function testADeliveredAnswerLeavesNothingToRecover(): void {
         $deliveries = new InMemoryAnswerDeliveryRepository();
-        $channel = new FakeMessenger();
-        $observer = $this->observer($channel, $deliveries);
+        $messenger = new FakeMessenger();
+        $observer = $this->observer($messenger, $deliveries);
         $observer->start();
         $observer->finished(self::finishedRun(), 'Итог', StopReason::Answered);
 
@@ -47,12 +47,12 @@ final class AnswerDeliveryRecoveryTest extends AsyncTestCase {
 
     public function testAnAnswerCutShortGoesOnFromThePartThatWasLost(): void {
         $deliveries = new InMemoryAnswerDeliveryRepository();
-        $channel = new FakeMessenger(maxLength: 20);
-        $channel->editResults = [SendResult::failed(SendErrorKind::Transient, 'down')];
-        $channel->sendResults = [SendResult::ok('1'), SendResult::failed(SendErrorKind::Transient, 'down')];
-        $observer = $this->observer($channel, $deliveries);
+        $messenger = new FakeMessenger(maxLength: 20);
+        $messenger->editResults = [SendResult::failed(SendErrorKind::Transient, 'down')];
+        $messenger->sendResults = [SendResult::ok('1'), SendResult::failed(SendErrorKind::Transient, 'down')];
+        $observer = $this->observer($messenger, $deliveries);
         $observer->start();
-        $channel->sendResults = [SendResult::ok('1'), SendResult::failed(SendErrorKind::Transient, 'down'), SendResult::failed(SendErrorKind::Transient, 'down')];
+        $messenger->sendResults = [SendResult::ok('1'), SendResult::failed(SendErrorKind::Transient, 'down'), SendResult::failed(SendErrorKind::Transient, 'down')];
 
         $observer->finished(self::finishedRun(), 'первая часть ответа второй кусок третий хвост', StopReason::Answered);
 
@@ -76,11 +76,11 @@ final class AnswerDeliveryRecoveryTest extends AsyncTestCase {
         for ($i = 0; $i < 3; $i++) {
             $deliveries->failed($tried, 'down');
         }
-        $channel = new FakeMessenger();
+        $messenger = new FakeMessenger();
 
-        (new AnswerDeliveryRecovery($deliveries, $channel, new NullLogger()))->recover();
+        (new AnswerDeliveryRecovery($deliveries, $messenger, new NullLogger()))->recover();
 
-        self::assertSame([], $channel->texts('send'));
+        self::assertSame([], $messenger->texts('send'));
         self::assertSame([AnswerDelivery::ABANDONED, AnswerDelivery::ABANDONED], array_map(static fn(AnswerDelivery $d): string => $d->status, $deliveries->all()));
     }
 }

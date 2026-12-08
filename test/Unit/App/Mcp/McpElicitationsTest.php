@@ -19,16 +19,16 @@ use function Amp\delay;
  * ref: references/ssh-mcp/src/guard/elicitation.ts@e04ebf2:L43-L84 — the consent of ssh-mcp: confirm: boolean, action decides
  */
 final class McpElicitationsTest extends AsyncTestCase {
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
     }
 
     /** member 7 answers in the private chat '700'; nobody in a project without a chat */
     private function elicitations(float $seconds = 5): McpElicitations {
-        return new McpElicitations($this->channel, static fn(string $context): ?array => match ($context) {
+        return new McpElicitations($this->messenger, static fn(string $context): ?array => match ($context) {
             'member:7' => ['700', 7],
             'owners' => ['owners', null],
             default => null,
@@ -41,7 +41,7 @@ final class McpElicitationsTest extends AsyncTestCase {
     }
 
     private function press(McpElicitations $e, string $action, string $user = '700', ?string $chat = null): void {
-        $buttons = end($this->channel->buttons);
+        $buttons = end($this->messenger->buttons);
         self::assertNotFalse($buttons, 'a card was sent');
         $data = $buttons[0][$action === 'a' ? 0 : 1]->data;
         $e->handleCallback(new IncomingCallback('telegram', 'c' . mt_rand(), $chat ?? $user, $user, null, '1', $data, 'u' . mt_rand()));
@@ -62,7 +62,7 @@ final class McpElicitationsTest extends AsyncTestCase {
     public function testAPressInAPrivateChatOfSlackIsTheMembersAndTheAgentOwners(): void {
         \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
         try {
-            $e = new McpElicitations($this->channel, static fn(string $context): ?array => match ($context) {
+            $e = new McpElicitations($this->messenger, static fn(string $context): ?array => match ($context) {
                 'member:7' => ['slack:U7', 7],
                 'owners' => ['owners', null],
                 default => null,
@@ -70,13 +70,13 @@ final class McpElicitationsTest extends AsyncTestCase {
 
             $member = async(fn(): array => $e->ask('member:7', 'ssh', self::consent()));
             delay(0.01);
-            $data = end($this->channel->buttons)[0][0]->data ?? '';
+            $data = end($this->messenger->buttons)[0][0]->data ?? '';
             $e->handleCallback(new IncomingCallback('slack', 'slack:1.1', 'slack:U7', 'U7', null, '1', $data, 'u1'));
             self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $member->await());
 
             $agentOwners = async(fn(): array => $e->ask('owners', 'ssh', self::consent()));
             delay(0.01);
-            $data = end($this->channel->buttons)[0][0]->data ?? '';
+            $data = end($this->messenger->buttons)[0][0]->data ?? '';
             $e->handleCallback(new IncomingCallback('slack', 'slack:1.2', 'slack:U100', 'U100', null, '1', $data, 'u2'));
             self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $agentOwners->await());
         } finally {
@@ -103,7 +103,7 @@ final class McpElicitationsTest extends AsyncTestCase {
 
         self::assertSame(['action' => 'cancel'], $answer->await());
         $this->press($e, 'a');
-        self::assertContains(\Mercurius\I18n\t('mcp.elicit.decided'), array_column($this->channel->answers, 1));
+        self::assertContains(\Mercurius\I18n\t('mcp.elicit.decided'), array_column($this->messenger->answers, 1));
     }
 
     public function testAConsentIsACardAndAPressIsTheAnswer(): void {
@@ -111,7 +111,7 @@ final class McpElicitationsTest extends AsyncTestCase {
         $answer = async(fn(): array => $e->ask('member:7', 'ssh', self::consent()));
         delay(0.01);
 
-        self::assertStringContainsString('touch /tmp/x', implode("\n", $this->channel->texts('send')));
+        self::assertStringContainsString('touch /tmp/x', implode("\n", $this->messenger->texts('send')));
         $this->press($e, 'a');
 
         self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $answer->await());
@@ -141,7 +141,7 @@ final class McpElicitationsTest extends AsyncTestCase {
 
         self::assertSame(['action' => 'decline'], $e->ask('member:7', 'ssh', $form), 'a secret is never typed into a card');
         self::assertSame(['action' => 'decline'], $e->ask('project:5', 'ssh', self::consent()), 'nobody to ask');
-        self::assertSame([], $this->channel->texts('send'));
+        self::assertSame([], $this->messenger->texts('send'));
     }
 
     public function testAnUnansweredCardIsCancel(): void {

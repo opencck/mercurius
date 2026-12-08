@@ -29,7 +29,7 @@ final class ApiGateway {
     private int $next = 1;
 
     public function __construct(
-        private readonly WebsocketMessenger $channel,
+        private readonly WebsocketMessenger $messenger,
         public readonly ApiKeys $keys,
         private readonly Closure $messages,
         private readonly Closure $presses,
@@ -47,7 +47,7 @@ final class ApiGateway {
         $userId = 'p' . $member->id;
         $this->keys->members()->bindMessengerAccount($member->id, WebsocketMessenger::NAME, $userId);
         $chatId = WebsocketMessenger::PREFIX . $userId;
-        $session = new ApiSession($member, $chatId, $userId, $this->channel->attach($chatId, $connection), $connection, $apiKey, $close);
+        $session = new ApiSession($member, $chatId, $userId, $this->messenger->attach($chatId, $connection), $connection, $apiKey, $close);
         $this->sessions[$this->next++] = $session;
         return $session;
     }
@@ -72,7 +72,7 @@ final class ApiGateway {
             }
         }
         try {
-            $incoming = $this->channel->receive($session->chatId, $session->userId, $session->member->displayName, $frame);
+            $incoming = $this->messenger->receive($session->chatId, $session->userId, $session->member->displayName, $frame);
         } catch (InvalidArgumentException $e) {
             $session->connection->send(json_encode(['type' => 'error', 'message' => $e->getMessage()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
             return;
@@ -107,7 +107,7 @@ final class ApiGateway {
     }
 
     public function close(ApiSession $session): void {
-        $this->channel->detach($session->chatId, $session->key);
+        $this->messenger->detach($session->chatId, $session->key);
         foreach ($this->sessions as $id => $open) {
             if ($open === $session) {
                 unset($this->sessions[$id]);

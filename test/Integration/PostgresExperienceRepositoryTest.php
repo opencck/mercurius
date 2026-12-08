@@ -37,14 +37,14 @@ final class PostgresExperienceRepositoryTest extends ExperienceRepositoryContrac
         self::assertSame($id, $this->experience->search(['хостинг'], HistoryScope::all(), 5)[0]->id ?? null);
     }
 
-    protected function conversation(string $channel, string $chatId): int {
+    protected function conversation(string $messenger, string $chatId): int {
         if ($this->member === null) {
             $row = $this->db->execute("INSERT INTO members (type, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
             $member = $row['id'] ?? null;
             Assert::assertIsInt($member);
             $this->member = $member;
         }
-        $row = $this->db->execute('INSERT INTO conversations (member_id, channel, chat_id, closed_at) VALUES (?, ?, ?, now()) RETURNING id', [$this->member, $channel, $chatId])->fetchRow();
+        $row = $this->db->execute('INSERT INTO conversations (member_id, channel, chat_id, closed_at) VALUES (?, ?, ?, now()) RETURNING id', [$this->member, $messenger, $chatId])->fetchRow();
         $id = $row['id'] ?? null;
         Assert::assertIsInt($id);
         return $id;

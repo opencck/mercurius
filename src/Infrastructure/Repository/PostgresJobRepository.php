@@ -15,10 +15,10 @@ final class PostgresJobRepository implements JobRepository {
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function create(int $memberId, string $channel, string $chatId, string $title, string $prompt, string $schedule, ?DateTimeImmutable $nextRunAt, ?string $origin = null, string $threadId = ''): Job {
+    public function create(int $memberId, string $messenger, string $chatId, string $title, string $prompt, string $schedule, ?DateTimeImmutable $nextRunAt, ?string $origin = null, string $threadId = ''): Job {
         $row = $this->db->execute(
             'INSERT INTO jobs (member_id, channel, chat_id, title, prompt, schedule, next_run_at, origin, thread_id) VALUES (?, ?, ?, ?, ?, ?, to_timestamp(?), ?, ?) RETURNING ' . self::COLUMNS,
-            [$memberId, $channel, $chatId, $title, $prompt, $schedule, $nextRunAt?->getTimestamp(), $origin, $threadId],
+            [$memberId, $messenger, $chatId, $title, $prompt, $schedule, $nextRunAt?->getTimestamp(), $origin, $threadId],
         )->fetchRow();
         return self::job($row ?? throw new UnexpectedValueException('Job was not created'));
     }

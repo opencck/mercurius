@@ -14,7 +14,7 @@ use UnexpectedValueException;
 final class PostgresConversationRepository implements ConversationRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function openConversation(int $memberId, string $channel, string $chatId, string $threadId = ''): int {
+    public function openConversation(int $memberId, string $messenger, string $chatId, string $threadId = ''): int {
         $row = $this->db->execute(
             'WITH inserted AS (
                 INSERT INTO conversations (member_id, channel, chat_id, thread_id) VALUES (?, ?, ?, ?)
@@ -25,7 +25,7 @@ final class PostgresConversationRepository implements ConversationRepository {
              UNION ALL
              SELECT id FROM conversations WHERE channel = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL
              LIMIT 1',
-            [$memberId, $channel, $chatId, $threadId, $channel, $chatId, $threadId],
+            [$memberId, $messenger, $chatId, $threadId, $messenger, $chatId, $threadId],
         )->fetchRow();
 
         $id = $row['id'] ?? null;
@@ -35,10 +35,10 @@ final class PostgresConversationRepository implements ConversationRepository {
         return $id;
     }
 
-    public function close(string $channel, string $chatId, string $threadId = ''): void {
+    public function close(string $messenger, string $chatId, string $threadId = ''): void {
         $this->db->execute(
             'UPDATE conversations SET closed_at = now() WHERE channel = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL',
-            [$channel, $chatId, $threadId],
+            [$messenger, $chatId, $threadId],
         );
     }
 
@@ -73,17 +73,17 @@ final class PostgresConversationRepository implements ConversationRepository {
         }
         $id = $row['id'] ?? null;
         $memberId = $row['member_id'] ?? null;
-        $channel = $row['channel'] ?? null;
+        $messenger = $row['channel'] ?? null;
         $chatId = $row['chat_id'] ?? null;
         $prompt = $row['system_prompt'] ?? null;
         $model = $row['model'] ?? null;
-        if (!is_int($id) || !is_int($memberId) || !is_string($channel) || !is_string($chatId)
+        if (!is_int($id) || !is_int($memberId) || !is_string($messenger) || !is_string($chatId)
             || ($prompt !== null && !is_string($prompt)) || ($model !== null && !is_string($model))) {
             throw new UnexpectedValueException('Malformed conversations row');
         }
         $thread = $row['thread_id'] ?? '';
         $context = $row['context'] ?? null;
-        return new ConversationMeta($id, $memberId, $channel, $chatId, $prompt, $model, is_string($thread) ? $thread : '', is_string($context) ? $context : null);
+        return new ConversationMeta($id, $memberId, $messenger, $chatId, $prompt, $model, is_string($thread) ? $thread : '', is_string($context) ? $context : null);
     }
 
     public function compaction(int $conversationId): Compaction {

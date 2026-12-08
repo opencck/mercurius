@@ -41,7 +41,7 @@ final class AgentRequests implements CallbackHandler {
     public function __construct(
         private readonly PeerRepository $peers,
         private readonly MemberRepository $members,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly LoggerInterface $logger = new NullLogger(),
         /** at most this many agents wait for the owner at once; the rest are told to come later and not shown */
@@ -97,7 +97,7 @@ final class AgentRequests implements CallbackHandler {
 
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('/^pa:(\d+)(?::([uar])|=([a-z0-9_-]{1,32}))$/', $callback->data, $match) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $role = match (true) {
@@ -108,12 +108,12 @@ final class AgentRequests implements CallbackHandler {
             default => null,
         };
         if ($role === null && ($match[2] ?? '') !== 'r') {
-            $this->channel->answerCallback($callback->callbackId, t('peer.agent_requests.decided'));
+            $this->messenger->answerCallback($callback->callbackId, t('peer.agent_requests.decided'));
             return;
         }
         $decided = $this->peers->decideRequest((int) $match[1], $role === null ? AgentRequest::REJECTED : AgentRequest::ALLOWED);
         if ($decided === null) {
-            $this->channel->answerCallback($callback->callbackId, t('peer.agent_requests.decided'));
+            $this->messenger->answerCallback($callback->callbackId, t('peer.agent_requests.decided'));
             return;
         }
         if ($role === null) {
@@ -129,9 +129,9 @@ final class AgentRequests implements CallbackHandler {
             $this->peers->allowKey($agent->id, $name, $decided->fingerprint);
             $outcome = sprintf(t('peer.agent_requests.allowed'), $name, $decided->fingerprint, $role->value);
         }
-        $this->channel->answerCallback($callback->callbackId, mb_substr($outcome, 0, 190));
+        $this->messenger->answerCallback($callback->callbackId, mb_substr($outcome, 0, 190));
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, $outcome);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $outcome);
         }
         $this->note(sprintf(t('peer.agent_requests.note_decided'), $outcome));
         $this->logger->info('Agent request decided', ['request' => $decided->id, 'role' => $role === null ? 'refused' : $role->value]);
@@ -171,12 +171,12 @@ final class AgentRequests implements CallbackHandler {
         if ($this->conversations === null || $this->transcript === null) {
             return;
         }
-        $agentOwner = $this->members->findByMessengerAccount($this->channel->name(), AgentOwnerDirectory::first($this->agentOwnerChatId));
+        $agentOwner = $this->members->findByMessengerAccount($this->messenger->name(), AgentOwnerDirectory::first($this->agentOwnerChatId));
         if ($agentOwner === null) {
             return;
         }
         try {
-            $conversation = $this->conversations->openConversation($agentOwner->id, $this->channel->name(), AgentOwnerDirectory::first($this->agentOwnerChatId));
+            $conversation = $this->conversations->openConversation($agentOwner->id, $this->messenger->name(), AgentOwnerDirectory::first($this->agentOwnerChatId));
             $this->transcript->appendUser($conversation, null, $text);
         } catch (\Throwable $e) {
             $this->logger->warning('Agent request note was not kept', ['error' => $e::class]);
@@ -187,13 +187,13 @@ final class AgentRequests implements CallbackHandler {
      * ref: references/hermes-agent/gateway/platforms/base.py@e96221fa:L3496-L3560 (_send_with_retry) — as VisitorService
      */
     private function send(OutgoingMessage $message): SendResult {
-        $result = $this->channel->send($message);
+        $result = $this->messenger->send($message);
         foreach ($this->retryDelays as $pause) {
             if ($result->success || !in_array($result->errorKind, [SendErrorKind::Transient, SendErrorKind::RateLimited, SendErrorKind::Unknown], true)) {
                 break;
             }
             \Amp\delay($result->retryAfter !== null && $result->retryAfter <= 60 ? (float) $result->retryAfter : $pause);
-            $result = $this->channel->send($message);
+            $result = $this->messenger->send($message);
         }
         return $result;
     }

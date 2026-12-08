@@ -229,10 +229,10 @@ final class PostgresPeerRepository implements PeerRepository {
             : $this->db->execute('DELETE FROM peer_hidden WHERE name = ? RETURNING name', [$name]))->fetchRow() !== null;
     }
 
-    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $channel, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask {
+    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $messenger, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask {
         $row = $this->db->execute(
             'INSERT INTO a2a_outgoing (peer, remote_id, member_id, channel, chat_id, task, state, leader_run_id, context_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ' . self::OUT,
-            [$peer, $remoteId, $memberId, $channel, $chatId, $task, $state, $leaderRun, $contextId],
+            [$peer, $remoteId, $memberId, $messenger, $chatId, $task, $state, $leaderRun, $contextId],
         )->fetchRow();
         return self::outRow($row ?? throw new UnexpectedValueException('Outgoing task was not created'));
     }

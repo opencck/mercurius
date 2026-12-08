@@ -64,7 +64,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         private readonly ?\OpenCCK\App\Service\ProjectTransfers $transfers = null,
     ) {}
 
-    private ?\OpenCCK\App\Peer\ProjectWatch $channels = null;
+    private ?\OpenCCK\App\Peer\ProjectWatch $projectWatch = null;
     private ?\OpenCCK\App\Service\ProjectPolicies $rights = null;
     private ?\OpenCCK\Domain\Repository\ProjectPrefRepository $prefs = null;
     private ?\OpenCCK\Domain\Repository\ProjectSleepRepository $sleep = null;
@@ -248,8 +248,8 @@ final class ProjectEditTool implements Tool, GrantKeyed {
     }
 
     /** spec: brief/network.md#проект-как-канал-для-агентов — an agent that binds its chat to a project works there from then on */
-    public function useChannels(\OpenCCK\App\Peer\ProjectWatch $channels): void {
-        $this->channels = $channels;
+    public function useProjectWatch(\OpenCCK\App\Peer\ProjectWatch $projectWatch): void {
+        $this->projectWatch = $projectWatch;
     }
 
     public function definition(): ToolDefinition {
@@ -403,7 +403,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
             return $this->projects->byName($name, Project::scopeOf($context->member));
         }
         $meta = $this->conversations->meta($context->conversationId);
-        $active = $meta === null ? null : $this->projects->active($meta->channel, $meta->chatId, $meta->threadId);
+        $active = $meta === null ? null : $this->projects->active($meta->messenger, $meta->chatId, $meta->threadId);
         // spec: brief/participants.md#несколько-пользователей — a member works with their own projects and those shared with them
         return $active !== null && $this->levelOf($active, $context->member) !== null ? $active : null;
     }
@@ -500,12 +500,12 @@ final class ProjectEditTool implements Tool, GrantKeyed {
     /** spec: brief/participants.md#доступ-к-проектам-и-передача — a member decides whether their chat is bound to a project */
     private function deactivate(ToolContext $context): ToolResult {
         $meta = $this->conversations->meta($context->conversationId);
-        if ($meta === null || $this->projects->active($meta->channel, $meta->chatId, $meta->threadId) === null) {
+        if ($meta === null || $this->projects->active($meta->messenger, $meta->chatId, $meta->threadId) === null) {
             return ToolResult::error(t('tool.project_edit.not_bound'));
         }
-        $this->projects->activate($meta->channel, $meta->chatId, null, $meta->threadId);
-        if ($this->channels !== null && $meta->channel === \OpenCCK\App\Peer\A2aServer::CHANNEL && $context->member->isAgent()) {
-            $this->channels->leave($context->member);
+        $this->projects->activate($meta->messenger, $meta->chatId, null, $meta->threadId);
+        if ($this->projectWatch !== null && $meta->messenger === \OpenCCK\App\Peer\A2aServer::MESSENGER && $context->member->isAgent()) {
+            $this->projectWatch->leave($context->member);
         }
         return ToolResult::ok(t('tool.project_edit.unbound'));
     }
@@ -604,10 +604,10 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         if ($meta === null) {
             return ToolResult::error(t('tool.project_edit.beseda_ne_naydena'));
         }
-        $this->projects->activate($meta->channel, $meta->chatId, $project->id, $meta->threadId);
+        $this->projects->activate($meta->messenger, $meta->chatId, $project->id, $meta->threadId);
         // spec: brief/network.md#проект-как-канал-для-агентов — an agent of the network enters the project for its next tasks too
-        if ($this->channels !== null && $meta->channel === \OpenCCK\App\Peer\A2aServer::CHANNEL && $context->member->isAgent()) {
-            $this->channels->enter($context->member, $project);
+        if ($this->projectWatch !== null && $meta->messenger === \OpenCCK\App\Peer\A2aServer::MESSENGER && $context->member->isAgent()) {
+            $this->projectWatch->enter($context->member, $project);
             return ToolResult::ok(sprintf(t('tool.project_edit.agent_entered'), $project->name));
         }
         return ToolResult::ok(sprintf(t('tool.project_edit.proekt_etogo_chata_kartochka_pridet'), $project->name));

@@ -70,7 +70,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
     }
 
     private static function shown(AgentStack $stack): string {
-        return implode("\n", array_merge($stack->channel->texts('send'), $stack->channel->texts('edit')));
+        return implode("\n", array_merge($stack->messenger->texts('send'), $stack->messenger->texts('edit')));
     }
 
     /** The first tool result the orchestrator saw. */

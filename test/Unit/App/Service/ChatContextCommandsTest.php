@@ -29,14 +29,14 @@ final class ChatContextCommandsTest extends AsyncTestCase {
         $places = new ConversationContexts($stack->conversations, $projects);
         $sandbox = new FakeSandbox();
         $sandbox->outcome = new CommandOutcome(0, "4096\t./a.md\n4096\t.\n" . FolderTree::DIRS . "\n", '', false, false, 1);
-        $stack->chat->useContexts(new ContextCommands($places, $stack->channel, $stack->members), $places, new FolderTree($sandbox, $projects, static fn(): int => 1), static fn(\OpenCCK\Domain\Entity\Member $sender): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
+        $stack->chat->useContexts(new ContextCommands($places, $stack->messenger, $stack->members), $places, new FolderTree($sandbox, $projects, static fn(): int => 1), static fn(\OpenCCK\Domain\Entity\Member $sender): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
 
         $stack->say('/context global');
         self::assertSame('owners', $stack->conversations->meta($stack->conversations->openConversation($agentOwner->id, 'telegram', '42'))?->context);
 
         $stack->say('/ls 5');
-        $sent = $stack->channel->texts('send');
+        $sent = $stack->messenger->texts('send');
         self::assertStringContainsString(sprintf(t('ls.context'), t('place.name_global')), (string) end($sent));
         self::assertStringContainsString('└─ a.md — 4 КБ', (string) end($sent));
         self::assertStringStartsWith('exec 0 ', $sandbox->calls[0]);
@@ -46,7 +46,7 @@ final class ChatContextCommandsTest extends AsyncTestCase {
         self::assertNull($stack->conversations->meta($stack->conversations->openConversation($agentOwner->id, 'telegram', '42'))?->context);
 
         $stack->sayInGroup('/context global');
-        $sent = $stack->channel->texts('send');
+        $sent = $stack->messenger->texts('send');
         self::assertSame(t('place.private_only'), end($sent));
     }
 }

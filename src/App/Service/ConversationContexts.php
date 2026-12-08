@@ -40,7 +40,7 @@ final class ConversationContexts {
      *
      * @return array{bool, string} whether it switched, and the answer
      */
-    public function switchTo(Member $sender, string $channel, string $chatId, string $target): array {
+    public function switchTo(Member $sender, string $messenger, string $chatId, string $target): array {
         if (!self::isPrivate($chatId)) {
             return [false, t('place.private_only')];
         }
@@ -58,10 +58,10 @@ final class ConversationContexts {
         if ($place->kind === ConversationContext::AGENT_OWNERS && !$sender->isAgentOwner()) {
             return [false, t('place.owners_only')];
         }
-        $id = $this->conversations->openConversation($sender->id, $channel, $chatId);
+        $id = $this->conversations->openConversation($sender->id, $messenger, $chatId);
         $this->conversations->setContext($id, $place->context());
         // the binding of a private chat by /project would outlive /new: the conversation's context takes its place
-        $this->projects->activate($channel, $chatId, null);
+        $this->projects->activate($messenger, $chatId, null);
         return [true, sprintf(t('place.switched'), $place->title())];
     }
 
@@ -93,7 +93,7 @@ final class ConversationContexts {
      */
     public function effortScope(ConversationMeta $meta, Member $sender): ?EffortScope {
         if (!self::isPrivate($meta->chatId, $meta->threadId)) {
-            $project = $this->projects->active($meta->channel, $meta->chatId, $meta->threadId);
+            $project = $this->projects->active($meta->messenger, $meta->chatId, $meta->threadId);
             return $project === null ? null : EffortScope::project($project->id);
         }
         $place = $this->current($meta, $sender)[0];
@@ -105,12 +105,12 @@ final class ConversationContexts {
     }
 
     /** The place of the open conversation of a chat, for /context, /ls and the tool. */
-    public function of(Member $sender, string $channel, string $chatId, string $threadId = ''): ConversationContext {
+    public function of(Member $sender, string $messenger, string $chatId, string $threadId = ''): ConversationContext {
         if (!self::isPrivate($chatId, $threadId)) {
-            $project = $this->projects->active($channel, $chatId, $threadId);
+            $project = $this->projects->active($messenger, $chatId, $threadId);
             return $project === null ? ConversationContext::personal() : ConversationContext::project($project);
         }
-        $meta = $this->conversations->meta($this->conversations->openConversation($sender->id, $channel, $chatId));
+        $meta = $this->conversations->meta($this->conversations->openConversation($sender->id, $messenger, $chatId));
         return $meta === null ? ConversationContext::personal() : $this->current($meta, $sender)[0];
     }
 

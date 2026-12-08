@@ -17,7 +17,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Peer\A2aServer|null $a2aServer
- * @var OpenCCK\App\Service\AgentOwnersBroadcast $channel
+ * @var OpenCCK\App\Service\AgentOwnersBroadcast $messenger
  * @var OpenCCK\Infrastructure\Config\Config $config
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
@@ -25,7 +25,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Agent\AgentLoop $loop
  * @var OpenCCK\Domain\Entity\Member $configAgentOwner
- * @var string $homeChannel
+ * @var string $homeMessenger
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\App\Service\PersonalPlace $personalPlace
  * @var OpenCCK\App\Service\PolicyService $policies
@@ -38,7 +38,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Agent\Trace\Tracer $tracer
  * @var OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository $transcript
  * @var OpenCCK\App\Vault\Vault $vault
- * @var OpenCCK\App\Peer\ProjectWatch $projectChannels
+ * @var OpenCCK\App\Peer\ProjectWatch $projectWatch
  * @var OpenCCK\App\Service\ProjectPolicies $projectPolicies
  * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
@@ -98,7 +98,7 @@ $peerNetwork = new \OpenCCK\App\Peer\PeerNetwork(
     new \Mercurius\Peer\A2aClient(HttpClients::create(), $agentIdentity, $agentKeys, $a2aConnect, $a2aLinks, $a2aServeFor, $selfUrl ?? '', $a2aFileTransport),
     $conversations,
     $transcript,
-    $channel,
+    $messenger,
     $selfUrl ?? 'local:' . ($telegram->ownerId === '' ? 'owner' : $telegram->ownerId),
     $logger,
     $agentIdentity,
@@ -178,13 +178,13 @@ if ($vault->enabled()) {
 }
 // spec: brief/participants.md#доступ-к-проектам-и-передача — what the code tells a member reaches an agent over the
 //       network of agents, as it reaches a person in their private chat
-$personalPlace->useAgents(static function (Member $agent, string $text) use ($peerNetwork, $agentOwnerDirectory, $homeChannel): bool {
+$personalPlace->useAgents(static function (Member $agent, string $text) use ($peerNetwork, $agentOwnerDirectory, $homeMessenger): bool {
     $agentOwner = $agentOwnerDirectory->member();
     if ($agentOwner === null || $agent->displayName === null || !in_array($agent->displayName, $peerNetwork->names(), true)) {
         return false;
     }
     try {
-        $peerNetwork->delegate($agentOwner, $agent->displayName, $text, $homeChannel, $agentOwnerDirectory->chatId(), 0, []);
+        $peerNetwork->delegate($agentOwner, $agent->displayName, $text, $homeMessenger, $agentOwnerDirectory->chatId(), 0, []);
     } catch (\DomainException) {
         return false;
     }
@@ -208,7 +208,7 @@ $projectEvents = new \OpenCCK\App\Peer\ProjectEvents(
         return $sent;
     },
     $logger,
-    $projectChannels->subscribed(...),
+    $projectWatch->subscribed(...),
 );
 $tracer->onRunFinished($projectEvents->finished(...));
 // spec: brief/network.md#потоки-мест-для-агентов — the streams of places the owner gives to agents of the network
@@ -227,7 +227,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerLinksTool($peerNetwork))
 }));
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerKeysTool($peerNetwork, $agentKeys));
 // spec: brief/network.md#незнакомый-агент-стучится — an unknown agent knocks, the owner decides
-$agentRequests = new \OpenCCK\App\Peer\AgentRequests($peerRepository, $members, $channel, $agentOwnerDirectory, $logger, conversations: $conversations, transcript: $transcript);
+$agentRequests = new \OpenCCK\App\Peer\AgentRequests($peerRepository, $members, $messenger, $agentOwnerDirectory, $logger, conversations: $conversations, transcript: $transcript);
 // ws (by default) — neighbours connect by WebSocket only; http — by POST /a2a only
 $a2aTransport = (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_TRANSPORT') ?? 'ws') === 'http' ? 'http' : 'ws';
 // spec: brief/network.md#одно-соединение-и-агент-без-адреса — the server is made without an address and a token too: it
@@ -290,14 +290,14 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerDirectoryTool($peerDirec
 // spec: brief/network.md#сообщения-агента-в-места — this agent writes and asks in the places a neighbour gave it
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($peerNetwork, $conversations));
 // spec: brief/network.md#чтение-мест-агентами — a place is an approved group (and its topics) or an owner's private chat
-$isPlace = static function (string $channel, string $chatId) use ($groupRepository, $members): bool {
+$isPlace = static function (string $messenger, string $chatId) use ($groupRepository, $members): bool {
     foreach ($groupRepository->all() as $group) {
-        if ($group->channel === $channel && $group->chatId === $chatId && $group->status === \OpenCCK\Domain\Group\Group::APPROVED) {
+        if ($group->messenger === $messenger && $group->chatId === $chatId && $group->status === \OpenCCK\Domain\Group\Group::APPROVED) {
             return true;
         }
     }
     foreach ($members->agentOwners() as $agentOwner) {
-        if ($members->externalId($agentOwner->id, $channel) === $chatId) {
+        if ($members->externalId($agentOwner->id, $messenger) === $chatId) {
             return true;
         }
     }
@@ -308,10 +308,10 @@ $placeFeedRepository = new \OpenCCK\Infrastructure\Repository\PostgresPlaceFeedR
 $placeFeed = new \OpenCCK\App\Peer\PlaceFeed(
     $placeFeedRepository,
     $isPlace,
-    static fn(string $chatId): string => str_starts_with($chatId, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX) ? \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME : $channel->name(),
+    static fn(string $chatId): string => str_starts_with($chatId, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX) ? \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME : $messenger->name(),
     static fn(): DateTimeImmutable => new DateTimeImmutable(),
 );
-$channel->useFeed($placeFeed);
+$messenger->useFeed($placeFeed);
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($placeFeed, $settingsService, $logger): void {
     try {
         $placeFeed->prune(max(0, (int) ($settingsService->current('PLACE_FEED_DAYS') ?? '90')));
@@ -330,13 +330,13 @@ if ($a2aServer !== null) {
     $scheduler->useJobRuns($a2aServer);
     $peerNetwork->onFinished($a2aServer->chainAnswered(...));
     // spec: brief/network.md#опознание-агентов-ключи-ecdsa — the extended card names the tools of the asking agent's own policy
-    $a2aServer->useProjects($projectChannels);
+    $a2aServer->useProjects($projectWatch);
     // spec: brief/participants.md#права-проекта — a task of an agent in a project runs with the project's rights
     $a2aServer->useProjectPolicies($projectPolicies, $projectRepository, $sandboxHolders);
     $a2aServer->useStreams($placeStreams);
     // spec: brief/network.md#сообщения-агента-в-места — an agent writes only where the bot itself may: an approved
     //      group or the owner's private chat
-    $agentPlaces = new \OpenCCK\App\Peer\PeerPlaceAccesses($placeStreams, $projectRepository, $projectChannels, $isPlace);
+    $agentPlaces = new \OpenCCK\App\Peer\PeerPlaceAccesses($placeStreams, $projectRepository, $projectWatch, $isPlace);
     $a2aServer->useAgentPlaces($agentPlaces);
     // spec: brief/network.md#чтение-мест-агентами — the feed of a place for agents that read it: a file of a person comes
     //       from the messenger when asked
@@ -344,10 +344,10 @@ if ($a2aServer !== null) {
     //       key of the vault): a person keeps one sign across starts
     $placeKeySeed = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_KEY') ?? '';
     $placeKey = $placeKeySeed !== '' ? hash('sha256', 'place-feed:' . $placeKeySeed, true) : random_bytes(32);
-    $placeAgentOwner = static fn(string $channelName, string $userId): bool => $members->findByMessengerAccount($channelName, $userId)?->isAgentOwner() === true;
+    $placeAgentOwner = static fn(string $messengerName, string $userId): bool => $members->findByMessengerAccount($messengerName, $userId)?->isAgentOwner() === true;
     $placeFiles = new \OpenCCK\App\Peer\PlaceFiles(
         $placeFeedRepository,
-        static fn(string $fileId, int $max): ?string => $channel->download($fileId, $max),
+        static fn(string $fileId, int $max): ?string => $messenger->download($fileId, $max),
         $placeKey,
         $a2aServer->entrances() ? $a2aServer->self : null,
         static fn(): int => time(),
@@ -361,11 +361,11 @@ if ($a2aServer !== null) {
     $agentPosts = new \OpenCCK\App\Peer\PeerPosts(
         $agentPlaces,
         new \OpenCCK\Infrastructure\Repository\PostgresPeerPostRepository($db),
-        $channel,
+        $messenger,
         $projectEvents,
         static function (\OpenCCK\App\Peer\PeerPlaceAccess $place, string $what, Member $by) use ($conversations, $transcript): void {
             $transcript->appendUser(
-                $conversations->openConversation($by->id, $place->channel, $place->chatId, $place->threadId),
+                $conversations->openConversation($by->id, $place->messenger, $place->chatId, $place->threadId),
                 null,
                 sprintf(\Mercurius\I18n\t('peer.post.note'), $by->displayName ?? '#' . $by->id, $what),
             );
@@ -397,8 +397,8 @@ if ($a2aServer !== null) {
     $peerModelStore = new \OpenCCK\Infrastructure\Repository\PostgresPeerModelShareRepository($db);
     $modelShares = new \OpenCCK\App\Peer\Models\ModelShares($peerModelStore, $modelCatalog, static fn(): array => array_keys($clients), $providerRegistry, $members);
     // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the owner learns once a period that a limit is used up
-    $modelLedger = new \OpenCCK\App\Peer\Models\ModelLedger($peerModelStore, $modelShares, null, static function (\OpenCCK\Domain\Entity\Member $agent, int $until) use ($channel): void {
-        $channel->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, sprintf(\Mercurius\I18n\t('peer.model_ledger.limit_told'), $agent->displayName ?? '#' . $agent->id, gmdate('Y-m-d H:i', $until) . ' UTC')));
+    $modelLedger = new \OpenCCK\App\Peer\Models\ModelLedger($peerModelStore, $modelShares, null, static function (\OpenCCK\Domain\Entity\Member $agent, int $until) use ($messenger): void {
+        $messenger->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, sprintf(\Mercurius\I18n\t('peer.model_ledger.limit_told'), $agent->displayName ?? '#' . $agent->id, gmdate('Y-m-d H:i', $until) . ' UTC')));
     });
     // a call left open by a stop of the agent is lost: its reserve goes back at once
     $modelLedger->sweep(0);

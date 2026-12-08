@@ -57,11 +57,11 @@ final class TraceReportsTest extends AsyncTestCase {
         self::assertStringContainsString('$0.0223', $text);
         self::assertStringContainsString('openrouter:anthropic/vision-model', $text);
 
-        self::assertStringNotContainsString(\Mercurius\I18n\t('service.trace_reports.helper'), $this->stack->channel->texts('send') === [] ? '' : $this->lastText());
+        self::assertStringNotContainsString(\Mercurius\I18n\t('service.trace_reports.helper'), $this->stack->messenger->texts('send') === [] ? '' : $this->lastText());
     }
 
     private function lastText(): string {
-        $texts = $this->stack->channel->texts('send');
+        $texts = $this->stack->messenger->texts('send');
         self::assertNotSame([], $texts);
         return (string) end($texts);
     }
@@ -88,17 +88,17 @@ final class TraceReportsTest extends AsyncTestCase {
         ]));
 
         $this->stack->say('/usage 3');
-        $all = self::last($this->stack->channel->texts('send'));
+        $all = self::last($this->stack->messenger->texts('send'));
         self::assertStringStartsWith(\Mercurius\I18n\t('quota.head'), $all);
         self::assertStringContainsString('• openrouter: баланс $12.50', $all);
         self::assertStringContainsString(sprintf(\Mercurius\I18n\t('service.trace_reports.rashod_za_dn'), 3), $all, 'the spend follows');
 
         $this->stack->say('/usage kimi');
-        $one = self::last($this->stack->channel->texts('send'));
+        $one = self::last($this->stack->messenger->texts('send'));
         self::assertStringContainsString('• kimi: окно 5h: 12%', $one);
         self::assertStringNotContainsString('openrouter', $one);
         $this->stack->say('/usage gemini');
-        self::assertStringContainsString('openrouter, kimi', self::last($this->stack->channel->texts('send')));
+        self::assertStringContainsString('openrouter, kimi', self::last($this->stack->messenger->texts('send')));
     }
 
     /** @param list<string> $texts */
@@ -176,7 +176,7 @@ final class TraceReportsTest extends AsyncTestCase {
         $this->stack->say('/trace 42');
         $trace = $this->lastText();
         $this->stack->say('/trace 42 2');
-        $file = array_slice($this->stack->channel->files, -1)[0] ?? null;
+        $file = array_slice($this->stack->messenger->files, -1)[0] ?? null;
         $this->stack->say('/trace 42 1');
         $none = $this->lastText();
 
@@ -281,8 +281,8 @@ final class TraceReportsTest extends AsyncTestCase {
 
         $this->stack->say('/trace 42');
 
-        self::assertCount(1, $this->stack->channel->files);
-        self::assertStringContainsString('read_file', $this->stack->channel->files[0][2]);
+        self::assertCount(1, $this->stack->messenger->files);
+        self::assertStringContainsString('read_file', $this->stack->messenger->files[0][2]);
     }
 
     public function testReportsAreNotShownInAGroup(): void {

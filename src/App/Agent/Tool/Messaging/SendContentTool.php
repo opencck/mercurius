@@ -32,7 +32,7 @@ final class SendContentTool implements Tool, GrantKeyed {
     public const KINDS = ['location', 'contact', 'poll', 'article'];
 
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly ConversationRepository $conversations,
         private readonly Recipients $recipients,
     ) {}
@@ -112,7 +112,7 @@ final class SendContentTool implements Tool, GrantKeyed {
         if ($lat === null || $lon === null || abs($lat) > 90 || abs($lon) > 180) {
             return t('tool.send_content.bad_location');
         }
-        return $this->channel instanceof LocationMessenger ? $this->channel->sendLocation($chat, $lat, $lon, $thread) : t('tool.send_content.unsupported');
+        return $this->messenger instanceof LocationMessenger ? $this->messenger->sendLocation($chat, $lat, $lon, $thread) : t('tool.send_content.unsupported');
     }
 
     /** @param array<string, mixed> $args */
@@ -123,7 +123,7 @@ final class SendContentTool implements Tool, GrantKeyed {
             return t('tool.send_content.bad_contact');
         }
         $last = trim(Args::string($args, 'last_name') ?? '');
-        return $this->channel instanceof ContactMessenger ? $this->channel->sendContact($chat, $phone, $first, $last === '' ? null : $last, $thread) : t('tool.send_content.unsupported');
+        return $this->messenger instanceof ContactMessenger ? $this->messenger->sendContact($chat, $phone, $first, $last === '' ? null : $last, $thread) : t('tool.send_content.unsupported');
     }
 
     /** @param array<string, mixed> $args */
@@ -135,7 +135,7 @@ final class SendContentTool implements Tool, GrantKeyed {
         if ($question === '' || count($options) < 2 || count($options) > 10) {
             return t('tool.send_content.bad_poll');
         }
-        return $this->channel instanceof PollMessenger ? $this->channel->sendPoll($chat, $question, $options, ($args['anonymous'] ?? true) !== false, ($args['multiple'] ?? false) === true, $thread) : t('tool.send_content.unsupported');
+        return $this->messenger instanceof PollMessenger ? $this->messenger->sendPoll($chat, $question, $options, ($args['anonymous'] ?? true) !== false, ($args['multiple'] ?? false) === true, $thread) : t('tool.send_content.unsupported');
     }
 
     /** @param array<string, mixed> $args */
@@ -146,7 +146,7 @@ final class SendContentTool implements Tool, GrantKeyed {
         }
         $title = trim(Args::string($args, 'title') ?? '');
         // Markdown of the agent becomes Telegram HTML in the channel; a long article is split there
-        return $this->channel->send(new OutgoingMessage($chat, ($title === '' ? '' : '**' . $title . "**\n\n") . $text, parseMode: ParseMode::Markdown, threadId: $thread));
+        return $this->messenger->send(new OutgoingMessage($chat, ($title === '' ? '' : '**' . $title . "**\n\n") . $text, parseMode: ParseMode::Markdown, threadId: $thread));
     }
 
     /** @param array<string, mixed> $args */

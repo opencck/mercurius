@@ -14,7 +14,7 @@ final class PlaceStream {
     public function __construct(
         public readonly int $id,
         public readonly int $memberId,
-        public readonly string $channel,
+        public readonly string $messenger,
         public readonly string $chatId,
         /** '' — the whole chat, its topics too */
         public readonly string $threadId,
@@ -25,12 +25,12 @@ final class PlaceStream {
     ) {}
 
     /** Whether something said in this place falls into the stream. */
-    public function covers(string $channel, string $chatId, string $threadId): bool {
-        return $this->channel === $channel && $this->chatId === $chatId && ($this->threadId === '' || $this->threadId === $threadId);
+    public function covers(string $messenger, string $chatId, string $threadId): bool {
+        return $this->messenger === $messenger && $this->chatId === $chatId && ($this->threadId === '' || $this->threadId === $threadId);
     }
 
     /** @return array{stream: int, place: string, channel: string, chat: string, thread: string, subscribed: bool, write: bool} */
     public function toArray(): array {
-        return ['stream' => $this->id, 'place' => $this->title, 'channel' => $this->channel, 'chat' => $this->chatId, 'thread' => $this->threadId, 'subscribed' => $this->subscribed, 'write' => $this->write];
+        return ['stream' => $this->id, 'place' => $this->title, 'channel' => $this->messenger, 'chat' => $this->chatId, 'thread' => $this->threadId, 'subscribed' => $this->subscribed, 'write' => $this->write];
     }
 }

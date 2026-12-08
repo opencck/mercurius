@@ -11,27 +11,27 @@ use OpenCCK\Domain\Repository\GroupRepository;
 final class PostgresGroupRepository implements GroupRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function find(string $channel, string $chatId): ?Group {
-        $row = $this->db->execute('SELECT channel, chat_id, title, status, mode, forum, daily_tokens, card FROM chat_groups WHERE channel = ? AND chat_id = ?', [$channel, $chatId])->fetchRow();
+    public function find(string $messenger, string $chatId): ?Group {
+        $row = $this->db->execute('SELECT channel, chat_id, title, status, mode, forum, daily_tokens, card FROM chat_groups WHERE channel = ? AND chat_id = ?', [$messenger, $chatId])->fetchRow();
         return $row === null ? null : self::group($row);
     }
 
-    public function create(string $channel, string $chatId, string $title): bool {
+    public function create(string $messenger, string $chatId, string $title): bool {
         return $this->db->execute(
             'INSERT INTO chat_groups (channel, chat_id, title) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING chat_id',
-            [$channel, $chatId, $title],
+            [$messenger, $chatId, $title],
         )->fetchRow() !== null;
     }
 
-    public function decide(string $channel, string $chatId, string $status, string $mode): ?Group {
+    public function decide(string $messenger, string $chatId, string $status, string $mode): ?Group {
         $row = $this->db->execute(
             'UPDATE chat_groups SET status = ?, mode = ? WHERE channel = ? AND chat_id = ? RETURNING channel, chat_id, title, status, mode, forum, daily_tokens, card',
-            [$status, $mode, $channel, $chatId],
+            [$status, $mode, $messenger, $chatId],
         )->fetchRow();
         return $row === null ? null : self::group($row);
     }
 
-    public function move(string $channel, string $fromChatId, string $toChatId): ?Group {
+    public function move(string $messenger, string $fromChatId, string $toChatId): ?Group {
         // a decision taken on the new number already stays; the old one fills a group that still waits
         $row = $this->db->execute(
             "WITH old AS (DELETE FROM chat_groups WHERE channel = ? AND chat_id = ? RETURNING channel, title, status, mode, daily_tokens)
@@ -43,24 +43,24 @@ final class PostgresGroupRepository implements GroupRepository {
                 daily_tokens = COALESCE(chat_groups.daily_tokens, EXCLUDED.daily_tokens),
                 former_chat_id = EXCLUDED.former_chat_id
              RETURNING channel, chat_id, title, status, mode, forum, daily_tokens, card",
-            [$channel, $fromChatId, $toChatId, $fromChatId],
+            [$messenger, $fromChatId, $toChatId, $fromChatId],
         )->fetchRow();
         return $row === null ? null : self::group($row);
     }
 
-    public function formerly(string $channel, string $chatId): ?Group {
-        $row = $this->db->execute('SELECT channel, chat_id, title, status, mode, forum, daily_tokens, card FROM chat_groups WHERE channel = ? AND former_chat_id = ?', [$channel, $chatId])->fetchRow();
+    public function formerly(string $messenger, string $chatId): ?Group {
+        $row = $this->db->execute('SELECT channel, chat_id, title, status, mode, forum, daily_tokens, card FROM chat_groups WHERE channel = ? AND former_chat_id = ?', [$messenger, $chatId])->fetchRow();
         return $row === null ? null : self::group($row);
     }
 
-    public function setCard(string $channel, string $chatId, ?string $card): void {
-        $this->db->execute('UPDATE chat_groups SET card = ? WHERE channel = ? AND chat_id = ?', [$card, $channel, $chatId]);
+    public function setCard(string $messenger, string $chatId, ?string $card): void {
+        $this->db->execute('UPDATE chat_groups SET card = ? WHERE channel = ? AND chat_id = ?', [$card, $messenger, $chatId]);
     }
 
-    public function reset(string $channel, string $chatId): ?Group {
+    public function reset(string $messenger, string $chatId): ?Group {
         $row = $this->db->execute(
             "UPDATE chat_groups SET status = 'pending', mode = 'mention' WHERE channel = ? AND chat_id = ? RETURNING channel, chat_id, title, status, mode, forum, daily_tokens, card",
-            [$channel, $chatId],
+            [$messenger, $chatId],
         )->fetchRow();
         return $row === null ? null : self::group($row);
     }
@@ -79,19 +79,19 @@ final class PostgresGroupRepository implements GroupRepository {
         return new Group($s('channel'), $s('chat_id'), $s('title'), $s('status'), $s('mode'), ($row['forum'] ?? false) === true, is_numeric($row['daily_tokens'] ?? null) ? (int) $row['daily_tokens'] : null, $s('card') === '' ? null : $s('card'));
     }
 
-    public function setDailyTokens(string $channel, string $chatId, ?int $tokens): ?Group {
+    public function setDailyTokens(string $messenger, string $chatId, ?int $tokens): ?Group {
         $row = $this->db->execute(
             'UPDATE chat_groups SET daily_tokens = ? WHERE channel = ? AND chat_id = ? RETURNING channel, chat_id, title, status, mode, forum, daily_tokens, card',
-            [$tokens, $channel, $chatId],
+            [$tokens, $messenger, $chatId],
         )->fetchRow();
         return $row === null ? null : self::group($row);
     }
 
-    public function setForum(string $channel, string $chatId, bool $forum): void {
-        $this->db->execute('UPDATE chat_groups SET forum = ? WHERE channel = ? AND chat_id = ? AND forum <> ?', [$forum, $channel, $chatId, $forum]);
+    public function setForum(string $messenger, string $chatId, bool $forum): void {
+        $this->db->execute('UPDATE chat_groups SET forum = ? WHERE channel = ? AND chat_id = ? AND forum <> ?', [$forum, $messenger, $chatId, $forum]);
     }
 
-    public function setTitle(string $channel, string $chatId, string $title): void {
-        $this->db->execute('UPDATE chat_groups SET title = ? WHERE channel = ? AND chat_id = ? AND title <> ?', [$title, $channel, $chatId, $title]);
+    public function setTitle(string $messenger, string $chatId, string $title): void {
+        $this->db->execute('UPDATE chat_groups SET title = ? WHERE channel = ? AND chat_id = ? AND title <> ?', [$title, $messenger, $chatId, $title]);
     }
 }

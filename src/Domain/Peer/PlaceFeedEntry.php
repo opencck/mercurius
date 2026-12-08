@@ -24,7 +24,7 @@ final readonly class PlaceFeedEntry {
      */
     public function __construct(
         public int $id,
-        public string $channel,
+        public string $messenger,
         public string $chatId,
         public string $threadId,
         public string $messageId,
@@ -39,10 +39,10 @@ final readonly class PlaceFeedEntry {
     ) {}
 
     public function withId(int $id): self {
-        return new self($id, $this->channel, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $this->text, $this->replyTo, $this->files, $this->at, $this->userId);
+        return new self($id, $this->messenger, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $this->text, $this->replyTo, $this->files, $this->at, $this->userId);
     }
 
     public function withText(string $text): self {
-        return new self($this->id, $this->channel, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $text, $this->replyTo, $this->files, $this->at, $this->userId);
+        return new self($this->id, $this->messenger, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $text, $this->replyTo, $this->files, $this->at, $this->userId);
     }
 }

@@ -20,7 +20,7 @@ final class ChatServiceTest extends AsyncTestCase {
         $stack->say('привет', '99');
         $stack->scheduler->awaitIdle();
 
-        self::assertContains(\Mercurius\I18n\t(VisitorService::WAITING), $stack->channel->texts('send'));
+        self::assertContains(\Mercurius\I18n\t(VisitorService::WAITING), $stack->messenger->texts('send'));
         self::assertSame([], $stack->llm->requests);
     }
 
@@ -28,22 +28,22 @@ final class ChatServiceTest extends AsyncTestCase {
         $stack = new AgentStack();
         $stack->say('  ');
 
-        self::assertSame([\Mercurius\I18n\t(ChatService::NOT_TEXT)], $stack->channel->texts('send'));
+        self::assertSame([\Mercurius\I18n\t(ChatService::NOT_TEXT)], $stack->messenger->texts('send'));
     }
 
     public function testStartGreets(): void {
         $stack = new AgentStack();
         $stack->say('/start');
 
-        self::assertSame([\Mercurius\I18n\t(ChatService::GREETING)], $stack->channel->texts('send'));
+        self::assertSame([\Mercurius\I18n\t(ChatService::GREETING)], $stack->messenger->texts('send'));
         self::assertSame([], $stack->llm->requests);
     }
 
     public function testEveryMessageOfAPersonMarksTheAccountItCameFrom(): void {
         $stack = new AgentStack();
         $seen = [];
-        $stack->chat->useSeen(static function (string $channel, string $user) use (&$seen): void {
-            $seen[] = $channel . ':' . $user;
+        $stack->chat->useSeen(static function (string $messenger, string $user) use (&$seen): void {
+            $seen[] = $messenger . ':' . $user;
         });
 
         $stack->say('/start');
@@ -61,7 +61,7 @@ final class ChatServiceTest extends AsyncTestCase {
 
         $stack->chat->handle(new \Mercurius\Messenger\IncomingMessage('slack', 'slack:D1', 'U42', 'owner', 'Owner', '/start', '1', null, true, new \DateTimeImmutable(), '1'));
 
-        $texts = $stack->channel->texts('send');
+        $texts = $stack->messenger->texts('send');
         self::assertSame(\Mercurius\I18n\t(ChatService::GREETING), $texts[0]);
         self::assertSame(\Mercurius\I18n\t(ChatService::GREETING) . "\n\n" . \Mercurius\I18n\t('chat.slack_commands'), end($texts));
     }
@@ -71,9 +71,9 @@ final class ChatServiceTest extends AsyncTestCase {
         $stack->say('/claude code secret-sign-in-code');
         $stack->scheduler->awaitIdle();
 
-        self::assertSame([\Mercurius\I18n\t('claude.module_off')], $stack->channel->texts('send'));
+        self::assertSame([\Mercurius\I18n\t('claude.module_off')], $stack->messenger->texts('send'));
         self::assertSame([], $stack->llm->requests);
-        self::assertCount(1, $stack->channel->deleted, 'the message with the code leaves the chat');
+        self::assertCount(1, $stack->messenger->deleted, 'the message with the code leaves the chat');
     }
 
     public function testACodeOnTheNextLineOrAfterATabStaysWithTheCommand(): void {
@@ -82,9 +82,9 @@ final class ChatServiceTest extends AsyncTestCase {
             $stack->say($text);
             $stack->scheduler->awaitIdle();
 
-            self::assertContains(\Mercurius\I18n\t('claude.module_off'), $stack->channel->texts('send'), $text);
+            self::assertContains(\Mercurius\I18n\t('claude.module_off'), $stack->messenger->texts('send'), $text);
             self::assertSame([], $stack->llm->requests, 'the code never reaches the model: ' . $text);
-            self::assertNotSame([], $stack->channel->deleted, $text);
+            self::assertNotSame([], $stack->messenger->deleted, $text);
         }
     }
 
@@ -96,7 +96,7 @@ final class ChatServiceTest extends AsyncTestCase {
         $stack->say('второй');
         $stack->scheduler->awaitIdle();
 
-        self::assertContains(\Mercurius\I18n\t(ChatService::NEW_CONVERSATION), $stack->channel->texts('send'));
+        self::assertContains(\Mercurius\I18n\t(ChatService::NEW_CONVERSATION), $stack->messenger->texts('send'));
         $messages = $stack->llm->requests[1]->messages;
         self::assertCount(2, $messages);
         self::assertSame('второй', $messages[1]->content);
@@ -118,7 +118,7 @@ final class ChatServiceTest extends AsyncTestCase {
             $stack = new AgentStack();
             $stack->say('/stop');
 
-            self::assertSame(['Nothing is running right now.'], $stack->channel->texts('send'));
+            self::assertSame(['Nothing is running right now.'], $stack->messenger->texts('send'));
         } finally {
             \Mercurius\I18n\Lang::reset();
         }
@@ -133,7 +133,7 @@ final class ChatServiceTest extends AsyncTestCase {
         $stack = new AgentStack();
         $stack->say('/stop');
 
-        self::assertSame([\Mercurius\I18n\t(ChatService::NOTHING_TO_STOP)], $stack->channel->texts('send'));
+        self::assertSame([\Mercurius\I18n\t(ChatService::NOTHING_TO_STOP)], $stack->messenger->texts('send'));
     }
 
     public function testModelFailureIsReported(): void {
@@ -141,7 +141,7 @@ final class ChatServiceTest extends AsyncTestCase {
         $stack->say('привет');
         $stack->scheduler->awaitIdle();
 
-        $edits = $stack->channel->texts('edit');
+        $edits = $stack->messenger->texts('edit');
         self::assertStringContainsString('Остановлено: модель недоступна.', (string) end($edits));
         self::assertSame('network', $stack->calls->calls[0]->errorKind);
     }
@@ -152,7 +152,7 @@ final class ChatServiceTest extends AsyncTestCase {
         $stack->say('привет');
         $stack->scheduler->awaitIdle();
 
-        self::assertContains(['send', \Mercurius\I18n\t(ChatService::GREETING), ParseMode::Plain], $stack->channel->modes);
-        self::assertContains(['edit', '**жирный**', ParseMode::Markdown], $stack->channel->modes);
+        self::assertContains(['send', \Mercurius\I18n\t(ChatService::GREETING), ParseMode::Plain], $stack->messenger->modes);
+        self::assertContains(['edit', '**жирный**', ParseMode::Markdown], $stack->messenger->modes);
     }
 }

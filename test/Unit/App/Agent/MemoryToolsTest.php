@@ -33,7 +33,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         $recall = new Recall($this->store, $analyzer);
         $audience = $this->audience = new ConversationAudience($stack->conversations);
         $proposals = new Proposals($this->store, $analyzer, new ContentScreen(), 'k');
-        $this->cards = new MemoryCards($proposals, $this->store, $stack->channel, '42', $stack->members);
+        $this->cards = new MemoryCards($proposals, $this->store, $stack->messenger, '42', $stack->members);
         $stack->scheduler->useMemory(new MemoryContext($this->store, $recall), $audience);
         $stack->registry->register(new MemorySearchTool($recall, $audience));
         $stack->registry->register(new MemoryProposeTool($proposals, $this->cards, $audience));
@@ -44,7 +44,7 @@ final class MemoryToolsTest extends AsyncTestCase {
 
     /** Presses a button on the last card that has buttons, as the owner. */
     private function press(string $data): void {
-        $card = array_key_last(array_filter($this->current->channel->buttons, static fn(array $rows): bool => $rows !== []));
+        $card = array_key_last(array_filter($this->current->messenger->buttons, static fn(array $rows): bool => $rows !== []));
         $this->cards->handleCallback(new IncomingCallback('telegram', 'cb1', '42', '42', 'Owner', (string) $card, $data, '1'));
     }
 
@@ -68,7 +68,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         $fact = $this->store->recent(['owner'], 1)[0] ?? null;
         self::assertNotNull($fact);
         self::assertSame(Fact::AGENT, $fact->provenance, 'written by the agent, not confirmed by the owner');
-        $buttons = array_values(array_filter($stack->channel->buttons, static fn(array $rows): bool => $rows !== []));
+        $buttons = array_values(array_filter($stack->messenger->buttons, static fn(array $rows): bool => $rows !== []));
         self::assertSame(['mf:' . $fact->id . ':f'], array_map(static fn($b): string => $b->data, $buttons[0][0]), 'the owner gets a notice with Forget');
 
         $this->press('mf:' . $fact->id . ':f');
@@ -92,7 +92,7 @@ final class MemoryToolsTest extends AsyncTestCase {
 
         $card = implode("
 ---
-", array_filter(array_column($stack->channel->log, 2), static fn(string $t): bool => str_contains($t, 'Память: предложение')));
+", array_filter(array_column($stack->messenger->log, 2), static fn(string $t): bool => str_contains($t, 'Память: предложение')));
         self::assertStringContainsString('Происхождение: сказано', $card);
         self::assertStringContainsString('сказано в 3 разных днях за 60 дней — устойчивое', $card);
         self::assertSame([$stack->members->agentOwner()?->id, 'Владелец пьёт кофе без сахара'], $asked[0] ?? null, 'the owner\'s own messages');
@@ -110,7 +110,7 @@ final class MemoryToolsTest extends AsyncTestCase {
 
         $this->cards->show($proposal);
 
-        self::assertStringContainsString('Выдача в ответах: 2, помог: 1, не помог: 0', array_slice(array_column($stack->channel->log, 2), -1)[0]);
+        self::assertStringContainsString('Выдача в ответах: 2, помог: 1, не помог: 0', array_slice(array_column($stack->messenger->log, 2), -1)[0]);
     }
 
     public function testACardMergeShowsBothFactsAndTheOneTextAndAcceptingMerges(): void {
@@ -123,7 +123,7 @@ final class MemoryToolsTest extends AsyncTestCase {
 
         $this->cards->show($proposal);
 
-        $card = array_slice(array_column($stack->channel->log, 2), -1)[0];
+        $card = array_slice(array_column($stack->messenger->log, 2), -1)[0];
         self::assertStringContainsString(sprintf('слить факты #%d и #%d в один', $keep->id, $drop->id), $card);
         self::assertStringContainsString('#' . $drop->id . ': У pve-01 128 ГБ памяти', $card);
         self::assertStringContainsString("Станет:\nСервер pve-01 стоит в Хельсинки, 128 ГБ памяти", $card);
@@ -146,7 +146,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         $proposals = new Proposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
         $byAgent = $proposals->propose('forget', $keep->id, '', 'устарел', ['owner'], null, null);
         $this->cards->show($byAgent);
-        self::assertCount(2, array_values(array_filter($stack->channel->buttons, static fn(array $rows): bool => $rows !== []))[0][0], 'the agent\'s card: two buttons');
+        self::assertCount(2, array_values(array_filter($stack->messenger->buttons, static fn(array $rows): bool => $rows !== []))[0][0], 'the agent\'s card: two buttons');
 
         $bySleep = $proposals->propose('forget', $copy->id, '', 'копия', ['owner'], null, null, bySleep: true);
         $this->cards->show($bySleep);
@@ -256,7 +256,7 @@ final class MemoryToolsTest extends AsyncTestCase {
 
         $proposal = $proposals->propose(\Mercurius\Memory\Domain\Proposal::CHANGE, $fact->id, 'Сервер во Франкфурте', 'переехал', ['owner'], 1, null);
         $this->cards->show($proposal);
-        $card = $stack->channel->texts('send')[0] ?? '';
+        $card = $stack->messenger->texts('send')[0] ?? '';
 
         self::assertStringContainsString('Было:', $card);
         self::assertStringContainsString('Сервер в Хельсинки', $card);
@@ -264,6 +264,6 @@ final class MemoryToolsTest extends AsyncTestCase {
         self::assertStringContainsString('слова агента', $card);
 
         $proposals->forget($fact->id);
-        self::assertContains('Память: факт #' . $fact->id . ' забыт владельцем агента.', $stack->channel->texts('edit'));
+        self::assertContains('Память: факт #' . $fact->id . ' забыт владельцем агента.', $stack->messenger->texts('edit'));
     }
 }

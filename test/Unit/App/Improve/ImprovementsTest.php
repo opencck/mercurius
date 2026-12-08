@@ -28,7 +28,7 @@ use OpenCCK\Test\Support\InMemoryImprovementRepository;
  */
 final class ImprovementsTest extends AsyncTestCase {
     private InMemoryImprovementRepository $store;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private PromptNotes $notes;
     private Member $agentOwner;
     /** @var list<array{string, string}> what the gate was asked to compare: [current, candidate] */
@@ -40,7 +40,7 @@ final class ImprovementsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->store = new InMemoryImprovementRepository();
-        $this->channel = new FakeMessenger(4096);
+        $this->messenger = new FakeMessenger(4096);
         $this->notes = new PromptNotes($this->store);
         $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
     }
@@ -49,7 +49,7 @@ final class ImprovementsTest extends AsyncTestCase {
         return new Improvements(
             $this->store,
             $this->notes,
-            $this->channel,
+            $this->messenger,
             '42',
             function (string $current, string $candidate): GateVerdict {
                 $this->gated[] = [$current, $candidate];
@@ -73,7 +73,7 @@ final class ImprovementsTest extends AsyncTestCase {
         $result = $tool->execute(['kind' => 'prompt', 'title' => 'Короче отчёты', 'text' => 'Отчёт о задании — не длиннее пяти строк.', 'reason' => 'в трассах отчёты по 40 строк'], new ToolContext(1, 1, $this->agentOwner, new NullCancellation()));
 
         self::assertFalse($result->isError, $result->content);
-        $card = $this->channel->texts('send')[0] ?? '';
+        $card = $this->messenger->texts('send')[0] ?? '';
         self::assertStringContainsString('Короче отчёты', $card);
         self::assertStringContainsString('в трассах отчёты по 40 строк', $card);
         $this->press($improvements, 1, 'r');
@@ -91,7 +91,7 @@ final class ImprovementsTest extends AsyncTestCase {
         self::assertSame([['', 'Отчёт — не длиннее пяти строк.']], $this->gated);
         self::assertSame('Отчёт — не длиннее пяти строк.', $this->notes->active());
         self::assertSame('accepted', $this->store->find($id)['status'] ?? null);
-        self::assertStringContainsString('всё ровно', implode("\n", $this->channel->texts('send')), 'the owner sees the evaluation');
+        self::assertStringContainsString('всё ровно', implode("\n", $this->messenger->texts('send')), 'the owner sees the evaluation');
     }
 
     public function testAWorseCategoryKeepsTheOldVersion(): void {
@@ -103,7 +103,7 @@ final class ImprovementsTest extends AsyncTestCase {
 
         self::assertSame('', $this->notes->active());
         self::assertSame('failed', $this->store->find($id)['status'] ?? null);
-        self::assertStringContainsString('0,40', implode("\n", $this->channel->texts('send')));
+        self::assertStringContainsString('0,40', implode("\n", $this->messenger->texts('send')));
     }
 
     public function testASettingIsSetOnlyWhenTheAgentOwnerAccepts(): void {
@@ -128,7 +128,7 @@ final class ImprovementsTest extends AsyncTestCase {
         $improvements = new Improvements(
             $this->store,
             $this->notes,
-            $this->channel,
+            $this->messenger,
             '42',
             fn(string $current, string $candidate): GateVerdict => new GateVerdict(true, 'ок', ['overall' => 0.9]),
             function (string $key, string $value): string {
@@ -141,7 +141,7 @@ final class ImprovementsTest extends AsyncTestCase {
             },
         );
         $first = $improvements->propose('setting', 'Дешевле сжатие', 'a/one', 'дорого', 'LLM_CHEAP_MODEL');
-        $buttons = array_map(static fn($b): string => $b->data, (array_values(array_filter($this->channel->buttons))[0] ?? [[]])[0]);
+        $buttons = array_map(static fn($b): string => $b->data, (array_values(array_filter($this->messenger->buttons))[0] ?? [[]])[0]);
         self::assertContains(sprintf('im:%d:g', $first), $buttons, 'the card offers to allow this kind for good');
 
         // spec: brief/self-improvement.md#самоизменение-с-разрешением-навсегда — self-modification may be allowed for good
@@ -149,10 +149,10 @@ final class ImprovementsTest extends AsyncTestCase {
         self::assertSame(['self-improve:setting'], $grants->getArrayCopy());
         self::assertSame(['LLM_CHEAP_MODEL', 'a/one'], $this->lastSetting());
 
-        $cards = count(array_filter($this->channel->buttons));
+        $cards = count(array_filter($this->messenger->buttons));
         $improvements->propose('setting', 'Ещё дешевле', 'a/two', 'ещё дороже', 'LLM_CHEAP_MODEL');
         self::assertSame(['LLM_CHEAP_MODEL', 'a/two'], $this->lastSetting(), 'the next one goes by the grant');
-        self::assertSame($cards, count(array_filter($this->channel->buttons)), 'with a notice, not a card');
+        self::assertSame($cards, count(array_filter($this->messenger->buttons)), 'with a notice, not a card');
     }
 
     public function testAnUndecidedProposalIsShownAgain(): void {
@@ -162,7 +162,7 @@ final class ImprovementsTest extends AsyncTestCase {
         $this->press($improvements, $second, 'r');
 
         self::assertSame(1, $improvements->showOpen());
-        self::assertStringContainsString('Первая', (array_slice($this->channel->texts('send'), -1)[0] ?? ''), 'the card comes again with its buttons');
+        self::assertStringContainsString('Первая', (array_slice($this->messenger->texts('send'), -1)[0] ?? ''), 'the card comes again with its buttons');
     }
 
     public function testVersionsStayAndARollbackMovesThePointer(): void {
@@ -205,7 +205,7 @@ final class ImprovementsTest extends AsyncTestCase {
         self::assertSame(1, $this->improvements()->recover());
 
         self::assertSame('proposed', $this->store->find($id)['status'] ?? null);
-        self::assertStringContainsString('#' . $id, implode("\n", $this->channel->texts('send')), 'the owner is told and gets the card again');
+        self::assertStringContainsString('#' . $id, implode("\n", $this->messenger->texts('send')), 'the owner is told and gets the card again');
         self::assertSame(0, $this->improvements()->recover());
     }
 

@@ -20,11 +20,11 @@ use OpenCCK\Test\Support\InMemoryConversationRepository;
  */
 final class ForumTopicToolTest extends AsyncTestCase {
     public function testTheTopicOfTheConversationIsChangedAndDeletionIsIrreversible(): void {
-        $channel = new FakeMessenger();
+        $messenger = new FakeMessenger();
         $conversations = new InMemoryConversationRepository();
         $topic = $conversations->openConversation(1, 'telegram', '-100500', '77');
         $general = $conversations->openConversation(1, 'telegram', '-100500');
-        $tool = new ForumTopicTool($channel, $conversations);
+        $tool = new ForumTopicTool($messenger, $conversations);
         $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         $in = static fn(int $conversation): ToolContext => new ToolContext(1, $conversation, $agentOwner, new NullCancellation());
 
@@ -36,6 +36,6 @@ final class ForumTopicToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'close'], $in($general))->isError, 'General is not a topic to close');
         self::assertTrue($tool->execute(['action' => 'rename'], $in($topic))->isError, 'a rename needs a name');
 
-        self::assertSame([['edit', '-100500', '77', 'Сайт 2'], ['close', '-100500', '77', ''], ['delete', '-100500', '77', '']], $channel->topics);
+        self::assertSame([['edit', '-100500', '77', 'Сайт 2'], ['close', '-100500', '77', ''], ['delete', '-100500', '77', '']], $messenger->topics);
     }
 }

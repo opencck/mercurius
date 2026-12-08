@@ -25,17 +25,17 @@ final class ContextCommands implements CallbackHandler {
 
     public function __construct(
         private readonly ConversationContexts $places,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly MemberRepository $members,
     ) {}
 
     /** The answer to /context; null — the place went as a message with buttons. */
-    public function command(Member $sender, string $channel, string $chatId, string $argument): ?string {
+    public function command(Member $sender, string $messenger, string $chatId, string $argument): ?string {
         if (!ConversationContexts::isPrivate($chatId)) {
             return t('place.private_only');
         }
         if (trim($argument) !== '') {
-            return $this->places->switchTo($sender, $channel, $chatId, $argument)[1];
+            return $this->places->switchTo($sender, $messenger, $chatId, $argument)[1];
         }
         $row = [new Button(t('place.button_personal'), self::PREFIX . ':p')];
         if ($sender->isAgentOwner()) {
@@ -45,19 +45,19 @@ final class ContextCommands implements CallbackHandler {
         foreach (array_chunk($this->places->choices($sender), 2) as $pair) {
             $buttons[] = array_map(static fn(\OpenCCK\Domain\Project\Project $p): Button => new Button('📁 ' . $p->name, self::PREFIX . ':' . $p->id), $pair);
         }
-        $this->channel->send(new OutgoingMessage($chatId, $this->now($sender, $channel, $chatId) . "\n\n" . t('place.usage'), buttons: $buttons));
+        $this->messenger->send(new OutgoingMessage($chatId, $this->now($sender, $messenger, $chatId) . "\n\n" . t('place.usage'), buttons: $buttons));
         return null;
     }
 
     public function handleCallback(IncomingCallback $callback): void {
-        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
         if (preg_match('/^' . self::PREFIX . ':(p|g|\d+)$/', $callback->data, $m) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         // a private chat is the member's own: its id is theirs
-        if ($presser === null || !HomeMessenger::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId)) {
-            $this->channel->answerCallback($callback->callbackId, t('place.not_yours'));
+        if ($presser === null || !HomeMessenger::isPrivateChatOf($callback->messenger, $callback->chatId, $callback->userId)) {
+            $this->messenger->answerCallback($callback->callbackId, t('place.not_yours'));
             return;
         }
         $target = match ($m[1]) {
@@ -65,14 +65,14 @@ final class ContextCommands implements CallbackHandler {
             'g' => 'global',
             default => $m[1],
         };
-        [, $text] = $this->places->switchTo($presser, $callback->channel, $callback->chatId, $target);
-        $this->channel->answerCallback($callback->callbackId, $text);
+        [, $text] = $this->places->switchTo($presser, $callback->messenger, $callback->chatId, $target);
+        $this->messenger->answerCallback($callback->callbackId, $text);
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, $text);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $text);
         }
     }
 
-    private function now(Member $sender, string $channel, string $chatId): string {
-        return sprintf(t('place.now'), $this->places->of($sender, $channel, $chatId)->title());
+    private function now(Member $sender, string $messenger, string $chatId): string {
+        return sprintf(t('place.now'), $this->places->of($sender, $messenger, $chatId)->title());
     }
 }

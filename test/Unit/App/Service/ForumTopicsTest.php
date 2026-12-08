@@ -20,17 +20,17 @@ use Psr\Log\NullLogger;
 final class ForumTopicsTest extends AsyncTestCase {
     private const FORUM = '-100500';
 
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private InMemoryGroupRepository $groups;
     private InMemoryProjectRepository $projects;
     private ForumTopics $topics;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->groups = new InMemoryGroupRepository();
         $this->projects = new InMemoryProjectRepository();
-        $this->topics = new ForumTopics($this->channel, $this->groups, $this->projects, new NullLogger());
+        $this->topics = new ForumTopics($this->messenger, $this->groups, $this->projects, new NullLogger());
         $this->groups->create('telegram', self::FORUM, 'Дом');
         $this->groups->decide('telegram', self::FORUM, Group::APPROVED, Group::MENTION);
         $this->groups->setForum('telegram', self::FORUM, true);
@@ -45,11 +45,11 @@ final class ForumTopicsTest extends AsyncTestCase {
 
         $note = $this->topics->created($project, self::meta());
 
-        self::assertSame([['create', self::FORUM, '500', 'Сайт']], $this->channel->topics);
+        self::assertSame([['create', self::FORUM, '500', 'Сайт']], $this->messenger->topics);
         self::assertSame($project->id, $this->projects->active('telegram', self::FORUM, '500')?->id);
         self::assertNull($this->projects->active('telegram', self::FORUM), 'General stays without a project');
         self::assertStringContainsString('тему «Сайт»', $note);
-        self::assertSame(['500'], array_values(array_filter($this->channel->threads)), 'a greeting goes into the new topic');
+        self::assertSame(['500'], array_values(array_filter($this->messenger->threads)), 'a greeting goes into the new topic');
     }
 
     public function testAProjectStartedInATopicWithoutOneTakesThatTopic(): void {
@@ -57,7 +57,7 @@ final class ForumTopicsTest extends AsyncTestCase {
 
         $this->topics->created($project, self::meta('77'));
 
-        self::assertSame([['edit', self::FORUM, '77', 'Сайт']], $this->channel->topics);
+        self::assertSame([['edit', self::FORUM, '77', 'Сайт']], $this->messenger->topics);
         self::assertSame($project->id, $this->projects->active('telegram', self::FORUM, '77')?->id);
     }
 
@@ -65,7 +65,7 @@ final class ForumTopicsTest extends AsyncTestCase {
         $project = $this->projects->create('Сайт', '');
         self::assertSame('', $this->topics->created($project, self::meta('', '42')), 'a private chat');
 
-        $this->channel->topicsFail = true;
+        $this->messenger->topicsFail = true;
         $note = $this->topics->created($project, self::meta());
         self::assertStringContainsString('управлять темами', $note);
         self::assertSame([], $this->projects->topicsOf($project->id));
@@ -80,8 +80,8 @@ final class ForumTopicsTest extends AsyncTestCase {
         self::assertSame('Магазин', $renamed?->name);
         self::assertSame([1, 0], $this->topics->renamed($project->id, 'Магазин'), 'renamed, failed');
 
-        self::assertSame([['edit', self::FORUM, '500', 'Магазин']], array_slice($this->channel->topics, 1), 'after the topic was made');
-        $this->channel->topicsFail = true;
+        self::assertSame([['edit', self::FORUM, '500', 'Магазин']], array_slice($this->messenger->topics, 1), 'after the topic was made');
+        $this->messenger->topicsFail = true;
         self::assertSame([0, 1], $this->topics->renamed($project->id, 'Лавка'), 'a bot without the right to manage topics renames none — and says so');
         $other = $this->projects->create('Блог', '');
         $this->expectException(\DomainException::class);
@@ -97,7 +97,7 @@ final class ForumTopicsTest extends AsyncTestCase {
             $project = $this->projects->update($project->id, null, $status, null) ?? $project;
         }
 
-        self::assertSame(['create', 'close', 'reopen', 'close', 'reopen'], array_column($this->channel->topics, 0), 'a paused project keeps its topic open; a repeated status changes nothing');
+        self::assertSame(['create', 'close', 'reopen', 'close', 'reopen'], array_column($this->messenger->topics, 0), 'a paused project keeps its topic open; a repeated status changes nothing');
     }
 
     public function testATopicSomeoneOpenedBecomesADraftProject(): void {
@@ -106,7 +106,7 @@ final class ForumTopicsTest extends AsyncTestCase {
         self::assertSame(['Ремонт', 7], [$project?->name, $project?->ownerId]);
         self::assertSame($project?->id, $this->projects->active('telegram', self::FORUM, '88')?->id);
         self::assertStringContainsString('проектом «Ремонт»', implode("
-", $this->channel->texts('send')));
+", $this->messenger->texts('send')));
         self::assertNull($this->topics->opened('telegram', self::FORUM, '88', 'Ремонт', 7), 'a topic is linked once');
         self::assertNull($this->topics->opened('telegram', '-100600', '5', 'Чужой', 7), 'only an approved forum');
     }

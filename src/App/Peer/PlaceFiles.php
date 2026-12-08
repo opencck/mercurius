@@ -51,7 +51,7 @@ final class PlaceFiles {
      * @return array{place: string, entries: list<array<string, mixed>>, before?: int}
      */
     public function page(PeerPlaceAccess $place, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $before, int $limit): array {
-        $entries = $this->feed->page($place->channel, $place->chatId, $place->threadId, $since, $until, $before, min(self::PAGE_MAX, max(1, $limit)));
+        $entries = $this->feed->page($place->messenger, $place->chatId, $place->threadId, $since, $until, $before, min(self::PAGE_MAX, max(1, $limit)));
         $view = ['place' => $place->id, 'entries' => array_map($this->entry(...), $entries)];
         return $entries === [] ? $view : $view + ['before' => $entries[0]->id];
     }
@@ -63,7 +63,7 @@ final class PlaceFiles {
      */
     public function file(PeerPlaceAccess $place, int $entryId, int $fileNo): array|string {
         $entry = $this->feed->find($entryId);
-        if ($entry === null || $entry->channel !== $place->channel || $entry->chatId !== $place->chatId || ($place->threadId !== PeerPlaceAccess::ANY_THREAD && $entry->threadId !== $place->threadId)) {
+        if ($entry === null || $entry->messenger !== $place->messenger || $entry->chatId !== $place->chatId || ($place->threadId !== PeerPlaceAccess::ANY_THREAD && $entry->threadId !== $place->threadId)) {
             return 'no such message in this place (place_read gives the numbers)';
         }
         $file = $entry->files[$fileNo] ?? null;
@@ -180,13 +180,13 @@ final class PlaceFiles {
         $from = ['kind' => 'person', 'name' => $entry->name];
         // the sign is of a number in one messenger: the messenger is named, so the same person in two messengers is
         // not taken for two visitors; an agent of the network writes over the network, not a messenger
-        $messenger = $entry->channel === A2aFeed::CHANNEL ? [] : ['messenger' => $entry->channel];
+        $messenger = $entry->messenger === A2aFeed::MESSENGER ? [] : ['messenger' => $entry->messenger];
         if ($entry->userId === '') {
             return $from + $messenger;
         }
-        $from['id'] = $this->people->of($entry->channel, $entry->userId);
+        $from['id'] = $this->people->of($entry->messenger, $entry->userId);
         $from += $messenger;
-        if ($this->people->agentOwner($entry->channel, $entry->userId)) {
+        if ($this->people->agentOwner($entry->messenger, $entry->userId)) {
             $from['owner'] = true;
         }
         return $from;
@@ -205,7 +205,7 @@ final class PlaceFiles {
             'from' => $this->author($entry),
             'message' => $entry->messageId,
             // spec: brief/network.md#личка-агента-как-место — the conversation (contextId) of an entry of the private place
-            'context' => $entry->channel === A2aFeed::CHANNEL ? $entry->threadId : null,
+            'context' => $entry->messenger === A2aFeed::MESSENGER ? $entry->threadId : null,
             'text' => $entry->text,
             'replyTo' => $entry->replyTo,
             'files' => $files,

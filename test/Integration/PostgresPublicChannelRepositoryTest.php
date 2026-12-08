@@ -18,7 +18,7 @@ final class PostgresPublicChannelRepositoryTest extends PublicChannelRepositoryC
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
-        $this->channels = new PostgresPublicChannelRepository($this->db);
+        $this->publicChannels = new PostgresPublicChannelRepository($this->db);
     }
 
     protected function tearDown(): void {

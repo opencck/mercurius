@@ -56,7 +56,7 @@ final class ProjectJobsTest extends AsyncTestCase {
             $this->stack->members,
             $this->stack->policies,
             $this->stack->registry,
-            $this->stack->channel,
+            $this->stack->messenger,
             'test/model',
             new DateTimeZone('UTC'),
             null,
@@ -71,8 +71,8 @@ final class ProjectJobsTest extends AsyncTestCase {
         return $scheduler;
     }
 
-    private function as(Member $sender, string $channel = 'a2a'): ToolContext {
-        return new ToolContext($sender->id, $this->stack->conversations->openConversation($sender->id, $channel, 'chat-' . $sender->id), $sender, new NullCancellation());
+    private function as(Member $sender, string $messenger = 'a2a'): ToolContext {
+        return new ToolContext($sender->id, $this->stack->conversations->openConversation($sender->id, $messenger, 'chat-' . $sender->id), $sender, new NullCancellation());
     }
 
     private function create(JobScheduler $scheduler): JobCreateTool {
@@ -90,10 +90,10 @@ final class ProjectJobsTest extends AsyncTestCase {
         $run = $this->stack->runs->find(1);
         self::assertSame($this->agentOwner->id, $run?->memberId, 'the project is the owner\'s: the run is theirs, with their sandbox and browser profile');
         self::assertStringContainsString('Поиск', $this->stack->llm->requests[0]->messages[0]->content ?? '', 'the run knows its project');
-        self::assertNull($this->projects->active(JobScheduler::CHANNEL, 'job-1-1'), 'the run is unbound from the project when it ends');
+        self::assertNull($this->projects->active(JobScheduler::MESSENGER, 'job-1-1'), 'the run is unbound from the project when it ends');
         self::assertSame($this->agentOwner->id, $this->told[0][0], 'no topic: the report goes to the owner of the project');
         self::assertStringContainsString('Откликов: 3.', $this->told[0][1]);
-        self::assertSame([], $this->stack->channel->texts('send'), 'not into the chat of whoever set the job');
+        self::assertSame([], $this->stack->messenger->texts('send'), 'not into the chat of whoever set the job');
     }
 
     public function testAJobRunsInItsRoleAndTheContextOfItsEffort(): void {
@@ -169,8 +169,8 @@ final class ProjectJobsTest extends AsyncTestCase {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
         $project = $this->projects->create('Поиск', 'работа');
         $seen = [];
-        $scheduler->usePlaceMemory(function (Member $sender, string $channel, string $chat) use (&$seen): array {
-            $seen[] = [$channel, $this->projects->active($channel, $chat)?->name];
+        $scheduler->usePlaceMemory(function (Member $sender, string $messenger, string $chat) use (&$seen): array {
+            $seen[] = [$messenger, $this->projects->active($messenger, $chat)?->name];
             return ['ПРАВИЛА ПРОЕКТА: откликаться только на удалёнку', 'ЗАМЕТКИ ПРОЕКТА'];
         });
         $job = $this->jobs->create($this->agent->id, 'a2a', 'a2a-ctx', 'Отклики', 'Сделай отклики', 'every:60', $this->now->modify('-1 minute'));
@@ -179,7 +179,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         $scheduler->tick(true);
 
         $system = $this->stack->llm->requests[0]->messages[0]->content ?? '';
-        self::assertSame([[JobScheduler::CHANNEL, 'Поиск']], $seen, 'read while the run is bound to the project');
+        self::assertSame([[JobScheduler::MESSENGER, 'Поиск']], $seen, 'read while the run is bound to the project');
         self::assertStringContainsString('ПРАВИЛА ПРОЕКТА: откликаться только на удалёнку', $system);
         self::assertStringContainsString('ЗАМЕТКИ ПРОЕКТА', $system);
     }
@@ -193,8 +193,8 @@ final class ProjectJobsTest extends AsyncTestCase {
 
         $scheduler->tick(true);
 
-        self::assertContains('4', $this->stack->channel->threads);
-        self::assertStringContainsString('Готово.', implode("\n", $this->stack->channel->texts('send')));
+        self::assertContains('4', $this->stack->messenger->threads);
+        self::assertStringContainsString('Готово.', implode("\n", $this->stack->messenger->texts('send')));
         // spec: brief/scheduler.md#задания-проекта — the agent that set the job hears its outcome too: it is not in the topic
         self::assertSame([$this->agent->id], array_map(static fn(array $told): int => $told[0], $this->told));
         self::assertStringContainsString('Готово.', $this->told[0][1]);
@@ -226,7 +226,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         $scheduler->tick(true);
 
         self::assertSame($this->agent->id, $this->told[0][0], 'a chat of the network of agents is not a chat of the channel: the agent is told over the network');
-        self::assertSame([], $this->stack->channel->texts('send'));
+        self::assertSame([], $this->stack->messenger->texts('send'));
     }
 
     public function testAMemberSetsAJobOfAProjectOnlyByTheAgentOwnersCard(): void {
@@ -296,8 +296,8 @@ final class ProjectJobsTest extends AsyncTestCase {
         self::assertNull($scheduler->homeOf('job-999-1'));
 
         $recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($this->stack->members, 'telegram');
-        $recipients->useHome(static fn(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?array => $meta->channel === JobScheduler::CHANNEL ? $scheduler->homeOf($meta->chatId) : null);
-        $conversation = $this->stack->conversations->openConversation($this->agentOwner->id, JobScheduler::CHANNEL, sprintf('job-%d-3', $inTopic->id));
+        $recipients->useHome(static fn(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?array => $meta->messenger === JobScheduler::MESSENGER ? $scheduler->homeOf($meta->chatId) : null);
+        $conversation = $this->stack->conversations->openConversation($this->agentOwner->id, JobScheduler::MESSENGER, sprintf('job-%d-3', $inTopic->id));
         $context = new ToolContext(1, $conversation, $this->agentOwner, new NullCancellation());
         self::assertSame(['-100500', '4'], $recipients->where(null, $context, $this->stack->conversations));
     }
@@ -349,7 +349,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         $projectPrefs = new \OpenCCK\Test\Support\InMemoryProjectPrefRepository();
         $clock = new \OpenCCK\App\Job\MemberClock($people, new DateTimeZone('UTC'), null);
         $clock->useProjects($projectPrefs);
-        $scheduler = new JobScheduler($this->jobs, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations, $this->stack->members, $this->stack->policies, $this->stack->registry, $this->stack->channel, 'test/model', new DateTimeZone('UTC'), null, new NullLogger(), fn(): DateTimeImmutable => $this->now, clock: $clock);
+        $scheduler = new JobScheduler($this->jobs, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations, $this->stack->members, $this->stack->policies, $this->stack->registry, $this->stack->messenger, 'test/model', new DateTimeZone('UTC'), null, new NullLogger(), fn(): DateTimeImmutable => $this->now, clock: $clock);
         $scheduler->useProjects($this->projects);
         $project = $this->projects->create('Таиланд', '');
         $edit = new \OpenCCK\App\Agent\Tool\Projects\ProjectEditTool($this->projects, $this->stack->conversations);

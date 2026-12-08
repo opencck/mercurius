@@ -34,11 +34,11 @@ final class MemoryCommandsTest extends AsyncTestCase {
         $aliases = new \Mercurius\Memory\App\Aliases(new \Mercurius\Memory\Infrastructure\InMemoryAliasStore(), $analyzer, $this->store, new ContentScreen());
         $this->probes = new \Mercurius\Memory\Infrastructure\InMemoryProbes();
         $commands = new MemoryCommands($this->store, $this->proposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), null, $aliases, probes: $this->probes);
-        $this->chat = new ChatService(new SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, memory: $commands);
+        $this->chat = new ChatService(new SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->messenger, memory: $commands);
     }
 
     private function lastReply(): string {
-        $sent = $this->stack->channel->texts('send');
+        $sent = $this->stack->messenger->texts('send');
         return (string) end($sent);
     }
 

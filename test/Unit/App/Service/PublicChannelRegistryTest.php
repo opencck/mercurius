@@ -20,15 +20,15 @@ use Psr\Log\NullLogger;
  */
 final class PublicChannelRegistryTest extends AsyncTestCase {
     private FakeMessenger $chat;
-    private InMemoryPublicChannelRepository $channels;
+    private InMemoryPublicChannelRepository $publicChannels;
     private PublicChannelRegistry $registry;
     private int $update = 0;
 
     protected function setUp(): void {
         parent::setUp();
         $this->chat = new FakeMessenger();
-        $this->channels = new InMemoryPublicChannelRepository();
-        $this->registry = new PublicChannelRegistry($this->channels, $this->chat, '42', new NullLogger());
+        $this->publicChannels = new InMemoryPublicChannelRepository();
+        $this->registry = new PublicChannelRegistry($this->publicChannels, $this->chat, '42', new NullLogger());
     }
 
     /** @param array<string, bool> $rights */
@@ -39,8 +39,8 @@ final class PublicChannelRegistryTest extends AsyncTestCase {
     public function testAnAdminWithTheRightToPostMakesTheChannelAvailableAndTheAgentOwnerIsTold(): void {
         $this->member('administrator', ['can_post_messages' => true, 'can_edit_messages' => true, 'can_delete_messages' => false]);
 
-        $channel = $this->channels->find('telegram', '-1002');
-        self::assertSame([true, true, true, false], [$channel?->available, $channel?->canPost, $channel?->canEdit, $channel?->canDelete]);
+        $messenger = $this->publicChannels->find('telegram', '-1002');
+        self::assertSame([true, true, true, false], [$messenger?->available, $messenger?->canPost, $messenger?->canEdit, $messenger?->canDelete]);
         self::assertStringContainsString('администратор канала «Блог»', implode("\n", $this->chat->texts('send')));
         self::assertStringContainsString('публикация, правка', implode("\n", $this->chat->texts('send')));
 
@@ -48,16 +48,16 @@ final class PublicChannelRegistryTest extends AsyncTestCase {
         self::assertCount(1, $this->chat->texts('send'), 'the same rights again — no message');
 
         $this->member('left');
-        self::assertFalse($this->channels->find('telegram', '-1002')?->available);
+        self::assertFalse($this->publicChannels->find('telegram', '-1002')?->available);
         self::assertStringContainsString('больше не могу публиковать в канале «Блог»', implode("\n", $this->chat->texts('send')));
     }
 
     public function testAnAdminWithoutTheRightToPostIsNotAvailableAndGroupsAreNotChannels(): void {
         $this->member('administrator', ['can_post_messages' => false]);
-        self::assertFalse($this->channels->find('telegram', '-1002')?->available);
+        self::assertFalse($this->publicChannels->find('telegram', '-1002')?->available);
 
         $this->registry->handleMembership(new IncomingMembership('telegram', '-100500', 'Дом', 'supergroup', '42', 'Owner', 'member', 'left', '99'));
-        self::assertNull($this->channels->find('telegram', '-100500'));
+        self::assertNull($this->publicChannels->find('telegram', '-100500'));
     }
 
     public function testPostsOfTheChannelAreKept(): void {
@@ -65,8 +65,8 @@ final class PublicChannelRegistryTest extends AsyncTestCase {
         $this->registry->handlePost(new IncomingPost('telegram', '-1002', 'Блог', '31', 'Новый пост', new DateTimeImmutable('2026-11-17 10:00 UTC'), false, '1'));
         $this->registry->handlePost(new IncomingPost('telegram', '-1002', 'Блог', '31', 'Исправленный пост', new DateTimeImmutable('2026-11-17 11:00 UTC'), true, '2'));
 
-        self::assertSame('Исправленный пост', $this->channels->post('telegram', '-1002', '31')?->text);
-        self::assertTrue($this->channels->find('telegram', '-1002')?->canDelete, 'the creator may do everything');
+        self::assertSame('Исправленный пост', $this->publicChannels->post('telegram', '-1002', '31')?->text);
+        self::assertTrue($this->publicChannels->find('telegram', '-1002')?->canDelete, 'the creator may do everything');
     }
 
     public function testTheRouterHandsAChangeToEveryHandler(): void {
@@ -80,6 +80,6 @@ final class PublicChannelRegistryTest extends AsyncTestCase {
         (new MembershipRouter([$seen, $this->registry]))->handleMembership(new IncomingMembership('telegram', '-1002', 'Блог', 'channel', '42', null, 'creator', null, '7'));
 
         self::assertSame(1, $seen->count);
-        self::assertNotNull($this->channels->find('telegram', '-1002'));
+        self::assertNotNull($this->publicChannels->find('telegram', '-1002'));
     }
 }

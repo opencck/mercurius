@@ -17,10 +17,10 @@ interface ConversationRepository {
      *
      * @param string $threadId the forum topic; '' — the chat itself
      */
-    public function openConversation(int $memberId, string $channel, string $chatId, string $threadId = ''): int;
+    public function openConversation(int $memberId, string $messenger, string $chatId, string $threadId = ''): int;
 
     /** Closes the open conversation of the chat (and forum topic), if any. */
-    public function close(string $channel, string $chatId, string $threadId = ''): void;
+    public function close(string $messenger, string $chatId, string $threadId = ''): void;
 
     public function meta(int $conversationId): ?ConversationMeta;
 

@@ -29,7 +29,7 @@ final class McpEntryCards implements CallbackHandler {
 
     /** @param Closure(IncomingCallback): ?Member $presser who pressed, by their account in the channel */
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly McpFiles $files,
         private readonly McpSecrets $secrets,
@@ -44,7 +44,7 @@ final class McpEntryCards implements CallbackHandler {
         $text = sprintf(t('mcp.cards.ask'), $entry->name, $context, $entry->address(), $lines === [] ? t('mcp.cards.no_secrets') : implode("\n", $lines))
             . ($entry->secretsInArgs() ? "\n" . t('mcp.cards.args_warning') : '');
         $tail = sprintf(':%s:%s|%s', self::tag($entry), $context, $entry->name);
-        $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text, buttons: [[
+        $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text, buttons: [[
             new Button(t('mcp.cards.approve'), self::PREFIX . ':a' . $tail),
             new Button(t('mcp.cards.refuse'), self::PREFIX . ':r' . $tail),
         ]]));
@@ -57,19 +57,19 @@ final class McpEntryCards implements CallbackHandler {
 
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('~^mc:([ar]):([0-9a-f]{12}):((?:member|project):\d+|owners)\|([a-z0-9_-]{1,24})$~', $callback->data, $m) !== 1) {
-            $this->channel->answerCallback($callback->callbackId, t('mcp.cards.decided'));
+            $this->messenger->answerCallback($callback->callbackId, t('mcp.cards.decided'));
             return;
         }
         [, $action, $tag, $context, $name] = $m;
         $presser = ($this->presser)($callback);
         // an entry of the owners' context gets the agent's secrets: an owner of the agent decides on it
         if ($presser === null || !$presser->role->may(Permission::Mcp) || ($context === 'owners' && !$presser->isAgentOwner())) {
-            $this->channel->answerCallback($callback->callbackId, t('mcp.cards.no_right'));
+            $this->messenger->answerCallback($callback->callbackId, t('mcp.cards.no_right'));
             return;
         }
         $entry = $this->files->current($context, $name);
         if ($entry === null || !hash_equals(self::tag($entry), $tag)) {
-            $this->channel->answerCallback($callback->callbackId, t('mcp.cards.decided'));
+            $this->messenger->answerCallback($callback->callbackId, t('mcp.cards.decided'));
             return;
         }
         if ($action === 'a') {
@@ -78,9 +78,9 @@ final class McpEntryCards implements CallbackHandler {
             $this->files->refuse($context, $name, $presser, $entry);
             $text = sprintf(t('mcp.cards.refused'), $name, $context);
         }
-        $this->channel->answerCallback($callback->callbackId, mb_substr($text, 0, 180));
+        $this->messenger->answerCallback($callback->callbackId, mb_substr($text, 0, 180));
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, $text);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $text);
         }
     }
 }

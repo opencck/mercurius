@@ -25,12 +25,12 @@ final class PersonalPlaceTest extends TestCase {
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $members->bindMessengerAccount($agentOwner->id, 'ws', 'p' . $agentOwner->id);
-        $channel = new FakeMessenger();
+        $messenger = new FakeMessenger();
 
-        $told = (new PersonalPlace($channel, $members, 'ws'))->tell($agentOwner, 'итог');
+        $told = (new PersonalPlace($messenger, $members, 'ws'))->tell($agentOwner, 'итог');
 
         self::assertTrue($told);
-        self::assertSame([['send', 'ws:p' . $agentOwner->id, 'итог']], array_values(array_filter($channel->log, static fn(array $e): bool => $e[0] === 'send')));
+        self::assertSame([['send', 'ws:p' . $agentOwner->id, 'итог']], array_values(array_filter($messenger->log, static fn(array $e): bool => $e[0] === 'send')));
     }
 
     public function testAPrivateChatIsOfItsPersonInEveryMessenger(): void {
@@ -66,9 +66,9 @@ final class PersonalPlaceTest extends TestCase {
     public function testTheMessengerOfAChatIsKnownByItsPrefix(): void {
         HomeMessenger::usePrefixes(['ws' => 'ws:', 'slack' => 'slack:']);
 
-        self::assertSame('slack', HomeMessenger::channelOfChat('slack:C1'));
-        self::assertSame('ws', HomeMessenger::channelOfChat('ws:p1'));
-        self::assertSame('telegram', HomeMessenger::channelOfChat('-100500'), 'a chat without a prefix is of Telegram, as the routing channel takes it');
+        self::assertSame('slack', HomeMessenger::messengerOfChat('slack:C1'));
+        self::assertSame('ws', HomeMessenger::messengerOfChat('ws:p1'));
+        self::assertSame('telegram', HomeMessenger::messengerOfChat('-100500'), 'a chat without a prefix is of Telegram, as the routing channel takes it');
     }
 
     public function testATelegramMessengerAccountIsItsChat(): void {

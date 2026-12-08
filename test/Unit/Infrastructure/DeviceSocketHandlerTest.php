@@ -59,11 +59,11 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
         $this->hub = new MachineHub();
         $serverKey = DeviceKey::generate();
         $chat = new DeviceChat($members, $machines, new NullLogger());
-        $wsChannel = new WebsocketMessenger();
+        $wsMessenger = new WebsocketMessenger();
         // something waits in the private chat before the device connects, as the news of its sign-in does
-        $wsChannel->send(new \Mercurius\Messenger\OutgoingMessage('ws:p' . $agentOwner->id, 'waiting'));
+        $wsMessenger->send(new \Mercurius\Messenger\OutgoingMessage('ws:p' . $agentOwner->id, 'waiting'));
         $chat->useGateway(new ApiGateway(
-            $wsChannel,
+            $wsMessenger,
             new ApiKeys(new InMemoryApiKeyRepository(), $members),
             function (IncomingMessage $m): void {
                 $this->messages[] = $m;

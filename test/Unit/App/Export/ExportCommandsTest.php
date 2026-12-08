@@ -45,25 +45,25 @@ final class ExportCommandsTest extends AsyncTestCase {
     }
 
     public function testTheArchiveComesAsAFile(): void {
-        $channel = new FakeMessenger();
-        $commands = new ExportCommands($this->build('SEALED'), $channel, new NullLogger());
+        $messenger = new FakeMessenger();
+        $commands = new ExportCommands($this->build('SEALED'), $messenger, new NullLogger());
 
         $reply = $commands->start('42', null, 'длинный пароль 1');
         self::assertSame(\Mercurius\I18n\t('export.started'), $reply);
         delay(0.05);
 
-        self::assertSame([['42', 'mercurius-1.mrcx', 'SEALED']], $channel->files);
+        self::assertSame([['42', 'mercurius-1.mrcx', 'SEALED']], $messenger->files);
     }
 
     public function testALargeArchiveStaysOnTheServer(): void {
-        $channel = new FakeMessenger();
-        $commands = new ExportCommands($this->build('0123456789'), $channel, new NullLogger(), 5);
+        $messenger = new FakeMessenger();
+        $commands = new ExportCommands($this->build('0123456789'), $messenger, new NullLogger(), 5);
 
         $commands->start('42', null, 'длинный пароль 1');
         delay(0.05);
 
-        self::assertSame([], $channel->files);
-        $texts = array_column($channel->log, 2);
+        self::assertSame([], $messenger->files);
+        $texts = array_column($messenger->log, 2);
         self::assertStringContainsString('docker compose cp app:/app/storage/exports/mercurius-1.mrcx', implode("\n", $texts));
     }
 
@@ -82,18 +82,18 @@ final class ExportCommandsTest extends AsyncTestCase {
 
     public function testOneExportAtATimeAndAFailureIsSaid(): void {
         $gate = new DeferredFuture();
-        $channel = new FakeMessenger();
+        $messenger = new FakeMessenger();
         $commands = new ExportCommands(static function (string $p, Cancellation $c) use ($gate): string {
             $gate->getFuture()->await();
             throw new RuntimeException('pg_dump: connection refused');
-        }, $channel, new NullLogger());
+        }, $messenger, new NullLogger());
 
         $commands->start('42', null, 'длинный пароль 1');
         self::assertSame(\Mercurius\I18n\t('export.busy'), $commands->start('42', null, 'длинный пароль 1'));
         $gate->complete();
         delay(0.05);
 
-        $texts = implode("\n", array_column($channel->log, 2));
+        $texts = implode("\n", array_column($messenger->log, 2));
         self::assertStringContainsString(\Mercurius\I18n\t('export.failed'), $texts);
         self::assertStringNotContainsString('connection refused', $texts, 'the details go to the log');
         self::assertSame(\Mercurius\I18n\t('export.started'), $commands->start('42', null, 'длинный пароль 1'));
@@ -105,14 +105,14 @@ final class ExportCommandsTest extends AsyncTestCase {
         $stack->chat->useExport(new ExportCommands(static function (string $password, Cancellation $c) use (&$got): string {
             $got[] = $password;
             throw new RuntimeException('no database here');
-        }, $stack->channel, new NullLogger()));
+        }, $stack->messenger, new NullLogger()));
 
         $stack->say('/export длинный пароль 1');
         delay(0.05);
 
         self::assertSame(['длинный пароль 1'], $got);
-        self::assertCount(1, $stack->channel->deleted, 'the message with the password is gone');
-        self::assertStringNotContainsString('длинный пароль', implode("\n", $stack->channel->texts('send')));
+        self::assertCount(1, $stack->messenger->deleted, 'the message with the password is gone');
+        self::assertStringNotContainsString('длинный пароль', implode("\n", $stack->messenger->texts('send')));
         self::assertSame([], $stack->llm->requests, 'the model never saw it');
         self::assertSame([], $stack->transcript->messages, 'nor the transcript');
     }

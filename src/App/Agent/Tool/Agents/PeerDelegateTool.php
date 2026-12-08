@@ -84,7 +84,7 @@ final class PeerDelegateTool implements Tool, ReadsOutside {
         }
         $meta = $this->conversations->meta($context->conversationId) ?? throw new DomainException(t('tool.peer_delegate.beseda_ne_naydena'));
         // A run that is itself a task from a neighbour carries its chain on.
-        $parent = $this->network->parentTask($context->runId, $meta->channel);
+        $parent = $this->network->parentTask($context->runId, $meta->messenger);
         $contextId = PeerCallTool::replyContext($this->peers, $context, $peer, Args::int($args, 'reply_to'));
         if ($contextId === false) {
             return ToolResult::error(t('tool.peer_call.bad_reply_to'));
@@ -92,7 +92,7 @@ final class PeerDelegateTool implements Tool, ReadsOutside {
         try {
             // spec: brief/internet.md#между-агентами — files of the sandbox go with the task
             $files = SandboxFiles::read($this->sandbox, $args, $context);
-            $out = $this->network->delegate($context->member, $peer, $task, $meta->channel, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, $files, $context->runId, false, $contextId, $context->policy?->run->tokenBudget, $parent?->id);
+            $out = $this->network->delegate($context->member, $peer, $task, $meta->messenger, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, $files, $context->runId, false, $contextId, $context->policy?->run->tokenBudget, $parent?->id);
         } catch (DomainException | RuntimeException $e) {
             return ToolResult::error($e->getMessage());
         }

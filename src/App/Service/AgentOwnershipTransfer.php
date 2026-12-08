@@ -36,7 +36,7 @@ final class AgentOwnershipTransfer implements CallbackHandler {
     /** @param (Closure(): int)|null $clock */
     public function __construct(
         private readonly MemberRepository $members,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory $agentOwner,
         private readonly LoggerInterface $logger,
         ?Closure $clock = null,
@@ -55,7 +55,7 @@ final class AgentOwnershipTransfer implements CallbackHandler {
         }
         $nonce = bin2hex(random_bytes(4));
         $this->pending[$nonce] = ['from' => $agentOwner->id, 'to' => $target->id, 'until' => ($this->clock)() + self::LIFETIME];
-        $this->channel->send(new OutgoingMessage($chatId, sprintf(t('agent_ownership.card'), $target->id, $target->displayName ?? '—'), buttons: [[
+        $this->messenger->send(new OutgoingMessage($chatId, sprintf(t('agent_ownership.card'), $target->id, $target->displayName ?? '—'), buttons: [[
             new Button(t('agent_ownership.confirm'), self::PREFIX . ':' . $nonce . ':y'),
             new Button(t('agent_ownership.cancel'), self::PREFIX . ':' . $nonce . ':n'),
         ]]));
@@ -64,7 +64,7 @@ final class AgentOwnershipTransfer implements CallbackHandler {
 
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('/^' . self::PREFIX . ':([0-9a-f]{8}):([yn])$/', $callback->data, $m) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $request = $this->pending[$m[1]] ?? null;
@@ -74,9 +74,9 @@ final class AgentOwnershipTransfer implements CallbackHandler {
             $m[2] === 'n' => t('agent_ownership.cancelled'),
             default => $this->pass($request['from'], $request['to']),
         };
-        $this->channel->answerCallback($callback->callbackId, $text);
+        $this->messenger->answerCallback($callback->callbackId, $text);
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, $text);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $text);
         }
     }
 
@@ -89,9 +89,9 @@ final class AgentOwnershipTransfer implements CallbackHandler {
         }
         $this->agentOwner->forget();
         $this->logger->notice('Owner added', ['by' => $from, 'member' => $to]);
-        $chat = $this->members->externalId($to, $this->channel->name());
+        $chat = $this->members->externalId($to, $this->messenger->name());
         if ($chat !== null) {
-            $this->channel->send(new OutgoingMessage($chat, t('agent_ownership.welcome')));
+            $this->messenger->send(new OutgoingMessage($chat, t('agent_ownership.welcome')));
         }
         return sprintf(t('agent_ownership.done'), $target->id, $target->displayName ?? '—');
     }

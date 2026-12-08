@@ -54,12 +54,12 @@ final class AgentAsksTest extends AsyncTestCase {
         $this->streams = new InMemoryPlaceStreamRepository();
         $this->projects = new InMemoryProjectRepository();
         $this->peers = new InMemoryPeerRepository();
-        $channels = new ProjectWatch($this->projects, new InMemoryProjectLinkRepository());
+        $messengers = new ProjectWatch($this->projects, new InMemoryProjectLinkRepository());
         $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, static fn(): bool => true);
         $this->posts = new PeerPosts(
-            new PeerPlaceAccesses($this->streams, $this->projects, $channels, static fn(string $channel, string $chat): bool => $channel === 'telegram' && (str_starts_with($chat, '-100') || $chat === '42')),
+            new PeerPlaceAccesses($this->streams, $this->projects, $messengers, static fn(string $messenger, string $chat): bool => $messenger === 'telegram' && (str_starts_with($chat, '-100') || $chat === '42')),
             new InMemoryPeerPostRepository(),
-            $this->stack->channel,
+            $this->stack->messenger,
             $events,
             static function (): void {},
             new NullLogger(),
@@ -101,7 +101,7 @@ final class AgentAsksTest extends AsyncTestCase {
         $task = $this->ask();
 
         // spec: brief/network.md#сообщения-агента-в-места — people see at once it is a question, which the agent answers here
-        self::assertSame([['send', '-100500', sprintf(t('peer.ask.header'), 'helper') . 'Как дела?']], $this->stack->channel->log);
+        self::assertSame([['send', '-100500', sprintf(t('peer.ask.header'), 'helper') . 'Как дела?']], $this->stack->messenger->log);
         self::assertStringContainsString('❓', t('peer.ask.header'));
         self::assertNotSame(t('peer.post.header'), t('peer.ask.header'));
         self::assertCount(1, $this->submitted);
@@ -177,7 +177,7 @@ final class AgentAsksTest extends AsyncTestCase {
         } catch (PeerPostRefused $e) {
             self::assertStringContainsString('post', $e->getMessage());
         }
-        self::assertSame([[], []], [$this->stack->channel->log, $this->submitted]);
+        self::assertSame([[], []], [$this->stack->messenger->log, $this->submitted]);
     }
 
     public function testSixthOpenAskRefused(): void {
@@ -207,7 +207,7 @@ final class AgentAsksTest extends AsyncTestCase {
             self::assertStringContainsString('-100600', $e->getMessage());
             self::assertStringContainsString('-100700/3', $e->getMessage());
         }
-        self::assertSame([[], []], [$this->stack->channel->log, $this->submitted]);
+        self::assertSame([[], []], [$this->stack->messenger->log, $this->submitted]);
     }
 
     public function testProjectWithoutPlacesRunsAsProjectTask(): void {
@@ -215,6 +215,6 @@ final class AgentAsksTest extends AsyncTestCase {
         $this->projects->share($project->id, $this->agent->id, 'write', null);
 
         self::assertNull($this->posts->ask($this->agent, ['project' => 'Сайт', 'text' => 'Кто тут?', 'messageId' => 'q1'], [], 0, []), 'the server runs it as a task of the project');
-        self::assertSame([[], []], [$this->stack->channel->log, $this->submitted]);
+        self::assertSame([[], []], [$this->stack->messenger->log, $this->submitted]);
     }
 }

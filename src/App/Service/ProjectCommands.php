@@ -23,12 +23,12 @@ final class ProjectCommands {
 
     public function __construct(private readonly ProjectRepository $projects) {}
 
-    public function list(string $channel, string $chatId, string $threadId = ''): string {
+    public function list(string $messenger, string $chatId, string $threadId = ''): string {
         $all = $this->projects->all(self::LIST);
         if ($all === []) {
             return t('service.project_commands.proektov_poka_net_project_imya');
         }
-        $active = $this->projects->active($channel, $chatId, $threadId);
+        $active = $this->projects->active($messenger, $chatId, $threadId);
         return t('service.project_commands.proekty') . implode("\n", array_map(
             static fn(Project $p): string => sprintf('%s%s — %s', $active?->id === $p->id ? '▶ ' : '', $p->name, ProjectContext::status($p->status)),
             $all,
@@ -36,10 +36,10 @@ final class ProjectCommands {
     }
 
     /** "/project" shows the chat's project, "/project <name>" binds the chat to it (creating it), "/project -" unbinds. */
-    public function project(string $channel, string $chatId, string $argument, string $threadId = ''): string {
+    public function project(string $messenger, string $chatId, string $argument, string $threadId = ''): string {
         $name = trim($argument);
         if ($name === '') {
-            $project = $this->projects->active($channel, $chatId, $threadId);
+            $project = $this->projects->active($messenger, $chatId, $threadId);
             if ($project === null) {
                 return t('service.project_commands.u_etogo_chata_net_proekta');
             }
@@ -50,7 +50,7 @@ final class ProjectCommands {
             ], static fn(string $part): bool => $part !== '')));
         }
         if ($name === '-') {
-            $this->projects->activate($channel, $chatId, null, $threadId);
+            $this->projects->activate($messenger, $chatId, null, $threadId);
             return t('service.project_commands.chat_otvyazan_ot_proekta_so');
         }
         if (mb_strlen($name) > Project::NAME_MAX) {
@@ -66,7 +66,7 @@ final class ProjectCommands {
                 return $e->getMessage();
             }
         }
-        $this->projects->activate($channel, $chatId, $project->id, $threadId);
+        $this->projects->activate($messenger, $chatId, $project->id, $threadId);
         return sprintf(t('service.project_commands.proekt_etogo_chata_kartochka_i'), $created ? t('service.project_commands.zaveden_proekt') : '', $project->name);
     }
 }

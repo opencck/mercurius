@@ -11,7 +11,7 @@ namespace OpenCCK\App\Peer;
  * spec: brief/network.md#личка-агента-как-место
  */
 final class A2aFeed {
-    public const CHANNEL = 'a2a';
+    public const MESSENGER = 'a2a';
 
     public static function chatOf(int $agentId): string {
         return 'a2a-' . $agentId;

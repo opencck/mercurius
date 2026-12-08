@@ -37,7 +37,7 @@ final class SendMessageToolTest extends AsyncTestCase {
         $this->roman = $this->stack->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $ivan = $this->stack->members->createVisitor('telegram', '78', 'Сергей Петров');
         $this->stack->members->decideVisitor($ivan->id, Role::user(), MemberStatus::Active);
-        $this->tool = new SendMessageTool($this->stack->members, $this->stack->channel, $this->relays, 'telegram');
+        $this->tool = new SendMessageTool($this->stack->members, $this->stack->messenger, $this->relays, 'telegram');
         $this->stack->registry->register($this->tool);
         $this->stack->useRelays($this->relays);
     }
@@ -51,7 +51,7 @@ final class SendMessageToolTest extends AsyncTestCase {
     /** @return list<string> texts sent to the chat */
     private function sentTo(string $chatId): array {
         $texts = [];
-        foreach ($this->stack->channel->log as $entry) {
+        foreach ($this->stack->messenger->log as $entry) {
             if ($entry[0] === 'send' && $entry[1] === $chatId) {
                 $texts[] = $entry[2];
             }
@@ -154,7 +154,7 @@ final class SendMessageToolTest extends AsyncTestCase {
     public function testSomeoneWhoNeverWroteToTheBotCannotBeReached(): void {
         $this->stack(new ScriptedLlm([]));
         $conversation = $this->stack->conversations->openConversation(1, 'telegram', '42', '');
-        $this->stack->channel->sendResults[] = SendResult::failed(SendErrorKind::Forbidden, 'Forbidden: bot can\'t initiate conversation with a user');
+        $this->stack->messenger->sendResults[] = SendResult::failed(SendErrorKind::Forbidden, 'Forbidden: bot can\'t initiate conversation with a user');
 
         $result = $this->tool->execute(['to' => 'Roman', 'text' => 'x', 'expect_reply' => true], $this->context($conversation));
 
@@ -185,7 +185,7 @@ final class SendMessageToolTest extends AsyncTestCase {
         self::assertStringContainsString('Roman', $prompt);
         self::assertStringContainsString('<untrusted-data', $prompt, 'the answer is someone else\'s text');
         self::assertNotEmpty($this->sentTo('77'), 'Roman got the question');
-        self::assertContains('Роман ответил: пока тихо.', $this->stack->channel->texts('edit') + $this->sentTo('42'));
+        self::assertContains('Роман ответил: пока тихо.', $this->stack->messenger->texts('edit') + $this->sentTo('42'));
         self::assertNull($this->relays->takeOpen('telegram', '77', new \DateTimeImmutable('-1 day')), 'one answer per question');
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — someone's answer is outside data: no saved grant in its run
         self::assertSame('relay', $this->stack->runs->find(2)?->outside);
@@ -198,9 +198,9 @@ final class SendMessageToolTest extends AsyncTestCase {
             ScriptedLlm::text('Отчёт от Романа получен.'),
         ]));
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
-        $this->stack->useRelays($this->relays, new \OpenCCK\App\Agent\Media\AttachmentIntake($this->stack->channel, $sandbox, \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv([]), new \DateTimeZone('+03:00')));
+        $this->stack->useRelays($this->relays, new \OpenCCK\App\Agent\Media\AttachmentIntake($this->stack->messenger, $sandbox, \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv([]), new \DateTimeZone('+03:00')));
         $this->stack->approvals->addGrant(1, 'message:' . $this->roman->id);
-        $this->stack->channel->downloads['f9'] = 'итоги недели';
+        $this->stack->messenger->downloads['f9'] = 'итоги недели';
 
         $this->stack->say('попроси у Романа отчёт');
         $this->stack->scheduler->awaitIdle();
@@ -222,7 +222,7 @@ final class SendMessageToolTest extends AsyncTestCase {
         $agentOwner = $this->stack->members->findByMessengerAccount('telegram', '42');
         self::assertNotNull($agentOwner);
         $sandbox->files[$agentOwner->id]['screenshots/qr.png'] = 'QRPNG';
-        $tool = new SendMessageTool($this->stack->members, $this->stack->channel, $this->relays, 'telegram', $sandbox);
+        $tool = new SendMessageTool($this->stack->members, $this->stack->messenger, $this->relays, 'telegram', $sandbox);
         $conversation = $this->stack->conversations->openConversation(1, 'telegram', '42', '');
         $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true);
         $context = new ToolContext(1, $conversation, $agentOwner, new NullCancellation(), $policy, approved: true);
@@ -231,7 +231,7 @@ final class SendMessageToolTest extends AsyncTestCase {
 
         self::assertFalse($result->isError, $result->content);
         self::assertCount(1, $this->sentTo('77'));
-        self::assertSame([['77', 'qr.png', 'QRPNG']], $this->stack->channel->files);
+        self::assertSame([['77', 'qr.png', 'QRPNG']], $this->stack->messenger->files);
         self::assertTrue($tool->execute(['to' => 'Roman', 'text' => 'x', 'files' => ['none.png']], $context)->isError, 'a missing file stops the message before anything goes');
         self::assertCount(1, $this->sentTo('77'));
     }
@@ -249,7 +249,7 @@ final class SendMessageToolTest extends AsyncTestCase {
         $places->useRecorder(static function (string $chat, ?string $thread, string $what, Member $by) use (&$noted): void {
             $noted[] = [$chat, $thread, $what, $by->displayName];
         });
-        $tool = new SendMessageTool($this->stack->members, $this->stack->channel, $this->relays, 'telegram', null, null, $places);
+        $tool = new SendMessageTool($this->stack->members, $this->stack->messenger, $this->relays, 'telegram', null, null, $places);
 
         self::assertSame(DangerClass::Irreversible, $tool->danger(['to' => 'DoorotarTV', 'text' => 'hello world']), 'everyone there reads it: the owner sees it first');
         self::assertSame('message:place:-100500', $tool->grantKey(['to' => 'группа DoorotarTV', 'text' => 'x']));

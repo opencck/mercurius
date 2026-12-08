@@ -140,12 +140,12 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
         $projectId = Args::int($args, 'project_id');
         $carded = ($args['card'] ?? false) === true;
         if ($projectId === null && $this->projects !== null) {
-            $active = $this->projects->active($meta->channel, $meta->chatId, $meta->threadId);
+            $active = $this->projects->active($meta->messenger, $meta->chatId, $meta->threadId);
             if ($active !== null && $active->visibleTo($context->member)) {
                 $projectId = $active->id;
             }
         }
-        $job = $this->jobs->create($context->member->id, $meta->channel, $meta->chatId, $title, $prompt, (string) $schedule, $first, $origin, $meta->threadId);
+        $job = $this->jobs->create($context->member->id, $meta->messenger, $meta->chatId, $title, $prompt, (string) $schedule, $first, $origin, $meta->threadId);
         if ($projectId !== null) {
             $this->jobs->setProject($job->id, $projectId);
             // spec: brief/scheduler.md#часовой-пояс-проекта — a job of a project keeps the project's clock

@@ -59,15 +59,15 @@ final class ProjectContext {
     }
 
     /** The project a chat or forum topic works on; null when none. */
-    public function active(string $channel, string $chatId, string $threadId = ''): ?Project {
-        return $this->projects->active($channel, $chatId, $threadId);
+    public function active(string $messenger, string $chatId, string $threadId = ''): ?Project {
+        return $this->projects->active($messenger, $chatId, $threadId);
     }
 
-    public function block(Member $member, string $channel, string $chatId, string $threadId = ''): string {
+    public function block(Member $member, string $messenger, string $chatId, string $threadId = ''): string {
         if (!$member->role->may(Permission::Projects)) {
             return '';
         }
-        $project = $this->projects->active($channel, $chatId, $threadId);
+        $project = $this->projects->active($messenger, $chatId, $threadId);
         // spec: brief/participants.md#доступ-к-проектам-и-передача — the card goes to the owner of the project and to its members
         if ($project !== null && $project->levelOf($member, $this->projects->memberLevel($project->id, $member->id)) === null) {
             return '';

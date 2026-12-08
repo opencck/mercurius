@@ -47,7 +47,7 @@ final class ChatService implements MessageHandler {
         private readonly SenderResolver $senderResolver,
         private readonly ConversationRepository $conversations,
         private readonly RunScheduler $scheduler,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly ?ApprovalService $approvals = null,
         private readonly ?TraceReports $reports = null,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -241,7 +241,7 @@ final class ChatService implements MessageHandler {
         if ($this->places === null) {
             return $policy;
         }
-        $place = $this->places->of($sender, $message->channel, $message->chatId, MessageMeta::topicKey($message));
+        $place = $this->places->of($sender, $message->messenger, $message->chatId, MessageMeta::topicKey($message));
         $holder = match (true) {
             $place->kind === ConversationContext::AGENT_OWNERS && $sender->isAgentOwner() => 0,
             $place->project !== null => $this->holders?->forProject($place->project),
@@ -323,7 +323,7 @@ final class ChatService implements MessageHandler {
     /** The run that wrote the agent's message this one answers; null when it is not known. */
     private function runOfReply(IncomingMessage $message): ?int {
         $replied = MessageMeta::repliedToAgent($message, $this->botId);
-        return $replied === null ? null : $this->runMessages?->runOf($message->channel, $message->chatId, $replied);
+        return $replied === null ? null : $this->runMessages?->runOf($message->messenger, $message->chatId, $replied);
     }
 
     private ?\OpenCCK\App\Peer\PlaceFeed $feed = null;
@@ -366,10 +366,10 @@ final class ChatService implements MessageHandler {
         }
         $code = trim($m[1] ?? '');
         if ($code !== '') {
-            $this->reply($message, $this->links->redeem($message->channel, $message->userId, $message->displayName ?? $message->userName, $code));
+            $this->reply($message, $this->links->redeem($message->messenger, $message->userId, $message->displayName ?? $message->userName, $code));
             return true;
         }
-        $sender = $this->senderResolver->resolve($message->channel, $message->userId, $message->displayName ?? $message->userName);
+        $sender = $this->senderResolver->resolve($message->messenger, $message->userId, $message->displayName ?? $message->userName);
         if ($sender === null || $sender->status !== MemberStatus::Active) {
             // a visitor asking for a code goes the way of every visitor
             return false;
@@ -383,7 +383,7 @@ final class ChatService implements MessageHandler {
         // spec: brief/channels.md#домашний-канал — a person is written to in the messenger they wrote from last
         if (!$message->fromBot && $this->seen !== null) {
             try {
-                ($this->seen)($message->channel, $message->userId, $message->receivedAt);
+                ($this->seen)($message->messenger, $message->userId, $message->receivedAt);
             } catch (\Throwable $e) {
                 $this->logger->warning('The account a person wrote from was not marked', ['error' => $e::class]);
             }
@@ -412,7 +412,7 @@ final class ChatService implements MessageHandler {
         $this->feed?->heard($message);
         $member = $this->senderResolver->resolveMessage($message);
         if ($member === null || $member->status === MemberStatus::Rejected) {
-            $this->logger->notice('Message from an unknown member refused', ['channel' => $message->channel, 'user_id' => $message->userId]);
+            $this->logger->notice('Message from an unknown member refused', ['channel' => $message->messenger, 'user_id' => $message->userId]);
             $this->reply($message, t(self::REFUSAL));
             return;
         }
@@ -465,12 +465,12 @@ final class ChatService implements MessageHandler {
         $command = $text === '' ? '' : strtolower((preg_split('~\s~u', $text, 2) ?: [''])[0]);
         if ($command === '/start') {
             // spec: brief/channels.md#особенности-мессенджера-в-промпте — Slack takes "/…" itself: commands go through /mercurius
-            $this->reply($message, t(self::GREETING) . ($message->channel === \Mercurius\Messenger\Slack\SlackMessenger::NAME ? "\n\n" . t('chat.slack_commands') : ''));
+            $this->reply($message, t(self::GREETING) . ($message->messenger === \Mercurius\Messenger\Slack\SlackMessenger::NAME ? "\n\n" . t('chat.slack_commands') : ''));
             return;
         }
         if ($command === '/stop') {
             // The run's status message says "Остановлено." itself.
-            if (!$this->scheduler->stop($this->conversations->openConversation($member->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)))) {
+            if (!$this->scheduler->stop($this->conversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message)))) {
                 $this->reply($message, t(self::NOTHING_TO_STOP));
             }
             return;
@@ -488,7 +488,7 @@ final class ChatService implements MessageHandler {
                 !$message->isPrivateChat || $wrapped !== null => t('link.private_only'),
                 $command === '/unlink' => $this->links->unlink($member, substr($text, strlen($command))),
                 // a /link line of several commands in one message: its code is entered as well
-                $code !== '' => $this->links->redeem($message->channel, $message->userId, $message->displayName ?? $message->userName, $code),
+                $code !== '' => $this->links->redeem($message->messenger, $message->userId, $message->displayName ?? $message->userName, $code),
                 default => $this->links->issue($member),
             });
             return;
@@ -532,7 +532,7 @@ final class ChatService implements MessageHandler {
                 $this->reply($message, t(self::MEMORY_PRIVATE));
             } else {
                 $this->reply($message, match ($command) {
-                    '/memory' => $this->memory->show(substr($text, strlen($command)), $message->channel, $message->chatId),
+                    '/memory' => $this->memory->show(substr($text, strlen($command)), $message->messenger, $message->chatId),
                     '/consolidate', '/dream' => $this->memory->consolidate(substr($text, strlen($command))),
                     '/aliases' => $this->memory->aliases(substr($text, strlen($command))),
                     '/probe' => $this->memory->probe(substr($text, strlen($command))),
@@ -831,20 +831,20 @@ final class ChatService implements MessageHandler {
                 $this->reply($message, t(self::AGENT_OWNER_ONLY));
             } else {
                 $this->reply($message, $command === '/projects'
-                    ? $this->projects->list($message->channel, $message->chatId, MessageMeta::topicKey($message))
-                    : $this->projects->project($message->channel, $message->chatId, substr($text, strlen($command)), MessageMeta::topicKey($message)));
+                    ? $this->projects->list($message->messenger, $message->chatId, MessageMeta::topicKey($message))
+                    : $this->projects->project($message->messenger, $message->chatId, substr($text, strlen($command)), MessageMeta::topicKey($message)));
             }
             return;
         }
         if ($command === '/effort' && $this->effort !== null && $this->effortConversations !== null) {
             // spec: brief/models.md#усилие-мышления — the effort of the roles in the context of this conversation
-            $meta = $this->effortConversations->meta($this->effortConversations->openConversation($member->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)));
+            $meta = $this->effortConversations->meta($this->effortConversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message)));
             $this->reply($message, $meta === null ? t('effort.no_context') : $this->effort->handle($member, $meta, substr($text, strlen($command))));
             return;
         }
         if ($command === '/context' && $this->contexts !== null) {
             $answer = $message->isPrivateChat
-                ? $this->contexts->command($member, $message->channel, $message->chatId, substr($text, strlen($command)))
+                ? $this->contexts->command($member, $message->messenger, $message->chatId, substr($text, strlen($command)))
                 : t('place.private_only');
             if ($answer !== null) {
                 $this->reply($message, $answer);
@@ -857,12 +857,12 @@ final class ChatService implements MessageHandler {
             $depth = max(1, min(3, (int) (trim(substr($text, strlen($command))) ?: 2)));
             $this->reply($message, $limits === null
                 ? t('ls.no_sandbox')
-                : $tree->show($member, $places->of($member, $message->channel, $message->chatId, MessageMeta::topicKey($message)), $limits, $depth, new \Amp\TimeoutCancellation(90)));
+                : $tree->show($member, $places->of($member, $message->messenger, $message->chatId, MessageMeta::topicKey($message)), $limits, $depth, new \Amp\TimeoutCancellation(90)));
             return;
         }
         if ($command === '/new') {
-            $this->scheduler->stop($this->conversations->openConversation($member->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)));
-            $this->conversations->close($message->channel, $message->chatId, MessageMeta::topicKey($message));
+            $this->scheduler->stop($this->conversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message)));
+            $this->conversations->close($message->messenger, $message->chatId, MessageMeta::topicKey($message));
             $this->reply($message, t(self::NEW_CONVERSATION));
             return;
         }
@@ -878,7 +878,7 @@ final class ChatService implements MessageHandler {
                 $message = self::withText($message, $header . "\n" . $message->text);
             }
         }
-        $conversationId = $this->conversations->openConversation($member->id, $message->channel, $message->chatId, MessageMeta::topicKey($message));
+        $conversationId = $this->conversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message));
         $outside = null;
         if (($original->attachments !== [] || $original->repliedAttachments !== []) && $intake !== null && $policies !== null) {
             // the spend of the media models is counted on the conversation
@@ -924,7 +924,7 @@ final class ChatService implements MessageHandler {
         if (isset($this->gone[$key])) {
             return true;
         }
-        $deleted = $this->channel->delete($message->chatId, $message->messageId);
+        $deleted = $this->messenger->delete($message->chatId, $message->messageId);
         if ($deleted) {
             $this->gone[$key] = true;
         }
@@ -955,7 +955,7 @@ final class ChatService implements MessageHandler {
             $visible = $member->isAgentOwner() || $this->runVisible === null || ($this->runVisible)($run, $member);
             $payload = $visible ? $this->reports->payload($run, (int) $words[1]) : null;
             if ($payload !== null && $payload['json'] !== null) {
-                $this->channel->sendFile($message->chatId, sprintf('trace-%d-%d.json', $run, (int) $words[1]), $payload['json'], t('service.chat.otchet_tselikom'));
+                $this->messenger->sendFile($message->chatId, sprintf('trace-%d-%d.json', $run, (int) $words[1]), $payload['json'], t('service.chat.otchet_tselikom'));
                 return;
             }
             $this->reply($message, $payload['note'] ?? \Mercurius\I18n\t(TraceReports::NO_RUN));
@@ -972,14 +972,14 @@ final class ChatService implements MessageHandler {
             default => ctype_digit($argument) && ($member->isAgentOwner() || $this->runVisible === null || ($this->runVisible)((int) $argument, $member)) ? $this->reports->trace((int) $argument) : null,
         } ?? \Mercurius\I18n\t(TraceReports::NO_RUN);
         if (mb_strlen($text) > self::REPORT_LIMIT) {
-            $this->channel->sendFile($message->chatId, sprintf('%s-%s.txt', ltrim($command, '/'), $argument === '' ? 'report' : $argument), $text, t('service.chat.otchet_tselikom'));
+            $this->messenger->sendFile($message->chatId, sprintf('%s-%s.txt', ltrim($command, '/'), $argument === '' ? 'report' : $argument), $text, t('service.chat.otchet_tselikom'));
             return;
         }
         $this->reply($message, $text);
     }
 
     private function reply(IncomingMessage $message, string $text): void {
-        $result = $this->channel->send(new OutgoingMessage($message->chatId, $text, $message->messageId));
+        $result = $this->messenger->send(new OutgoingMessage($message->chatId, $text, $message->messageId));
         if (!$result->success) {
             $this->logger->warning('Reply was not delivered', ['kind' => $result->errorKind?->value]);
         }

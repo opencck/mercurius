@@ -55,7 +55,7 @@ final class HooksTest extends AsyncTestCase {
             $this->stack->members,
             $this->stack->policies,
             $this->stack->registry,
-            $this->stack->channel,
+            $this->stack->messenger,
             'test/model',
             new DateTimeZone('Asia/Bangkok'),
             $quiet,
@@ -90,7 +90,7 @@ final class HooksTest extends AsyncTestCase {
         self::assertSame([202, 'accepted'], $this->receiver()->receive($job->id, $this->v2($body), $body));
         delay(0.05);
 
-        self::assertStringContainsString("⚡ Задание #1 «PR», событие 1:\n\nPR разобран.", implode("\n", $this->stack->channel->texts('send')));
+        self::assertStringContainsString("⚡ Задание #1 «PR», событие 1:\n\nPR разобран.", implode("\n", $this->stack->messenger->texts('send')));
         $prompt = array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '';
         self::assertStringContainsString('<untrusted-data source="webhook">', $prompt);
         self::assertStringContainsString('"action": "opened"', $prompt);

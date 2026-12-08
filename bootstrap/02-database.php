@@ -71,8 +71,8 @@ $agentOwnerAccounts = new \OpenCCK\App\Service\AgentOwnerAccounts([TelegramMesse
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — with no messenger account at all the first owner has a
 //       neutral identity, and is reached in the private chat of the desktop client (`ws:p<id>`)
 $messengerless = !$telegram->enabled && $agentOwnerAccounts->first() === null;
-[$firstAgentOwnerChannel, $firstAgentOwnerId] = $agentOwnerAccounts->first() ?? ($telegram->enabled ? [TelegramMessenger::NAME, $telegram->ownerId] : ['local', 'owner']);
-$upgraded = (new \OpenCCK\App\Service\AgentOwnerRoleUpgrade($db))->run($firstAgentOwnerChannel, $firstAgentOwnerId);
+[$firstAgentOwnerMessenger, $firstAgentOwnerId] = $agentOwnerAccounts->first() ?? ($telegram->enabled ? [TelegramMessenger::NAME, $telegram->ownerId] : ['local', 'owner']);
+$upgraded = (new \OpenCCK\App\Service\AgentOwnerRoleUpgrade($db))->run($firstAgentOwnerMessenger, $firstAgentOwnerId);
 if ($upgraded > 0) {
     $logger->notice('Owner roles upgraded', ['members' => $upgraded]);
 }
@@ -86,12 +86,12 @@ $members = new PostgresMemberRepository($db);
 $configAgentOwner = $agentOwnerAccounts->ensure($members, new \OpenCCK\Infrastructure\Repository\PostgresMemberMerge($db))
     // an instance that already has an owner and switched its messengers off keeps that owner, not a second one
     ?? ($messengerless ? $members->agentOwner() : null)
-    ?? $members->ensureAgentOwner($firstAgentOwnerChannel, $firstAgentOwnerId, null);
+    ?? $members->ensureAgentOwner($firstAgentOwnerMessenger, $firstAgentOwnerId, null);
 if ($messengerless) {
     $members->bindMessengerAccount($configAgentOwner->id, \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, 'p' . $configAgentOwner->id);
-    [$firstAgentOwnerChannel, $firstAgentOwnerId] = [\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, 'p' . $configAgentOwner->id];
+    [$firstAgentOwnerMessenger, $firstAgentOwnerId] = [\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, 'p' . $configAgentOwner->id];
 }
-$agentOwnerDirectory = new \OpenCCK\App\Service\AgentOwnerDirectory($members, $firstAgentOwnerChannel, $firstAgentOwnerId);
+$agentOwnerDirectory = new \OpenCCK\App\Service\AgentOwnerDirectory($members, $firstAgentOwnerMessenger, $firstAgentOwnerId);
 // spec: brief/participants.md#несколько-пользователей — the owner reads every secret but a former owner's
 $vault = new Vault(new PostgresSecretRepository($db), $vaultSettings->key(), hidden: $agentOwnerDirectory->isFormerAgentOwner(...));
 $restarter = new \OpenCCK\App\Settings\Restarter();

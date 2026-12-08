@@ -15,12 +15,12 @@ final class PostgresPlaceStreamRepository implements PlaceStreamRepository {
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function grant(int $memberId, string $channel, string $chatId, string $threadId, string $title, ?int $by, bool $write = true): PlaceStream {
+    public function grant(int $memberId, string $messenger, string $chatId, string $threadId, string $title, ?int $by, bool $write = true): PlaceStream {
         $row = $this->db->execute(
             'INSERT INTO place_streams (member_id, channel, chat_id, thread_id, title, created_by, write) VALUES (?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (member_id, channel, chat_id, thread_id) DO UPDATE SET title = EXCLUDED.title, write = EXCLUDED.write
              RETURNING ' . self::COLUMNS,
-            [$memberId, $channel, $chatId, $threadId, mb_substr($title, 0, 200), $by, $write],
+            [$memberId, $messenger, $chatId, $threadId, mb_substr($title, 0, 200), $by, $write],
         )->fetchRow();
         return $row === null ? throw new UnexpectedValueException('stream not kept') : self::stream($row);
     }
@@ -52,9 +52,9 @@ final class PostgresPlaceStreamRepository implements PlaceStreamRepository {
         $this->db->execute('UPDATE place_streams SET subscribed = ? WHERE id = ?', [$subscribed, $id]);
     }
 
-    public function listeners(string $channel, string $chatId): array {
+    public function listeners(string $messenger, string $chatId): array {
         $streams = [];
-        foreach ($this->db->execute('SELECT ' . self::COLUMNS . ' FROM place_streams WHERE subscribed AND channel = ? AND chat_id = ? ORDER BY id', [$channel, $chatId]) as $row) {
+        foreach ($this->db->execute('SELECT ' . self::COLUMNS . ' FROM place_streams WHERE subscribed AND channel = ? AND chat_id = ? ORDER BY id', [$messenger, $chatId]) as $row) {
             $streams[] = self::stream($row);
         }
         return $streams;

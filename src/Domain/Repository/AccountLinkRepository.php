@@ -18,12 +18,12 @@ interface AccountLinkRepository {
     public function take(string $hash): ?int;
 
     /** How many times an account entered a code since a moment (unix time). */
-    public function attempts(string $channel, string $externalId, int $since): int;
+    public function attempts(string $messenger, string $externalId, int $since): int;
 
-    public function attempt(string $channel, string $externalId): void;
+    public function attempt(string $messenger, string $externalId): void;
 
     /** Keeps a link that waits for an owner's card; the number of the request. */
-    public function pend(int $memberId, string $channel, string $externalId, ?string $name): int;
+    public function pend(int $memberId, string $messenger, string $externalId, ?string $name): int;
 
     /** @return array{member: int, channel: string, external: string, name: ?string}|null */
     public function pending(int $id): ?array;
@@ -36,5 +36,5 @@ interface AccountLinkRepository {
      * @param 'link'|'merge'|'unlink' $action
      * @param array<string, mixed> $details
      */
-    public function log(?int $memberId, string $action, string $channel, string $externalId, ?int $mergedFrom = null, array $details = []): void;
+    public function log(?int $memberId, string $action, string $messenger, string $externalId, ?int $mergedFrom = null, array $details = []): void;
 }

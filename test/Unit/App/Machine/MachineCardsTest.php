@@ -31,7 +31,7 @@ final class MachineCardsTest extends TestCase {
 
     private InMemoryMachineRepository $machines;
     private InMemoryMemberRepository $members;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private MachineHub $hub;
     private MachineCards $cards;
     private Member $roman;
@@ -39,12 +39,12 @@ final class MachineCardsTest extends TestCase {
     protected function setUp(): void {
         $this->machines = new InMemoryMachineRepository();
         $this->members = new InMemoryMemberRepository();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->hub = new MachineHub();
         $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
-        $this->cards = new MachineCards($this->machines, $this->hub, $this->members, $this->channel, '42');
+        $this->cards = new MachineCards($this->machines, $this->hub, $this->members, $this->messenger, '42');
     }
 
     private function machine(string $status): Machine {
@@ -67,13 +67,13 @@ final class MachineCardsTest extends TestCase {
 
         $this->cards->pending($m);
 
-        $sent = array_values(array_filter($this->channel->log, static fn(array $e): bool => $e[0] === 'send'));
+        $sent = array_values(array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send'));
         self::assertSame('42', $sent[0][1]);
         self::assertStringContainsString(self::HOST, $sent[0][2], 'the host is shown as it is, as text');
         self::assertStringContainsString('Roman', $sent[0][2]);
         self::assertStringContainsString($m->fingerprint, $sent[0][2]);
-        self::assertSame(ParseMode::Plain, $this->channel->modes[0][2]);
-        $data = array_map(static fn($b) => $b->data, array_merge(...array_values($this->channel->buttons)[0]));
+        self::assertSame(ParseMode::Plain, $this->messenger->modes[0][2]);
+        $data = array_map(static fn($b) => $b->data, array_merge(...array_values($this->messenger->buttons)[0]));
         self::assertSame(['ma:' . $m->id . ':a', 'ma:' . $m->id . ':r'], $data);
     }
 
@@ -84,8 +84,8 @@ final class MachineCardsTest extends TestCase {
         $this->press('ma:' . $m->id . ':a', '42');
 
         self::assertSame(Machine::ACTIVE, $this->machines->byId($m->id)?->status);
-        self::assertContains('edit', array_column($this->channel->log, 0));
-        self::assertNotNull($this->channel->answers[1][1], 'the second press hears it is decided');
+        self::assertContains('edit', array_column($this->messenger->log, 0));
+        self::assertNotNull($this->messenger->answers[1][1], 'the second press hears it is decided');
     }
 
     /** spec: brief/connections.md#вход-клиента-без-мессенджеров — an approved desktop client reconnects and is served */
@@ -131,11 +131,11 @@ final class MachineCardsTest extends TestCase {
 
         $this->cards->enrolled($m);
 
-        self::assertSame('77', $this->channel->log[0][1]);
-        self::assertStringContainsString(self::HOST, $this->channel->log[0][2]);
-        self::assertStringContainsString($m->fingerprint, $this->channel->log[0][2]);
-        self::assertSame(ParseMode::Plain, $this->channel->modes[0][2]);
-        $data = array_map(static fn($b) => $b->data, array_merge(...array_values($this->channel->buttons)[0]));
+        self::assertSame('77', $this->messenger->log[0][1]);
+        self::assertStringContainsString(self::HOST, $this->messenger->log[0][2]);
+        self::assertStringContainsString($m->fingerprint, $this->messenger->log[0][2]);
+        self::assertSame(ParseMode::Plain, $this->messenger->modes[0][2]);
+        $data = array_map(static fn($b) => $b->data, array_merge(...array_values($this->messenger->buttons)[0]));
         self::assertSame(['ma:' . $m->id . ':x'], $data);
     }
 

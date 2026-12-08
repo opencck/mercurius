@@ -121,14 +121,14 @@ final class CodexTest extends AsyncTestCase {
             'POST https://auth.openai.com/api/accounts/deviceauth/token' => [[200, '{"authorization_code":"c","code_verifier":"v"}']],
             'POST https://auth.openai.com/oauth/token' => [[200, json_encode(['access_token' => $access, 'refresh_token' => 'r'], JSON_THROW_ON_ERROR)]],
         ]);
-        $channel = new FakeMessenger();
-        $commands = new CodexCommands($this->account($http), $channel, new NullLogger());
+        $messenger = new FakeMessenger();
+        $commands = new CodexCommands($this->account($http), $messenger, new NullLogger());
 
         self::assertSame(t('codex.not_signed_in'), $commands->handle('42', ''));
         self::assertSame(sprintf(t('codex.login'), CodexAccount::VERIFY_URL, 'WXYZ-9'), $commands->handle('42', 'login'));
         delay(0.2);
 
-        self::assertStringContainsString(t('codex.done'), implode("\n", $channel->texts('send')));
+        self::assertStringContainsString(t('codex.done'), implode("\n", $messenger->texts('send')));
         self::assertSame(t('codex.signed_in'), $commands->handle('42', ''));
         self::assertSame(t('codex.signed_out'), $commands->handle('42', 'logout'));
         self::assertSame(t('codex.not_signed_in'), $commands->handle('42', ''));

@@ -11,7 +11,7 @@ namespace OpenCCK\Domain\Agent;
  */
 final class HistoryScope {
     private function __construct(
-        public readonly ?string $channel,
+        public readonly ?string $messenger,
         public readonly ?string $chatId,
         /** @var list<int> members whose conversations are left out of all: former owners */
         public readonly array $hidden = [],
@@ -24,15 +24,15 @@ final class HistoryScope {
         return new self(null, null, $hidden);
     }
 
-    public static function chat(string $channel, string $chatId): self {
-        return new self($channel, $chatId);
+    public static function chat(string $messenger, string $chatId): self {
+        return new self($messenger, $chatId);
     }
 
     public function isAll(): bool {
-        return $this->channel === null;
+        return $this->messenger === null;
     }
 
-    public function allows(string $channel, string $chatId): bool {
-        return $this->channel === null || ($this->channel === $channel && $this->chatId === $chatId);
+    public function allows(string $messenger, string $chatId): bool {
+        return $this->messenger === null || ($this->messenger === $messenger && $this->chatId === $chatId);
     }
 }

@@ -28,7 +28,7 @@ final class ForumTopicTool implements Tool, GrantKeyed {
     private const ACTIONS = ['rename', 'close', 'reopen', 'delete'];
 
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly ConversationRepository $conversations,
     ) {}
 
@@ -75,7 +75,7 @@ final class ForumTopicTool implements Tool, GrantKeyed {
         if ($meta === null || $meta->threadId === '') {
             return ToolResult::error(t('tool.forum_topic.eta_beseda_idet_ne_v'));
         }
-        if (!$this->channel instanceof ForumMessenger) {
+        if (!$this->messenger instanceof ForumMessenger) {
             return ToolResult::error(t('tool.forum_topic.no_topics'));
         }
         $action = Args::string($args, 'action') ?? '';
@@ -84,15 +84,15 @@ final class ForumTopicTool implements Tool, GrantKeyed {
             return ToolResult::error(t('tool.forum_topic.nuzhno_novoe_imya_temy_name'));
         }
         $done = match ($action) {
-            'rename' => $this->channel->editTopic($meta->chatId, $meta->threadId, $name),
-            'close' => $this->channel->closeTopic($meta->chatId, $meta->threadId),
-            'reopen' => $this->channel->reopenTopic($meta->chatId, $meta->threadId),
-            'delete' => $this->channel->deleteTopic($meta->chatId, $meta->threadId),
+            'rename' => $this->messenger->editTopic($meta->chatId, $meta->threadId, $name),
+            'close' => $this->messenger->closeTopic($meta->chatId, $meta->threadId),
+            'reopen' => $this->messenger->reopenTopic($meta->chatId, $meta->threadId),
+            'delete' => $this->messenger->deleteTopic($meta->chatId, $meta->threadId),
             default => null,
         };
         return match ($done) {
             null => ToolResult::error(t('tool.forum_topic.neizvestnoe_deystvie') . $action),
-            false => ToolResult::error(sprintf(t('tool.forum_topic.channel_refused_edit'), ucfirst($meta->channel))),
+            false => ToolResult::error(sprintf(t('tool.forum_topic.channel_refused_edit'), ucfirst($meta->messenger))),
             true => ToolResult::ok(match ($action) {
                 'rename' => sprintf(t('tool.forum_topic.tema_pereimenovana'), $name),
                 'close' => t('tool.forum_topic.tema_zakryta'),

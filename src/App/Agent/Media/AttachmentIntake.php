@@ -60,7 +60,7 @@ final class AttachmentIntake {
 
     /** @param (Closure(): DateTimeImmutable)|null $now */
     public function __construct(
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly ?Sandbox $sandbox,
         private readonly MediaSettings $settings,
         private readonly DateTimeZone $zone,
@@ -103,7 +103,7 @@ final class AttachmentIntake {
         $outside = false;
         $call = new \OpenCCK\Infrastructure\Media\MediaCall($conversationId, null, $cancellation);
         // spec: brief/channels.md#возможности-канала — no file bigger than the channel of the chat gives is asked of it
-        $maxFile = min($this->maxFile, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $message->chatId)->downloadLimitBytes);
+        $maxFile = min($this->maxFile, \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $message->chatId)->downloadLimitBytes);
         foreach (array_values($files) as $i => $attachment) {
             // only the member's own voice is their words; anything else — and anything not processed — is data
             $outside = $outside || !self::ownVoice($attachment) || isset($replied[$attachment->fileId]);
@@ -116,7 +116,7 @@ final class AttachmentIntake {
                 $blocks[] = $this->line($attachment, $name, null, null) . "\n" . sprintf(t('media.intake.not_downloaded'), sprintf(t('media.intake.too_big'), intdiv($maxFile, 1_000_000)));
                 continue;
             }
-            $bytes = $this->channel->download($attachment->fileId, min($maxFile, $this->maxTotal() - $total));
+            $bytes = $this->messenger->download($attachment->fileId, min($maxFile, $this->maxTotal() - $total));
             if ($bytes === null) {
                 $reason = $total >= $this->maxTotal() || ($attachment->size !== null && $total + $attachment->size > $this->maxTotal())
                     ? t('media.intake.too_much') : t('media.intake.failed');

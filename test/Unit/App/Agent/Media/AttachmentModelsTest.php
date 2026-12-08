@@ -39,7 +39,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
         'MEDIA_SPEECH_MODELS' => 'openrouter:openai/whisper-1',
         'MEDIA_VISION_RULES' => 'чеки и документы — claude-haiku',
     ];
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private FakeHttpClient $http;
     private InMemoryMediaPrefRepository $prefs;
     private InMemoryLlmCallRepository $calls;
@@ -47,7 +47,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->prefs = new InMemoryMediaPrefRepository();
     }
 
@@ -58,7 +58,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
         $settings = MediaSettings::fromEnv(self::ENV);
         $models = new MediaModels(new HttpClient($this->http, []), 'or-key', null, $settings, static fn(string $n): ?string => null, $this->calls);
         $this->sandbox = new FakeSandbox();
-        return new AttachmentIntake($this->channel, $this->sandbox, $settings, new DateTimeZone('+03:00'), models: $models, prefs: new MediaPrefs($this->prefs, $settings));
+        return new AttachmentIntake($this->messenger, $this->sandbox, $settings, new DateTimeZone('+03:00'), models: $models, prefs: new MediaPrefs($this->prefs, $settings));
     }
 
     private function take(AttachmentIntake $intake, Attachment ...$files): IntakeResult {
@@ -73,12 +73,12 @@ final class AttachmentModelsTest extends AsyncTestCase {
     }
 
     private function photo(): Attachment {
-        $this->channel->downloads['p'] = 'JPEG';
+        $this->messenger->downloads['p'] = 'JPEG';
         return new Attachment(AttachmentKind::Photo, 'p', 'photo-7.jpg', 'image/jpeg', 4, null, 800, 600);
     }
 
     private function voice(bool $forwarded = false, int $seconds = 5): Attachment {
-        $this->channel->downloads['v'] = 'OGG';
+        $this->messenger->downloads['v'] = 'OGG';
         return new Attachment(AttachmentKind::Voice, 'v', 'voice-7.ogg', 'audio/ogg', 3, $seconds, forwarded: $forwarded);
     }
 
@@ -108,7 +108,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
         self::assertStringNotContainsString('inbox/', $result->text);
         self::assertStringContainsString(\Mercurius\I18n\t('media.intake.not_kept'), $result->text);
 
-        $this->channel->downloads['d'] = 'JPEG';
+        $this->messenger->downloads['d'] = 'JPEG';
         $this->take($intake, new Attachment(AttachmentKind::Document, 'd', 'scan.jpg', 'image/jpeg', 4));
         self::assertCount(1, $this->sandbox->files[5] ?? [], 'a picture sent as a file is kept');
 

@@ -19,16 +19,16 @@ final class InMemoryEpisodeRepository implements EpisodeRepository {
     /** @var array<int, EpisodeMessage> */
     public array $messages = [];
 
-    public function addConversation(string $channel, string $chatId): int {
+    public function addConversation(string $messenger, string $chatId): int {
         $id = count($this->conversations) + 1;
-        $this->conversations[$id] = [$channel, $chatId];
+        $this->conversations[$id] = [$messenger, $chatId];
         return $id;
     }
 
     public function addMessage(int $conversationId, string $role, string $content): int {
-        [$channel, $chatId] = $this->conversations[$conversationId] ?? ['test', '1'];
+        [$messenger, $chatId] = $this->conversations[$conversationId] ?? ['test', '1'];
         $id = count($this->messages) + 1;
-        $this->messages[$id] = new EpisodeMessage($id, $conversationId, $role, $content, new DateTimeImmutable(), $channel, $chatId);
+        $this->messages[$id] = new EpisodeMessage($id, $conversationId, $role, $content, new DateTimeImmutable(), $messenger, $chatId);
         return $id;
     }
 
@@ -82,7 +82,7 @@ final class InMemoryEpisodeRepository implements EpisodeRepository {
     private function visible(HistoryScope $scope): array {
         return array_values(array_filter(
             $this->messages,
-            static fn(EpisodeMessage $m): bool => in_array($m->role, ['user', 'assistant'], true) && $m->channel !== 'worker' && $scope->allows($m->channel, $m->chatId),
+            static fn(EpisodeMessage $m): bool => in_array($m->role, ['user', 'assistant'], true) && $m->messenger !== 'worker' && $scope->allows($m->messenger, $m->chatId),
         ));
     }
 }

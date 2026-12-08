@@ -33,7 +33,7 @@ final class ProjectArchiveCommands {
     public function __construct(
         private readonly ProjectArchive $archive,
         private readonly ProjectRepository $projects,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         /** storage/app/import: where a received archive waits */
         private readonly string $folder,
@@ -61,8 +61,8 @@ final class ProjectArchiveCommands {
             try {
                 $path = $this->archive->export($project, $password, new TimeoutCancellation(self::TIMEOUT));
                 $size = (int) filesize($path);
-                $sent = $size <= min($this->sendLimit, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $chatId)->uploadLimitBytes - ExportCommands::MARGIN)
-                    ? $this->channel->sendFile($chatId, basename($path), (string) file_get_contents($path), sprintf(t('project.archive.exported'), $project->name))
+                $sent = $size <= min($this->sendLimit, \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chatId)->uploadLimitBytes - ExportCommands::MARGIN)
+                    ? $this->messenger->sendFile($chatId, basename($path), (string) file_get_contents($path), sprintf(t('project.archive.exported'), $project->name))
                     : null;
                 if ($sent === null || !$sent->success) {
                     $this->say($chatId, sprintf(t('export.ready_path'), 'storage/app/exports/' . basename($path), round($size / 1048576, 1), basename($path)));
@@ -86,7 +86,7 @@ final class ProjectArchiveCommands {
         if ($file === null || $password === '') {
             return t('project.archive.import_usage');
         }
-        $limit = min(ImportCommands::DOWNLOAD_LIMIT, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $chatId)->downloadLimitBytes);
+        $limit = min(ImportCommands::DOWNLOAD_LIMIT, \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chatId)->downloadLimitBytes);
         if ($file->size !== null && $file->size > $limit) {
             return t('import.too_large');
         }
@@ -97,7 +97,7 @@ final class ProjectArchiveCommands {
         async(function () use ($sender, $chatId, $password, $file, $limit): void {
             $path = null;
             try {
-                $bytes = $this->channel->download($file->fileId, $limit);
+                $bytes = $this->messenger->download($file->fileId, $limit);
                 if ($bytes === null) {
                     $this->say($chatId, t('import.too_large'));
                     return;
@@ -124,6 +124,6 @@ final class ProjectArchiveCommands {
     }
 
     private function say(string $chatId, string $text): void {
-        $this->channel->send(new OutgoingMessage($chatId, $text));
+        $this->messenger->send(new OutgoingMessage($chatId, $text));
     }
 }

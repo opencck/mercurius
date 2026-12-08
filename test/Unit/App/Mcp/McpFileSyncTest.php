@@ -43,7 +43,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     private \ArrayObject $seen;
     private Vault $vault;
     private McpClient $client;
-    private \OpenCCK\Test\Support\FakeMessenger $channel;
+    private \OpenCCK\Test\Support\FakeMessenger $messenger;
     private ?\OpenCCK\App\Mcp\McpEntryCards $cards = null;
     /** @var list<string> */
     private array $told = [];
@@ -108,10 +108,10 @@ final class McpFileSyncTest extends AsyncTestCase {
         $manager->useFiles($this->files->keeps(...));
         $secrets = new McpSecrets($this->vault, static fn(int $project): ?int => $project === 5 ? 7 : null, new \OpenCCK\Test\Support\InMemorySecretInheritanceRepository());
         $manager->useSecrets($secrets);
-        $this->channel = new \OpenCCK\Test\Support\FakeMessenger();
+        $this->messenger = new \OpenCCK\Test\Support\FakeMessenger();
         $reader = new Member(9, MemberType::Human, Role::reader(), 'Reader');
         $this->cards = new \OpenCCK\App\Mcp\McpEntryCards(
-            $this->channel,
+            $this->messenger,
             '42',
             $this->files,
             $secrets,
@@ -126,7 +126,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
     /** @return list<string> the data of the buttons of the last card */
     private function lastCard(): array {
-        $buttons = end($this->channel->buttons);
+        $buttons = end($this->messenger->buttons);
         self::assertNotFalse($buttons, 'a card was sent');
         return array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, $buttons[0]);
     }
@@ -381,7 +381,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
         $this->files->sync('member:1');
 
-        $text = implode("\n", $this->channel->texts('send'));
+        $text = implode("\n", $this->messenger->texts('send'));
         foreach (['docs', 'member:1', "npx '--key={tok}'", 'tok', 'gone'] as $part) {
             self::assertStringContainsString($part, $text);
         }

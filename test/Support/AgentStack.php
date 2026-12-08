@@ -33,7 +33,7 @@ final class AgentStack {
     public readonly InMemoryMemberRepository $members;
     public readonly InMemoryLlmCallRepository $calls;
     public readonly ToolRegistry $registry;
-    public readonly FakeMessenger $channel;
+    public readonly FakeMessenger $messenger;
     public readonly RunScheduler $scheduler;
     public ChatService $chat;
     public readonly InMemoryApprovalRepository $approvals;
@@ -62,9 +62,9 @@ final class AgentStack {
         $this->members = new InMemoryMemberRepository();
         $this->calls = new InMemoryLlmCallRepository();
         $this->registry = new ToolRegistry();
-        $this->channel = new FakeMessenger(max(1, $maxMessageLength));
+        $this->messenger = new FakeMessenger(max(1, $maxMessageLength));
         $this->approvals = new InMemoryApprovalRepository();
-        $this->approvalService = new ApprovalService($this->approvals, $this->members, $this->channel, '42', 1800, events: $events);
+        $this->approvalService = new ApprovalService($this->approvals, $this->members, $this->messenger, '42', 1800, events: $events);
         $this->approvalService->useRuns($this->runs);
         $loop = $this->loop = new AgentLoop($this->llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, approvals: $this->approvals, gate: $this->approvalService, budget: $budget);
         $this->policies = new PolicyService(new InMemoryPolicyRepository(), $limits);
@@ -75,7 +75,7 @@ final class AgentStack {
             $this->conversations,
             $this->members,
             $this->policies,
-            $this->channel,
+            $this->messenger,
             'test/model',
             debounce: $debounce,
             quietDebounce: $quietDebounce,
@@ -85,31 +85,31 @@ final class AgentStack {
         );
         $this->scheduler->useApprovals($this->approvalService);
         $this->approvalService->onDecision($this->scheduler->resumeRun(...));
-        $this->visitors = new VisitorService($this->members, $this->channel, '42', retryDelays: [0.01, 0.01]);
-        $this->callbacks = new CallbackRouter($this->channel, '42', ['ap' => $this->approvalService, 'pg' => $this->approvalService, 'gn' => $this->approvalService, 'pv' => $this->visitors], openPrefixes: ['pv']);
-        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, reports: $reports);
+        $this->visitors = new VisitorService($this->members, $this->messenger, '42', retryDelays: [0.01, 0.01]);
+        $this->callbacks = new CallbackRouter($this->messenger, '42', ['ap' => $this->approvalService, 'pg' => $this->approvalService, 'gn' => $this->approvalService, 'pv' => $this->visitors], openPrefixes: ['pv']);
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->messenger, $this->approvalService, reports: $reports);
     }
 
     /** The chat with the commands of MCP servers. */
     public function useMcp(\OpenCCK\App\Service\McpCommands $mcp): void {
-        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, mcp: $mcp);
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->messenger, $this->approvalService, mcp: $mcp);
     }
 
     /** The chat with the commands of servers and secrets. */
     public function useServers(\OpenCCK\App\Service\ServerCommands $servers): void {
-        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, servers: $servers);
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->messenger, $this->approvalService, servers: $servers);
     }
 
     /** The chat where answers to the agent's personal messages go back to who asked. */
     public function useRelays(\OpenCCK\Domain\Repository\MessageRelayRepository $relays, ?\OpenCCK\App\Agent\Media\AttachmentIntake $intake = null): void {
-        $service = new \OpenCCK\App\Service\RelayService($relays, $this->members, $this->conversations, $this->scheduler, $this->channel, intake: $intake, policies: $this->policies);
-        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, relays: $service);
+        $service = new \OpenCCK\App\Service\RelayService($relays, $this->members, $this->conversations, $this->scheduler, $this->messenger, intake: $intake, policies: $this->policies);
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->messenger, $this->approvalService, relays: $service);
     }
 
     /** The chat with group chats behind the gate. */
     public function useGroups(\OpenCCK\App\Service\GroupGate $groups): void {
         $this->scheduler->useGroupSenders($groups->senders(...));
-        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->channel, $this->approvalService, groups: $groups);
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->messenger, $this->approvalService, groups: $groups);
     }
 
     /** A press on a button, as the channel delivers it. */

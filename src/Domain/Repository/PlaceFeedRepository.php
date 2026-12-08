@@ -17,10 +17,10 @@ interface PlaceFeedRepository {
     public function put(PlaceFeedEntry $entry): int;
 
     /** The message was edited: its entry gets the new words. */
-    public function edit(string $channel, string $chatId, string $messageId, string $text): void;
+    public function edit(string $messenger, string $chatId, string $messageId, string $text): void;
 
     /** The message was deleted: its entry and its kept files go. */
-    public function remove(string $channel, string $chatId, string $messageId): void;
+    public function remove(string $messenger, string $chatId, string $messageId): void;
 
     /** Keeps a copy of the file number $fileNo of an entry. */
     public function keep(int $entryId, int $fileNo, string $bytes): void;
@@ -35,7 +35,7 @@ interface PlaceFeedRepository {
      *
      * @return list<PlaceFeedEntry>
      */
-    public function page(string $channel, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array;
+    public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array;
 
     /** Removes entries older than $days days; 0 keeps all. */
     public function prune(int $days): void;

@@ -75,13 +75,13 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     private array $botIds = [];
 
     /** spec: brief/channels.md#slack-каналы-и-треды — a thread the bot started or answered in is addressed to it */
-    public function knowBot(string $channel, string $id): void {
-        $this->botIds[$channel] = $id;
+    public function knowBot(string $messenger, string $id): void {
+        $this->botIds[$messenger] = $id;
     }
 
-    public function knowMention(string $channel, string $mention): void {
+    public function knowMention(string $messenger, string $mention): void {
         if ($mention !== '') {
-            $this->mentions[$channel] = $mention;
+            $this->mentions[$messenger] = $mention;
         }
     }
 
@@ -100,7 +100,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     public function __construct(
         private readonly GroupRepository $groups,
         private readonly MemberRepository $members,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly string $botId,
         private ?string $botUsername,
@@ -131,38 +131,38 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $forum = $message->isForum;
         // spec: brief/channels.md#как-сделано-группы — a group turned into a supergroup is the same group under a new number
         if ($message->moved !== null) {
-            $this->moved($message->channel, $message->moved->from, $message->moved->to);
+            $this->moved($message->messenger, $message->moved->from, $message->moved->to);
             return null;
         }
-        $group = $this->groups->find($message->channel, $message->chatId);
+        $group = $this->groups->find($message->messenger, $message->chatId);
         if ($group === null) {
             $title = self::title($message);
-            if ($this->groups->create($message->channel, $message->chatId, $title)) {
-                $this->groups->setForum($message->channel, $message->chatId, $forum);
-                $this->card($message->channel, $message->chatId, $title);
+            if ($this->groups->create($message->messenger, $message->chatId, $title)) {
+                $this->groups->setForum($message->messenger, $message->chatId, $forum);
+                $this->card($message->messenger, $message->chatId, $title);
             }
             return null;
         }
         // the name the chat shows now: a group renamed, or a channel whose name was not known before
         if ($message->chatTitle !== null && $message->chatTitle !== '' && $message->chatTitle !== $group->title) {
-            $this->groups->setTitle($message->channel, $message->chatId, self::title($message));
+            $this->groups->setTitle($message->messenger, $message->chatId, self::title($message));
         }
         if ($group->status === Group::REFUSED) {
             if (!isset($this->left[$group->chatId])) {
                 $this->left[$group->chatId] = true;
-                $this->channel->leave($group->chatId);
+                $this->messenger->leave($group->chatId);
             }
             return null;
         }
         if ($forum !== $group->forum) {
-            $this->groups->setForum($message->channel, $message->chatId, $forum);
+            $this->groups->setForum($message->messenger, $message->chatId, $forum);
         }
         if ($message->topicOpened !== null) {
             $this->topicOpened($message, $message->topicOpened);
             return null;
         }
         // spec: brief/channels.md#группа — a bot or a visitor the members named is not heard, not even in the talk
-        if ($this->ignores?->ignored($message->channel, $message->chatId, $message->userId, $message->userName) === true) {
+        if ($this->ignores?->ignored($message->messenger, $message->chatId, $message->userId, $message->userName) === true) {
             return null;
         }
         // spec: brief/network.md#чтение-мест-агентами — the feed keeps what the group says, asked or not
@@ -178,12 +178,12 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         // the talk and the conversation are of one place: what the sender told the agent there is a turn of that
         // conversation, the talk does not repeat it (a root message of Slack has its own conversation, its thread)
         $own = $thread === MessageMeta::topicKey($message) ? $message->userId : '';
-        $context = $this->talk->recent($message->channel, $message->chatId, $thread, self::RECENT, self::RECENT_SECONDS, $own);
-        $this->remember($message->channel, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $sender, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', mb_substr(MessageMeta::content($message), 0, 500)));
+        $context = $this->talk->recent($message->messenger, $message->chatId, $thread, self::RECENT, self::RECENT_SECONDS, $own);
+        $this->remember($message->messenger, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $sender, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', mb_substr(MessageMeta::content($message), 0, 500)));
         if ($group->status !== Group::APPROVED) {
             return null;
         }
-        if ($this->visitors !== null && $this->members->findByMessengerAccount($message->channel, $message->userId) === null) {
+        if ($this->visitors !== null && $this->members->findByMessengerAccount($message->messenger, $message->userId) === null) {
             // spec: brief/channels.md#группа — the owner can give a group member rights before they write to the bot
             $this->visitors->admit($message, $group->title, $message->chatId);
             return null;
@@ -206,7 +206,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if (!$addressed && $group->mode !== Group::FREE) {
             return null;
         }
-        $member = $this->members->findByMessengerAccount($message->channel, $message->userId);
+        $member = $this->members->findByMessengerAccount($message->messenger, $message->userId);
         // spec: brief/channels.md#группа — over its daily tokens a free group gets answers only when it asks; the owner pays for the
         //      agent, so their words are answered past the limit
         if (!$addressed && $member?->isAgentOwner() !== true && $this->overDailyTokens($message, $group)) {
@@ -215,7 +215,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if ($member === null || $member->status !== MemberStatus::Active) {
             return null;
         }
-        $mention = $this->mentions[$message->channel] ?? null;
+        $mention = $this->mentions[$message->messenger] ?? null;
         $text = $mention === null ? $this->strip(trim($message->text)) : trim(str_replace($mention, '', $message->text), " \t\n,:");
         // a file without words still reaches a free group's agent: it takes part in everything there
         // (a message not addressed to the agent is here only in the free mode)
@@ -228,7 +228,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             // ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L5183-L5187
             //      (_telegram_observe_unmentioned_group_messages) — hermes keeps as observed context only the messages it
             //      skipped; here every line is kept (the rights of a run count who spoke) and the answered ones are marked
-            $this->talk->delivered($message->channel, $message->chatId, $thread, $own);
+            $this->talk->delivered($message->messenger, $message->chatId, $thread, $own);
         }
         $own = MessageMeta::forwarded($message) ? '' : $text;
         // a sticker or a voice reply to the agent: it is told what came instead of an empty message
@@ -257,28 +257,28 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if (!in_array($change->chatType, ['group', 'supergroup'], true)) {
             return;
         }
-        $group = $this->groups->find($change->channel, $change->chatId);
+        $group = $this->groups->find($change->messenger, $change->chatId);
         $title = $change->chatTitle ?? $change->chatId;
         if (!$change->isMember()) {
             unset($this->left[$change->chatId]);
-            $this->talk->forget($change->channel, $change->chatId);
+            $this->talk->forget($change->messenger, $change->chatId);
             if ($group !== null && $group->status === Group::APPROVED) {
-                $this->groups->decide($change->channel, $change->chatId, Group::PENDING, $group->mode);
-                $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.menya_ubrali_iz_gruppy'), $group->title)));
+                $this->groups->decide($change->messenger, $change->chatId, Group::PENDING, $group->mode);
+                $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.menya_ubrali_iz_gruppy'), $group->title)));
             }
             $this->logger->notice('Bot removed from a group', ['chat' => $change->chatId, 'status' => $change->status]);
             return;
         }
         $joined = !in_array($change->oldStatus, ['creator', 'administrator', 'member', 'restricted'], true);
         if ($group === null) {
-            if ($this->groups->create($change->channel, $change->chatId, $title)) {
-                $this->card($change->channel, $change->chatId, $title);
+            if ($this->groups->create($change->messenger, $change->chatId, $title)) {
+                $this->card($change->messenger, $change->chatId, $title);
             }
         } elseif ($group->status === Group::REFUSED) {
             $this->left[$group->chatId] = true;
-            $this->channel->leave($group->chatId);
+            $this->messenger->leave($group->chatId);
         } elseif ($group->status === Group::PENDING && $joined) {
-            $this->card($change->channel, $change->chatId, $group->title);
+            $this->card($change->messenger, $change->chatId, $group->title);
         }
         $this->logger->notice('Bot added to a group', ['chat' => $change->chatId, 'status' => $change->status, 'by' => $change->userId]);
     }
@@ -286,13 +286,13 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     public function handleCallback(IncomingCallback $callback): void {
         // the chat of the card: a number of Telegram or an id with the prefix of its messenger (slack:C…)
         if (!AgentOwnerDirectory::isAgentOwner($this->agentOwnerChatId, $callback->chatId) || preg_match('/^gr:(-?\d+|[a-z]+:[\w.-]+):([mfrn]|u[1-9]\d{0,9})$/', $callback->data, $m) !== 1) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         // spec: brief/channels.md#slack-каналы-и-треды — the owner presses in their own chat, the group is of its messenger
-        $channel = HomeMessenger::channelOfChat($m[1]);
+        $messenger = HomeMessenger::messengerOfChat($m[1]);
         if ($m[2] === 'n' || $m[2][0] === 'u') {
-            $this->setLimit($callback, $channel, $m[1], $m[2]);
+            $this->setLimit($callback, $messenger, $m[1], $m[2]);
             return;
         }
         [$status, $mode, $outcome] = match ($m[2]) {
@@ -301,24 +301,24 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             default => [Group::REFUSED, Group::MENTION, t('service.group_gate.vyhozhu_iz_gruppy')],
         };
         // a card of the number the group had before it became a supergroup decides for its new number
-        $chatId = $this->groups->find($channel, $m[1]) === null ? ($this->groups->formerly($channel, $m[1])->chatId ?? $m[1]) : $m[1];
-        $group = $this->groups->decide($channel, $chatId, $status, $mode);
+        $chatId = $this->groups->find($messenger, $m[1]) === null ? ($this->groups->formerly($messenger, $m[1])->chatId ?? $m[1]) : $m[1];
+        $group = $this->groups->decide($messenger, $chatId, $status, $mode);
         if ($group === null) {
-            $this->channel->answerCallback($callback->callbackId, t('service.group_gate.group_unknown'));
+            $this->messenger->answerCallback($callback->callbackId, t('service.group_gate.group_unknown'));
             return;
         }
-        $this->channel->answerCallback($callback->callbackId, $outcome);
-        $this->groups->setCard($channel, $chatId, null);
+        $this->messenger->answerCallback($callback->callbackId, $outcome);
+        $this->groups->setCard($messenger, $chatId, null);
         // spec: brief/channels.md#группа — free needs the bot to see the talk: the owner is told at once when it does not
-        if ($mode === Group::FREE && $this->channel instanceof RightsMessenger && $this->channel->rights($chatId)?->seesAll() === false) {
+        if ($mode === Group::FREE && $this->messenger instanceof RightsMessenger && $this->messenger->rights($chatId)?->seesAll() === false) {
             $outcome .= ' ' . t('service.group_gate.free_but_hidden');
         }
         if ($callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, sprintf(t('service.group_gate.gruppa'), $group->title, $outcome));
+            $this->messenger->edit($callback->chatId, $callback->messageId, sprintf(t('service.group_gate.gruppa'), $group->title, $outcome));
         }
         if ($status === Group::REFUSED) {
             $this->left[$group->chatId] = true;
-            $this->channel->leave($group->chatId);
+            $this->messenger->leave($group->chatId);
         }
         $this->logger->notice('Group decided', ['chat' => $group->chatId, 'status' => $status, 'mode' => $mode]);
     }
@@ -329,16 +329,16 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      */
     private function topicOpened(IncomingMessage $message, string $name): void {
         $thread = MessageMeta::topicKey($message);
-        $member = $this->members->findByMessengerAccount($message->channel, $message->userId);
+        $member = $this->members->findByMessengerAccount($message->messenger, $message->userId);
         if ($this->forum === null || $thread === '' || $member === null || $member->status !== MemberStatus::Active) {
             return;
         }
-        $this->forum->opened($message->channel, $message->chatId, $thread, $name, \OpenCCK\Domain\Project\Project::scopeOf($member));
+        $this->forum->opened($message->messenger, $message->chatId, $thread, $name, \OpenCCK\Domain\Project\Project::scopeOf($member));
     }
 
     private function runOfReply(IncomingMessage $message): ?int {
         $replied = MessageMeta::repliedToAgent($message, $this->botId);
-        return $replied === null ? null : $this->runMessages?->runOf($message->channel, $message->chatId, $replied);
+        return $replied === null ? null : $this->runMessages?->runOf($message->messenger, $message->chatId, $replied);
     }
 
     private function overDailyTokens(IncomingMessage $message, Group $group): bool {
@@ -347,7 +347,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             return false;
         }
         try {
-            $spent = ($this->spentToday)($message->channel, $message->chatId);
+            $spent = ($this->spentToday)($message->messenger, $message->chatId);
         } catch (\Throwable $e) {
             $this->logger->warning('Group spend was not read', ['chat' => $message->chatId, 'error' => $e::class]);
             return false;
@@ -371,7 +371,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
         $this->limitWarned[$group->chatId] = $today;
         $raised = max($limit * 2, $spent + $limit);
-        $sent = $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.limit_reached'), MessageMeta::inline($group->title), $spent, $limit), buttons: [[
+        $sent = $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.limit_reached'), MessageMeta::inline($group->title), $spent, $limit), buttons: [[
             new Button(sprintf(t('service.group_gate.limit_raise'), $raised), sprintf('gr:%s:u%d', $group->chatId, $raised)),
             new Button(t('service.group_gate.limit_lift'), sprintf('gr:%s:n', $group->chatId)),
         ]]));
@@ -380,13 +380,13 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
     }
 
-    private function setLimit(IncomingCallback $callback, string $channel, string $chatId, string $action): void {
+    private function setLimit(IncomingCallback $callback, string $messenger, string $chatId, string $action): void {
         $tokens = $action === 'n' ? 0 : (int) substr($action, 1);
-        $group = $this->groups->setDailyTokens($channel, $chatId, $tokens);
+        $group = $this->groups->setDailyTokens($messenger, $chatId, $tokens);
         $outcome = $tokens === 0 ? t('service.group_gate.limit_lifted') : sprintf(t('service.group_gate.limit_raised'), $tokens);
-        $this->channel->answerCallback($callback->callbackId, $outcome);
+        $this->messenger->answerCallback($callback->callbackId, $outcome);
         if ($group !== null && $callback->messageId !== null) {
-            $this->channel->edit($callback->chatId, $callback->messageId, sprintf(t('service.group_gate.gruppa'), $group->title, $outcome));
+            $this->messenger->edit($callback->chatId, $callback->messageId, sprintf(t('service.group_gate.gruppa'), $group->title, $outcome));
         }
         $this->logger->notice('Group daily limit set', ['chat' => $chatId, 'tokens' => $tokens]);
     }
@@ -406,11 +406,11 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             return true;
         }
         // a reply to the bot, or a message in a branch the bot started (a forum topic it opened)
-        $bot = $this->botIds[$message->channel] ?? $this->botId;
+        $bot = $this->botIds[$message->messenger] ?? $this->botId;
         if ($message->replied?->authorId === $bot || $message->threadStarterId === $bot) {
             return true;
         }
-        $mention = $this->mentions[$message->channel] ?? null;
+        $mention = $this->mentions[$message->messenger] ?? null;
         if ($mention !== null) {
             return str_contains($message->text, $mention);
         }
@@ -426,8 +426,8 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         return trim(preg_replace('~(^|\s)@' . preg_quote($this->botUsername, '~') . '\b[,:]?~iu', '$1', $text) ?? $text);
     }
 
-    private function remember(string $channel, string $chatId, string $thread, string $userId, string $line): void {
-        $this->talk->add($channel, $chatId, $thread, SecretMasker::mask($line), $userId);
+    private function remember(string $messenger, string $chatId, string $thread, string $userId, string $line): void {
+        $this->talk->add($messenger, $chatId, $thread, SecretMasker::mask($line), $userId);
     }
 
     /**
@@ -437,8 +437,8 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      * spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
      * @return list<string>
      */
-    public function senders(string $channel, string $chatId, string $threadId): array {
-        return $this->talk->senders($channel, $chatId, $threadId, self::ACTIVE_SECONDS);
+    public function senders(string $messenger, string $chatId, string $threadId): array {
+        return $this->talk->senders($messenger, $chatId, $threadId, self::ACTIVE_SECONDS);
     }
 
     /**
@@ -447,32 +447,32 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      *
      * spec: brief/channels.md#как-сделано-группы
      */
-    private function moved(string $channel, string $old, string $new): void {
-        $before = $this->groups->find($channel, $old);
-        $group = $this->groups->move($channel, $old, $new);
+    private function moved(string $messenger, string $old, string $new): void {
+        $before = $this->groups->find($messenger, $old);
+        $group = $this->groups->move($messenger, $old, $new);
         if ($group === null) {
             return;
         }
-        $this->talk->forget($channel, $old);
+        $this->talk->forget($messenger, $old);
         $agentOwnerChat = AgentOwnerDirectory::chat($this->agentOwnerChatId);
         $stale = $before?->card;
         if ($stale !== null) {
-            $this->channel->delete($agentOwnerChat, $stale);
+            $this->messenger->delete($agentOwnerChat, $stale);
         }
         if ($group->status === Group::PENDING) {
             if ($group->card === null) {
-                $this->card($channel, $new, $group->title);
+                $this->card($messenger, $new, $group->title);
             }
         } elseif ($group->card !== null) {
-            $this->channel->delete($agentOwnerChat, $group->card);
-            $this->groups->setCard($channel, $new, null);
+            $this->messenger->delete($agentOwnerChat, $group->card);
+            $this->groups->setCard($messenger, $new, null);
         }
         $this->logger->notice('Group moved to a new number', ['from' => $old, 'to' => $new]);
     }
 
     /** What the bot may do in a group now; null — not known (the channel cannot say, or Telegram did not answer). */
     public function rights(string $chatId): ?\Mercurius\Messenger\BotRights {
-        return $this->channel instanceof RightsMessenger ? $this->channel->rights($chatId) : null;
+        return $this->messenger instanceof RightsMessenger ? $this->messenger->rights($chatId) : null;
     }
 
     /**
@@ -481,20 +481,20 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      *
      * spec: brief/channels.md#группа
      */
-    public function ask(string $channel, string $chatId): ?Group {
-        $before = $this->groups->find($channel, $chatId);
+    public function ask(string $messenger, string $chatId): ?Group {
+        $before = $this->groups->find($messenger, $chatId);
         if ($before === null) {
             return null;
         }
-        $group = $this->groups->reset($channel, $chatId);
+        $group = $this->groups->reset($messenger, $chatId);
         if ($group === null) {
             return null;
         }
         if ($before->card !== null) {
-            $this->channel->delete(AgentOwnerDirectory::chat($this->agentOwnerChatId), $before->card);
+            $this->messenger->delete(AgentOwnerDirectory::chat($this->agentOwnerChatId), $before->card);
         }
         unset($this->left[$chatId]);
-        $this->card($channel, $chatId, $group->title);
+        $this->card($messenger, $chatId, $group->title);
         $this->logger->notice('Group asked again', ['chat' => $chatId]);
         return $group;
     }
@@ -505,9 +505,9 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      *
      * spec: brief/channels.md#группа
      */
-    private function rightsNote(string $channel, string $chatId): string {
+    private function rightsNote(string $messenger, string $chatId): string {
         // the note speaks of the rights of an administrator of Telegram and of its topics: other messengers have neither
-        if ($channel !== \Mercurius\Messenger\Telegram\TelegramMessenger::NAME) {
+        if ($messenger !== \Mercurius\Messenger\Telegram\TelegramMessenger::NAME) {
             return '';
         }
         $rights = $this->rights($chatId);
@@ -521,10 +521,10 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         return $lines === [] ? '' : "\n\n" . implode("\n\n", $lines);
     }
 
-    private function card(string $channel, string $chatId, string $title): void {
+    private function card(string $messenger, string $chatId, string $title): void {
         // a group of another messenger is named with it: the owner reads the card in their own chat
-        $named = $channel === \Mercurius\Messenger\Telegram\TelegramMessenger::NAME ? $title : AccountLinks::messenger($channel) . ': ' . $title;
-        $result = $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.menya_dobavili_v_gruppu_rabotat'), $named) . $this->rightsNote($channel, $chatId), buttons: [[
+        $named = $messenger === \Mercurius\Messenger\Telegram\TelegramMessenger::NAME ? $title : AccountLinks::messengerTitle($messenger) . ': ' . $title;
+        $result = $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.menya_dobavili_v_gruppu_rabotat'), $named) . $this->rightsNote($messenger, $chatId), buttons: [[
             new Button(t('service.group_gate.po_upominaniyu'), sprintf('gr:%s:m', $chatId)),
             new Button(t('service.group_gate.svobodno'), sprintf('gr:%s:f', $chatId)),
             new Button(t('service.group_gate.vyyti'), sprintf('gr:%s:r', $chatId)),
@@ -533,7 +533,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             $this->logger->warning('Group card was not delivered', ['chat' => $chatId]);
             return;
         }
-        $this->groups->setCard($channel, $chatId, $result->messageId);
+        $this->groups->setCard($messenger, $chatId, $result->messageId);
     }
 
     private static function title(IncomingMessage $message): string {

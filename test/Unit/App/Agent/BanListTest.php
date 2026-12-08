@@ -26,8 +26,8 @@ final class BanListTest extends AsyncTestCase {
         self::assertNotNull($anna);
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Сайт', '', $anna->id);
-        $bans = new BanList($stack->approvals, $stack->members, $stack->channel, new NullLogger(), $projects);
-        $last = static fn(): string => array_slice($stack->channel->texts('send'), -1)[0] ?? '';
+        $bans = new BanList($stack->approvals, $stack->members, $stack->messenger, new NullLogger(), $projects);
+        $last = static fn(): string => array_slice($stack->messenger->texts('send'), -1)[0] ?? '';
 
         $bans->command($anna, 'all tool push', '7', null);
         self::assertStringContainsString('только в своём проекте', $last());
@@ -44,6 +44,6 @@ final class BanListTest extends AsyncTestCase {
 
         $bans->command($agentOwner, '', '42', null);
         self::assertStringContainsString('в проекте «Сайт»', $last());
-        self::assertSame(['bn:x:2'], array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, array_merge(...(array_slice($stack->channel->buttons, -1)[0] ?? []))));
+        self::assertSame(['bn:x:2'], array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, array_merge(...(array_slice($stack->messenger->buttons, -1)[0] ?? []))));
     }
 }

@@ -22,25 +22,25 @@ use OpenCCK\Test\Support\InMemorySshKeyRepository;
  */
 final class SshKeyCommandsTest extends AsyncTestCase {
     private const PRIVATE = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmU=\n-----END OPENSSH PRIVATE KEY-----\n";
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private FakeSandbox $sandbox;
     private InMemorySshKeyRepository $keys;
     private Member $member;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->sandbox = new FakeSandbox();
         $this->keys = new InMemorySshKeyRepository();
         $this->member = new Member(7, MemberType::Human, Role::admin(), 'Owner');
     }
 
     private function commands(?SandboxLimits $limits = new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4)): SshKeyCommands {
-        return new SshKeyCommands($this->channel, $this->sandbox, $this->keys, static fn(Member $m): ?SandboxLimits => $limits);
+        return new SshKeyCommands($this->messenger, $this->sandbox, $this->keys, static fn(Member $m): ?SandboxLimits => $limits);
     }
 
     private function file(string $bytes): Attachment {
-        $this->channel->downloads['f1'] = $bytes;
+        $this->messenger->downloads['f1'] = $bytes;
         return new Attachment(AttachmentKind::Document, 'f1', 'id_ed25519', 'application/octet-stream', strlen($bytes));
     }
 

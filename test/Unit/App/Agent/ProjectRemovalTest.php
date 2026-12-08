@@ -30,7 +30,7 @@ use Psr\Log\NullLogger;
 final class ProjectRemovalTest extends AsyncTestCase {
     private InMemoryProjectRepository $projects;
     private InMemoryConversationRepository $conversations;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private FakeSandbox $sandbox;
     private ProjectEditTool $tool;
     private Member $agentOwner;
@@ -41,14 +41,14 @@ final class ProjectRemovalTest extends AsyncTestCase {
         parent::setUp();
         $this->projects = new InMemoryProjectRepository();
         $this->conversations = new InMemoryConversationRepository();
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->sandbox = new FakeSandbox();
         $groups = new InMemoryGroupRepository();
         $groups->create('telegram', '-100500', 'Дом');
         $groups->decide('telegram', '-100500', Group::APPROVED, Group::MENTION);
         $groups->setForum('telegram', '-100500', true);
         $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
-        $this->tool = new ProjectEditTool($this->projects, $this->conversations, forum: new ForumTopics($this->channel, $groups, $this->projects, new NullLogger()));
+        $this->tool = new ProjectEditTool($this->projects, $this->conversations, forum: new ForumTopics($this->messenger, $groups, $this->projects, new NullLogger()));
         $this->tool->useRemoval(
             new ProjectFolders($this->sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(1_000_000, 10, 10, 1_000_000, 1)),
             static fn(): int => 1,
@@ -87,16 +87,16 @@ final class ProjectRemovalTest extends AsyncTestCase {
         self::assertSame([], $this->projects->topicsOf($id));
         self::assertNotEmpty(array_filter($this->sandbox->calls, static fn(string $c): bool => str_contains($c, "rm -rf 'projects/" . $id . "'")));
         self::assertSame(['project:' . $id], $this->forgotten);
-        self::assertSame([], $this->channel->topics, 'the topic stays');
+        self::assertSame([], $this->messenger->topics, 'the topic stays');
         self::assertStringContainsString('остались', $result->content, 'the answer says the topic stays and how to delete it');
     }
 
     public function testTopicsAreDeletedWhenAskedAndAFailureNamesTheRightsNeeded(): void {
         $this->project();
         $this->call('', topics: true);
-        self::assertSame([['delete', '-100500', '500', '']], $this->channel->topics);
+        self::assertSame([['delete', '-100500', '500', '']], $this->messenger->topics);
 
-        $this->channel->topicsFail = true;
+        $this->messenger->topicsFail = true;
         $this->project();
         $result = $this->call('', topics: true);
         self::assertStringContainsString('администратор', $result->content);

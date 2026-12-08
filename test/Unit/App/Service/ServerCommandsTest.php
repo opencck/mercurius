@@ -101,8 +101,8 @@ final class ServerCommandsTest extends AsyncTestCase {
 
         $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
         self::assertSame('Sup3r-secret-pass', $this->vault->reveal('web-pass', $agentOwner));
-        self::assertCount(1, $this->stack->channel->deleted, 'the message with the secret is gone');
-        $replies = implode("\n", $this->stack->channel->texts('send'));
+        self::assertCount(1, $this->stack->messenger->deleted, 'the message with the secret is gone');
+        $replies = implode("\n", $this->stack->messenger->texts('send'));
         self::assertStringContainsString('Секрет «web-pass» сохранён (пароль)', $replies);
         self::assertStringNotContainsString('Sup3r-secret-pass', $replies);
         self::assertSame([], $this->stack->llm->requests, 'the model never saw it');
@@ -138,7 +138,7 @@ final class ServerCommandsTest extends AsyncTestCase {
         $this->stack->say('/secret web-pass right-value-2');
 
         self::assertSame('right-value-2', $this->vault->reveal('web-pass', new Member(1, MemberType::Human, Role::admin(), null)));
-        self::assertStringContainsString('Секрет «web-pass» обновлён (пароль)', implode("\n", $this->stack->channel->texts('send')));
+        self::assertStringContainsString('Секрет «web-pass» обновлён (пароль)', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testEveryCommandLineOfAMessageIsItsOwnCommand(): void {
@@ -149,8 +149,8 @@ final class ServerCommandsTest extends AsyncTestCase {
         self::assertSame('value-one-1', $this->vault->reveal('a-pass', $agentOwner));
         self::assertSame('value-two-2', $this->vault->reveal('b-pass', $agentOwner));
         self::assertSame('value-three-3', $this->vault->reveal('c-pass', $agentOwner));
-        self::assertCount(1, $this->stack->channel->deleted, 'the one message is deleted once');
-        self::assertStringNotContainsString('удалите его сами', implode("\n", $this->stack->channel->texts('send')));
+        self::assertCount(1, $this->stack->messenger->deleted, 'the one message is deleted once');
+        self::assertStringNotContainsString('удалите его сами', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testLinesWithoutASlashGoToTheAgentAsAMessage(): void {
@@ -183,16 +183,16 @@ final class ServerCommandsTest extends AsyncTestCase {
         $this->stack->sayInGroup('/secret web-pass Sup3r-secret-pass');
 
         self::assertSame([], $this->vault->names(new Member(1, MemberType::Human, Role::admin(), null)));
-        self::assertCount(1, $this->stack->channel->deleted);
-        self::assertStringContainsString('только в личном чате', implode("\n", $this->stack->channel->texts('send')));
+        self::assertCount(1, $this->stack->messenger->deleted);
+        self::assertStringContainsString('только в личном чате', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testWhenTheMessageCannotBeDeletedTheAgentOwnerIsTold(): void {
-        $this->stack->channel->deleteFails = true;
+        $this->stack->messenger->deleteFails = true;
 
         $this->stack->say('/secret key2 another-secret-value');
 
-        self::assertStringContainsString('удалите его сами', implode("\n", $this->stack->channel->texts('send')));
+        self::assertStringContainsString('удалите его сами', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testListsShowNamesOnlyAndTheJournalIsForTheAgentOwner(): void {
@@ -201,7 +201,7 @@ final class ServerCommandsTest extends AsyncTestCase {
         $this->stack->say('/audit');
         $this->stack->say('/servers');
 
-        $replies = implode("\n", $this->stack->channel->texts('send'));
+        $replies = implode("\n", $this->stack->messenger->texts('send'));
         self::assertStringContainsString('db-pass — password', $replies);
         self::assertStringNotContainsString('value-of-db', $replies);
         self::assertStringContainsString('Журнал команд пуст', $replies);

@@ -52,7 +52,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var string $antigravityUrl
  * @var string|null $antigravityToken
  * @var OpenCCK\Infrastructure\Config\AgentSettings $agentSettings
- * @var Mercurius\Messenger\RoutingMessenger $channel
+ * @var Mercurius\Messenger\RoutingMessenger $messenger
  * @var array<string, Mercurius\Llm\LlmClient> $clients
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\Infrastructure\Llm\ProviderRouter $llm
@@ -69,7 +69,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var string|null $openAiKey
  * @var string|null $openRouterKey
  * @var OpenCCK\Domain\Entity\Member $configAgentOwner
- * @var string $homeChannel
+ * @var string $homeMessenger
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
@@ -77,7 +77,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var Amp\Http\Client\HttpClient $telegramHttp
  * @var OpenCCK\App\Vault\Vault $vault
- * @var list<string> $messengerChannels
+ * @var list<string> $connectedMessengers
  */
 
 // Agent: runs, tools, scheduler.
@@ -89,7 +89,7 @@ $contextProjects = new \OpenCCK\Infrastructure\Repository\PostgresProjectReposit
 $contextLimits = new \OpenCCK\App\Agent\Context\ContextLimits(
     $contextLimitRepository,
     $conversations,
-    static fn(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?int => $contextProjects->active($meta->channel, $meta->chatId, $meta->threadId)?->id,
+    static fn(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?int => $contextProjects->active($meta->messenger, $meta->chatId, $meta->threadId)?->id,
     static function () use ($settingsService): array {
         $tokens = (int) ($settingsService->current('CONTEXT_MAX_TOKENS') ?? '0');
         $percent = (int) ($settingsService->current('CONTEXT_COMPACT_PERCENT') ?? '0');
@@ -113,13 +113,13 @@ $tools = new ToolRegistry();
 // checked at start and once a minute
 // spec: brief/channels.md#здоровье-локального-сервера-bot-api — the local Bot API is a module checked by its bot; after a fall
 //       of two minutes or more the owner hears that buttons and messages of that time may not have arrived
-$serviceModules = new \OpenCCK\Infrastructure\Services\ServiceModules(HttpClients::create(), $logger, static function (string $module, float $seconds) use ($channel, $logger): void {
+$serviceModules = new \OpenCCK\Infrastructure\Services\ServiceModules(HttpClients::create(), $logger, static function (string $module, float $seconds) use ($messenger, $logger): void {
     if ($module !== 'telegram-api' || $seconds < 120) {
         return;
     }
     $logger->notice('The local Bot API is back', ['seconds' => (int) $seconds]);
     try {
-        $channel->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, sprintf(\Mercurius\I18n\t('app.bot_api_back'), max(1, (int) round($seconds / 60.0)))));
+        $messenger->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, sprintf(\Mercurius\I18n\t('app.bot_api_back'), max(1, (int) round($seconds / 60.0)))));
     } catch (\Throwable $e) {
         $logger->warning('The notice of the Bot API return was not sent', ['error' => $e::class]);
     }
@@ -153,7 +153,7 @@ $guardedClient = static fn(AddressGuard $guard): \Amp\Http\Client\HttpClient => 
 $httpCookieProjects = new PostgresProjectRepository($db);
 $httpCookieScope = static function (\OpenCCK\App\Agent\Tool\ToolContext $context) use ($conversations, $httpCookieProjects): string {
     $meta = $conversations->meta($context->conversationId);
-    $project = $meta === null ? null : $httpCookieProjects->active($meta->channel, $meta->chatId, $meta->threadId);
+    $project = $meta === null ? null : $httpCookieProjects->active($meta->messenger, $meta->chatId, $meta->threadId);
     return $project === null ? 'p' . $context->member->id : 'project:' . $project->id;
 };
 // spec: brief/participants.md#ресурсы-проекта — the project of a chat, for those who may change things in it: its secrets serve them
@@ -162,7 +162,7 @@ $gitTool = null;
 $browserTool = null;
 $secretProjectOf = static function (int $conversationId, \OpenCCK\Domain\Entity\Member $sender) use ($conversations, $httpCookieProjects): ?int {
     $meta = $conversations->meta($conversationId);
-    $project = $meta === null ? null : $httpCookieProjects->active($meta->channel, $meta->chatId, $meta->threadId);
+    $project = $meta === null ? null : $httpCookieProjects->active($meta->messenger, $meta->chatId, $meta->threadId);
     if ($project === null) {
         return null;
     }
@@ -202,9 +202,9 @@ $webSearchTool->follow(static function () use ($modelLists, $modelHttp, $searchK
 $tools->register($webSearchTool);
 // spec: brief/participants.md#выдача-прав-и-владение — rights are given only in the owner's private chat: the owner's own
 //      chat in a messenger or over the WebSocket API, not a group, a channel, a job or a neighbour's task
-$agentOwnerPrivateChat = static function (int $conversationId) use ($conversations, $messengerChannels): bool {
+$agentOwnerPrivateChat = static function (int $conversationId) use ($conversations, $connectedMessengers): bool {
     $meta = $conversations->meta($conversationId);
-    return $meta !== null && in_array($meta->channel, $messengerChannels, true) && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId);
+    return $meta !== null && in_array($meta->messenger, $connectedMessengers, true) && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId);
 };
 $tools->register(new SetMemberPolicyTool($members, $policies, $agentOwnerPrivateChat));
 // spec: brief/network.md#участник-просит-инструмент — a member without a tool asks the owner for it
@@ -250,7 +250,7 @@ $sandbox = $sandboxToken === null ? null : new HttpSandboxClient(HttpClients::cr
 /** @var \OpenCCK\App\Peer\A2aServer|null $a2aServer set below: the client asks it who answers a neighbour, send_file answers a task */
 $a2aServer = null;
 $checkpoints = $sandbox === null ? null : new \OpenCCK\App\Agent\Sandbox\Checkpoints($sandbox, $logger);
-$recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($members, $homeChannel);
+$recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($members, $homeMessenger);
 $sshKeys = null;
 if ($sandbox !== null && $checkpoints !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\CheckpointTool($sandbox, $checkpoints));
@@ -267,22 +267,22 @@ if ($sandbox !== null && $checkpoints !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\SshKeyTool($sandbox, $sandbox, $sshKeys, $vault));
     // spec: brief/agent-loop.md#песочница — a file the agent made goes to the chat it was asked in
     // spec: brief/internet.md#между-агентами — in a task of another agent a file goes with the answer
-    $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendFileTool($sandbox, $channel, $conversations, $recipients, static function (int $runId, string $name, string $bytes) use (&$a2aServer): bool {
+    $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendFileTool($sandbox, $messenger, $conversations, $recipients, static function (int $runId, string $name, string $bytes) use (&$a2aServer): bool {
         return $a2aServer instanceof \OpenCCK\App\Peer\A2aServer && $a2aServer->answerFile($runId, $name, $bytes);
     }));
 }
 // spec: brief/channels.md#личные-сообщения-участникам — a location, a contact, a poll, an article: what the messenger carries
-$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendContentTool($channel, $conversations, $recipients));
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendContentTool($messenger, $conversations, $recipients));
 $logger->info('Sandbox', ['enabled' => $sandbox !== null]);
 // Tracing: steps of every run, masked payloads.
 $traces = new PostgresTraceRepository($db);
 $tracer = new Tracer($traces, $modelCatalog, $logger);
 // Approvals: cards in the owner's private chat (in Telegram its id is the owner's user id).
 $approvalStore = new PostgresApprovalRepository($db);
-$approvals = new ApprovalService($approvalStore, $members, $channel, $agentOwnerDirectory, $agentSettings->approvalTimeout, $logger, $tracer);
+$approvals = new ApprovalService($approvalStore, $members, $messenger, $agentOwnerDirectory, $agentSettings->approvalTimeout, $logger, $tracer);
 $approvals->useRuns($runs);
 // spec: brief/skills-mcp.md#ящики-участников-и-проектов — a card about a member's own mailbox goes to their private chat
-$approvals->useMemberCards($homeChannel);
+$approvals->useMemberCards($homeMessenger);
 // spec: brief/internet.md#модели-вложений — vision, speech and video models through the models' HTTP client (VLESS when set);
 // an own endpoint's key is the vault secret media-endpoint-<name>
 $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
@@ -344,7 +344,7 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
     })->ignore();
     $tools->register($browserTool = new BrowserTool(
         $browserClient,
-        $channel,
+        $messenger,
         $agentOwnerDirectory,
         $addressGuard,
         // a screenshot goes to the chat it was asked in and is kept in the sandbox, to be sent on
@@ -356,7 +356,7 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
         // spec: brief/agent-loop.md#раскладка-каталогов — each member has profiles of their own and of their project
         static function (int $conversationId) use ($conversations, $httpCookieProjects): ?int {
             $meta = $conversations->meta($conversationId);
-            return $meta === null ? null : $httpCookieProjects->active($meta->channel, $meta->chatId, $meta->threadId)?->id;
+            return $meta === null ? null : $httpCookieProjects->active($meta->messenger, $meta->chatId, $meta->threadId)?->id;
         },
         // spec: brief/decisions.md#принятые-владельцем-риски — browser confirmations are off unless the owner turns them on
         \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'BROWSER_CONFIRM') === '1',

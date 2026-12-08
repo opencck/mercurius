@@ -15,7 +15,7 @@ final class EpisodeMessage {
         public readonly string $role,
         public readonly string $content,
         public readonly DateTimeImmutable $createdAt,
-        public readonly string $channel,
+        public readonly string $messenger,
         public readonly string $chatId,
     ) {}
 }

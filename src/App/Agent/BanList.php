@@ -34,7 +34,7 @@ final class BanList implements CallbackHandler {
     public function __construct(
         private readonly ApprovalRepository $approvals,
         private readonly MemberRepository $members,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly ?ProjectRepository $projects = null,
     ) {}
@@ -43,16 +43,16 @@ final class BanList implements CallbackHandler {
         $argument = trim($argument);
         if ($argument === '') {
             [$text, $rows] = $this->view($sender);
-            $this->channel->send(new OutgoingMessage($chatId, $text, $replyTo, disableLinkPreview: true, buttons: $rows));
+            $this->messenger->send(new OutgoingMessage($chatId, $text, $replyTo, disableLinkPreview: true, buttons: $rows));
             return;
         }
         /** @var list<string> $parts */
         $parts = preg_split('~\s+~u', $argument) ?: [];
         if (strtolower($parts[0]) === 'remove') {
-            $this->channel->send(new OutgoingMessage($chatId, $this->remove($sender, (int) ltrim($parts[1] ?? '', '#')), $replyTo));
+            $this->messenger->send(new OutgoingMessage($chatId, $this->remove($sender, (int) ltrim($parts[1] ?? '', '#')), $replyTo));
             return;
         }
-        $this->channel->send(new OutgoingMessage($chatId, $this->set($sender, $parts), $replyTo, disableLinkPreview: true));
+        $this->messenger->send(new OutgoingMessage($chatId, $this->set($sender, $parts), $replyTo, disableLinkPreview: true));
     }
 
     /** @param list<string> $parts the words of the command: an area, then what */
@@ -163,16 +163,16 @@ final class BanList implements CallbackHandler {
 
     /** spec: brief/agent-loop.md#запреты — a ban is lifted from the list by its button */
     public function handleCallback(IncomingCallback $callback): void {
-        $presser = $this->members->findByMessengerAccount($callback->channel, $callback->userId);
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
         if (preg_match('~^bn:x:(\d+)$~', $callback->data, $m) !== 1 || $presser === null) {
-            $this->channel->answerCallback($callback->callbackId);
+            $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $answer = $this->remove($presser, (int) $m[1]);
-        $this->channel->answerCallback($callback->callbackId, mb_substr($answer, 0, 190));
+        $this->messenger->answerCallback($callback->callbackId, mb_substr($answer, 0, 190));
         if ($callback->messageId !== null) {
             [$text, $rows] = $this->view($presser);
-            $this->channel->edit($callback->chatId, $callback->messageId, $text, buttons: $rows);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $text, buttons: $rows);
         }
     }
 

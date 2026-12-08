@@ -143,7 +143,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
     public function testAGroupGetsTheFileOfThePlaceNotThePersonsOwn(): void {
         // spec: brief/memory.md#файл-памяти-места — the place's rules for everyone who writes there
         $this->stack->scheduler->useMemoryFile(static fn(\OpenCCK\Domain\Entity\Member $p): string => 'Дочь — Аня', 1000);
-        $this->stack->scheduler->usePlaceMemory(static fn(\OpenCCK\Domain\Entity\Member $p, string $channel, string $chatId, string $threadId, bool $private): string => $private ? '' : "## Правила\nВ этой группе — только по делу\n## Заметки\nДежурный — Паша");
+        $this->stack->scheduler->usePlaceMemory(static fn(\OpenCCK\Domain\Entity\Member $p, string $messenger, string $chatId, string $threadId, bool $private): string => $private ? '' : "## Правила\nВ этой группе — только по делу\n## Заметки\nДежурный — Паша");
 
         $this->stack->sayInGroup('привет');
         $this->stack->scheduler->awaitIdle();
@@ -157,7 +157,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
 
     public function testAPrivateChatOfAProjectGetsBothFiles(): void {
         $this->stack->scheduler->useMemoryFile(static fn(\OpenCCK\Domain\Entity\Member $p): string => "## Правила\nОтвечай коротко", 1000);
-        $this->stack->scheduler->usePlaceMemory(static fn(\OpenCCK\Domain\Entity\Member $p, string $channel, string $chatId, string $threadId, bool $private): string => "## Правила\nВ проекте — по-английски");
+        $this->stack->scheduler->usePlaceMemory(static fn(\OpenCCK\Domain\Entity\Member $p, string $messenger, string $chatId, string $threadId, bool $private): string => "## Правила\nВ проекте — по-английски");
 
         $this->stack->say('привет');
         $this->stack->scheduler->awaitIdle();

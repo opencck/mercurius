@@ -15,7 +15,7 @@ use Mercurius\Messenger\ChatCapabilities;
  * spec: brief/channels.md#возможности-канала — the core reads capabilities, it does not guess them by the channel's name
  */
 final class MessengerLimits {
-    public static function of(Messenger $channel, string $chatId): Capabilities {
-        return $channel instanceof ChatCapabilities ? $channel->capabilitiesOf($chatId) : $channel->capabilities();
+    public static function of(Messenger $messenger, string $chatId): Capabilities {
+        return $messenger instanceof ChatCapabilities ? $messenger->capabilitiesOf($chatId) : $messenger->capabilities();
     }
 }

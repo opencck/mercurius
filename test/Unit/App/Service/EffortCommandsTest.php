@@ -90,7 +90,7 @@ final class EffortCommandsTest extends AsyncTestCase {
         $stack->say('/effort strong max');
 
         self::assertSame(['strong' => 'max'], $this->store->get(EffortScope::member($agentOwner->id)));
-        $sent = $stack->channel->texts('send');
+        $sent = $stack->messenger->texts('send');
         self::assertStringContainsString('strong: max (' . t('effort.source.context') . ')', (string) end($sent));
     }
 

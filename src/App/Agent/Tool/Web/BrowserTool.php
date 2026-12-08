@@ -53,7 +53,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
 
     public function __construct(
         private readonly BrowserClient $browser,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         /** tells internal addresses apart; null — the browser service alone refuses them */
         private readonly ?AddressGuard $guard = null,
@@ -448,12 +448,12 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         }
         // a conversation of another channel (a task of an agent of the network) has no chat of this messenger: the
         // screenshot stays in the sandbox, send_file gives it to the one who asked
-        if ($meta !== null && $meta->channel !== $this->channel->name()) {
+        if ($meta !== null && $meta->messenger !== $this->messenger->name()) {
             return $kept === null
                 ? ToolResult::error(t('tool.browser.snimok_ne_otpravlen'))
                 : ToolResult::ok(sprintf(t('tool.browser.shot_kept_only'), $url, $kept));
         }
-        $sent = $this->channel->sendFile($chat, 'screenshot.png', $png, mb_substr(t('tool.browser.snimok') . $url, 0, 900), $thread);
+        $sent = $this->messenger->sendFile($chat, 'screenshot.png', $png, mb_substr(t('tool.browser.snimok') . $url, 0, 900), $thread);
         if (!$sent->success) {
             return ToolResult::error(t('tool.browser.snimok_ne_otpravlen') . ($kept === null ? '' : sprintf(t('tool.browser.kept'), $kept)));
         }

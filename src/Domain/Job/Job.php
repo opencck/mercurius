@@ -20,7 +20,7 @@ final class Job {
     public function __construct(
         public readonly int $id,
         public readonly int $memberId,
-        public readonly string $channel,
+        public readonly string $messenger,
         public readonly string $chatId,
         public readonly string $title,
         public readonly string $prompt,

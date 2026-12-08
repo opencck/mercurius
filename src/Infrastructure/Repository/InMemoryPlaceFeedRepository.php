@@ -25,21 +25,21 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
     }
 
     public function put(PlaceFeedEntry $entry): int {
-        $known = $this->of($entry->channel, $entry->chatId, $entry->messageId);
+        $known = $this->of($entry->messenger, $entry->chatId, $entry->messageId);
         $id = $known !== null ? $known->id : $this->next++;
         $this->entries[$id] = $entry->withId($id);
         return $id;
     }
 
-    public function edit(string $channel, string $chatId, string $messageId, string $text): void {
-        $known = $this->of($channel, $chatId, $messageId);
+    public function edit(string $messenger, string $chatId, string $messageId, string $text): void {
+        $known = $this->of($messenger, $chatId, $messageId);
         if ($known !== null) {
             $this->entries[$known->id] = $known->withText($text);
         }
     }
 
-    public function remove(string $channel, string $chatId, string $messageId): void {
-        $known = $this->of($channel, $chatId, $messageId);
+    public function remove(string $messenger, string $chatId, string $messageId): void {
+        $known = $this->of($messenger, $chatId, $messageId);
         if ($known !== null) {
             $this->drop($known->id);
         }
@@ -59,8 +59,8 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
         return $this->entries[$id] ?? null;
     }
 
-    public function page(string $channel, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
-        $found = array_filter($this->entries, static fn(PlaceFeedEntry $e): bool => $e->channel === $channel && $e->chatId === $chatId && ($threadId === '*' || $e->threadId === $threadId)
+    public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
+        $found = array_filter($this->entries, static fn(PlaceFeedEntry $e): bool => $e->messenger === $messenger && $e->chatId === $chatId && ($threadId === '*' || $e->threadId === $threadId)
             && ($since === null || $e->at >= $since) && ($until === null || $e->at <= $until) && ($beforeId === null || $e->id < $beforeId));
         usort($found, static fn(PlaceFeedEntry $a, PlaceFeedEntry $b): int => [$a->at, $a->id] <=> [$b->at, $b->id]);
         return array_slice($found, -max(1, $limit));
@@ -78,9 +78,9 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
         }
     }
 
-    private function of(string $channel, string $chatId, string $messageId): ?PlaceFeedEntry {
+    private function of(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry {
         foreach ($this->entries as $entry) {
-            if ($entry->channel === $channel && $entry->chatId === $chatId && $entry->messageId === $messageId) {
+            if ($entry->messenger === $messenger && $entry->chatId === $chatId && $entry->messageId === $messageId) {
                 return $entry;
             }
         }

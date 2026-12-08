@@ -25,7 +25,7 @@ final class AccountLinksTest extends TestCase {
     private InMemoryMemberRepository $members;
     private InMemoryAccountLinkRepository $store;
     private InMemoryMemberMerge $merge;
-    private FakeMessenger $channel;
+    private FakeMessenger $messenger;
     private AccountLinks $links;
     /** @var array<int, string> */
     private array $memory = [];
@@ -35,9 +35,9 @@ final class AccountLinksTest extends TestCase {
         $this->members = new InMemoryMemberRepository();
         $this->store = new InMemoryAccountLinkRepository();
         $this->merge = new InMemoryMemberMerge($this->members);
-        $this->channel = new FakeMessenger();
+        $this->messenger = new FakeMessenger();
         $this->links = new AccountLinks(
-            $this->members, $this->store, $this->merge, $this->channel, 'owners',
+            $this->members, $this->store, $this->merge, $this->messenger, 'owners',
             fn(int $id): string => $this->memory[$id] ?? '',
             function (int $id, string $text): void {
                 $this->memory[$id] = ($this->memory[$id] ?? '') . $text;
@@ -49,8 +49,8 @@ final class AccountLinksTest extends TestCase {
         HomeMessenger::usePrefixes([]);
     }
 
-    private function person(string $channel, string $id, string $name, ?Role $role = null): Member {
-        $visitor = $this->members->createVisitor($channel, $id, $name);
+    private function person(string $messenger, string $id, string $name, ?Role $role = null): Member {
+        $visitor = $this->members->createVisitor($messenger, $id, $name);
         return $this->members->setRole($visitor->id, $role ?? Role::user(), MemberStatus::Active) ?? $visitor;
     }
 
@@ -67,7 +67,7 @@ final class AccountLinksTest extends TestCase {
 
         self::assertSame(sprintf(t('link.linked'), 'WebSocket API'), $answer);
         self::assertSame(['telegram' => '10', 'ws' => 'w1'], $this->members->messengerAccounts($anna->id));
-        self::assertContains(['send', '10', $answer], $this->channel->log, 'told in the other messenger');
+        self::assertContains(['send', '10', $answer], $this->messenger->log, 'told in the other messenger');
         self::assertSame('link', $this->store->journal[0][1]);
     }
 
@@ -133,16 +133,16 @@ final class AccountLinksTest extends TestCase {
 
         self::assertSame(t('link.wait_owner'), $answer);
         self::assertNull($this->members->findByMessengerAccount('ws', 'w9'), 'nothing linked before the press');
-        $card = array_values(array_filter($this->channel->log, static fn(array $e): bool => $e[1] === 'owners'));
+        $card = array_values(array_filter($this->messenger->log, static fn(array $e): bool => $e[1] === 'owners'));
         self::assertCount(1, $card);
 
         $this->links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:y', 'u1'));
 
         self::assertSame($agentOwner->id, $this->members->findByMessengerAccount('ws', 'w9')?->id);
-        self::assertContains(['send', 'ws:w9', sprintf(t('link.linked'), 'WebSocket API')], $this->channel->log);
+        self::assertContains(['send', 'ws:w9', sprintf(t('link.linked'), 'WebSocket API')], $this->messenger->log);
         // the card says what was decided; the result itself comes once, as a message, not twice in one chat
-        self::assertSame([t('link.card_approved')], $this->channel->texts('edit'));
-        $chats = array_map(static fn(array $e): string => $e[1], array_filter($this->channel->log, static fn(array $e): bool => $e[0] === 'send' && $e[2] === sprintf(t('link.linked'), 'WebSocket API')));
+        self::assertSame([t('link.card_approved')], $this->messenger->texts('edit'));
+        $chats = array_map(static fn(array $e): string => $e[1], array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send' && $e[2] === sprintf(t('link.linked'), 'WebSocket API')));
         self::assertSame(array_values(array_unique($chats)), array_values($chats), 'once in each chat of the person');
     }
 
@@ -154,7 +154,7 @@ final class AccountLinksTest extends TestCase {
         $this->links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:n', 'u1'));
 
         self::assertNull($this->members->findByMessengerAccount('ws', 'w9'));
-        self::assertContains(['send', 'ws:w9', t('link.owner_declined')], $this->channel->log);
+        self::assertContains(['send', 'ws:w9', t('link.owner_declined')], $this->messenger->log);
         self::assertSame(t('link.bad_code'), $this->links->redeem('ws', 'w9', null, $code));
         $this->links->handleCallback(new IncomingCallback('telegram', 'cb2', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:y', 'u2'));
         self::assertNull($this->members->findByMessengerAccount('ws', 'w9'), 'a decided card is not pressed twice');
@@ -178,7 +178,7 @@ final class AccountLinksTest extends TestCase {
 
         self::assertSame(t('link.owner_issues'), $this->links->redeem('telegram', '1', null, $this->code($anna)));
         self::assertSame([], $this->merge->merged);
-        self::assertSame([], array_filter($this->channel->log, static fn(array $e): bool => $e[1] === 'owners'), 'no card either');
+        self::assertSame([], array_filter($this->messenger->log, static fn(array $e): bool => $e[1] === 'owners'), 'no card either');
     }
 
     public function testTheConfiguredAgentOwnerStays(): void {
@@ -194,7 +194,7 @@ final class AccountLinksTest extends TestCase {
 
     public function testOfTwoConfiguredAgentOwnersTheFirstAccountStays(): void {
         HomeMessenger::usePrefixes(['ws' => 'ws:', 'slack' => 'slack:']);
-        $links = new AccountLinks($this->members, $this->store, $this->merge, $this->channel, 'owners', configured: new \OpenCCK\App\Service\AgentOwnerAccounts(['telegram' => '1', 'slack' => 'U1']));
+        $links = new AccountLinks($this->members, $this->store, $this->merge, $this->messenger, 'owners', configured: new \OpenCCK\App\Service\AgentOwnerAccounts(['telegram' => '1', 'slack' => 'U1']));
         $telegram = $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
         $slack = $this->members->ensureAgentOwner('slack', 'U1', 'Владелец в Slack');
 
@@ -241,7 +241,7 @@ final class AccountLinksTest extends TestCase {
     }
 
     private function configured(): AccountLinks {
-        return new AccountLinks($this->members, $this->store, $this->merge, $this->channel, 'owners', configured: new \OpenCCK\App\Service\AgentOwnerAccounts(['telegram' => '1']));
+        return new AccountLinks($this->members, $this->store, $this->merge, $this->messenger, 'owners', configured: new \OpenCCK\App\Service\AgentOwnerAccounts(['telegram' => '1']));
     }
 
     private function codeOf(AccountLinks $links, Member $sender): string {

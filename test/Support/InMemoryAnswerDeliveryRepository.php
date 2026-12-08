@@ -11,9 +11,9 @@ final class InMemoryAnswerDeliveryRepository implements AnswerDeliveryRepository
     /** @var array<int, AnswerDelivery> */
     private array $deliveries = [];
 
-    public function open(?int $runId, string $channel, string $chatId, ?string $threadId, ?string $replyTo, string $text, string $parseMode, ?int $createdAt = null): int {
+    public function open(?int $runId, string $messenger, string $chatId, ?string $threadId, ?string $replyTo, string $text, string $parseMode, ?int $createdAt = null): int {
         $id = count($this->deliveries) + 1;
-        $this->deliveries[$id] = new AnswerDelivery($id, $runId, $channel, $chatId, $threadId, $replyTo, $text, $parseMode, 0, AnswerDelivery::PENDING, 0, $createdAt ?? time());
+        $this->deliveries[$id] = new AnswerDelivery($id, $runId, $messenger, $chatId, $threadId, $replyTo, $text, $parseMode, 0, AnswerDelivery::PENDING, 0, $createdAt ?? time());
         return $id;
     }
 
@@ -54,6 +54,6 @@ final class InMemoryAnswerDeliveryRepository implements AnswerDeliveryRepository
         if ($d === null) {
             return;
         }
-        $this->deliveries[$id] = new AnswerDelivery($d->id, $d->runId, $d->channel, $d->chatId, $d->threadId, $d->replyTo, $d->text, $d->parseMode, $sent ?? $d->sent, $status ?? $d->status, $attempts ?? $d->attempts, $d->createdAt);
+        $this->deliveries[$id] = new AnswerDelivery($d->id, $d->runId, $d->messenger, $d->chatId, $d->threadId, $d->replyTo, $d->text, $d->parseMode, $sent ?? $d->sent, $status ?? $d->status, $attempts ?? $d->attempts, $d->createdAt);
     }
 }

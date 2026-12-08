@@ -94,7 +94,7 @@ final class PeerCommandsModelsTest extends AsyncTestCase {
             new A2aClient(HttpClientBuilder::buildDefault(), $key),
             $this->stack->conversations,
             $this->stack->transcript,
-            $this->stack->channel,
+            $this->stack->messenger,
             'https://self.example',
             new NullLogger(),
             $key,

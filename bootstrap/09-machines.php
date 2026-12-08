@@ -22,7 +22,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
 /**
  * Made by the parts before this one:
  *
- * @var OpenCCK\App\Service\AgentOwnersBroadcast $channel
+ * @var OpenCCK\App\Service\AgentOwnersBroadcast $messenger
  * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\CommandPolicy\SshCommandClassifier $sshClassifier
@@ -30,7 +30,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  * @var OpenCCK\Domain\Entity\Member $configAgentOwner
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
- * @var string $homeChannel
+ * @var string $homeMessenger
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
@@ -43,7 +43,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
 
 $machineRepository = new PostgresMachineRepository($db);
 $machineHub = new MachineHub();
-$machineCards = new MachineCards($machineRepository, $machineHub, $members, $channel, $agentOwnerDirectory, $logger);
+$machineCards = new MachineCards($machineRepository, $machineHub, $members, $messenger, $agentOwnerDirectory, $logger);
 $machineCommands = new MachineCommands($machineRepository, $machineHub);
 $enrollCodes = new EnrollCodes($machineRepository);
 $devicePolicy = new \Mercurius\Device\Policy();
@@ -115,8 +115,8 @@ if ($connectRelease !== null) {
         $enrollCodes,
         $conversations,
         $members,
-        $channel,
-        $homeChannel,
+        $messenger,
+        $homeMessenger,
         $config->appUrl,
         $machineServerKey?->fingerprint(),
         $connectRelease,

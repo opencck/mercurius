@@ -159,7 +159,7 @@ final class PlaceFilesTest extends TestCase {
         foreach ([['1', '111', 'Аня'], ['2', '222', 'Аня'], ['3', '111', 'Аня Новая'], ['4', '42', 'Сергей']] as [$id, $user, $name]) {
             $this->feed->put(new PlaceFeedEntry(0, 'telegram', '-100', '7', $id, PlaceFeedEntry::PERSON, $name, 'm' . $id, null, [], $at, $user));
         }
-        $files = new PlaceFiles($this->feed, static fn(): ?string => null, str_repeat('k', 32), null, fn(): int => $this->now, static fn(string $channel, string $user): bool => $user === '42');
+        $files = new PlaceFiles($this->feed, static fn(): ?string => null, str_repeat('k', 32), null, fn(): int => $this->now, static fn(string $messenger, string $user): bool => $user === '42');
 
         $from = array_map(static fn(array $e): mixed => $e['from'] ?? null, $files->page(self::place(), null, null, null, 10)['entries']);
 

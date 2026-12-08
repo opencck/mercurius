@@ -73,7 +73,7 @@ require __DIR__ . '/11-http.php';
  * @var OpenCCK\App\Agent\ApprovalService $approvals
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
  * @var ModelCatalogModule $modelCatalogModule
- * @var Mercurius\Messenger\RoutingMessenger $channel
+ * @var Mercurius\Messenger\RoutingMessenger $messenger
  * @var OpenCCK\Infrastructure\Config\Config $config
  * @var Mercurius\Memory\App\Consolidation $consolidation
  * @var Mercurius\Memory\Infrastructure\PostgresConsolidationJournal $consolidationJournal
@@ -108,7 +108,7 @@ require __DIR__ . '/11-http.php';
 $app = (new App($logger))
     ->addHandler(fn(App $app): Server => new Server($app->getLogger(), $config->httpHost, $config->httpPort, $health, $version, $routes, $webHome))
     // Before Telegram: modules stop in reverse order, so intake stops first, then runs pause.
-    ->addHandler(fn(App $app): AgentModule => new AgentModule($scheduler, $app->getLogger(), $approvals, background: $background, deliveries: new \OpenCCK\App\Agent\AnswerDeliveryRecovery($deliveryRepository, $channel, $app->getLogger())))
+    ->addHandler(fn(App $app): AgentModule => new AgentModule($scheduler, $app->getLogger(), $approvals, background: $background, deliveries: new \OpenCCK\App\Agent\AnswerDeliveryRecovery($deliveryRepository, $messenger, $app->getLogger())))
     ->addHandler(fn(App $app): ModelCatalogModule => $modelCatalogModule)
     ->addHandler(fn(App $app): TraceRetentionModule => new TraceRetentionModule($traces, $traceSettings->retentionDays, $app->getLogger()))
     ->addHandler(fn(App $app): MemoryConsolidationModule => new MemoryConsolidationModule($consolidation, $memorySettings->checkHour, $app->getLogger(), $consolidationJournal, $lossGuard, $sleeps))

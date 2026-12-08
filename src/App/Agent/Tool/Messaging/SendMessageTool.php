@@ -40,9 +40,9 @@ final class SendMessageTool implements Tool, GrantKeyed {
 
     public function __construct(
         private readonly MemberRepository $members,
-        private readonly Messenger $channel,
+        private readonly Messenger $messenger,
         private readonly MessageRelayRepository $relays,
-        private readonly string $channelName,
+        private readonly string $messengerName,
         /** files to attach come from the sender's sandbox home; null — text only */
         private readonly ?\OpenCCK\App\Agent\Sandbox\Sandbox $sandbox = null,
         /** another agent — a neighbour or one connected here — is written to over A2A; null — people only */
@@ -115,7 +115,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
         $agent = $this->agent($args);
         if ($agent !== null && $this->network !== null) {
             try {
-                $task = $this->network->delegate($context->member, $agent, Args::string($args, 'text') ?? '', $this->channelName, \OpenCCK\App\Service\HomeMessenger::chatOf($this->channelName, $this->members->externalId($context->member->id, $this->channelName)) ?? '', 0, [], $files);
+                $task = $this->network->delegate($context->member, $agent, Args::string($args, 'text') ?? '', $this->messengerName, \OpenCCK\App\Service\HomeMessenger::chatOf($this->messengerName, $this->members->externalId($context->member->id, $this->messengerName)) ?? '', 0, [], $files);
             } catch (\DomainException $e) {
                 return ToolResult::error($e->getMessage());
             }
@@ -132,24 +132,24 @@ final class SendMessageTool implements Tool, GrantKeyed {
         }
         // spec: brief/channels.md#домашний-канал — where the person wrote from last, unless a messenger is asked for
         $messenger = Args::string($args, 'messenger');
-        $target = \OpenCCK\App\Service\HomeMessenger::personChat($this->members, $recipient->id, $this->channelName, $messenger);
+        $target = \OpenCCK\App\Service\HomeMessenger::personChat($this->members, $recipient->id, $this->messengerName, $messenger);
         if ($target === null) {
             return ToolResult::error($messenger !== null && trim($messenger) !== ''
-                ? sprintf(t('tool.send_message.no_account_in'), $recipient->displayName ?? '#' . $recipient->id, \OpenCCK\App\Service\AccountLinks::messenger(strtolower(trim($messenger))))
+                ? sprintf(t('tool.send_message.no_account_in'), $recipient->displayName ?? '#' . $recipient->id, \OpenCCK\App\Service\AccountLinks::messengerTitle(strtolower(trim($messenger))))
                 : sprintf(t('tool.send_message.no_chat'), $recipient->displayName ?? '#' . $recipient->id));
         }
-        [$channelName, $chatId] = $target;
+        [$messengerName, $chatId] = $target;
         $text = Args::string($args, 'text') ?? '';
         // the recipient sees on whose request the agent writes, unless it writes to the one who asked
         $shown = $recipient->id === $context->member->id
             ? $text
             : sprintf(t('tool.send_message.header'), $context->member->displayName ?? '#' . $context->member->id) . $text;
-        $sent = $this->channel->send(new OutgoingMessage($chatId, $shown));
+        $sent = $this->messenger->send(new OutgoingMessage($chatId, $shown));
         if (!$sent->success) {
-            return ToolResult::error(sprintf(t('tool.send_message.not_sent'), $recipient->displayName ?? '#' . $recipient->id, \OpenCCK\App\Service\AccountLinks::messenger($channelName)));
+            return ToolResult::error(sprintf(t('tool.send_message.not_sent'), $recipient->displayName ?? '#' . $recipient->id, \OpenCCK\App\Service\AccountLinks::messengerTitle($messengerName)));
         }
         foreach ($files as $file) {
-            $attached = $this->channel->sendFile($chatId, $file['name'], $file['bytes']);
+            $attached = $this->messenger->sendFile($chatId, $file['name'], $file['bytes']);
             if (!$attached->success) {
                 return ToolResult::error(sprintf(t('tool.send_file.not_sent'), $file['name'], $attached->error ?? ''));
             }
@@ -157,13 +157,13 @@ final class SendMessageTool implements Tool, GrantKeyed {
         // an answer of someone else comes back by default; the owner's private chat is their own conversation
         $waits = ($args['expect_reply'] ?? true) !== false && $recipient->id !== $context->member->id && !$recipient->isAgentOwner();
         if ($waits) {
-            $this->relays->create($channelName, $chatId, $recipient->id, $context->conversationId, $context->member->id, $context->runId, mb_substr($text, 0, 1000));
+            $this->relays->create($messengerName, $chatId, $recipient->id, $context->conversationId, $context->member->id, $context->runId, mb_substr($text, 0, 1000));
         }
         // spec: brief/channels.md#домашний-канал — the result names the messenger: without it the agent asked for Telegram
         //      did not see the message went to Slack, where the person wrote from last
         // ref: references/hermes-agent/tools/send_message_tool.py@e96221fa:L284-L286 — the result says which platform
         //      the home channel was
-        return ToolResult::ok(sprintf(t($waits ? 'tool.send_message.sent_waiting' : 'tool.send_message.sent'), $recipient->displayName ?? '#' . $recipient->id, \OpenCCK\App\Service\AccountLinks::messenger($channelName)));
+        return ToolResult::ok(sprintf(t($waits ? 'tool.send_message.sent_waiting' : 'tool.send_message.sent'), $recipient->displayName ?? '#' . $recipient->id, \OpenCCK\App\Service\AccountLinks::messengerTitle($messengerName)));
     }
 
     /**
@@ -180,12 +180,12 @@ final class SendMessageTool implements Tool, GrantKeyed {
         $shown = $context->member->isAgentOwner()
             ? $text
             : sprintf(t('tool.send_message.header'), $context->member->displayName ?? '#' . $context->member->id) . $text;
-        $sent = $this->channel->send(new OutgoingMessage($place['chat'], $shown, threadId: $place['thread']));
+        $sent = $this->messenger->send(new OutgoingMessage($place['chat'], $shown, threadId: $place['thread']));
         if (!$sent->success) {
             return ToolResult::error(sprintf(t('tool.send_message.place_not_sent'), $place['label'], $sent->error ?? ''));
         }
         foreach ($files as $file) {
-            $attached = $this->channel->sendFile($place['chat'], $file['name'], $file['bytes'], null, $place['thread']);
+            $attached = $this->messenger->sendFile($place['chat'], $file['name'], $file['bytes'], null, $place['thread']);
             if (!$attached->success) {
                 return ToolResult::error(sprintf(t('tool.send_file.not_sent'), $file['name'], $attached->error ?? ''));
             }
@@ -214,6 +214,6 @@ final class SendMessageTool implements Tool, GrantKeyed {
      * @return Member|string the recipient, or why there is none
      */
     private function recipient(array $args): Member|string {
-        return (new Recipients($this->members, $this->channelName))->find(Args::string($args, 'to') ?? '');
+        return (new Recipients($this->members, $this->messengerName))->find(Args::string($args, 'to') ?? '');
     }
 }
