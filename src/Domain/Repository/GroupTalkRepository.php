@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 /**
- * What a group said without asking the agent, by chat and forum topic; the next run gets it as data.
+ * The group talk: what a group said without asking the agent, by chat and thread; the next run gets it as data.
+ *
+ * spec: brief/channels.md#как-сделано-группы
  */
 interface GroupTalkRepository {
     /**
      * @param string $threadId the forum topic; '' — the chat itself
-     * @param string $userId who wrote it, as the channel names them; '' — not known
+     * @param string $userId who wrote it, as the messenger names them; '' — not known
      */
     public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = ''): void;
 
-    /** @return list<string> who wrote in the chat or topic in the last $seconds, as the channel names them */
+    /** @return list<string> who wrote in the chat or topic in the last $seconds, as the messenger names them */
     public function senders(string $messenger, string $chatId, string $threadId, int $seconds): array;
 
     /**

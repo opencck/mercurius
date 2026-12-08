@@ -24,7 +24,7 @@
 | Волна | Группа | Состояние |
 |---|---|---|
 | В1 | Люди и роли | пройдена 2026-12-08 |
-| В2 | Места, мессенджеры, сообщения | не начата |
+| В2 | Места, мессенджеры, сообщения | пройдена 2026-12-08 |
 | В3 | Проекты, контексты и прочее | не начата |
 | В4 | Работа: запуски, задания, делегирование | не начата |
 | В5 | Агенты и сеть агентов | не начата |
@@ -74,6 +74,7 @@
 | G-10 | `MemberKind` | code | `\bMemberKind\b` | |
 | G-11 | «воркер», `Worker*` | spec, ru, code | `[Вв]оркер\|\bWorker(?:Runner\|Task\|Reports?\|ReportTool)\b` | |
 | G-12 | «визитка» | spec, ru | `[Вв]изитк` | |
+| G-13 | старые имена мессенджера, места и паблика | code | `(?:ChatKinds?\|ConversationPlaces?\|ProjectChannels\|AgentPlaces?\|AgentPosts\|StreamingChannel\|HomeChannel\|OffChannel\|FakeChannel\|ChannelRegistry\|ChannelLimits\|ChannelRunObserver\|TelegramChannel\|SlackChannel)\|HOME_CHANNEL` | |
 
 Правило G-90 — связь словаря с кодом: для строки сущности, чья волна пройдена, класс из колонки «Английское имя»
 (первое имя в обратных кавычках) существует в коде, а его докблок содержит `spec:`.
@@ -118,21 +119,21 @@
 | М-2 | чат | chat | Чат мессенджера | [Место и вид чата](channels.md#место-и-вид-чата) | `chatId`, `chat_id` (≈1 760) |
 | М-3 | ветка; «тема форума» и «тред Slack» — только как её виды | thread | Ветка чата: тема форума Telegram или тред Slack | [Место и вид чата](channels.md#место-и-вид-чата) | `threadId` (≈680), `topic*` |
 | М-4 | место | `Place` (ввести один объект-значение с полями как у `SessionSource` в Hermes: мессенджер, `chatId`, `threadId`) | Адрес разговора: мессенджер, чат и, если есть, ветка | [Место и вид чата](channels.md#место-и-вид-чата) | `place`, тройка `channel` + `chatId` + `threadId` |
-| М-5 | тип чата | chat type (`ChatType`; сейчас `ChatKind`) | Личный чат, группа или паблик | [Место и вид чата](channels.md#место-и-вид-чата) | `ChatKind`, `PlaceKind`, `private_chat` |
+| М-5 | тип чата | chat type (`ChatType`) | Личный чат, группа или паблик | [Место и вид чата](channels.md#место-и-вид-чата) | `ChatKind`, `PlaceKind`, `private_chat` |
 | М-6 | беседа | conversation | Один открытый разговор в месте; `/new` начинает новый | [Место и вид чата](channels.md#место-и-вид-чата) | `conversations`, `conversation_id`, `contextId` (A2A) |
 | М-7 | контекст беседы | `ConversationContext` | В каком контексте идёт личная беседа: личном, владельцев агента или проекта | [Контекст беседы в личном чате](participants.md#контекст-беседы-в-личном-чате) | `ConversationPlace`, `conversations.context`, `/context personal\|global\|<проект>`, ключи `place.*` |
 | М-8 | группа | group | Групповой чат, куда добавлен бот; канал Slack — тоже группа | [Группа](channels.md#группа) | `Group`, `chat_groups` |
 | М-9 | форум | forum | Группа Telegram с темами | [Форум: темы — проекты](channels.md#форум-темы--проекты) | `isForum`, `ForumChannel`, `ForumTopics` |
 | М-10 | паблик | public channel (`PublicChannel…`) | Вещательный канал Telegram, где бот — администратор | [Канал (паблик)](channels.md#канал-паблик) | `PublicChannel`, `chat_channels`, `ChannelPost`, `ChannelRegistry`, `ChannelRepository`, `channel_post` |
-| М-11 | наблюдение группы | group talk (`GroupTalk`) | Сообщения группы, которые агент слышал, но на которые не отвечал | [Как сделано: группы](channels.md#как-сделано-группы) | `group_talk`, `GroupTalkRepository`, `PostgresProjectTalk` |
+| М-11 | наблюдение группы | group talk (`GroupTalkRepository`) | Сообщения группы, которые агент слышал, но на которые не отвечал | [Как сделано: группы](channels.md#как-сделано-группы) | `group_talk`, `GroupTalkRepository`, `PostgresProjectTalk` |
 | М-12 | лента места | `PlaceFeed` | Все сообщения места для чтения соседями | [Чтение мест агентами](network.md#чтение-мест-агентами) | `PlaceFeed`, `place_feed`, `A2aFeed` |
 | М-13 | поток места | `PlaceStream` | Право соседа слушать место и писать в него | brief/network.md, потоки мест | `PlaceStream`, `place_streams`, `/stream`, `/streams` |
-| М-14 | место проекта | `ProjectPlace` | Привязка «место → проект» | [Поток проекта в нескольких местах](channels.md#поток-проекта-в-нескольких-местах) | `chat_projects`, `placesOf`, `topicsOf` |
+| М-14 | место проекта | project place (`project_places`) | Привязка «место → проект» | [Поток проекта в нескольких местах](channels.md#поток-проекта-в-нескольких-местах) | `chat_projects`, `placesOf`, `topicsOf` |
 | М-15 | зеркало проекта | `ProjectMirror` | Повтор сообщений проекта во всех его местах | [Поток проекта в нескольких местах](channels.md#поток-проекта-в-нескольких-местах) | `ProjectMirror` |
 | М-16 | слежение за проектом | `ProjectWatch` | Сосед слушает события проекта | [Слежение за проектом](network.md#слежение-за-проектом) | `ProjectChannels`, `project_subscriptions`, `ProjectLinkRepository` |
-| М-17 | событие проекта | `ProjectEvent` | Событие, которое уходит соседям | [События проекта для агентов](network.md#события-проекта-для-агентов) | `ProjectEvents`, `ProjectEvent`, `PlaceEvent` |
+| М-17 | событие проекта | project event (`ProjectEvents`) | Событие, которое уходит соседям | [События проекта для агентов](network.md#события-проекта-для-агентов) | `ProjectEvents`, `ProjectEvent`, `PlaceEvent` |
 | М-18 | доступ соседа к месту | peer place access (`PeerPlaceAccess`) | Место вместе с тем, что соседу в нём можно | [Сообщения агента в места](network.md#сообщения-агента-в-места) | `AgentPlace`, `AgentPlaces`, `peer_places` |
-| М-19 | сообщение соседа; вопрос соседа | `PeerPost`; `PeerAsk` | Сообщение или вопрос соседа в место | [Сообщения агента в места](network.md#сообщения-агента-в-места) | `AgentPosts`, `agent_posts`, `post`, `ask` |
+| М-19 | сообщение соседа; вопрос соседа | peer post; peer ask (`PeerPosts`) | Сообщение или вопрос соседа в место | [Сообщения агента в места](network.md#сообщения-агента-в-места) | `AgentPosts`, `agent_posts`, `post`, `ask` |
 | М-20 | домашний мессенджер | `HomeMessenger` | Мессенджер, в который агент пишет участнику первым | [Домашний мессенджер](channels.md#домашний-мессенджер) | `HomeChannel`, `HOME_CHANNEL` |
 | М-21 | рассылка владельцам агента | `AgentOwnersBroadcast` | Отправка сообщения в личные чаты всех владельцев агента |  | `OwnersChannel` |
 | М-22 | личный чат | private chat | Чат один на один с ботом |  | `isPrivateChat`, `private_chat`, `ChatKind::Private` |
@@ -142,7 +143,7 @@
 | М-26 | переданное сообщение | `MessageRelay` | Сообщение участнику по просьбе другого, ждущее ответа | [Личные сообщения участникам](channels.md#личные-сообщения-участникам) | `MessageRelay`, `message_relays`, `RelayService` |
 | М-27 | получатель | recipient | Кому или куда агент пишет |  | `Recipients`, `to` |
 | М-28 | вложение | attachment | Файл, пришедший с сообщением | [Входящие вложения](internet.md#входящие-вложения) | `Attachment`, `AttachmentIntake`, папка `inbox/` |
-| М-29 | поток ответа | answer stream (`AnswerStream…`; сейчас `StreamingChannel`) | Показ ответа по мере его появления | [Поток ответа и рендер](channels.md#поток-ответа-и-рендер) | `StreamingChannel`, `streamStep` |
+| М-29 | поток ответа | answer stream (`AnswerStreamMessenger`) | Показ ответа по мере его появления | [Поток ответа и рендер](channels.md#поток-ответа-и-рендер) | `StreamingChannel`, `streamStep` |
 | М-30 | транспорт | transport (`…Transport`) | Соединение, по которому идут кадры протокола |  | `Channel` (`packages/device`), `A2aChannel`, `WebsocketDeviceChannel` |
 
 ### Работа: запуски, задания, делегирование (В4)
