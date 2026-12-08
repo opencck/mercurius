@@ -16,16 +16,16 @@ use OpenCCK\Domain\Repository\PlaceFeedRepository;
  * @psalm-import-type FeedFile from PlaceFeedEntry
  */
 final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
-    private const COLUMNS = "id, user_id, channel, chat_id, thread_id, message_id, author, name, text, reply_to, files::text AS files, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS at";
+    private const COLUMNS = "id, user_id, messenger, chat_id, thread_id, message_id, author, name, text, reply_to, files::text AS files, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS at";
     private const TIME = 'Y-m-d H:i:s.uP';
 
     public function __construct(private readonly PostgresLink $db) {}
 
     public function put(PlaceFeedEntry $entry): int {
         $row = $this->db->execute(
-            'INSERT INTO place_feed (channel, chat_id, thread_id, message_id, author, name, text, reply_to, files, created_at, user_id)
+            'INSERT INTO place_feed (messenger, chat_id, thread_id, message_id, author, name, text, reply_to, files, created_at, user_id)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
-             ON CONFLICT (channel, chat_id, message_id) DO UPDATE SET text = EXCLUDED.text, files = EXCLUDED.files
+             ON CONFLICT (messenger, chat_id, message_id) DO UPDATE SET text = EXCLUDED.text, files = EXCLUDED.files
              RETURNING id',
             [$entry->messenger, $entry->chatId, $entry->threadId, $entry->messageId, $entry->author, $entry->name, $entry->text, $entry->replyTo,
                 json_encode($entry->files, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), $entry->at->format(self::TIME), $entry->userId],
@@ -34,11 +34,11 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
     }
 
     public function edit(string $messenger, string $chatId, string $messageId, string $text): void {
-        $this->db->execute('UPDATE place_feed SET text = ? WHERE channel = ? AND chat_id = ? AND message_id = ?', [$text, $messenger, $chatId, $messageId]);
+        $this->db->execute('UPDATE place_feed SET text = ? WHERE messenger = ? AND chat_id = ? AND message_id = ?', [$text, $messenger, $chatId, $messageId]);
     }
 
     public function remove(string $messenger, string $chatId, string $messageId): void {
-        $this->db->execute('DELETE FROM place_feed WHERE channel = ? AND chat_id = ? AND message_id = ?', [$messenger, $chatId, $messageId]);
+        $this->db->execute('DELETE FROM place_feed WHERE messenger = ? AND chat_id = ? AND message_id = ?', [$messenger, $chatId, $messageId]);
     }
 
     public function keep(int $entryId, int $fileNo, string $bytes): void {
@@ -62,7 +62,7 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         $entries = [];
         $rows = $this->db->execute(
             'SELECT * FROM (SELECT ' . self::COLUMNS . ', created_at AS sort_at FROM place_feed
-               WHERE channel = ? AND chat_id = ? AND (?::text = \'*\' OR thread_id = ?)
+               WHERE messenger = ? AND chat_id = ? AND (?::text = \'*\' OR thread_id = ?)
                  AND (?::timestamptz IS NULL OR created_at >= ?::timestamptz)
                  AND (?::timestamptz IS NULL OR created_at <= ?::timestamptz)
                  AND (?::bigint IS NULL OR id < ?::bigint)
@@ -88,7 +88,7 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         $reply = isset($row['reply_to']) && is_string($row['reply_to']) ? $row['reply_to'] : null;
         return new PlaceFeedEntry(
             $id,
-            $str('channel'),
+            $str('messenger'),
             $str('chat_id'),
             $str('thread_id'),
             $str('message_id'),

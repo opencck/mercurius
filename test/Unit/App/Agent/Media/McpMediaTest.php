@@ -110,8 +110,8 @@ final class McpMediaTest extends AsyncTestCase {
         }, new NullLogger());
         $providers = new McpModelProviders($registry, new InMemoryModelStores(), new NullLogger());
         $manager->useModelProviders($providers);
-        $servers->add('owners', 'gem', 'https://gem.example/mcp', null);
-        $manager->approve('owners', 'gem', new NullCancellation());
+        $servers->add('global', 'gem', 'https://gem.example/mcp', null);
+        $manager->approve('global', 'gem', new NullCancellation());
         $this->settings = MediaSettings::fromEnv([]);
         $this->settings->follow(static fn(string $kind): array => ['image' => ['mcp-gem:busy-pic', 'mcp-gem:pic'], 'voice' => ['mcp-gem:tts', 'openrouter:a/b'], 'film' => ['mcp-gem:omni'], 'vision' => ['mcp-gem:eye']][$kind] ?? []);
         $this->spend = new InMemoryLlmCallRepository();

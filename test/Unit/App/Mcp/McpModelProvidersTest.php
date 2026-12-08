@@ -91,9 +91,9 @@ final class McpModelProvidersTest extends AsyncTestCase {
 
     public function testAServerOfTheAgentOwnersThatDeclaresModelsBecomesAProvider(): void {
         $this->manager(true);
-        $this->servers->add('owners', 'pics', 'https://pics.example/mcp', null);
+        $this->servers->add('global', 'pics', 'https://pics.example/mcp', null);
 
-        $this->manager->approve('owners', 'pics', new NullCancellation());
+        $this->manager->approve('global', 'pics', new NullCancellation());
 
         self::assertSame(['mcp-pics'], $this->registry->available());
         self::assertSame(['pic-1', 'tts-1'], array_map(static fn($m): string => $m->id, $this->catalog->models('mcp-pics')), 'a model its server cannot call is left out');
@@ -105,12 +105,12 @@ final class McpModelProvidersTest extends AsyncTestCase {
     public function testAServerThatOfferedModelsIsAskedLiveAfterARestartWhateverItsCatalogIsCalled(): void {
         // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — the cache of tools does not say what a server declares
         $this->manager(true);
-        $agentOwners = $this->servers->add('owners', 'pics', 'https://pics.example/mcp', null);
+        $agentOwners = $this->servers->add('global', 'pics', 'https://pics.example/mcp', null);
         $member = $this->servers->add('member:1', 'pics', 'https://pics.example/mcp', null);
         $tools = [['name' => 'list_models'], ['name' => 'image']];
 
         self::assertFalse($this->providers->mayOffer($agentOwners, $tools), 'nothing says it offers models');
-        $this->manager->approve('owners', 'pics', new NullCancellation());
+        $this->manager->approve('global', 'pics', new NullCancellation());
         self::assertTrue($this->providers->mayOffer($agentOwners, $tools), 'it offered them before the restart');
         self::assertTrue($this->providers->mayOffer($agentOwners, [['name' => 'models_list']]));
         self::assertFalse($this->providers->mayOffer($member, [['name' => 'models_list']]), 'a member\'s server is never a provider');
@@ -123,32 +123,32 @@ final class McpModelProvidersTest extends AsyncTestCase {
         self::assertSame([], $this->registry->all(), 'a member may not put a model into the agent\'s lists');
 
         $this->manager(false);
-        $this->servers->add('owners', 'pics', 'https://pics.example/mcp', null);
-        $this->manager->approve('owners', 'pics', new NullCancellation());
+        $this->servers->add('global', 'pics', 'https://pics.example/mcp', null);
+        $this->manager->approve('global', 'pics', new NullCancellation());
         self::assertSame([], $this->registry->all(), 'no declaration — no provider');
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('owners', 'pics')?->status, 'and the server works as before');
+        self::assertSame(McpServer::CONNECTED, $this->servers->find('global', 'pics')?->status, 'and the server works as before');
     }
 
     public function testATakenNameKeepsTheServerOffAndAServerThatWentOffLeavesItsProviderUnavailable(): void {
         $this->manager(true, [...ModelCatalogView::known(), 'mcp-pics']);
-        $this->servers->add('owners', 'pics', 'https://pics.example/mcp', null);
+        $this->servers->add('global', 'pics', 'https://pics.example/mcp', null);
 
-        $this->manager->approve('owners', 'pics', new NullCancellation());
+        $this->manager->approve('global', 'pics', new NullCancellation());
 
-        self::assertSame(McpServer::NAMES, $this->servers->find('owners', 'pics')?->status, 'the server is not turned on');
+        self::assertSame(McpServer::NAMES, $this->servers->find('global', 'pics')?->status, 'the server is not turned on');
         self::assertSame([], $this->registry->available());
         self::assertStringContainsString('mcp-pics', implode("\n", $this->told->getArrayCopy()), 'the owners hear why');
 
         $this->manager(true);
-        $this->servers->add('owners', 'pics', 'https://pics.example/mcp', null);
-        $this->manager->approve('owners', 'pics', new NullCancellation());
-        $this->manager->disable('owners', 'pics');
+        $this->servers->add('global', 'pics', 'https://pics.example/mcp', null);
+        $this->manager->approve('global', 'pics', new NullCancellation());
+        $this->manager->disable('global', 'pics');
 
         self::assertSame([], $this->registry->available());
         self::assertArrayHasKey('mcp-pics', $this->registry->all(), 'known, with why');
         self::assertNotSame('', $this->registry->reason('mcp-pics'));
 
-        $this->manager->remove('owners', 'pics');
+        $this->manager->remove('global', 'pics');
         self::assertSame([], $this->registry->all());
     }
 }

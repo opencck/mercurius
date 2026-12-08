@@ -48,7 +48,7 @@ final class PolicyService {
 
     /** tools that are a permission of a role, not only a tool */
     private const POWER_TOOLS = [
-        'channel_post' => Permission::Publish,
+        'public_channel_post' => Permission::Publish,
         'members' => Permission::Members,
         'set_member_policy' => Permission::Members,
         'mailbox_edit' => Permission::Mail,

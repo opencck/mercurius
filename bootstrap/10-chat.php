@@ -193,7 +193,7 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
     static function (string $messenger, string $chatId) use ($db): int {
         $row = $db->execute(
             "SELECT coalesce(sum(r.tokens_used), 0)::bigint AS spent FROM runs r JOIN conversations c ON c.id = r.conversation_id
-             WHERE c.channel = ? AND c.chat_id = ? AND r.created_at >= date_trunc('day', now())",
+             WHERE c.messenger = ? AND c.chat_id = ? AND r.created_at >= date_trunc('day', now())",
             [$messenger, $chatId],
         )->fetchRow();
         $spent = $row['spent'] ?? 0;

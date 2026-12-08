@@ -82,12 +82,12 @@ final class PostgresTraceReportTest extends AsyncTestCase {
     public function testSpendIsSplitByTopicProjectMemberAndDay(): void {
         $chat = '-100' . random_int(100000, 999999);
         [$agentOwner, $general] = TestDatabase::conversation($this->db, $chat);
-        $topicRow = $this->db->execute("INSERT INTO conversations (member_id, channel, chat_id, thread_id) VALUES (?, 'test', ?, '77') RETURNING id", [$agentOwner, $chat])->fetchRow();
+        $topicRow = $this->db->execute("INSERT INTO conversations (member_id, messenger, chat_id, thread_id) VALUES (?, 'test', ?, '77') RETURNING id", [$agentOwner, $chat])->fetchRow();
         $topic = $topicRow['id'] ?? null;
         self::assertIsInt($topic);
         $projectRow = $this->db->execute("INSERT INTO projects (name) VALUES (?) RETURNING id", ['OpenWRT ' . $chat])->fetchRow();
-        $this->db->execute("INSERT INTO chat_projects (channel, chat_id, thread_id, project_id) VALUES ('test', ?, '77', ?)", [$chat, $projectRow['id'] ?? 0]);
-        $this->db->execute("INSERT INTO chat_groups (channel, chat_id, title) VALUES ('test', ?, 'Mercurius')", [$chat]);
+        $this->db->execute("INSERT INTO project_places (messenger, chat_id, thread_id, project_id) VALUES ('test', ?, '77', ?)", [$chat, $projectRow['id'] ?? 0]);
+        $this->db->execute("INSERT INTO chat_groups (messenger, chat_id, title) VALUES ('test', ?, 'Mercurius')", [$chat]);
         $guestRow = $this->db->execute("INSERT INTO members (type, role, display_name) VALUES ('human', 'user', 'Артур') RETURNING id")->fetchRow();
         $guest = $guestRow['id'] ?? null;
         self::assertIsInt($guest);

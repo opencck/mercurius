@@ -15,7 +15,7 @@ final class InMemoryProjectRepository implements ProjectRepository {
     public array $relations = [];
     /** @var array<string, int> "channel:chat" => project */
     public array $chats = [];
-    /** @var array<string, array{channel: string, chatId: string, threadId: string}> */
+    /** @var array<string, array{messenger: string, chatId: string, threadId: string}> */
     private array $places = [];
 
     public function create(string $name, string $goal, ?int $ownerId = null): Project {
@@ -203,7 +203,7 @@ final class InMemoryProjectRepository implements ProjectRepository {
         $found = [];
         foreach ($this->chats as $key => $id) {
             $place = $this->places[$key] ?? null;
-            if ($id === $projectId && $place !== null && $place['channel'] !== \OpenCCK\App\Peer\A2aServer::MESSENGER) {
+            if ($id === $projectId && $place !== null && $place['messenger'] !== \OpenCCK\App\Peer\A2aServer::MESSENGER) {
                 $found[] = $place;
             }
         }
@@ -217,6 +217,6 @@ final class InMemoryProjectRepository implements ProjectRepository {
             return;
         }
         $this->chats[$messenger . ':' . $chatId . ':' . $threadId] = $projectId;
-        $this->places[$messenger . ':' . $chatId . ':' . $threadId] = ['channel' => $messenger, 'chatId' => $chatId, 'threadId' => $threadId];
+        $this->places[$messenger . ':' . $chatId . ':' . $threadId] = ['messenger' => $messenger, 'chatId' => $chatId, 'threadId' => $threadId];
     }
 }

@@ -39,7 +39,7 @@ final class PostgresProjectSleepTest extends AsyncTestCase {
         $chat = 'sleep-' . bin2hex(random_bytes(4));
         [, $conversation] = TestDatabase::conversation($this->db, $chat);
         [, $elsewhere] = TestDatabase::conversation($this->db, $chat . '-other');
-        $this->db->execute("INSERT INTO chat_projects (channel, chat_id, thread_id, project_id) VALUES ('test', ?, '', ?)", [$chat, $project->id]);
+        $this->db->execute("INSERT INTO project_places (messenger, chat_id, thread_id, project_id) VALUES ('test', ?, '', ?)", [$chat, $project->id]);
         $say = fn(int $conversationId, string $role, string $text, string $at = 'now()'): \Amp\Postgres\PostgresResult => $this->db->execute(
             "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, {$at})",
             [$conversationId, $role, $text],

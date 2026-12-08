@@ -30,7 +30,7 @@ use function Mercurius\I18n\t;
  * spec: brief/channels.md#канал-паблик
  */
 final class PublicChannelPostTool implements Tool, GrantKeyed {
-    public const NAME = 'channel_post';
+    public const NAME = 'public_channel_post';
     private const ACTIONS = ['list', 'history', 'publish', 'edit', 'delete'];
     private const CHANGES = ['publish', 'edit', 'delete'];
     private const HISTORY = 10;
@@ -42,9 +42,9 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
     ) {}
 
     public function definition(): ToolDefinition {
-        return new ToolDefinition(self::NAME, t('tool.channel_post.posty_v_kanalah_gde_bot')
-            . t('tool.channel_post.kanala_publish_text_edit_message')
-            . t('tool.channel_post.on_uvidit_post_tselikom_channel'), [
+        return new ToolDefinition(self::NAME, t('tool.public_channel_post.posty_v_kanalah_gde_bot')
+            . t('tool.public_channel_post.kanala_publish_text_edit_message')
+            . t('tool.public_channel_post.on_uvidit_post_tselikom_channel'), [
             'type' => 'object',
             'properties' => [
                 'action' => ['type' => 'string', 'enum' => self::ACTIONS],
@@ -69,13 +69,13 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
 
     public function describe(array $args): string {
         $target = $this->target($args);
-        $where = $target === null ? t('tool.channel_post.kanal_ne_nayden') : sprintf('«%s»', $target->title);
+        $where = $target === null ? t('tool.public_channel_post.kanal_ne_nayden') : sprintf('«%s»', $target->title);
         $text = Args::string($args, 'text') ?? '';
         return match (Args::string($args, 'action')) {
-            'publish' => sprintf(t('tool.channel_post.publikatsiya_v_kanal'), $where, $text),
-            'edit' => sprintf(t('tool.channel_post.pravka_posta_v_kanale_novyy'), Args::int($args, 'message_id') ?? 0, $where, $text),
-            'delete' => sprintf(t('tool.channel_post.udalenie_posta_v_kanale'), Args::int($args, 'message_id') ?? 0, $where),
-            default => t('tool.channel_post.kanaly'),
+            'publish' => sprintf(t('tool.public_channel_post.publikatsiya_v_kanal'), $where, $text),
+            'edit' => sprintf(t('tool.public_channel_post.pravka_posta_v_kanale_novyy'), Args::int($args, 'message_id') ?? 0, $where, $text),
+            'delete' => sprintf(t('tool.public_channel_post.udalenie_posta_v_kanale'), Args::int($args, 'message_id') ?? 0, $where),
+            default => t('tool.public_channel_post.kanaly'),
         };
     }
 
@@ -95,7 +95,7 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
         }
         $target = $this->target($args);
         if ($target === null) {
-            return ToolResult::error(t('tool.channel_post.kanal_ne_nayden_ili_ih'));
+            return ToolResult::error(t('tool.public_channel_post.kanal_ne_nayden_ili_ih'));
         }
         if ($action === 'history') {
             return ToolResult::ok($this->history($target));
@@ -110,32 +110,32 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
         if ($action === 'publish') {
             $sent = $this->messenger->send(new OutgoingMessage($target->chatId, $text, parseMode: ParseMode::Markdown));
             if (!$sent->success || $sent->messageId === null) {
-                return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_post'), ucfirst($target->messenger)));
+                return ToolResult::error(sprintf(t('tool.public_channel_post.channel_refused_post'), ucfirst($target->messenger)));
             }
             $this->publicChannels->savePost($target->messenger, $target->chatId, $sent->messageId, $text, new DateTimeImmutable(), false);
-            return ToolResult::ok(sprintf(t('tool.channel_post.opublikovano_v_post'), $target->title, $sent->messageId));
+            return ToolResult::ok(sprintf(t('tool.public_channel_post.opublikovano_v_post'), $target->title, $sent->messageId));
         }
         if ($action === 'edit') {
             if (!$this->messenger->edit($target->chatId, $id, $text, ParseMode::Markdown)->success) {
-                return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_edit'), ucfirst($target->messenger)));
+                return ToolResult::error(sprintf(t('tool.public_channel_post.channel_refused_edit'), ucfirst($target->messenger)));
             }
             $this->publicChannels->savePost($target->messenger, $target->chatId, $id, $text, new DateTimeImmutable(), true);
-            return ToolResult::ok(sprintf(t('tool.channel_post.post_v_izmenen'), $id, $target->title));
+            return ToolResult::ok(sprintf(t('tool.public_channel_post.post_v_izmenen'), $id, $target->title));
         }
         if (!$this->messenger->delete($target->chatId, $id)) {
-            return ToolResult::error(sprintf(t('tool.channel_post.channel_refused_delete'), ucfirst($target->messenger)));
+            return ToolResult::error(sprintf(t('tool.public_channel_post.channel_refused_delete'), ucfirst($target->messenger)));
         }
         $this->publicChannels->deletePost($target->messenger, $target->chatId, $id);
-        return ToolResult::ok(sprintf(t('tool.channel_post.post_v_udalen'), $id, $target->title));
+        return ToolResult::ok(sprintf(t('tool.public_channel_post.post_v_udalen'), $id, $target->title));
     }
 
     private function list(): string {
         $all = $this->publicChannels->all();
         if ($all === []) {
-            return t('tool.channel_post.kanalov_net_bota_nuzhno_sdelat');
+            return t('tool.public_channel_post.kanalov_net_bota_nuzhno_sdelat');
         }
         return implode("\n", array_map(
-            static fn(PublicChannel $c): string => sprintf('«%s» (%s): %s', $c->title, $c->chatId, $c->available ? $c->rights() : t('tool.channel_post.nedostupen')),
+            static fn(PublicChannel $c): string => sprintf('«%s» (%s): %s', $c->title, $c->chatId, $c->available ? $c->rights() : t('tool.public_channel_post.nedostupen')),
             $all,
         ));
     }
@@ -143,10 +143,10 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
     private function history(PublicChannel $target): string {
         $posts = $this->publicChannels->posts($target->messenger, $target->chatId, self::HISTORY);
         if ($posts === []) {
-            return sprintf(t('tool.channel_post.v_kanale_postov_poka_ne'), $target->title);
+            return sprintf(t('tool.public_channel_post.v_kanale_postov_poka_ne'), $target->title);
         }
         return implode("\n\n", array_map(
-            static fn(PublicChannelPost $p): string => sprintf('#%s %s%s: %s', $p->messageId, $p->postedAt->format('Y-m-d H:i'), $p->editedAt === null ? '' : t('tool.channel_post.izmenen'), $p->text),
+            static fn(PublicChannelPost $p): string => sprintf('#%s %s%s: %s', $p->messageId, $p->postedAt->format('Y-m-d H:i'), $p->editedAt === null ? '' : t('tool.public_channel_post.izmenen'), $p->text),
             $posts,
         ));
     }
@@ -154,10 +154,10 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
     /** Why the change cannot go, checked before the owner's card; null — it can. */
     private function refusal(PublicChannel $target, string $action, string $text, ?int $messageId): ?string {
         if (!in_array($action, self::CHANGES, true)) {
-            return t('tool.channel_post.neizvestnoe_deystvie') . $action;
+            return t('tool.public_channel_post.neizvestnoe_deystvie') . $action;
         }
         if (!$target->available) {
-            return sprintf(t('tool.channel_post.v_kanale_bot_bolshe_ne'), $target->title);
+            return sprintf(t('tool.public_channel_post.v_kanale_bot_bolshe_ne'), $target->title);
         }
         $allowed = match ($action) {
             'publish' => $target->canPost,
@@ -165,16 +165,16 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
             default => $target->canDelete,
         };
         if (!$allowed) {
-            return sprintf(t('tool.channel_post.v_kanale_u_bota_net'), $target->title, $target->rights());
+            return sprintf(t('tool.public_channel_post.v_kanale_u_bota_net'), $target->title, $target->rights());
         }
         if ($action !== 'delete' && $text === '') {
-            return t('tool.channel_post.nuzhen_tekst_posta_text');
+            return t('tool.public_channel_post.nuzhen_tekst_posta_text');
         }
         if ($action !== 'publish' && $messageId === null) {
-            return t('tool.channel_post.nuzhen_nomer_posta_message_id');
+            return t('tool.public_channel_post.nuzhen_nomer_posta_message_id');
         }
         if ($text !== '' && SecretMasker::mask($text) !== $text) {
-            return t('tool.channel_post.v_post_ne_kladut_sekrety');
+            return t('tool.public_channel_post.v_post_ne_kladut_sekrety');
         }
         return null;
     }

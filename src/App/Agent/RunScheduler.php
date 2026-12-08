@@ -248,10 +248,10 @@ final class RunScheduler {
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a chat of a project gets the project's
         //       connections, a private chat the member's own; a group without a project none
         // spec: brief/participants.md#контекст-беседы-в-личном-чате — the shared context of the owners has their connections
-        $inAgentOwnersContext = $members === null && $this->placeOf($meta, $member)->kind === \OpenCCK\App\Service\ConversationContext::AGENT_OWNERS;
+        $inAgentOwnersContext = $members === null && $this->placeOf($meta, $member)->kind === \OpenCCK\App\Service\ConversationContext::GLOBAL;
         $policy = $policy->withMcpContext(match (true) {
             $members !== null => 'project:' . $members->id,
-            $inAgentOwnersContext => \OpenCCK\App\Service\ConversationContext::AGENT_OWNERS,
+            $inAgentOwnersContext => \OpenCCK\App\Service\ConversationContext::GLOBAL,
             $meta !== null && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) => 'member:' . $member->id,
             default => null,
         // spec: brief/agent-loop.md#папка-контекста — a project works in its own folder, by its own user

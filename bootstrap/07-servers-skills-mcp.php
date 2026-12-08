@@ -235,7 +235,7 @@ $mcpElicitations = new \OpenCCK\App\Mcp\McpElicitations(
     static function (string $context) use ($members, $skillProjects, $messenger): ?array {
         if (preg_match('~^project:(\d+)$~', $context, $m) === 1) {
             $agentOwner = $skillProjects->find((int) $m[1])?->ownerId;
-            $context = $agentOwner === null ? 'owners' : 'member:' . $agentOwner;
+            $context = $agentOwner === null ? \OpenCCK\Domain\Agent\GlobalContext::NAME : 'member:' . $agentOwner;
         }
         if (preg_match('~^member:(\d+)$~', $context, $m) === 1) {
             $chat = $members->externalId((int) $m[1], $messenger->name());
@@ -254,7 +254,7 @@ if ($stdioMcp !== null) {
 $stdioMcp?->useElicitation(static function (string $key, array $params, \Amp\Cancellation $session) use ($mcpElicitations): array {
     // a connection of a context is context|name; a built-in server has no context: the owners answer for it
     $parts = explode('|', $key, 2);
-    return count($parts) === 2 ? $mcpElicitations->ask($parts[0], $parts[1], $params, $session) : $mcpElicitations->ask('owners', $key, $params, $session);
+    return count($parts) === 2 ? $mcpElicitations->ask($parts[0], $parts[1], $params, $session) : $mcpElicitations->ask(\OpenCCK\Domain\Agent\GlobalContext::NAME, $key, $params, $session);
 });
 $mcpSecrets = new \OpenCCK\App\Mcp\McpSecrets(
     $vault,
@@ -455,7 +455,7 @@ if ($sandbox !== null) {
         }
     }));
     $mcpContexts = static function () use ($members, $skillProjects): array {
-        $contexts = ['owners'];
+        $contexts = [\OpenCCK\Domain\Agent\GlobalContext::NAME];
         foreach ($members->all() as $member) {
             if ($member->status === \OpenCCK\Domain\Entity\MemberStatus::Active) {
                 $contexts[] = 'member:' . $member->id;
@@ -513,7 +513,7 @@ if ($sandbox !== null) {
                 $member = (int) $m[1];
                 $path = $m[2];
             } else {
-                \Amp\async(static fn() => $mcpFiles->sync('owners'))->ignore();
+                \Amp\async(static fn() => $mcpFiles->sync(\OpenCCK\Domain\Agent\GlobalContext::NAME))->ignore();
                 return;
             }
         }

@@ -84,7 +84,7 @@ $messenger = new \Mercurius\Messenger\RoutingMessenger($telegramApi !== null ? n
 // the names of the messenger channels of the instance (not the agent network, not jobs)
 $connectedMessengers = [...($telegram->enabled ? [TelegramMessenger::NAME] : []), \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::NAME])];
 // spec: brief/channels.md#домашний-канал — where a member is reached when no chat is given
-$homeMessenger = \OpenCCK\App\Service\HomeMessenger::choose($settingsService->current('HOME_CHANNEL'), $connectedMessengers);
+$homeMessenger = \OpenCCK\App\Service\HomeMessenger::choose($settingsService->current('HOME_MESSENGER'), $connectedMessengers);
 \OpenCCK\App\Service\HomeMessenger::usePrefixes([\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME => \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX, \Mercurius\Messenger\Slack\SlackMessenger::NAME => \Mercurius\Messenger\Slack\SlackMessenger::PREFIX]);
 $agentOwnerDirectory->useHome($homeMessenger, $agentOwnerAccounts->in($homeMessenger), $connectedMessengers);
 // spec: brief/channels.md#место-и-вид-чата — whether a place is shared is the word of its channel

@@ -69,7 +69,7 @@ final class ContextCommandsTest extends TestCase {
             $commands->handleCallback(new IncomingCallback('slack', 'slack:8.5', 'slack:U1', 'U1', null, '1', 'cx:g', 'u1'));
 
             self::assertNotSame(t('place.not_yours'), end($messenger->answers)[1] ?? null);
-            self::assertSame('owners', $conversations->meta($conversations->openConversation($agentOwner->id, 'slack', 'slack:U1'))?->context);
+            self::assertSame('global', $conversations->meta($conversations->openConversation($agentOwner->id, 'slack', 'slack:U1'))?->context);
         } finally {
             \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
         }

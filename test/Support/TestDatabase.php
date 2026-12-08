@@ -48,7 +48,7 @@ final class TestDatabase {
         $memberId = $member['id'] ?? null;
         Assert::assertIsInt($memberId);
         $conversation = $db->execute(
-            "INSERT INTO conversations (member_id, channel, chat_id) VALUES (?, 'test', ?) RETURNING id",
+            "INSERT INTO conversations (member_id, messenger, chat_id) VALUES (?, 'test', ?) RETURNING id",
             [$memberId, $chatId],
         )->fetchRow();
         $conversationId = $conversation['id'] ?? null;

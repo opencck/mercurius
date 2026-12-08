@@ -243,7 +243,7 @@ final class ChatService implements MessageHandler {
         }
         $place = $this->places->of($sender, $message->messenger, $message->chatId, MessageMeta::topicKey($message));
         $holder = match (true) {
-            $place->kind === ConversationContext::AGENT_OWNERS && $sender->isAgentOwner() => 0,
+            $place->kind === ConversationContext::GLOBAL && $sender->isAgentOwner() => 0,
             $place->project !== null => $this->holders?->forProject($place->project),
             default => null,
         };

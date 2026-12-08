@@ -49,7 +49,7 @@ final class PostgresConversationContextTest extends AsyncTestCase {
         $projects->activate('telegram', $chat, $bound->id);
         self::assertSame($project->id, $active(), 'the conversation comes before the binding of the chat');
 
-        $conversations->setContext($id, 'owners');
+        $conversations->setContext($id, 'global');
         self::assertSame($bound->id, $active(), 'the owners context names no project');
 
         $conversations->setContext($id, 'project:' . $project->id);

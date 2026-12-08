@@ -131,7 +131,7 @@ final class AccountLinks implements CallbackHandler {
         }
         $this->links->dropPending((int) $m[1]);
         $issuer = $this->members->find($request['member']);
-        $chat = HomeMessenger::chatOf($request['channel'], $request['external']);
+        $chat = HomeMessenger::chatOf($request['messenger'], $request['external']);
         if ($m[2] === 'n' || $issuer === null) {
             $this->messenger->answerCallback($callback->callbackId, t('link.owner_declined'));
             if ($chat !== null) {
@@ -140,7 +140,7 @@ final class AccountLinks implements CallbackHandler {
             $this->settled($callback, t('link.owner_declined'));
             return;
         }
-        $answer = $this->link($issuer, $request['channel'], $request['external']);
+        $answer = $this->link($issuer, $request['messenger'], $request['external']);
         $this->messenger->answerCallback($callback->callbackId);
         if ($chat !== null) {
             $this->tell($chat, $answer);

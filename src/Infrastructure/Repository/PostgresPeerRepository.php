@@ -15,7 +15,7 @@ use UnexpectedValueException;
 
 final class PostgresPeerRepository implements PeerRepository {
     private const TASK = 'id, member_id, context_id, message_id, state, run_id, result, depth, path::text AS path, leader_run, parent_task';
-    private const OUT = 'id, peer, remote_id, member_id, channel, chat_id, task, state, result, leader_run_id, context_id';
+    private const OUT = 'id, peer, remote_id, member_id, messenger, chat_id, task, state, result, leader_run_id, context_id';
     private const REQUEST = 'id, fingerprint, name, url, transport, status';
     private const OPEN = "('TASK_STATE_SUBMITTED', 'TASK_STATE_WORKING')";
 
@@ -231,7 +231,7 @@ final class PostgresPeerRepository implements PeerRepository {
 
     public function addOutgoing(string $peer, string $remoteId, int $memberId, string $messenger, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask {
         $row = $this->db->execute(
-            'INSERT INTO a2a_outgoing (peer, remote_id, member_id, channel, chat_id, task, state, leader_run_id, context_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ' . self::OUT,
+            'INSERT INTO a2a_outgoing (peer, remote_id, member_id, messenger, chat_id, task, state, leader_run_id, context_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ' . self::OUT,
             [$peer, $remoteId, $memberId, $messenger, $chatId, $task, $state, $leaderRun, $contextId],
         )->fetchRow();
         return self::outRow($row ?? throw new UnexpectedValueException('Outgoing task was not created'));
@@ -349,7 +349,7 @@ final class PostgresPeerRepository implements PeerRepository {
             self::str($row, 'peer'),
             self::str($row, 'remote_id'),
             self::int($row, 'member_id'),
-            self::str($row, 'channel'),
+            self::str($row, 'messenger'),
             self::str($row, 'chat_id'),
             self::str($row, 'task'),
             self::str($row, 'state'),

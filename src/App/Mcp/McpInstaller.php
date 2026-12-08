@@ -416,7 +416,7 @@ final class McpInstaller {
         if (!$this->mayChange($sender, $install)) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
-        if (preg_match('~^(owners|member:\d+|project:\d+)$~', $context) !== 1) {
+        if (preg_match('~^(global|member:\d+|project:\d+)$~', $context) !== 1) {
             return t('mcp.install.bad_context');
         }
         $this->installs->allow($name, $context, $allowed);
@@ -440,7 +440,7 @@ final class McpInstaller {
      */
     public function allowedIn(string $name, string $context): bool {
         $install = $this->installs->find($name);
-        return $install === null || $context === 'owners' || $context === 'member:' . $install->installedBy || in_array($context, $this->installs->contexts($name), true);
+        return $install === null || $context === \OpenCCK\Domain\Agent\GlobalContext::NAME || $context === 'member:' . $install->installedBy || in_array($context, $this->installs->contexts($name), true);
     }
 
     /**

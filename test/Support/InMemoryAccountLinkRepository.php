@@ -11,7 +11,7 @@ final class InMemoryAccountLinkRepository implements AccountLinkRepository {
     private array $codes = [];
     /** @var list<array{string, string, int}> */
     private array $attempts = [];
-    /** @var array<int, array{member: int, channel: string, external: string, name: ?string}> */
+    /** @var array<int, array{member: int, messenger: string, external: string, name: ?string}> */
     private array $pending = [];
     /** @var list<array{?int, string, string, string, ?int, array<string, mixed>}> */
     public array $journal = [];
@@ -46,7 +46,7 @@ final class InMemoryAccountLinkRepository implements AccountLinkRepository {
 
     public function pend(int $memberId, string $messenger, string $externalId, ?string $name): int {
         $id = count($this->pending) + 1;
-        $this->pending[$id] = ['member' => $memberId, 'channel' => $messenger, 'external' => $externalId, 'name' => $name];
+        $this->pending[$id] = ['member' => $memberId, 'messenger' => $messenger, 'external' => $externalId, 'name' => $name];
         return $id;
     }
 

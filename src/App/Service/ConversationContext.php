@@ -15,11 +15,11 @@ use function Mercurius\I18n\t;
  */
 final class ConversationContext {
     public const PERSONAL = 'personal';
-    public const AGENT_OWNERS = 'owners';
+    public const GLOBAL = \OpenCCK\Domain\Agent\GlobalContext::NAME;
     public const PROJECT = 'project';
 
     private function __construct(
-        /** personal, owners or project */
+        /** personal, global or project */
         public readonly string $kind,
         public readonly ?Project $project = null,
     ) {}
@@ -28,8 +28,8 @@ final class ConversationContext {
         return new self(self::PERSONAL);
     }
 
-    public static function agentOwners(): self {
-        return new self(self::AGENT_OWNERS);
+    public static function global(): self {
+        return new self(self::GLOBAL);
     }
 
     public static function project(Project $project): self {
@@ -39,7 +39,7 @@ final class ConversationContext {
     /** The value kept in the conversation: null — the member's own. */
     public function context(): ?string {
         return match ($this->kind) {
-            self::AGENT_OWNERS => self::AGENT_OWNERS,
+            self::GLOBAL => self::GLOBAL,
             self::PROJECT => 'project:' . ($this->project->id ?? 0),
             default => null,
         };
@@ -48,7 +48,7 @@ final class ConversationContext {
     /** The first line of each answer outside the member's own context. */
     public function mark(): string {
         return match ($this->kind) {
-            self::AGENT_OWNERS => '🌐 global',
+            self::GLOBAL => '🌐 global',
             self::PROJECT => '📁 ' . ($this->project->name ?? ''),
             default => '',
         };
@@ -57,7 +57,7 @@ final class ConversationContext {
     /** The place in words, for the answers of /context and the tool. */
     public function title(): string {
         return match ($this->kind) {
-            self::AGENT_OWNERS => t('place.name_global'),
+            self::GLOBAL => t('place.name_global'),
             self::PROJECT => sprintf(t('place.name_project'), $this->project->name ?? ''),
             default => t('place.name_personal'),
         };

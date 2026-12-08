@@ -86,7 +86,7 @@ final class McpFilesTest extends TestCase {
         $sandbox = new FakeSandbox();
         $tool = $this->tool($sandbox, ['type' => 'object'], ['Озвучено.', false, [['name' => 'voice.wav', 'type' => 'audio/wav', 'bytes' => 'RIFF']]]);
         $limits = new SandboxLimits(1_000_000_000, 64, 60, 0, 2);
-        $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), $limits, true))->withMcpContext('owners', open: true);
+        $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), $limits, true))->withMcpContext('global', open: true);
 
         $result = $tool->execute([], new ToolContext(1, 1, new Member(7, MemberType::Human, Role::admin(), null), new NullCancellation(), $policy));
 

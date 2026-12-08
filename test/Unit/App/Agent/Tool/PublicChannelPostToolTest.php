@@ -77,6 +77,6 @@ final class PublicChannelPostToolTest extends AsyncTestCase {
         $refused = $this->tool->execute(['action' => 'publish', 'channel' => 'Блог', 'text' => 'Привет'], $this->context);
 
         self::assertTrue($refused->isError);
-        self::assertSame(sprintf(\Mercurius\I18n\t('tool.channel_post.channel_refused_post'), 'Telegram'), $refused->content);
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.public_channel_post.channel_refused_post'), 'Telegram'), $refused->content);
     }
 }

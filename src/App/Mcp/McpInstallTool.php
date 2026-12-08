@@ -142,7 +142,7 @@ final class McpInstallTool implements Tool, GrantKeyed {
      */
     private function context(ToolContext $context): string {
         $mcp = $context->policy?->mcpContext;
-        if ($mcp === null || ($mcp === 'owners' && !$context->member->isAgentOwner())) {
+        if ($mcp === null || ($mcp === \OpenCCK\Domain\Agent\GlobalContext::NAME && !$context->member->isAgentOwner())) {
             return 'member:' . $context->member->id;
         }
         return $mcp;

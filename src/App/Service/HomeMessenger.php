@@ -6,7 +6,7 @@ namespace OpenCCK\App\Service;
 
 /**
  * The messenger a member is reached in when no chat is given: the private chat a job reports to, the inbox of a
- * member, the notice about memory rules. The setting `HOME_CHANNEL` names it; without it — Telegram, when it is
+ * member, the notice about memory rules. The setting `HOME_MESSENGER` names it; without it — Telegram, when it is
  * connected, otherwise the first connected channel.
  *
  * spec: brief/channels.md#домашний-канал — a setting, not the name of Telegram in the code

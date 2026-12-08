@@ -56,14 +56,16 @@ final class McpEntryCards implements CallbackHandler {
     }
 
     public function handleCallback(IncomingCallback $callback): void {
-        if (preg_match('~^mc:([ar]):([0-9a-f]{12}):((?:member|project):\d+|owners)\|([a-z0-9_-]{1,24})$~', $callback->data, $m) !== 1) {
+        if (preg_match('~^mc:([ar]):([0-9a-f]{12}):((?:member|project):\d+|global|owners)\|([a-z0-9_-]{1,24})$~', $callback->data, $m) !== 1) {
             $this->messenger->answerCallback($callback->callbackId, t('mcp.cards.decided'));
             return;
         }
         [, $action, $tag, $context, $name] = $m;
+        // a card sent before the global context had its name carries the old word
+        $context = $context === \OpenCCK\Domain\Agent\GlobalContext::OLD_NAME ? \OpenCCK\Domain\Agent\GlobalContext::NAME : $context;
         $presser = ($this->presser)($callback);
         // an entry of the owners' context gets the agent's secrets: an owner of the agent decides on it
-        if ($presser === null || !$presser->role->may(Permission::Mcp) || ($context === 'owners' && !$presser->isAgentOwner())) {
+        if ($presser === null || !$presser->role->may(Permission::Mcp) || ($context === \OpenCCK\Domain\Agent\GlobalContext::NAME && !$presser->isAgentOwner())) {
             $this->messenger->answerCallback($callback->callbackId, t('mcp.cards.no_right'));
             return;
         }

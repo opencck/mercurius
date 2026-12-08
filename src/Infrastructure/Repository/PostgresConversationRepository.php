@@ -17,13 +17,13 @@ final class PostgresConversationRepository implements ConversationRepository {
     public function openConversation(int $memberId, string $messenger, string $chatId, string $threadId = ''): int {
         $row = $this->db->execute(
             'WITH inserted AS (
-                INSERT INTO conversations (member_id, channel, chat_id, thread_id) VALUES (?, ?, ?, ?)
-                ON CONFLICT (channel, chat_id, thread_id) WHERE closed_at IS NULL DO NOTHING
+                INSERT INTO conversations (member_id, messenger, chat_id, thread_id) VALUES (?, ?, ?, ?)
+                ON CONFLICT (messenger, chat_id, thread_id) WHERE closed_at IS NULL DO NOTHING
                 RETURNING id
              )
              SELECT id FROM inserted
              UNION ALL
-             SELECT id FROM conversations WHERE channel = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL
+             SELECT id FROM conversations WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL
              LIMIT 1',
             [$memberId, $messenger, $chatId, $threadId, $messenger, $chatId, $threadId],
         )->fetchRow();
@@ -37,7 +37,7 @@ final class PostgresConversationRepository implements ConversationRepository {
 
     public function close(string $messenger, string $chatId, string $threadId = ''): void {
         $this->db->execute(
-            'UPDATE conversations SET closed_at = now() WHERE channel = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL',
+            'UPDATE conversations SET closed_at = now() WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL',
             [$messenger, $chatId, $threadId],
         );
     }
@@ -65,7 +65,7 @@ final class PostgresConversationRepository implements ConversationRepository {
 
     public function meta(int $conversationId): ?ConversationMeta {
         $row = $this->db->execute(
-            'SELECT id, member_id, channel, chat_id, system_prompt, model, thread_id, context FROM conversations WHERE id = ?',
+            'SELECT id, member_id, messenger, chat_id, system_prompt, model, thread_id, context FROM conversations WHERE id = ?',
             [$conversationId],
         )->fetchRow();
         if ($row === null) {
@@ -73,7 +73,7 @@ final class PostgresConversationRepository implements ConversationRepository {
         }
         $id = $row['id'] ?? null;
         $memberId = $row['member_id'] ?? null;
-        $messenger = $row['channel'] ?? null;
+        $messenger = $row['messenger'] ?? null;
         $chatId = $row['chat_id'] ?? null;
         $prompt = $row['system_prompt'] ?? null;
         $model = $row['model'] ?? null;

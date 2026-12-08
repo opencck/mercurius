@@ -9,13 +9,13 @@ use OpenCCK\Domain\Agent\AnswerDelivery;
 use OpenCCK\Domain\Repository\AnswerDeliveryRepository;
 
 final class PostgresAnswerDeliveryRepository implements AnswerDeliveryRepository {
-    private const COLUMNS = 'id, run_id, channel, chat_id, thread_id, reply_to, text, parse_mode, sent, status, attempts, extract(epoch FROM created_at)::bigint AS created';
+    private const COLUMNS = 'id, run_id, messenger, chat_id, thread_id, reply_to, text, parse_mode, sent, status, attempts, extract(epoch FROM created_at)::bigint AS created';
 
     public function __construct(private readonly PostgresLink $db) {}
 
     public function open(?int $runId, string $messenger, string $chatId, ?string $threadId, ?string $replyTo, string $text, string $parseMode, ?int $createdAt = null): int {
         $row = $this->db->execute(
-            'INSERT INTO delivery_obligations (run_id, channel, chat_id, thread_id, reply_to, text, parse_mode, created_at)
+            'INSERT INTO answer_deliveries (run_id, messenger, chat_id, thread_id, reply_to, text, parse_mode, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, coalesce(to_timestamp(?::bigint), now())) RETURNING id',
             [$runId, $messenger, $chatId, $threadId, $replyTo, $text, $parseMode, $createdAt],
         )->fetchRow();
@@ -24,30 +24,30 @@ final class PostgresAnswerDeliveryRepository implements AnswerDeliveryRepository
     }
 
     public function attempting(int $id): void {
-        $this->db->execute("UPDATE delivery_obligations SET status = 'attempting', updated_at = now() WHERE id = ?", [$id]);
+        $this->db->execute("UPDATE answer_deliveries SET status = 'attempting', updated_at = now() WHERE id = ?", [$id]);
     }
 
     public function progress(int $id, int $sent): void {
-        $this->db->execute('UPDATE delivery_obligations SET sent = ?, updated_at = now() WHERE id = ?', [$sent, $id]);
+        $this->db->execute('UPDATE answer_deliveries SET sent = ?, updated_at = now() WHERE id = ?', [$sent, $id]);
     }
 
     public function delivered(int $id): void {
-        $this->db->execute("UPDATE delivery_obligations SET status = 'delivered', updated_at = now() WHERE id = ?", [$id]);
+        $this->db->execute("UPDATE answer_deliveries SET status = 'delivered', updated_at = now() WHERE id = ?", [$id]);
         // delivered answers are not needed for long
-        $this->db->execute("DELETE FROM delivery_obligations WHERE status IN ('delivered', 'abandoned') AND updated_at < now() - interval '7 days'");
+        $this->db->execute("DELETE FROM answer_deliveries WHERE status IN ('delivered', 'abandoned') AND updated_at < now() - interval '7 days'");
     }
 
     public function failed(int $id, string $error): void {
-        $this->db->execute("UPDATE delivery_obligations SET status = 'failed', attempts = attempts + 1, last_error = ?, updated_at = now() WHERE id = ?", [mb_substr($error, 0, 500), $id]);
+        $this->db->execute("UPDATE answer_deliveries SET status = 'failed', attempts = attempts + 1, last_error = ?, updated_at = now() WHERE id = ?", [mb_substr($error, 0, 500), $id]);
     }
 
     public function abandon(int $id): void {
-        $this->db->execute("UPDATE delivery_obligations SET status = 'abandoned', updated_at = now() WHERE id = ?", [$id]);
+        $this->db->execute("UPDATE answer_deliveries SET status = 'abandoned', updated_at = now() WHERE id = ?", [$id]);
     }
 
     public function undelivered(): array {
         $found = [];
-        foreach ($this->db->query('SELECT ' . self::COLUMNS . " FROM delivery_obligations WHERE status IN ('pending', 'attempting', 'failed') ORDER BY id") as $row) {
+        foreach ($this->db->query('SELECT ' . self::COLUMNS . " FROM answer_deliveries WHERE status IN ('pending', 'attempting', 'failed') ORDER BY id") as $row) {
             $found[] = self::delivery($row);
         }
         return $found;
@@ -60,7 +60,7 @@ final class PostgresAnswerDeliveryRepository implements AnswerDeliveryRepository
         return new AnswerDelivery(
             $i('id'),
             isset($row['run_id']) && is_int($row['run_id']) ? $row['run_id'] : null,
-            $s('channel') ?? '',
+            $s('messenger') ?? '',
             $s('chat_id') ?? '',
             $s('thread_id'),
             $s('reply_to'),

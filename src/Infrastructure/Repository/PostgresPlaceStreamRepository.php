@@ -11,14 +11,14 @@ use UnexpectedValueException;
 
 /** spec: brief/network.md#потоки-мест-для-агентов */
 final class PostgresPlaceStreamRepository implements PlaceStreamRepository {
-    private const COLUMNS = 'id, member_id, channel, chat_id, thread_id, title, subscribed, write';
+    private const COLUMNS = 'id, member_id, messenger, chat_id, thread_id, title, subscribed, write';
 
     public function __construct(private readonly PostgresLink $db) {}
 
     public function grant(int $memberId, string $messenger, string $chatId, string $threadId, string $title, ?int $by, bool $write = true): PlaceStream {
         $row = $this->db->execute(
-            'INSERT INTO place_streams (member_id, channel, chat_id, thread_id, title, created_by, write) VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (member_id, channel, chat_id, thread_id) DO UPDATE SET title = EXCLUDED.title, write = EXCLUDED.write
+            'INSERT INTO place_streams (member_id, messenger, chat_id, thread_id, title, created_by, write) VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (member_id, messenger, chat_id, thread_id) DO UPDATE SET title = EXCLUDED.title, write = EXCLUDED.write
              RETURNING ' . self::COLUMNS,
             [$memberId, $messenger, $chatId, $threadId, mb_substr($title, 0, 200), $by, $write],
         )->fetchRow();
@@ -54,7 +54,7 @@ final class PostgresPlaceStreamRepository implements PlaceStreamRepository {
 
     public function listeners(string $messenger, string $chatId): array {
         $streams = [];
-        foreach ($this->db->execute('SELECT ' . self::COLUMNS . ' FROM place_streams WHERE subscribed AND channel = ? AND chat_id = ? ORDER BY id', [$messenger, $chatId]) as $row) {
+        foreach ($this->db->execute('SELECT ' . self::COLUMNS . ' FROM place_streams WHERE subscribed AND messenger = ? AND chat_id = ? ORDER BY id', [$messenger, $chatId]) as $row) {
             $streams[] = self::stream($row);
         }
         return $streams;
@@ -64,6 +64,6 @@ final class PostgresPlaceStreamRepository implements PlaceStreamRepository {
     private static function stream(array $row): PlaceStream {
         $int = static fn(string $k): int => isset($row[$k]) && is_int($row[$k]) ? $row[$k] : 0;
         $str = static fn(string $k): string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : '';
-        return new PlaceStream($int('id'), $int('member_id'), $str('channel'), $str('chat_id'), $str('thread_id'), $str('title'), ($row['subscribed'] ?? false) === true, ($row['write'] ?? true) === true);
+        return new PlaceStream($int('id'), $int('member_id'), $str('messenger'), $str('chat_id'), $str('thread_id'), $str('title'), ($row['subscribed'] ?? false) === true, ($row['write'] ?? true) === true);
     }
 }

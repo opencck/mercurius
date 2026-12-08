@@ -214,9 +214,9 @@ final class McpTest extends AsyncTestCase {
         self::assertNotNull($this->servers->find('member:3', 'own'), 'one\'s own');
 
         $commands->handle('owners: add shared https://mcp.example.com/mcp', $user);
-        self::assertNull($this->servers->find('owners', 'shared'), 'the owners\' context is the owners\'');
+        self::assertNull($this->servers->find('global', 'shared'), 'the owners\' context is the owners\'');
         $commands->handle('owners: add shared https://mcp.example.com/mcp', $this->agentOwner);
-        self::assertNotNull($this->servers->find('owners', 'shared'));
+        self::assertNotNull($this->servers->find('global', 'shared'));
     }
 
     public function testAConnectionWhoseNamesAreTakenIsNotTurnedOn(): void {

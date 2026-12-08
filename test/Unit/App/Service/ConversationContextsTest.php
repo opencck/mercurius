@@ -38,7 +38,7 @@ final class ConversationContextsTest extends TestCase {
     public function testAnAgentOwnerGoesToTheSharedContextAndBack(): void {
         [$done, $answer] = $this->places->switchTo($this->agentOwner, 'telegram', '1', 'global');
         self::assertTrue($done, $answer);
-        self::assertSame('owners', $this->contextOf($this->agentOwner, '1'));
+        self::assertSame('global', $this->contextOf($this->agentOwner, '1'));
         self::assertStringContainsString('🌐 global', $this->places->current($this->metaOf($this->agentOwner, '1'), $this->agentOwner)[0]->mark());
 
         [$done] = $this->places->switchTo($this->agentOwner, 'telegram', '1', 'personal');

@@ -27,7 +27,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         $id = $stack->conversations->openConversation($agentOwner->id, 'telegram', '42');
-        self::assertSame('owners', $stack->scheduler->policyFor($id, $agentOwner)->mcpContext);
+        self::assertSame('global', $stack->scheduler->policyFor($id, $agentOwner)->mcpContext);
         $edits = $stack->messenger->texts('edit');
         self::assertSame("🌐 global\n\nПривет!", end($edits));
     }

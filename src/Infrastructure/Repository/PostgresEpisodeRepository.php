@@ -19,7 +19,7 @@ use UnexpectedValueException;
  *      sessions hidden; we rank single messages and cap hits per conversation instead of deduping by lineage
  */
 final class PostgresEpisodeRepository implements EpisodeRepository {
-    private const COLUMNS = 'm.id, m.conversation_id, m.role, m.content, extract(epoch FROM m.created_at)::bigint AS at, c.channel, c.chat_id';
+    private const COLUMNS = 'm.id, m.conversation_id, m.role, m.content, extract(epoch FROM m.created_at)::bigint AS at, c.messenger, c.chat_id';
     /** rows scanned before the per-conversation cap */
     private const SCAN = 200;
 
@@ -36,7 +36,7 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
         foreach ($this->db->execute(
             'SELECT ' . self::COLUMNS . ", ts_rank_cd(m.search, q) AS rank
              FROM messages m JOIN conversations c ON c.id = m.conversation_id, to_tsquery('russian'::regconfig, ?) q
-             WHERE m.search @@ q AND c.channel NOT IN ('worker', 'eval') AND m.conversation_id <> ?" . $where . '
+             WHERE m.search @@ q AND c.messenger NOT IN ('worker', 'eval') AND m.conversation_id <> ?" . $where . '
              ORDER BY rank DESC, m.id DESC LIMIT ' . self::SCAN,
             [$query, $except, ...$params],
         ) as $row) {
@@ -56,7 +56,7 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
     public function around(int $conversationId, int $messageId, HistoryScope $scope, int $window): array {
         [$where, $params] = self::scope($scope);
         $base = 'SELECT ' . self::COLUMNS . " FROM messages m JOIN conversations c ON c.id = m.conversation_id
-                 WHERE m.conversation_id = ? AND m.role IN ('user', 'assistant') AND c.channel NOT IN ('worker', 'eval')" . $where;
+                 WHERE m.conversation_id = ? AND m.role IN ('user', 'assistant') AND c.messenger NOT IN ('worker', 'eval')" . $where;
         $anchor = $this->db->execute($base . ' AND m.id = ?', [$conversationId, ...$params, $messageId])->fetchRow();
         if ($anchor === null) {
             return [];
@@ -88,7 +88,7 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
             // spec: brief/participants.md#несколько-пользователей — the private chats of a former owner stay theirs
             return $scope->hidden === [] ? ['', []] : [' AND c.member_id <> ALL(?::bigint[])', ['{' . implode(',', $scope->hidden) . '}']];
         }
-        return [' AND c.channel = ? AND c.chat_id = ?', [(string) $scope->messenger, (string) $scope->chatId]];
+        return [' AND c.messenger = ? AND c.chat_id = ?', [(string) $scope->messenger, (string) $scope->chatId]];
     }
 
     /** @param array<string, mixed> $row */
@@ -99,7 +99,7 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
             self::str($row, 'role'),
             self::str($row, 'content'),
             new DateTimeImmutable('@' . self::int($row, 'at')),
-            self::str($row, 'channel'),
+            self::str($row, 'messenger'),
             self::str($row, 'chat_id'),
         );
     }

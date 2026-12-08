@@ -73,8 +73,8 @@ final class McpInstallToolTest extends TestCase {
         $sandbox = new FakeSandbox();
         $manage = new \OpenCCK\App\Mcp\McpManageTool(new McpInstaller(new InMemoryMcpInstallRepository(), new McpSources($sandbox), $sandbox, static fn(): array => [], static fn(\OpenCCK\App\Mcp\McpEntry $e, string $c): \OpenCCK\App\Mcp\McpRendered => $e->render(static fn(): ?string => null), static fn(): string => ''));
         $servers = new \OpenCCK\Test\Support\InMemoryMcpServerRepository();
-        $servers->add('owners', 'gemini-api', 'stdio:php gemini', null);
-        $servers->update('owners', 'gemini-api', 'error', null, 'no secret GEMINI_API_KEY');
+        $servers->add('global', 'gemini-api', 'stdio:php gemini', null);
+        $servers->update('global', 'gemini-api', 'error', null, 'no secret GEMINI_API_KEY');
         $servers->add('member:1', 'mail', 'stdio:php mail', null);
         $servers->update('member:1', 'mail', 'connected', 'h');
         $servers->add('member:2', 'other', 'stdio:php other', null);

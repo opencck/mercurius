@@ -25,7 +25,7 @@ interface AccountLinkRepository {
     /** Keeps a link that waits for an owner's card; the number of the request. */
     public function pend(int $memberId, string $messenger, string $externalId, ?string $name): int;
 
-    /** @return array{member: int, channel: string, external: string, name: ?string}|null */
+    /** @return array{member: int, messenger: string, external: string, name: ?string}|null */
     public function pending(int $id): ?array;
 
     public function dropPending(int $id): void;

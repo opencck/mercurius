@@ -48,14 +48,14 @@ final class ConversationContexts {
         $place = match (mb_strtolower($target)) {
             '' => null,
             'personal', 'личный', 'own', 'mine' => ConversationContext::personal(),
-            'global', 'owners', 'общий', 'глобальный' => ConversationContext::agentOwners(),
+            'global', 'owners', 'общий', 'глобальный' => ConversationContext::global(),
             default => $this->projectNamed($sender, $target),
         };
         if ($place === null) {
             $names = array_map(static fn(Project $p): string => $p->name, $this->choices($sender));
             return [false, $target === '' ? t('place.usage') : sprintf(t('place.no_project'), $target, $names === [] ? '—' : implode(', ', $names))];
         }
-        if ($place->kind === ConversationContext::AGENT_OWNERS && !$sender->isAgentOwner()) {
+        if ($place->kind === ConversationContext::GLOBAL && !$sender->isAgentOwner()) {
             return [false, t('place.owners_only')];
         }
         $id = $this->conversations->openConversation($sender->id, $messenger, $chatId);
@@ -80,7 +80,7 @@ final class ConversationContexts {
             return [$place, null];
         }
         $this->conversations->setContext($meta->id, null);
-        return [ConversationContext::personal(), $meta->context === ConversationContext::AGENT_OWNERS ? t('place.lost_owners') : t('place.lost_project')];
+        return [ConversationContext::personal(), $meta->context === ConversationContext::GLOBAL ? t('place.lost_owners') : t('place.lost_project')];
     }
 
     /**
@@ -98,7 +98,7 @@ final class ConversationContexts {
         }
         $place = $this->current($meta, $sender)[0];
         return match ($place->kind) {
-            ConversationContext::AGENT_OWNERS => EffortScope::agentOwners(),
+            ConversationContext::GLOBAL => EffortScope::global(),
             ConversationContext::PROJECT => $place->project === null ? null : EffortScope::project($place->project->id),
             default => EffortScope::member($sender->id),
         };
@@ -124,8 +124,8 @@ final class ConversationContexts {
 
     /** The place a kept context stands for, if the member still has it. */
     private function placeOf(string $context, Member $sender): ?ConversationContext {
-        if ($context === ConversationContext::AGENT_OWNERS) {
-            return $sender->isAgentOwner() ? ConversationContext::agentOwners() : null;
+        if ($context === ConversationContext::GLOBAL) {
+            return $sender->isAgentOwner() ? ConversationContext::global() : null;
         }
         if (preg_match('/^project:(\d+)$/', $context, $m) !== 1) {
             return null;

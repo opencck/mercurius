@@ -203,18 +203,18 @@ final class McpFileSyncTest extends AsyncTestCase {
         // spec: brief/skills-mcp.md#подстановка-секретов — the owners' file takes only secrets of the agent: the reason says
         //       how to put one, first, so the kept reason does not lose it
         $entry = McpEntry::fromArray('gem', ['command' => 'php', 'args' => ['/workspace/mcp/gemini-api/current/bin/gemini-api-mcp'], 'env' => ['GEMINI_API_KEY' => '{GEMINI_API_KEY}']]);
-        $this->files->accept('owners', $entry, $this->agentOwner);
-        $this->files->approve('owners', 'gem', $this->agentOwner);
-        $this->files->sync('owners');
+        $this->files->accept('global', $entry, $this->agentOwner);
+        $this->files->approve('global', 'gem', $this->agentOwner);
+        $this->files->sync('global');
 
-        $server = $this->servers->find('owners', 'gem') ?? self::fail('kept');
+        $server = $this->servers->find('global', 'gem') ?? self::fail('kept');
         self::assertSame(McpServer::ERROR, $server->status);
         self::assertStringContainsString('/secret *: GEMINI_API_KEY', $server->note);
 
         // spec: brief/skills-mcp.md#подстановка-секретов — a saved secret wakes the connections that waited for it at once
         $this->vault->putAgent('GEMINI_API_KEY', 'AIza-test', $this->agentOwner);
         self::assertSame(1, $this->manager->secretSaved('GEMINI_API_KEY'));
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('owners', 'gem')?->status);
+        self::assertSame(McpServer::CONNECTED, $this->servers->find('global', 'gem')?->status);
         self::assertSame(0, $this->manager->secretSaved('OTHER_NAME'), 'a connection that did not wait for it is left alone');
     }
 
@@ -314,23 +314,23 @@ final class McpFileSyncTest extends AsyncTestCase {
     public function testTheAgentOwnersContextReadsTheFileInTheRoot(): void {
         $this->file(0, '.mcp.json', '{"mcpServers": {"shared": {"url": "https://a.example/mcp"}}}');
 
-        self::assertSame([0, '.mcp.json'], $this->files->where('owners'));
-        $this->files->sync('owners');
+        self::assertSame([0, '.mcp.json'], $this->files->where('global'));
+        $this->files->sync('global');
 
-        self::assertSame(McpServer::PENDING, $this->servers->find('owners', 'shared')?->status);
-        $this->files->approve('owners', 'shared', $this->agentOwner);
-        self::assertNotNull($this->registry->get('mcp_shared_search', $this->in('owners')));
+        self::assertSame(McpServer::PENDING, $this->servers->find('global', 'shared')?->status);
+        $this->files->approve('global', 'shared', $this->agentOwner);
+        self::assertNotNull($this->registry->get('mcp_shared_search', $this->in('global')));
     }
 
     public function testAnEntryOfTheAgentOwnersContextIsApprovedByAnAgentOwnerOnly(): void {
         $this->file(0, '.mcp.json', '{"mcpServers": {"shared": {"url": "https://a.example/mcp"}}}');
-        $this->files->sync('owners');
+        $this->files->sync('global');
         $approve = $this->lastCard()[0] ?? '';
 
         $this->press($approve, '8');
-        self::assertNull($this->servers->find('owners', 'shared')?->approvedHash, 'the permission mcp is not enough for the agent\'s secrets');
+        self::assertNull($this->servers->find('global', 'shared')?->approvedHash, 'the permission mcp is not enough for the agent\'s secrets');
         $this->press($approve, '1');
-        self::assertNotNull($this->servers->find('owners', 'shared')?->approvedHash);
+        self::assertNotNull($this->servers->find('global', 'shared')?->approvedHash);
     }
 
     /** An approved connection that has no stored entry yet gets it from the file, and keeps its secret. */
@@ -614,8 +614,8 @@ final class McpFileSyncTest extends AsyncTestCase {
     public function testAConnectionOfAFiledContextRunsOnlyApproved(): void {
         $this->servers->add('member:1', 'old', 'https://old.example/mcp', null);
         $this->servers->update('member:1', 'old', McpServer::CONNECTED, 'h');
-        $this->servers->add('owners', 'shared', 'https://shared.example/mcp', null);
-        $this->servers->update('owners', 'shared', McpServer::CONNECTED, 'h');
+        $this->servers->add('global', 'shared', 'https://shared.example/mcp', null);
+        $this->servers->update('global', 'shared', McpServer::CONNECTED, 'h');
         $this->servers->add('', 'builtin', 'https://builtin.example/mcp', null);
         $this->servers->update('', 'builtin', McpServer::CONNECTED, 'h');
 

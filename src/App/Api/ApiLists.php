@@ -48,11 +48,11 @@ final class ApiLists {
         foreach ($this->visible($member) as $p) {
             foreach ($this->projects->placesOf($p->id) as $place) {
                 $out[] = [
-                    'id' => $place['channel'] . ':' . $place['chatId'] . ($place['threadId'] === '' ? '' : ':' . $place['threadId']),
+                    'id' => $place['messenger'] . ':' . $place['chatId'] . ($place['threadId'] === '' ? '' : ':' . $place['threadId']),
                     'kind' => 'project',
                     'project' => $p->id,
                     'title' => $p->name,
-                    'channel' => $place['channel'],
+                    'channel' => $place['messenger'],
                 ];
             }
         }

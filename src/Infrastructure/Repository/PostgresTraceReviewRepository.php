@@ -14,7 +14,7 @@ use OpenCCK\Domain\Repository\TraceReviewRepository;
  */
 final class PostgresTraceReviewRepository implements TraceReviewRepository {
     /** runs of conversations the review leaves out */
-    private const REAL = "r.conversation_id NOT IN (SELECT id FROM conversations WHERE channel = 'eval')";
+    private const REAL = "r.conversation_id NOT IN (SELECT id FROM conversations WHERE messenger = 'eval')";
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -54,7 +54,7 @@ final class PostgresTraceReviewRepository implements TraceReviewRepository {
         $spend = [];
         foreach ($this->db->execute(
             "SELECT purpose, coalesce(sum(cost_usd), 0)::float8 AS usd, count(*) AS calls FROM llm_calls
-             WHERE created_at >= to_timestamp(?) AND (conversation_id IS NULL OR conversation_id NOT IN (SELECT id FROM conversations WHERE channel = 'eval'))
+             WHERE created_at >= to_timestamp(?) AND (conversation_id IS NULL OR conversation_id NOT IN (SELECT id FROM conversations WHERE messenger = 'eval'))
              GROUP BY purpose ORDER BY 2 DESC",
             [$at],
         ) as $row) {

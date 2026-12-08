@@ -40,7 +40,7 @@ final class FolderTree {
         // spec: brief/agent-loop.md#папка-контекста — a project is listed by its own user, from its own folder
         $projectOwner = $place->project === null ? null : ($place->project->ownerId ?? ($this->agentOwner)());
         [$holder, $dir, $shown] = match (true) {
-            $place->kind === ConversationContext::AGENT_OWNERS => [0, '.', self::ROOT],
+            $place->kind === ConversationContext::GLOBAL => [0, '.', self::ROOT],
             $place->project !== null && $projectOwner !== null => [\OpenCCK\Sandbox\Workspace::projectHolder($place->project->id, $projectOwner), '.', self::ROOT . '/p' . $projectOwner . '/projects/' . $place->project->id],
             default => [$sender->id, '.', self::ROOT . '/p' . $sender->id],
         };

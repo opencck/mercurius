@@ -68,7 +68,7 @@ final class FolderTreeTest extends TestCase {
         $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $tree = new FolderTree($sandbox, new InMemoryProjectRepository(), static fn(): int => 1);
 
-        $text = $tree->show($agentOwner, ConversationContext::agentOwners(), new SandboxLimits(100, 10, 5, 1000, 1), 3, new NullCancellation());
+        $text = $tree->show($agentOwner, ConversationContext::global(), new SandboxLimits(100, 10, 5, 1000, 1), 3, new NullCancellation());
 
         self::assertStringStartsWith('exec 0 ', $sandbox->calls[0]);
         self::assertStringContainsString(sprintf(t('ls.missing'), '/workspace'), $text);

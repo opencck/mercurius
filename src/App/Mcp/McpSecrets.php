@@ -64,6 +64,6 @@ final class McpSecrets {
             return [(int) $m[1], $projectOwner, $inherits['projectOwner'] && $inherits['by'] === $projectOwner, $inherits['agent']];
         }
         // the owners' context: the owners keep the agent's secrets, there is nothing to switch on
-        return $context === 'owners' ? [null, 0, false, true] : [null, 0, false, false];
+        return $context === \OpenCCK\Domain\Agent\GlobalContext::NAME ? [null, 0, false, true] : [null, 0, false, false];
     }
 }

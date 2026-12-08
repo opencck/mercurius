@@ -119,7 +119,7 @@ interface ProjectRepository {
     /**
      * The forum topics the project is bound to.
      *
-     * @return list<array{channel: string, chatId: string, threadId: string}>
+     * @return list<array{messenger: string, chatId: string, threadId: string}>
      */
     public function topicsOf(int $projectId): array;
 
@@ -128,7 +128,7 @@ interface ProjectRepository {
      *
      * spec: brief/network.md#сообщения-агента-в-места
      *
-     * @return list<array{channel: string, chatId: string, threadId: string}>
+     * @return list<array{messenger: string, chatId: string, threadId: string}>
      */
     public function placesOf(int $projectId): array;
 }

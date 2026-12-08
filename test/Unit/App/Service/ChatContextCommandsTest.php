@@ -33,7 +33,7 @@ final class ChatContextCommandsTest extends AsyncTestCase {
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
 
         $stack->say('/context global');
-        self::assertSame('owners', $stack->conversations->meta($stack->conversations->openConversation($agentOwner->id, 'telegram', '42'))?->context);
+        self::assertSame('global', $stack->conversations->meta($stack->conversations->openConversation($agentOwner->id, 'telegram', '42'))?->context);
 
         $stack->say('/ls 5');
         $sent = $stack->messenger->texts('send');

@@ -25,7 +25,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * area works in the root: the area goes into the arguments, so the card and the grant see it as asked
      */
     public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array|string {
-        if (!isset($args['area']) && $policy->mcpContext === \OpenCCK\App\Service\ConversationContext::AGENT_OWNERS && $member->isAgentOwner()) {
+        if (!isset($args['area']) && $policy->mcpContext === \OpenCCK\App\Service\ConversationContext::GLOBAL && $member->isAgentOwner()) {
             $args['area'] = 'owners';
         }
         return $args;

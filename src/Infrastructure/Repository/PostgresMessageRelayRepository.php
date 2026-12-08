@@ -15,12 +15,12 @@ final class PostgresMessageRelayRepository implements MessageRelayRepository {
     public function create(string $messenger, string $recipientChatId, int $recipientMemberId, int $originConversationId, int $originMemberId, ?int $originRunId, string $question): int {
         // the same person asked again from the same conversation: the new question replaces the old one
         $this->db->execute(
-            'UPDATE message_relays SET answered_at = now() WHERE channel = ? AND recipient_chat_id = ? AND origin_conversation_id = ? AND answered_at IS NULL',
+            'UPDATE message_relays SET answered_at = now() WHERE messenger = ? AND recipient_chat_id = ? AND origin_conversation_id = ? AND answered_at IS NULL',
             [$messenger, $recipientChatId, $originConversationId],
         );
         /** @var array<string, mixed>|null $row */
         $row = $this->db->execute(
-            'INSERT INTO message_relays (channel, recipient_chat_id, recipient_member_id, origin_conversation_id, origin_member_id, origin_run_id, question)
+            'INSERT INTO message_relays (messenger, recipient_chat_id, recipient_member_id, origin_conversation_id, origin_member_id, origin_run_id, question)
              VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
             [$messenger, $recipientChatId, $recipientMemberId, $originConversationId, $originMemberId, $originRunId, $question],
         )->fetchRow();
@@ -32,9 +32,9 @@ final class PostgresMessageRelayRepository implements MessageRelayRepository {
         /** @var array<string, mixed>|null $row */
         $row = $this->db->execute(
             'UPDATE message_relays SET answered_at = now()
-             WHERE id = (SELECT id FROM message_relays WHERE channel = ? AND recipient_chat_id = ? AND answered_at IS NULL AND created_at >= ?
+             WHERE id = (SELECT id FROM message_relays WHERE messenger = ? AND recipient_chat_id = ? AND answered_at IS NULL AND created_at >= ?
                          ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-             RETURNING id, channel, recipient_chat_id, recipient_member_id, origin_conversation_id, origin_member_id, origin_run_id, question',
+             RETURNING id, messenger, recipient_chat_id, recipient_member_id, origin_conversation_id, origin_member_id, origin_run_id, question',
             [$messenger, $recipientChatId, $since->format('Y-m-d H:i:sP')],
         )->fetchRow();
         if ($row === null) {
@@ -42,7 +42,7 @@ final class PostgresMessageRelayRepository implements MessageRelayRepository {
         }
         return new MessageRelay(
             self::int($row, 'id'),
-            self::str($row, 'channel'),
+            self::str($row, 'messenger'),
             self::str($row, 'recipient_chat_id'),
             self::int($row, 'recipient_member_id'),
             self::int($row, 'origin_conversation_id'),

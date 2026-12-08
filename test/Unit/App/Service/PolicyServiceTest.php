@@ -68,12 +68,12 @@ final class PolicyServiceTest extends TestCase {
 
     public function testToolsOfAPowerStayOutOfARoleWithoutIt(): void {
         // spec: brief/participants.md#свои-роли — publishing and managing members are permissions of a role
-        $this->repository->save(2, ['tools' => ['channel_post', 'members', 'web_search']]);
+        $this->repository->save(2, ['tools' => ['public_channel_post', 'members', 'web_search']]);
 
         self::assertSame(['web_search'], $this->service->forMember($this->member(Role::user()))->tools);
         $manager = Role::define('manager', '', 15, [Permission::Tools, Permission::Publish, Permission::Members]);
         try {
-            self::assertSame(['channel_post', 'members', 'web_search'], $this->service->forMember($this->member($manager))->tools);
+            self::assertSame(['public_channel_post', 'members', 'web_search'], $this->service->forMember($this->member($manager))->tools);
         } finally {
             Role::reset();
         }

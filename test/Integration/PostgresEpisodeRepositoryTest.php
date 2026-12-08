@@ -46,7 +46,7 @@ final class PostgresEpisodeRepositoryTest extends EpisodeRepositoryContract {
             Assert::assertIsInt($member);
             $this->member = $member;
         }
-        $row = $this->db->execute('INSERT INTO conversations (member_id, channel, chat_id, closed_at) VALUES (?, ?, ?, now()) RETURNING id', [$this->member, $messenger, $chatId])->fetchRow();
+        $row = $this->db->execute('INSERT INTO conversations (member_id, messenger, chat_id, closed_at) VALUES (?, ?, ?, now()) RETURNING id', [$this->member, $messenger, $chatId])->fetchRow();
         $id = $row['id'] ?? null;
         Assert::assertIsInt($id);
         return $id;

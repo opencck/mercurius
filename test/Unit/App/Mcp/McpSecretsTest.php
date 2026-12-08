@@ -80,7 +80,7 @@ final class McpSecretsTest extends TestCase {
         $entry = McpEntry::fromArray('docs', ['url' => 'https://a.example/mcp', 'headers' => ['X-Key' => '{key}']]);
         $this->vault->putAgent('key', 'agent-key', $this->agentOwner);
 
-        self::assertSame('agent-key', $this->secrets->render($entry, 'owners')->headers['X-Key'], 'the owners keep the agent\'s secrets: no switch');
+        self::assertSame('agent-key', $this->secrets->render($entry, 'global')->headers['X-Key'], 'the owners keep the agent\'s secrets: no switch');
     }
 
     public function testAMissingNameIsNamed(): void {

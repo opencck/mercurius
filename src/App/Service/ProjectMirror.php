@@ -152,7 +152,7 @@ final class ProjectMirror {
             if ($place === null) {
                 return [];
             }
-            $messenger = $place['channel'];
+            $messenger = $place['messenger'];
             $label = $this->labels[self::key($messenger, $chatId, $threadId)] ?? self::messengerOf($messenger);
             return $this->spread($messenger, $chatId, $threadId, $projectId, static fn(): string => sprintf(t('mirror.job'), $label, SecretMasker::mask(trim($text))));
         } catch (Throwable $e) {
@@ -180,7 +180,7 @@ final class ProjectMirror {
         $here = PlaceKind::placeThread($chatId, $threadId);
         $others = array_values(array_filter(
             $this->projects->placesOf($project->id),
-            static fn(array $p): bool => ($p['channel'] !== $messenger || $p['chatId'] !== $chatId || $p['threadId'] !== $here) && PlaceKind::shared($p['chatId'], $p['threadId']),
+            static fn(array $p): bool => ($p['messenger'] !== $messenger || $p['chatId'] !== $chatId || $p['threadId'] !== $here) && PlaceKind::shared($p['chatId'], $p['threadId']),
         ));
         if ($others === []) {
             return [];
@@ -195,21 +195,21 @@ final class ProjectMirror {
                     $line = mb_strlen($copy) > $max ? mb_substr($copy, 0, max(1, $max - 1)) . '…' : $copy;
                     $result = $this->messenger->send(new OutgoingMessage($place['chatId'], $line, threadId: $place['threadId'] === '' ? null : $place['threadId']));
                     if (!$result->success) {
-                        $this->logger->warning('A place of the project did not take the copy', ['project' => $project->id, 'channel' => $place['channel'], 'error' => $result->errorKind?->value]);
+                        $this->logger->warning('A place of the project did not take the copy', ['project' => $project->id, 'channel' => $place['messenger'], 'error' => $result->errorKind?->value]);
                         return;
                     }
-                    $this->talk?->add($place['channel'], $place['chatId'], $place['threadId'], $line);
+                    $this->talk?->add($place['messenger'], $place['chatId'], $place['threadId'], $line);
                     foreach ($files as [$name, $bytes]) {
                         if (strlen($bytes) > MessengerLimits::of($this->messenger, $place['chatId'])->uploadLimitBytes) {
                             continue;
                         }
                         $sent = $this->messenger->sendFile($place['chatId'], $name, $bytes, null, $place['threadId'] === '' ? null : $place['threadId']);
                         if (!$sent->success) {
-                            $this->logger->notice('A file did not reach a place of the project', ['project' => $project->id, 'channel' => $place['channel'], 'error' => $sent->errorKind?->value]);
+                            $this->logger->notice('A file did not reach a place of the project', ['project' => $project->id, 'channel' => $place['messenger'], 'error' => $sent->errorKind?->value]);
                         }
                     }
                 } catch (Throwable $e) {
-                    $this->logger->warning('A place of the project did not take the copy', ['project' => $project->id, 'channel' => $place['channel'], 'error' => $e->getMessage()]);
+                    $this->logger->warning('A place of the project did not take the copy', ['project' => $project->id, 'channel' => $place['messenger'], 'error' => $e->getMessage()]);
                 }
             });
         }

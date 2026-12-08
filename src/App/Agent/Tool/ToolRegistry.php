@@ -24,7 +24,7 @@ final class ToolRegistry {
      *
      * spec: brief/glossary.md#имена-хранения
      */
-    private const RENAMED = ['participants' => 'members', 'set_participant_policy' => 'set_member_policy'];
+    private const RENAMED = ['participants' => 'members', 'set_participant_policy' => 'set_member_policy', 'channel_post' => 'public_channel_post'];
 
     /** The name a tool goes by now. */
     public static function current(string $name): string {

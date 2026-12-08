@@ -30,7 +30,7 @@ final class McpElicitationsTest extends AsyncTestCase {
     private function elicitations(float $seconds = 5): McpElicitations {
         return new McpElicitations($this->messenger, static fn(string $context): ?array => match ($context) {
             'member:7' => ['700', 7],
-            'owners' => ['owners', null],
+            'global' => ['global', null],
             default => null,
         }, static fn(string $user): bool => $user === '100', $seconds);
     }
@@ -50,7 +50,7 @@ final class McpElicitationsTest extends AsyncTestCase {
     /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — the owners answer from their own chats */
     public function testAnAgentOwnerOfTheAgentAnswersTheCardOfTheSharedContext(): void {
         $e = $this->elicitations(0.3);
-        $answer = async(fn(): array => $e->ask('owners', 'ssh', self::consent()));
+        $answer = async(fn(): array => $e->ask('global', 'ssh', self::consent()));
         delay(0.01);
 
         $this->press($e, 'a', '800');
@@ -64,7 +64,7 @@ final class McpElicitationsTest extends AsyncTestCase {
         try {
             $e = new McpElicitations($this->messenger, static fn(string $context): ?array => match ($context) {
                 'member:7' => ['slack:U7', 7],
-                'owners' => ['owners', null],
+                'global' => ['global', null],
                 default => null,
             }, static fn(string $user): bool => $user === 'U100', 0.3);
 
@@ -74,7 +74,7 @@ final class McpElicitationsTest extends AsyncTestCase {
             $e->handleCallback(new IncomingCallback('slack', 'slack:1.1', 'slack:U7', 'U7', null, '1', $data, 'u1'));
             self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $member->await());
 
-            $agentOwners = async(fn(): array => $e->ask('owners', 'ssh', self::consent()));
+            $agentOwners = async(fn(): array => $e->ask('global', 'ssh', self::consent()));
             delay(0.01);
             $data = end($this->messenger->buttons)[0][0]->data ?? '';
             $e->handleCallback(new IncomingCallback('slack', 'slack:1.2', 'slack:U100', 'U100', null, '1', $data, 'u2'));

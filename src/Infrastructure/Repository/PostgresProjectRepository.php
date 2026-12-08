@@ -96,7 +96,7 @@ final class PostgresProjectRepository implements ProjectRepository {
     }
 
     public function absorb(int $projectId, int $emptyId): void {
-        $this->db->execute('UPDATE chat_projects SET project_id = ?, updated_at = now() WHERE project_id = ?', [$projectId, $emptyId]);
+        $this->db->execute('UPDATE project_places SET project_id = ?, updated_at = now() WHERE project_id = ?', [$projectId, $emptyId]);
         $this->db->execute('DELETE FROM projects WHERE id = ?', [$emptyId]);
     }
 
@@ -196,7 +196,7 @@ final class PostgresProjectRepository implements ProjectRepository {
             $row = $this->db->execute(
                 "SELECT p.id, p.name, p.goal, p.status, p.card, extract(epoch FROM p.updated_at)::bigint AS updated, p.owner_id, p.skill
                  FROM conversations c JOIN projects p ON c.context = 'project:' || p.id
-                 WHERE c.channel = ? AND c.chat_id = ? AND c.thread_id = '' AND c.closed_at IS NULL",
+                 WHERE c.messenger = ? AND c.chat_id = ? AND c.thread_id = '' AND c.closed_at IS NULL",
                 [$messenger, $chatId],
             )->fetchRow();
             if ($row !== null) {
@@ -206,7 +206,7 @@ final class PostgresProjectRepository implements ProjectRepository {
         // owner_id too: without it a member's own project looked like the owner's and was hidden from them
         $row = $this->db->execute(
             'SELECT p.id, p.name, p.goal, p.status, p.card, extract(epoch FROM p.updated_at)::bigint AS updated, p.owner_id, p.skill
-             FROM chat_projects c JOIN projects p ON p.id = c.project_id WHERE c.channel = ? AND c.chat_id = ? AND c.thread_id = ?',
+             FROM project_places c JOIN projects p ON p.id = c.project_id WHERE c.messenger = ? AND c.chat_id = ? AND c.thread_id = ?',
             [$messenger, $chatId, $threadId],
         )->fetchRow();
         return $row === null ? null : self::project($row);
@@ -215,28 +215,28 @@ final class PostgresProjectRepository implements ProjectRepository {
     public function activate(string $messenger, string $chatId, ?int $projectId, string $threadId = ''): void {
         $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
         if ($projectId === null) {
-            $this->db->execute('DELETE FROM chat_projects WHERE channel = ? AND chat_id = ? AND thread_id = ?', [$messenger, $chatId, $threadId]);
+            $this->db->execute('DELETE FROM project_places WHERE messenger = ? AND chat_id = ? AND thread_id = ?', [$messenger, $chatId, $threadId]);
             return;
         }
         $this->db->execute(
-            'INSERT INTO chat_projects (channel, chat_id, thread_id, project_id) VALUES (?, ?, ?, ?)
-             ON CONFLICT (channel, chat_id, thread_id) DO UPDATE SET project_id = excluded.project_id, updated_at = now()',
+            'INSERT INTO project_places (messenger, chat_id, thread_id, project_id) VALUES (?, ?, ?, ?)
+             ON CONFLICT (messenger, chat_id, thread_id) DO UPDATE SET project_id = excluded.project_id, updated_at = now()',
             [$messenger, $chatId, $threadId, $projectId],
         );
     }
 
     public function topicsOf(int $projectId): array {
         $found = [];
-        foreach ($this->db->execute("SELECT channel, chat_id, thread_id FROM chat_projects WHERE project_id = ? AND thread_id <> '' ORDER BY updated_at", [$projectId]) as $row) {
-            $found[] = ['channel' => self::str($row, 'channel'), 'chatId' => self::str($row, 'chat_id'), 'threadId' => self::str($row, 'thread_id')];
+        foreach ($this->db->execute("SELECT messenger, chat_id, thread_id FROM project_places WHERE project_id = ? AND thread_id <> '' ORDER BY updated_at", [$projectId]) as $row) {
+            $found[] = ['messenger' => self::str($row, 'messenger'), 'chatId' => self::str($row, 'chat_id'), 'threadId' => self::str($row, 'thread_id')];
         }
         return $found;
     }
 
     public function placesOf(int $projectId): array {
         $found = [];
-        foreach ($this->db->execute('SELECT channel, chat_id, thread_id FROM chat_projects WHERE project_id = ? AND channel <> ? ORDER BY updated_at', [$projectId, \OpenCCK\App\Peer\A2aServer::MESSENGER]) as $row) {
-            $found[] = ['channel' => self::str($row, 'channel'), 'chatId' => self::str($row, 'chat_id'), 'threadId' => self::str($row, 'thread_id')];
+        foreach ($this->db->execute('SELECT messenger, chat_id, thread_id FROM project_places WHERE project_id = ? AND messenger <> ? ORDER BY updated_at', [$projectId, \OpenCCK\App\Peer\A2aServer::MESSENGER]) as $row) {
+            $found[] = ['messenger' => self::str($row, 'messenger'), 'chatId' => self::str($row, 'chat_id'), 'threadId' => self::str($row, 'thread_id')];
         }
         return $found;
     }

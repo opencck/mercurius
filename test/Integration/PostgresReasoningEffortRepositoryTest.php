@@ -35,15 +35,15 @@ final class PostgresReasoningEffortRepositoryTest extends AsyncTestCase {
         $efforts->set($project, 'main', 'max');
         $efforts->set($project, 'cheap', 'low');
         $efforts->set($member, 'strong', 'xhigh');
-        $efforts->set(EffortScope::agentOwners(), 'strong', 'medium');
+        $efforts->set(EffortScope::global(), 'strong', 'medium');
 
         self::assertSame(['cheap' => 'low', 'main' => 'max'], $efforts->get($project));
         self::assertSame(['strong' => 'xhigh'], $efforts->get($member));
-        self::assertSame('medium', $efforts->get(EffortScope::agentOwners())['strong'] ?? null);
+        self::assertSame('medium', $efforts->get(EffortScope::global())['strong'] ?? null);
 
         $efforts->set($project, 'main', null);
         self::assertSame(['cheap' => 'low'], $efforts->get($project));
-        $efforts->set(EffortScope::agentOwners(), 'strong', null);
+        $efforts->set(EffortScope::global(), 'strong', null);
     }
 
     public function testARunKeepsItsRoleEffortAndScope(): void {

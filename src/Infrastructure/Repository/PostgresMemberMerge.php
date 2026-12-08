@@ -30,11 +30,11 @@ final class PostgresMemberMerge implements MemberMerge {
         'agent_keys' => [],
         'media_prefs' => ['kind'],
         'project_relations' => ['project_id'],
-        'project_subscriptions' => ['project_id'],
-        'place_streams' => ['channel', 'chat_id', 'thread_id'],
+        'project_watches' => ['project_id'],
+        'place_streams' => ['messenger', 'chat_id', 'thread_id'],
         'peer_model_usage' => ['period_start'],
         'peer_model_calls' => ['call_key'],
-        'agent_posts' => ['message_id'],
+        'peer_posts' => ['message_id'],
         'a2a_tasks' => ['message_id'],
     ];
 

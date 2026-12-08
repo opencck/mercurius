@@ -33,7 +33,7 @@ final class PostgresMemberMergeTest extends AsyncTestCase {
         $this->merge = new PostgresMemberMerge($this->db);
         [$this->from, $this->fromConversation] = TestDatabase::conversation($this->db, 'a');
         [$this->into] = TestDatabase::conversation($this->db, 'b');
-        $this->db->execute("INSERT INTO messenger_accounts (channel, external_id, member_id) VALUES ('telegram', 'f', ?), ('ws', 'i', ?)", [$this->from, $this->into]);
+        $this->db->execute("INSERT INTO messenger_accounts (messenger, external_id, member_id) VALUES ('telegram', 'f', ?), ('ws', 'i', ?)", [$this->from, $this->into]);
     }
 
     protected function tearDown(): void {

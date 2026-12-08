@@ -52,7 +52,7 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
             $params[] = $query->memberId;
         }
         if ($query->place !== null) {
-            $where[] = 'c.channel = ? AND c.chat_id = ?';
+            $where[] = 'c.messenger = ? AND c.chat_id = ?';
             $params[] = $query->place[0];
             $params[] = $query->place[1];
             if ($query->place[2] !== '') {
@@ -71,8 +71,8 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
              LEFT JOIN conversations c ON c.id = coalesce(l.conversation_id, r.conversation_id)
              LEFT JOIN members p ON p.id = coalesce(r.member_id, c.member_id)
              LEFT JOIN members cp_person ON cp_person.id = c.member_id
-             LEFT JOIN chat_groups g ON g.channel = c.channel AND g.chat_id = c.chat_id
-             LEFT JOIN chat_projects cp ON cp.channel = c.channel AND cp.chat_id = c.chat_id AND cp.thread_id = c.thread_id
+             LEFT JOIN chat_groups g ON g.messenger = c.messenger AND g.chat_id = c.chat_id
+             LEFT JOIN project_places cp ON cp.messenger = c.messenger AND cp.chat_id = c.chat_id AND cp.thread_id = c.thread_id
              LEFT JOIN projects pr ON pr.id = cp.project_id
              WHERE " . implode(' AND ', $where) . "
              GROUP BY $group ORDER BY cost DESC, calls DESC LIMIT 40",
@@ -166,7 +166,7 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
                               FROM (SELECT c.model, sum(c.input_tokens + c.cache_read_tokens + c.cache_write_tokens + c.output_tokens)::bigint AS tokens, sum(c.cost_usd)::float8 AS cost
                                     FROM llm_calls c WHERE c.run_id = r.id AND c.model <> r.model GROUP BY c.model) h), '') AS helpers
              FROM runs r WHERE (cardinality(?::bigint[]) = 0 AND r.parent_run_id IS NULL
-                                AND r.conversation_id NOT IN (SELECT id FROM conversations WHERE channel = 'eval') OR r.id = ANY(?::bigint[]))
+                                AND r.conversation_id NOT IN (SELECT id FROM conversations WHERE messenger = 'eval') OR r.id = ANY(?::bigint[]))
                AND (?::text IS NULL OR r.status = ?) ORDER BY r.id DESC LIMIT ?",
             [$ids, $ids, $status, $status, $limit],
         ) as $row) {

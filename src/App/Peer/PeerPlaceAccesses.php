@@ -108,8 +108,8 @@ final class PeerPlaceAccesses {
     private function projectPlaces(int $projectId, string $name, bool $write = true): array {
         $found = [];
         foreach ($this->projects->placesOf($projectId) as $at) {
-            if (($this->open)($at['channel'], $at['chatId'])) {
-                $found[] = new PeerPlaceAccess(PeerPlaceAccess::idOf($at['chatId'], $at['threadId']), $name, $at['channel'], $at['chatId'], $at['threadId'], $projectId, PeerPlaceAccess::VIA_PROJECT, $write);
+            if (($this->open)($at['messenger'], $at['chatId'])) {
+                $found[] = new PeerPlaceAccess(PeerPlaceAccess::idOf($at['chatId'], $at['threadId']), $name, $at['messenger'], $at['chatId'], $at['threadId'], $projectId, PeerPlaceAccess::VIA_PROJECT, $write);
             }
         }
         return $found;
