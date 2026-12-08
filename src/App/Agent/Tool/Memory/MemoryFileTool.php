@@ -102,13 +102,13 @@ final class MemoryFileTool implements Tool {
     private function place(?string $file, ToolContext $context): ?MemoryPlace {
         $private = $this->audience->isPrivate($context->conversationId);
         if ($file === 'mine') {
-            return $private ? $this->memory->personal($context->principal) : null;
+            return $private ? $this->memory->personal($context->member) : null;
         }
         $meta = $this->conversations->meta($context->conversationId);
-        $shared = $meta === null ? null : $this->memory->shared($context->principal, $meta->channel, $meta->chatId, $meta->threadId, $private);
+        $shared = $meta === null ? null : $this->memory->shared($context->member, $meta->channel, $meta->chatId, $meta->threadId, $private);
         if ($shared !== null || $file === 'here' || !$private) {
             return $shared;
         }
-        return $this->memory->personal($context->principal);
+        return $this->memory->personal($context->member);
     }
 }

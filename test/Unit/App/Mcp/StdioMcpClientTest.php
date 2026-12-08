@@ -57,8 +57,8 @@ final class StdioMcpClientTest extends AsyncTestCase {
         self::assertSame('echo:{"name":"echo","arguments":{"q":"hi"}}', $text);
         self::assertFalse($error);
         self::assertCount(1, $this->sandbox->spawned, 'one process for every request');
-        [$principal, $command, $env] = $this->sandbox->spawned[0];
-        self::assertSame(StdioMcpClient::PRINCIPAL_BASE + 7, $principal, 'a sandbox user of its own, not the owner\'s');
+        [$member, $command, $env] = $this->sandbox->spawned[0];
+        self::assertSame(StdioMcpClient::MEMBER_BASE + 7, $member, 'a sandbox user of its own, not the owner\'s');
         self::assertSame('npx -y @modelcontextprotocol/server-everything', $command);
         self::assertSame([], $env);
         self::assertSame(['initialize', 'notifications/initialized', 'tools/list', 'tools/call'], array_column($this->sandbox->written, 'method'));
@@ -191,7 +191,7 @@ final class StdioMcpClientTest extends AsyncTestCase {
         self::assertSame(800003, $this->sandbox->spawned[0][0] ?? null);
         self::assertTrue($this->sandbox->closed['s1'] ?? false, 'nothing of the trial keeps running');
         $this->client->tools(self::server(), null, new NullCancellation());
-        self::assertSame(StdioMcpClient::PRINCIPAL_BASE + 7, $this->sandbox->spawned[1][0] ?? null, 'a later start is the connection again');
+        self::assertSame(StdioMcpClient::MEMBER_BASE + 7, $this->sandbox->spawned[1][0] ?? null, 'a later start is the connection again');
     }
 
     /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — stopped when idle, started on demand */
@@ -210,7 +210,7 @@ final class StdioMcpClientTest extends AsyncTestCase {
     public function testTheProcessesLeftBehindAreClosedBeforeAStart(): void {
         $this->client->tools(self::server(), null, new NullCancellation());
 
-        self::assertSame([StdioMcpClient::PRINCIPAL_BASE + 7], $this->sandbox->closedAll);
+        self::assertSame([StdioMcpClient::MEMBER_BASE + 7], $this->sandbox->closedAll);
     }
 
     public function testTheServerMayNotifyAndAsk(): void {

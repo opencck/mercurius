@@ -19,13 +19,13 @@ use OpenCCK\Test\Support\TestDatabase;
 final class PostgresSecretRepositoryTest extends AsyncTestCase {
     public function testAProjectsSecretAndAPersonalOneOfTheSameNameLiveApart(): void {
         $db = TestDatabase::connect();
-        [$principalId] = TestDatabase::conversation($db);
-        $project = (new PostgresProjectRepository($db))->create('Секреты ' . bin2hex(random_bytes(4)), '', $principalId);
+        [$memberId] = TestDatabase::conversation($db);
+        $project = (new PostgresProjectRepository($db))->create('Секреты ' . bin2hex(random_bytes(4)), '', $memberId);
         $secrets = new PostgresSecretRepository($db);
         $name = 'tok-' . bin2hex(random_bytes(3));
 
-        $personal = $secrets->store($name, 'password', 'n1', 'c1', $principalId);
-        $own = $secrets->storeIn($project->id, 'hh.ru', $name, 'password', 'n2', 'c2', $principalId);
+        $personal = $secrets->store($name, 'password', 'n1', 'c1', $memberId);
+        $own = $secrets->storeIn($project->id, 'hh.ru', $name, 'password', 'n2', 'c2', $memberId);
 
         self::assertNotSame($personal, $own);
         self::assertSame('c1', $secrets->find($name)['ciphertext'] ?? null, 'the personal one by its name');

@@ -56,13 +56,13 @@ final class InMemoryPeerRepository implements PeerRepository {
         }
     }
 
-    public function allowKey(int $principalId, string $name, string $fingerprint): void {
+    public function allowKey(int $memberId, string $name, string $fingerprint): void {
         foreach ($this->keys as $id => $k) {
-            if ($id !== $principalId && $k['fingerprint'] === $fingerprint) {
+            if ($id !== $memberId && $k['fingerprint'] === $fingerprint) {
                 throw new \RuntimeException('duplicate key value violates unique constraint "agent_keys_fingerprint_key"');
             }
         }
-        $this->keys[$principalId] = ['name' => $name, 'fingerprint' => $fingerprint, 'revoked' => false];
+        $this->keys[$memberId] = ['name' => $name, 'fingerprint' => $fingerprint, 'revoked' => false];
     }
 
     public function revokeKey(string $name): bool {
@@ -85,7 +85,7 @@ final class InMemoryPeerRepository implements PeerRepository {
         return null;
     }
 
-    public function principalByFingerprint(string $fingerprint): ?int {
+    public function memberByFingerprint(string $fingerprint): ?int {
         foreach ($this->keys as $id => $k) {
             if ($k['fingerprint'] === $fingerprint && !$k['revoked']) {
                 return $id;
@@ -97,7 +97,7 @@ final class InMemoryPeerRepository implements PeerRepository {
     public function keys(): array {
         $found = [];
         foreach ($this->keys as $id => $k) {
-            $found[] = ['name' => $k['name'], 'fingerprint' => $k['fingerprint'], 'principal' => $id, 'revoked' => $k['revoked']];
+            $found[] = ['name' => $k['name'], 'fingerprint' => $k['fingerprint'], 'member' => $id, 'revoked' => $k['revoked']];
         }
         return $found;
     }
@@ -114,27 +114,27 @@ final class InMemoryPeerRepository implements PeerRepository {
         return $this->tasks[$id] ?? null;
     }
 
-    public function taskByMessage(int $principalId, string $messageId): ?A2aTask {
+    public function taskByMessage(int $memberId, string $messageId): ?A2aTask {
         foreach ($this->tasks as $t) {
-            if ($t->principalId === $principalId && $t->messageId === $messageId) {
+            if ($t->memberId === $memberId && $t->messageId === $messageId) {
                 return $t;
             }
         }
         return null;
     }
 
-    public function createTask(string $id, int $principalId, string $contextId, string $messageId, string $state, int $depth = 0, array $path = [], ?int $leaderRun = null, ?string $parentTask = null): bool {
-        if ($this->taskByMessage($principalId, $messageId) !== null) {
+    public function createTask(string $id, int $memberId, string $contextId, string $messageId, string $state, int $depth = 0, array $path = [], ?int $leaderRun = null, ?string $parentTask = null): bool {
+        if ($this->taskByMessage($memberId, $messageId) !== null) {
             return false;
         }
-        $this->tasks[$id] = new A2aTask($id, $principalId, $contextId, $messageId, $state, null, null, $depth, $path, $leaderRun, $parentTask);
+        $this->tasks[$id] = new A2aTask($id, $memberId, $contextId, $messageId, $state, null, null, $depth, $path, $leaderRun, $parentTask);
         $this->touched[$id] = new DateTimeImmutable();
         return true;
     }
 
     public function updateTask(string $id, string $state, ?int $runId, ?string $result): void {
         $t = $this->tasks[$id];
-        $this->tasks[$id] = new A2aTask($t->id, $t->principalId, $t->contextId, $t->messageId, $state, $runId ?? $t->runId, $result ?? $t->result, $t->depth, $t->path, $t->leaderRun, $t->parentTask);
+        $this->tasks[$id] = new A2aTask($t->id, $t->memberId, $t->contextId, $t->messageId, $state, $runId ?? $t->runId, $result ?? $t->result, $t->depth, $t->path, $t->leaderRun, $t->parentTask);
         $this->touched[$id] = new DateTimeImmutable();
     }
 
@@ -147,8 +147,8 @@ final class InMemoryPeerRepository implements PeerRepository {
         return null;
     }
 
-    public function contextTurns(int $principalId, string $contextId): int {
-        return count(array_filter($this->tasks, static fn(A2aTask $t): bool => $t->principalId === $principalId && $t->contextId === $contextId));
+    public function contextTurns(int $memberId, string $contextId): int {
+        return count(array_filter($this->tasks, static fn(A2aTask $t): bool => $t->memberId === $memberId && $t->contextId === $contextId));
     }
 
     public function stale(DateTimeImmutable $before): array {
@@ -215,7 +215,7 @@ final class InMemoryPeerRepository implements PeerRepository {
         }
         foreach ($this->outgoing as $id => $o) {
             if ($o->peer === $old) {
-                $this->outgoing[$id] = new OutgoingTask($o->id, $new, $o->remoteId, $o->principalId, $o->channel, $o->chatId, $o->task, $o->state, $o->result, $o->leaderRun, $o->contextId);
+                $this->outgoing[$id] = new OutgoingTask($o->id, $new, $o->remoteId, $o->memberId, $o->channel, $o->chatId, $o->task, $o->state, $o->result, $o->leaderRun, $o->contextId);
                 $rows++;
             }
         }
@@ -257,11 +257,11 @@ final class InMemoryPeerRepository implements PeerRepository {
     /** @var array<int, int> when each outgoing task was read last */
     public array $polledAt = [];
 
-    public function addOutgoing(string $peer, string $remoteId, int $principalId, string $channel, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask {
+    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $channel, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask {
         $id = count($this->outgoing) + 1;
         $this->spend[$id] = ['leader' => $leaderRun, 'run' => null, 'tokens' => 0, 'usd' => null];
         $this->outgoingAt[$id] = time();
-        return $this->outgoing[$id] = new OutgoingTask($id, $peer, $remoteId, $principalId, $channel, $chatId, $task, $state, null, $leaderRun, $contextId);
+        return $this->outgoing[$id] = new OutgoingTask($id, $peer, $remoteId, $memberId, $channel, $chatId, $task, $state, null, $leaderRun, $contextId);
     }
 
     public function openOutgoing(int $limit): array {
@@ -303,7 +303,7 @@ final class InMemoryPeerRepository implements PeerRepository {
         if (!in_array($o->state, [A2aTask::SUBMITTED, A2aTask::WORKING], true)) {
             return false;
         }
-        $this->outgoing[$id] = new OutgoingTask($o->id, $o->peer, $o->remoteId, $o->principalId, $o->channel, $o->chatId, $o->task, $state, $result, $o->leaderRun, $o->contextId);
+        $this->outgoing[$id] = new OutgoingTask($o->id, $o->peer, $o->remoteId, $o->memberId, $o->channel, $o->chatId, $o->task, $state, $result, $o->leaderRun, $o->contextId);
         return true;
     }
 }

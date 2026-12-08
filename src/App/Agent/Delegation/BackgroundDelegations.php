@@ -55,7 +55,7 @@ final class BackgroundDelegations {
         private readonly WorkerRunner $workers,
         private readonly DelegationRepository $delegations,
         private readonly RunRepository $runs,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly PolicyService $policies,
         private readonly LoggerInterface $logger,
     ) {}
@@ -75,7 +75,7 @@ final class BackgroundDelegations {
         if ($this->delegations->deliveredInto($parent->runId)) {
             throw new DomainException(t('delegation.background_delegations.etot_zapusk_nachat_otchetom_fonovogo'));
         }
-        if ($this->delegations->runningCount($parent->principal->id) >= self::MAX_RUNNING) {
+        if ($this->delegations->runningCount($parent->member->id) >= self::MAX_RUNNING) {
             throw new DomainException(sprintf(
                 t('delegation.background_delegations.uzhe_idut_fonovyh_delegirovaniya_dozhdis'),
                 self::MAX_RUNNING,
@@ -91,7 +91,7 @@ final class BackgroundDelegations {
             $delegation = $this->delegations->create(
                 $parent->conversationId,
                 $orchestrator->id,
-                $parent->principal->id,
+                $parent->member->id,
                 $parent->callId,
                 $reserved,
                 $stored,
@@ -240,13 +240,13 @@ final class BackgroundDelegations {
 
     private function execute(Delegation $delegation, Cancellation $cancellation): void {
         $orchestrator = $this->runs->find($delegation->runId);
-        $principal = $this->principals->find($delegation->principalId);
-        if ($orchestrator === null || $principal === null) {
+        $member = $this->members->find($delegation->memberId);
+        if ($orchestrator === null || $member === null) {
             $this->logger->error('Background delegation lost its run or participant', ['delegation' => $delegation->id]);
             $this->close($delegation, Delegation::STOPPED, t('delegation.background_delegations.zapusk_orkestrator_ili_uchastnik_bolshe'));
             return;
         }
-        $context = new ToolContext($orchestrator->id, $delegation->conversationId, $principal, $cancellation, $this->scheduler?->policyFor($delegation->conversationId, $principal) ?? $this->policies->forPrincipal($principal), $delegation->callId);
+        $context = new ToolContext($orchestrator->id, $delegation->conversationId, $member, $cancellation, $this->scheduler?->policyFor($delegation->conversationId, $member) ?? $this->policies->forMember($member), $delegation->callId);
         $tasks = [];
         $existing = [];
         $share = 0;
@@ -327,8 +327,8 @@ final class BackgroundDelegations {
         if ($this->scheduler === null || $delegation->report === null || isset($this->delivering[$delegation->id])) {
             return;
         }
-        $principal = $this->principals->find($delegation->principalId);
-        if ($principal === null) {
+        $member = $this->members->find($delegation->memberId);
+        if ($member === null) {
             return;
         }
         $this->delivering[$delegation->id] = true;
@@ -340,7 +340,7 @@ final class BackgroundDelegations {
             UntrustedWrapper::wrap(DelegateTaskTool::NAME, $delegation->report),
         );
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a worker's report quotes what it read: its run is marked
-        $this->scheduler->deliver($principal, $delegation->conversationId, $text, function (int $runId) use ($delegation): void {
+        $this->scheduler->deliver($member, $delegation->conversationId, $text, function (int $runId) use ($delegation): void {
             $this->delegations->markDelivered($delegation->id, $runId);
             unset($this->delivering[$delegation->id]);
         }, 'worker report');

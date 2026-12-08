@@ -38,8 +38,8 @@ final class MediaPrefs {
     }
 
     /** The participant's way for the kind, with the owner's default filled in. */
-    public function of(int $principalId, string $kind): MediaPref {
-        $own = $this->repository->of($principalId)[$kind] ?? new MediaPref($kind);
+    public function of(int $memberId, string $kind): MediaPref {
+        $own = $this->repository->of($memberId)[$kind] ?? new MediaPref($kind);
         return new MediaPref($kind, $own->mode ?? (in_array($kind, $this->settings->auto, true) ? 'auto' : 'demand'), $own->model, $own->rules);
     }
 
@@ -48,7 +48,7 @@ final class MediaPrefs {
      *
      * @return string|null why it was not changed
      */
-    public function set(int $principalId, string $kind, ?string $mode, ?string $model, ?string $rules): ?string {
+    public function set(int $memberId, string $kind, ?string $mode, ?string $model, ?string $rules): ?string {
         if (!in_array($kind, MediaPref::KINDS, true)) {
             return sprintf(t('media.prefs.bad_kind'), implode(', ', MediaPref::KINDS));
         }
@@ -62,8 +62,8 @@ final class MediaPrefs {
         if ($rules !== null && mb_strlen($rules) > 1000) {
             return t('media.prefs.long_rules');
         }
-        $own = $this->repository->of($principalId)[$kind] ?? new MediaPref($kind);
-        $this->repository->save($principalId, new MediaPref(
+        $own = $this->repository->of($memberId)[$kind] ?? new MediaPref($kind);
+        $this->repository->save($memberId, new MediaPref(
             $kind,
             $mode === null ? $own->mode : ($mode === '' ? null : $mode),
             $model === null ? $own->model : ($model === '' ? null : $model),
@@ -73,10 +73,10 @@ final class MediaPrefs {
     }
 
     /** The owner's models and principles and the participant's way, per kind — for the agent and for show. */
-    public function describe(int $principalId): string {
+    public function describe(int $memberId): string {
         $lines = [];
         foreach (MediaPref::KINDS as $kind) {
-            $pref = $this->of($principalId, $kind);
+            $pref = $this->of($memberId, $kind);
             $modelKind = self::MODEL_KIND[$kind] ?? null;
             $line = sprintf(t('media.prefs.line'), $kind, $pref->mode ?? 'demand');
             if ($modelKind !== null) {

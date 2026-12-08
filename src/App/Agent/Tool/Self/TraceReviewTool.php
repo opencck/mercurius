@@ -67,7 +67,7 @@ final class TraceReviewTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->principal->isOwner()) {
+        if (!$context->member->isOwner()) {
             return ToolResult::error(t('tool.trace_review.owner_only'));
         }
         $days = max(1, min(30, Args::int($args, 'days') ?? 7));
@@ -110,7 +110,7 @@ final class TraceReviewTool implements Tool {
         if ($this->skills !== null) {
             // ref: references/hermes-agent/agent/curator.py@e96221fa:L31, L205-L240 — skills unused for a while are named
             //      for the owner; hermes archives them itself after 30 days, here the owner turns them off or pins them
-            $unused = $this->skills->unused($context->principal, null);
+            $unused = $this->skills->unused($context->member, null);
             $out[] = sprintf(t('tool.trace_review.unused_skills'), \OpenCCK\App\Skill\SkillLibrary::STALE_DAYS) . "\n" . ($unused === [] ? '—' : implode(', ', $unused));
         }
         return ToolResult::ok(implode("\n\n", $out));

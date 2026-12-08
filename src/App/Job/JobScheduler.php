@@ -83,7 +83,7 @@ final class JobScheduler implements JobRuns {
         private readonly RunRepository $runs,
         private readonly TranscriptRepository $transcript,
         private readonly ConversationRepository $conversations,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly PolicyService $policies,
         private readonly ToolRegistry $registry,
         private readonly Channel $channel,
@@ -104,8 +104,8 @@ final class JobScheduler implements JobRuns {
     }
 
     /** The zone a participant's jobs run by: their own, else the owner's (spec: brief/participants.md#несколько-пользователей). */
-    public function zone(?int $principalId = null): DateTimeZone {
-        return $this->clock === null || $principalId === null ? $this->zone : $this->clock->zone($principalId);
+    public function zone(?int $memberId = null): DateTimeZone {
+        return $this->clock === null || $memberId === null ? $this->zone : $this->clock->zone($memberId);
     }
 
     /**
@@ -116,7 +116,7 @@ final class JobScheduler implements JobRuns {
      *      clock of a schedule; here the zone belongs to the place of the job, not to the job
      */
     public function zoneOf(Job $job): DateTimeZone {
-        return $this->clock === null ? $this->zone : $this->clock->zoneFor($job->principalId, $job->projectId);
+        return $this->clock === null ? $this->zone : $this->clock->zoneFor($job->memberId, $job->projectId);
     }
 
     /** A project's clock changed: its active jobs by a schedule count their next runs by the new one. */
@@ -138,7 +138,7 @@ final class JobScheduler implements JobRuns {
 
     /** Whether a moment falls in the quiet hours of a job's place. */
     public function quietFor(DateTimeImmutable $at, Job $job): bool {
-        $quiet = $this->clock === null ? $this->quiet : $this->clock->quietFor($job->principalId, $job->projectId);
+        $quiet = $this->clock === null ? $this->quiet : $this->clock->quietFor($job->memberId, $job->projectId);
         return self::within((int) $at->setTimezone($this->zoneOf($job))->format('G'), $quiet);
     }
 
@@ -194,7 +194,7 @@ final class JobScheduler implements JobRuns {
             'once' => (int) (new DateTimeImmutable($schedule->value))->setTimezone($this->zoneOf($job))->format('G'),
             default => null,
         };
-        return $hour !== null && self::within($hour, $this->clock === null ? $this->quiet : $this->clock->quietFor($job->principalId, $job->projectId));
+        return $hour !== null && self::within($hour, $this->clock === null ? $this->quiet : $this->clock->quietFor($job->memberId, $job->projectId));
     }
 
     /**
@@ -207,12 +207,12 @@ final class JobScheduler implements JobRuns {
         return $this->jobs->setNext($jobId, new DateTimeImmutable());
     }
 
-    public function isQuiet(DateTimeImmutable $at, ?int $principalId = null): bool {
-        return $this->quietHour((int) $at->setTimezone($this->zone($principalId))->format('G'), $principalId);
+    public function isQuiet(DateTimeImmutable $at, ?int $memberId = null): bool {
+        return $this->quietHour((int) $at->setTimezone($this->zone($memberId))->format('G'), $memberId);
     }
 
-    private function quietHour(int $hour, ?int $principalId): bool {
-        return self::within($hour, $this->clock === null || $principalId === null ? $this->quiet : $this->clock->quiet($principalId));
+    private function quietHour(int $hour, ?int $memberId): bool {
+        return self::within($hour, $this->clock === null || $memberId === null ? $this->quiet : $this->clock->quiet($memberId));
     }
 
     /** @param array{int, int}|null $quiet */
@@ -250,8 +250,8 @@ final class JobScheduler implements JobRuns {
             return;
         }
         $job = $this->jobs->find((int) $m[1]);
-        $principal = $this->principals->find($run->principalId);
-        if ($job === null || $principal === null) {
+        $member = $this->members->find($run->memberId);
+        if ($job === null || $member === null) {
             $this->logger->warning('Job run cannot go on: the job or its owner is gone', ['run' => $run->id]);
             return;
         }
@@ -262,9 +262,9 @@ final class JobScheduler implements JobRuns {
             }
         }
         $number = (int) $m[2];
-        async(function () use ($job, $principal, $run, $number): void {
+        async(function () use ($job, $member, $run, $number): void {
             try {
-                $text = $this->complete($job, $number, $this->loop->run($run, $this->policy($principal, $job, $this->projectOf($job)), $principal, new SilentObserver(), new NullCancellation()));
+                $text = $this->complete($job, $number, $this->loop->run($run, $this->policy($member, $job, $this->projectOf($job)), $member, new SilentObserver(), new NullCancellation()));
             } catch (Throwable $e) {
                 $this->logger->error('Job run failed', ['job' => $job->id, 'error' => $e::class]);
                 $text = t('job.job_scheduler.zapusk_ne_udalsya_vnutrennyaya_oshibka');
@@ -445,9 +445,9 @@ final class JobScheduler implements JobRuns {
     /** In whose name a job runs: the owner of its project, else whoever set it. */
     private function runnerOf(Job $job, ?\OpenCCK\Domain\Project\Project $project): Member {
         if ($project !== null) {
-            return ($project->ownerId === null ? $this->principals->owner() : $this->principals->find($project->ownerId)) ?? throw new \RuntimeException('the owner of the project is gone');
+            return ($project->ownerId === null ? $this->members->owner() : $this->members->find($project->ownerId)) ?? throw new \RuntimeException('the owner of the project is gone');
         }
-        return $this->principals->find($job->principalId) ?? throw new \RuntimeException('principal is gone');
+        return $this->members->find($job->memberId) ?? throw new \RuntimeException('member is gone');
     }
 
     private ?\OpenCCK\App\Service\ProjectPolicies $projectPolicies = null;
@@ -465,12 +465,12 @@ final class JobScheduler implements JobRuns {
         $this->holders = $holders;
     }
 
-    private function policy(Member $principal, Job $job, ?\OpenCCK\Domain\Project\Project $project = null): ParticipantPolicy {
-        $owner = $project !== null && $this->projectPolicies !== null ? $this->projectPolicies->of($project) : $this->policies->forPrincipal($principal);
+    private function policy(Member $member, Job $job, ?\OpenCCK\Domain\Project\Project $project = null): ParticipantPolicy {
+        $owner = $project !== null && $this->projectPolicies !== null ? $this->projectPolicies->of($project) : $this->policies->forMember($member);
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a job of a project gets the project's
         //       connections, any other job its member's own
         // spec: brief/self-improvement.md#самоулучшение — the self-review has its white list and no connections
-        $owner = $job->title === 'self-review' ? $owner->withMcpContext(null) : $owner->withMcpContext($project !== null ? 'project:' . $project->id : 'member:' . $principal->id, open: true, holder: $project === null ? null : $this->holders?->forProject($project));
+        $owner = $job->title === 'self-review' ? $owner->withMcpContext(null) : $owner->withMcpContext($project !== null ? 'project:' . $project->id : 'member:' . $member->id, open: true, holder: $project === null ? null : $this->holders?->forProject($project));
         $tools = array_values(array_diff($this->registry->names($owner), self::JOB_TOOLS));
         if ($job->title === 'self-review') {
             $tools = array_values(array_intersect($tools, self::SELF_REVIEW_TOOLS));
@@ -483,29 +483,29 @@ final class JobScheduler implements JobRuns {
 
     private function execute(Job $job, int $number, ?string $event, string $source = 'webhook'): ?string {
         $project = $this->projectOf($job);
-        $principal = $this->runnerOf($job, $project);
-        $policy = $this->policy($principal, $job, $project);
+        $member = $this->runnerOf($job, $project);
+        $policy = $this->policy($member, $job, $project);
         $chat = sprintf('job-%d-%d', $job->id, $number);
-        $conversation = $this->conversations->openConversation($principal->id, self::CHANNEL, $chat);
+        $conversation = $this->conversations->openConversation($member->id, self::CHANNEL, $chat);
         $block = '';
         if ($project !== null && $this->projects !== null) {
             // the run is bound to the project while it lasts: its card, skills and browser profile are found as in a chat of the project
             $this->projects->activate(self::CHANNEL, $chat, $project->id);
-            $block = (new \OpenCCK\App\Agent\ProjectContext($this->projects))->block($principal, self::CHANNEL, $chat);
+            $block = (new \OpenCCK\App\Agent\ProjectContext($this->projects))->block($member, self::CHANNEL, $chat);
         }
         // spec: brief/models.md#подписка-kimi-code-условия-и-лимиты — a job runs on the model of its role, main by default,
         //       as the roles answer now; without roles — the starting model
         $model = $this->modelOf !== null ? (($this->modelOf)($job->modelRole !== '' ? $job->modelRole : ModelRole::MAIN) ?? $this->model) : $this->model;
-        [$rules, $notes] = $project !== null && $this->placeMemory !== null ? ($this->placeMemory)($principal, self::CHANNEL, $chat) : ['', ''];
-        $core = $this->core === null ? '' : ($this->core)($principal, $job);
+        [$rules, $notes] = $project !== null && $this->placeMemory !== null ? ($this->placeMemory)($member, self::CHANNEL, $chat) : ['', ''];
+        $core = $this->core === null ? '' : ($this->core)($member, $job);
         $core = implode("\n\n", array_filter([$core, $notes], static fn(string $p): bool => $p !== ''));
-        $this->conversations->setMeta($conversation, PromptBuilder::system($principal, ($this->now)(), $core, project: $block, skills: $this->skills?->index($principal, $project) ?? '', rules: $rules), $model);
+        $this->conversations->setMeta($conversation, PromptBuilder::system($member, ($this->now)(), $core, project: $block, skills: $this->skills?->index($member, $project) ?? '', rules: $rules), $model);
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — an event, a watched page or a job set up after outside data
         //       marks the run: no saved grant applies in it, unless the owner trusts the source of the job
         $outside = $job->trusted ? null : implode(', ', array_filter([$event === null ? null : $source, $job->origin]));
         // spec: brief/models.md#усилие-мышления — a job answers in its role, with the effort of its project or of its author
-        $scope = $project !== null ? EffortScope::project($project->id) : EffortScope::principal($job->principalId);
-        $run = $this->runs->start($conversation, $principal->id, $model, $policy->run, null, $outside === '' ? null : $outside, $job->modelRole !== '' ? $job->modelRole : ModelRole::MAIN, null, $scope->toString()) ?? throw new \RuntimeException('run did not start');
+        $scope = $project !== null ? EffortScope::project($project->id) : EffortScope::member($job->memberId);
+        $run = $this->runs->start($conversation, $member->id, $model, $policy->run, null, $outside === '' ? null : $outside, $job->modelRole !== '' ? $job->modelRole : ModelRole::MAIN, null, $scope->toString()) ?? throw new \RuntimeException('run did not start');
         $this->transcript->appendUser($conversation, $run->id, sprintf(
             t('job.job_scheduler.zadanie_zapusk_zadanie_sdelay_ego'),
             $event === null || $source !== 'webhook' ? t('job.job_scheduler.po_raspisaniyu') : t('job.job_scheduler.po_sobytiyu'),
@@ -516,7 +516,7 @@ final class JobScheduler implements JobRuns {
             $job->prompt,
             $event === null ? '' : t($source === 'webhook' ? 'job.job_scheduler.sobytie_prishlo_izvne_eto_dannye' : 'job.job_scheduler.watch_changed') . UntrustedWrapper::wrap($source, $event),
         ));
-        return $this->complete($job, $number, $this->loop->run($run, $policy, $principal, new SilentObserver(), new NullCancellation()));
+        return $this->complete($job, $number, $this->loop->run($run, $policy, $member, new SilentObserver(), new NullCancellation()));
     }
 
     /** The final text of a run; null while it waits for the owner. */
@@ -562,8 +562,8 @@ final class JobScheduler implements JobRuns {
             return [$job->deliverChat, $job->deliverThread === '' ? null : $job->deliverThread];
         }
         if ($job->deliver === Job::DELIVER_PRIVATE) {
-            $setter = $this->principals->find($job->principalId);
-            $private = $setter === null || $setter->isAgent() ? null : \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->principals->externalId($setter->id, $this->home));
+            $setter = $this->members->find($job->memberId);
+            $private = $setter === null || $setter->isAgent() ? null : \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->members->externalId($setter->id, $this->home));
             return $private === null ? null : [$private, null];
         }
         try {
@@ -598,7 +598,7 @@ final class JobScheduler implements JobRuns {
         $threadId = $job->threadId === '' ? null : $job->threadId;
         // spec: brief/scheduler.md#место-итога-задания — the setter's private place: a person's chat, an agent's network
         if ($job->deliver === Job::DELIVER_PRIVATE) {
-            $setter = $this->principals->find($job->principalId);
+            $setter = $this->members->find($job->memberId);
             if ($setter === null) {
                 return ['reason' => 'nobody to report to', 'permanent' => true];
             }
@@ -621,7 +621,7 @@ final class JobScheduler implements JobRuns {
             $chatId = $topic['chatId'];
             $threadId = $topic['threadId'] === '' ? null : $topic['threadId'];
             // an agent that set the job hears its outcome too: the topic is a chat of people, the agent is not in it
-            $setter = $job->channel === \OpenCCK\App\Peer\A2aServer::CHANNEL ? $this->principals->find($job->principalId) : null;
+            $setter = $job->channel === \OpenCCK\App\Peer\A2aServer::CHANNEL ? $this->members->find($job->memberId) : null;
             if ($setter !== null && $setter->isAgent() && $this->inbox !== null && !($this->inbox)($setter, $report)) {
                 $this->logger->info('Job report did not reach the agent that set it', ['job' => $job->id]);
             }

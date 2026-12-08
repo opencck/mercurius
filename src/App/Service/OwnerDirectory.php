@@ -27,7 +27,7 @@ final class OwnerDirectory {
     private ?\Closure $reach = null;
 
     public function __construct(
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         /** the channel of the configured account: the home until another is set */
         private readonly string $channel,
         /** the owner's account from the configuration: the first owner, and the address until the owner is known */
@@ -67,8 +67,8 @@ final class OwnerDirectory {
      * spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
      */
     private function chatOfOwner(Member $owner): ?string {
-        $mine = $this->principals->identities($owner->id);
-        $order = [...array_diff($this->principals->lastSeen($owner->id), ['a2a', 'mcp']), $this->home, $this->channel];
+        $mine = $this->members->identities($owner->id);
+        $order = [...array_diff($this->members->lastSeen($owner->id), ['a2a', 'mcp']), $this->home, $this->channel];
         $reach = $this->reach;
         if ($reach !== null) {
             foreach ($order as $channel) {
@@ -100,13 +100,13 @@ final class OwnerDirectory {
     }
 
     /** spec: brief/participants.md#свои-роли — read anew each time: a role may make or unmake an owner at any moment */
-    public function principal(): ?Member {
-        return $this->principals->owner();
+    public function member(): ?Member {
+        return $this->members->owner();
     }
 
     /** @return list<Member> the owners now, by id */
     public function owners(): array {
-        return $this->principals->owners();
+        return $this->members->owners();
     }
 
     /**
@@ -143,7 +143,7 @@ final class OwnerDirectory {
 
     /** The first owner's account in the channel: their private chat. */
     public function chatId(): string {
-        $owner = $this->principal();
+        $owner = $this->member();
         return ($owner === null ? null : $this->chatOfOwner($owner)) ?? $this->initial() ?? '';
     }
 
@@ -153,11 +153,11 @@ final class OwnerDirectory {
      * @return list<int>
      */
     public function formerOwners(): array {
-        return $this->former ??= array_keys($this->principals->formerOwners());
+        return $this->former ??= array_keys($this->members->formerOwners());
     }
 
-    public function isFormerOwner(?int $principalId): bool {
-        return $principalId !== null && in_array($principalId, $this->formerOwners(), true);
+    public function isFormerOwner(?int $memberId): bool {
+        return $memberId !== null && in_array($memberId, $this->formerOwners(), true);
     }
 
     /** After ownership passed on: the next question reads the owner anew. */
@@ -183,7 +183,7 @@ final class OwnerDirectory {
     /** How the owner of an account is called: their name, else their number; null — not an owner. */
     public function nameOf(string $userId): ?string {
         foreach ($this->owners() as $owner) {
-            if ($userId === 'p' . $owner->id || in_array($userId, $this->principals->identities($owner->id), true)) {
+            if ($userId === 'p' . $owner->id || in_array($userId, $this->members->identities($owner->id), true)) {
                 return $owner->displayName ?? ('#' . $owner->id);
             }
         }

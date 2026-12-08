@@ -16,7 +16,7 @@ final class MachineDoorKey {
     public function __construct(
         public readonly int $id,
         public readonly string $hash,
-        public readonly int $principalId,
+        public readonly int $memberId,
         public readonly string $context,
         public readonly int $machineId,
         public readonly string $kind,

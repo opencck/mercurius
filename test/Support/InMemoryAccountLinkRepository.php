@@ -7,11 +7,11 @@ namespace OpenCCK\Test\Support;
 use OpenCCK\Domain\Repository\AccountLinkRepository;
 
 final class InMemoryAccountLinkRepository implements AccountLinkRepository {
-    /** @var array<int, array{string, int}> principal => [hash, expires] */
+    /** @var array<int, array{string, int}> member => [hash, expires] */
     private array $codes = [];
     /** @var list<array{string, string, int}> */
     private array $attempts = [];
-    /** @var array<int, array{principal: int, channel: string, external: string, name: ?string}> */
+    /** @var array<int, array{member: int, channel: string, external: string, name: ?string}> */
     private array $pending = [];
     /** @var list<array{?int, string, string, string, ?int, array<string, mixed>}> */
     public array $journal = [];
@@ -22,15 +22,15 @@ final class InMemoryAccountLinkRepository implements AccountLinkRepository {
         return $this->now ?? time();
     }
 
-    public function issue(int $principalId, string $hash, int $ttl): void {
-        $this->codes[$principalId] = [$hash, $this->now() + $ttl];
+    public function issue(int $memberId, string $hash, int $ttl): void {
+        $this->codes[$memberId] = [$hash, $this->now() + $ttl];
     }
 
     public function take(string $hash): ?int {
-        foreach ($this->codes as $principal => [$code, $expires]) {
+        foreach ($this->codes as $member => [$code, $expires]) {
             if ($code === $hash) {
-                unset($this->codes[$principal]);
-                return $expires > $this->now() ? $principal : null;
+                unset($this->codes[$member]);
+                return $expires > $this->now() ? $member : null;
             }
         }
         return null;
@@ -44,9 +44,9 @@ final class InMemoryAccountLinkRepository implements AccountLinkRepository {
         $this->attempts[] = [$channel, $externalId, $this->now()];
     }
 
-    public function pend(int $principalId, string $channel, string $externalId, ?string $name): int {
+    public function pend(int $memberId, string $channel, string $externalId, ?string $name): int {
         $id = count($this->pending) + 1;
-        $this->pending[$id] = ['principal' => $principalId, 'channel' => $channel, 'external' => $externalId, 'name' => $name];
+        $this->pending[$id] = ['member' => $memberId, 'channel' => $channel, 'external' => $externalId, 'name' => $name];
         return $id;
     }
 
@@ -58,7 +58,7 @@ final class InMemoryAccountLinkRepository implements AccountLinkRepository {
         unset($this->pending[$id]);
     }
 
-    public function log(?int $principalId, string $action, string $channel, string $externalId, ?int $mergedFrom = null, array $details = []): void {
-        $this->journal[] = [$principalId, $action, $channel, $externalId, $mergedFrom, $details];
+    public function log(?int $memberId, string $action, string $channel, string $externalId, ?int $mergedFrom = null, array $details = []): void {
+        $this->journal[] = [$memberId, $action, $channel, $externalId, $mergedFrom, $details];
     }
 }

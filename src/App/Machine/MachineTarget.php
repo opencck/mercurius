@@ -27,12 +27,12 @@ final class MachineTarget {
      * @param array<string, mixed> $args the call's arguments
      * @return array<string, mixed>|string the arguments with the machine fixed, or why there is none
      */
-    public function fix(array $args, string $asked, Member $principal, ParticipantPolicy $policy): array|string {
+    public function fix(array $args, string $asked, Member $member, ParticipantPolicy $policy): array|string {
         $place = $policy->mcpContext ?? '';
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $asked = trim($asked);
         $found = array_values(array_filter(
-            $this->machines->inContext($principal->id, $projectId),
+            $this->machines->inContext($member->id, $projectId),
             static fn(Machine $m): bool => (string) $m->id === $asked || strcasecmp($m->name, $asked) === 0,
         ));
         if ($found === []) {
@@ -44,7 +44,7 @@ final class MachineTarget {
         $m = $found[0];
         // spec: brief/connections.md#права-и-принадлежность — a machine of a project is for its members with write: a
         //       reader of the project reaches only a machine of their own
-        if ($policy->readOnly && $m->principalId !== $principal->id) {
+        if ($policy->readOnly && $m->memberId !== $member->id) {
             return sprintf(t('tool.machine_run.read_only'), $m->name, $m->id);
         }
         if ($m->status !== Machine::ACTIVE) {
@@ -53,6 +53,6 @@ final class MachineTarget {
         if (!$this->hub->online($m->id)) {
             return sprintf(t('machine.console.not_online'), $m->name, $m->id);
         }
-        return ['machine_id' => $m->id, 'machine_name' => $m->name, 'fingerprint' => $m->fingerprint, 'holder' => $m->principalId, 'caller' => $principal->id] + $args;
+        return ['machine_id' => $m->id, 'machine_name' => $m->name, 'fingerprint' => $m->fingerprint, 'holder' => $m->memberId, 'caller' => $member->id] + $args;
     }
 }

@@ -61,7 +61,7 @@ final class ExperienceSearchTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $scope = $this->audience->history($context->principal, $context->conversationId);
+        $scope = $this->audience->history($context->member, $context->conversationId);
         if ($scope === null) {
             return ToolResult::error(t('tool.experience_search.beseda_ne_naydena'));
         }

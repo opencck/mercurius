@@ -43,10 +43,10 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         }
     }
 
-    public function spokenBy(int $principalId, int $since, int $limit): array {
+    public function spokenBy(int $memberId, int $since, int $limit): array {
         $lines = [];
         foreach (array_reverse($this->spoken) as [$conversation, $content, $at]) {
-            if (($this->owners[$conversation] ?? $conversation) === $principalId && $at >= $since && count($lines) < $limit) {
+            if (($this->owners[$conversation] ?? $conversation) === $memberId && $at >= $since && count($lines) < $limit) {
                 $lines[] = [$content, $at];
             }
         }

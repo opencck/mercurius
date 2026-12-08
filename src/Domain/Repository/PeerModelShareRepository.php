@@ -11,11 +11,11 @@ namespace OpenCCK\Domain\Repository;
  */
 interface PeerModelShareRepository {
     /** @return bool false — the same grant is there already */
-    public function grant(?int $principalId, ?string $role, string $provider, ?string $model, int $by): bool;
+    public function grant(?int $memberId, ?string $role, string $provider, ?string $model, int $by): bool;
 
-    public function revoke(?int $principalId, ?string $role, string $provider, ?string $model): bool;
+    public function revoke(?int $memberId, ?string $role, string $provider, ?string $model): bool;
 
-    /** @return list<array{principal: ?int, role: ?string, provider: string, model: ?string}> in the order they were given */
+    /** @return list<array{member: ?int, role: ?string, provider: string, model: ?string}> in the order they were given */
     public function grants(): array;
 
     /** Sets or (null) takes off the alias of a model "provider:model". */
@@ -25,9 +25,9 @@ interface PeerModelShareRepository {
     public function aliases(): array;
 
     /** Sets a limit of a participant or a role; both null take it off. */
-    public function setLimit(?int $principalId, ?string $role, ?float $usd, ?int $tokens, string $period): void;
+    public function setLimit(?int $memberId, ?string $role, ?float $usd, ?int $tokens, string $period): void;
 
-    /** @return list<array{principal: ?int, role: ?string, usd: ?float, tokens: ?int, period: string}> */
+    /** @return list<array{member: ?int, role: ?string, usd: ?float, tokens: ?int, period: string}> */
     public function limits(): array;
 
     /**
@@ -37,17 +37,17 @@ interface PeerModelShareRepository {
      * spec: brief/network.md#отдающая-сторона
      * @return bool false — over a limit, nothing written
      */
-    public function reserve(int $principalId, int $periodStart, string $callKey, string $ref, string $servedAs, string $kind, string $paid, int $tokens, float $usd, ?int $limitTokens, ?float $limitUsd): bool;
+    public function reserve(int $memberId, int $periodStart, string $callKey, string $ref, string $servedAs, string $kind, string $paid, int $tokens, float $usd, ?int $limitTokens, ?float $limitUsd): bool;
 
     /**
      * Replaces the reserve of an open call by the fact, in the period of the reserve, and closes the call.
      *
      * @return bool false — no such open call
      */
-    public function settle(int $principalId, string $callKey, int $inputTokens, int $outputTokens, float $usd, string $paid, string $state, ?string $errorKind): bool;
+    public function settle(int $memberId, string $callKey, int $inputTokens, int $outputTokens, float $usd, string $paid, string $state, ?string $errorKind): bool;
 
     /** @return array{tokens: int, usd: float, reservedTokens: int, reservedUsd: float} */
-    public function usageOf(int $principalId, int $periodStart): array;
+    public function usageOf(int $memberId, int $periodStart): array;
 
     /**
      * Closes the calls open since before $before as lost and gives their reserves back.
@@ -57,22 +57,22 @@ interface PeerModelShareRepository {
     public function sweep(int $before): int;
 
     /** The state of a call by its key; null — no such call. */
-    public function callOf(int $principalId, string $callKey): ?string;
+    public function callOf(int $memberId, string $callKey): ?string;
 
     /** @return list<array{model: string, calls: int, tokens: int, usd: float}> by the name the model was called by */
-    public function callUsage(int $principalId, int $since): array;
+    public function callUsage(int $memberId, int $since): array;
 
     /**
      * Marks that the owner was told the limit of the participant is used up in the period.
      *
      * @return bool false — told already in this period
      */
-    public function markTold(int $principalId, int $periodStart): bool;
+    public function markTold(int $memberId, int $periodStart): bool;
 
     /**
      * What every participant called since a time, finished calls only.
      *
-     * @return list<array{principal: int, model: string, calls: int, tokens: int, usd: float}> by participant, then the name the model was called by
+     * @return list<array{member: int, model: string, calls: int, tokens: int, usd: float}> by participant, then the name the model was called by
      */
     public function givenUsage(int $since): array;
 

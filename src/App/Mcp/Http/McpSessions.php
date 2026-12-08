@@ -19,7 +19,7 @@ final class McpSessions {
     public const IDLE = 1800;
     private const PER_KEY = 10;
 
-    /** @var array<string, array{principal: int, fingerprint: string, tools: NetworkTools, listener: string, seen: int}> */
+    /** @var array<string, array{member: int, fingerprint: string, tools: NetworkTools, listener: string, seen: int}> */
     private array $sessions = [];
 
     /**
@@ -33,7 +33,7 @@ final class McpSessions {
     ) {}
 
     /** A new session of the agent and key; the oldest of the key goes when it has too many. */
-    public function open(int $principal, string $fingerprint): string {
+    public function open(int $member, string $fingerprint): string {
         $this->sweep();
         $mine = array_filter($this->sessions, static fn(array $s): bool => $s['fingerprint'] === $fingerprint);
         uasort($mine, static fn(array $a, array $b): int => $a['seen'] <=> $b['seen']);
@@ -43,9 +43,9 @@ final class McpSessions {
         $id = bin2hex(random_bytes(16));
         $buffer = new EventBuffer();
         $this->sessions[$id] = [
-            'principal' => $principal,
+            'member' => $member,
             'fingerprint' => $fingerprint,
-            'tools' => ($this->toolsOf)($principal, $fingerprint, $buffer),
+            'tools' => ($this->toolsOf)($member, $fingerprint, $buffer),
             'listener' => $this->listeners->listen($fingerprint, $buffer),
             'seen' => ($this->now)(),
         ];
@@ -53,10 +53,10 @@ final class McpSessions {
     }
 
     /** The tools of a session, only to its own agent and key; a request keeps the session open. */
-    public function tools(string $id, int $principal, string $fingerprint): ?NetworkTools {
+    public function tools(string $id, int $member, string $fingerprint): ?NetworkTools {
         $session = $this->sessions[$id] ?? null;
         $now = ($this->now)();
-        if ($session === null || $session['principal'] !== $principal || $session['fingerprint'] !== $fingerprint) {
+        if ($session === null || $session['member'] !== $member || $session['fingerprint'] !== $fingerprint) {
             return null;
         }
         if ($session['seen'] <= $now - self::IDLE) {

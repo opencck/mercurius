@@ -12,8 +12,8 @@ namespace OpenCCK\Domain\Repository;
  *
  * @psalm-type McpClient = array{id: string, name: string, redirects: list<string>}
  * @psalm-type McpLogin = array{clientId: string, redirect: string, state: string, challenge: string, resource: string, fingerprint: ?string, expiresAt: int}
- * @psalm-type McpCode = array{clientId: string, principal: int, fingerprint: string, redirect: string, challenge: string, resource: string, expiresAt: int}
- * @psalm-type McpToken = array{clientId: string, principal: int, fingerprint: string, resource: string, expiresAt: int}
+ * @psalm-type McpCode = array{clientId: string, member: int, fingerprint: string, redirect: string, challenge: string, resource: string, expiresAt: int}
+ * @psalm-type McpToken = array{clientId: string, member: int, fingerprint: string, resource: string, expiresAt: int}
  */
 interface McpOAuthRepository {
     /** @param list<string> $redirects */

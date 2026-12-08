@@ -33,7 +33,7 @@ final class ModelCalls {
     /** outcomes kept at most, the oldest go first */
     private const KEPT_MAX = 10_000;
 
-    /** @var array<string, array{deferred: DeferredFuture<array<string, mixed>>, cancel: DeferredCancellation, why: ?string, ref: string, kind: string}> by "principal|key" */
+    /** @var array<string, array{deferred: DeferredFuture<array<string, mixed>>, cancel: DeferredCancellation, why: ?string, ref: string, kind: string}> by "member|key" */
     private array $running = [];
     /** @var array<string, array{at: float, outcome: array<string, mixed>|ModelCallError}> */
     private array $kept = [];
@@ -55,8 +55,8 @@ final class ModelCalls {
      * @return Future<array<string, mixed>>|null
      * @throws ModelCallError reason busy with retryAfter
      */
-    public function admit(int $principalId, string $callKey, string $ref = '', string $kind = ''): ?Future {
-        $key = $principalId . '|' . $callKey;
+    public function admit(int $memberId, string $callKey, string $ref = '', string $kind = ''): ?Future {
+        $key = $memberId . '|' . $callKey;
         $now = ($this->clock)();
         $this->forget($now);
         if (isset($this->running[$key])) {
@@ -66,16 +66,16 @@ final class ModelCalls {
             $outcome = $this->kept[$key]['outcome'];
             return $outcome instanceof ModelCallError ? Future::error($outcome) : Future::complete($outcome);
         }
-        $mine = array_values(array_filter($this->started[$principalId] ?? [], static fn(float $at): bool => $at > $now - self::MINUTE));
-        $this->started[$principalId] = $mine;
-        $open = count(array_filter(array_keys($this->running), static fn(string $k): bool => str_starts_with($k, $principalId . '|')));
+        $mine = array_values(array_filter($this->started[$memberId] ?? [], static fn(float $at): bool => $at > $now - self::MINUTE));
+        $this->started[$memberId] = $mine;
+        $open = count(array_filter(array_keys($this->running), static fn(string $k): bool => str_starts_with($k, $memberId . '|')));
         if ($open >= self::CONCURRENT) {
             throw new ModelCallError('rate_limited', 'busy', 1.0, null, t('peer.models.busy'), A2a::ERR_BUSY);
         }
         if (count($mine) >= self::RATE) {
             throw new ModelCallError('rate_limited', 'busy', max(1.0, ceil($mine[0] + self::MINUTE - $now)), null, t('peer.models.busy'), A2a::ERR_BUSY);
         }
-        $this->started[$principalId][] = $now;
+        $this->started[$memberId][] = $now;
         /** @var DeferredFuture<array<string, mixed>> $deferred */
         $deferred = new DeferredFuture();
         $deferred->getFuture()->ignore();
@@ -84,23 +84,23 @@ final class ModelCalls {
     }
 
     /** The cancellation of a running call: it fires when the call is stopped from outside. */
-    public function cancellation(int $principalId, string $callKey): Cancellation {
-        return ($this->running[$principalId . '|' . $callKey]['cancel'] ?? new DeferredCancellation())->getCancellation();
+    public function cancellation(int $memberId, string $callKey): Cancellation {
+        return ($this->running[$memberId . '|' . $callKey]['cancel'] ?? new DeferredCancellation())->getCancellation();
     }
 
     /** Why the running call was stopped: a reason of ModelCallError (revoked) or null. */
-    public function whyStopped(int $principalId, string $callKey): ?string {
-        return $this->running[$principalId . '|' . $callKey]['why'] ?? null;
+    public function whyStopped(int $memberId, string $callKey): ?string {
+        return $this->running[$memberId . '|' . $callKey]['why'] ?? null;
     }
 
-    public function running(int $principalId, string $callKey): bool {
-        return isset($this->running[$principalId . '|' . $callKey]);
+    public function running(int $memberId, string $callKey): bool {
+        return isset($this->running[$memberId . '|' . $callKey]);
     }
 
     /** @return array<string, mixed>|ModelCallError|null the kept outcome */
-    public function kept(int $principalId, string $callKey): array|ModelCallError|null {
+    public function kept(int $memberId, string $callKey): array|ModelCallError|null {
         $this->forget(($this->clock)());
-        return $this->kept[$principalId . '|' . $callKey]['outcome'] ?? null;
+        return $this->kept[$memberId . '|' . $callKey]['outcome'] ?? null;
     }
 
     /**
@@ -108,8 +108,8 @@ final class ModelCalls {
      *
      * @param array<string, mixed>|ModelCallError $outcome
      */
-    public function finish(int $principalId, string $callKey, array|ModelCallError $outcome): void {
-        $key = $principalId . '|' . $callKey;
+    public function finish(int $memberId, string $callKey, array|ModelCallError $outcome): void {
+        $key = $memberId . '|' . $callKey;
         $call = $this->running[$key] ?? null;
         if ($call === null) {
             return;
@@ -122,8 +122,8 @@ final class ModelCalls {
         $outcome instanceof ModelCallError ? $call['deferred']->error($outcome) : $call['deferred']->complete($outcome);
     }
 
-    public function cancel(int $principalId, string $callKey, ?string $why = null): bool {
-        $key = $principalId . '|' . $callKey;
+    public function cancel(int $memberId, string $callKey, ?string $why = null): bool {
+        $key = $memberId . '|' . $callKey;
         if (!isset($this->running[$key])) {
             return false;
         }
@@ -133,22 +133,22 @@ final class ModelCalls {
     }
 
     /** @return array<string, array{ref: string, kind: string}> the running calls of a participant by their keys */
-    public function runningOf(int $principalId): array {
+    public function runningOf(int $memberId): array {
         $calls = [];
         foreach ($this->running as $key => $call) {
-            if (str_starts_with($key, $principalId . '|')) {
-                $calls[substr($key, strlen($principalId . '|'))] = ['ref' => $call['ref'], 'kind' => $call['kind']];
+            if (str_starts_with($key, $memberId . '|')) {
+                $calls[substr($key, strlen($memberId . '|'))] = ['ref' => $call['ref'], 'kind' => $call['kind']];
             }
         }
         return $calls;
     }
 
     /** Stops every running call of a participant: its key, admission or grant was taken back. */
-    public function cancelAllOf(int $principalId, string $why = 'revoked'): int {
+    public function cancelAllOf(int $memberId, string $why = 'revoked'): int {
         $stopped = 0;
         foreach (array_keys($this->running) as $key) {
-            if (str_starts_with($key, $principalId . '|')) {
-                $this->cancel($principalId, substr($key, strlen($principalId . '|')), $why);
+            if (str_starts_with($key, $memberId . '|')) {
+                $this->cancel($memberId, substr($key, strlen($memberId . '|')), $why);
                 $stopped++;
             }
         }

@@ -46,7 +46,7 @@ final class HttpSandboxClientTest extends AsyncTestCase {
         [$path, $auth, $body] = $this->http->sent[0];
         self::assertSame('/v1/exec', $path);
         self::assertSame('Bearer tok-0123456789abcdef', $auth);
-        self::assertSame(['principal_id' => 7, 'call_id' => 'c1', 'limits' => ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1], 'command' => 'ls', 'cwd' => 'src', 'timeout' => 30], $body);
+        self::assertSame(['member_id' => 7, 'call_id' => 'c1', 'limits' => ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1], 'command' => 'ls', 'cwd' => 'src', 'timeout' => 30], $body);
     }
 
     /**
@@ -62,7 +62,7 @@ final class HttpSandboxClientTest extends AsyncTestCase {
         self::assertSame('/stream/put', $path);
         self::assertSame('Bearer tok-0123456789abcdef', $auth);
         self::assertSame(['raw' => "\x00\x01mp4"], $body);
-        self::assertSame(['principal_id' => 7, 'call_id' => '', 'limits' => ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1], 'path' => 'video/a.mp4'], json_decode((string) $this->http->calls[0], true));
+        self::assertSame(['member_id' => 7, 'call_id' => '', 'limits' => ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1], 'path' => 'video/a.mp4'], json_decode((string) $this->http->calls[0], true));
     }
 
     /** spec: brief/agent-loop.md#песочница — a file is read by the stream too, not as base64 inside JSON */

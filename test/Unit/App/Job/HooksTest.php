@@ -44,7 +44,7 @@ final class HooksTest extends AsyncTestCase {
      */
     private function scheduler(ScriptedLlm $llm, int $tokens = 100_000, ?array $quiet = null): JobScheduler {
         $this->stack = new AgentStack($llm);
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         return $this->scheduler = new JobScheduler(
             $this->jobs,
@@ -52,7 +52,7 @@ final class HooksTest extends AsyncTestCase {
             $this->stack->runs,
             $this->stack->transcript,
             $this->stack->conversations,
-            $this->stack->principals,
+            $this->stack->members,
             $this->stack->policies,
             $this->stack->registry,
             $this->stack->channel,
@@ -66,7 +66,7 @@ final class HooksTest extends AsyncTestCase {
     }
 
     private function receiver(): HookReceiver {
-        return new HookReceiver($this->jobs, $this->scheduler, $this->vault, $this->stack->principals, new NullLogger(), fn(): DateTimeImmutable => $this->now);
+        return new HookReceiver($this->jobs, $this->scheduler, $this->vault, $this->stack->members, new NullLogger(), fn(): DateTimeImmutable => $this->now);
     }
 
     private function hookJob(): Job {

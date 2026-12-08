@@ -56,7 +56,7 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
  * @var OpenCCK\App\Settings\SettingsService $settingsService
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
  * @var OpenCCK\App\Service\PolicyService $policies
- * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
+ * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
  * @var OpenCCK\Infrastructure\Repository\PostgresRunMessageRepository $runMessages
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
@@ -72,7 +72,7 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
 $workers = new WorkerRunner($loop, $runs, $transcript, $conversations, $tools, $modelRoles, $agentSettings->workerMaxTurns, $agentSettings->workerTokenBudget, $logger, new ModelSelector($modelCatalog, $modelRoles, $routingDecisions, $logger, new PostgresModelReliabilityRepository($db)), $agentSettings->maxWorkersPerRun);
 // spec: brief/orchestration.md#белый-список-инструментов-воркера — a worker gets only tools of the white list
 $workers->allowOnly(explode(',', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_WORKER_TOOLS') ?? implode(',', WorkerRunner::ALLOWED)));
-$background = new BackgroundDelegations($workers, new PostgresDelegationRepository($db), $runs, $principals, $policies, $logger);
+$background = new BackgroundDelegations($workers, new PostgresDelegationRepository($db), $runs, $members, $policies, $logger);
 $delegateTask = new DelegateTaskTool($workers, $background);
 // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job run waits for its workers: a late report has nobody to reach
 $delegateTask->foregroundIn(static fn(int $conversationId): bool => $conversations->meta($conversationId)?->channel === \OpenCCK\App\Job\JobScheduler::CHANNEL);
@@ -83,7 +83,7 @@ $scheduler = new RunScheduler(
     $runs,
     $transcript,
     $conversations,
-    $principals,
+    $members,
     $policies,
     $channel,
     $llmSettings->model,
@@ -156,12 +156,12 @@ try {
 $projectRepository = new PostgresProjectRepository($db);
 // spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the facts of the active project of a chat, for
 // those who may see the project
-$audience = new ConversationAudience($conversations, $ownerDirectory->formerOwners(...), static function (\OpenCCK\Domain\Entity\Member $principal, string $channel, string $chatId, string $threadId) use ($projectRepository): ?int {
-    if (!$principal->role->may(\OpenCCK\Domain\Entity\Permission::Projects)) {
+$audience = new ConversationAudience($conversations, $ownerDirectory->formerOwners(...), static function (\OpenCCK\Domain\Entity\Member $member, string $channel, string $chatId, string $threadId) use ($projectRepository): ?int {
+    if (!$member->role->may(\OpenCCK\Domain\Entity\Permission::Projects)) {
         return null;
     }
     $project = $projectRepository->active($channel, $chatId, $threadId);
-    return $project !== null && $project->visibleTo($principal) ? $project->id : null;
+    return $project !== null && $project->visibleTo($member) ? $project->id : null;
 });
 $memoryContext = new MemoryContext($memoryStore, $recall);
 $scheduler->useMemory($memoryContext, $audience);
@@ -179,19 +179,19 @@ $contextMemory = null;
 if ($sandbox !== null) {
     $contextMemory = new \OpenCCK\App\Agent\ContextMemory(
         $sandbox,
-        static function (int $principalId) use ($principals, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
-            $principal = $principals->find($principalId);
-            return $principal === null ? null : $policies->forPrincipal($principal)->sandbox;
+        static function (int $memberId) use ($members, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
+            $member = $members->find($memberId);
+            return $member === null ? null : $policies->forMember($member)->sandbox;
         },
         $projectRepository,
-        static fn(): ?int => $ownerDirectory->principal()?->id,
+        static fn(): ?int => $ownerDirectory->member()?->id,
     );
-    $scheduler->useMemoryFile(static function (\OpenCCK\Domain\Entity\Member $principal) use ($contextMemory): string {
-        $place = $contextMemory->personal($principal);
+    $scheduler->useMemoryFile(static function (\OpenCCK\Domain\Entity\Member $member) use ($contextMemory): string {
+        $place = $contextMemory->personal($member);
         return $place === null ? '' : $contextMemory->read($place);
     }, $memorySettings->fileLimit);
-    $scheduler->usePlaceMemory(static function (\OpenCCK\Domain\Entity\Member $principal, string $channel, string $chatId, string $threadId, bool $private) use ($contextMemory): string {
-        $place = $contextMemory->shared($principal, $channel, $chatId, $threadId, $private);
+    $scheduler->usePlaceMemory(static function (\OpenCCK\Domain\Entity\Member $member, string $channel, string $chatId, string $threadId, bool $private) use ($contextMemory): string {
+        $place = $contextMemory->shared($member, $channel, $chatId, $threadId, $private);
         return $place === null ? '' : $contextMemory->read($place);
     });
 }
@@ -207,14 +207,14 @@ $proposals = new Proposals(
     // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — «завтра» of a fact gets its date, by the owner's day
     static fn(): DateTimeImmutable => new DateTimeImmutable('now', new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'OWNER_TIMEZONE') ?? '+03:00')),
 );
-$memoryCards = new MemoryCards($proposals, $memoryStore, $channel, $ownerDirectory, $principals, $logger);
+$memoryCards = new MemoryCards($proposals, $memoryStore, $channel, $ownerDirectory, $members, $logger);
 $proposals->onForget($memoryCards->forgotten(...));
 // spec: brief/memory.md#консолидация-dreaming — the card says on how many days the person said it, by their own messages
 $corroboration = new \Mercurius\Memory\App\Corroboration($textAnalyzer);
-$memoryCards->useCorroboration(static function (int $principalId, string $text) use ($corroboration, $transcript): int {
+$memoryCards->useCorroboration(static function (int $memberId, string $text) use ($corroboration, $transcript): int {
     $zone = new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'OWNER_TIMEZONE') ?? '+03:00');
     $since = time() - \Mercurius\Memory\App\Corroboration::WINDOW_DAYS * 86400;
-    return $corroboration->days($text, $transcript->spokenBy($principalId, $since, \Mercurius\Memory\App\Corroboration::LINES), $zone);
+    return $corroboration->days($text, $transcript->spokenBy($memberId, $since, \Mercurius\Memory\App\Corroboration::LINES), $zone);
 });
 // spec: brief/memory.md#факты — every N turns a cheap model proposes facts through the owner's card
 $factNudgeTurns = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEMORY_NUDGE_TURNS');
@@ -243,7 +243,7 @@ if ($contextMemory !== null) {
         $conversations,
         $audience,
         $channel,
-        $principals,
+        $members,
         $ownerDirectory,
         static fn(): bool => $settingsService->current('MEMORY_RULES_NOTICE') === '1',
         $logger,

@@ -469,7 +469,7 @@ final class WorkerRunner {
         try {
             $this->experience->add(new Experience(
                 $parent->conversationId,
-                $parent->principal->id,
+                $parent->member->id,
                 $report->runId,
                 $task->goal,
                 $task->role,
@@ -814,7 +814,7 @@ final class WorkerRunner {
             } else {
                 // a correction turn goes on in the worker's own conversation, after its answer
                 if ($conversation === null) {
-                    $conversation = $this->conversations->openConversation($parent->principal->id, 'worker', $chat);
+                    $conversation = $this->conversations->openConversation($parent->member->id, 'worker', $chat);
                     $this->conversations->setMeta($conversation, $prompt, $model);
                 }
                 // The worker ends by its own deadline, with its own summary, before the orchestrator runs out of time.
@@ -825,7 +825,7 @@ final class WorkerRunner {
                     $orchestrator->limits->toolTimeout,
                 );
                 // spec: brief/orchestration.md#усилие-и-модель-воркера — the part's role and effort, in the orchestrator's context
-                $run = $this->runs->start($conversation, $parent->principal->id, $model, $limits, $orchestrator->id, null, $task->role, $task->reasoningEffort, $orchestrator->effortScope);
+                $run = $this->runs->start($conversation, $parent->member->id, $model, $limits, $orchestrator->id, null, $task->role, $task->reasoningEffort, $orchestrator->effortScope);
                 if ($run === null) {
                     return new WorkerReport($index, null, 'failed', $model, 0, 0, '', t('delegation.worker_runner.ne_udalos_nachat_zapusk_vorkera'), StopReason::InternalError);
                 }
@@ -836,7 +836,7 @@ final class WorkerRunner {
             }
             // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a worker is in its parent's context
             $policy = (new ParticipantPolicy($this->tools($parent, $task), $limits, $parent->policy?->sandbox, false, $readOnly || $task->mode === 'read', false))->withMcpContext($parent->policy?->mcpContext, holder: $parent->policy?->holder);
-            $final = $this->loop->run($run, $policy, $parent->principal, new SilentObserver(), $parent->cancellation);
+            $final = $this->loop->run($run, $policy, $parent->member, new SilentObserver(), $parent->cancellation);
         } catch (Throwable $e) {
             $this->logger->error('Worker failed to run', ['parent' => $orchestrator->id, 'task' => $index, 'error' => $e::class]);
             $spent = 0;

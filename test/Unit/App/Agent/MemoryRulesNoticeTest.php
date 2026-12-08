@@ -32,7 +32,7 @@ final class MemoryRulesNoticeTest extends AsyncTestCase {
     private FakeChannel $channel;
     private InMemoryMemoryRuleRepository $rules;
     private InMemoryConversationRepository $conversations;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private Member $owner;
     private bool $on = true;
     private MemoryRulesNotice $notice;
@@ -43,16 +43,16 @@ final class MemoryRulesNoticeTest extends AsyncTestCase {
         $this->channel = new FakeChannel();
         $this->rules = new InMemoryMemoryRuleRepository();
         $this->conversations = new InMemoryConversationRepository();
-        $this->principals = new InMemoryMemberRepository();
-        $this->owner = $this->principals->ensureOwner('telegram', '100', 'Owner');
+        $this->members = new InMemoryMemberRepository();
+        $this->owner = $this->members->ensureOwner('telegram', '100', 'Owner');
         $this->notice = new MemoryRulesNotice(
             new ContextMemory($this->sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), new InMemoryProjectRepository(), fn(): int => $this->owner->id),
             $this->rules,
             $this->conversations,
             new ConversationAudience($this->conversations),
             $this->channel,
-            $this->principals,
-            new OwnerDirectory($this->principals, 'telegram', '100'),
+            $this->members,
+            new OwnerDirectory($this->members, 'telegram', '100'),
             fn(): bool => $this->on,
             new NullLogger(),
         );

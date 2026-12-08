@@ -120,7 +120,7 @@ final class McpManageTool implements Tool, GrantKeyed {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $who = $context->principal;
+        $who = $context->member;
         // mine — the caller's own file, whatever project the chat is in
         $here = $context->policy->mcpContext ?? 'member:' . $who->id;
         $where = Args::string($args, 'context') ?? $here;

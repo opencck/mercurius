@@ -12,7 +12,7 @@ use OpenCCK\Domain\Job\Job;
  */
 interface JobRepository {
     /** @param string|null $origin the outside data the run that sets the job up had read */
-    public function create(int $principalId, string $channel, string $chatId, string $title, string $prompt, string $schedule, ?DateTimeImmutable $nextRunAt, ?string $origin = null, string $threadId = ''): Job;
+    public function create(int $memberId, string $channel, string $chatId, string $title, string $prompt, string $schedule, ?DateTimeImmutable $nextRunAt, ?string $origin = null, string $threadId = ''): Job;
 
     /** The owner trusts the source of the job, or no longer does. */
     public function setTrusted(int $id, bool $trusted): bool;
@@ -45,14 +45,14 @@ interface JobRepository {
      * Jobs that ran and are over (a one-off job after its run), newest first: they stay visible for a while, so nobody
      * takes a finished job for one that never was.
      *
-     * @param ?int $principalId null — of everyone
+     * @param ?int $memberId null — of everyone
      * @param list<int> $projectIds also the jobs of these projects
      * @return list<Job>
      */
-    public function finished(?int $principalId, array $projectIds, DateTimeImmutable $since): array;
+    public function finished(?int $memberId, array $projectIds, DateTimeImmutable $since): array;
 
     /** @return list<Job> active and paused jobs of a participant (all of them for null), newest first */
-    public function list(?int $principalId): array;
+    public function list(?int $memberId): array;
 
     /** @return list<Job> active jobs due by $now that are not running */
     public function due(DateTimeImmutable $now, int $limit): array;

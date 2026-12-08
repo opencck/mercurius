@@ -19,7 +19,7 @@ final class PostgresDelegationStoreTest extends DelegationStoreContract {
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
-        [$this->principalId, $this->conversationId] = TestDatabase::conversation($this->db);
+        [$this->memberId, $this->conversationId] = TestDatabase::conversation($this->db);
         $this->delegations = new PostgresDelegationRepository($this->db);
         $this->runs = new PostgresRunRepository($this->db);
     }

@@ -18,11 +18,11 @@ final class InMemoryConversationRepository implements ConversationRepository {
     /** @var array<int, Compaction> */
     public array $compactions = [];
 
-    public function openConversation(int $principalId, string $channel, string $chatId, string $threadId = ''): int {
+    public function openConversation(int $memberId, string $channel, string $chatId, string $threadId = ''): int {
         $key = $channel . ':' . $chatId . ':' . $threadId;
         if (!isset($this->open[$key])) {
             $this->open[$key] = $this->next++;
-            $this->meta[$this->open[$key]] = new ConversationMeta($this->open[$key], $principalId, $channel, $chatId, null, null, $threadId);
+            $this->meta[$this->open[$key]] = new ConversationMeta($this->open[$key], $memberId, $channel, $chatId, null, null, $threadId);
         }
         return $this->open[$key];
     }
@@ -81,14 +81,14 @@ final class InMemoryConversationRepository implements ConversationRepository {
     public function switchModel(int $conversationId, string $model): void {
         $meta = $this->meta[$conversationId] ?? null;
         if ($meta !== null && in_array($conversationId, $this->open, true)) {
-            $this->meta[$conversationId] = new ConversationMeta($meta->id, $meta->principalId, $meta->channel, $meta->chatId, $meta->systemPrompt, $model, $meta->threadId, $meta->context);
+            $this->meta[$conversationId] = new ConversationMeta($meta->id, $meta->memberId, $meta->channel, $meta->chatId, $meta->systemPrompt, $model, $meta->threadId, $meta->context);
         }
     }
 
     public function setContext(int $conversationId, ?string $context): void {
         $meta = $this->meta[$conversationId] ?? null;
         if ($meta !== null) {
-            $this->meta[$conversationId] = new ConversationMeta($meta->id, $meta->principalId, $meta->channel, $meta->chatId, $meta->systemPrompt, $meta->model, $meta->threadId, $context);
+            $this->meta[$conversationId] = new ConversationMeta($meta->id, $meta->memberId, $meta->channel, $meta->chatId, $meta->systemPrompt, $meta->model, $meta->threadId, $context);
         }
     }
 
@@ -102,7 +102,7 @@ final class InMemoryConversationRepository implements ConversationRepository {
         $this->promptVersions[$conversationId] ??= $promptVersion;
         $meta = $this->meta[$conversationId];
         if ($meta->systemPrompt === null) {
-            $this->meta[$conversationId] = new ConversationMeta($meta->id, $meta->principalId, $meta->channel, $meta->chatId, $systemPrompt, $model, $meta->threadId, $meta->context);
+            $this->meta[$conversationId] = new ConversationMeta($meta->id, $meta->memberId, $meta->channel, $meta->chatId, $systemPrompt, $model, $meta->threadId, $meta->context);
         }
     }
 }

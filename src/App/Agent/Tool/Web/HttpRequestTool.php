@@ -58,7 +58,7 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         private readonly ?\Closure $cookieScope = null,
         /** @var (\Closure(int, \OpenCCK\Domain\Entity\Member): ?int)|null the project of a conversation where the participant may change things; null — no secrets of projects */
         private readonly ?\Closure $projectOf = null,
-        private readonly ?\OpenCCK\Domain\Repository\MemberRepository $principals = null,
+        private readonly ?\OpenCCK\Domain\Repository\MemberRepository $members = null,
     ) {
         $this->cookies = $cookies ?? new \OpenCCK\Infrastructure\Repository\InMemoryHttpCookieRepository();
     }
@@ -102,10 +102,10 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
      *
      * spec: brief/participants.md#секреты-проекта
      */
-    public function prepareIn(array $args, \OpenCCK\Domain\Entity\Member $principal, int $conversationId, \Amp\Cancellation $cancellation): array {
+    public function prepareIn(array $args, \OpenCCK\Domain\Entity\Member $member, int $conversationId, \Amp\Cancellation $cancellation): array {
         unset($args[self::SECRET_OWNER], $args[self::SECRET_PROJECT]);
         $vault = $this->vault;
-        $project = $this->projectOf === null || $vault === null ? null : ($this->projectOf)($conversationId, $principal);
+        $project = $this->projectOf === null || $vault === null ? null : ($this->projectOf)($conversationId, $member);
         $host = parse_url(Args::string($args, 'url') ?? '', PHP_URL_HOST);
         if ($vault === null || $project === null || !is_string($host) || $host === '') {
             return $args;
@@ -121,7 +121,7 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
     }
 
     public function decider(array $args): ?\OpenCCK\Domain\Entity\Member {
-        return isset($args[self::SECRET_OWNER]) && is_int($args[self::SECRET_OWNER]) ? $this->principals?->find($args[self::SECRET_OWNER]) : null;
+        return isset($args[self::SECRET_OWNER]) && is_int($args[self::SECRET_OWNER]) ? $this->members?->find($args[self::SECRET_OWNER]) : null;
     }
 
     public function danger(array $args): DangerClass {
@@ -276,17 +276,17 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
             // spec: brief/participants.md#секреты-проекта — a secret of the project first, for its site, while the caller still works there
             $project = isset($args[self::SECRET_PROJECT]) && is_int($args[self::SECRET_PROJECT]) ? $args[self::SECRET_PROJECT] : null;
             $host = parse_url($url, PHP_URL_HOST);
-            if ($project !== null && is_string($host) && $this->projectOf !== null && ($this->projectOf)($context->conversationId, $context->principal) === $project) {
+            if ($project !== null && is_string($host) && $this->projectOf !== null && ($this->projectOf)($context->conversationId, $context->member) === $project) {
                 $value = $this->vault?->revealShared($name, $project, $host);
             }
-            $value ??= $this->vault?->reveal($name, $context->principal);
+            $value ??= $this->vault?->reveal($name, $context->member);
             $layers = $this->layers;
             if ($value === null && $layers !== null) {
-                $in = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId, $context->principal);
-                $value = $layers($name, $in === null ? 'member:' . $context->principal->id : 'project:' . $in);
+                $in = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId, $context->member);
+                $value = $layers($name, $in === null ? 'member:' . $context->member->id : 'project:' . $in);
             }
             if ($value === null) {
-                $names = $this->vault === null ? [] : array_column($this->vault->names($context->principal), 'name');
+                $names = $this->vault === null ? [] : array_column($this->vault->names($context->member), 'name');
                 return ToolResult::error(sprintf(t('tool.http_request.no_secret'), $name, $names === [] ? '—' : implode(', ', $names)));
             }
             $values[$name] = $value;
@@ -316,7 +316,7 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
             $header = trim(Args::string($args, 'secret_header') ?? '');
             $headers[$header === '' ? 'Authorization' : $header] = $header === '' ? 'Bearer ' . $values[$secretName] : $values[$secretName];
         }
-        $scope = $this->cookieScope === null ? 'p' . $context->principal->id : ($this->cookieScope)($context);
+        $scope = $this->cookieScope === null ? 'p' . $context->member->id : ($this->cookieScope)($context);
 
         // the owner allowed this call: its internal host, and no other, is let through
         $permitted = $context->approved ? $this->internalHost($args) : null;

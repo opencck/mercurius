@@ -28,17 +28,17 @@ final class PostgresReasoningEffortRepositoryTest extends AsyncTestCase {
     public function testEffortsAreKeptByScopeAndRoleAndLifted(): void {
         $efforts = new PostgresReasoningEffortRepository($this->db);
         $project = EffortScope::project(random_int(1_000_000, 9_000_000));
-        $principal = EffortScope::principal($project->id);
+        $member = EffortScope::member($project->id);
         self::assertSame([], $efforts->get($project));
 
         $efforts->set($project, 'main', 'high');
         $efforts->set($project, 'main', 'max');
         $efforts->set($project, 'cheap', 'low');
-        $efforts->set($principal, 'strong', 'xhigh');
+        $efforts->set($member, 'strong', 'xhigh');
         $efforts->set(EffortScope::owners(), 'strong', 'medium');
 
         self::assertSame(['cheap' => 'low', 'main' => 'max'], $efforts->get($project));
-        self::assertSame(['strong' => 'xhigh'], $efforts->get($principal));
+        self::assertSame(['strong' => 'xhigh'], $efforts->get($member));
         self::assertSame('medium', $efforts->get(EffortScope::owners())['strong'] ?? null);
 
         $efforts->set($project, 'main', null);
@@ -47,10 +47,10 @@ final class PostgresReasoningEffortRepositoryTest extends AsyncTestCase {
     }
 
     public function testARunKeepsItsRoleEffortAndScope(): void {
-        [$principal, $conversation] = TestDatabase::conversation($this->db);
+        [$member, $conversation] = TestDatabase::conversation($this->db);
         $runs = new \OpenCCK\Infrastructure\Repository\PostgresRunRepository($this->db);
 
-        $run = $runs->start($conversation, $principal, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), null, null, 'strong', 'max', 'project:12');
+        $run = $runs->start($conversation, $member, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), null, null, 'strong', 'max', 'project:12');
 
         self::assertNotNull($run);
         $found = $runs->find($run->id);

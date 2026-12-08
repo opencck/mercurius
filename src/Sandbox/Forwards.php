@@ -18,7 +18,7 @@ use function Mercurius\I18n\t;
  * spec: brief/connections.md#сеть-через-машину
  */
 final class Forwards {
-    public const PER_PRINCIPAL = 4;
+    public const PER_MEMBER = 4;
     public const TOTAL = 64;
     public const TTL_MAX = 480 * 60;
     private const RELAY = '/app/bootstrap/forward-relay.php';
@@ -37,15 +37,15 @@ final class Forwards {
      * @return array{id: string, socket: string}
      * @throws SandboxError
      */
-    public function open(int $principalId, SandboxLimits $limits, string $name, string $host, int $port, int $ttl, array $door): array {
+    public function open(int $memberId, SandboxLimits $limits, string $name, string $host, int $port, int $ttl, array $door): array {
         $this->reap();
         if (preg_match('~^[a-z0-9][a-z0-9._-]{0,63}$~', $name) !== 1 || preg_match('~^[a-z0-9.:-]{1,253}$~', $host) !== 1 || $port < 1 || $port > 65535
             || preg_match('~^[a-z0-9.-]{1,253}$~', $door['host']) !== 1 || $door['port'] < 1 || $door['port'] > 65535) {
             throw new SandboxError(t('sandbox.forwards.bad'), 400);
         }
-        $own = array_filter($this->open, static fn(array $f): bool => $f['session']->principalId === $principalId);
-        if (count($own) >= self::PER_PRINCIPAL || count($this->open) >= self::TOTAL) {
-            throw new SandboxError(sprintf(t('sandbox.forwards.too_many'), self::PER_PRINCIPAL), 429);
+        $own = array_filter($this->open, static fn(array $f): bool => $f['session']->memberId === $memberId);
+        if (count($own) >= self::PER_MEMBER || count($this->open) >= self::TOTAL) {
+            throw new SandboxError(sprintf(t('sandbox.forwards.too_many'), self::PER_MEMBER), 429);
         }
         foreach ($own as $f) {
             if ($f['name'] === $name) {
@@ -53,7 +53,7 @@ final class Forwards {
             }
         }
         $ttl = max(60, min(self::TTL_MAX, $ttl));
-        $this->users->ensure($principalId);
+        $this->users->ensure($memberId);
         $id = bin2hex(random_bytes(16));
         $command = sprintf('exec php %s %s %s %d %d', self::RELAY, escapeshellarg($name), escapeshellarg($host), $port, $ttl);
         $secret = json_encode(['host' => $door['host'], 'port' => $door['port'], 'login' => $door['login'], 'password' => $door['password']], JSON_THROW_ON_ERROR) . "\n";
@@ -62,10 +62,10 @@ final class Forwards {
         $relayLimits = new SandboxLimits($limits->diskBytes, $limits->processes, 3600, 256 << 20, 1);
         $session = new StreamSession(
             $id,
-            $principalId,
-            $this->runner->streamArgv($principalId, $relayLimits, $this->workspace->home($principalId)),
-            $this->workspace->home($principalId),
-            $this->runner->baseEnv($principalId),
+            $memberId,
+            $this->runner->streamArgv($memberId, $relayLimits, $this->workspace->home($memberId)),
+            $this->workspace->home($memberId),
+            $this->runner->baseEnv($memberId),
             65_536,
             prelude: CommandRunner::input($command, $secret),
         );
@@ -88,9 +88,9 @@ final class Forwards {
         return ['id' => $id, 'socket' => '.machines/' . $name . '.sock'];
     }
 
-    public function close(int $principalId, string $id): bool {
+    public function close(int $memberId, string $id): bool {
         $f = $this->open[$id] ?? null;
-        if ($f === null || $f['session']->principalId !== $principalId) {
+        if ($f === null || $f['session']->memberId !== $memberId) {
             return false;
         }
         $f['session']->stop();
@@ -99,10 +99,10 @@ final class Forwards {
     }
 
     /** @return list<array{id: string, name: string, until: int, running: bool}> */
-    public function of(int $principalId): array {
+    public function of(int $memberId): array {
         $out = [];
         foreach ($this->open as $id => $f) {
-            if ($f['session']->principalId === $principalId) {
+            if ($f['session']->memberId === $memberId) {
                 $out[] = ['id' => $id, 'name' => $f['name'], 'until' => (int) $f['until'], 'running' => $f['session']->running()];
             }
         }

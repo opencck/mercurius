@@ -33,7 +33,7 @@ final class BanList implements CallbackHandler {
 
     public function __construct(
         private readonly ApprovalRepository $approvals,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Channel $channel,
         private readonly LoggerInterface $logger,
         private readonly ?ProjectRepository $projects = null,
@@ -59,7 +59,7 @@ final class BanList implements CallbackHandler {
     private function set(Member $who, array $parts): string {
         $kind = strtolower($parts[0] ?? '');
         $target = $parts[1] ?? '';
-        $principalId = $kind === 'participant' ? $this->participant($target) : null;
+        $memberId = $kind === 'participant' ? $this->participant($target) : null;
         $area = match ($kind) {
             'all', 'participant' => '',
             'project' => $this->project($who, $target),
@@ -67,7 +67,7 @@ final class BanList implements CallbackHandler {
             default => null,
         };
         $rest = array_slice($parts, $kind === 'all' ? 1 : 2);
-        if (($kind === 'participant' && $principalId === null) || $area === null || $rest === []) {
+        if (($kind === 'participant' && $memberId === null) || $area === null || $rest === []) {
             return t('agent.bans.usage');
         }
         // spec: brief/agent-loop.md#запреты — the owner of a project bans in their project only
@@ -78,8 +78,8 @@ final class BanList implements CallbackHandler {
         if ($key === null) {
             return t('agent.bans.usage');
         }
-        $ban = $this->approvals->addBan($principalId, $area, $key, null, $who->id);
-        $this->logger->info('Ban saved by command', ['ban' => $ban->id, 'area' => $area, 'participant' => $principalId]);
+        $ban = $this->approvals->addBan($memberId, $area, $key, null, $who->id);
+        $this->logger->info('Ban saved by command', ['ban' => $ban->id, 'area' => $area, 'participant' => $memberId]);
         return sprintf(t('agent.bans.set'), $ban->id, GrantKeys::label($key), $this->scope($ban));
     }
 
@@ -129,7 +129,7 @@ final class BanList implements CallbackHandler {
         if ($project === null || $project->ownerId !== $who->id) {
             return false;
         }
-        $setter = $ban->createdBy === null ? null : $this->principals->find($ban->createdBy);
+        $setter = $ban->createdBy === null ? null : $this->members->find($ban->createdBy);
         return $setter === null || !$setter->isOwner();
     }
 
@@ -161,7 +161,7 @@ final class BanList implements CallbackHandler {
 
     /** spec: brief/agent-loop.md#запреты — a ban is lifted from the list by its button */
     public function handleCallback(IncomingCallback $callback): void {
-        $who = $this->principals->findByIdentity($callback->channel, $callback->userId);
+        $who = $this->members->findByIdentity($callback->channel, $callback->userId);
         if (preg_match('~^bn:x:(\d+)$~', $callback->data, $m) !== 1 || $who === null) {
             $this->channel->answerCallback($callback->callbackId);
             return;
@@ -176,7 +176,7 @@ final class BanList implements CallbackHandler {
 
     private function scope(Ban $ban): string {
         return match (true) {
-            $ban->principalId !== null => sprintf(t('agent.bans.scope_participant'), $this->principals->find($ban->principalId)->displayName ?? ('#' . $ban->principalId)),
+            $ban->memberId !== null => sprintf(t('agent.bans.scope_participant'), $this->members->find($ban->memberId)->displayName ?? ('#' . $ban->memberId)),
             str_starts_with($ban->area, 'project:') => sprintf(t('agent.bans.scope_project'), $this->projects?->find((int) substr($ban->area, 8))->name ?? $ban->area),
             str_starts_with($ban->area, 'job:') => sprintf(t('agent.bans.scope_job'), substr($ban->area, 4)),
             default => t('agent.bans.scope_all'),
@@ -186,11 +186,11 @@ final class BanList implements CallbackHandler {
     private function participant(string $who): ?int {
         $id = ltrim($who, '#');
         if (ctype_digit($id)) {
-            return $this->principals->find((int) $id)?->id;
+            return $this->members->find((int) $id)?->id;
         }
-        foreach ($this->principals->all() as $principal) {
-            if ($who !== '' && mb_strtolower((string) $principal->displayName) === mb_strtolower($who)) {
-                return $principal->id;
+        foreach ($this->members->all() as $member) {
+            if ($who !== '' && mb_strtolower((string) $member->displayName) === mb_strtolower($who)) {
+                return $member->id;
             }
         }
         return null;

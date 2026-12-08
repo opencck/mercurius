@@ -41,18 +41,18 @@ final class TestDatabase {
     /**
      * Creates a participant and a conversation.
      *
-     * @return array{int, int} [principalId, conversationId]
+     * @return array{int, int} [memberId, conversationId]
      */
     public static function conversation(PostgresConnection $db, string $chatId = '1'): array {
-        $principal = $db->execute("INSERT INTO principals (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
-        $principalId = $principal['id'] ?? null;
-        Assert::assertIsInt($principalId);
+        $member = $db->execute("INSERT INTO members (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
+        $memberId = $member['id'] ?? null;
+        Assert::assertIsInt($memberId);
         $conversation = $db->execute(
-            "INSERT INTO conversations (principal_id, channel, chat_id) VALUES (?, 'test', ?) RETURNING id",
-            [$principalId, $chatId],
+            "INSERT INTO conversations (member_id, channel, chat_id) VALUES (?, 'test', ?) RETURNING id",
+            [$memberId, $chatId],
         )->fetchRow();
         $conversationId = $conversation['id'] ?? null;
         Assert::assertIsInt($conversationId);
-        return [$principalId, $conversationId];
+        return [$memberId, $conversationId];
     }
 }

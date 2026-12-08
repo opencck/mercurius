@@ -56,7 +56,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     /** @param positive-int $timeoutSeconds AGENT_APPROVAL_TIMEOUT */
     public function __construct(
         private readonly ApprovalRepository $approvals,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Channel $channel,
         private readonly OwnerDirectory|string $ownerChatId,
         private readonly int $timeoutSeconds,
@@ -77,7 +77,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $this->resume = $resume;
     }
 
-    public function request(Run $run, ValidatedCall $call, Member $principal, ?Member $decider = null): void {
+    public function request(Run $run, ValidatedCall $call, Member $member, ?Member $decider = null): void {
         // spec: brief/skills-mcp.md#ящики-участников-и-проектов — the card of a participant's own thing goes to that participant
         $chat = $decider === null ? OwnerDirectory::chat($this->ownerChatId) : $this->privateChat($decider);
         $args = $call->args ?? [];
@@ -89,11 +89,11 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $summary = $label . "\n" . $call->call->name . ' ' . $shown;
         // ref: references/hermes-agent/tools/approval.py@e96221fa:L64-L111 (denial circuit breaker) — after three refusals in
         //      a row the answer is a hard stop; here the owner is not asked a fourth time about exactly the same action
-        $refusedBefore = $this->approvals->deniedInARow($principal->id, $summary, new DateTimeImmutable('-1 day'));
+        $refusedBefore = $this->approvals->deniedInARow($member->id, $summary, new DateTimeImmutable('-1 day'));
         $approval = $this->approvals->create(
             $run->id,
             $call->call->id,
-            $principal->id,
+            $member->id,
             $call->call->name,
             $summary,
             $key,
@@ -129,7 +129,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $label,
             $call->call->name,
             $unreadable ? t('agent.approval_service.pokazat_tselikom_ne_udalos_podtverdit') : ($inFile ? t('agent.approval_service.tselikom_v_fayle_vyshe') : $shown),
-            $principal->displayName ?? (t('agent.approval_service.uchastnik') . $principal->id),
+            $member->displayName ?? (t('agent.approval_service.uchastnik') . $member->id),
             (new DateTimeImmutable(sprintf('+%d seconds', $this->timeoutSeconds)))->setTimezone(new \DateTimeZone('UTC'))->format('H:i'),
         );
         if ($run->outside !== null) {
@@ -200,7 +200,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         if ($this->participantChannel === null || $decider->isAgent()) {
             return null;
         }
-        return \OpenCCK\App\Service\HomeChannel::chatOf($this->participantChannel, $this->principals->externalId($decider->id, $this->participantChannel));
+        return \OpenCCK\App\Service\HomeChannel::chatOf($this->participantChannel, $this->members->externalId($decider->id, $this->participantChannel));
     }
 
     /**
@@ -241,7 +241,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     }
 
     private function list(): GrantList {
-        return new GrantList($this->approvals, $this->principals);
+        return new GrantList($this->approvals, $this->members);
     }
 
     public function handleCallback(IncomingCallback $callback): void {
@@ -273,7 +273,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $id = (int) $match[1];
         $approval = $this->approvals->find($id);
         $refused = in_array($match[2], ['d', 'n', 'm'], true);
-        $presser = $this->principals->findByIdentity($callback->channel, $callback->userId)?->id;
+        $presser = $this->members->findByIdentity($callback->channel, $callback->userId)?->id;
         $decided = $approval === null ? null : $this->approvals->decide(
             $id,
             $refused ? ApprovalStatus::Denied : ApprovalStatus::Approved,
@@ -290,7 +290,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $key = $match[2] === 'm' ? ($decided->wideKey ?? $decided->grantKey) : $decided->grantKey;
             if ($key !== null) {
                 $words = $key === $decided->grantKey ? mb_substr(explode("\n", $decided->summary, 2)[0], 0, 200) : null;
-                $this->approvals->addBan($decided->principalId, '', $key, $words === '' ? null : $words, $presser);
+                $this->approvals->addBan($decided->memberId, '', $key, $words === '' ? null : $words, $presser);
                 $this->logger->info('Ban saved from a card', ['key' => $key]);
             }
             $this->channel->answerCallback($callback->callbackId, t('agent.bans.saved_short'));
@@ -311,7 +311,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         if ($saved !== null) {
             // spec: brief/agent-loop.md#список-разрешений — the exact grant keeps what it allows in words, for the list
             $words = $saved === $decided->grantKey ? mb_substr(explode("\n", $decided->summary, 2)[0], 0, 200) : null;
-            $this->approvals->addGrant($decided->principalId, $saved, $match[2] === 's' ? $run?->conversationId : null, $outside, $words === '' ? null : $words);
+            $this->approvals->addGrant($decided->memberId, $saved, $match[2] === 's' ? $run?->conversationId : null, $outside, $words === '' ? null : $words);
             $this->logger->info('Grant saved', ['key' => $saved, 'term' => $match[2], 'outside' => $outside]);
         }
         $this->channel->answerCallback($callback->callbackId, match ($match[2]) {
@@ -410,10 +410,10 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         }
         // the grants of an area are given for that area and apply after outside data too: a job reads outside data by its nature
         if ($choice === 'a') {
-            $this->approvals->addGrant($decided->principalId, 'area:' . $decided->area, null, true);
+            $this->approvals->addGrant($decided->memberId, 'area:' . $decided->area, null, true);
         } elseif ($choice === 'j') {
             foreach ($decided->items as $item) {
-                $this->approvals->addGrant($decided->principalId, $decided->area . '|' . $item['key'], null, true, sprintf('%s: %s', $decided->area, $item['label']));
+                $this->approvals->addGrant($decided->memberId, $decided->area . '|' . $item['key'], null, true, sprintf('%s: %s', $decided->area, $item['label']));
             }
         }
         $outcome = match ($choice) {

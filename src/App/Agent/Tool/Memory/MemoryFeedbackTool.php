@@ -69,7 +69,7 @@ final class MemoryFeedbackTool implements Tool {
         $id = isset($args['fact']) && is_int($args['fact']) ? $args['fact'] : 0;
         $useful = ($args['useful'] ?? null) === true;
         $fact = $id > 0 ? $this->store->fact($id) : null;
-        if ($fact === null || !$fact->active || !in_array($fact->scope, $this->audience->scopes($context->principal, $context->conversationId), true)) {
+        if ($fact === null || !$fact->active || !in_array($fact->scope, $this->audience->scopes($context->member, $context->conversationId), true)) {
             return ToolResult::error(sprintf(t('tool.memory_feedback.not_found'), $id));
         }
         $key = $context->runId . ':' . $id;

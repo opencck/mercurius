@@ -76,7 +76,7 @@ final class PeerDelegateTool implements Tool, ReadsOutside {
             // a task without a neighbour is a mistake, not a question who is there: said so, or the model calls again
             // spec: brief/network.md#справочник-сети — the owner sees all, as in /peers; others the names, not where tokens lie
             $names = implode(', ', $this->network->names());
-            $listing = $context->principal->isOwner() ? $this->network->text() : sprintf(t('tool.peer_delegate.names'), $names === '' ? '—' : $names);
+            $listing = $context->member->isOwner() ? $this->network->text() : sprintf(t('tool.peer_delegate.names'), $names === '' ? '—' : $names);
             return $task === '' ? ToolResult::ok($listing) : ToolResult::error(t('tool.peer_delegate.no_peer') . "\n\n" . $listing);
         }
         if ($task === '') {
@@ -92,7 +92,7 @@ final class PeerDelegateTool implements Tool, ReadsOutside {
         try {
             // spec: brief/internet.md#между-агентами — files of the sandbox go with the task
             $files = SandboxFiles::read($this->sandbox, $args, $context);
-            $out = $this->network->delegate($context->principal, $peer, $task, $meta->channel, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, $files, $context->runId, false, $contextId, $context->policy?->run->tokenBudget, $parent?->id);
+            $out = $this->network->delegate($context->member, $peer, $task, $meta->channel, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, $files, $context->runId, false, $contextId, $context->policy?->run->tokenBudget, $parent?->id);
         } catch (DomainException | RuntimeException $e) {
             return ToolResult::error($e->getMessage());
         }

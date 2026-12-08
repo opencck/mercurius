@@ -22,7 +22,7 @@ interface MachineNetRepository {
     public function directions(int $machineId, string $context): array;
 
     /** @return int the number of the credentials */
-    public function addKey(string $hash, int $principalId, string $context, int $machineId, string $kind, ?string $host, ?int $port, string $label, ?int $ttlSeconds): int;
+    public function addKey(string $hash, int $memberId, string $context, int $machineId, string $kind, ?string $host, ?int $port, string $label, ?int $ttlSeconds): int;
 
     public function key(int $id): ?MachineDoorKey;
 
@@ -35,7 +35,7 @@ interface MachineNetRepository {
      *
      * @return list<MachineDoorKey>
      */
-    public function keysOf(int $principalId, ?string $kind = null): array;
+    public function keysOf(int $memberId, ?string $kind = null): array;
 
     /** @return list<MachineDoorKey> live credentials leading to a machine */
     public function keysTo(int $machineId): array;

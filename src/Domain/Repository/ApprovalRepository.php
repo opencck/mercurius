@@ -16,7 +16,7 @@ use OpenCCK\Domain\Agent\GrantRequest;
  * spec: brief/agent-loop.md#подтверждения-и-запреты
  */
 interface ApprovalRepository {
-    public function create(int $runId, string $callId, int $principalId, string $tool, string $summary, ?string $grantKey, DateTimeImmutable $expiresAt): Approval;
+    public function create(int $runId, string $callId, int $memberId, string $tool, string $summary, ?string $grantKey, DateTimeImmutable $expiresAt): Approval;
 
     public function find(int $id): ?Approval;
 
@@ -37,13 +37,13 @@ interface ApprovalRepository {
      * How many of the latest decisions on exactly this action, asked by this participant since $since, were refusals
      * in a row (an approval ends the streak).
      */
-    public function deniedInARow(int $principalId, string $summary, DateTimeImmutable $since): int;
+    public function deniedInARow(int $memberId, string $summary, DateTimeImmutable $since): int;
 
     /** A wider key the card of the approval offers. */
     public function setWideKey(int $id, string $wideKey): void;
 
     /** Whether the participant has this grant for good (of any kind). */
-    public function hasGrant(int $principalId, string $key): bool;
+    public function hasGrant(int $memberId, string $key): bool;
 
     /**
      * Saves a grant: for good, or for one conversation; $outside — it applies after outside data too. Saving again
@@ -51,7 +51,7 @@ interface ApprovalRepository {
      *
      * spec: brief/agent-loop.md#разрешения-навсегда
      */
-    public function addGrant(int $principalId, string $key, ?int $conversationId = null, bool $outside = false, ?string $label = null): void;
+    public function addGrant(int $memberId, string $key, ?int $conversationId = null, bool $outside = false, ?string $label = null): void;
 
     /**
      * The grant that lets one of the keys run: for good or for this conversation; in a run that read outside data
@@ -59,20 +59,20 @@ interface ApprovalRepository {
      *
      * @param list<string> $keys
      */
-    public function grantFor(int $principalId, array $keys, ?int $conversationId, bool $outside): ?Grant;
+    public function grantFor(int $memberId, array $keys, ?int $conversationId, bool $outside): ?Grant;
 
     /** A call ran by the grant. */
     public function useGrant(int $id): void;
 
     /** @return list<Grant> active grants, oldest first; of one participant or of everyone */
-    public function grants(?int $principalId = null): array;
+    public function grants(?int $memberId = null): array;
 
     public function revokeGrant(int $id): ?Grant;
 
     /**
      * spec: brief/agent-loop.md#запреты — a ban in an area; setting the same again keeps one
      */
-    public function addBan(?int $principalId, string $area, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban;
+    public function addBan(?int $memberId, string $area, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban;
 
     /** @return list<\OpenCCK\Domain\Agent\Ban> active bans, oldest first */
     public function bans(): array;
@@ -87,7 +87,7 @@ interface ApprovalRepository {
      *
      * spec: brief/scheduler.md#разрешения-задания
      */
-    public function noteNeed(string $area, int $principalId, string $key, string $label): void;
+    public function noteNeed(string $area, int $memberId, string $key, string $label): void;
 
     /** The pending list of an area; null — nothing is lacking. */
     public function needs(string $area): ?GrantRequest;

@@ -47,8 +47,8 @@ final class PostgresTraceReportTest extends AsyncTestCase {
     }
 
     public function testFiguresComeFromCallsAndRuns(): void {
-        [$principalId, $conversationId] = TestDatabase::conversation($this->db);
-        $run = (new PostgresRunRepository($this->db))->start($conversationId, $principalId, 'openrouter:report/model', new RunLimits(30, 1000, 900, 120));
+        [$memberId, $conversationId] = TestDatabase::conversation($this->db);
+        $run = (new PostgresRunRepository($this->db))->start($conversationId, $memberId, 'openrouter:report/model', new RunLimits(30, 1000, 900, 120));
         self::assertNotNull($run);
         (new PostgresLlmCallRepository($this->db))->record(new LlmCallRecord($conversationId, 'agent', 'openrouter:report/model', 'stop', null, 1000, 100, 200, 0, 0, 0.0021, 900, $run->id));
         $reports = new PostgresTraceReportRepository($this->db);
@@ -82,13 +82,13 @@ final class PostgresTraceReportTest extends AsyncTestCase {
     public function testSpendIsSplitByTopicProjectParticipantAndDay(): void {
         $chat = '-100' . random_int(100000, 999999);
         [$owner, $general] = TestDatabase::conversation($this->db, $chat);
-        $topicRow = $this->db->execute("INSERT INTO conversations (principal_id, channel, chat_id, thread_id) VALUES (?, 'test', ?, '77') RETURNING id", [$owner, $chat])->fetchRow();
+        $topicRow = $this->db->execute("INSERT INTO conversations (member_id, channel, chat_id, thread_id) VALUES (?, 'test', ?, '77') RETURNING id", [$owner, $chat])->fetchRow();
         $topic = $topicRow['id'] ?? null;
         self::assertIsInt($topic);
         $projectRow = $this->db->execute("INSERT INTO projects (name) VALUES (?) RETURNING id", ['OpenWRT ' . $chat])->fetchRow();
         $this->db->execute("INSERT INTO chat_projects (channel, chat_id, thread_id, project_id) VALUES ('test', ?, '77', ?)", [$chat, $projectRow['id'] ?? 0]);
         $this->db->execute("INSERT INTO chat_groups (channel, chat_id, title) VALUES ('test', ?, 'Mercurius')", [$chat]);
-        $guestRow = $this->db->execute("INSERT INTO principals (kind, role, display_name) VALUES ('human', 'user', 'Артур') RETURNING id")->fetchRow();
+        $guestRow = $this->db->execute("INSERT INTO members (kind, role, display_name) VALUES ('human', 'user', 'Артур') RETURNING id")->fetchRow();
         $guest = $guestRow['id'] ?? null;
         self::assertIsInt($guest);
         $runs = new PostgresRunRepository($this->db);
@@ -127,10 +127,10 @@ final class PostgresTraceReportTest extends AsyncTestCase {
     }
 
     public function testDelegationFiguresAndModelFailures(): void {
-        [$principalId, $conversationId] = TestDatabase::conversation($this->db);
+        [$memberId, $conversationId] = TestDatabase::conversation($this->db);
         $runs = new PostgresRunRepository($this->db);
         $conversations = new \OpenCCK\Infrastructure\Repository\PostgresConversationRepository($this->db);
-        $orchestrator = $runs->start($conversationId, $principalId, 'openrouter:report/top', new RunLimits(30, 100_000, 900, 120));
+        $orchestrator = $runs->start($conversationId, $memberId, 'openrouter:report/top', new RunLimits(30, 100_000, 900, 120));
         self::assertNotNull($orchestrator);
         $model = 'openrouter:report/worker-' . bin2hex(random_bytes(4));
         $transcript = new \OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository($this->db);
@@ -146,8 +146,8 @@ final class PostgresTraceReportTest extends AsyncTestCase {
             '-c1-bg7-1-verify' => [StopReason::Answered, "ВЕРДИКТ: принято\nВсё сходится."],
         ];
         foreach ($chats as $suffix => [$reason, $answer]) {
-            $chat = $conversations->openConversation($principalId, 'worker', 'run' . $orchestrator->id . $suffix);
-            $worker = $runs->start($chat, $principalId, $model, new RunLimits(15, 10_000, 900, 120), $orchestrator->id);
+            $chat = $conversations->openConversation($memberId, 'worker', 'run' . $orchestrator->id . $suffix);
+            $worker = $runs->start($chat, $memberId, $model, new RunLimits(15, 10_000, 900, 120), $orchestrator->id);
             self::assertNotNull($worker);
             if ($answer !== null) {
                 $transcript->appendAssistant($chat, $worker->id, $answer, []);
@@ -182,17 +182,17 @@ final class PostgresTraceReportTest extends AsyncTestCase {
     }
     public function testToolsTheLongestStepsAndTheOrchestratorsShare(): void {
         // spec: brief/operations.md#команды-и-отчёты-владельца — /usage tools and longest steps, /delegation the orchestrator's share
-        [$principalId, $conversationId] = TestDatabase::conversation($this->db);
+        [$memberId, $conversationId] = TestDatabase::conversation($this->db);
         $runs = new PostgresRunRepository($this->db);
         $traces = new \OpenCCK\Infrastructure\Repository\PostgresTraceRepository($this->db);
         $reports = new PostgresTraceReportRepository($this->db);
         $since = new DateTimeImmutable('-1 hour');
         $tokensBefore = $reports->delegationTokens($since);
-        $orchestrator = $runs->start($conversationId, $principalId, 'openrouter:report/top', new RunLimits(30, 100_000, 900, 120));
+        $orchestrator = $runs->start($conversationId, $memberId, 'openrouter:report/top', new RunLimits(30, 100_000, 900, 120));
         self::assertNotNull($orchestrator);
         $runs->settle($orchestrator->id, 0, 1000, 500);
         [, $workerConversation] = TestDatabase::conversation($this->db, 'worker-' . bin2hex(random_bytes(4)));
-        $worker = $runs->start($workerConversation, $principalId, 'openrouter:report/worker', new RunLimits(15, 10_000, 900, 120), $orchestrator->id);
+        $worker = $runs->start($workerConversation, $memberId, 'openrouter:report/worker', new RunLimits(15, 10_000, 900, 120), $orchestrator->id);
         self::assertNotNull($worker);
         $runs->settle($worker->id, 0, 3000, 500);
         $tool = 'probe_' . bin2hex(random_bytes(4));

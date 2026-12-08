@@ -46,32 +46,32 @@ final class CheckpointsShellTest extends SandboxTestCase {
             /** @param \Closure(int, string, int): \OpenCCK\Sandbox\CommandResult $sh */
             public function __construct(private readonly \Closure $sh) {}
 
-            public function exec(int $principalId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome {
-                $result = ($this->sh)($principalId, $command, $timeoutSeconds);
+            public function exec(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome {
+                $result = ($this->sh)($memberId, $command, $timeoutSeconds);
                 return new CommandOutcome($result->exitCode, $result->stdout, $result->stderr, $result->timedOut, $result->overQuota, $result->durationMs);
             }
 
-            public function read(int $principalId, SandboxLimits $limits, string $path, int $startLine, int $maxLines, Cancellation $cancellation): array {
+            public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines, Cancellation $cancellation): array {
                 throw new \LogicException('not used');
             }
 
-            public function write(int $principalId, SandboxLimits $limits, string $path, string $content, Cancellation $cancellation): void {
+            public function write(int $memberId, SandboxLimits $limits, string $path, string $content, Cancellation $cancellation): void {
                 throw new \LogicException('not used');
             }
 
-            public function put(int $principalId, SandboxLimits $limits, string $path, string $bytes, Cancellation $cancellation): void {
+            public function put(int $memberId, SandboxLimits $limits, string $path, string $bytes, Cancellation $cancellation): void {
                 throw new \LogicException('not used');
             }
 
-            public function replace(int $principalId, SandboxLimits $limits, string $path, string $old, string $new, Cancellation $cancellation): void {
+            public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new, Cancellation $cancellation): void {
                 throw new \LogicException('not used');
             }
 
-            public function list(int $principalId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {
+            public function list(int $memberId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {
                 throw new \LogicException('not used');
             }
 
-            public function fetch(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {
+            public function fetch(int $memberId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {
                 throw new \LogicException('not used');
             }
         };

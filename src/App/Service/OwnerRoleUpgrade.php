@@ -25,13 +25,13 @@ final class OwnerRoleUpgrade {
         $tx = $this->db->beginTransaction();
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::LOCK]);
-            if ($tx->query("SELECT 1 FROM principals WHERE role = 'owner' LIMIT 1")->fetchRow() === null) {
+            if ($tx->query("SELECT 1 FROM members WHERE role = 'owner' LIMIT 1")->fetchRow() === null) {
                 $tx->commit();
                 return 0;
             }
-            $keep = "role = 'owner' OR id IN (SELECT principal_id FROM channel_identities WHERE channel = ? AND external_id = ?)";
-            $users = $tx->execute("UPDATE principals SET role = 'user' WHERE role = 'admin' AND NOT ($keep)", [$channel, $adminExternalId])->getRowCount() ?? 0;
-            $admins = $tx->execute("UPDATE principals SET role = 'admin' WHERE kind = 'human' AND role <> 'admin' AND ($keep)", [$channel, $adminExternalId])->getRowCount() ?? 0;
+            $keep = "role = 'owner' OR id IN (SELECT member_id FROM channel_identities WHERE channel = ? AND external_id = ?)";
+            $users = $tx->execute("UPDATE members SET role = 'user' WHERE role = 'admin' AND NOT ($keep)", [$channel, $adminExternalId])->getRowCount() ?? 0;
+            $admins = $tx->execute("UPDATE members SET role = 'admin' WHERE kind = 'human' AND role <> 'admin' AND ($keep)", [$channel, $adminExternalId])->getRowCount() ?? 0;
             $tx->commit();
             return $users + $admins;
         } finally {

@@ -9,23 +9,23 @@ use Amp\Postgres\PostgresLink;
 use InvalidArgumentException;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Repository\PrincipalMerge;
+use OpenCCK\Domain\Repository\MemberMerge;
 
 /**
  * One transaction: rows that would clash are settled first (the higher project level stays, a duplicate preference or
  * subscription of the leaving participant yields, a project or key of the same name is renamed), then every column
- * that points at `principals` — found in the catalog, so a table added later is not forgotten — passes to the one who
+ * that points at `members` — found in the catalog, so a table added later is not forgotten — passes to the one who
  * stays, and the leaving participant is deleted. A clash nobody foresaw fails the transaction: nothing changes.
  *
  * spec: brief/participants.md#связь-учётных-записей
  */
-final class PostgresPrincipalMerge implements PrincipalMerge {
+final class PostgresMemberMerge implements MemberMerge {
     /** the advisory lock of the members' roles (PostgresMemberRepository::OWNER_LOCK) */
     private const LOCK = 7_331_002;
 
     /** tables where a row of the leaving participant yields to one of the staying, by the columns that must differ */
     private const YIELD = [
-        'principal_policies' => [],
+        'member_policies' => [],
         'participant_prefs' => [],
         'agent_keys' => [],
         'media_prefs' => ['kind'],
@@ -45,7 +45,7 @@ final class PostgresPrincipalMerge implements PrincipalMerge {
         ['memory_rule_changes', 'holder'],
         ['memory_aliases', 'added_by'],
         ['group_ignores', 'added_by'],
-        ['model_role_history', 'principal_id'],
+        ['model_role_history', 'member_id'],
         ['ssh_keys', 'holder'],
     ];
 
@@ -61,7 +61,7 @@ final class PostgresPrincipalMerge implements PrincipalMerge {
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::LOCK]);
             $kinds = [];
-            foreach ($tx->execute('SELECT id, kind FROM principals WHERE id IN (?, ?) FOR UPDATE', [$from, $into]) as $row) {
+            foreach ($tx->execute('SELECT id, kind FROM members WHERE id IN (?, ?) FOR UPDATE', [$from, $into]) as $row) {
                 $kinds[] = $row['kind'] ?? null;
             }
             if ($kinds !== ['human', 'human']) {
@@ -74,7 +74,7 @@ final class PostgresPrincipalMerge implements PrincipalMerge {
             foreach ($tx->query(
                 "SELECT c.conrelid::regclass::text AS t, a.attname::text AS c FROM pg_constraint c
                  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
-                 WHERE c.contype = 'f' AND c.confrelid = 'principals'::regclass ORDER BY 1, 2",
+                 WHERE c.contype = 'f' AND c.confrelid = 'members'::regclass ORDER BY 1, 2",
             ) as $row) {
                 $table = $row['t'] ?? null;
                 $column = $row['c'] ?? null;
@@ -82,8 +82,8 @@ final class PostgresPrincipalMerge implements PrincipalMerge {
                     $tx->execute(sprintf('UPDATE %s SET %s = ? WHERE %s = ?', self::name($table), self::name($column), self::name($column)), [$into, $from]);
                 }
             }
-            $tx->execute('UPDATE principals SET role = ?, status = ? WHERE id = ?', [$role->value, $status->value, $into]);
-            $tx->execute('DELETE FROM principals WHERE id = ?', [$from]);
+            $tx->execute('UPDATE members SET role = ?, status = ? WHERE id = ?', [$role->value, $status->value, $into]);
+            $tx->execute('DELETE FROM members WHERE id = ?', [$from]);
             $tx->commit();
             return ['renamed' => $renamed];
         } finally {
@@ -98,38 +98,38 @@ final class PostgresPrincipalMerge implements PrincipalMerge {
         // the higher level in a project stays; a project of the one who stays needs no membership
         $tx->execute(
             sprintf('UPDATE project_members t SET access = f.access FROM project_members f
-             WHERE t.principal_id = ? AND f.principal_id = ? AND t.project_id = f.project_id AND %s > %s', sprintf(self::LEVEL, 'f.access'), sprintf(self::LEVEL, 't.access')),
+             WHERE t.member_id = ? AND f.member_id = ? AND t.project_id = f.project_id AND %s > %s', sprintf(self::LEVEL, 'f.access'), sprintf(self::LEVEL, 't.access')),
             [$into, $from],
         );
-        $tx->execute('DELETE FROM project_members f USING project_members t WHERE f.principal_id = ? AND t.principal_id = ? AND f.project_id = t.project_id', [$from, $into]);
-        $tx->execute('DELETE FROM project_members WHERE principal_id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)', [$from, $into]);
+        $tx->execute('DELETE FROM project_members f USING project_members t WHERE f.member_id = ? AND t.member_id = ? AND f.project_id = t.project_id', [$from, $into]);
+        $tx->execute('DELETE FROM project_members WHERE member_id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)', [$from, $into]);
         // the spend of a period counts for both: a merge does not reset a limit
         $tx->execute(
             'UPDATE peer_model_usage t SET tokens = t.tokens + f.tokens, usd = t.usd + f.usd, reserved_tokens = t.reserved_tokens + f.reserved_tokens,
-             reserved_usd = t.reserved_usd + f.reserved_usd FROM peer_model_usage f WHERE t.principal_id = ? AND f.principal_id = ? AND t.period_start = f.period_start',
+             reserved_usd = t.reserved_usd + f.reserved_usd FROM peer_model_usage f WHERE t.member_id = ? AND f.member_id = ? AND t.period_start = f.period_start',
             [$into, $from],
         );
         // a ban both had stays once; a grant or a limit of models both had — the staying one's
         $tx->execute(
-            'UPDATE approval_bans f SET removed_at = now() FROM approval_bans t WHERE f.principal_id = ? AND t.principal_id = ?
+            'UPDATE approval_bans f SET removed_at = now() FROM approval_bans t WHERE f.member_id = ? AND t.member_id = ?
              AND f.removed_at IS NULL AND t.removed_at IS NULL AND f.area = t.area AND f.key = t.key',
             [$from, $into],
         );
         $tx->execute(
-            "DELETE FROM peer_model_grants f USING peer_model_grants t WHERE f.principal_id = ? AND t.principal_id = ?
+            "DELETE FROM peer_model_grants f USING peer_model_grants t WHERE f.member_id = ? AND t.member_id = ?
              AND coalesce(f.role, '') = coalesce(t.role, '') AND f.provider = t.provider AND coalesce(f.model, '') = coalesce(t.model, '')",
             [$from, $into],
         );
-        $tx->execute('DELETE FROM peer_model_limits f USING peer_model_limits t WHERE f.principal_id = ? AND t.principal_id = ?', [$from, $into]);
+        $tx->execute('DELETE FROM peer_model_limits f USING peer_model_limits t WHERE f.member_id = ? AND t.member_id = ?', [$from, $into]);
         // the code of the one who leaves is spent: one code per participant
-        $tx->execute('DELETE FROM link_codes WHERE principal_id = ?', [$from]);
+        $tx->execute('DELETE FROM link_codes WHERE member_id = ?', [$from]);
         foreach (self::YIELD as $table => $keys) {
             $same = implode('', array_map(static fn(string $k): string => sprintf(' AND f.%s = t.%s', $k, $k), $keys));
-            $tx->execute(sprintf('DELETE FROM %s f USING %s t WHERE f.principal_id = ? AND t.principal_id = ?%s', $table, $table, $same), [$from, $into]);
+            $tx->execute(sprintf('DELETE FROM %s f USING %s t WHERE f.member_id = ? AND t.member_id = ?%s', $table, $table, $same), [$from, $into]);
         }
         $tx->execute(
             'UPDATE approval_grants f SET revoked_at = now() FROM approval_grants t
-             WHERE f.principal_id = ? AND t.principal_id = ? AND f.revoked_at IS NULL AND t.revoked_at IS NULL
+             WHERE f.member_id = ? AND t.member_id = ? AND f.revoked_at IS NULL AND t.revoked_at IS NULL
              AND f.key = t.key AND COALESCE(f.conversation_id, 0) = COALESCE(t.conversation_id, 0)',
             [$from, $into],
         );

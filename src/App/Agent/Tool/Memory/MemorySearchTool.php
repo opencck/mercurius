@@ -56,10 +56,10 @@ final class MemorySearchTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $scopes = $this->audience->scopes($context->principal, $context->conversationId);
+        $scopes = $this->audience->scopes($context->member, $context->conversationId);
         $related = Args::string($args, 'related');
         if (($args['faded'] ?? false) === true) {
-            if (!$context->principal->isOwner()) {
+            if (!$context->member->isOwner()) {
                 return ToolResult::error(t('tool.memory_search.faded'));
             }
             $faded = $this->recall->faded($scopes);

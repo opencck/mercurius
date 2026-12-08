@@ -112,7 +112,7 @@ final class FileWriteTool implements Tool, GrantKeyed {
             return ToolResult::error(sprintf(t('tool.file_write.syuda_pisat_nelzya_nikogda'), $class->reason));
         }
         [$ok, $text] = $this->console->runPrepared(
-            $context->principal,
+            $context->member,
             $context->runId,
             Args::string($args, 'server') ?? '',
             sprintf(t('tool.file_write.file_bayt'), $append ? 'append' : 'write', $path, strlen($content)),

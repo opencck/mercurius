@@ -75,8 +75,8 @@ final class ServerCommands {
      *
      * spec: brief/skills-mcp.md#подстановка-секретов
      */
-    private function agentSecret(Member $principal, #[SensitiveParameter] string $rest): string {
-        if (!$principal->isOwner()) {
+    private function agentSecret(Member $member, #[SensitiveParameter] string $rest): string {
+        if (!$member->isOwner()) {
             return t('service.server_commands.agent_secret_owner_only');
         }
         if ($rest === '') {
@@ -92,7 +92,7 @@ final class ServerCommands {
             return t('service.server_commands.agent_secret_usage');
         }
         try {
-            $existed = $this->vault->putAgent($parts[0], trim($parts[1]), $principal);
+            $existed = $this->vault->putAgent($parts[0], trim($parts[1]), $member);
         } catch (DomainException $e) {
             return $e->getMessage();
         }
@@ -108,14 +108,14 @@ final class ServerCommands {
      *
      * spec: brief/skills-mcp.md#подстановка-секретов — off by default
      */
-    private function inherit(Member $principal, ?\OpenCCK\Domain\Project\Project $project, string $rest): string {
+    private function inherit(Member $member, ?\OpenCCK\Domain\Project\Project $project, string $rest): string {
         $store = $this->inherit;
         if ($store === null) {
             return t('service.server_commands.inherit_off');
         }
         $parts = preg_split('~\s+~', trim($rest)) ?: [];
         // another member's context is named by number, and only by an owner of the agent
-        $other = $principal->isOwner() && isset($parts[3]) && ctype_digit($parts[3]) ? (string) (int) $parts[3] : (string) $principal->id;
+        $other = $member->isOwner() && isset($parts[3]) && ctype_digit($parts[3]) ? (string) (int) $parts[3] : (string) $member->id;
         $context = $project === null ? 'member:' . $other : 'project:' . $project->id;
         if (count($parts) === 1) {
             return $this->inheritState($context, $project);
@@ -128,11 +128,11 @@ final class ServerCommands {
         // the owner's own secrets go to their project by their word; the agent's — only by an owner of the agent
         // a project of the owner of the agent has no owner id: its owner is the owner of the agent
         $owner = $project === null ? null : ($project->ownerId ?? ($this->agentOwner === null ? null : ($this->agentOwner)()));
-        $may = $layer === 'owner' ? ($owner !== null && $owner === $principal->id) : $principal->isOwner();
+        $may = $layer === 'owner' ? ($owner !== null && $owner === $member->id) : $member->isOwner();
         if (!$may) {
             return t($layer === 'owner' ? 'service.server_commands.inherit_owner_only' : 'service.server_commands.inherit_agent_only');
         }
-        $store->set($context, $layer === 'owner' ? 'owner' : 'agent', $on, $layer === 'owner' ? $principal->id : null);
+        $store->set($context, $layer === 'owner' ? 'owner' : 'agent', $on, $layer === 'owner' ? $member->id : null);
         return $this->inheritState($context, $project);
     }
 
@@ -150,11 +150,11 @@ final class ServerCommands {
      *
      * @return array{\OpenCCK\Domain\Project\Project, string}|null the project and the rest of the command
      */
-    private function projectOf(Member $principal, string $argument): ?array {
+    private function projectOf(Member $member, string $argument): ?array {
         if ($this->projects === null || preg_match('~^([^:\n]{1,100}):(?:\s+(.*))?$~su', $argument, $m) !== 1) {
             return null;
         }
-        $project = $this->projects->byName(trim($m[1]), \OpenCCK\Domain\Project\Project::scopeOf($principal));
+        $project = $this->projects->byName(trim($m[1]), \OpenCCK\Domain\Project\Project::scopeOf($member));
         return $project === null ? null : [$project, trim($m[2] ?? '')];
     }
 
@@ -164,11 +164,11 @@ final class ServerCommands {
      *
      * spec: brief/participants.md#секреты-проекта
      */
-    private function projectSecret(Member $principal, \OpenCCK\Domain\Project\Project $project, #[SensitiveParameter] string $rest): string {
+    private function projectSecret(Member $member, \OpenCCK\Domain\Project\Project $project, #[SensitiveParameter] string $rest): string {
         if ($rest === 'inherit' || str_starts_with($rest, 'inherit ')) {
-            return $this->inherit($principal, $project, $rest);
+            return $this->inherit($member, $project, $rest);
         }
-        if (!$project->visibleTo($principal)) {
+        if (!$project->visibleTo($member)) {
             return sprintf(t('service.server_commands.project_secret_owner_only'), $project->name);
         }
         if ($rest === '') {
@@ -191,7 +191,7 @@ final class ServerCommands {
             return sprintf(t('service.server_commands.project_secret_bad_site'), $site);
         }
         try {
-            $existed = $this->vault->putProject($project->id, $name, $site, $value, $principal);
+            $existed = $this->vault->putProject($project->id, $name, $site, $value, $member);
             $this->saved($name);
         } catch (DomainException $e) {
             return $e->getMessage();
@@ -199,21 +199,21 @@ final class ServerCommands {
         return sprintf(t($existed ? 'service.server_commands.project_secret_updated' : 'service.server_commands.project_secret_saved'), $name, $project->name, $site);
     }
 
-    public function secret(Member $principal, #[SensitiveParameter] string $argument): string {
+    public function secret(Member $member, #[SensitiveParameter] string $argument): string {
         $argument = trim($argument);
         if ($argument === '*:' || str_starts_with($argument, '*: ')) {
-            return $this->agentSecret($principal, trim(substr($argument, 2)));
+            return $this->agentSecret($member, trim(substr($argument, 2)));
         }
         if ($argument === 'inherit' || str_starts_with($argument, 'inherit ')) {
-            return $this->inherit($principal, null, $argument);
+            return $this->inherit($member, null, $argument);
         }
-        $named = $this->projectOf($principal, $argument);
+        $named = $this->projectOf($member, $argument);
         if ($named !== null) {
-            return $this->projectSecret($principal, $named[0], $named[1]);
+            return $this->projectSecret($member, $named[0], $named[1]);
         }
         if (str_starts_with($argument, '- ')) {
             $name = trim(substr($argument, 2));
-            return $this->vault->remove($name, $principal) ? sprintf(t('service.server_commands.sekret_udalen'), $name) : sprintf(t('service.server_commands.sekreta_net_ili_on_ne'), $name);
+            return $this->vault->remove($name, $member) ? sprintf(t('service.server_commands.sekret_udalen'), $name) : sprintf(t('service.server_commands.sekreta_net_ili_on_ne'), $name);
         }
         $parts = preg_split('~\s+~', $argument, 2) ?: [];
         if (count($parts) < 2 || $parts[1] === '') {
@@ -224,7 +224,7 @@ final class ServerCommands {
         $existed = $this->vault->id($name) !== null;
         try {
             // spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — the same command with a new value updates the secret
-            $this->vault->put($name, $kind, $value, $principal, true);
+            $this->vault->put($name, $kind, $value, $member, true);
         } catch (DomainException $e) {
             return $e->getMessage();
         }
@@ -235,29 +235,29 @@ final class ServerCommands {
     /**
      * Keeps the text of a message that carried a secret; returns the name it is kept under, null when it could not be.
      */
-    public function stash(Member $principal, #[SensitiveParameter] string $text, string $messageId): ?string {
+    public function stash(Member $member, #[SensitiveParameter] string $text, string $messageId): ?string {
         $name = 'msg-' . (preg_replace('~[^A-Za-z0-9]~', '', $messageId) ?? '');
         try {
-            $this->vault->put($name, 'token', $text, $principal);
+            $this->vault->put($name, 'token', $text, $member);
             return $name;
         } catch (DomainException) {
             return null;
         }
     }
 
-    public function secrets(Member $principal, string $argument = ''): string {
+    public function secrets(Member $member, string $argument = ''): string {
         if (!$this->vault->enabled()) {
             return t('service.server_commands.hranilische_sekretov_vyklyucheno_v_env');
         }
         if (trim($argument) === '*') {
-            return $this->agentSecret($principal, '');
+            return $this->agentSecret($member, '');
         }
         // spec: brief/participants.md#секреты-проекта — "/secrets <project>" lists the names of a project's secrets for its owner
-        $named = trim($argument) === '' ? null : $this->projectOf($principal, trim($argument) . ':');
+        $named = trim($argument) === '' ? null : $this->projectOf($member, trim($argument) . ':');
         if ($named !== null) {
-            return $this->projectSecret($principal, $named[0], '');
+            return $this->projectSecret($member, $named[0], '');
         }
-        $names = $this->vault->names($principal);
+        $names = $this->vault->names($member);
         return $names === [] ? t('service.server_commands.sekretov_net_secret_imya_znachenie') : t('service.server_commands.sekrety_tolko_imena') . implode("\n", array_map(static fn(array $s): string => sprintf('%s — %s', $s['name'], $s['kind']), $names));
     }
 

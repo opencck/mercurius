@@ -11,7 +11,7 @@ use OpenCCK\Domain\Repository\ProjectRepository;
 final class InMemoryProjectRepository implements ProjectRepository {
     /** @var array<int, Project> */
     public array $projects = [];
-    /** @var array<string, string> "project:principal" => text */
+    /** @var array<string, string> "project:member" => text */
     public array $relations = [];
     /** @var array<string, int> "channel:chat" => project */
     public array $chats = [];
@@ -104,24 +104,24 @@ final class InMemoryProjectRepository implements ProjectRepository {
     /** @var array<int, array<int, string>> project => participant => access */
     private array $members = [];
 
-    public function share(int $projectId, int $principalId, string $access, ?int $by): void {
-        $this->members[$projectId][$principalId] = $access;
+    public function share(int $projectId, int $memberId, string $access, ?int $by): void {
+        $this->members[$projectId][$memberId] = $access;
     }
 
-    public function unshare(int $projectId, int $principalId): bool {
-        $had = isset($this->members[$projectId][$principalId]);
-        unset($this->members[$projectId][$principalId]);
+    public function unshare(int $projectId, int $memberId): bool {
+        $had = isset($this->members[$projectId][$memberId]);
+        unset($this->members[$projectId][$memberId]);
         return $had;
     }
 
-    public function memberLevel(int $projectId, int $principalId): ?string {
-        return $this->members[$projectId][$principalId] ?? null;
+    public function memberLevel(int $projectId, int $memberId): ?string {
+        return $this->members[$projectId][$memberId] ?? null;
     }
 
     public function members(int $projectId): array {
         $found = [];
-        foreach ($this->members[$projectId] ?? [] as $principalId => $access) {
-            $found[] = ['principalId' => $principalId, 'access' => $access];
+        foreach ($this->members[$projectId] ?? [] as $memberId => $access) {
+            $found[] = ['memberId' => $memberId, 'access' => $access];
         }
         return $found;
     }
@@ -163,12 +163,12 @@ final class InMemoryProjectRepository implements ProjectRepository {
         return $this->projects[$id] = new Project($p->id, $p->name, $goal ?? $p->goal, $status ?? $p->status, $card ?? $p->card, time(), $p->ownerId, $p->skill);
     }
 
-    public function relation(int $projectId, int $principalId): ?string {
-        return $this->relations[$projectId . ':' . $principalId] ?? null;
+    public function relation(int $projectId, int $memberId): ?string {
+        return $this->relations[$projectId . ':' . $memberId] ?? null;
     }
 
-    public function setRelation(int $projectId, int $principalId, string $text): void {
-        $this->relations[$projectId . ':' . $principalId] = $text;
+    public function setRelation(int $projectId, int $memberId, string $text): void {
+        $this->relations[$projectId . ':' . $memberId] = $text;
     }
 
     private ?InMemoryConversationRepository $conversations = null;

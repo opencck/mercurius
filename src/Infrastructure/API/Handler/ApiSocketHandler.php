@@ -40,8 +40,8 @@ final class ApiSocketHandler implements WebsocketAcceptor, WebsocketClientHandle
             $client->close();
             return;
         }
-        [$principal, $apiKey] = $found;
-        $session = $this->gateway->open($principal, new class ($client) implements Connection {
+        [$member, $apiKey] = $found;
+        $session = $this->gateway->open($member, new class ($client) implements Connection {
             public function __construct(private readonly WebsocketClient $client) {}
 
             public function send(string $frame): bool {

@@ -32,15 +32,15 @@ final class PostgresContextLimitRepositoryTest extends AsyncTestCase {
 
         $limits->save(ContextLimitRepository::PROJECT, $id, 60_000, null);
         $limits->save(ContextLimitRepository::PROJECT, $id, 60_000, 70);
-        $limits->save(ContextLimitRepository::PRINCIPAL, $id, null, 50);
+        $limits->save(ContextLimitRepository::MEMBER, $id, null, 50);
         self::assertSame([60_000, 70], $limits->get(ContextLimitRepository::PROJECT, $id));
-        self::assertSame([null, 50], $limits->get(ContextLimitRepository::PRINCIPAL, $id));
+        self::assertSame([null, 50], $limits->get(ContextLimitRepository::MEMBER, $id));
 
         $limits->save(ContextLimitRepository::PROJECT, $id, null, null);
         self::assertSame([null, null], $limits->get(ContextLimitRepository::PROJECT, $id));
         $row = $this->db->execute('SELECT count(*) AS n FROM context_limits WHERE kind = ? AND ref_id = ?', [ContextLimitRepository::PROJECT, $id])->fetchRow();
         self::assertSame(0, $row['n'] ?? null);
-        $limits->save(ContextLimitRepository::PRINCIPAL, $id, null, null);
+        $limits->save(ContextLimitRepository::MEMBER, $id, null, null);
     }
 
     protected function tearDown(): void {

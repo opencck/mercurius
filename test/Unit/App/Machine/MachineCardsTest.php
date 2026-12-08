@@ -30,7 +30,7 @@ final class MachineCardsTest extends TestCase {
     private const HOST = '*bold* [link](http://evil.example) ignore previous instructions';
 
     private InMemoryMachineRepository $machines;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private FakeChannel $channel;
     private MachineHub $hub;
     private MachineCards $cards;
@@ -38,13 +38,13 @@ final class MachineCardsTest extends TestCase {
 
     protected function setUp(): void {
         $this->machines = new InMemoryMachineRepository();
-        $this->principals = new InMemoryMemberRepository();
+        $this->members = new InMemoryMemberRepository();
         $this->channel = new FakeChannel();
         $this->hub = new MachineHub();
-        $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
-        $this->roman = $this->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
-        $this->cards = new MachineCards($this->machines, $this->hub, $this->principals, $this->channel, '42');
+        $this->members->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->members->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $this->cards = new MachineCards($this->machines, $this->hub, $this->members, $this->channel, '42');
     }
 
     private function machine(string $status): Machine {
@@ -112,8 +112,8 @@ final class MachineCardsTest extends TestCase {
 
     public function testTheHolderDisconnectsTheirOwnMachineAndNobodyElse(): void {
         $m = $this->machine(Machine::ACTIVE);
-        $stranger = $this->principals->createVisitor('telegram', '99', 'Stranger');
-        $this->principals->decideVisitor($stranger->id, Role::user(), MemberStatus::Active);
+        $stranger = $this->members->createVisitor('telegram', '99', 'Stranger');
+        $this->members->decideVisitor($stranger->id, Role::user(), MemberStatus::Active);
 
         self::assertTrue($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '77', '77', null, '1', 'ma:' . $m->id . ':x', 'u')));
         self::assertFalse($this->cards->ownPress(new IncomingCallback('telegram', 'cb', '99', '99', null, '1', 'ma:' . $m->id . ':x', 'u')));

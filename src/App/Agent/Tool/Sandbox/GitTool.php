@@ -171,7 +171,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             if ($origin === null) {
                 return ToolResult::error(t('tool.git.origin_bad'));
             }
-            $token = $this->vault->reveal($secret, $context->principal) ?? $this->widerSecret($secret, $context);
+            $token = $this->vault->reveal($secret, $context->member) ?? $this->widerSecret($secret, $context);
             if ($token === null || $token === '') {
                 return ToolResult::error(sprintf(t('tool.git.no_secret'), $secret));
             }
@@ -194,11 +194,11 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             if ($secret !== null || !in_array($list[0], self::NETWORK, true)) {
                 return ToolResult::error(sprintf(t('tool.git.key_commands'), implode(', ', self::NETWORK)));
             }
-            $key = $this->keys?->find($context->principal->id, $keyName);
+            $key = $this->keys?->find($context->member->id, $keyName);
             if ($key === null) {
                 return ToolResult::error(sprintf(t('tool.git.no_key'), $keyName));
             }
-            $passphrase = $key->passphraseSecret === null ? null : $this->vault->reveal($key->passphraseSecret, $context->principal);
+            $passphrase = $key->passphraseSecret === null ? null : $this->vault->reveal($key->passphraseSecret, $context->member);
             $env['GIT_SSH_COMMAND'] = 'ssh -i "$HOME/.ssh/' . $key->name . '" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=' . ($passphrase === null ? 'yes' : 'no');
             if ($passphrase !== null && $passphrase !== '') {
                 $env += ['MERCURIUS_KEY_PASSPHRASE' => $passphrase, 'SSH_ASKPASS' => '/usr/local/bin/mercurius-askpass', 'SSH_ASKPASS_REQUIRE' => 'force'];

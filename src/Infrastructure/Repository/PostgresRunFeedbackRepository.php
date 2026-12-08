@@ -12,11 +12,11 @@ use OpenCCK\Domain\Repository\RunFeedbackRepository;
 final class PostgresRunFeedbackRepository implements RunFeedbackRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function record(int $runId, int $principalId, bool $up, DateTimeImmutable $at): void {
+    public function record(int $runId, int $memberId, bool $up, DateTimeImmutable $at): void {
         $this->db->execute(
-            'INSERT INTO run_feedback (run_id, principal_id, up, at) VALUES (?, ?, ?, ?)
-             ON CONFLICT (run_id, principal_id) DO UPDATE SET up = EXCLUDED.up, at = EXCLUDED.at',
-            [$runId, $principalId, $up, $at->format(DATE_ATOM)],
+            'INSERT INTO run_feedback (run_id, member_id, up, at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (run_id, member_id) DO UPDATE SET up = EXCLUDED.up, at = EXCLUDED.at',
+            [$runId, $memberId, $up, $at->format(DATE_ATOM)],
         );
     }
 

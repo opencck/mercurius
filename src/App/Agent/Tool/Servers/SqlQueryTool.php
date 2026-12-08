@@ -154,7 +154,7 @@ final class SqlQueryTool implements Tool, GrantKeyed {
             if (str_starts_with(strtolower($secret), self::SETTING_PREFIX)) {
                 return ToolResult::error(sprintf(t('tool.sql_query.sekret_nedostupen'), $secret));
             }
-            $password = $this->vault->reveal($secret, $context->principal) ?? $this->widerSecret($secret, $context);
+            $password = $this->vault->reveal($secret, $context->member) ?? $this->widerSecret($secret, $context);
             if ($password === null) {
                 return ToolResult::error(sprintf(t('tool.sql_query.sekret_nedostupen'), $secret));
             }
@@ -173,7 +173,7 @@ final class SqlQueryTool implements Tool, GrantKeyed {
         $command = $password === null ? $readOnly . 'exec ' . $client : sprintf('IFS= read -r %1$s; export %1$s; %2$sexec %3$s', $variable, $readOnly, $client);
         $stdin = ($password === null ? '' : $password . "\n") . $sql;
         [, $text] = $this->console->runPrepared(
-            $context->principal,
+            $context->member,
             $context->runId,
             Args::string($args, 'server') ?? '',
             sprintf('sql %s %s@%s/%s%s: %s', $engine, $user, $host, $database, $write ? t('tool.sql_query.zapis') : '', mb_substr($query, 0, 2000)),

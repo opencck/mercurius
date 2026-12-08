@@ -44,7 +44,7 @@ final class MemoryRulesNotice implements CallbackHandler {
         private readonly ConversationRepository $conversations,
         private readonly ConversationAudience $audience,
         private readonly Channel $channel,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly OwnerDirectory $owner,
         private readonly Closure $enabled,
         private readonly LoggerInterface $logger,
@@ -52,7 +52,7 @@ final class MemoryRulesNotice implements CallbackHandler {
         private readonly string $channelName = \OpenCCK\App\Service\HomeChannel::PREFERRED,
     ) {}
 
-    public function afterRun(Run $run, Member $principal): void {
+    public function afterRun(Run $run, Member $member): void {
         try {
             if (!($this->enabled)()) {
                 $this->rules->forget();
@@ -63,7 +63,7 @@ final class MemoryRulesNotice implements CallbackHandler {
                 return;
             }
             $private = $this->audience->isPrivate($run->conversationId);
-            foreach ([$private ? $this->files->personal($principal) : null, $this->files->shared($principal, $meta->channel, $meta->chatId, $meta->threadId, $private)] as $place) {
+            foreach ([$private ? $this->files->personal($member) : null, $this->files->shared($member, $meta->channel, $meta->chatId, $meta->threadId, $private)] as $place) {
                 if ($place !== null) {
                     $this->check($place);
                 }
@@ -82,7 +82,7 @@ final class MemoryRulesNotice implements CallbackHandler {
             return;
         }
         $id = $this->rules->record($place->holder, $place->path, $place->kind, $place->project, $before, $now);
-        $chatId = $place->kind === MemoryPlace::PERSON ? \OpenCCK\App\Service\HomeChannel::chatOf($this->channelName, $this->principals->externalId($place->holder, $this->channelName)) : OwnerDirectory::chat($this->owner);
+        $chatId = $place->kind === MemoryPlace::PERSON ? \OpenCCK\App\Service\HomeChannel::chatOf($this->channelName, $this->members->externalId($place->holder, $this->channelName)) : OwnerDirectory::chat($this->owner);
         if ($chatId === null || $chatId === '') {
             return;
         }
@@ -102,7 +102,7 @@ final class MemoryRulesNotice implements CallbackHandler {
             $this->channel->answerCallback($callback->callbackId, t('memory.rules.gone'));
             return;
         }
-        $presser = $this->principals->findByIdentity($callback->channel, $callback->userId);
+        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
         $may = $presser !== null && ($presser->isOwner() || ($change['kind'] === MemoryPlace::PERSON && $presser->id === $change['holder']));
         if (!$may) {
             $this->channel->answerCallback($callback->callbackId, t('memory.rules.not_yours'), true);

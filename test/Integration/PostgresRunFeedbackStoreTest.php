@@ -25,11 +25,11 @@ final class PostgresRunFeedbackStoreTest extends RunFeedbackStoreContract {
         $this->runs = [$this->newRun($conversation, $first), $this->newRun($conversation, $first)];
     }
 
-    private function newRun(int $conversation, int $principal): int {
+    private function newRun(int $conversation, int $member): int {
         $row = $this->db->execute(
-            "INSERT INTO runs (conversation_id, principal_id, model, status, max_turns, token_budget, run_timeout, tool_timeout)
+            "INSERT INTO runs (conversation_id, member_id, model, status, max_turns, token_budget, run_timeout, tool_timeout)
              VALUES (?, ?, 'm', 'done', 1, 1, 1, 1) RETURNING id",
-            [$conversation, $principal],
+            [$conversation, $member],
         )->fetchRow();
         $id = $row['id'] ?? null;
         self::assertIsInt($id);

@@ -149,7 +149,7 @@ final class ExecutorServer implements RequestHandler {
      */
     private function streamFetch(HttpRequest $request): Response {
         $call = Request::parse('fetch', $request->getBody()->buffer());
-        [$process, $size] = $this->files->openRead($call->principalId, $call->limits, $call->string('path'), $call->int('max_bytes', 1, 1, PHP_INT_MAX));
+        [$process, $size] = $this->files->openRead($call->memberId, $call->limits, $call->string('path'), $call->int('max_bytes', 1, 1, PHP_INT_MAX));
         \Amp\async(static function () use ($process): void {
             \Amp\ByteStream\buffer($process->getStderr());
             $process->join();
@@ -168,7 +168,7 @@ final class ExecutorServer implements RequestHandler {
             throw new SandboxError(t('sandbox.files.stream_no_length'), 400);
         }
         $request->getBody()->increaseSizeLimit($size);
-        $this->files->writeFrom($call->principalId, $call->limits, $call->string('path'), $request->getBody(), $size);
+        $this->files->writeFrom($call->memberId, $call->limits, $call->string('path'), $request->getBody(), $size);
         return self::json(HttpStatus::OK, ['ok' => true]);
     }
 
@@ -177,7 +177,7 @@ final class ExecutorServer implements RequestHandler {
      * @throws SandboxError
      */
     private function dispatch(Request $request): array {
-        $id = $request->principalId;
+        $id = $request->memberId;
         $limits = $request->limits;
         return match ($request->operation) {
             'exec' => $this->exec($request),
@@ -209,7 +209,7 @@ final class ExecutorServer implements RequestHandler {
 
     /** @return array<string, int|string|bool> */
     private function exec(Request $request): array {
-        $cwd = $this->workspace->resolve($request->principalId, $request->string('cwd', '.'));
+        $cwd = $this->workspace->resolve($request->memberId, $request->string('cwd', '.'));
         $env = $request->env();
         CommandRunner::checkEnv($env);
         $deferred = new DeferredCancellation();
@@ -218,7 +218,7 @@ final class ExecutorServer implements RequestHandler {
         }
         try {
             return $this->runner->run(
-                $request->principalId,
+                $request->memberId,
                 $request->limits,
                 $request->string('command'),
                 $cwd,
@@ -243,7 +243,7 @@ final class ExecutorServer implements RequestHandler {
 
     /** @return array<string, mixed> */
     private function send(Request $request): array {
-        $this->streams()->send($request->principalId, $request->string('session'), $request->string('data'));
+        $this->streams()->send($request->memberId, $request->string('session'), $request->string('data'));
         return [];
     }
 
@@ -261,13 +261,13 @@ final class ExecutorServer implements RequestHandler {
         if ($content === false) {
             throw new SandboxError(sprintf(t('sandbox.request.ne_ukazano_pole'), 'content_base64'));
         }
-        $this->files->write($request->principalId, $request->limits, $request->string('path'), $content);
+        $this->files->write($request->memberId, $request->limits, $request->string('path'), $content);
         return [];
     }
 
     /** @return array<string, mixed> */
     private function replace(Request $request): array {
-        $this->files->replace($request->principalId, $request->limits, $request->string('path'), $request->string('old'), $request->string('new'));
+        $this->files->replace($request->memberId, $request->limits, $request->string('path'), $request->string('old'), $request->string('new'));
         return [];
     }
 

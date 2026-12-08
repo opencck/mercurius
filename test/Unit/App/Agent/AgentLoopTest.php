@@ -161,7 +161,7 @@ final class AgentLoopTest extends AsyncTestCase {
                 return 10;
             }
 
-            public function prepare(array $args, Member $principal, ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
+            public function prepare(array $args, Member $member, ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
                 return ($args['path'] ?? '') === 'missing.js' ? 'no such file' : $args + ['source' => 'act()'];
             }
 

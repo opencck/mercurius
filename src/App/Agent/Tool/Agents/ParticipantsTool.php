@@ -52,9 +52,9 @@ final class ParticipantsTool implements Tool, GrantKeyed {
 
     public const NAME = 'participants';
 
-    /** @param (\Closure(): list<array{name: string, fingerprint: string, principal: int, revoked: bool}>)|null $keys the keys of agents */
+    /** @param (\Closure(): list<array{name: string, fingerprint: string, member: int, revoked: bool}>)|null $keys the keys of agents */
     public function __construct(
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly PolicyService $policies,
         private readonly ?\Closure $keys = null,
         /** @var (\Closure(int): bool)|null whether a conversation is the owner's private chat; null — not checked */
@@ -64,12 +64,12 @@ final class ParticipantsTool implements Tool, GrantKeyed {
     /**
      * The key an agent connects with: two agents may share a name, never a key. An agent without a key cannot connect.
      *
-     * @return array<int, string> principal => «SHA256:… (revoked)»
+     * @return array<int, string> member => «SHA256:… (revoked)»
      */
     private function keysByAgent(): array {
         $found = [];
         foreach ($this->keys === null ? [] : ($this->keys)() as $key) {
-            $found[$key['principal']] = $key['fingerprint'] . ($key['revoked'] ? t('tool.participants.key_revoked') : '');
+            $found[$key['member']] = $key['fingerprint'] . ($key['revoked'] ? t('tool.participants.key_revoked') : '');
         }
         return $found;
     }
@@ -120,7 +120,7 @@ final class ParticipantsTool implements Tool, GrantKeyed {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!self::manages($context->principal)) {
+        if (!self::manages($context->member)) {
             return ToolResult::error(t('tool.participants.spisok_uchastnikov_vidit_tolko_vladelets'));
         }
         $query = mb_strtolower(trim(Args::string($args, 'query') ?? ''));
@@ -128,10 +128,10 @@ final class ParticipantsTool implements Tool, GrantKeyed {
             if ($this->privateChat !== null && !($this->privateChat)($context->conversationId)) {
                 return ToolResult::error(t('tool.participants.private_chat_only'));
             }
-            return $this->decide($context->principal, Args::int($args, 'id'), $query, Args::string($args, 'role') ?? '');
+            return $this->decide($context->member, Args::int($args, 'id'), $query, Args::string($args, 'role') ?? '');
         }
         $keys = $this->keysByAgent();
-        $found = array_values(array_filter($this->principals->all(), static fn(Member $p): bool => $query === ''
+        $found = array_values(array_filter($this->members->all(), static fn(Member $p): bool => $query === ''
             || (string) $p->id === $query
             || str_contains(mb_strtolower($p->displayName ?? ''), $query)
             || str_contains(mb_strtolower($keys[$p->id] ?? ''), $query)));
@@ -155,7 +155,7 @@ final class ParticipantsTool implements Tool, GrantKeyed {
         if ($decision === null) {
             return ToolResult::error(t('tool.participants.bad_role'));
         }
-        $found = array_values(array_filter($this->principals->all(), static fn(Member $p): bool => $id !== null
+        $found = array_values(array_filter($this->members->all(), static fn(Member $p): bool => $id !== null
             ? $p->id === $id
             : $query !== '' && str_contains(mb_strtolower($p->displayName ?? ''), $query)));
         if (count($found) !== 1) {
@@ -171,7 +171,7 @@ final class ParticipantsTool implements Tool, GrantKeyed {
         if (!$who->isOwner() && ($found[0]->id === $who->id || array_diff(self::names($decision[0]->permissions()), self::names($who->role->permissions())) !== [])) {
             return ToolResult::error(t('tool.participants.above_own'));
         }
-        $decided = $this->principals->setRole($found[0]->id, $decision[0], $decision[1]);
+        $decided = $this->members->setRole($found[0]->id, $decision[0], $decision[1]);
         if ($decided === null) {
             return ToolResult::error(t('tool.participants.owner_stays'));
         }
@@ -204,7 +204,7 @@ final class ParticipantsTool implements Tool, GrantKeyed {
         if ($p->isOwner()) {
             return $head . t('tool.participants.vladelets_vse_prava');
         }
-        $policy = $this->policies->forPrincipal($p);
+        $policy = $this->policies->forMember($p);
         $tools = $policy->tools === null ? t('tool.participants.vse') : ($policy->tools === [] ? t('tool.participants.net') : implode(', ', $policy->tools));
         if ($p->type === MemberType::Agent) {
             // spec: brief/agent-loop.md#права-участника — these serve the agent's requests; its own tools over A2A and

@@ -549,7 +549,7 @@ data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"echo\",\"
         $stack = new \OpenCCK\Test\Support\AgentStack();
         $stack->useMcp($this->commands($this->manager));
         $ops = Role::define('ops', '', 15, [\OpenCCK\Domain\Entity\Permission::Mcp]);
-        $stack->principals->put(new Member(7, MemberType::Human, $ops, 'Ops'), 'telegram', '77');
+        $stack->members->put(new Member(7, MemberType::Human, $ops, 'Ops'), 'telegram', '77');
         try {
             $stack->say('/mcp add docs https://mcp.example.com/mcp', '77');
 
@@ -562,7 +562,7 @@ data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"echo\",\"
     public function testUserWithoutMcpIsRefused(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack();
         $stack->useMcp($this->commands($this->manager));
-        $stack->principals->put(new Member(7, MemberType::Human, Role::user(), 'User'), 'telegram', '77');
+        $stack->members->put(new Member(7, MemberType::Human, Role::user(), 'User'), 'telegram', '77');
 
         $stack->say('/mcp add docs https://mcp.example.com/mcp', '77');
 

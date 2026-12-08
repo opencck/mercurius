@@ -22,7 +22,7 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
  * spec: brief/participants.md#доступ-к-проектам-и-передача
  */
 final class ProjectSharingTest extends AsyncTestCase {
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private InMemoryProjectRepository $projects;
     private InMemoryConversationRepository $conversations;
     private ProjectEditTool $edit;
@@ -32,14 +32,14 @@ final class ProjectSharingTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->principals = new InMemoryMemberRepository();
-        $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $this->agent = $this->principals->createAgent('helper', Role::user());
-        $visitor = $this->principals->createVisitor('telegram', '7', 'Анна');
-        $this->user = $this->principals->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? self::fail('no user');
+        $this->members = new InMemoryMemberRepository();
+        $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $this->members->createAgent('helper', Role::user());
+        $visitor = $this->members->createVisitor('telegram', '7', 'Анна');
+        $this->user = $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? self::fail('no user');
         $this->projects = new InMemoryProjectRepository();
         $this->conversations = new InMemoryConversationRepository();
-        $this->edit = new ProjectEditTool($this->projects, $this->conversations, principals: $this->principals);
+        $this->edit = new ProjectEditTool($this->projects, $this->conversations, members: $this->members);
         $this->view = new ProjectTool($this->projects, $this->conversations);
     }
 
@@ -75,7 +75,7 @@ final class ProjectSharingTest extends AsyncTestCase {
         self::assertTrue($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'owner', 'access' => 'read'], $this->as($this->user))->isError, 'write does not share');
 
         $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'Анна', 'access' => 'full'], $this->as($this->agent));
-        $this->principals->createAgent('second', Role::user());
+        $this->members->createAgent('second', Role::user());
         self::assertFalse($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'second', 'access' => 'write'], $this->as($this->user))->isError, 'full shares on');
         self::assertTrue($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'owner', 'access' => 'read'], $this->as($this->user))->isError, 'the owner of the agent has every project already');
         self::assertTrue($this->edit->execute(['action' => 'unshare', 'project' => 'Поиск', 'participant' => 'helper'], $this->as($this->user))->isError, 'the owner of a project is not a member to remove');
@@ -111,7 +111,7 @@ final class ProjectSharingTest extends AsyncTestCase {
         $this->edit->useRights(new \OpenCCK\App\Service\ProjectPolicies(
             new \OpenCCK\Test\Support\InMemoryProjectPolicyRepository(),
             $this->projects,
-            $this->principals,
+            $this->members,
             $policies,
             static fn(\OpenCCK\Domain\Agent\ParticipantPolicy $p): array => array_values(array_filter(['read_file', 'web_read', 'ssh_run'], $p->allowsTool(...))),
             new \Psr\Log\NullLogger(),

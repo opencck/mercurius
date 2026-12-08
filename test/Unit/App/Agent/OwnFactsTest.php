@@ -26,20 +26,20 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  */
 final class OwnFactsTest extends AsyncTestCase {
     public function testAParticipantDecidesAProposalOfTheirOwnMemory(): void {
-        $principals = new InMemoryMemberRepository();
-        $owner = $principals->ensureOwner('telegram', '42', 'Owner');
-        $vasya = $principals->createVisitor('telegram', '77', 'Вася');
-        $principals->decideVisitor($vasya->id, Role::user(), MemberStatus::Active);
-        $petya = $principals->createVisitor('telegram', '88', 'Петя');
-        $principals->decideVisitor($petya->id, Role::user(), MemberStatus::Active);
+        $members = new InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $vasya = $members->createVisitor('telegram', '77', 'Вася');
+        $members->decideVisitor($vasya->id, Role::user(), MemberStatus::Active);
+        $petya = $members->createVisitor('telegram', '88', 'Петя');
+        $members->decideVisitor($petya->id, Role::user(), MemberStatus::Active);
         $store = new InMemoryMemoryStore();
         $proposals = new Proposals($store, new TextAnalyzer(), new ContentScreen(), 'k');
         $channel = new FakeChannel(4096);
-        $cards = new MemoryCards($proposals, $store, $channel, '42', $principals);
+        $cards = new MemoryCards($proposals, $store, $channel, '42', $members);
         $router = new CallbackRouter($channel, '42', [MemoryCards::PREFIX => $cards, MemoryCards::FORGET => $cards], openPrefixes: [MemoryCards::PREFIX, MemoryCards::FORGET]);
 
         // a new fact is written at once; the notice goes to the one whose memory it is, and they may forget it
-        $own = $proposals->propose('add', null, 'Вася пьёт чай без сахара', 'сказал сам', [Audience::principal($vasya->id)], $vasya->id, null);
+        $own = $proposals->propose('add', null, 'Вася пьёт чай без сахара', 'сказал сам', [Audience::member($vasya->id)], $vasya->id, null);
         $cards->show($own);
         self::assertSame('77', $channel->log[0][1] ?? null, 'the notice goes to Vasya, not the owner');
         $factId = (int) $own->factId;
@@ -49,8 +49,8 @@ final class OwnFactsTest extends AsyncTestCase {
         self::assertNull($store->fact($factId), 'Vasya forgot it');
 
         // a change of a fact still waits for a decision: Vasya's own, not Petya's
-        $fact = $store->addFact(Audience::principal($vasya->id), 'knowledge', 'Вася живёт в Москве', ['моск'], 0.6, 'agent', null);
-        $change = $proposals->propose('change', $fact->id, 'Вася живёт в Казани', 'переехал', [Audience::principal($vasya->id)], $vasya->id, null);
+        $fact = $store->addFact(Audience::member($vasya->id), 'knowledge', 'Вася живёт в Москве', ['моск'], 0.6, 'agent', null);
+        $change = $proposals->propose('change', $fact->id, 'Вася живёт в Казани', 'переехал', [Audience::member($vasya->id)], $vasya->id, null);
         $cards->show($change);
         $router->handleCallback(new IncomingCallback('telegram', 'cb2', '88', '88', 'Петя', '2', sprintf('mp:%d:a', $change->id), 'u2'));
         self::assertSame('pending', $store->proposal($change->id)?->status, 'another participant cannot decide it');

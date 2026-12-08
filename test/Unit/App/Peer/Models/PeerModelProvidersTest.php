@@ -67,17 +67,17 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         $this->leaderKey = AgentIdentity::generate();
         $this->followerKey = AgentIdentity::generate();
         $follower = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok')]));
-        $follower->principals->ensureOwner('telegram', '42', 'Owner');
+        $follower->members->ensureOwner('telegram', '42', 'Owner');
         $peers = new InMemoryPeerRepository();
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
-        $server = new A2aServer($peers, $follower->principals, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', self::FOLLOWER, 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance');
-        $network = new PeerNetwork($peers, $follower->principals, new Vault(new InMemorySecretRepository(), random_bytes(32)), new A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->channel, self::FOLLOWER, new NullLogger(), $this->followerKey, static fn(): ?\OpenCCK\Domain\Entity\Member => null);
+        $server = new A2aServer($peers, $follower->members, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', self::FOLLOWER, 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance');
+        $network = new PeerNetwork($peers, $follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->channel, self::FOLLOWER, new NullLogger(), $this->followerKey, static fn(): ?\OpenCCK\Domain\Entity\Member => null);
         $network->allow('leader', $this->leaderKey->fingerprint(), Role::user());
-        $this->leaderId = $peers->principalByFingerprint($this->leaderKey->fingerprint()) ?? 0;
+        $this->leaderId = $peers->memberByFingerprint($this->leaderKey->fingerprint()) ?? 0;
         $store = new InMemoryPeerModelShares();
         $this->followerCatalog = new InMemoryModelStores();
         $this->followerCatalog->replace('openrouter', [new ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
-        $this->shares = new ModelShares($store, $this->followerCatalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->principals);
+        $this->shares = new ModelShares($store, $this->followerCatalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
         $server->useModels(new PeerModelServer($this->shares, new ModelLedger($store, $this->shares), new ModelCalls(), new ProviderRouter(['openrouter' => new GatedLlm()]), $store, $this->followerKey->fingerprint()));
 
         [$leaderEnd, $followerEnd] = InProcessA2aChannel::pair();

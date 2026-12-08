@@ -127,7 +127,7 @@ final class ModelRolesTest extends AsyncTestCase {
         self::assertFalse($result->isError, $result->content);
         self::assertSame('openrouter:x/tools', (string) $this->roles->model(ModelRole::MAIN));
         self::assertSame(ModelRole::SET_BY_AGENT, $this->stores->roles[ModelRole::MAIN]->setBy);
-        self::assertSame(2, $this->stores->roles[ModelRole::MAIN]->setByPrincipal);
+        self::assertSame(2, $this->stores->roles[ModelRole::MAIN]->setByMember);
     }
 
     public function testOnlyTheOwnerFixes(): void {

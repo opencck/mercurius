@@ -86,7 +86,7 @@ final class ReasoningEffortsTest extends TestCase {
     }
 
     public function testAScopeIsWrittenAndReadBack(): void {
-        foreach ([EffortScope::owners(), EffortScope::project(12), EffortScope::principal(7)] as $scope) {
+        foreach ([EffortScope::owners(), EffortScope::project(12), EffortScope::member(7)] as $scope) {
             self::assertEquals($scope, EffortScope::parse($scope->toString()));
         }
         self::assertSame('project:12', EffortScope::project(12)->toString());

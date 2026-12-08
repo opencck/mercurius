@@ -71,7 +71,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var OpenCCK\Domain\Entity\Member $configOwner
  * @var string $homeChannel
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
- * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
+ * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
  * @var OpenCCK\Infrastructure\Config\SandboxSettings $sandboxSettings
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
@@ -103,8 +103,8 @@ $transcript = new PostgresTranscriptRepository($db);
 // spec: brief/participants.md#свои-роли — the owner's list of roles: titles, order, permissions, templates
 $roleCatalog = new \OpenCCK\App\Service\RoleCatalog(new \OpenCCK\Infrastructure\Repository\PostgresRoleRepository($db));
 // spec: brief/participants.md#свои-роли — a change of the roles never leaves the agent without an owner
-$roleCatalog->useOwners(static fn(array $roles): int => $principals->countActivePeople($roles));
-$roleCatalog->useAgents(static fn(string $role): bool => array_filter($principals->all(), static fn(\OpenCCK\Domain\Entity\Member $m): bool => $m->isAgent() && $m->role->value === $role) !== []);
+$roleCatalog->useOwners(static fn(array $roles): int => $members->countActivePeople($roles));
+$roleCatalog->useAgents(static fn(string $role): bool => array_filter($members->all(), static fn(\OpenCCK\Domain\Entity\Member $m): bool => $m->isAgent() && $m->role->value === $role) !== []);
 $roleCatalog->load();
 $policies = new PolicyService(new PostgresPolicyRepository($db), $agentSettings->ownerLimits(), $sandboxSettings->ownerLimits(), $roleCatalog->template(...));
 $addressGuard = new AddressGuard();
@@ -154,7 +154,7 @@ $httpCookieProjects = new PostgresProjectRepository($db);
 $httpCookieScope = static function (\OpenCCK\App\Agent\Tool\ToolContext $context) use ($conversations, $httpCookieProjects): string {
     $meta = $conversations->meta($context->conversationId);
     $project = $meta === null ? null : $httpCookieProjects->active($meta->channel, $meta->chatId, $meta->threadId);
-    return $project === null ? 'p' . $context->principal->id : 'project:' . $project->id;
+    return $project === null ? 'p' . $context->member->id : 'project:' . $project->id;
 };
 // spec: brief/participants.md#ресурсы-проекта — the project of a chat, for those who may change things in it: its secrets serve them
 $runCommandTool = null;
@@ -170,7 +170,7 @@ $secretProjectOf = static function (int $conversationId, \OpenCCK\Domain\Entity\
 };
 $tools->register($httpRequestTool = new HttpRequestTool(HttpClients::guarded($addressGuard), $addressGuard, $vault, $guardedClient, new \OpenCCK\Infrastructure\Repository\PostgresHttpCookieRepository($db), $httpCookieScope,
     $secretProjectOf,
-    $principals,
+    $members,
 ));
 // spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — pages as text; search by the model's web search on OpenRouter
 $tools->register(new WebReadTool(HttpClients::guarded($addressGuard), $addressGuard, new TextExtractor(), $guardedClient));
@@ -206,7 +206,7 @@ $ownerPrivateChat = static function (int $conversationId) use ($conversations, $
     $meta = $conversations->meta($conversationId);
     return $meta !== null && in_array($meta->channel, $messengerChannels, true) && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId);
 };
-$tools->register(new SetParticipantPolicyTool($principals, $policies, $ownerPrivateChat));
+$tools->register(new SetParticipantPolicyTool($members, $policies, $ownerPrivateChat));
 // spec: brief/network.md#участник-просит-инструмент — a participant without a tool asks the owner for it
 $requestTool = new \OpenCCK\App\Agent\Tool\Agents\RequestToolTool($tools, $policies);
 $tools->register($requestTool);
@@ -227,7 +227,7 @@ $mediaPrefs = new \OpenCCK\App\Agent\Media\MediaPrefs(new \OpenCCK\Infrastructur
 $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaPrefsTool($mediaPrefs));
 /** @var \OpenCCK\Infrastructure\Repository\PostgresPeerRepository|null $peerRepository set below */
 $peerRepository = null;
-$tools->register(new \OpenCCK\App\Agent\Tool\Agents\ParticipantsTool($principals, $policies, static function () use (&$peerRepository): array {
+$tools->register(new \OpenCCK\App\Agent\Tool\Agents\ParticipantsTool($members, $policies, static function () use (&$peerRepository): array {
     return $peerRepository?->keys() ?? [];
 }, $ownerPrivateChat));
 $tools->register(new SetModelRoleTool($modelRoles, $providerPauses));
@@ -250,7 +250,7 @@ $sandbox = $sandboxToken === null ? null : new HttpSandboxClient(HttpClients::cr
 /** @var \OpenCCK\App\Peer\A2aServer|null $a2aServer set below: the client asks it who answers a neighbour, send_file answers a task */
 $a2aServer = null;
 $checkpoints = $sandbox === null ? null : new \OpenCCK\App\Agent\Sandbox\Checkpoints($sandbox, $logger);
-$recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($principals, $homeChannel);
+$recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($members, $homeChannel);
 $sshKeys = null;
 if ($sandbox !== null && $checkpoints !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\CheckpointTool($sandbox, $checkpoints));
@@ -279,7 +279,7 @@ $traces = new PostgresTraceRepository($db);
 $tracer = new Tracer($traces, $modelCatalog, $logger);
 // Approvals: cards in the owner's private chat (in Telegram its id is the owner's user id).
 $approvalStore = new PostgresApprovalRepository($db);
-$approvals = new ApprovalService($approvalStore, $principals, $channel, $ownerDirectory, $agentSettings->approvalTimeout, $logger, $tracer);
+$approvals = new ApprovalService($approvalStore, $members, $channel, $ownerDirectory, $agentSettings->approvalTimeout, $logger, $tracer);
 $approvals->useRuns($runs);
 // spec: brief/skills-mcp.md#ящики-участников-и-проектов — a card about a participant's own mailbox goes to their private chat
 $approvals->useParticipantCards($homeChannel);
@@ -291,7 +291,7 @@ $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
     $openAiKey,
     $mediaSettings,
     static function (string $name) use ($vault, $ownerDirectory, $whisperToken): ?string {
-        $owner = $ownerDirectory->principal();
+        $owner = $ownerDirectory->member();
         $secret = $owner === null ? null : $vault->reveal('media-endpoint-' . $name, $owner);
         // the module of this installation is asked with its own token from .env; a secret the owner stored comes first
         return $secret ?? ($name === \OpenCCK\Infrastructure\Config\MediaSettings::WHISPER ? $whisperToken : null);
@@ -362,15 +362,15 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
         \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'BROWSER_CONFIRM') === '1',
         // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — the profiles of a project are those of its owner for everyone
         //       who works in it: the owner logs in once, the jobs and the members of the project use that login
-        static function (int $projectId, \OpenCCK\Domain\Entity\Member $who) use ($httpCookieProjects, $principals): ?int {
+        static function (int $projectId, \OpenCCK\Domain\Entity\Member $who) use ($httpCookieProjects, $members): ?int {
             $project = $httpCookieProjects->find($projectId);
             $level = $project?->levelOf($who, $httpCookieProjects->memberLevel($projectId, $who->id));
             if ($project === null || $level?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true) {
                 return null;
             }
-            return $project->ownerId ?? $principals->owner()?->id;
+            return $project->ownerId ?? $members->owner()?->id;
         },
-        $principals,
+        $members,
         // spec: brief/internet.md#пароль-из-хранилища-в-браузере — a password is typed from the vault by its name
         $vault,
     ));
@@ -393,7 +393,7 @@ if ($sandbox !== null) {
     // spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — new docx, xlsx, pptx by the media-docs module, while it runs
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\DocumentsTool($sandbox, $docsService));
     // files that came in are kept MEDIA_INBOX_DAYS: once a day the older days' folders of inbox/ go
-    $inboxCleaner = new \OpenCCK\App\Agent\Media\InboxCleaner($principals, $policies, $sandbox, $mediaSettings, $logger);
+    $inboxCleaner = new \OpenCCK\App\Agent\Media\InboxCleaner($members, $policies, $sandbox, $mediaSettings, $logger);
     \Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(600, static function () use ($inboxCleaner): void {
         $inboxCleaner->run();
         \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function (string $id) use ($inboxCleaner): void {

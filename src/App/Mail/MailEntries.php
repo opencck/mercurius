@@ -71,9 +71,9 @@ final class MailEntries {
      * The mailbox of a call: the named one (or `context|name`); with no name — the only one of the context of the run,
      * then the only one of the caller's own. Several and no name — the answer lists them: a mailbox is not guessed.
      */
-    public function pick(int $principalId, ?string $context, ?string $name): MailTarget|string {
-        $ofContext = $context === null || $context === 'member:' . $principalId ? [] : $this->of($context);
-        $own = $this->of('member:' . $principalId);
+    public function pick(int $memberId, ?string $context, ?string $name): MailTarget|string {
+        $ofContext = $context === null || $context === 'member:' . $memberId ? [] : $this->of($context);
+        $own = $this->of('member:' . $memberId);
         $name = mb_strtolower(trim($name ?? ''));
         if ($name !== '') {
             foreach ([...$ofContext, ...$own] as $box) {

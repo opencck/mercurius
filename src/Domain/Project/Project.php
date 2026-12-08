@@ -32,8 +32,8 @@ final class Project {
     ) {}
 
     /** The owner of the agent sees every project; a participant only their own. */
-    public function visibleTo(\OpenCCK\Domain\Entity\Member $principal): bool {
-        return $principal->isOwner() || $this->ownerId === $principal->id;
+    public function visibleTo(\OpenCCK\Domain\Entity\Member $member): bool {
+        return $member->isOwner() || $this->ownerId === $member->id;
     }
 
     /**
@@ -42,15 +42,15 @@ final class Project {
      *
      * spec: brief/participants.md#доступ-к-проектам-и-передача
      */
-    public function levelOf(\OpenCCK\Domain\Entity\Member $principal, ?string $given): ?ProjectLevel {
-        if ($this->visibleTo($principal)) {
+    public function levelOf(\OpenCCK\Domain\Entity\Member $member, ?string $given): ?ProjectLevel {
+        if ($this->visibleTo($member)) {
             return ProjectLevel::Owner;
         }
         return $given === null ? null : ProjectLevel::given($given);
     }
 
     /** The filter for a participant: null — the owner, who sees everything. */
-    public static function scopeOf(\OpenCCK\Domain\Entity\Member $principal): ?int {
-        return $principal->isOwner() ? null : $principal->id;
+    public static function scopeOf(\OpenCCK\Domain\Entity\Member $member): ?int {
+        return $member->isOwner() ? null : $member->id;
     }
 }

@@ -22,11 +22,11 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  */
 final class OwnerDirectoryTest extends AsyncTestCase {
     public function testAnAddedOwnerLeavesTheFirstOwnerReachable(): void {
-        $principals = new InMemoryMemberRepository();
-        $first = $principals->ensureOwner('telegram', '100', 'Первый');
-        $next = $principals->createVisitor('telegram', '200', 'Второй');
-        $principals->decideVisitor($next->id, Role::user(), MemberStatus::Active);
-        $owner = new OwnerDirectory($principals, 'telegram', '100');
+        $members = new InMemoryMemberRepository();
+        $first = $members->ensureOwner('telegram', '100', 'Первый');
+        $next = $members->createVisitor('telegram', '200', 'Второй');
+        $members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
+        $owner = new OwnerDirectory($members, 'telegram', '100');
         $channel = new FakeChannel();
         $handler = new class implements CallbackHandler {
             /** @var list<string> */
@@ -42,11 +42,11 @@ final class OwnerDirectoryTest extends AsyncTestCase {
         self::assertSame('100', $owner->chatId());
         $router->handleCallback($press('100'));
 
-        $principals->addOwner($next->id);
+        $members->addOwner($next->id);
         $owner->forget();
 
         self::assertSame('100', $owner->chatId(), 'the first owner stays the one reached first');
-        self::assertSame($first->id, $owner->principal()?->id);
+        self::assertSame($first->id, $owner->member()?->id);
         $router->handleCallback($press('100'));
         self::assertSame(['100', '100'], $handler->pressed);
     }
@@ -54,11 +54,11 @@ final class OwnerDirectoryTest extends AsyncTestCase {
     /** spec: brief/connections.md#вход-клиента-без-мессенджеров — a messenger switched off is not where the owner is reached */
     public function testAnOwnerIsNotReachedInAMessengerThatIsOff(): void {
         \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
-        $principals = new InMemoryMemberRepository();
-        $owner = $principals->ensureOwner('telegram', '100', 'Owner');
-        $principals->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
-        $principals->seen('telegram', '100', new \DateTimeImmutable());
-        $directory = new OwnerDirectory($principals, 'ws', 'p' . $owner->id);
+        $members = new InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '100', 'Owner');
+        $members->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
+        $members->seen('telegram', '100', new \DateTimeImmutable());
+        $directory = new OwnerDirectory($members, 'ws', 'p' . $owner->id);
 
         $directory->useHome('ws', null, ['ws']);
 
@@ -69,14 +69,14 @@ final class OwnerDirectoryTest extends AsyncTestCase {
     /** spec: brief/connections.md#клиент-для-рабочего-стола — cards follow the owner to the desktop client they wrote from last */
     public function testCardsGoToTheDesktopClientTheOwnerWroteFromLast(): void {
         \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
-        $principals = new InMemoryMemberRepository();
-        $owner = $principals->ensureOwner('telegram', '100', 'Owner');
-        $principals->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
-        $directory = new OwnerDirectory($principals, 'telegram', '100');
+        $members = new InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '100', 'Owner');
+        $members->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
+        $directory = new OwnerDirectory($members, 'telegram', '100');
         $directory->useHome('telegram', '100', ['telegram', 'ws']);
-        $principals->seen('telegram', '100', new \DateTimeImmutable('-1 hour'));
+        $members->seen('telegram', '100', new \DateTimeImmutable('-1 hour'));
 
-        $principals->seen('ws', 'p' . $owner->id, new \DateTimeImmutable());
+        $members->seen('ws', 'p' . $owner->id, new \DateTimeImmutable());
 
         self::assertSame('ws:p' . $owner->id, $directory->chatId());
         self::assertTrue($directory->isOwnerAccount('p' . $owner->id), 'and a press from there is the owner\'s');
@@ -85,37 +85,37 @@ final class OwnerDirectoryTest extends AsyncTestCase {
     /** spec: brief/connections.md#клиент-для-рабочего-стола — a client that is closed shows no card: it goes to the messenger */
     public function testACardSkipsAClientThatIsClosedButStaysWhenThereIsNothingElse(): void {
         \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
-        $principals = new InMemoryMemberRepository();
-        $owner = $principals->ensureOwner('telegram', '100', 'Owner');
-        $principals->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
-        $principals->seen('telegram', '100', new \DateTimeImmutable('-1 hour'));
-        $principals->seen('ws', 'p' . $owner->id, new \DateTimeImmutable());
+        $members = new InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '100', 'Owner');
+        $members->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
+        $members->seen('telegram', '100', new \DateTimeImmutable('-1 hour'));
+        $members->seen('ws', 'p' . $owner->id, new \DateTimeImmutable());
         $client = new class {
             public bool $open = false;
         };
-        $directory = new OwnerDirectory($principals, 'telegram', '100');
+        $directory = new OwnerDirectory($members, 'telegram', '100');
         $directory->useHome('telegram', '100', ['telegram', 'ws']);
-        $directory->useReach(static fn(string $channel, int $principalId): bool => $channel !== 'ws' || $client->open);
+        $directory->useReach(static fn(string $channel, int $memberId): bool => $channel !== 'ws' || $client->open);
 
         self::assertSame('100', $directory->chatId(), 'the client is closed: Telegram');
         $client->open = true;
         self::assertSame('ws:p' . $owner->id, $directory->chatId(), 'the client is open: there');
 
-        $only = new OwnerDirectory($principals, 'ws', 'p' . $owner->id);
+        $only = new OwnerDirectory($members, 'ws', 'p' . $owner->id);
         $only->useHome('ws', null, ['ws']);
-        $only->useReach(static fn(string $channel, int $principalId): bool => false);
+        $only->useReach(static fn(string $channel, int $memberId): bool => false);
         self::assertSame('ws:p' . $owner->id, $only->chatId(), 'no messenger at all: the card waits in the client');
     }
 
     public function testTwoOwnersBothRecognised(): void {
-        $principals = new InMemoryMemberRepository();
-        $first = $principals->ensureOwner('telegram', '100', 'Первый');
-        $next = $principals->createVisitor('telegram', '200', 'Второй');
-        $principals->decideVisitor($next->id, Role::user(), MemberStatus::Active);
-        $principals->addOwner($next->id);
-        $guest = $principals->createVisitor('telegram', '300', 'Гость');
-        $principals->decideVisitor($guest->id, Role::user(), MemberStatus::Active);
-        $owner = new OwnerDirectory($principals, 'telegram', '100');
+        $members = new InMemoryMemberRepository();
+        $first = $members->ensureOwner('telegram', '100', 'Первый');
+        $next = $members->createVisitor('telegram', '200', 'Второй');
+        $members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
+        $members->addOwner($next->id);
+        $guest = $members->createVisitor('telegram', '300', 'Гость');
+        $members->decideVisitor($guest->id, Role::user(), MemberStatus::Active);
+        $owner = new OwnerDirectory($members, 'telegram', '100');
 
         self::assertSame(['100', '200'], $owner->chatIds());
         self::assertSame([$first->id, $next->id], array_map(static fn(Member $m): int => $m->id, $owner->owners()));
@@ -125,11 +125,11 @@ final class OwnerDirectoryTest extends AsyncTestCase {
     }
 
     public function testSecondOwnerMayPress(): void {
-        $principals = new InMemoryMemberRepository();
-        $principals->ensureOwner('telegram', '100', 'Первый');
-        $next = $principals->createVisitor('telegram', '200', 'Второй');
-        $principals->decideVisitor($next->id, Role::user(), MemberStatus::Active);
-        $principals->addOwner($next->id);
+        $members = new InMemoryMemberRepository();
+        $members->ensureOwner('telegram', '100', 'Первый');
+        $next = $members->createVisitor('telegram', '200', 'Второй');
+        $members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
+        $members->addOwner($next->id);
         $handler = new class implements CallbackHandler {
             /** @var list<string> */
             public array $pressed = [];
@@ -138,7 +138,7 @@ final class OwnerDirectoryTest extends AsyncTestCase {
                 $this->pressed[] = $callback->userId;
             }
         };
-        $router = new CallbackRouter(new FakeChannel(), new OwnerDirectory($principals, 'telegram', '100'), ['ap' => $handler]);
+        $router = new CallbackRouter(new FakeChannel(), new OwnerDirectory($members, 'telegram', '100'), ['ap' => $handler]);
 
         $router->handleCallback(new IncomingCallback('telegram', 'cb', '200', '200', null, '1', 'ap:1:a', 'u'));
         $router->handleCallback(new IncomingCallback('telegram', 'cb', '300', '300', null, '1', 'ap:1:a', 'u'));
@@ -148,17 +148,17 @@ final class OwnerDirectoryTest extends AsyncTestCase {
 
 
     public function testAnOwnerGivenOrTakenByARoleIsSeenAtOnce(): void {
-        $principals = new InMemoryMemberRepository();
-        $principals->ensureOwner('telegram', '100', 'Первый');
-        $next = $principals->createVisitor('telegram', '200', 'Второй');
-        $principals->decideVisitor($next->id, Role::user(), MemberStatus::Active);
-        $owner = new OwnerDirectory($principals, 'telegram', '100');
+        $members = new InMemoryMemberRepository();
+        $members->ensureOwner('telegram', '100', 'Первый');
+        $next = $members->createVisitor('telegram', '200', 'Второй');
+        $members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
+        $owner = new OwnerDirectory($members, 'telegram', '100');
         self::assertSame(['100'], $owner->chatIds());
 
-        $principals->setRole($next->id, Role::admin(), MemberStatus::Active);
+        $members->setRole($next->id, Role::admin(), MemberStatus::Active);
         self::assertTrue($owner->isOwnerAccount('200'), 'a new owner presses at once');
 
-        $principals->setRole($next->id, Role::user(), MemberStatus::Active);
+        $members->setRole($next->id, Role::user(), MemberStatus::Active);
         self::assertFalse($owner->isOwnerAccount('200'), 'a former owner presses no more');
     }
 

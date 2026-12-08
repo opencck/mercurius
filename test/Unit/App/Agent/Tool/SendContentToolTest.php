@@ -30,7 +30,7 @@ final class SendContentToolTest extends AsyncTestCase {
     private FakeChannel $channel;
     private FakeSandbox $sandbox;
     private InMemoryConversationRepository $conversations;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private Member $owner;
     private Member $kostya;
     private int $topic;
@@ -40,10 +40,10 @@ final class SendContentToolTest extends AsyncTestCase {
         $this->channel = new FakeChannel();
         $this->sandbox = new FakeSandbox();
         $this->conversations = new InMemoryConversationRepository();
-        $this->principals = new InMemoryMemberRepository();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Сергей');
-        $visitor = $this->principals->createVisitor('telegram', '55', 'Konstantin');
-        $this->kostya = $this->principals->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? $visitor;
+        $this->members = new InMemoryMemberRepository();
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Сергей');
+        $visitor = $this->members->createVisitor('telegram', '55', 'Konstantin');
+        $this->kostya = $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? $visitor;
         $this->topic = $this->conversations->openConversation($this->owner->id, 'telegram', '-100500', '119');
     }
 
@@ -52,11 +52,11 @@ final class SendContentToolTest extends AsyncTestCase {
     }
 
     private function files(): SendFileTool {
-        return new SendFileTool($this->sandbox, $this->channel, $this->conversations, new Recipients($this->principals, 'telegram'));
+        return new SendFileTool($this->sandbox, $this->channel, $this->conversations, new Recipients($this->members, 'telegram'));
     }
 
     private function content(): SendContentTool {
-        return new SendContentTool($this->channel, $this->conversations, new Recipients($this->principals, 'telegram'));
+        return new SendContentTool($this->channel, $this->conversations, new Recipients($this->members, 'telegram'));
     }
 
     public function testAFileGoesAsItsKindGuessedByTheName(): void {

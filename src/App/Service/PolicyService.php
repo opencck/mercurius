@@ -86,9 +86,9 @@ final class PolicyService {
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов — who has the permission of mail uses IMAP and SMTP
      * spec: brief/network.md#справочник-сети — who has the permission peers reads the directory of the network
      */
-    private static function withPowers(Member $principal, ParticipantPolicy $policy): ParticipantPolicy {
+    private static function withPowers(Member $member, ParticipantPolicy $policy): ParticipantPolicy {
         foreach (self::POWER_TOOLS as $tool => $permission) {
-            if (in_array($permission, self::BRINGS_TOOLS, true) && $principal->role->may($permission)) {
+            if (in_array($permission, self::BRINGS_TOOLS, true) && $member->role->may($permission)) {
                 $policy = $policy->withTool($tool);
             }
         }
@@ -104,19 +104,19 @@ final class PolicyService {
         return (new ParticipantPolicy([], $this->ownerLimits, $this->ownerSandbox, false))->capTo($this->owner());
     }
 
-    public function forPrincipal(Member $principal): ParticipantPolicy {
+    public function forMember(Member $member): ParticipantPolicy {
         $owner = $this->owner();
-        if ($principal->isOwner()) {
+        if ($member->isOwner()) {
             return $owner;
         }
         $base = new ParticipantPolicy([], $this->ownerLimits, $this->ownerSandbox, false);
         // spec: brief/participants.md#свои-роли — without the permission of tools a role talks, nothing more
-        if (!$principal->role->may(Permission::Tools)) {
-            return self::withPowers($principal, $base)->capTo($owner);
+        if (!$member->role->may(Permission::Tools)) {
+            return self::withPowers($member, $base)->capTo($owner);
         }
-        $policy = ParticipantPolicy::fromArray(array_replace($this->templateOf($principal->role), $this->repository->find($principal->id) ?? []), $base)->capTo($owner);
+        $policy = ParticipantPolicy::fromArray(array_replace($this->templateOf($member->role), $this->repository->find($member->id) ?? []), $base)->capTo($owner);
         // spec: brief/participants.md#свои-роли — a tool of a permission stays out of a role without it
-        return self::withPowers($principal, $policy)->without(array_keys(array_filter(self::POWER_TOOLS, static fn(Permission $p): bool => !$principal->role->may($p))));
+        return self::withPowers($member, $policy)->without(array_keys(array_filter(self::POWER_TOOLS, static fn(Permission $p): bool => !$member->role->may($p))));
     }
 
     /** @return array<string, mixed> */

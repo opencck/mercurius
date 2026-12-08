@@ -41,10 +41,10 @@ final class Files implements FileStore {
         $this->runner = $runner;
     }
 
-    public function read(int $principalId, SandboxLimits $limits, string $path, int $startLine, int $maxLines): array {
-        $file = $this->workspace->resolve($principalId, $path);
+    public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines): array {
+        $file = $this->workspace->resolve($memberId, $path);
         $end = $startLine + $maxLines - 1;
-        $result = $this->asUser($principalId, $limits, sprintf(
+        $result = $this->asUser($memberId, $limits, sprintf(
             'test -f %1$s || { echo "not a file" >&2; exit 2; }; wc -l < %1$s; sed -n %2$s %1$s',
             escapeshellarg($file),
             escapeshellarg($startLine . ',' . $end . 'p'),
@@ -64,9 +64,9 @@ final class Files implements FileStore {
      *
      * spec: brief/agent-loop.md#песочница — a file the agent made goes to the chat
      */
-    public function fetch(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): string {
-        $file = $this->workspace->resolve($principalId, $path);
-        $result = $this->asUser($principalId, $limits, sprintf(
+    public function fetch(int $memberId, SandboxLimits $limits, string $path, int $maxBytes): string {
+        $file = $this->workspace->resolve($memberId, $path);
+        $result = $this->asUser($memberId, $limits, sprintf(
             'test -f %1$s || { echo "not a file" >&2; exit 2; }; s=$(stat -c %%s -- %1$s); [ "$s" -le %2$d ] || { echo "bigger than %2$d bytes" >&2; exit 3; }; base64 -w0 -- %1$s',
             escapeshellarg($file),
             $maxBytes,
@@ -81,10 +81,10 @@ final class Files implements FileStore {
         return $bytes;
     }
 
-    public function write(int $principalId, SandboxLimits $limits, string $path, string $content): void {
-        $file = $this->workspace->resolve($principalId, $path);
-        $this->checkRoom($principalId, $limits, strlen($content));
-        $result = $this->asUser($principalId, $limits, sprintf(
+    public function write(int $memberId, SandboxLimits $limits, string $path, string $content): void {
+        $file = $this->workspace->resolve($memberId, $path);
+        $this->checkRoom($memberId, $limits, strlen($content));
+        $result = $this->asUser($memberId, $limits, sprintf(
             'mkdir -p -- %s && cat > %s',
             escapeshellarg(dirname($file)),
             escapeshellarg($file),
@@ -94,13 +94,13 @@ final class Files implements FileStore {
         }
     }
 
-    public function replace(int $principalId, SandboxLimits $limits, string $path, string $old, string $new): void {
+    public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new): void {
         if ($old === '') {
             throw new SandboxError(t('sandbox.files.fragment_dlya_zameny_pust'));
         }
-        $file = $this->workspace->resolve($principalId, $path);
+        $file = $this->workspace->resolve($memberId, $path);
         // The output window keeps at most REPLACE_MAX bytes whole; a bigger file would come back cut and be saved so.
-        $result = $this->asUser($principalId, $limits, sprintf(
+        $result = $this->asUser($memberId, $limits, sprintf(
             'test "$(stat -c %%s -- %1$s)" -le %2$d || { echo too-large >&2; exit 3; }; cat -- %1$s',
             escapeshellarg($file),
             self::REPLACE_MAX,
@@ -115,12 +115,12 @@ final class Files implements FileStore {
         if ($count !== 1) {
             throw new SandboxError(sprintf(t('sandbox.files.fragment_vstrechaetsya_v_raz_nuzhno'), $path, $count), 409);
         }
-        $this->write($principalId, $limits, $path, str_replace($old, $new, $result->stdout));
+        $this->write($memberId, $limits, $path, str_replace($old, $new, $result->stdout));
     }
 
-    public function list(int $principalId, SandboxLimits $limits, string $path, int $depth): array {
-        $dir = $this->workspace->resolve($principalId, $path);
-        $result = $this->asUser($principalId, $limits, sprintf(
+    public function list(int $memberId, SandboxLimits $limits, string $path, int $depth): array {
+        $dir = $this->workspace->resolve($memberId, $path);
+        $result = $this->asUser($memberId, $limits, sprintf(
             'find %s -mindepth 1 -maxdepth %d -printf %s | head -n %d',
             escapeshellarg($dir),
             max(1, min(3, $depth)),
@@ -140,8 +140,8 @@ final class Files implements FileStore {
         return $entries;
     }
 
-    public function usage(int $principalId): int {
-        $result = $this->proc->run(['du', '-sb', '--', $this->workspace->home($principalId)], '/', 60);
+    public function usage(int $memberId): int {
+        $result = $this->proc->run(['du', '-sb', '--', $this->workspace->home($memberId)], '/', 60);
         return (int) strtok($result->stdout, "\t");
     }
 
@@ -155,9 +155,9 @@ final class Files implements FileStore {
      * @return array{\Amp\Process\Process, int} the process and the size of the file
      * @throws SandboxError
      */
-    public function openRead(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): array {
-        $file = $this->workspace->resolve($principalId, $path);
-        $checked = $this->asUser($principalId, $limits, sprintf(
+    public function openRead(int $memberId, SandboxLimits $limits, string $path, int $maxBytes): array {
+        $file = $this->workspace->resolve($memberId, $path);
+        $checked = $this->asUser($memberId, $limits, sprintf(
             'test -f %1$s || { echo "not a file" >&2; exit 2; }; s=$(stat -c %%s -- %1$s); [ "$s" -le %2$d ] || { echo "bigger than %2$d bytes" >&2; exit 3; }; echo "$s"',
             escapeshellarg($file),
             $maxBytes,
@@ -165,7 +165,7 @@ final class Files implements FileStore {
         if ($checked->exitCode !== 0) {
             throw new SandboxError(sprintf(t('sandbox.files.ne_udalos_prochitat'), $path, self::reason($checked)), $checked->exitCode === 3 ? 413 : 404);
         }
-        $process = $this->started($principalId, $limits, 'cat -- ' . escapeshellarg($file));
+        $process = $this->started($memberId, $limits, 'cat -- ' . escapeshellarg($file));
         $process->getStdin()->end();
         return [$process, (int) trim($checked->stdout)];
     }
@@ -176,10 +176,10 @@ final class Files implements FileStore {
      *
      * @throws SandboxError
      */
-    public function writeFrom(int $principalId, SandboxLimits $limits, string $path, \Amp\ByteStream\ReadableStream $body, int $size): void {
-        $file = $this->workspace->resolve($principalId, $path);
-        $this->checkRoom($principalId, $limits, $size);
-        $process = $this->started($principalId, $limits, sprintf('mkdir -p -- %s && cat > %s', escapeshellarg(dirname($file)), escapeshellarg($file)));
+    public function writeFrom(int $memberId, SandboxLimits $limits, string $path, \Amp\ByteStream\ReadableStream $body, int $size): void {
+        $file = $this->workspace->resolve($memberId, $path);
+        $this->checkRoom($memberId, $limits, $size);
+        $process = $this->started($memberId, $limits, sprintf('mkdir -p -- %s && cat > %s', escapeshellarg(dirname($file)), escapeshellarg($file)));
         $stderr = \Amp\async(static fn(): string => \Amp\ByteStream\buffer($process->getStderr()));
         $written = 0;
         try {
@@ -206,20 +206,20 @@ final class Files implements FileStore {
     }
 
     /** The participant's shell with the command already written to it; what follows on stdin is the command's input. */
-    private function started(int $principalId, SandboxLimits $limits, string $command): \Amp\Process\Process {
-        $this->users->ensure($principalId);
+    private function started(int $memberId, SandboxLimits $limits, string $command): \Amp\Process\Process {
+        $this->users->ensure($memberId);
         if ($this->runner === null) {
             throw new SandboxError(t('sandbox.files.ispolnitel_ne_nastroen'), 500);
         }
-        $process = \Amp\Process\Process::start($this->runner->argv($principalId, $limits, $this->workspace->home($principalId)), $this->workspace->home($principalId));
+        $process = \Amp\Process\Process::start($this->runner->argv($memberId, $limits, $this->workspace->home($memberId)), $this->workspace->home($memberId));
         $process->getStdin()->write(CommandRunner::input($command));
         return $process;
     }
 
-    private function checkRoom(int $principalId, SandboxLimits $limits, int $adding): void {
-        $this->users->ensure($principalId);
+    private function checkRoom(int $memberId, SandboxLimits $limits, int $adding): void {
+        $this->users->ensure($memberId);
         // the owners' area has no quota of its own: its files lie in the members' folders and in the root
-        if ($principalId !== Workspace::OWNERS && $this->usage($principalId) + $adding > $limits->diskBytes) {
+        if ($memberId !== Workspace::OWNERS && $this->usage($memberId) + $adding > $limits->diskBytes) {
             throw new SandboxError(sprintf(
                 t('sandbox.files.rabochiy_katalog_zapolnen_limit_mb'),
                 intdiv($limits->diskBytes, 1024 * 1024),
@@ -227,14 +227,14 @@ final class Files implements FileStore {
         }
     }
 
-    private function asUser(int $principalId, SandboxLimits $limits, string $command, ?string $stdin = null): CommandResult {
-        $this->users->ensure($principalId);
+    private function asUser(int $memberId, SandboxLimits $limits, string $command, ?string $stdin = null): CommandResult {
+        $this->users->ensure($memberId);
         if ($this->runner === null) {
             throw new SandboxError(t('sandbox.files.ispolnitel_ne_nastroen'), 500);
         }
         return $this->proc->run(
-            $this->runner->argv($principalId, $limits, $this->workspace->home($principalId)),
-            $this->workspace->home($principalId),
+            $this->runner->argv($memberId, $limits, $this->workspace->home($memberId)),
+            $this->workspace->home($memberId),
             self::TIMEOUT,
             CommandRunner::input($command, $stdin),
             new NullCancellation(),

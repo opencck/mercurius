@@ -17,7 +17,7 @@ use PHPUnit\Framework\Assert;
  */
 final class PostgresExperienceRepositoryTest extends ExperienceRepositoryContract {
     private PostgresConnection $db;
-    private ?int $principal = null;
+    private ?int $member = null;
 
     protected function setUp(): void {
         parent::setUp();
@@ -38,13 +38,13 @@ final class PostgresExperienceRepositoryTest extends ExperienceRepositoryContrac
     }
 
     protected function conversation(string $channel, string $chatId): int {
-        if ($this->principal === null) {
-            $row = $this->db->execute("INSERT INTO principals (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
-            $principal = $row['id'] ?? null;
-            Assert::assertIsInt($principal);
-            $this->principal = $principal;
+        if ($this->member === null) {
+            $row = $this->db->execute("INSERT INTO members (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
+            $member = $row['id'] ?? null;
+            Assert::assertIsInt($member);
+            $this->member = $member;
         }
-        $row = $this->db->execute('INSERT INTO conversations (principal_id, channel, chat_id, closed_at) VALUES (?, ?, ?, now()) RETURNING id', [$this->principal, $channel, $chatId])->fetchRow();
+        $row = $this->db->execute('INSERT INTO conversations (member_id, channel, chat_id, closed_at) VALUES (?, ?, ?, now()) RETURNING id', [$this->member, $channel, $chatId])->fetchRow();
         $id = $row['id'] ?? null;
         Assert::assertIsInt($id);
         return $id;

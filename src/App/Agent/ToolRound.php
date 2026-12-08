@@ -84,10 +84,10 @@ final class ToolRound {
             }
             try {
                 $prepared = $call->tool instanceof PreparesCall
-                    ? $call->tool->prepare($call->args, $state->principal, $state->policy, $state->cancellation)
+                    ? $call->tool->prepare($call->args, $state->member, $state->policy, $state->cancellation)
                     : $call->args;
                 if (is_array($prepared) && $call->tool instanceof Tool\PreparesInConversation) {
-                    $prepared = $call->tool->prepareIn($prepared, $state->principal, $state->run->conversationId, $state->cancellation);
+                    $prepared = $call->tool->prepareIn($prepared, $state->member, $state->run->conversationId, $state->cancellation);
                 }
             } catch (\Amp\CancelledException $e) {
                 throw $e;
@@ -292,7 +292,7 @@ final class ToolRound {
             }
             $keys = GrantKeys::of($call->tool, $call->args, $call->call->name);
             $label = SecretMasker::mask($call->tool instanceof GrantKeyed ? $call->tool->describe($call->args) : $call->call->name);
-            $this->approvals->noteNeed($alone, $state->principal->id, $keys->exact, mb_substr($label, 0, 300));
+            $this->approvals->noteNeed($alone, $state->member->id, $keys->exact, mb_substr($label, 0, 300));
             return ToolResult::error(sprintf(t('agent.grants.lacking'), GrantKeys::label($keys->exact)));
         }
         // spec: brief/network.md#участник-просит-инструмент — asking for a tool reaches the owner always
@@ -311,7 +311,7 @@ final class ToolRound {
         // Saved as waiting before the owner sees the card: a press that comes at once must find the run waiting.
         $this->transcript->setCallStatus($state->run->id, $call->call->id, ToolCallStatus::AwaitingApproval);
         $this->runs->setStatus($state->run->id, RunStatus::WaitingApproval);
-        $this->gate->request($this->runs->find($state->run->id) ?? $state->run, $call, $state->principal, $decider);
+        $this->gate->request($this->runs->find($state->run->id) ?? $state->run, $call, $state->member, $decider);
         return false;
     }
     /**
@@ -330,7 +330,7 @@ final class ToolRound {
         // spec: brief/agent-loop.md#разрешения-навсегда — the call's own key, a wider key of the tool, the grant of an area
         //       the run works in; after outside data only a grant the owner gave for that
         $keys = GrantKeys::of($tool, $args, $name)->candidates($name, $this->areas?->of($run) ?? []);
-        $grant = $this->approvals->grantFor($state->principal->id, $keys, $run->conversationId, $run->outside !== null);
+        $grant = $this->approvals->grantFor($state->member->id, $keys, $run->conversationId, $run->outside !== null);
         if ($grant === null) {
             return false;
         }
@@ -356,7 +356,7 @@ final class ToolRound {
         $own = array_values(array_unique(array_filter([$keys->exact, $keys->wide[0] ?? null, GrantKeys::any($name)], static fn(?string $k): bool => $k !== null)));
         $areas = $this->areas?->of($this->runs->find($state->run->id) ?? $state->run) ?? [];
         foreach ($bans as $ban) {
-            if ($ban->reaches($state->principal->id, $areas) && $ban->covers($own)) {
+            if ($ban->reaches($state->member->id, $areas) && $ban->covers($own)) {
                 $this->logger->info('Call refused by a ban', ['run' => $state->run->id, 'tool' => $name, 'ban' => $ban->id]);
                 return $ban;
             }
@@ -393,7 +393,7 @@ final class ToolRound {
         return $result;
     }
     private function contextOf(RunState $state, ValidatedCall $call, bool $approved = false): ToolContext {
-        return new ToolContext($state->run->id, $state->run->conversationId, $state->principal, $state->cancellation, $state->policy, $call->call->id, $approved);
+        return new ToolContext($state->run->id, $state->run->conversationId, $state->member, $state->cancellation, $state->policy, $call->call->id, $approved);
     }
     private function writeResult(RunState $state, ValidatedCall $call, ToolResult $result): void {
         $status = $result->isError ? ToolCallStatus::Failed : ToolCallStatus::Done;

@@ -28,7 +28,7 @@ final class RunFeedback implements CallbackHandler {
 
     public function __construct(
         private readonly RunRepository $runs,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly RunFeedbackRepository $feedback,
         private readonly Channel $channel,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -40,8 +40,8 @@ final class RunFeedback implements CallbackHandler {
             return;
         }
         $run = $this->runs->find((int) $m[1]);
-        $who = $this->principals->findByIdentity($callback->channel, $callback->userId);
-        if ($run === null || $who === null || ($who->id !== $run->principalId && !$who->isOwner())) {
+        $who = $this->members->findByIdentity($callback->channel, $callback->userId);
+        if ($run === null || $who === null || ($who->id !== $run->memberId && !$who->isOwner())) {
             $this->channel->answerCallback($callback->callbackId, t('feedback.not_yours'));
             return;
         }

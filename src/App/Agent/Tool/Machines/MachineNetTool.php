@@ -61,7 +61,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
         private readonly MachineTarget $target,
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly ?Sandbox $sandbox,
         private readonly Closure $storeSecret,
         private readonly Closure $removeSecret,
@@ -90,7 +90,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
     }
 
     /** The machine, the context and the direction fixed before the card. */
-    public function prepare(array $args, Member $principal, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
+    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
         $action = Args::string($args, 'action') ?? '';
         if (!in_array($action, self::ACTIONS, true)) {
             return t('tool.machine_net.bad_action');
@@ -106,9 +106,9 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
         }
         $place = $policy->mcpContext ?? '';
         $project = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
-        $args['context'] = $project === null ? 'member:' . $principal->id : 'project:' . $project;
+        $args['context'] = $project === null ? 'member:' . $member->id : 'project:' . $project;
         $args['project'] = $project;
-        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $principal, $policy);
+        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
     }
 
     public function danger(array $args): DangerClass {
@@ -147,7 +147,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
 
     public function decider(array $args): ?Member {
         $holder = Args::int($args, 'holder');
-        return $holder === null ? null : $this->principals->find($holder);
+        return $holder === null ? null : $this->members->find($holder);
     }
 
     public function readsOutside(array $args): bool {
@@ -165,7 +165,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
     public function execute(array $args, ToolContext $context): ToolResult {
         $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
         $ctx = Args::string($args, 'context') ?? '';
-        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->principalId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE || !MachineDoor::inContext($machine, $ctx)) {
+        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->memberId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE || !MachineDoor::inContext($machine, $ctx)) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
         $host = Args::string($args, 'host') ?? '';
@@ -173,12 +173,12 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
         $project = Args::int($args, 'project');
         try {
             return match (Args::string($args, 'action')) {
-                'allow' => $this->allow($machine, $ctx, $host, $port, $context->principal),
+                'allow' => $this->allow($machine, $ctx, $host, $port, $context->member),
                 'deny' => $this->net->deny($machine->id, $ctx, $host, $port)
                     ? ToolResult::ok(sprintf(t('tool.machine_net.denied'), $host, $port, $machine->name))
                     : ToolResult::error(sprintf(t('tool.machine_net.not_open'), $host, $port)),
-                'list' => ToolResult::ok($this->listed($machine, $ctx, $context->principal)),
-                'route' => $this->route($machine, $ctx, $project, $context->principal),
+                'list' => ToolResult::ok($this->listed($machine, $ctx, $context->member)),
+                'route' => $this->route($machine, $ctx, $project, $context->member),
                 'forward' => $this->forward($machine, $ctx, $host, $port, Args::int($args, 'minutes') ?? self::MINUTES_DEFAULT, $context),
                 default => $this->close($machine, Args::string($args, 'name') ?? '', $project, $context),
             };
@@ -238,13 +238,13 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
         }
         $minutes = max(1, min(self::MINUTES_MAX, $minutes));
         $name = substr((string) preg_replace('~[^a-z0-9._-]+~', '-', strtolower($machine->name)), 0, 40) . '-' . $port;
-        foreach ($this->net->keysOf($context->principal->id, MachineDoorKey::FORWARD) as $old) {
+        foreach ($this->net->keysOf($context->member->id, MachineDoorKey::FORWARD) as $old) {
             if (self::forwardName($old->label) === $name) {
                 return ToolResult::error(sprintf(t('tool.machine_net.forward_exists'), $name));
             }
         }
         $password = bin2hex(random_bytes(32));
-        $id = $this->net->addKey(hash('sha256', $password), $context->principal->id, $ctx, $machine->id, MachineDoorKey::FORWARD, $host, $port, $name, $minutes * 60);
+        $id = $this->net->addKey(hash('sha256', $password), $context->member->id, $ctx, $machine->id, MachineDoorKey::FORWARD, $host, $port, $name, $minutes * 60);
         try {
             $opened = $this->sandbox->forwardOpen(SandboxTool::holderOf($context), $limits, $name, $host, $port, $minutes * 60, ['host' => $this->doorHost, 'port' => $this->doorPort, 'login' => MachineDoor::LOGIN_PREFIX . $id, 'password' => $password], $context->cancellation);
         } catch (SandboxFailure $e) {
@@ -257,7 +257,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
     }
 
     private function close(Machine $machine, string $name, ?int $project, ToolContext $context): ToolResult {
-        foreach ($this->net->keysOf($context->principal->id) as $key) {
+        foreach ($this->net->keysOf($context->member->id) as $key) {
             if ($key->machineId !== $machine->id) {
                 continue;
             }
@@ -272,7 +272,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
             }
             if ($key->kind === MachineDoorKey::ROUTE && $key->label === $name) {
                 $this->net->revokeKey($key->id);
-                ($this->removeSecret)($name, $context->principal, $project);
+                ($this->removeSecret)($name, $context->member, $project);
                 return ToolResult::ok(sprintf(t('tool.machine_net.closed'), $name));
             }
         }

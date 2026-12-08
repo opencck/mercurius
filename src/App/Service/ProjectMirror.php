@@ -45,7 +45,7 @@ final class ProjectMirror {
 
     public function __construct(
         private readonly ProjectRepository $projects,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Channel $channel,
         private readonly ?GroupTalkRepository $talk = null,
         private readonly ?RunRepository $runs = null,
@@ -72,7 +72,7 @@ final class ProjectMirror {
             if ($message->isPrivateChat || $message->isEdited || $message->fromBot || str_starts_with($text, '/') || SecretMasker::carriesSecret($message->text)) {
                 return [];
             }
-            $who = $this->principals->findByIdentity($message->channel, $message->userId);
+            $who = $this->members->findByIdentity($message->channel, $message->userId);
             if ($who === null || $who->status !== MemberStatus::Active) {
                 return [];
             }
@@ -124,8 +124,8 @@ final class ProjectMirror {
             if ($answer === '' || ProjectEvents::carriedSecret($asked)) {
                 return [];
             }
-            $who = $this->principals->find($run->principalId);
-            $name = MessageMeta::inline($who->displayName ?? ('#' . $run->principalId), 80);
+            $who = $this->members->find($run->memberId);
+            $name = MessageMeta::inline($who->displayName ?? ('#' . $run->memberId), 80);
             $label = $this->labels[self::key($meta->channel, $meta->chatId, $meta->threadId)] ?? self::messengerOf($meta->channel);
             return $this->spread($meta->channel, $meta->chatId, $meta->threadId, null, static fn(): string => sprintf(t('mirror.answer'), $name, $label, SecretMasker::mask($answer)));
         } catch (Throwable $e) {

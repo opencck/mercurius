@@ -21,12 +21,12 @@ interface StreamsFiles {
      * @return int its size, bytes
      * @throws SandboxFailure
      */
-    public function fetchTo(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, string $localFile, Cancellation $cancellation): int;
+    public function fetchTo(int $memberId, SandboxLimits $limits, string $path, int $maxBytes, string $localFile, Cancellation $cancellation): int;
 
     /**
      * Writes $localFile into the folder at $path; the quota of the folder is checked first.
      *
      * @throws SandboxFailure
      */
-    public function putFrom(int $principalId, SandboxLimits $limits, string $path, string $localFile, Cancellation $cancellation): void;
+    public function putFrom(int $memberId, SandboxLimits $limits, string $path, string $localFile, Cancellation $cancellation): void;
 }

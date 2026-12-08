@@ -27,26 +27,26 @@ final class AgentSchemaTest extends AsyncTestCase {
         parent::tearDown();
     }
 
-    private function insertRun(int $conversationId, int $principalId, string $status): void {
+    private function insertRun(int $conversationId, int $memberId, string $status): void {
         $this->db->execute(
-            "INSERT INTO runs (conversation_id, principal_id, model, status, max_turns, token_budget, run_timeout, tool_timeout)
+            "INSERT INTO runs (conversation_id, member_id, model, status, max_turns, token_budget, run_timeout, tool_timeout)
              VALUES (?, ?, 'm/x', ?, 30, 1000, 900, 120)",
-            [$conversationId, $principalId, $status],
+            [$conversationId, $memberId, $status],
         );
     }
 
     public function testSecondActiveRunInConversationIsRejected(): void {
-        [$principalId, $conversationId] = TestDatabase::conversation($this->db);
-        $this->insertRun($conversationId, $principalId, 'running');
+        [$memberId, $conversationId] = TestDatabase::conversation($this->db);
+        $this->insertRun($conversationId, $memberId, 'running');
 
         $this->expectException(SqlQueryError::class);
-        $this->insertRun($conversationId, $principalId, 'waiting_approval');
+        $this->insertRun($conversationId, $memberId, 'waiting_approval');
     }
 
     public function testFinishedRunsDoNotBlockANewOne(): void {
-        [$principalId, $conversationId] = TestDatabase::conversation($this->db);
-        $this->insertRun($conversationId, $principalId, 'done');
-        $this->insertRun($conversationId, $principalId, 'running');
+        [$memberId, $conversationId] = TestDatabase::conversation($this->db);
+        $this->insertRun($conversationId, $memberId, 'done');
+        $this->insertRun($conversationId, $memberId, 'running');
 
         $count = $this->db->query('SELECT count(*) AS n FROM runs')->fetchRow();
         self::assertSame(2, $count['n'] ?? null);

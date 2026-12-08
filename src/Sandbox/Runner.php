@@ -19,7 +19,7 @@ interface Runner {
      * @throws SandboxError
      */
     public function run(
-        int $principalId,
+        int $memberId,
         SandboxLimits $limits,
         string $command,
         string $cwd,

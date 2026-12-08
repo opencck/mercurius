@@ -10,11 +10,11 @@ final class InMemoryPolicyRepository implements PolicyRepository {
     /** @var array<int, array<string, mixed>> */
     public array $policies = [];
 
-    public function find(int $principalId): ?array {
-        return $this->policies[$principalId] ?? null;
+    public function find(int $memberId): ?array {
+        return $this->policies[$memberId] ?? null;
     }
 
-    public function save(int $principalId, array $overrides): void {
-        $this->policies[$principalId] = $overrides;
+    public function save(int $memberId, array $overrides): void {
+        $this->policies[$memberId] = $overrides;
     }
 }

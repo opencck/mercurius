@@ -17,5 +17,5 @@ interface SandboxUsage {
      * @return non-negative-int bytes in the participant's folder
      * @throws SandboxFailure
      */
-    public function usage(int $principalId, SandboxLimits $limits, Cancellation $cancellation): int;
+    public function usage(int $memberId, SandboxLimits $limits, Cancellation $cancellation): int;
 }

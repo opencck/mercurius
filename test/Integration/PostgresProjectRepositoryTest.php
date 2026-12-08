@@ -18,7 +18,7 @@ final class PostgresProjectRepositoryTest extends ProjectRepositoryContract {
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
-        [$this->principalId] = TestDatabase::conversation($this->db);
+        [$this->memberId] = TestDatabase::conversation($this->db);
         $this->projects = new PostgresProjectRepository($this->db);
     }
 

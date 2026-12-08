@@ -16,5 +16,5 @@ use OpenCCK\Domain\Entity\Member;
  */
 interface ApprovalGate {
     /** @param ?Member $decider the participant who decides instead of the owner: the card goes to their private chat */
-    public function request(Run $run, ValidatedCall $call, Member $principal, ?Member $decider = null): void;
+    public function request(Run $run, ValidatedCall $call, Member $member, ?Member $decider = null): void;
 }

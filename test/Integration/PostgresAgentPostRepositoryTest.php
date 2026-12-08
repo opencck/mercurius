@@ -17,7 +17,7 @@ final class PostgresAgentPostRepositoryTest extends AsyncTestCase {
     public function testClaimSettleRelease(): void {
         $db = TestDatabase::connect();
         $posts = new PostgresAgentPostRepository($db);
-        $agent = $db->execute("INSERT INTO principals (kind, role, display_name) VALUES ('agent', 'user', 'p-peer') RETURNING id")->fetchRow()['id'] ?? null;
+        $agent = $db->execute("INSERT INTO members (kind, role, display_name) VALUES ('agent', 'user', 'p-peer') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agent);
 
         self::assertTrue($posts->claim($agent, 'm1', 'post'));

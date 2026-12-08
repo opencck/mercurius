@@ -62,7 +62,7 @@ final class UnavailableToolsTool implements Tool, OfferedWithTools {
         if ($policy === null) {
             return ToolResult::ok(t('tool.unavailable_tools.none'));
         }
-        $owner = $context->principal->isOwner();
+        $owner = $context->member->isOwner();
         [$rights, $roles, $off] = [[], [], []];
         foreach ($this->registry->unavailable($policy) as $name => $why) {
             $line = '- ' . $name . ': ' . $this->firstSentence($name, $policy);

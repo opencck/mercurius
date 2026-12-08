@@ -71,8 +71,8 @@ final class PeerModelMediaTest extends AsyncTestCase {
         $this->shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $members);
         $ledger = new ModelLedger($store, $this->shares);
         $this->server = new PeerModelServer($this->shares, $ledger, new ModelCalls(), new ProviderRouter(['openrouter' => new GatedLlm()]), $store, self::ME,
-            tell: function (int $principal, string $method, array $params): void {
-                $this->told[] = [$principal, $method, $params];
+            tell: function (int $member, string $method, array $params): void {
+                $this->told[] = [$member, $method, $params];
             });
         $this->files = new CallFiles($this->root, static fn(): int => 10_000_000);
         $this->server->useFiles($this->files);

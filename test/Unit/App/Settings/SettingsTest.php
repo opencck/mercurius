@@ -29,8 +29,8 @@ final class SettingsTest extends AsyncTestCase {
         parent::setUp();
         $this->store = new InMemorySettingRepository();
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        $principals = new InMemoryMemberRepository();
-        $this->owner = $principals->ensureOwner('telegram', '42', 'Owner');
+        $members = new InMemoryMemberRepository();
+        $this->owner = $members->ensureOwner('telegram', '42', 'Owner');
         $owner = $this->owner;
         $this->settings = new SettingsService(
             $this->store,

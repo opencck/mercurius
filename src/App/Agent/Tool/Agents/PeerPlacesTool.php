@@ -86,7 +86,7 @@ final class PeerPlacesTool implements Tool {
                 return ToolResult::ok((string) json_encode($this->network->placesOf($peer), self::JSON));
             }
             if ($action === 'post') {
-                $posted = $this->network->postTo($context->principal, $peer, $place === '' ? null : $place, $project === '' ? null : $project, $text);
+                $posted = $this->network->postTo($context->member, $peer, $place === '' ? null : $place, $project === '' ? null : $project, $text);
                 return ToolResult::ok(sprintf(t('tool.peer_places.posted'), $peer, implode(', ', $posted)));
             }
             if ($action !== 'ask') {
@@ -95,7 +95,7 @@ final class PeerPlacesTool implements Tool {
             $meta = $this->conversations->meta($context->conversationId) ?? throw new DomainException(t('tool.peer_delegate.beseda_ne_naydena'));
             // a run that is itself a task from a neighbour carries its chain on
             $parent = $this->network->parentTask($context->runId, $meta->channel);
-            $out = $this->network->askIn($context->principal, $peer, $place === '' ? null : $place, $project === '' ? null : $project, $text, $meta->channel, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, $context->runId);
+            $out = $this->network->askIn($context->member, $peer, $place === '' ? null : $place, $project === '' ? null : $project, $text, $meta->channel, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, $context->runId);
             return ToolResult::ok(sprintf(t('tool.peer_places.asked'), $out->id, $peer));
         } catch (DomainException | RuntimeException $e) {
             return ToolResult::error($e->getMessage());

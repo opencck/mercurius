@@ -11,8 +11,8 @@ namespace OpenCCK\Domain\Repository;
  */
 interface PolicyRepository {
     /** @return array<string, mixed>|null overrides, or null when the participant has none */
-    public function find(int $principalId): ?array;
+    public function find(int $memberId): ?array;
 
     /** @param array<string, mixed> $overrides */
-    public function save(int $principalId, array $overrides): void;
+    public function save(int $memberId, array $overrides): void;
 }

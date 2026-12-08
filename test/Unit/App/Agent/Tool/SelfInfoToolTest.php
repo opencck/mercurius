@@ -24,7 +24,7 @@ final class SelfInfoToolTest extends AsyncTestCase {
         $asked = [];
         $tool = new SelfInfoTool([
             'network' => static function (ToolContext $c) use (&$asked): string {
-                $asked[] = $c->principal->id;
+                $asked[] = $c->member->id;
                 return 'адрес https://agent.example';
             },
             'modules' => static fn(ToolContext $c): string => 'browser: работает',

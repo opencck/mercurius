@@ -73,8 +73,8 @@ final class PeerModelServerTest extends AsyncTestCase {
     private function serverWith(ModelCalls $calls, float $alive = 15.0): PeerModelServer {
         $router = new ProviderRouter(['openrouter' => $this->llm, 'claude' => $this->llm], null, $this->pauses);
         return new PeerModelServer($this->shares, $this->ledger, $calls, $router, $this->store, self::ME, $this->pauses, $this->llmCalls,
-            function (int $principal, string $method): void {
-                $this->told[] = [$principal, $method];
+            function (int $member, string $method): void {
+                $this->told[] = [$member, $method];
             }, $alive);
     }
 

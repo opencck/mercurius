@@ -24,8 +24,8 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
     /** a value unique to the run */
     protected string $salt;
 
-    private function add(int $principal, ?int $project, string $name, string $status = Machine::ACTIVE, string $role = Machine::ROLE_MACHINE): Machine {
-        return $this->machines->add($principal, $project, $name . $this->salt, $role, 'SHA256:' . bin2hex(random_bytes(32)), "-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----\n", ['os' => 'linux', 'arch' => 'amd64', 'host' => 'box', 'user' => 'me'], $status, 'chat-1', null);
+    private function add(int $member, ?int $project, string $name, string $status = Machine::ACTIVE, string $role = Machine::ROLE_MACHINE): Machine {
+        return $this->machines->add($member, $project, $name . $this->salt, $role, 'SHA256:' . bin2hex(random_bytes(32)), "-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----\n", ['os' => 'linux', 'arch' => 'amd64', 'host' => 'box', 'user' => 'me'], $status, 'chat-1', null);
     }
 
     public function testAddedMachineIsFoundByFingerprintAndNumber(): void {
@@ -77,7 +77,7 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         self::assertNull($this->machines->spendCode($hash, Machine::ROLE_MACHINE), 'a machine cannot take a desktop code');
         self::assertSame(1, $this->machines->liveCodesOf($this->first, Machine::ROLE_CHAT));
         self::assertSame(0, $this->machines->liveCodesOf($this->first, Machine::ROLE_MACHINE) - $this->machines->liveCodesOf($this->first), 'counted apart');
-        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT)['principalId'] ?? null, 'and it is still there for the desktop');
+        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT)['memberId'] ?? null, 'and it is still there for the desktop');
     }
 
     public function testACodeBoundToAKeyServesOnlyThatKey(): void {
@@ -87,7 +87,7 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         self::assertNull($this->machines->spendCode($hash, Machine::ROLE_CHAT, 'SHA256:bbbb'), 'another key');
         self::assertNull($this->machines->peekCode($hash, Machine::ROLE_CHAT, 'SHA256:bbbb'), 'nor is it shown to another key');
         self::assertSame($this->first, $this->machines->peekCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa'), 'a look does not spend it');
-        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa')['principalId'] ?? null);
+        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa')['memberId'] ?? null);
         self::assertNull($this->machines->peekCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa'), 'a spent code is gone');
     }
 
@@ -137,7 +137,7 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         $this->machines->addCode($hash, $this->first, $this->project, 'chat-9', '7', 900);
 
         $spent = $this->machines->spendCode($hash);
-        self::assertSame(['principalId' => $this->first, 'projectId' => $this->project, 'chatId' => 'chat-9', 'threadId' => '7'], $spent);
+        self::assertSame(['memberId' => $this->first, 'projectId' => $this->project, 'chatId' => 'chat-9', 'threadId' => '7'], $spent);
         self::assertNull($this->machines->spendCode($hash), 'spent once');
         self::assertNull($this->machines->spendCode(hash('sha256', 'never issued' . $this->salt)));
     }

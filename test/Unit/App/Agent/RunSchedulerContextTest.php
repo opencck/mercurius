@@ -20,7 +20,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $projects->useConversations($stack->conversations);
         $places = new ConversationPlaces($stack->conversations, $projects);
         $stack->scheduler->useConversationPlaces($places);
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
         self::assertTrue($places->switchTo($owner, 'telegram', '42', 'global')[0]);
 
         $stack->say('привет');
@@ -39,7 +39,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
      */
     public function testASkillSavedLaterIsToldAfterARestartToo(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));
-        $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $stack->members->ensureOwner('telegram', '42', 'Owner');
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
         $limits = new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 0, 4);
         $stack->scheduler->useSkills(new \OpenCCK\App\Skill\SkillLibrary([], $sandbox, static fn(int $id): \OpenCCK\Domain\Agent\SandboxLimits => $limits, static fn(): int => 1));
@@ -73,10 +73,10 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $projects->useConversations($stack->conversations);
         $places = new ConversationPlaces($stack->conversations, $projects);
         $stack->scheduler->useConversationPlaces($places);
-        $stack->scheduler->useProjectPolicies(new \OpenCCK\App\Service\ProjectPolicies(new \OpenCCK\Test\Support\InMemoryProjectPolicyRepository(), $projects, $stack->principals, $stack->policies, $stack->registry->names(...), new \Psr\Log\NullLogger()));
+        $stack->scheduler->useProjectPolicies(new \OpenCCK\App\Service\ProjectPolicies(new \OpenCCK\Test\Support\InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new \Psr\Log\NullLogger()));
         $stack->scheduler->useProjects(new \OpenCCK\App\Agent\ProjectContext($projects));
         $stack->scheduler->useSandboxHolders(new \OpenCCK\App\Service\SandboxHolders(static fn(): int => 1));
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
         $shop = $projects->create('Shop', 'goal');
         $id = $stack->conversations->openConversation($owner->id, 'telegram', '42');
 
@@ -100,13 +100,13 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $settings = ['LLM_REASONING_EFFORT' => 'low', 'LLM_STRONG_REASONING_EFFORT' => 'high'];
         $stack->loop->useEfforts(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static fn(string $key): ?string => $settings[$key] ?? null, $overrides));
         $stack->scheduler->useRunRoles(static fn(int $conversation): string => 'strong');
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
         $shop = $projects->create('Shop', 'goal');
 
         $stack->say('привет');
         $stack->scheduler->awaitIdle();
         $first = $stack->runs->find(1);
-        self::assertSame(['strong', 'principal:' . $owner->id], [$first?->role, $first?->effortScope]);
+        self::assertSame(['strong', 'member:' . $owner->id], [$first?->role, $first?->effortScope]);
         self::assertSame('high', $stack->llm->requests[0]->reasoningEffort, 'the setting of the role');
 
         $overrides->set(\OpenCCK\Domain\Agent\EffortScope::project($shop->id), 'strong', 'max');
@@ -122,7 +122,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($stack->conversations);
         $places = new ConversationPlaces($stack->conversations, $projects);
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
         $id = $stack->conversations->openConversation($owner->id, 'telegram', '-100500');
         $meta = $stack->conversations->meta($id);
 
@@ -138,7 +138,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($stack->conversations);
         $stack->scheduler->useConversationPlaces(new ConversationPlaces($stack->conversations, $projects));
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
         $id = $stack->conversations->openConversation($owner->id, 'telegram', '42');
         $stack->conversations->setContext($id, 'project:999');
 

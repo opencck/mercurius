@@ -24,9 +24,9 @@ final class PostgresCommandAuditRepository implements CommandAuditRepository {
             $full = ['at' => $at] + $record;
             $hash = AuditChain::hash($full, $previous);
             $row = $transaction->execute(
-                'INSERT INTO command_audit (at, principal_id, run_id, server, command, class, event, exit_code, duration_ms, error, prev_hash, hash)
+                'INSERT INTO command_audit (at, member_id, run_id, server, command, class, event, exit_code, duration_ms, error, prev_hash, hash)
                  VALUES (?::timestamptz, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
-                [$at, $record['principal'], $record['run'], $record['server'], $record['command'], $record['class'], $record['event'], $record['exit'], $record['ms'], $record['error'], $previous, $hash],
+                [$at, $record['member'], $record['run'], $record['server'], $record['command'], $record['class'], $record['event'], $record['exit'], $record['ms'], $record['error'], $previous, $hash],
             )->fetchRow();
             $transaction->commit();
             $id = $row['id'] ?? null;
@@ -42,13 +42,13 @@ final class PostgresCommandAuditRepository implements CommandAuditRepository {
     public function verify(): ?int {
         $previous = AuditChain::GENESIS;
         foreach ($this->db->query(
-            "SELECT id, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') || '+00:00' AS at, principal_id, run_id, server, command, class, event, exit_code, duration_ms, error, prev_hash, hash
+            "SELECT id, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') || '+00:00' AS at, member_id, run_id, server, command, class, event, exit_code, duration_ms, error, prev_hash, hash
              FROM command_audit ORDER BY id",
         ) as $row) {
             $id = self::int($row, 'id') ?? 0;
             $record = [
                 'at' => self::str($row, 'at'),
-                'principal' => self::int($row, 'principal_id'),
+                'member' => self::int($row, 'member_id'),
                 'run' => self::int($row, 'run_id'),
                 'server' => self::str($row, 'server'),
                 'command' => self::str($row, 'command'),
@@ -71,8 +71,8 @@ final class PostgresCommandAuditRepository implements CommandAuditRepository {
         $found = [];
         foreach ($this->db->execute(
             "SELECT a.id, to_char(a.at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS at, a.server, a.command, a.class, a.event, a.exit_code,
-                    CASE WHEN a.principal_id IS NULL THEN NULL ELSE coalesce(p.display_name, '#' || a.principal_id) END AS who
-             FROM command_audit a LEFT JOIN principals p ON p.id = a.principal_id ORDER BY a.id DESC LIMIT ?",
+                    CASE WHEN a.member_id IS NULL THEN NULL ELSE coalesce(p.display_name, '#' || a.member_id) END AS who
+             FROM command_audit a LEFT JOIN members p ON p.id = a.member_id ORDER BY a.id DESC LIMIT ?",
             [$limit],
         ) as $row) {
             $found[] = [

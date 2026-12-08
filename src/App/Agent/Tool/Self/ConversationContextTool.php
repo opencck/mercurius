@@ -64,14 +64,14 @@ final class ConversationContextTool implements Tool {
         if ($meta !== null && $this->effort !== null && Args::string($args, 'action') === 'effort') {
             $effort = Args::string($args, 'effort') ?? '';
             $answer = $effort === ''
-                ? ($context->principal->isOwner() ? $this->effort->summary($context->principal, $meta) : t('effort.owner_only'))
-                : $this->effort->set($context->principal, $meta, Args::string($args, 'role') ?? '', $effort);
+                ? ($context->member->isOwner() ? $this->effort->summary($context->member, $meta) : t('effort.owner_only'))
+                : $this->effort->set($context->member, $meta, Args::string($args, 'role') ?? '', $effort);
             return new ToolResult($answer, $answer === t('effort.owner_only'));
         }
         if ($meta === null || !ConversationPlaces::isPrivate($meta->chatId, $meta->threadId)) {
             return ToolResult::error(t('place.private_only'));
         }
-        $who = $context->principal;
+        $who = $context->member;
         if (Args::string($args, 'action') === 'switch') {
             [$done, $answer] = $this->places->switchTo($who, $meta->channel, $meta->chatId, Args::string($args, 'target') ?? '');
             return new ToolResult($done ? $answer . ' ' . t('tool.conversation_context.next') : $answer, !$done);

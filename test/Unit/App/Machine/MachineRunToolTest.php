@@ -37,7 +37,7 @@ use function Amp\async;
  */
 final class MachineRunToolTest extends AsyncTestCase {
     private InMemoryMachineRepository $machines;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private InMemoryCommandAuditRepository $audit;
     private MachineHub $hub;
     private MachineRunTool $tool;
@@ -51,15 +51,15 @@ final class MachineRunToolTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->machines = new InMemoryMachineRepository();
-        $this->principals = new InMemoryMemberRepository();
+        $this->members = new InMemoryMemberRepository();
         $this->audit = new InMemoryCommandAuditRepository();
         $this->hub = new MachineHub();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
-        $this->roman = $this->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->members->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $this->answer = static fn(mixed $p): mixed => ['exit' => 0, 'stdout' => "line\nkey sk-or-v1-0123456789abcdef0123456789abcdef", 'stderr' => '', 'cut' => false, 'timedOut' => false, 'ms' => 7];
         $console = new MachineConsole($this->machines, $this->hub, $this->audit, new SshCommandClassifier(), new CmdCommandClassifier(), new PowerShellCommandClassifier(), new NullLogger());
-        $this->tool = new MachineRunTool($console, $this->machines, $this->hub, $this->principals);
+        $this->tool = new MachineRunTool($console, $this->machines, $this->hub, $this->members);
     }
 
     private function machine(Member $holder, ?int $project = null, string $name = 'desk', bool $online = true): Machine {

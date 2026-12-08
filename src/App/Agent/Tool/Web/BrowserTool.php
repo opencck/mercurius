@@ -74,7 +74,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
          *      participant: the owner of the project for those who work in it; null — the participant's own
          */
         private readonly ?\Closure $holderOf = null,
-        private readonly ?\OpenCCK\Domain\Repository\MemberRepository $principals = null,
+        private readonly ?\OpenCCK\Domain\Repository\MemberRepository $members = null,
         /** the vault a password is typed from by its name; null — only a text is typed */
         private readonly ?\OpenCCK\App\Vault\Vault $vault = null,
     ) {}
@@ -85,18 +85,18 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
      *
      * spec: brief/participants.md#ресурсы-проекта — what is done under someone's login is confirmed by them
      */
-    public function prepareIn(array $args, \OpenCCK\Domain\Entity\Member $principal, int $conversationId, \Amp\Cancellation $cancellation): array {
+    public function prepareIn(array $args, \OpenCCK\Domain\Entity\Member $member, int $conversationId, \Amp\Cancellation $cancellation): array {
         unset($args[self::HOLDER]);
         $project = $this->projectOf === null ? null : ($this->projectOf)($conversationId);
-        $holder = $project === null || $this->holderOf === null ? null : ($this->holderOf)($project, $principal);
-        if ($holder !== null && $holder !== $principal->id) {
+        $holder = $project === null || $this->holderOf === null ? null : ($this->holderOf)($project, $member);
+        if ($holder !== null && $holder !== $member->id) {
             $args[self::HOLDER] = $holder;
         }
         return $args;
     }
 
     public function decider(array $args): ?\OpenCCK\Domain\Entity\Member {
-        return isset($args[self::HOLDER]) && is_int($args[self::HOLDER]) ? $this->principals?->find($args[self::HOLDER]) : null;
+        return isset($args[self::HOLDER]) && is_int($args[self::HOLDER]) ? $this->members?->find($args[self::HOLDER]) : null;
     }
 
     /**
@@ -109,8 +109,8 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         $project = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId);
         // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — everyone who works in a project uses the profiles of its
         //       owner there: a login made in a chat of the project serves the jobs of the project and its members
-        $holder = $project === null || $this->holderOf === null ? null : ($this->holderOf)($project, $context->principal);
-        return 'p' . ($holder ?? $context->principal->id) . ($project === null ? '' : '/projects/' . $project) . '/' . $name;
+        $holder = $project === null || $this->holderOf === null ? null : ($this->holderOf)($project, $context->member);
+        return 'p' . ($holder ?? $context->member->id) . ($project === null ? '' : '/projects/' . $project) . '/' . $name;
     }
 
     public function definition(): ToolDefinition {
@@ -223,7 +223,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
      *
      * spec: brief/internet.md#скрипты-браузера
      */
-    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $principal, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
+    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
         if (Args::string($args, 'action') !== 'script') {
             return $args;
         }
@@ -241,8 +241,8 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         }
         // the folder of the run, where the agent wrote the script: a project's run works in the project's folder (found on
         // F: «not a file» for a script just written); the root of the owners only for an owner, as SandboxTool::holderOf
-        $holder = $policy->holder ?? $principal->id;
-        $holder = $holder === \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::OWNERS_AREA && !$principal->isOwner() ? $principal->id : $holder;
+        $holder = $policy->holder ?? $member->id;
+        $holder = $holder === \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::OWNERS_AREA && !$member->isOwner() ? $member->id : $holder;
         try {
             $source = $this->sandbox->fetch($holder, $limits, $path, self::SCRIPT_MAX, $cancellation);
         } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure $e) {
@@ -317,7 +317,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         if ($host !== $site && !str_ends_with($host, '.' . $site)) {
             throw new RuntimeException(sprintf(t('tool.browser.secret_other_site'), $host === '' ? '—' : $host, $site));
         }
-        return $this->vault->reveal($name, $context->principal) ?? $this->widerSecret($name, $context) ?? throw new RuntimeException(sprintf(t('tool.browser.secret_missing'), $name));
+        return $this->vault->reveal($name, $context->member) ?? $this->widerSecret($name, $context) ?? throw new RuntimeException(sprintf(t('tool.browser.secret_missing'), $name));
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
@@ -418,7 +418,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         if ($this->models === null || $this->prefs === null) {
             return ToolResult::error(t('tool.browser.shot_no_vision'));
         }
-        $refs = \OpenCCK\App\Agent\Media\MediaPrefs::candidates($this->prefs->settings, 'vision', $this->prefs->of($context->principal->id, 'image')->model);
+        $refs = \OpenCCK\App\Agent\Media\MediaPrefs::candidates($this->prefs->settings, 'vision', $this->prefs->of($context->member->id, 'image')->model);
         if ($refs === []) {
             return ToolResult::error(t('tool.browser.shot_no_vision'));
         }

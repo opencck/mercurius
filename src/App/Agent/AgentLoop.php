@@ -199,13 +199,13 @@ final class AgentLoop {
     private readonly \OpenCCK\App\Agent\Tool\ResultBudget $budget;
 
     /** Runs until the run ends; on shutdown returns the run still running, to resume after restart. */
-    public function run(Run $run, ParticipantPolicy $policy, Member $principal, RunObserver $observer, Cancellation $cancellation): Run {
+    public function run(Run $run, ParticipantPolicy $policy, Member $member, RunObserver $observer, Cancellation $cancellation): Run {
         \OpenCCK\Infrastructure\Logger\RunContext::set($run->id);
         $meta = $this->conversations->meta($run->conversationId);
         $state = new RunState(
             $run,
             $policy,
-            $principal,
+            $member,
             $observer,
             $cancellation,
             $meta->systemPrompt ?? SystemPrompt::text(),
@@ -284,7 +284,7 @@ final class AgentLoop {
         // spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active participant
         $ceiling = $this->cap === null ? null : ($this->cap)($state->run->id);
         if ($ceiling !== null) {
-            $state->policy = $state->policy->narrowedBy($ceiling, ownersRun: $state->principal->isOwner());
+            $state->policy = $state->policy->narrowedBy($ceiling, ownersRun: $state->member->isOwner());
         }
         $this->deliverInbox($state);
         $reason = $this->checkLimits($state);
@@ -292,7 +292,7 @@ final class AgentLoop {
             return Step::stop($reason);
         }
         // Before compaction: its summary call costs money too.
-        $over = $this->spend?->exceeded($state->run->principalId, $state->policy->dailySpendUsd);
+        $over = $this->spend?->exceeded($state->run->memberId, $state->policy->dailySpendUsd);
         if ($over !== null) {
             $this->logger->warning('Spend cap reached; the run stops', ['run' => $state->run->id, 'reason' => $over]);
             return Step::stop(StopReason::SpendCap);

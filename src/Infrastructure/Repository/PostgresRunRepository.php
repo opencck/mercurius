@@ -19,18 +19,18 @@ use UnexpectedValueException;
  *      reconcile with the actual spend; a compare-and-swap there, a conditional UPDATE here
  */
 final class PostgresRunRepository implements RunRepository {
-    private const COLUMNS = 'id, conversation_id, principal_id, parent_run_id, model, status, stop_reason, max_turns, token_budget,
+    private const COLUMNS = 'id, conversation_id, member_id, parent_run_id, model, status, stop_reason, max_turns, token_budget,
         run_timeout, tool_timeout, turns, tokens_used, tokens_reserved, active_ms, prompt_anchor, warned, outside, fallback_model, loop_history, role, reasoning_effort, effort_scope';
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function start(int $conversationId, int $principalId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run {
+    public function start(int $conversationId, int $memberId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run {
         try {
             $row = $this->db->execute(
-                'INSERT INTO runs (conversation_id, principal_id, parent_run_id, model, status, max_turns, token_budget, run_timeout, tool_timeout, outside, role, reasoning_effort, effort_scope)
+                'INSERT INTO runs (conversation_id, member_id, parent_run_id, model, status, max_turns, token_budget, run_timeout, tool_timeout, outside, role, reasoning_effort, effort_scope)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  RETURNING ' . self::COLUMNS,
-                [$conversationId, $principalId, $parentRunId, $model, RunStatus::Running->value, $limits->maxTurns, $limits->tokenBudget, $limits->runTimeout, $limits->toolTimeout, $outside, $role, $reasoningEffort, $effortScope],
+                [$conversationId, $memberId, $parentRunId, $model, RunStatus::Running->value, $limits->maxTurns, $limits->tokenBudget, $limits->runTimeout, $limits->toolTimeout, $outside, $role, $reasoningEffort, $effortScope],
             )->fetchRow();
         } catch (SqlQueryError $e) {
             if (str_contains($e->getMessage(), 'runs_one_active_per_conversation')) {
@@ -151,7 +151,7 @@ final class PostgresRunRepository implements RunRepository {
         return new Run(
             id: self::int($row, 'id'),
             conversationId: self::int($row, 'conversation_id'),
-            principalId: self::int($row, 'principal_id'),
+            memberId: self::int($row, 'member_id'),
             parentRunId: isset($row['parent_run_id']) ? self::int($row, 'parent_run_id') : null,
             model: self::string($row, 'model'),
             status: RunStatus::from(self::string($row, 'status')),

@@ -15,17 +15,17 @@ use OpenCCK\Domain\Peer\Peer;
  */
 interface PeerRepository {
     /** An agent the owner lets in, known by the fingerprint of its key; a new fingerprint replaces the old one. */
-    public function allowKey(int $principalId, string $name, string $fingerprint): void;
+    public function allowKey(int $memberId, string $name, string $fingerprint): void;
 
     public function revokeKey(string $name): bool;
 
-    /** Lets a revoked key in again for the agent it belongs to; its principal, or null when the key is not known at all. */
+    /** Lets a revoked key in again for the agent it belongs to; its member, or null when the key is not known at all. */
     public function restoreKey(string $fingerprint): ?int;
 
     /** The agent the key belongs to; null for an unknown or revoked one. */
-    public function principalByFingerprint(string $fingerprint): ?int;
+    public function memberByFingerprint(string $fingerprint): ?int;
 
-    /** @return list<array{name: string, fingerprint: string, principal: int, revoked: bool}> */
+    /** @return list<array{name: string, fingerprint: string, member: int, revoked: bool}> */
     public function keys(): array;
 
     /**
@@ -47,21 +47,21 @@ interface PeerRepository {
 
     public function task(string $id): ?A2aTask;
 
-    public function taskByMessage(int $principalId, string $messageId): ?A2aTask;
+    public function taskByMessage(int $memberId, string $messageId): ?A2aTask;
 
     /**
      * False — this message of this agent was taken before (a race of two retries).
      *
      * @param list<string> $path instances the task has passed
      */
-    public function createTask(string $id, int $principalId, string $contextId, string $messageId, string $state, int $depth = 0, array $path = [], ?int $leaderRun = null, ?string $parentTask = null): bool;
+    public function createTask(string $id, int $memberId, string $contextId, string $messageId, string $state, int $depth = 0, array $path = [], ?int $leaderRun = null, ?string $parentTask = null): bool;
 
     public function taskByRun(int $runId): ?A2aTask;
 
     public function updateTask(string $id, string $state, ?int $runId, ?string $result): void;
 
     /** Tasks in one context of one agent: the cap on a ping-pong. */
-    public function contextTurns(int $principalId, string $contextId): int;
+    public function contextTurns(int $memberId, string $contextId): int;
 
     /** @return list<A2aTask> tasks still running that were last touched before $before */
     public function stale(DateTimeImmutable $before): array;
@@ -111,7 +111,7 @@ interface PeerRepository {
     public function setHidden(string $name, bool $hidden): bool;
 
     /** @param int|null $leaderRun the run that gave the task, for its trace */
-    public function addOutgoing(string $peer, string $remoteId, int $principalId, string $channel, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask;
+    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $channel, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask;
 
     public function findOutgoing(int $id): ?OutgoingTask;
 

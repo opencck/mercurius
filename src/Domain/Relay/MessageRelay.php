@@ -16,10 +16,10 @@ final class MessageRelay {
         public readonly string $channel,
         /** the recipient's private chat */
         public readonly string $recipientChatId,
-        public readonly int $recipientPrincipalId,
+        public readonly int $recipientMemberId,
         /** the conversation that asked, and who asked */
         public readonly int $originConversationId,
-        public readonly int $originPrincipalId,
+        public readonly int $originMemberId,
         public readonly ?int $originRunId,
         /** what the agent wrote */
         public readonly string $question,

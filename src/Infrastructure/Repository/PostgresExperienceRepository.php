@@ -16,18 +16,18 @@ use UnexpectedValueException;
  *      facts; ours records delegated parts and is written by the code, not reported by the agent
  */
 final class PostgresExperienceRepository implements ExperienceRepository {
-    private const COLUMNS = 'e.id, e.conversation_id, e.principal_id, e.run_id, e.goal, e.role, e.profile::text AS profile, e.model, '
+    private const COLUMNS = 'e.id, e.conversation_id, e.member_id, e.run_id, e.goal, e.role, e.profile::text AS profile, e.model, '
         . 'e.first_model, e.status, e.verdict, e.reason, e.turns, e.tokens, e.duration_ms, extract(epoch FROM e.created_at)::bigint AS at';
 
     public function __construct(private readonly PostgresLink $db) {}
 
     public function add(Experience $experience): int {
         $row = $this->db->execute(
-            'INSERT INTO experiences (conversation_id, principal_id, run_id, goal, role, profile, model, first_model, status, verdict, reason, turns, tokens, duration_ms)
+            'INSERT INTO experiences (conversation_id, member_id, run_id, goal, role, profile, model, first_model, status, verdict, reason, turns, tokens, duration_ms)
              VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
             [
                 $experience->conversationId,
-                $experience->principalId,
+                $experience->memberId,
                 $experience->runId,
                 $experience->goal,
                 $experience->role,
@@ -99,7 +99,7 @@ final class PostgresExperienceRepository implements ExperienceRepository {
         }
         return new Experience(
             self::int($row, 'conversation_id'),
-            self::optInt($row, 'principal_id'),
+            self::optInt($row, 'member_id'),
             self::optInt($row, 'run_id'),
             self::optStr($row, 'goal') ?? '',
             self::optStr($row, 'role') ?? '',

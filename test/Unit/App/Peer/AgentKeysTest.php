@@ -40,18 +40,18 @@ final class AgentKeysTest extends AsyncTestCase {
 
     private function server(string $transport): A2aServer {
         $this->follower = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok')]));
-        $this->follower->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->follower->members->ensureOwner('telegram', '42', 'Owner');
         $this->followerPeers = new InMemoryPeerRepository();
         $key = AgentIdentity::generate();
-        $server = new A2aServer($this->followerPeers, $this->follower->principals, $this->follower->loop, $this->follower->runs, $this->follower->transcript, $this->follower->conversations, $this->follower->policies, 'test/model', 'https://follower.example', 'Follower', 'test', new NullLogger(), $key, self::ENTRANCE, transport: $transport);
-        $this->followerNetwork = new PeerNetwork($this->followerPeers, $this->follower->principals, new Vault(new InMemorySecretRepository(), random_bytes(32)), new A2aClient(new HttpClient(new A2aWire($server), []), $key), $this->follower->conversations, $this->follower->transcript, $this->follower->channel, 'https://follower.example', new NullLogger(), $key, static fn(): ?Member => null);
+        $server = new A2aServer($this->followerPeers, $this->follower->members, $this->follower->loop, $this->follower->runs, $this->follower->transcript, $this->follower->conversations, $this->follower->policies, 'test/model', 'https://follower.example', 'Follower', 'test', new NullLogger(), $key, self::ENTRANCE, transport: $transport);
+        $this->followerNetwork = new PeerNetwork($this->followerPeers, $this->follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new A2aClient(new HttpClient(new A2aWire($server), []), $key), $this->follower->conversations, $this->follower->transcript, $this->follower->channel, 'https://follower.example', new NullLogger(), $key, static fn(): ?Member => null);
         return $server;
     }
 
     /** @return array{PeerNetwork, AgentKeys, InMemoryPeerRepository} the leader */
     private function leader(A2aServer $server): array {
         $stack = new AgentStack(new ScriptedLlm([]));
-        $this->owner = $stack->principals->ensureOwner('telegram', '7', 'Leader');
+        $this->owner = $stack->members->ensureOwner('telegram', '7', 'Leader');
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $this->vault->put('follower-entrance', 'token', self::ENTRANCE, $this->owner);
         $this->main = AgentKeys::loadMain($this->vault, $this->owner);
@@ -62,7 +62,7 @@ final class AgentKeysTest extends AsyncTestCase {
             return $mine;
         };
         $peers = new InMemoryPeerRepository();
-        $network = new PeerNetwork($peers, $stack->principals, $this->vault, new A2aClient(new HttpClient(new A2aWire($server), []), $this->main, $keys, $connect), $stack->conversations, $stack->transcript, $stack->channel, 'https://leader.example', new NullLogger(), $this->main, fn(): Member => $this->owner, $keys);
+        $network = new PeerNetwork($peers, $stack->members, $this->vault, new A2aClient(new HttpClient(new A2aWire($server), []), $this->main, $keys, $connect), $stack->conversations, $stack->transcript, $stack->channel, 'https://leader.example', new NullLogger(), $this->main, fn(): Member => $this->owner, $keys);
         return [$network, $keys, $peers];
     }
 

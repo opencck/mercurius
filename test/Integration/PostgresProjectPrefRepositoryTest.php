@@ -19,8 +19,8 @@ use OpenCCK\Test\Support\TestDatabase;
 final class PostgresProjectPrefRepositoryTest extends AsyncTestCase {
     public function testTheClockOfAProjectIsKeptAndResetToTheEnvironments(): void {
         $db = TestDatabase::connect();
-        [$principalId] = TestDatabase::conversation($db);
-        $project = (new PostgresProjectRepository($db))->create('Часы ' . bin2hex(random_bytes(4)), '', $principalId);
+        [$memberId] = TestDatabase::conversation($db);
+        $project = (new PostgresProjectRepository($db))->create('Часы ' . bin2hex(random_bytes(4)), '', $memberId);
         $prefs = new PostgresProjectPrefRepository($db);
 
         self::assertSame(['timezone' => null, 'quiet' => null], $prefs->get($project->id));

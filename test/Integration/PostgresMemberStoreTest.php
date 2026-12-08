@@ -18,7 +18,7 @@ final class PostgresMemberStoreTest extends MemberStoreContract {
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
-        $this->principals = new PostgresMemberRepository($this->db);
+        $this->members = new PostgresMemberRepository($this->db);
         $this->externalId = 'visitor-' . bin2hex(random_bytes(6));
     }
 

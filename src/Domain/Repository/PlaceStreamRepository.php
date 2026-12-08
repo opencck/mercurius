@@ -13,7 +13,7 @@ use OpenCCK\Domain\Peer\PlaceStream;
  */
 interface PlaceStreamRepository {
     /** Gives a stream; giving it again keeps one and sets its writing as given. */
-    public function grant(int $principalId, string $channel, string $chatId, string $threadId, string $title, ?int $by, bool $write = true): PlaceStream;
+    public function grant(int $memberId, string $channel, string $chatId, string $threadId, string $title, ?int $by, bool $write = true): PlaceStream;
 
     /**
      * Lets the agent write in the place of the stream or takes it back; null — no such stream.
@@ -28,7 +28,7 @@ interface PlaceStreamRepository {
     public function find(int $id): ?PlaceStream;
 
     /** @return list<PlaceStream> the streams of an agent, or of every agent */
-    public function of(?int $principalId): array;
+    public function of(?int $memberId): array;
 
     public function setSubscribed(int $id, bool $subscribed): void;
 

@@ -13,7 +13,7 @@ final class InMemoryDelegationStoreTest extends DelegationStoreContract {
         parent::setUp();
         $this->delegations = new InMemoryDelegationRepository();
         $this->runs = new InMemoryRunRepository();
-        $this->principalId = 1;
+        $this->memberId = 1;
         $this->conversationId = 1;
     }
 }

@@ -63,12 +63,12 @@ final class InMemoryModelStores implements ModelCatalogRepository, ModelRoleRepo
         return $this->roles;
     }
 
-    public function set(string $role, ModelRef $model, string $reason, string $setBy, ?int $principalId = null, bool $byOwner = false): bool {
+    public function set(string $role, ModelRef $model, string $reason, string $setBy, ?int $memberId = null, bool $byOwner = false): bool {
         if (($this->roles[$role] ?? null)?->setBy === ModelRole::SET_BY_OWNER && $setBy !== ModelRole::SET_BY_OWNER && !$byOwner) {
             return false;
         }
-        $this->roles[$role] = new ModelRole($role, $model, $reason, $setBy, $principalId);
-        array_unshift($this->roleHistory, ['id' => count($this->roleHistory) + 1, 'role' => $role, 'model' => $model, 'reason' => $reason, 'setBy' => $setBy, 'by' => $principalId, 'at' => time()]);
+        $this->roles[$role] = new ModelRole($role, $model, $reason, $setBy, $memberId);
+        array_unshift($this->roleHistory, ['id' => count($this->roleHistory) + 1, 'role' => $role, 'model' => $model, 'reason' => $reason, 'setBy' => $setBy, 'by' => $memberId, 'at' => time()]);
         return true;
     }
 

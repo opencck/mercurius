@@ -13,7 +13,7 @@ final class Run {
     public function __construct(
         public readonly int $id,
         public readonly int $conversationId,
-        public readonly int $principalId,
+        public readonly int $memberId,
         public readonly ?int $parentRunId,
         public readonly string $model,
         public readonly RunStatus $status,
@@ -35,7 +35,7 @@ final class Run {
         public readonly ?string $role = null,
         /** the effort the orchestrator gave the part of a worker; null — by the role */
         public readonly ?string $reasoningEffort = null,
-        /** the context whose overrides of the effort apply ("owners", "project:12", "principal:7"); null — none */
+        /** the context whose overrides of the effort apply ("owners", "project:12", "member:7"); null — none */
         public readonly ?string $effortScope = null,
     ) {}
 }

@@ -28,7 +28,7 @@ use function Mercurius\I18n\t;
 final class StreamCommands {
     public function __construct(
         private readonly PlaceStreamRepository $streams,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly LoggerInterface $logger,
         private readonly ?ProjectRepository $projects = null,
     ) {}
@@ -45,7 +45,7 @@ final class StreamCommands {
         $rest = trim($parts[1] ?? '');
         if ($action === 'remove') {
             $stream = $this->streams->revoke((int) ltrim($rest, '#'));
-            return $stream === null ? t('peer.streams.none') : sprintf(t('peer.streams.taken'), $this->name($stream->principalId), $stream->title);
+            return $stream === null ? t('peer.streams.none') : sprintf(t('peer.streams.taken'), $this->name($stream->memberId), $stream->title);
         }
         if ($action === 'write') {
             $args = preg_split('~\s+~u', $rest) ?: [];
@@ -59,7 +59,7 @@ final class StreamCommands {
                 return t('peer.streams.none');
             }
             $this->logger->info('Writing of a stream changed', ['stream' => $stream->id, 'write' => $stream->write]);
-            return sprintf(t($stream->write ? 'peer.streams.write_on' : 'peer.streams.write_off'), $this->name($stream->principalId)) . ' ' . $stream->title . ' (#' . $stream->id . ')';
+            return sprintf(t($stream->write ? 'peer.streams.write_on' : 'peer.streams.write_off'), $this->name($stream->memberId)) . ' ' . $stream->title . ' (#' . $stream->id . ')';
         }
         if ($action !== 'give' && $action !== 'take') {
             return t('peer.streams.usage');
@@ -99,7 +99,7 @@ final class StreamCommands {
         return t('peer.streams.head') . "\n" . implode("\n", array_map(fn(PlaceStream $s): string => sprintf(
             '#%d · %s · %s%s%s',
             $s->id,
-            $this->name($s->principalId),
+            $this->name($s->memberId),
             $s->title,
             $s->subscribed ? ' · ' . t('peer.streams.listening') : '',
             $s->write ? '' : ' · ' . t('peer.streams.read_only'),
@@ -107,15 +107,15 @@ final class StreamCommands {
     }
 
     private function name(int $id): string {
-        return $this->principals->find($id)->displayName ?? ('#' . $id);
+        return $this->members->find($id)->displayName ?? ('#' . $id);
     }
 
     /** An agent of the network by "#id" or its name. */
     private function agent(string $named): ?Member {
         $id = ltrim($named, '#');
-        foreach ($this->principals->all() as $principal) {
-            if ($principal->type === MemberType::Agent && (($id !== '' && ctype_digit($id) && $principal->id === (int) $id) || ($named !== '' && mb_strtolower((string) $principal->displayName) === mb_strtolower($named)))) {
-                return $principal;
+        foreach ($this->members->all() as $member) {
+            if ($member->type === MemberType::Agent && (($id !== '' && ctype_digit($id) && $member->id === (int) $id) || ($named !== '' && mb_strtolower((string) $member->displayName) === mb_strtolower($named)))) {
+                return $member;
             }
         }
         return null;

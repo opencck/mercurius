@@ -16,7 +16,7 @@ use OpenCCK\Test\Support\ScriptedLlm;
  */
 final class ServerKeyTest extends AsyncTestCase {
     public function testTheKeyIsMadeOnceAndKeptApartFromTheKeyOfTheNetwork(): void {
-        $owner = (new AgentStack(new ScriptedLlm([])))->principals->ensureOwner('telegram', '7', 'Owner');
+        $owner = (new AgentStack(new ScriptedLlm([])))->members->ensureOwner('telegram', '7', 'Owner');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
 
         $first = ServerKey::load($vault, $owner);

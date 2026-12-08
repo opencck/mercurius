@@ -77,11 +77,11 @@ final class OpenRouterByokTool implements Tool, GrantKeyed {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $management = $this->vault->reveal(self::MANAGEMENT_SECRET, $context->principal);
+        $management = $this->vault->reveal(self::MANAGEMENT_SECRET, $context->member);
         if ($management === null) {
             return ToolResult::error(sprintf(t('tool.open_router_byok.net_sekreta_s_klyuchom_upravleniya'), self::MANAGEMENT_SECRET));
         }
-        $key = $this->vault->reveal(Args::string($args, 'key_secret') ?? '', $context->principal);
+        $key = $this->vault->reveal(Args::string($args, 'key_secret') ?? '', $context->member);
         if ($key === null) {
             return ToolResult::error(t('tool.open_router_byok.sekret_s_klyuchom_provaydera_nedostupen'));
         }

@@ -25,16 +25,16 @@ final class OwnerRoleUpgradeTest extends TestCase {
     }
 
     private function member(string $role, ?string $telegram = null): int {
-        $id = $this->db->execute("INSERT INTO principals (kind, role, display_name) VALUES ('human', ?, ?) RETURNING id", [$role, $role])->fetchRow()['id'] ?? null;
+        $id = $this->db->execute("INSERT INTO members (kind, role, display_name) VALUES ('human', ?, ?) RETURNING id", [$role, $role])->fetchRow()['id'] ?? null;
         self::assertIsInt($id);
         if ($telegram !== null) {
-            $this->db->execute("INSERT INTO channel_identities (channel, external_id, principal_id) VALUES ('telegram', ?, ?)", [$telegram, $id]);
+            $this->db->execute("INSERT INTO channel_identities (channel, external_id, member_id) VALUES ('telegram', ?, ?)", [$telegram, $id]);
         }
         return $id;
     }
 
     private function role(int $id): ?string {
-        $role = $this->db->execute('SELECT role FROM principals WHERE id = ?', [$id])->fetchRow()['role'] ?? null;
+        $role = $this->db->execute('SELECT role FROM members WHERE id = ?', [$id])->fetchRow()['role'] ?? null;
         return is_string($role) ? $role : null;
     }
 
@@ -61,7 +61,7 @@ final class OwnerRoleUpgradeTest extends TestCase {
     public function testTheOwnerOwnershipWasPassedToStaysTheFirst(): void {
         $env = $this->member('admin', '100');
         $owner = $this->member('owner', '200');
-        $this->db->execute('INSERT INTO ownership_transfers (from_principal, to_principal) VALUES (?, ?)', [$env, $owner]);
+        $this->db->execute('INSERT INTO ownership_transfers (from_member, to_member) VALUES (?, ?)', [$env, $owner]);
         (new OwnerRoleUpgrade($this->db))->run('telegram', '100');
 
         self::assertSame($owner, (new \OpenCCK\Infrastructure\Repository\PostgresMemberRepository($this->db))->owner()?->id, 'the things of the agent stay with whom they were passed to');
@@ -69,7 +69,7 @@ final class OwnerRoleUpgradeTest extends TestCase {
 
     public function testAnAdministratorAgentBecomesAUser(): void {
         $this->member('owner', '100');
-        $agent = $this->db->execute("INSERT INTO principals (kind, role, display_name) VALUES ('agent', 'admin', 'peer') RETURNING id")->fetchRow()['id'] ?? null;
+        $agent = $this->db->execute("INSERT INTO members (kind, role, display_name) VALUES ('agent', 'admin', 'peer') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agent);
 
         (new OwnerRoleUpgrade($this->db))->run('telegram', '100');

@@ -16,7 +16,7 @@ use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\AccountLinkRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
-use OpenCCK\Domain\Repository\PrincipalMerge;
+use OpenCCK\Domain\Repository\MemberMerge;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
@@ -47,9 +47,9 @@ final class AccountLinks implements CallbackHandler {
      * @param (Closure(int, string): void)|null $appendPersonal adds a text to the personal memory file of a participant
      */
     public function __construct(
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly AccountLinkRepository $links,
-        private readonly PrincipalMerge $merge,
+        private readonly MemberMerge $merge,
         private readonly Channel $channel,
         private readonly OwnerDirectory|string $owners,
         private readonly ?Closure $readPersonal = null,
@@ -86,11 +86,11 @@ final class AccountLinks implements CallbackHandler {
             return t('link.too_many');
         }
         $this->links->attempt($channel, $externalId);
-        $issuer = ($id = $this->links->take(self::hash($code))) === null ? null : $this->principals->find($id);
+        $issuer = ($id = $this->links->take(self::hash($code))) === null ? null : $this->members->find($id);
         if ($issuer === null) {
             return t('link.bad_code');
         }
-        $holder = $this->principals->findByIdentity($channel, $externalId);
+        $holder = $this->members->findByIdentity($channel, $externalId);
         if ($holder?->id === $issuer->id) {
             return t('link.already');
         }
@@ -108,7 +108,7 @@ final class AccountLinks implements CallbackHandler {
             return t('link.owner_issues');
         }
         // one account per messenger: the owner's cards, their chats and /unlink know one there
-        $mine = $this->principals->identities($issuer->id);
+        $mine = $this->members->identities($issuer->id);
         if (isset($mine[$channel])) {
             return sprintf(t('link.same_messenger'), self::messenger($channel), $channel);
         }
@@ -130,7 +130,7 @@ final class AccountLinks implements CallbackHandler {
             return;
         }
         $this->links->dropPending((int) $m[1]);
-        $issuer = $this->principals->find($request['principal']);
+        $issuer = $this->members->find($request['member']);
         $chat = HomeChannel::chatOf($request['channel'], $request['external']);
         if ($m[2] === 'n' || $issuer === null) {
             $this->channel->answerCallback($callback->callbackId, t('link.owner_declined'));
@@ -153,7 +153,7 @@ final class AccountLinks implements CallbackHandler {
     /** The answer to /unlink <messenger>. */
     public function unlink(Member $who, string $channel): string {
         $channel = strtolower(trim($channel));
-        $mine = $this->principals->identities($who->id);
+        $mine = $this->members->identities($who->id);
         if ($channel === '') {
             return sprintf(t('link.unlink_usage'), implode(', ', array_keys($mine)));
         }
@@ -164,11 +164,11 @@ final class AccountLinks implements CallbackHandler {
         if ($this->configured?->owns($channel, $mine[$channel]) === true) {
             return sprintf(t('link.unlink_config'), self::messenger($channel));
         }
-        if (!$this->principals->unbindIdentity($who->id, $channel)) {
+        if (!$this->members->unbindIdentity($who->id, $channel)) {
             return t('link.unlink_last');
         }
         $this->links->log($who->id, 'unlink', $channel, $mine[$channel]);
-        $this->logger->notice('An account was unlinked', ['principal' => $who->id, 'channel' => $channel]);
+        $this->logger->notice('An account was unlinked', ['member' => $who->id, 'channel' => $channel]);
         return sprintf(t('link.unlinked'), self::messenger($channel));
     }
 
@@ -177,11 +177,11 @@ final class AccountLinks implements CallbackHandler {
      */
     public function identities(Member $who): string {
         if (!$who->isOwner()) {
-            return sprintf(t('self.channels.identities'), self::list($this->principals->identities($who->id)));
+            return sprintf(t('self.channels.identities'), self::list($this->members->identities($who->id)));
         }
         $all = [];
-        foreach ($this->principals->all() as $member) {
-            if ($member->type === MemberType::Human && ($ids = $this->principals->identities($member->id)) !== []) {
+        foreach ($this->members->all() as $member) {
+            if ($member->type === MemberType::Human && ($ids = $this->members->identities($member->id)) !== []) {
                 $all[] = self::nameOf($member) . ' — ' . self::list($ids);
             }
         }
@@ -190,11 +190,11 @@ final class AccountLinks implements CallbackHandler {
 
     /** The account passes to the issuer; its former participant merges in — into an owner, never out of one. */
     private function link(Member $issuer, string $channel, string $externalId): string {
-        $holder = $this->principals->findByIdentity($channel, $externalId);
+        $holder = $this->members->findByIdentity($channel, $externalId);
         if ($holder === null) {
-            $this->principals->moveIdentity($channel, $externalId, $issuer->id);
+            $this->members->moveIdentity($channel, $externalId, $issuer->id);
             $this->links->log($issuer->id, 'link', $channel, $externalId);
-            $this->logger->notice('An account was linked', ['principal' => $issuer->id, 'channel' => $channel]);
+            $this->logger->notice('An account was linked', ['member' => $issuer->id, 'channel' => $channel]);
             $this->tellOthers($issuer->id, $channel, sprintf(t('link.linked'), self::messenger($channel)));
             return sprintf(t('link.linked'), self::messenger($channel));
         }
@@ -228,8 +228,8 @@ final class AccountLinks implements CallbackHandler {
     }
 
     /** spec: brief/participants.md#связь-учётных-записей — the person learns of the link in every messenger they have */
-    private function tellOthers(int $principalId, string $except, string $text): void {
-        foreach ($this->principals->identities($principalId) as $channel => $id) {
+    private function tellOthers(int $memberId, string $except, string $text): void {
+        foreach ($this->members->identities($memberId) as $channel => $id) {
             if ($channel !== $except && ($chat = HomeChannel::chatOf($channel, $id)) !== null) {
                 $this->tell($chat, $text);
             }
@@ -256,7 +256,7 @@ final class AccountLinks implements CallbackHandler {
         if ($this->configured === null) {
             return PHP_INT_MAX;
         }
-        $mine = $this->principals->identities($member->id);
+        $mine = $this->members->identities($member->id);
         $place = 0;
         foreach ($this->configured->all() as $channel => $id) {
             if (($mine[$channel] ?? null) === $id) {

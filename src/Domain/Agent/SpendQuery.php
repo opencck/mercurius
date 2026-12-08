@@ -23,7 +23,7 @@ final class SpendQuery {
         public readonly string $by,
         public readonly DateTimeImmutable $from,
         public readonly DateTimeImmutable $to,
-        public readonly ?int $principalId = null,
+        public readonly ?int $memberId = null,
         public readonly ?array $place = null,
     ) {}
 }

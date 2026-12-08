@@ -26,7 +26,7 @@ use function Mercurius\I18n\t;
 
 /**
  * MCP over stdio of a process in the sandbox. The server's url is `stdio:<command>`; the process runs as a sandbox user
- * of its own (PRINCIPAL_BASE + the server's id), not the owner's, so the owner's commands cannot read its environment.
+ * of its own (MEMBER_BASE + the server's id), not the owner's, so the owner's commands cannot read its environment.
  * A connection of an entry starts with the environment of the entry, its secrets put in; a connection kept before
  * entries were stored puts its token into the variable named after the secret (`secret:VARIABLE`, MCP_TOKEN by
  * default). One process serves every request to the server; it is started at the first one, again after it ended, and
@@ -40,7 +40,7 @@ use function Mercurius\I18n\t;
  */
 final class StdioMcpClient extends McpRpcClient implements McpSessions {
     public const PREFIX = 'stdio:';
-    public const PRINCIPAL_BASE = 900_000;
+    public const MEMBER_BASE = 900_000;
     /** The first start may download the package (npx): the handshake waits longer than a request. */
     private const START_SECONDS = 180.0;
     private const REQUEST_SECONDS = 120.0;
@@ -132,8 +132,8 @@ final class StdioMcpClient extends McpRpcClient implements McpSessions {
      * @return list<array{name: string, description: string, schema: array<array-key, mixed>, annotations: array<array-key, mixed>}>
      * @throws RuntimeException
      */
-    public function trial(int $principal, McpServer $server, Cancellation $cancellation): array {
-        $this->as[$server->key()] = $principal;
+    public function trial(int $member, McpServer $server, Cancellation $cancellation): array {
+        $this->as[$server->key()] = $member;
         try {
             return $this->tools($server, null, $cancellation);
         } finally {
@@ -211,15 +211,15 @@ final class StdioMcpClient extends McpRpcClient implements McpSessions {
         $this->forget($server->key());
         $command = trim(substr($server->url, strlen(self::PREFIX)));
         $env = $server->renderedHash !== null ? $server->env : ($token === null ? [] : [self::envName($server->secret) => $token]);
-        $principal = $this->as[$server->key()] ?? self::PRINCIPAL_BASE + $server->id;
+        $member = $this->as[$server->key()] ?? self::MEMBER_BASE + $server->id;
         // what a restarted application left running for this server goes first
-        $this->sandbox->closeAll($principal, $this->limits);
+        $this->sandbox->closeAll($member, $this->limits);
         try {
-            $id = $this->sandbox->spawn($principal, $this->limits, $command, $env, new TimeoutCancellation(60));
+            $id = $this->sandbox->spawn($member, $this->limits, $command, $env, new TimeoutCancellation(60));
         } catch (SandboxFailure $e) {
             throw new RuntimeException(t('mcp.stdio.not_started') . $e->getMessage());
         }
-        $session = new StdioSession($this->sandbox, $this->limits, $principal, $id, $server->key(), $this->onToolsChanged, $this->logger, $this->elicit);
+        $session = new StdioSession($this->sandbox, $this->limits, $member, $id, $server->key(), $this->onToolsChanged, $this->logger, $this->elicit);
         try {
             $this->started($server, $session->request('initialize', $this->initializeParams(), new NullCancellation(), self::START_SECONDS));
             $session->notify('notifications/initialized');

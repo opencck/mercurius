@@ -48,14 +48,14 @@ final class AgentAsksTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm());
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $this->agent = $this->stack->principals->createAgent('helper', Role::user());
-        $this->other = $this->stack->principals->createAgent('other', Role::user());
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $this->stack->members->createAgent('helper', Role::user());
+        $this->other = $this->stack->members->createAgent('other', Role::user());
         $this->streams = new InMemoryPlaceStreamRepository();
         $this->projects = new InMemoryProjectRepository();
         $this->peers = new InMemoryPeerRepository();
         $channels = new ProjectChannels($this->projects, new InMemoryProjectLinkRepository());
-        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->principals, static fn(): bool => true);
+        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, static fn(): bool => true);
         $this->posts = new AgentPosts(
             new AgentPlaces($this->streams, $this->projects, $channels, static fn(string $channel, string $chat): bool => $channel === 'telegram' && (str_starts_with($chat, '-100') || $chat === '42')),
             new InMemoryAgentPostRepository(),

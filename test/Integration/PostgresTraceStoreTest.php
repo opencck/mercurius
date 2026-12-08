@@ -20,8 +20,8 @@ final class PostgresTraceStoreTest extends TraceStoreContract {
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
-        [$principalId, $conversationId] = TestDatabase::conversation($this->db);
-        $run = (new PostgresRunRepository($this->db))->start($conversationId, $principalId, 'm/x', new RunLimits(30, 1000, 900, 120));
+        [$memberId, $conversationId] = TestDatabase::conversation($this->db);
+        $run = (new PostgresRunRepository($this->db))->start($conversationId, $memberId, 'm/x', new RunLimits(30, 1000, 900, 120));
         self::assertNotNull($run);
         $this->runId = $run->id;
         // Payloads of earlier test runs would be purged too and skew the counts.

@@ -24,7 +24,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Здравствуйте!')]));
         $this->stack->registry->register(new FakeTool('read'));
         // The owner exists before any stranger writes.
-        $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
     }
 
     /** @return list<string> */
@@ -60,7 +60,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         self::assertSame(['pv:2:u', 'pv:2:t', 'pv:2:r'], $this->lastButtons(), 'the roles in their order without an owner role, then refusal');
         self::assertContains(\Mercurius\I18n\t(VisitorService::WAITING), $this->stack->channel->texts('send'));
         self::assertSame([], $this->stack->llm->requests);
-        self::assertSame(MemberStatus::Pending, $this->stack->principals->find(2)?->status);
+        self::assertSame(MemberStatus::Pending, $this->stack->members->find(2)?->status);
     }
 
     public function testACardTheMessengerDidNotTakeIsSentAgain(): void {
@@ -87,7 +87,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack->say('расскажи о себе', '99');
         $this->stack->scheduler->awaitIdle();
 
-        $visitor = $this->stack->principals->find(2);
+        $visitor = $this->stack->members->find(2);
         self::assertNotNull($visitor);
         self::assertSame(Role::reader(), $visitor->role);
         self::assertSame(MemberStatus::Active, $visitor->status);
@@ -103,10 +103,10 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack->press('pv:2:a');
         $this->stack->press('pv:2=admin');
 
-        self::assertFalse($this->stack->principals->find(2)?->isOwner());
-        self::assertSame([MemberStatus::Pending], array_values(array_map(static fn(\OpenCCK\Domain\Entity\Member $m): MemberStatus => $m->status, array_filter($this->stack->principals->all(), static fn(\OpenCCK\Domain\Entity\Member $m): bool => $m->id === 2))));
+        self::assertFalse($this->stack->members->find(2)?->isOwner());
+        self::assertSame([MemberStatus::Pending], array_values(array_map(static fn(\OpenCCK\Domain\Entity\Member $m): MemberStatus => $m->status, array_filter($this->stack->members->all(), static fn(\OpenCCK\Domain\Entity\Member $m): bool => $m->id === 2))));
         $this->stack->press('pv:2:u');
-        self::assertSame(Role::user(), $this->stack->principals->find(2)?->role);
+        self::assertSame(Role::user(), $this->stack->members->find(2)?->role);
     }
 
     public function testTheCardOffersTheOwnersOwnRolesAndThePressGivesOne(): void {
@@ -116,9 +116,9 @@ final class VisitorServiceTest extends AsyncTestCase {
             $this->stack->say('привет', '99');
             self::assertSame(['pv:2=trader', 'pv:2:u', 'pv:2:t', 'pv:2:r'], $this->lastButtons());
             $this->stack->press('pv:2=trader');
-            self::assertSame(Role::of('trader'), $this->stack->principals->find(2)?->role);
+            self::assertSame(Role::of('trader'), $this->stack->members->find(2)?->role);
             $this->stack->press('pv:2=owner');
-            self::assertSame(Role::of('trader'), $this->stack->principals->find(2)?->role, 'decided once, and never the owner');
+            self::assertSame(Role::of('trader'), $this->stack->members->find(2)?->role, 'decided once, and never the owner');
         } finally {
             Role::reset();
         }
@@ -128,10 +128,10 @@ final class VisitorServiceTest extends AsyncTestCase {
         // spec: brief/participants.md#свои-роли
         Role::define('gate', 'Привратник', 15, [\OpenCCK\Domain\Entity\Permission::Admit, \OpenCCK\Domain\Entity\Permission::Tools]);
         try {
-            $this->stack->principals->put(new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, Role::of('gate'), 'Привратник', MemberStatus::Active), 'telegram', '77');
-            $this->stack->principals->put(new \OpenCCK\Domain\Entity\Member(6, \OpenCCK\Domain\Entity\MemberType::Human, Role::user(), 'Пользователь', MemberStatus::Active), 'telegram', '66');
+            $this->stack->members->put(new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, Role::of('gate'), 'Привратник', MemberStatus::Active), 'telegram', '77');
+            $this->stack->members->put(new \OpenCCK\Domain\Entity\Member(6, \OpenCCK\Domain\Entity\MemberType::Human, Role::user(), 'Пользователь', MemberStatus::Active), 'telegram', '66');
             $this->stack->say('привет', '99');
-            $visitor = $this->stack->principals->findByIdentity('telegram', '99');
+            $visitor = $this->stack->members->findByIdentity('telegram', '99');
             self::assertNotNull($visitor);
 
             $toGate = array_filter($this->stack->channel->log, static fn(array $e): bool => $e[0] === 'send' && $e[1] === '77' && str_starts_with($e[2], 'Новый собеседник'));
@@ -139,10 +139,10 @@ final class VisitorServiceTest extends AsyncTestCase {
 
             $this->stack->press(sprintf('pv:%d:a', $visitor->id), '77');
             $this->stack->press(sprintf('pv:%d:u', $visitor->id), '66');
-            self::assertSame(MemberStatus::Pending, $this->stack->principals->find($visitor->id)?->status, 'no role above their own, no press without the permission');
+            self::assertSame(MemberStatus::Pending, $this->stack->members->find($visitor->id)?->status, 'no role above their own, no press without the permission');
 
             $this->stack->press(sprintf('pv:%d:t', $visitor->id), '77');
-            self::assertSame([Role::reader(), MemberStatus::Active], [$this->stack->principals->find($visitor->id)?->role, $this->stack->principals->find($visitor->id)?->status]);
+            self::assertSame([Role::reader(), MemberStatus::Active], [$this->stack->members->find($visitor->id)?->role, $this->stack->members->find($visitor->id)?->status]);
         } finally {
             Role::reset();
         }
@@ -154,7 +154,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack->say('ну пожалуйста', '99');
         $this->stack->scheduler->awaitIdle();
 
-        self::assertSame(MemberStatus::Rejected, $this->stack->principals->find(2)?->status);
+        self::assertSame(MemberStatus::Rejected, $this->stack->members->find(2)?->status);
         self::assertContains(\Mercurius\I18n\t(ChatService::REFUSAL), $this->stack->channel->texts('send'));
         self::assertSame([], $this->stack->llm->requests);
     }
@@ -165,7 +165,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         $this->stack->press('pv:2:a');
 
         self::assertSame('Уже решено.', $this->stack->channel->answers[1][1]);
-        self::assertSame(MemberStatus::Rejected, $this->stack->principals->find(2)?->status);
+        self::assertSame(MemberStatus::Rejected, $this->stack->members->find(2)?->status);
     }
 
     public function testPermissionsListsGrantsAndRevokes(): void {

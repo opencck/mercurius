@@ -20,7 +20,7 @@ final class InMemoryExperienceRepository implements ExperienceRepository {
         $id = count($this->records) + 1;
         $this->records[$id] = new Experience(
             $experience->conversationId,
-            $experience->principalId,
+            $experience->memberId,
             $experience->runId,
             $experience->goal,
             $experience->role,
@@ -68,7 +68,7 @@ final class InMemoryExperienceRepository implements ExperienceRepository {
         $changed = 0;
         foreach ($this->records as $id => $r) {
             if ($text !== '' && str_contains($r->goal, $text)) {
-                $this->records[$id] = new Experience($r->conversationId, $r->principalId, $r->runId, str_replace($text, $replacement, $r->goal), $r->role, $r->profile, $r->model, $r->firstModel, $r->status, $r->verdict, $r->reason, $r->turns, $r->tokens, $r->durationMs, $r->id, $r->createdAt);
+                $this->records[$id] = new Experience($r->conversationId, $r->memberId, $r->runId, str_replace($text, $replacement, $r->goal), $r->role, $r->profile, $r->model, $r->firstModel, $r->status, $r->verdict, $r->reason, $r->turns, $r->tokens, $r->durationMs, $r->id, $r->createdAt);
                 $changed++;
             }
         }

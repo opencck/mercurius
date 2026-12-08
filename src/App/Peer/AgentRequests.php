@@ -40,7 +40,7 @@ final class AgentRequests implements CallbackHandler {
 
     public function __construct(
         private readonly PeerRepository $peers,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Channel $channel,
         private readonly OwnerDirectory|string $ownerChatId,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -121,11 +121,11 @@ final class AgentRequests implements CallbackHandler {
         } elseif (($known = $this->peers->restoreKey($decided->fingerprint)) !== null) {
             // A key the owner revoked before goes back to its agent, with its rights: a second participant for the same
             // key would get nothing (the key keeps pointing at the first one) and only confuse who is who.
-            $who = $this->principals->find($known);
+            $who = $this->members->find($known);
             $outcome = sprintf(t('peer.agent_requests.restored'), $who->displayName ?? ('#' . $known), $decided->fingerprint, $who?->role->value ?? '?');
         } else {
             $name = $this->freeName($decided->name, $decided->fingerprint);
-            $agent = $this->principals->createAgent($name, $role);
+            $agent = $this->members->createAgent($name, $role);
             $this->peers->allowKey($agent->id, $name, $decided->fingerprint);
             $outcome = sprintf(t('peer.agent_requests.allowed'), $name, $decided->fingerprint, $role->value);
         }
@@ -171,7 +171,7 @@ final class AgentRequests implements CallbackHandler {
         if ($this->conversations === null || $this->transcript === null) {
             return;
         }
-        $owner = $this->principals->findByIdentity($this->channel->name(), OwnerDirectory::first($this->ownerChatId));
+        $owner = $this->members->findByIdentity($this->channel->name(), OwnerDirectory::first($this->ownerChatId));
         if ($owner === null) {
             return;
         }

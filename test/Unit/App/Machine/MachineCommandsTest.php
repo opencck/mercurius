@@ -32,10 +32,10 @@ final class MachineCommandsTest extends TestCase {
     protected function setUp(): void {
         $this->machines = new InMemoryMachineRepository();
         $this->hub = new MachineHub();
-        $principals = new InMemoryMemberRepository();
-        $this->owner = $principals->ensureOwner('telegram', '42', 'Owner');
-        $roman = $principals->createVisitor('telegram', '77', 'Roman');
-        $this->roman = $principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $members = new InMemoryMemberRepository();
+        $this->owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $roman = $members->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $this->commands = new MachineCommands($this->machines, $this->hub);
     }
 

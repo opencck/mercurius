@@ -46,7 +46,7 @@ final class HookReceiver {
         private readonly JobRepository $jobs,
         private readonly JobScheduler $scheduler,
         private readonly Vault $vault,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly LoggerInterface $logger,
         ?Closure $now = null,
     ) {
@@ -59,10 +59,10 @@ final class HookReceiver {
      */
     public function receive(int $jobId, array $headers, string $body): array {
         $job = $this->jobs->find($jobId);
-        $principal = $job === null ? null : $this->principals->find($job->principalId);
-        $secret = $job === null || $principal === null || !$job->byEvent() || $job->status !== Job::ACTIVE || $job->hookSecret === null
+        $member = $job === null ? null : $this->members->find($job->memberId);
+        $secret = $job === null || $member === null || !$job->byEvent() || $job->status !== Job::ACTIVE || $job->hookSecret === null
             ? null
-            : $this->vault->reveal($job->hookSecret, $principal);
+            : $this->vault->reveal($job->hookSecret, $member);
         if ($job === null || $secret === null) {
             // The same answer for a missing job and a missing secret: the address tells nothing.
             return [404, 'not found'];

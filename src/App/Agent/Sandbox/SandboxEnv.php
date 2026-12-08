@@ -17,5 +17,5 @@ interface SandboxEnv {
      * @param array<string, string> $env
      * @throws SandboxFailure
      */
-    public function execEnv(int $principalId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, #[SensitiveParameter] array $env, Cancellation $cancellation): CommandOutcome;
+    public function execEnv(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, #[SensitiveParameter] array $env, Cancellation $cancellation): CommandOutcome;
 }

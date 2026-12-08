@@ -46,7 +46,7 @@ interface TranscriptRepository {
      * @param positive-int $limit
      * @return list<array{string, int}> the stored text and unix seconds
      */
-    public function spokenBy(int $principalId, int $since, int $limit): array;
+    public function spokenBy(int $memberId, int $since, int $limit): array;
 
     /**
      * Earlier runs and messages before them: user messages and final answers only, the last $limit in order.

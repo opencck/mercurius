@@ -39,7 +39,7 @@ use function Amp\async;
  */
 final class MachineFileToolTest extends AsyncTestCase {
     private InMemoryMachineRepository $machines;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private InMemoryCommandAuditRepository $audit;
     private MachineHub $hub;
     private FakeSandbox $sandbox;
@@ -52,14 +52,14 @@ final class MachineFileToolTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->machines = new InMemoryMachineRepository();
-        $this->principals = new InMemoryMemberRepository();
+        $this->members = new InMemoryMemberRepository();
         $this->audit = new InMemoryCommandAuditRepository();
         $this->hub = new MachineHub();
         $this->sandbox = new FakeSandbox();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
-        $this->roman = $this->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
-        $this->tool = new MachineFileTool(new MachineFiles($this->hub, new NullLogger()), new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->principals, $this->audit, $this->sandbox, new NullLogger());
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->members->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $this->tool = new MachineFileTool(new MachineFiles($this->hub, new NullLogger()), new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->members, $this->audit, $this->sandbox, new NullLogger());
     }
 
     private function machine(Member $holder, ?int $project = null): Machine {

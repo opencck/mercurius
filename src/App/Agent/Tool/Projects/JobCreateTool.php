@@ -66,14 +66,14 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
      *
      * spec: brief/scheduler.md#задания-проекта
      */
-    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $principal, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
+    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
         $name = trim(Args::string($args, 'project') ?? '');
         unset($args['project_id'], $args['card']);
         if ($name === '') {
             return $args;
         }
-        $project = $this->projects?->byName($name, \OpenCCK\Domain\Project\Project::scopeOf($principal));
-        $level = $project?->levelOf($principal, $this->projects?->memberLevel($project->id, $principal->id));
+        $project = $this->projects?->byName($name, \OpenCCK\Domain\Project\Project::scopeOf($member));
+        $level = $project?->levelOf($member, $this->projects?->memberLevel($project->id, $member->id));
         if ($project === null || $level === null) {
             return sprintf(t('tool.project.proekta_net'), $name);
         }
@@ -121,7 +121,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
         } catch (InvalidArgumentException $e) {
             return ToolResult::error($e->getMessage());
         }
-        $first = $schedule->next(new DateTimeImmutable(), $this->scheduler->zone($context->principal->id), true);
+        $first = $schedule->next(new DateTimeImmutable(), $this->scheduler->zone($context->member->id), true);
         $byEvent = (string) $schedule === Schedule::EVENT;
         if ($first === null && !$byEvent) {
             return ToolResult::error(t('tool.job_create.eto_vremya_uzhe_proshlo'));
@@ -141,11 +141,11 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
         $carded = ($args['card'] ?? false) === true;
         if ($projectId === null && $this->projects !== null) {
             $active = $this->projects->active($meta->channel, $meta->chatId, $meta->threadId);
-            if ($active !== null && $active->visibleTo($context->principal)) {
+            if ($active !== null && $active->visibleTo($context->member)) {
                 $projectId = $active->id;
             }
         }
-        $job = $this->jobs->create($context->principal->id, $meta->channel, $meta->chatId, $title, $prompt, (string) $schedule, $first, $origin, $meta->threadId);
+        $job = $this->jobs->create($context->member->id, $meta->channel, $meta->chatId, $title, $prompt, (string) $schedule, $first, $origin, $meta->threadId);
         if ($projectId !== null) {
             $this->jobs->setProject($job->id, $projectId);
             // spec: brief/scheduler.md#часовой-пояс-проекта — a job of a project keeps the project's clock

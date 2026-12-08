@@ -39,7 +39,7 @@ final class TraceReportsTest extends AsyncTestCase {
         );
         $this->traces = new InMemoryTraceRepository();
         $this->stack = new AgentStack(reports: new TraceReports($this->figures, $this->traces));
-        $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
     }
 
     public function testTheListOfRunsNamesTheOtherModelsThatCostMoney(): void {
@@ -305,7 +305,7 @@ final class TraceReportsTest extends AsyncTestCase {
         // spec: brief/participants.md#свои-роли
         Role::define('analyst', 'Аналитик', 15, [Permission::Reports]);
         try {
-            $this->stack->principals->put(new Member(5, MemberType::Human, Role::of('analyst'), 'Аналитик', MemberStatus::Active), 'telegram', '55');
+            $this->stack->members->put(new Member(5, MemberType::Human, Role::of('analyst'), 'Аналитик', MemberStatus::Active), 'telegram', '55');
             $this->stack->chat->useRunVisibility(static fn(int $runId, Member $viewer): bool => $runId !== 42);
             $this->traces->openRun(42, 'openrouter:x/model');
             $this->traces->closeRun(42, TraceSpan::OK, 100, null);

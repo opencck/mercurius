@@ -47,15 +47,15 @@ final class AgentPostsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm());
-        $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $this->agent = $this->stack->principals->createAgent('helper', Role::user());
-        $this->other = $this->stack->principals->createAgent('listener', Role::user());
+        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $this->stack->members->createAgent('helper', Role::user());
+        $this->other = $this->stack->members->createAgent('listener', Role::user());
         $this->streams = new InMemoryPlaceStreamRepository();
         $this->projects = new InMemoryProjectRepository();
         $this->now = new DateTimeImmutable('2026-12-03 10:00:00');
         $channels = new ProjectChannels($this->projects, new InMemoryProjectLinkRepository());
-        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->principals, function (int $principalId, string $method, array $params): bool {
-            $this->pushed[] = [$principalId, $method, $params];
+        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, function (int $memberId, string $method, array $params): bool {
+            $this->pushed[] = [$memberId, $method, $params];
             return true;
         });
         $events->useStreams($this->streams);

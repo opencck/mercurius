@@ -30,13 +30,13 @@ final class ApiKeys {
 
     public function __construct(
         private readonly ApiKeyRepository $keys,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
     ) {}
 
     /** A new key of the participant, to show once. */
-    public function issue(Member $principal, string $name): string {
+    public function issue(Member $member, string $name): string {
         $key = self::PREFIX . bin2hex(random_bytes(24));
-        $this->keys->add($principal->id, mb_substr(trim($name), 0, 60), hash('sha256', $key));
+        $this->keys->add($member->id, mb_substr(trim($name), 0, 60), hash('sha256', $key));
         return $key;
     }
 
@@ -45,9 +45,9 @@ final class ApiKeys {
         if (preg_match('~^Bearer\s+(' . self::PREFIX . '[0-9a-f]{48})$~', trim($authorization), $m) !== 1) {
             return null;
         }
-        $id = $this->keys->principalOf(hash('sha256', $m[1]));
-        $principal = $id === null ? null : $this->principals->find($id);
-        return $principal !== null && $principal->status === MemberStatus::Active ? $principal : null;
+        $id = $this->keys->memberOf(hash('sha256', $m[1]));
+        $member = $id === null ? null : $this->members->find($id);
+        return $member !== null && $member->status === MemberStatus::Active ? $member : null;
     }
 
     /**
@@ -56,20 +56,20 @@ final class ApiKeys {
      * @return array{Member, int}|null
      */
     public function session(#[SensitiveParameter] string $authorization): ?array {
-        $principal = $this->authenticate($authorization);
-        if ($principal === null || preg_match('~^Bearer\s+(' . self::PREFIX . '[0-9a-f]{48})$~', trim($authorization), $m) !== 1) {
+        $member = $this->authenticate($authorization);
+        if ($member === null || preg_match('~^Bearer\s+(' . self::PREFIX . '[0-9a-f]{48})$~', trim($authorization), $m) !== 1) {
             return null;
         }
         $id = $this->keys->idOf(hash('sha256', $m[1]));
-        return $id === null ? null : [$principal, $id];
+        return $id === null ? null : [$member, $id];
     }
 
     /** Whether the key still works for this participant and the participant is still active. */
-    public function alive(int $keyId, int $principalId): bool {
-        if ($this->keys->holder($keyId) !== $principalId) {
+    public function alive(int $keyId, int $memberId): bool {
+        if ($this->keys->holder($keyId) !== $memberId) {
             return false;
         }
-        return $this->principals->find($principalId)?->status === MemberStatus::Active;
+        return $this->members->find($memberId)?->status === MemberStatus::Active;
     }
 
     /** @param Closure(int): void $revoked gets the number of a key the owner revoked */
@@ -77,8 +77,8 @@ final class ApiKeys {
         $this->revoked[] = $revoked;
     }
 
-    public function principals(): MemberRepository {
-        return $this->principals;
+    public function members(): MemberRepository {
+        return $this->members;
     }
 
     public function revoke(int $id): bool {
@@ -100,8 +100,8 @@ final class ApiKeys {
         }
         $lines = [];
         foreach ($keys as $key) {
-            $who = $this->principals->find($key['principal']);
-            $lines[] = sprintf('#%d %s — %s (#%d)%s', $key['id'], $key['name'] === '' ? '—' : $key['name'], ($who === null ? '?' : ($who->displayName ?? '?')), $key['principal'], $key['used'] === null ? '' : ', ' . t('api.keys.used') . ' ' . gmdate('Y-m-d H:i', $key['used']) . ' UTC');
+            $who = $this->members->find($key['member']);
+            $lines[] = sprintf('#%d %s — %s (#%d)%s', $key['id'], $key['name'] === '' ? '—' : $key['name'], ($who === null ? '?' : ($who->displayName ?? '?')), $key['member'], $key['used'] === null ? '' : ', ' . t('api.keys.used') . ' ' . gmdate('Y-m-d H:i', $key['used']) . ' UTC');
         }
         return t('api.keys.list') . "\n" . implode("\n", $lines);
     }

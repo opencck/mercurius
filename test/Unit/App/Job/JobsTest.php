@@ -45,14 +45,14 @@ final class JobsTest extends AsyncTestCase {
     /** @param array{int, int}|null $quiet */
     private function scheduler(ScriptedLlm $llm, ?array $quiet = null): JobScheduler {
         $this->stack = new AgentStack($llm);
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         return new JobScheduler(
             $this->jobs,
             $this->stack->loop,
             $this->stack->runs,
             $this->stack->transcript,
             $this->stack->conversations,
-            $this->stack->principals,
+            $this->stack->members,
             $this->stack->policies,
             $this->stack->registry,
             $this->stack->channel,
@@ -239,7 +239,7 @@ description: Отчёт о диске таблицей
         $topic = $this->stack->conversations->openConversation($this->owner->id, 'telegram', '-100500', '577');
         $private = $this->stack->conversations->openConversation($this->owner->id, 'telegram', '42');
         $manage = new JobManageTool($this->jobs, $scheduler, screen: new ContentScreen());
-        $manage->usePlaces($this->stack->conversations, $this->stack->principals);
+        $manage->usePlaces($this->stack->conversations, $this->stack->members);
         $job = $this->jobs->create($this->owner->id, 'telegram', '-100500', 'Курс', 'Узнай курс', 'every:30', $this->now, threadId: '577');
         $inPrivate = new ToolContext(1, $private, $this->owner, new NullCancellation());
 
@@ -258,7 +258,7 @@ description: Отчёт о диске таблицей
         self::assertStringContainsString('второй итог', implode("\n", $this->stack->channel->texts('send')), 'back into the topic it was set in');
         self::assertContains('577', $this->stack->channel->threads);
 
-        $stranger = $this->stack->principals->decideVisitor($this->stack->principals->createVisitor('telegram', '77', 'Гость')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $stranger = $this->stack->members->decideVisitor($this->stack->members->createVisitor('telegram', '77', 'Гость')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         self::assertNotNull($stranger);
         self::assertTrue($manage->execute(['action' => 'edit', 'id' => $job->id, 'deliver' => 'private'], new ToolContext(1, $topic, $stranger, new NullCancellation()))->isError, 'not their job');
     }
@@ -268,7 +268,7 @@ description: Отчёт о диске таблицей
         $scheduler = $this->scheduler(new ScriptedLlm([]));
         $private = $this->stack->conversations->openConversation($this->owner->id, 'ws', 'ws:owner');
         $manage = new JobManageTool($this->jobs, $scheduler, screen: new ContentScreen());
-        $manage->usePlaces($this->stack->conversations, $this->stack->principals, ['telegram', 'ws']);
+        $manage->usePlaces($this->stack->conversations, $this->stack->members, ['telegram', 'ws']);
         $job = $this->jobs->create($this->owner->id, 'telegram', '-100500', 'Курс', 'Узнай курс', 'every:30', $this->now, threadId: '577');
 
         $turned = $manage->execute(['action' => 'edit', 'id' => $job->id, 'deliver' => 'here'], new ToolContext(1, $private, $this->owner, new NullCancellation()));
@@ -279,12 +279,12 @@ description: Отчёт о диске таблицей
 
     public function testTheOwnerPicksTheJobsOfOneParticipant(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([]));
-        $anna = $this->stack->principals->decideVisitor($this->stack->principals->createVisitor('telegram', '7', 'Анна')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $anna = $this->stack->members->decideVisitor($this->stack->members->createVisitor('telegram', '7', 'Анна')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         self::assertNotNull($anna);
         $this->jobs->create($this->owner->id, 'telegram', '42', 'Моё', 'п', 'every:30', $this->now);
         $this->jobs->create($anna->id, 'telegram', '7', 'Аннино', 'п', 'every:30', $this->now);
         $manage = new JobManageTool($this->jobs, $scheduler);
-        $manage->usePlaces($this->stack->conversations, $this->stack->principals);
+        $manage->usePlaces($this->stack->conversations, $this->stack->members);
         $owner = new ToolContext(1, 1, $this->owner, new NullCancellation());
 
         $picked = $manage->execute(['action' => 'list', 'participant' => 'Анна'], $owner)->content;

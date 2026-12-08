@@ -47,9 +47,9 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
         };
         $where = ['l.created_at >= to_timestamp(?)', 'l.created_at < to_timestamp(?)'];
         $params = [$query->from->getTimestamp(), $query->to->getTimestamp()];
-        if ($query->principalId !== null) {
-            $where[] = 'coalesce(r.principal_id, c.principal_id) = ?';
-            $params[] = $query->principalId;
+        if ($query->memberId !== null) {
+            $where[] = 'coalesce(r.member_id, c.member_id) = ?';
+            $params[] = $query->memberId;
         }
         if ($query->place !== null) {
             $where[] = 'c.channel = ? AND c.chat_id = ?';
@@ -69,8 +69,8 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
              FROM llm_calls l
              LEFT JOIN runs r ON r.id = l.run_id
              LEFT JOIN conversations c ON c.id = coalesce(l.conversation_id, r.conversation_id)
-             LEFT JOIN principals p ON p.id = coalesce(r.principal_id, c.principal_id)
-             LEFT JOIN principals cp_person ON cp_person.id = c.principal_id
+             LEFT JOIN members p ON p.id = coalesce(r.member_id, c.member_id)
+             LEFT JOIN members cp_person ON cp_person.id = c.member_id
              LEFT JOIN chat_groups g ON g.channel = c.channel AND g.chat_id = c.chat_id
              LEFT JOIN chat_projects cp ON cp.channel = c.channel AND cp.chat_id = c.chat_id AND cp.thread_id = c.thread_id
              LEFT JOIN projects pr ON pr.id = cp.project_id

@@ -19,7 +19,7 @@ interface RunRepository {
      * @param ?string $role the role the run answers in, $reasoningEffort the effort of a worker's part, $effortScope the
      *        context whose overrides of the effort apply (spec: brief/models.md#усилие-мышления)
      */
-    public function start(int $conversationId, int $principalId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run;
+    public function start(int $conversationId, int $memberId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run;
 
     /** Notes that outside data came into the run from $source; each source is kept once. */
     public function markOutside(int $runId, string $source): void;

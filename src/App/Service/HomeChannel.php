@@ -55,14 +55,14 @@ final class HomeChannel {
      *
      * @return array{0: string, 1: string}|null the channel and the chat
      */
-    public static function personChat(\OpenCCK\Domain\Repository\MemberRepository $principals, int $principalId, string $home, ?string $messenger = null): ?array {
-        $mine = $principals->identities($principalId);
+    public static function personChat(\OpenCCK\Domain\Repository\MemberRepository $members, int $memberId, string $home, ?string $messenger = null): ?array {
+        $mine = $members->identities($memberId);
         if ($messenger !== null && trim($messenger) !== '') {
             $channel = strtolower(trim($messenger));
             $chat = self::chatOf($channel, $mine[$channel] ?? null);
             return $chat === null ? null : [$channel, $chat];
         }
-        $order = [...$principals->lastSeen($principalId), $home, ...array_keys($mine)];
+        $order = [...$members->lastSeen($memberId), $home, ...array_keys($mine)];
         foreach (array_unique($order) as $channel) {
             if (in_array($channel, ['a2a', 'mcp'], true)) {
                 continue;

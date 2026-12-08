@@ -7,40 +7,40 @@ namespace OpenCCK\Test\Support;
 use OpenCCK\Domain\Repository\ProjectLinkRepository;
 
 final class InMemoryProjectLinkRepository implements ProjectLinkRepository {
-    /** @var array<string, true> "project:principal" */
+    /** @var array<string, true> "project:member" */
     public array $subscriptions = [];
 
-    public function subscribe(int $projectId, int $principalId): void {
-        $this->subscriptions[$projectId . ':' . $principalId] = true;
+    public function subscribe(int $projectId, int $memberId): void {
+        $this->subscriptions[$projectId . ':' . $memberId] = true;
     }
 
     public function subscribers(int $projectId): array {
         $ids = [];
         foreach (array_keys($this->subscriptions) as $key) {
-            [$project, $principal] = array_map('intval', explode(':', $key));
+            [$project, $member] = array_map('intval', explode(':', $key));
             if ($project === $projectId) {
-                $ids[] = $principal;
+                $ids[] = $member;
             }
         }
         sort($ids);
         return $ids;
     }
 
-    public function unsubscribe(int $projectId, int $principalId): bool {
-        $had = isset($this->subscriptions[$projectId . ':' . $principalId]);
-        unset($this->subscriptions[$projectId . ':' . $principalId]);
+    public function unsubscribe(int $projectId, int $memberId): bool {
+        $had = isset($this->subscriptions[$projectId . ':' . $memberId]);
+        unset($this->subscriptions[$projectId . ':' . $memberId]);
         return $had;
     }
 
-    public function subscribed(int $projectId, int $principalId): bool {
-        return isset($this->subscriptions[$projectId . ':' . $principalId]);
+    public function subscribed(int $projectId, int $memberId): bool {
+        return isset($this->subscriptions[$projectId . ':' . $memberId]);
     }
 
-    public function subscriptionsOf(int $principalId): array {
+    public function subscriptionsOf(int $memberId): array {
         $found = [];
         foreach (array_keys($this->subscriptions) as $key) {
-            [$project, $principal] = array_map('intval', explode(':', $key));
-            if ($principal === $principalId) {
+            [$project, $member] = array_map('intval', explode(':', $key));
+            if ($member === $memberId) {
                 $found[] = $project;
             }
         }

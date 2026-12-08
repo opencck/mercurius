@@ -11,7 +11,7 @@ namespace OpenCCK\Domain\Repository;
  */
 interface ParticipantPrefRepository {
     /** @return array{timezone: ?string, quiet: ?string} */
-    public function get(int $principalId): array;
+    public function get(int $memberId): array;
 
-    public function save(int $principalId, ?string $timezone, ?string $quiet): void;
+    public function save(int $memberId, ?string $timezone, ?string $quiet): void;
 }

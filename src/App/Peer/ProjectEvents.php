@@ -49,14 +49,14 @@ final class ProjectEvents {
      * @return array<string, mixed>
      */
     private function who(Member|int $who, string $channel): array {
-        $member = $who instanceof Member ? $who : $this->principals->find($who);
+        $member = $who instanceof Member ? $who : $this->members->find($who);
         if ($this->people === null || $member === null) {
             return [];
         }
         if ($member->type === \OpenCCK\Domain\Entity\MemberType::Agent) {
             return ['fromId' => 'agent-' . $member->id];
         }
-        $user = $this->principals->externalId($member->id, $channel);
+        $user = $this->members->externalId($member->id, $channel);
         if ($user === null) {
             return [];
         }
@@ -76,7 +76,7 @@ final class ProjectEvents {
         private readonly ConversationRepository $conversations,
         private readonly TranscriptRepository $transcript,
         private readonly ProjectRepository $projects,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Closure $push,
         private readonly LoggerInterface $logger = new NullLogger(),
         /** @var (Closure(int, int): bool)|null whether an agent listens to a project; null — every agent of the project does */
@@ -92,8 +92,8 @@ final class ProjectEvents {
             if ($run === null || $meta === null) {
                 return;
             }
-            $agents = $project === null ? [] : $this->agentsOf($project->id, $project->ownerId, $run->principalId);
-            $listeners = $this->listenersOf($meta->channel, $meta->chatId, $meta->threadId, $run->principalId);
+            $agents = $project === null ? [] : $this->agentsOf($project->id, $project->ownerId, $run->memberId);
+            $listeners = $this->listenersOf($meta->channel, $meta->chatId, $meta->threadId, $run->memberId);
             if ($agents === [] && $listeners === []) {
                 return;
             }
@@ -112,13 +112,13 @@ final class ProjectEvents {
             if (self::carriedSecret($asked)) {
                 return;
             }
-            $name = $this->principals->find($run->principalId)?->displayName;
+            $name = $this->members->find($run->memberId)?->displayName;
             $params = [
                 'project' => $project === null ? null : ['id' => $project->id, 'name' => $project->name],
                 'place' => ['channel' => $meta->channel, 'chat' => $meta->chatId, 'thread' => $meta->threadId],
                 'run' => $run->id,
-                'from' => sprintf('%s (#%d)', $name ?? '—', $run->principalId),
-                ...$this->who($run->principalId, $meta->channel),
+                'from' => sprintf('%s (#%d)', $name ?? '—', $run->memberId),
+                ...$this->who($run->memberId, $meta->channel),
                 'text' => self::cut($asked),
                 'answer' => self::cut($answered),
                 'status' => $run->status->value,
@@ -169,8 +169,8 @@ final class ProjectEvents {
             ($this->push)($agent->id, self::METHOD, $params);
         }
         // for a subscribed agent the stream is outside data, as the words of a neighbour are
-        foreach ($listeners as $principalId => $streamId) {
-            ($this->push)($principalId, self::PLACE_METHOD, ['stream' => $streamId] + $params);
+        foreach ($listeners as $memberId => $streamId) {
+            ($this->push)($memberId, self::PLACE_METHOD, ['stream' => $streamId] + $params);
         }
     }
 
@@ -182,9 +182,9 @@ final class ProjectEvents {
     private function listenersOf(string $channel, string $chatId, string $threadId, int $author): array {
         $listeners = [];
         foreach ($this->streams?->listeners($channel, $chatId) ?? [] as $stream) {
-            $who = $stream->principalId === $author ? null : $this->principals->find($stream->principalId);
+            $who = $stream->memberId === $author ? null : $this->members->find($stream->memberId);
             if ($who !== null && $stream->covers($channel, $chatId, $threadId) && $who->status === MemberStatus::Active) {
-                $listeners[$stream->principalId] = $stream->id;
+                $listeners[$stream->memberId] = $stream->id;
             }
         }
         return $listeners;
@@ -196,13 +196,13 @@ final class ProjectEvents {
      * @return list<Member>
      */
     private function agentsOf(int $projectId, ?int $ownerId, int $author): array {
-        $ids = array_map(static fn(array $m): int => $m['principalId'], $this->projects->members($projectId));
+        $ids = array_map(static fn(array $m): int => $m['memberId'], $this->projects->members($projectId));
         if ($ownerId !== null) {
             $ids[] = $ownerId;
         }
         $found = [];
         foreach (array_unique($ids) as $id) {
-            $who = $id === $author ? null : $this->principals->find($id);
+            $who = $id === $author ? null : $this->members->find($id);
             // spec: brief/network.md#проект-как-канал-для-агентов — an event goes to those who subscribed
             if ($who !== null && $who->type === MemberType::Agent && $who->status === MemberStatus::Active && ($this->subscribed === null || ($this->subscribed)($projectId, $who->id))) {
                 $found[] = $who;

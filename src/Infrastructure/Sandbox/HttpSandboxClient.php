@@ -42,18 +42,18 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         #[SensitiveParameter] private readonly string $token,
     ) {}
 
-    public function exec(int $principalId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome {
-        return $this->execEnv($principalId, $limits, $callId, $command, $cwd, $timeoutSeconds, [], $cancellation);
+    public function exec(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome {
+        return $this->execEnv($memberId, $limits, $callId, $command, $cwd, $timeoutSeconds, [], $cancellation);
     }
 
-    public function execEnv(int $principalId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, #[SensitiveParameter] array $env, Cancellation $cancellation): CommandOutcome {
+    public function execEnv(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, #[SensitiveParameter] array $env, Cancellation $cancellation): CommandOutcome {
         $fields = ['command' => $command, 'cwd' => $cwd, 'timeout' => $timeoutSeconds] + ($env === [] ? [] : ['env' => (object) $env]);
         try {
-            $body = $this->call('exec', $principalId, $limits, $fields, $timeoutSeconds + self::EXTRA_SECONDS, $cancellation, $callId);
+            $body = $this->call('exec', $memberId, $limits, $fields, $timeoutSeconds + self::EXTRA_SECONDS, $cancellation, $callId);
         } catch (CancelledException $e) {
             if ($cancellation->isRequested()) {
                 try {
-                    $this->call('cancel', $principalId, $limits, [], self::EXTRA_SECONDS, new NullCancellation(), $callId);
+                    $this->call('cancel', $memberId, $limits, [], self::EXTRA_SECONDS, new NullCancellation(), $callId);
                 } catch (SandboxFailure) {
                     // The command may already be gone; the run is being cancelled either way.
                 }
@@ -70,28 +70,28 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         );
     }
 
-    public function read(int $principalId, SandboxLimits $limits, string $path, int $startLine, int $maxLines, Cancellation $cancellation): array {
-        $body = $this->call('read', $principalId, $limits, ['path' => $path, 'start_line' => $startLine, 'max_lines' => $maxLines], self::FILE_TIMEOUT, $cancellation);
+    public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines, Cancellation $cancellation): array {
+        $body = $this->call('read', $memberId, $limits, ['path' => $path, 'start_line' => $startLine, 'max_lines' => $maxLines], self::FILE_TIMEOUT, $cancellation);
         return ['text' => self::string($body, 'text'), 'totalLines' => self::int($body, 'totalLines')];
     }
 
-    public function write(int $principalId, SandboxLimits $limits, string $path, string $content, Cancellation $cancellation): void {
-        $this->call('write', $principalId, $limits, ['path' => $path, 'content' => $content], self::FILE_TIMEOUT, $cancellation);
+    public function write(int $memberId, SandboxLimits $limits, string $path, string $content, Cancellation $cancellation): void {
+        $this->call('write', $memberId, $limits, ['path' => $path, 'content' => $content], self::FILE_TIMEOUT, $cancellation);
     }
 
-    public function replace(int $principalId, SandboxLimits $limits, string $path, string $old, string $new, Cancellation $cancellation): void {
-        $this->call('replace', $principalId, $limits, ['path' => $path, 'old' => $old, 'new' => $new], self::FILE_TIMEOUT, $cancellation);
+    public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new, Cancellation $cancellation): void {
+        $this->call('replace', $memberId, $limits, ['path' => $path, 'old' => $old, 'new' => $new], self::FILE_TIMEOUT, $cancellation);
     }
 
-    public function usage(int $principalId, SandboxLimits $limits, Cancellation $cancellation): int {
-        $body = $this->call('usage', $principalId, $limits, [], self::FILE_TIMEOUT, $cancellation);
+    public function usage(int $memberId, SandboxLimits $limits, Cancellation $cancellation): int {
+        $body = $this->call('usage', $memberId, $limits, [], self::FILE_TIMEOUT, $cancellation);
         /** @var mixed $bytes */
         $bytes = $body['bytes'] ?? 0;
         return is_int($bytes) && $bytes > 0 ? $bytes : 0;
     }
 
-    public function list(int $principalId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {
-        $body = $this->call('list', $principalId, $limits, ['path' => $path, 'depth' => $depth], self::FILE_TIMEOUT, $cancellation);
+    public function list(int $memberId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {
+        $body = $this->call('list', $memberId, $limits, ['path' => $path, 'depth' => $depth], self::FILE_TIMEOUT, $cancellation);
         $list = isset($body['entries']) && is_array($body['entries']) ? $body['entries'] : [];
         $entries = [];
         foreach (array_keys($list) as $index) {
@@ -107,16 +107,16 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
      * spec: brief/agent-loop.md#песочница — a made file goes as it is, by the stream: base64 inside JSON took the
      * executor past its memory on a video of tens of MB, and it fell
      */
-    public function put(int $principalId, SandboxLimits $limits, string $path, string $bytes, Cancellation $cancellation): void {
-        $this->streamPut($principalId, $limits, $path, \Amp\Http\Client\BufferedContent::fromString($bytes, 'application/octet-stream'), $cancellation);
+    public function put(int $memberId, SandboxLimits $limits, string $path, string $bytes, Cancellation $cancellation): void {
+        $this->streamPut($memberId, $limits, $path, \Amp\Http\Client\BufferedContent::fromString($bytes, 'application/octet-stream'), $cancellation);
     }
 
     /**
      * spec: brief/agent-loop.md#песочница — a file is read by the stream: the executor keeps no copy of it in memory, the
      * bytes are gathered here
      */
-    public function fetch(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {
-        $request = $this->streamFetchRequest($principalId, $limits, $path, $maxBytes);
+    public function fetch(int $memberId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {
+        $request = $this->streamFetchRequest($memberId, $limits, $path, $maxBytes);
         try {
             $response = $this->http->request($request, $cancellation);
             $bytes = buffer($response->getBody(), $cancellation);
@@ -129,8 +129,8 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         return $bytes;
     }
 
-    private function streamFetchRequest(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): Request {
-        $request = new Request($this->url . '/stream/fetch', 'POST', json_encode(self::payload($principalId, $limits, ['path' => $path, 'max_bytes' => $maxBytes]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    private function streamFetchRequest(int $memberId, SandboxLimits $limits, string $path, int $maxBytes): Request {
+        $request = new Request($this->url . '/stream/fetch', 'POST', json_encode(self::payload($memberId, $limits, ['path' => $path, 'max_bytes' => $maxBytes]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $request->setHeader('authorization', 'Bearer ' . $this->token);
         $request->setHeader('content-type', 'application/json');
         $request->setTransferTimeout(self::STREAM_TIMEOUT);
@@ -140,8 +140,8 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         return $request;
     }
 
-    public function spawn(int $principalId, SandboxLimits $limits, string $command, #[SensitiveParameter] array $env, Cancellation $cancellation): string {
-        $body = $this->call('spawn', $principalId, $limits, ['command' => $command, 'env' => (object) $env], self::FILE_TIMEOUT, $cancellation);
+    public function spawn(int $memberId, SandboxLimits $limits, string $command, #[SensitiveParameter] array $env, Cancellation $cancellation): string {
+        $body = $this->call('spawn', $memberId, $limits, ['command' => $command, 'env' => (object) $env], self::FILE_TIMEOUT, $cancellation);
         $session = self::string($body, 'session');
         if ($session === '') {
             throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_vernula_neponyatnyy_otvet'));
@@ -149,13 +149,13 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         return $session;
     }
 
-    public function send(int $principalId, SandboxLimits $limits, string $session, string $data, Cancellation $cancellation): void {
-        $this->call('send', $principalId, $limits, ['session' => $session, 'data' => $data], self::FILE_TIMEOUT, $cancellation);
+    public function send(int $memberId, SandboxLimits $limits, string $session, string $data, Cancellation $cancellation): void {
+        $this->call('send', $memberId, $limits, ['session' => $session, 'data' => $data], self::FILE_TIMEOUT, $cancellation);
     }
 
-    public function receive(int $principalId, SandboxLimits $limits, string $session, int $wait, Cancellation $cancellation): array {
+    public function receive(int $memberId, SandboxLimits $limits, string $session, int $wait, Cancellation $cancellation): array {
         $wait = max(0, min(25, $wait));
-        $body = $this->call('receive', $principalId, $limits, ['session' => $session, 'wait' => $wait], $wait + self::EXTRA_SECONDS, $cancellation);
+        $body = $this->call('receive', $memberId, $limits, ['session' => $session, 'wait' => $wait], $wait + self::EXTRA_SECONDS, $cancellation);
         /** @var mixed $exit */
         $exit = $body['exit_code'] ?? null;
         return [
@@ -166,16 +166,16 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         ];
     }
 
-    public function close(int $principalId, SandboxLimits $limits, string $session): void {
+    public function close(int $memberId, SandboxLimits $limits, string $session): void {
         try {
-            $this->call('close', $principalId, $limits, ['session' => $session], self::EXTRA_SECONDS, new NullCancellation());
+            $this->call('close', $memberId, $limits, ['session' => $session], self::EXTRA_SECONDS, new NullCancellation());
         } catch (SandboxFailure) {
             // already gone
         }
     }
 
-    public function forwardOpen(int $principalId, SandboxLimits $limits, string $name, string $host, int $port, int $ttlSeconds, #[SensitiveParameter] array $door, Cancellation $cancellation): array {
-        $body = $this->call('forward_open', $principalId, $limits, [
+    public function forwardOpen(int $memberId, SandboxLimits $limits, string $name, string $host, int $port, int $ttlSeconds, #[SensitiveParameter] array $door, Cancellation $cancellation): array {
+        $body = $this->call('forward_open', $memberId, $limits, [
             'name' => $name,
             'host' => $host,
             'port' => $port,
@@ -193,18 +193,18 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         return ['id' => $id, 'socket' => $socket];
     }
 
-    public function forwardClose(int $principalId, SandboxLimits $limits, string $id): bool {
+    public function forwardClose(int $memberId, SandboxLimits $limits, string $id): bool {
         try {
-            $body = $this->call('forward_close', $principalId, $limits, ['forward' => $id], self::EXTRA_SECONDS, new NullCancellation());
+            $body = $this->call('forward_close', $memberId, $limits, ['forward' => $id], self::EXTRA_SECONDS, new NullCancellation());
         } catch (SandboxFailure) {
             return false;
         }
         return ($body['closed'] ?? false) === true;
     }
 
-    public function closeAll(int $principalId, SandboxLimits $limits): void {
+    public function closeAll(int $memberId, SandboxLimits $limits): void {
         try {
-            $this->call('close_all', $principalId, $limits, [], self::EXTRA_SECONDS, new NullCancellation());
+            $this->call('close_all', $memberId, $limits, [], self::EXTRA_SECONDS, new NullCancellation());
         } catch (SandboxFailure) {
             // nothing to close, or an executor before this operation: the idle ones die by themselves
         }
@@ -274,8 +274,8 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
     /** a file of any size goes through a stream; an hour is enough for gigabytes inside the host */
     private const STREAM_TIMEOUT = 3600;
 
-    public function fetchTo(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, string $localFile, Cancellation $cancellation): int {
-        $request = $this->streamFetchRequest($principalId, $limits, $path, $maxBytes);
+    public function fetchTo(int $memberId, SandboxLimits $limits, string $path, int $maxBytes, string $localFile, Cancellation $cancellation): int {
+        $request = $this->streamFetchRequest($memberId, $limits, $path, $maxBytes);
         $out = \Amp\File\openFile($localFile, 'w');
         try {
             $response = $this->http->request($request, $cancellation);
@@ -292,15 +292,15 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         return $size === false ? 0 : $size;
     }
 
-    public function putFrom(int $principalId, SandboxLimits $limits, string $path, string $localFile, Cancellation $cancellation): void {
-        $this->streamPut($principalId, $limits, $path, \Amp\Http\Client\StreamedContent::fromFile($localFile), $cancellation);
+    public function putFrom(int $memberId, SandboxLimits $limits, string $path, string $localFile, Cancellation $cancellation): void {
+        $this->streamPut($memberId, $limits, $path, \Amp\Http\Client\StreamedContent::fromFile($localFile), $cancellation);
     }
 
-    private function streamPut(int $principalId, SandboxLimits $limits, string $path, \Amp\Http\Client\HttpContent $content, Cancellation $cancellation): void {
+    private function streamPut(int $memberId, SandboxLimits $limits, string $path, \Amp\Http\Client\HttpContent $content, Cancellation $cancellation): void {
         $request = new Request($this->url . '/stream/put', 'POST', $content);
         $request->setHeader('authorization', 'Bearer ' . $this->token);
         $request->setHeader('content-type', 'application/octet-stream');
-        $request->setHeader('x-sandbox-call', json_encode(self::payload($principalId, $limits, ['path' => $path]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $request->setHeader('x-sandbox-call', json_encode(self::payload($memberId, $limits, ['path' => $path]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $request->setTransferTimeout(self::STREAM_TIMEOUT);
         $request->setInactivityTimeout(self::FILE_TIMEOUT);
         try {
@@ -318,8 +318,8 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
      * @param array<string, mixed> $fields
      * @return array<string, mixed>
      */
-    private static function payload(int $principalId, SandboxLimits $limits, array $fields, string $callId = ''): array {
-        return ['principal_id' => $principalId, 'call_id' => $callId, 'limits' => [
+    private static function payload(int $memberId, SandboxLimits $limits, array $fields, string $callId = ''): array {
+        return ['member_id' => $memberId, 'call_id' => $callId, 'limits' => [
             'disk_bytes' => $limits->diskBytes,
             'processes' => $limits->processes,
             'cpu_seconds' => $limits->cpuSeconds,
@@ -334,8 +334,8 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
      * @throws SandboxFailure
      * @throws CancelledException when $cancellation is requested
      */
-    private function call(string $operation, int $principalId, SandboxLimits $limits, array $fields, int $timeoutSeconds, Cancellation $cancellation, string $callId = ''): array {
-        $payload = self::payload($principalId, $limits, $fields, $callId);
+    private function call(string $operation, int $memberId, SandboxLimits $limits, array $fields, int $timeoutSeconds, Cancellation $cancellation, string $callId = ''): array {
+        $payload = self::payload($memberId, $limits, $fields, $callId);
         $request = new Request($this->url . '/v1/' . $operation, 'POST', json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         $request->setHeader('authorization', 'Bearer ' . $this->token);
         $request->setHeader('content-type', 'application/json');

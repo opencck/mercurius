@@ -69,7 +69,7 @@ final class RunScheduler {
 
     /** @var array<int, array{cancellation: DeferredCancellation, future: Future<void>}> conversation id => running fiber */
     private array $active = [];
-    /** @var array<int, array{texts: list<string>, own: list<string>, first: float, last: float, message: IncomingMessage, principal: Member, quiet: bool, outside: list<string>, future: Future<void>}> */
+    /** @var array<int, array{texts: list<string>, own: list<string>, first: float, last: float, message: IncomingMessage, member: Member, quiet: bool, outside: list<string>, future: Future<void>}> */
     private array $pending = [];
     /** @var array<int, ChannelRunObserver> the observer of each run that paused for the owner: its message is updated once decided */
     private array $waiting = [];
@@ -107,7 +107,7 @@ final class RunScheduler {
         private readonly RunRepository $runs,
         private readonly TranscriptRepository $transcript,
         private readonly ConversationRepository $conversations,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly PolicyService $policies,
         private readonly Channel $channel,
         private readonly string $model,
@@ -156,15 +156,15 @@ final class RunScheduler {
      *
      * spec: brief/agent-loop.md#запуск-начатый-внешними-данными
      */
-    private function othersSpoke(\OpenCCK\Domain\Agent\ConversationMeta $meta, Member $principal): bool {
+    private function othersSpoke(\OpenCCK\Domain\Agent\ConversationMeta $meta, Member $member): bool {
         if (!\OpenCCK\App\Service\PlaceKind::shared($meta->chatId)) {
             return false;
         }
-        if (!$principal->isOwner() || $this->speakers === null) {
+        if (!$member->isOwner() || $this->speakers === null) {
             return true;
         }
         foreach (($this->speakers)($meta->channel, $meta->chatId, $meta->threadId) as $userId) {
-            if ($this->principals->findByIdentity($meta->channel, $userId)?->id !== $principal->id) {
+            if ($this->members->findByIdentity($meta->channel, $userId)?->id !== $member->id) {
                 return true;
             }
         }
@@ -200,11 +200,11 @@ final class RunScheduler {
     }
 
     /** The place of a conversation for this member; a context they lost is taken off and its notice kept for the answer. */
-    private function placeOf(?ConversationMeta $meta, Member $principal): \OpenCCK\App\Service\ConversationPlace {
+    private function placeOf(?ConversationMeta $meta, Member $member): \OpenCCK\App\Service\ConversationPlace {
         if ($meta === null || $this->places === null) {
             return \OpenCCK\App\Service\ConversationPlace::personal();
         }
-        [$place, $notice] = $this->places->current($meta, $principal);
+        [$place, $notice] = $this->places->current($meta, $member);
         if ($notice !== null) {
             $this->placeNotices[$meta->id] = $notice;
         }
@@ -212,8 +212,8 @@ final class RunScheduler {
     }
 
     /** The first lines of an answer: the notice of a lost context, then the mark of the place. */
-    private function markOf(ConversationMeta $meta, Member $principal): string {
-        $mark = $this->placeOf($this->conversations->meta($meta->id) ?? $meta, $principal)->mark();
+    private function markOf(ConversationMeta $meta, Member $member): string {
+        $mark = $this->placeOf($this->conversations->meta($meta->id) ?? $meta, $member)->mark();
         $notice = $this->placeNotices[$meta->id] ?? '';
         unset($this->placeNotices[$meta->id]);
         return trim($notice . "\n" . $mark);
@@ -225,8 +225,8 @@ final class RunScheduler {
     }
 
     /** The policy a participant's run in a conversation gets now: for a background delegation after a restart. */
-    public function policyFor(int $conversationId, Member $principal): ParticipantPolicy {
-        return $this->policyIn($conversationId, $principal);
+    public function policyFor(int $conversationId, Member $member): ParticipantPolicy {
+        return $this->policyIn($conversationId, $member);
     }
 
     /** The project of the conversation's chat or topic, when project rights apply here. */
@@ -234,12 +234,12 @@ final class RunScheduler {
         return $meta === null || $this->projectPolicies === null ? null : $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId);
     }
 
-    private function policyIn(int $conversationId, Member $principal): ParticipantPolicy {
-        $policy = $this->policies->forPrincipal($principal);
+    private function policyIn(int $conversationId, Member $member): ParticipantPolicy {
+        $policy = $this->policies->forMember($member);
         $meta = $this->conversations->meta($conversationId);
         // spec: brief/participants.md#права-проекта — in a project the project's rights, whoever of its members writes
         $project = $this->projectAt($meta);
-        $inProject = $project === null ? null : $this->projectPolicies?->forRun($project, $principal);
+        $inProject = $project === null ? null : $this->projectPolicies?->forRun($project, $member);
         $members = null;
         if ($inProject !== null) {
             $policy = $inProject;
@@ -248,11 +248,11 @@ final class RunScheduler {
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a chat of a project gets the project's
         //       connections, a private chat the member's own; a group without a project none
         // spec: brief/participants.md#контекст-беседы-в-личном-чате — the shared context of the owners has their connections
-        $owners = $members === null && $this->placeOf($meta, $principal)->kind === \OpenCCK\App\Service\ConversationPlace::OWNERS;
+        $owners = $members === null && $this->placeOf($meta, $member)->kind === \OpenCCK\App\Service\ConversationPlace::OWNERS;
         $policy = $policy->withMcpContext(match (true) {
             $members !== null => 'project:' . $members->id,
             $owners => \OpenCCK\App\Service\ConversationPlace::OWNERS,
-            $meta !== null && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) => 'member:' . $principal->id,
+            $meta !== null && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) => 'member:' . $member->id,
             default => null,
         // spec: brief/agent-loop.md#папка-контекста — a project works in its own folder, by its own user
         }, open: true, holder: $members === null ? null : $this->holders?->forProject($members));
@@ -267,8 +267,8 @@ final class RunScheduler {
         }
         $visitor = null;
         foreach ($speakers($channel, $chatId, $meta->threadId) as $userId) {
-            $speaker = $this->principals->findByIdentity($channel, $userId);
-            if ($speaker !== null && $speaker->id === $principal->id) {
+            $speaker = $this->members->findByIdentity($channel, $userId);
+            if ($speaker !== null && $speaker->id === $member->id) {
                 continue;
             }
             // a member of the project does not narrow its rights: the owner of the project set them; anyone else does
@@ -277,19 +277,19 @@ final class RunScheduler {
             }
             if ($speaker === null || $speaker->status !== \OpenCCK\Domain\Entity\MemberStatus::Active) {
                 $visitor ??= $this->policies->visitor();
-                $policy = $policy->narrowedBy($visitor, ownersRun: $principal->isOwner());
+                $policy = $policy->narrowedBy($visitor, ownersRun: $member->isOwner());
                 continue;
             }
-            $policy = $policy->narrowedBy($this->policies->forPrincipal($speaker), ownersRun: $principal->isOwner());
+            $policy = $policy->narrowedBy($this->policies->forMember($speaker), ownersRun: $member->isOwner());
         }
         return $policy;
     }
 
     /** What someone who joins a run brings: the project's rights for its member, their own otherwise. */
-    private function joinerCap(int $conversationId, Member $principal): ParticipantPolicy {
+    private function joinerCap(int $conversationId, Member $member): ParticipantPolicy {
         $project = $this->projectAt($this->conversations->meta($conversationId));
-        $inProject = $project === null ? null : $this->projectPolicies?->forRun($project, $principal);
-        return $inProject ?? $this->policies->forPrincipal($principal);
+        $inProject = $project === null ? null : $this->projectPolicies?->forRun($project, $member);
+        return $inProject ?? $this->policies->forMember($member);
     }
 
     /** Runs of scheduled jobs go on through the job scheduler. */
@@ -339,8 +339,8 @@ final class RunScheduler {
      * @param \Closure(int): void $onDelivered
      * @param string|null $outside where the text came from when it is not the agent's own (a worker's report)
      */
-    public function deliver(Member $principal, int $conversationId, string $text, \Closure $onDelivered, ?string $outside = null): void {
-        $this->deliverRun($principal, $conversationId, $text, $onDelivered, $outside, null);
+    public function deliver(Member $member, int $conversationId, string $text, \Closure $onDelivered, ?string $outside = null): void {
+        $this->deliverRun($member, $conversationId, $text, $onDelivered, $outside, null);
     }
 
     /**
@@ -350,14 +350,14 @@ final class RunScheduler {
      *
      * spec: brief/network.md#сообщения-агента-в-места — a question is a run of its own
      */
-    public function submitApart(Member $principal, IncomingMessage $message, int $conversationId, ?string $outside = null): void {
-        $this->deliverRun($principal, $conversationId, trim($message->text), static function (int $runId): void {}, $outside, $message);
+    public function submitApart(Member $member, IncomingMessage $message, int $conversationId, ?string $outside = null): void {
+        $this->deliverRun($member, $conversationId, trim($message->text), static function (int $runId): void {}, $outside, $message);
     }
 
     /** @param \Closure(int): void $onDelivered */
-    private function deliverRun(Member $principal, int $conversationId, string $text, \Closure $onDelivered, ?string $outside, ?IncomingMessage $message): void {
+    private function deliverRun(Member $member, int $conversationId, string $text, \Closure $onDelivered, ?string $outside, ?IncomingMessage $message): void {
         $id = $this->nextDelivery++;
-        $this->deliveries[$id] = async(function () use ($id, $principal, $conversationId, $text, $onDelivered, $outside, $message): void {
+        $this->deliveries[$id] = async(function () use ($id, $member, $conversationId, $text, $onDelivered, $outside, $message): void {
             try {
                 while (!$this->shuttingDown) {
                     if (isset($this->active[$conversationId])) {
@@ -386,7 +386,7 @@ final class RunScheduler {
                         $this->audience()->remember($conversationId, $message->isPrivateChat);
                     }
                     // A delivered report is the agent's own text, often quoting the web: no recall on it.
-                    $runId = $this->start($principal, $conversationId, $text, $message?->messageId, mayJoin: false, recall: false, outside: $outside === null ? [] : [$outside]);
+                    $runId = $this->start($member, $conversationId, $text, $message?->messageId, mayJoin: false, recall: false, outside: $outside === null ? [] : [$outside]);
                     if ($runId !== null) {
                         $onDelivered($runId);
                         return;
@@ -408,7 +408,7 @@ final class RunScheduler {
      * @param string|null $own the participant's own words in the message, which facts of memory are looked up by; null —
      *        the whole text when nothing came from outside, none when it did (someone's answer)
      */
-    public function submit(Member $principal, IncomingMessage $message, int $conversationId, bool $silenceAllowed = false, ?string $outside = null, ?string $own = null): void {
+    public function submit(Member $member, IncomingMessage $message, int $conversationId, bool $silenceAllowed = false, ?string $outside = null, ?string $own = null): void {
         // spec: brief/channels.md#форум-темы--проекты — the answer goes to the forum topic the message came from
         $this->threads[$conversationId] = $message->threadId;
         // the batch may stay silent only if nobody in it asked the agent
@@ -421,17 +421,17 @@ final class RunScheduler {
         // A run being stopped takes no more steering: the message waits and starts the next run.
         $run = isset($this->stopping[$conversationId]) ? null : $this->runs->active($conversationId);
         // spec: brief/agent-loop.md#подтверждения-и-запреты — a text from the owner while the run waits is a denial with that reason
-        if ($run !== null && $run->status === RunStatus::WaitingApproval && $principal->isOwner() && $this->approvals?->denyPending($run->id, $text, t('agent.run_scheduler.otkazano_vladelets_otvetil_tekstom'), $principal->id) === true) {
+        if ($run !== null && $run->status === RunStatus::WaitingApproval && $member->isOwner() && $this->approvals?->denyPending($run->id, $text, t('agent.run_scheduler.otkazano_vladelets_otvetil_tekstom'), $member->id) === true) {
             $this->resumeRun($run->id);
             return;
         }
         if ($run !== null) {
             // spec: brief/channels.md#права-запуска-в-группе — someone who joins a group's run narrows it before the
             //      model reads their words (the ceiling is read before the next model call, which delivers the text)
-            if ($this->speakers !== null && $principal->id !== $run->principalId) {
-                $starter = $this->principals->find($run->principalId);
+            if ($this->speakers !== null && $member->id !== $run->memberId) {
+                $starter = $this->members->find($run->memberId);
                 if ($starter !== null) {
-                    $joined = $this->policyIn($conversationId, $starter)->capTo($this->joinerCap($conversationId, $principal));
+                    $joined = $this->policyIn($conversationId, $starter)->capTo($this->joinerCap($conversationId, $member));
                     $this->caps[$run->id] = isset($this->caps[$run->id]) ? $this->caps[$run->id]->capTo($joined) : $joined;
                 }
             }
@@ -460,7 +460,7 @@ final class RunScheduler {
             'first' => $now,
             'last' => $now,
             'message' => $message,
-            'principal' => $principal,
+            'member' => $member,
             'quiet' => $silenceAllowed,
             'outside' => $outside === null ? [] : [$outside],
             'future' => async($this->startAfterDebounce(...), $conversationId),
@@ -504,8 +504,8 @@ final class RunScheduler {
             $this->active[$run->conversationId]['future']->await();
         }
         $meta = $this->conversations->meta($run->conversationId);
-        $principal = $this->principals->find($run->principalId);
-        if ($meta === null || $principal === null) {
+        $member = $this->members->find($run->memberId);
+        if ($meta === null || $member === null) {
             $this->logger->error('Run cannot continue: conversation or participant is gone', ['run' => $run->id]);
             return;
         }
@@ -517,9 +517,9 @@ final class RunScheduler {
         $paused = $this->waiting[$run->id] ?? null;
         unset($this->waiting[$run->id]);
         $paused?->settled(\Mercurius\I18n\t('agent.run_scheduler.decided'));
-        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $principal), feedback: RunFeedback::PREFIX);
+        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
         $observer->start();
-        $this->launch($claimed, $principal, $observer);
+        $this->launch($claimed, $member, $observer);
     }
 
     /** /stop while the run waits: the approval is denied, open calls are closed, the run is stopped. */
@@ -630,7 +630,7 @@ final class RunScheduler {
             return;
         }
         try {
-            $this->start($pending['principal'], $conversationId, implode("\n\n", $pending['texts']), $pending['message']->messageId, outside: $pending['outside'], own: implode("\n\n", $pending['own']));
+            $this->start($pending['member'], $conversationId, implode("\n\n", $pending['texts']), $pending['message']->messageId, outside: $pending['outside'], own: implode("\n\n", $pending['own']));
         } catch (Throwable $e) {
             $this->logger->error('Could not start a run', ['conversation' => $conversationId, 'error' => $e::class]);
             $this->channel->send(new OutgoingMessage($pending['message']->chatId, \Mercurius\I18n\t(self::NOT_STARTED), $pending['message']->messageId));
@@ -685,13 +685,13 @@ final class RunScheduler {
         }
         $parts = [];
         if (in_array('project', $of, true)) {
-            $project = $this->project($parent->principal, $meta->channel, $meta->chatId, $meta->threadId);
+            $project = $this->project($parent->member, $meta->channel, $meta->chatId, $meta->threadId);
             if ($project !== '') {
                 $parts[] = UntrustedWrapper::wrap('project', $project);
             }
         }
         if (in_array('participant', $of, true)) {
-            $core = $this->core($parent->principal, $parent->conversationId);
+            $core = $this->core($parent->member, $parent->conversationId);
             if ($core !== '') {
                 $parts[] = UntrustedWrapper::wrap('participant', $core);
             }
@@ -707,12 +707,12 @@ final class RunScheduler {
         return $meta->threadId !== '' ? $meta->threadId : ($this->threads[$conversationId] ?? null);
     }
 
-    private function project(Member $principal, string $channel, string $chatId, string $threadId = ''): string {
+    private function project(Member $member, string $channel, string $chatId, string $threadId = ''): string {
         if ($this->projects === null) {
             return '';
         }
         try {
-            return $this->projects->block($principal, $channel, $chatId, $threadId);
+            return $this->projects->block($member, $channel, $chatId, $threadId);
         } catch (Throwable $e) {
             $this->logger->warning('Project context is not available', ['error' => $e::class]);
             return '';
@@ -765,12 +765,12 @@ final class RunScheduler {
         }
     }
 
-    private function core(Member $principal, int $conversationId): string {
-        $place = $this->placeMemory($principal, $conversationId)[1];
+    private function core(Member $member, int $conversationId): string {
+        $place = $this->placeMemory($member, $conversationId)[1];
         if (!$this->audience()->isPrivate($conversationId)) {
             return $place;
         }
-        return implode("\n\n", array_filter([$this->coreOf($principal), $place], static fn(string $p): bool => $p !== ''));
+        return implode("\n\n", array_filter([$this->coreOf($member), $place], static fn(string $p): bool => $p !== ''));
     }
 
     /**
@@ -778,7 +778,7 @@ final class RunScheduler {
      *
      * spec: brief/participants.md#несколько-пользователей — a participant gets their own layer 1, never the owner's
      */
-    public function coreOf(Member $principal): string {
+    public function coreOf(Member $member): string {
         if ($this->memory === null && $this->memoryFile === null) {
             return '';
         }
@@ -786,12 +786,12 @@ final class RunScheduler {
         if ($this->memory !== null) {
             try {
                 // spec: brief/participants.md#несколько-пользователей — a participant gets their own layer 1, never the owner's
-                $parts[] = $this->memory->core($principal->isOwner() ? \Mercurius\Memory\App\Audience::OWNER : \Mercurius\Memory\App\Audience::principal($principal->id));
+                $parts[] = $this->memory->core($member->isOwner() ? \Mercurius\Memory\App\Audience::OWNER : \Mercurius\Memory\App\Audience::member($member->id));
             } catch (Throwable $e) {
                 $this->logger->warning('Memory core is not available', ['error' => $e::class]);
             }
         }
-        $parts[] = $this->memoryFile($principal)[1];
+        $parts[] = $this->memoryFile($member)[1];
         return implode("\n\n", array_filter($parts, static fn(string $p): bool => $p !== ''));
     }
 
@@ -800,9 +800,9 @@ final class RunScheduler {
      *
      * spec: brief/memory.md#правила-и-заметки-memorymd — the rules are instructions of the person, apart from the reference data
      */
-    private function rules(Member $principal, int $conversationId): string {
-        $own = $this->audience()->isPrivate($conversationId) ? $this->memoryFile($principal)[0] : '';
-        return implode("\n\n", array_filter([$own, $this->placeMemory($principal, $conversationId)[0]], static fn(string $p): bool => $p !== ''));
+    private function rules(Member $member, int $conversationId): string {
+        $own = $this->audience()->isPrivate($conversationId) ? $this->memoryFile($member)[0] : '';
+        return implode("\n\n", array_filter([$own, $this->placeMemory($member, $conversationId)[0]], static fn(string $p): bool => $p !== ''));
     }
 
     /** @var (Closure(Member, string, string, string, bool): string)|null the MEMORY.md of the place of a conversation */
@@ -822,13 +822,13 @@ final class RunScheduler {
     }
 
     /** @return array{string, string} the rules block and the notes block of the place's file */
-    private function placeMemory(Member $principal, int $conversationId): array {
+    private function placeMemory(Member $member, int $conversationId): array {
         $meta = $this->placeFile === null ? null : $this->conversations->meta($conversationId);
         if ($this->placeFile === null || $meta === null) {
             return ['', ''];
         }
         try {
-            $file = MemoryFile::parse(($this->placeFile)($principal, $meta->channel, $meta->chatId, $meta->threadId, $this->audience()->isPrivate($conversationId)));
+            $file = MemoryFile::parse(($this->placeFile)($member, $meta->channel, $meta->chatId, $meta->threadId, $this->audience()->isPrivate($conversationId)));
         } catch (Throwable $e) {
             $this->logger->warning('MEMORY.md of the place is not available', ['error' => $e::class]);
             return ['', ''];
@@ -856,12 +856,12 @@ final class RunScheduler {
     }
 
     /** @return array{string, string} the block of the rules, the block of the notes; '' — none */
-    private function memoryFile(Member $principal): array {
+    private function memoryFile(Member $member): array {
         if ($this->memoryFile === null) {
             return ['', ''];
         }
         try {
-            $file = MemoryFile::parse(($this->memoryFile)($principal));
+            $file = MemoryFile::parse(($this->memoryFile)($member));
         } catch (Throwable $e) {
             $this->logger->warning('MEMORY.md is not available', ['error' => $e::class]);
             return ['', ''];
@@ -901,15 +901,15 @@ final class RunScheduler {
      * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a change of the catalog in the middle of a conversation is a one-off note on the
      *       next message, the prompt stays as it was
      */
-    private function withSkillNote(Member $principal, ConversationMeta $meta, int $conversationId, string $text): string {
-        if ($this->skills === null || !$principal->role->may(Permission::Skills)) {
+    private function withSkillNote(Member $member, ConversationMeta $meta, int $conversationId, string $text): string {
+        if ($this->skills === null || !$member->role->may(Permission::Skills)) {
             return $text;
         }
         // the index depends on who writes (a project's skills only for its members): one snapshot per participant
-        $key = $conversationId . ':' . $principal->id;
+        $key = $conversationId . ':' . $member->id;
         try {
             $before = $this->skillSnapshots[$key] ?? null;
-            $now = $this->skills->index($principal, $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId));
+            $now = $this->skills->index($member, $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId));
             $this->skillSnapshots[$key] = $now;
         } catch (Throwable) {
             return $text;
@@ -927,14 +927,14 @@ final class RunScheduler {
     }
 
     /** @param string $own the participant's own words: facts are looked up by them, they come after the whole text */
-    private function withFacts(Member $principal, ConversationMeta $meta, string $text, string $own): string {
+    private function withFacts(Member $member, ConversationMeta $meta, string $text, string $own): string {
         if ($this->memory === null) {
             return $text;
         }
         $memory = $this->memory;
-        $scopes = $this->audience()->scopes($principal, $meta->id);
+        $scopes = $this->audience()->scopes($member, $meta->id);
         // spec: brief/memory.md#факты — the names of the owners and of the one who writes bring no facts by themselves
-        $selfNames = array_values(array_filter(array_map(static fn(Member $m): ?string => $m->displayName, [$principal, ...$this->principals->owners()]), static fn(?string $n): bool => $n !== null && trim($n) !== ''));
+        $selfNames = array_values(array_filter(array_map(static fn(Member $m): ?string => $m->displayName, [$member, ...$this->members->owners()]), static fn(?string $n): bool => $n !== null && trim($n) !== ''));
         try {
             // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — a slow recall does not hold the answer: after the time
             //       the run starts without it
@@ -955,7 +955,7 @@ final class RunScheduler {
      * @param string|null $own the words facts are looked up by; null — the whole text, '' — none
      * @return int|null the run the text started; null when it joined another run or nothing started
      */
-    private function start(Member $principal, int $conversationId, string $text, ?string $messageId, bool $mayJoin = true, bool $recall = true, array $outside = [], ?string $own = null): ?int {
+    private function start(Member $member, int $conversationId, string $text, ?string $messageId, bool $mayJoin = true, bool $recall = true, array $outside = [], ?string $own = null): ?int {
         $meta = $this->conversations->meta($conversationId);
         if ($meta === null) {
             $this->logger->error('Conversation not found', ['conversation' => $conversationId]);
@@ -989,27 +989,27 @@ final class RunScheduler {
             //       stays; a change of the role moves the open conversation (RoleConversations), its next run reads it here
             $model = $this->router !== null ? (string) $this->router->choose($conversationId, $text) : $this->model;
             $skills = '';
-            if ($this->skills !== null && $principal->role->may(Permission::Skills)) {
+            if ($this->skills !== null && $member->role->may(Permission::Skills)) {
                 try {
-                    $skills = $this->skills->index($principal, $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId));
-                    $this->skillSnapshots[$conversationId . ':' . $principal->id] = $skills;
+                    $skills = $this->skills->index($member, $this->projects?->active($meta->channel, $meta->chatId, $meta->threadId));
+                    $this->skillSnapshots[$conversationId . ':' . $member->id] = $skills;
                 } catch (Throwable $e) {
                     $this->logger->warning('Skills index is not available', ['error' => $e::class]);
                 }
             }
             $notes = $this->notes();
-            $this->conversations->setMeta($conversationId, PromptBuilder::system($principal, new DateTimeImmutable(), $this->core($principal, $conversationId), $this->project($principal, $meta->channel, $meta->chatId, $meta->threadId), $skills, $meta->channel, $notes, $this->instance, $this->rules($principal, $conversationId)), $model, SystemPrompt::VERSION);
+            $this->conversations->setMeta($conversationId, PromptBuilder::system($member, new DateTimeImmutable(), $this->core($member, $conversationId), $this->project($member, $meta->channel, $meta->chatId, $meta->threadId), $skills, $meta->channel, $notes, $this->instance, $this->rules($member, $conversationId)), $model, SystemPrompt::VERSION);
             $model = $this->conversations->meta($conversationId)->model ?? $model;
         }
-        $policy = $this->policyIn($conversationId, $principal);
+        $policy = $this->policyIn($conversationId, $member);
         // spec: brief/agent-loop.md#разрешения-навсегда — in a group other people's words are in the context: saved grants do not apply
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the mark is set at the start, before the model reads anything
-        $sources = array_values(array_unique([...($this->othersSpoke($meta, $principal) ? ['group chat'] : []), ...$outside, ...($this->tainted[$conversationId] ?? [])]));
+        $sources = array_values(array_unique([...($this->othersSpoke($meta, $member) ? ['group chat'] : []), ...$outside, ...($this->tainted[$conversationId] ?? [])]));
         unset($this->tainted[$conversationId]);
         // spec: brief/models.md#усилие-мышления — the run keeps its role and the context of its effort, read at every request
         $role = $this->roleOf === null ? null : ($this->roleOf)($conversationId);
-        $scope = $this->places?->effortScope($meta, $principal)?->toString();
-        $run = $this->runs->start($conversationId, $principal->id, $model, $policy->run, null, $sources === [] ? null : implode(', ', $sources), $role, null, $scope);
+        $scope = $this->places?->effortScope($meta, $member)?->toString();
+        $run = $this->runs->start($conversationId, $member->id, $model, $policy->run, null, $sources === [] ? null : implode(', ', $sources), $role, null, $scope);
         if ($run === null) {
             // Lost a race with another start: the text joins the run that won.
             $active = $this->runs->active($conversationId);
@@ -1019,22 +1019,22 @@ final class RunScheduler {
             return null;
         }
         try {
-            $this->transcript->appendUser($conversationId, $run->id, $this->withPlan($conversationId, $this->withSkillNote($principal, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($principal, $meta, $text, $own ?? $text) : $text)), $messageId);
-            $observer = new ChannelRunObserver($this->channel, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $principal), feedback: RunFeedback::PREFIX);
+            $this->transcript->appendUser($conversationId, $run->id, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text)), $messageId);
+            $observer = new ChannelRunObserver($this->channel, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
             $observer->start();
         } catch (Throwable $e) {
             // The run exists but will never run: free the conversation.
             $this->runs->finish($run->id, StopReason::InternalError->status(), StopReason::InternalError);
             throw $e;
         }
-        $this->launch($run, $principal, $observer);
+        $this->launch($run, $member, $observer);
         return $run->id;
     }
 
     private function resume(Run $run): void {
         $meta = $this->conversations->meta($run->conversationId);
-        $principal = $this->principals->find($run->principalId);
-        if ($meta === null || $principal === null) {
+        $member = $this->members->find($run->memberId);
+        if ($meta === null || $member === null) {
             $this->logger->error('Run cannot be resumed: conversation or participant is gone', ['run' => $run->id]);
             return;
         }
@@ -1044,20 +1044,20 @@ final class RunScheduler {
             }
         }
         $this->logger->info('Resuming run after restart', ['run' => $run->id]);
-        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $principal), feedback: RunFeedback::PREFIX);
+        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
         $observer->start(\Mercurius\I18n\t(self::RESUMED));
-        $this->launch($run, $principal, $observer);
+        $this->launch($run, $member, $observer);
     }
 
-    private function launch(Run $run, Member $principal, ChannelRunObserver $observer): void {
+    private function launch(Run $run, Member $member, ChannelRunObserver $observer): void {
         $conversationId = $run->conversationId;
         $cancellation = new DeferredCancellation();
-        $policy = $this->policyIn($conversationId, $principal);
+        $policy = $this->policyIn($conversationId, $member);
         $this->active[$conversationId] = [
             'cancellation' => $cancellation,
-            'future' => async(function () use ($run, $principal, $policy, $observer, $cancellation, $conversationId): void {
+            'future' => async(function () use ($run, $member, $policy, $observer, $cancellation, $conversationId): void {
                 try {
-                    $final = $this->loop->run($run, $policy, $principal, $observer, $cancellation->getCancellation());
+                    $final = $this->loop->run($run, $policy, $member, $observer, $cancellation->getCancellation());
                 } catch (Throwable $e) {
                     $this->logger->error('Run crashed', ['run' => $run->id, 'error' => $e::class]);
                     $this->fail($run, $observer);
@@ -1073,11 +1073,11 @@ final class RunScheduler {
                     $this->waiting[$run->id] = $observer;
                 }
                 if (!$final->status->isActive()) {
-                    $this->carryOver($final, $principal);
+                    $this->carryOver($final, $member);
                     foreach ($this->afterRun as $then) {
-                        async(function () use ($then, $final, $principal): void {
+                        async(function () use ($then, $final, $member): void {
                             try {
-                                $then($final, $principal);
+                                $then($final, $member);
                             } catch (Throwable $e) {
                                 $this->logger->error('After-run work failed', ['run' => $final->id, 'error' => $e::class]);
                             }
@@ -1118,13 +1118,13 @@ final class RunScheduler {
     }
 
     /** Steering notes that came after the run's last iteration start the next run instead of being lost. */
-    private function carryOver(Run $run, Member $principal): void {
+    private function carryOver(Run $run, Member $member): void {
         try {
             $left = $this->transcript->consumeInbox($run->id);
             if ($left === [] || $run->stopReason === StopReason::Stopped) {
                 return;
             }
-            $this->start($principal, $run->conversationId, implode("\n\n", $left), null);
+            $this->start($member, $run->conversationId, implode("\n\n", $left), null);
         } catch (Throwable $e) {
             $this->logger->error('Could not start a run from leftover messages', ['run' => $run->id, 'error' => $e::class]);
         }

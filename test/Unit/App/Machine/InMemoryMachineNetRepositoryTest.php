@@ -11,6 +11,6 @@ final class InMemoryMachineNetRepositoryTest extends MachineNetRepositoryContrac
     protected function setUp(): void {
         parent::setUp();
         $this->net = new InMemoryMachineNetRepository();
-        [$this->machine, $this->other, $this->principal] = [1, 2, 7];
+        [$this->machine, $this->other, $this->member] = [1, 2, 7];
     }
 }

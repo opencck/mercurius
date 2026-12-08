@@ -71,7 +71,7 @@ final class GroupIgnoreTool implements Tool {
             return ToolResult::error(t('tool.group_ignore.bad_who'));
         }
         if ($action === 'add') {
-            $this->ignores->add($meta->channel, $meta->chatId, $who, $context->principal->id);
+            $this->ignores->add($meta->channel, $meta->chatId, $who, $context->member->id);
             return ToolResult::ok(sprintf(t('tool.group_ignore.added'), $who));
         }
         return $this->ignores->remove($meta->channel, $meta->chatId, $who)

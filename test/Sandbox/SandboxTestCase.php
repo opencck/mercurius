@@ -43,7 +43,7 @@ abstract class SandboxTestCase extends AsyncTestCase {
     }
 
     /** @param positive-int $timeout */
-    protected function sh(int $principalId, string $command, int $timeout = 10, ?SandboxLimits $limits = null): CommandResult {
-        return $this->runner->run($principalId, $limits ?? self::limits(), $command, $this->workspace->home($principalId), $timeout, null, new NullCancellation());
+    protected function sh(int $memberId, string $command, int $timeout = 10, ?SandboxLimits $limits = null): CommandResult {
+        return $this->runner->run($memberId, $limits ?? self::limits(), $command, $this->workspace->home($memberId), $timeout, null, new NullCancellation());
     }
 }

@@ -69,10 +69,10 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
                 private readonly InMemoryTranscriptRepository $transcript,
             ) {}
 
-            public function request(Run $run, ValidatedCall $call, Member $principal, ?Member $decider = null): void {
+            public function request(Run $run, ValidatedCall $call, Member $member, ?Member $decider = null): void {
                 $this->test->asked[] = $call->call->id;
                 $this->test->statesAtRequest[] = [$this->runs->find($run->id)?->status, $this->transcript->status($run->id, $call->call->id)];
-                $this->approvals->create($run->id, $call->call->id, $principal->id, $call->call->name, 'show', null, new \DateTimeImmutable('+30 minutes'));
+                $this->approvals->create($run->id, $call->call->id, $member->id, $call->call->name, 'show', null, new \DateTimeImmutable('+30 minutes'));
             }
         };
         return new AgentLoop($llm, $this->runs, $this->transcript, $conversations, new InMemoryLlmCallRepository(), $this->registry, new ToolExecutor(), 100, null, 10, approvals: $this->approvals, gate: $withGate ? $gate : null);
@@ -191,7 +191,7 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
         $this->runs->setStatus($run->id, RunStatus::Running);
         $loop->run($this->runs->find($run->id) ?? $run, $none($run), $agent, $this->observer, new NullCancellation());
 
-        self::assertTrue($policies->forPrincipal($agent)->allowsTool('read'), 'kept for good');
+        self::assertTrue($policies->forMember($agent)->allowsTool('read'), 'kept for good');
         $offered = array_map(static fn($d) => $d->name, $llm->requests[1]->tools);
         self::assertContains('read', $offered, 'and offered in this run at once');
         self::assertNotContains('push', $offered);

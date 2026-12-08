@@ -75,8 +75,8 @@ final class ModelChainTest extends AsyncTestCase {
         $router = new ProviderRouter($clients, null, $pauses, $registry);
         $fp = AgentIdentity::generate()->fingerprint();
         $server = new PeerModelServer($shares, new ModelLedger($store, $shares), new ModelCalls(), $router, $store, $fp, $pauses, null,
-            function (int $principal, string $method) use ($name): void {
-                $this->told($name, $principal, $method);
+            function (int $member, string $method) use ($name): void {
+                $this->told($name, $member, $method);
             });
         // spec: brief/network.md#цепочки-моделей — what this agent was given changed: the ones it gives it to hear it
         $registry->onChange(static function () use ($server): void {
@@ -145,10 +145,10 @@ final class ModelChainTest extends AsyncTestCase {
     }
 
     /** A notice of $up to one it gives to: the receiver reads the list again. */
-    private function told(string $up, int $principal, string $method): void {
+    private function told(string $up, int $member, string $method): void {
         foreach ($this->nodes as $name => $node) {
             $link = $node['up'][$up] ?? null;
-            if ($link !== null && $link['member']->id === $principal && $method === A2a::MODELS_CHANGED) {
+            if ($link !== null && $link['member']->id === $member && $method === A2a::MODELS_CHANGED) {
                 $providers = $node['providers'];
                 $fp = $this->nodes[$up]['fp'];
                 async(static fn() => $providers->changed($fp))->ignore();

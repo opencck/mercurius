@@ -45,7 +45,7 @@ final class GrantList {
     /** @param (Closure(): DateTimeImmutable)|null $now */
     public function __construct(
         private readonly ApprovalRepository $approvals,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         ?Closure $now = null,
     ) {
         $this->now = $now ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
@@ -175,7 +175,7 @@ final class GrantList {
             }
             // the wide grant keeps the widest level of what it replaces: no grant given for outside data is lost
             $outside = array_filter($exact, static fn(Grant $g): bool => $g->outside) !== [];
-            $this->approvals->addGrant($exact[0]->principalId, 'ssh-any:' . $m[1], null, $outside);
+            $this->approvals->addGrant($exact[0]->memberId, 'ssh-any:' . $m[1], null, $outside);
             foreach ($exact as $grant) {
                 $this->approvals->revokeGrant($grant->id);
             }
@@ -231,12 +231,12 @@ final class GrantList {
         $pages = (int) ceil(count($grants) / self::PAGE);
         $page = max(0, min($page, $pages - 1));
         $shown = array_slice($grants, $page * self::PAGE, self::PAGE);
-        $several = count(array_unique(array_map(static fn(Grant $g): int => $g->principalId, $this->approvals->grants()))) > 1;
+        $several = count(array_unique(array_map(static fn(Grant $g): int => $g->memberId, $this->approvals->grants()))) > 1;
         $lines = [sprintf(t('agent.grants.list_head'), self::title($selector), count($grants)) . ($pages > 1 ? sprintf(t('agent.grants.list_page'), $page + 1, $pages) : ''), ''];
         $key = $this->key($selector);
         $revoke = [];
         foreach ($shown as $grant) {
-            $lines[] = sprintf('%d. %s%s', $grant->id, $this->describe($grant), $several ? ' — ' . $this->who($grant->principalId) : '');
+            $lines[] = sprintf('%d. %s%s', $grant->id, $this->describe($grant), $several ? ' — ' . $this->who($grant->memberId) : '');
             $revoke[] = new Button('✖ ' . $grant->id, sprintf('pg:r:%d:%s:%d', $grant->id, $key, $page));
         }
         $lines[] = '';
@@ -287,8 +287,8 @@ final class GrantList {
         return $grant->createdAt === null ? 0 : (int) floor((($this->now)()->getTimestamp() - $grant->createdAt->getTimestamp()) / 86400);
     }
 
-    private function who(int $principalId): string {
-        return $this->principals->find($principalId)->displayName ?? ('#' . $principalId);
+    private function who(int $memberId): string {
+        return $this->members->find($memberId)->displayName ?? ('#' . $memberId);
     }
 
     /**

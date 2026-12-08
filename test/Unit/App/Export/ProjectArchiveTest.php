@@ -38,23 +38,23 @@ final class ProjectArchiveTest extends AsyncTestCase {
         $prefs = new InMemoryProjectPrefRepository();
         $approvals = new InMemoryApprovalRepository();
         $jobs = new InMemoryJobRepository();
-        $principals = new InMemoryMemberRepository();
-        $principals->ensureOwner('telegram', '42', 'Owner');
+        $members = new InMemoryMemberRepository();
+        $members->ensureOwner('telegram', '42', 'Owner');
         $sandbox = new FakeSandbox();
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $links = new InMemoryProjectLinkRepository();
-        $archive = new ProjectArchive($projects, $policies, $prefs, $approvals, $jobs, $principals, $folder, $sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), null, $vault, $links);
-        return [$archive, $projects, $policies, $prefs, $approvals, $jobs, $sandbox, $principals, $vault, $links];
+        $archive = new ProjectArchive($projects, $policies, $prefs, $approvals, $jobs, $members, $folder, $sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), null, $vault, $links);
+        return [$archive, $projects, $policies, $prefs, $approvals, $jobs, $sandbox, $members, $vault, $links];
     }
 
     public function testTheExportOfAProjectSaysItPacksTheProjectNotTheAgent(): void {
         // the first answer named the archive of the whole agent: the owner took it for the wrong command
         $folder = $this->tempDir('mrcp');
-        [$archive, $projects, , , , , , $principals] = $this->instance($folder);
+        [$archive, $projects, , , , , , $members] = $this->instance($folder);
         $projects->create('Новости', 'дайджест');
         $commands = new \OpenCCK\App\Export\ProjectArchiveCommands($archive, $projects, new \OpenCCK\Test\Support\FakeChannel(), new \Psr\Log\NullLogger(), $folder);
 
-        $reply = $commands->export($principals->owner() ?? self::fail('no owner'), '42', 'Новости long-password-123');
+        $reply = $commands->export($members->owner() ?? self::fail('no owner'), '42', 'Новости long-password-123');
 
         self::assertStringContainsString('Новости', $reply);
         self::assertStringNotContainsString('агента', $reply);
@@ -63,7 +63,7 @@ final class ProjectArchiveTest extends AsyncTestCase {
 
     public function testAProjectMovesWithItsCardFolderJobsRightsBansAndClockButNoSecretValues(): void {
         $folder = $this->tempDir('mrcp');
-        [$from, $projects, $policies, $prefs, $approvals, $jobs, $sandbox, $principals, $vault, $links] = $this->instance($folder);
+        [$from, $projects, $policies, $prefs, $approvals, $jobs, $sandbox, $members, $vault, $links] = $this->instance($folder);
         $project = $projects->create('Новости', 'дайджест');
         $projects->update($project->id, null, null, 'Карточка');
         $policies->save($project->id, ['tools' => ['web_read'], 'max_turns' => 10]);
@@ -73,8 +73,8 @@ final class ProjectArchiveTest extends AsyncTestCase {
         $approvals->addGrant(1, 'project:' . $project->id . '|http-any:hh.ru');
         $job = $jobs->create(1, 'telegram', '42', 'Утро', 'Собери новости', 'daily:10:00', null);
         $jobs->setProject($job->id, $project->id);
-        $vault->putProject($project->id, 'hh-token', 'hh.ru', 'very-secret-value-123', $principals->owner() ?? self::fail('no owner'));
-        $agent = $principals->createAgent('helper', Role::user());
+        $vault->putProject($project->id, 'hh-token', 'hh.ru', 'very-secret-value-123', $members->owner() ?? self::fail('no owner'));
+        $agent = $members->createAgent('helper', Role::user());
         $links->subscribe($project->id, $agent->id);
         $sandbox->outcome = new CommandOutcome(0, 'packed', '', false, false, 1);
         $sandbox->files[1]['.mercurius/project-export-' . $project->id . '.tgz'] = 'FOLDER-TGZ';
@@ -82,11 +82,11 @@ final class ProjectArchiveTest extends AsyncTestCase {
         $path = $from->export($projects->find($project->id) ?? $project, 'long-password-123', new NullCancellation());
         self::assertStringNotContainsString('very-secret-value-123', (string) file_get_contents($path), 'sealed, and no secret value inside anyway');
 
-        [$to, $projectsB, $policiesB, $prefsB, $approvalsB, $jobsB, $sandboxB, $principalsB] = $this->instance($folder);
-        $principalsB->createAgent('helper', Role::user());
+        [$to, $projectsB, $policiesB, $prefsB, $approvalsB, $jobsB, $sandboxB, $membersB] = $this->instance($folder);
+        $membersB->createAgent('helper', Role::user());
         $projectsB->create('Новости', 'занято');
         $sandboxB->outcome = new CommandOutcome(0, 'unpacked', '', false, false, 1);
-        $owner = $principalsB->owner() ?? self::fail('no owner');
+        $owner = $membersB->owner() ?? self::fail('no owner');
         try {
             $to->import($path, 'wrong-password-123', $owner, new NullCancellation());
             self::fail('a wrong password opens nothing');

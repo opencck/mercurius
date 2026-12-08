@@ -29,6 +29,6 @@ final class ModelRole {
         public readonly ModelRef $model,
         public readonly string $reason,
         public readonly string $setBy,
-        public readonly ?int $setByPrincipal = null,
+        public readonly ?int $setByMember = null,
     ) {}
 }

@@ -26,9 +26,9 @@ final class AgentPlacesTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $principals = new InMemoryMemberRepository();
-        $principals->ensureOwner('telegram', '42', 'Owner');
-        $this->agent = $principals->createAgent('helper', Role::user());
+        $members = new InMemoryMemberRepository();
+        $members->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $members->createAgent('helper', Role::user());
         $this->streams = new InMemoryPlaceStreamRepository();
         $this->projects = new InMemoryProjectRepository();
         // the approved groups and the owner's private chat are open; the group -100999 is not approved

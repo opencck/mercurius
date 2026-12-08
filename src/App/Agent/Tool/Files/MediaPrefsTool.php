@@ -55,7 +55,7 @@ final class MediaPrefsTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $id = $context->principal->id;
+        $id = $context->member->id;
         if (Args::string($args, 'action') !== 'set') {
             return ToolResult::ok($this->prefs->describe($id));
         }

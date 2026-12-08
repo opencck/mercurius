@@ -32,9 +32,9 @@ final class GroupsToolTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([]));
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $this->groups = new InMemoryGroupRepository();
-        $gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', '700', 'bot', new NullLogger());
+        $gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', '700', 'bot', new NullLogger());
         $this->tool = new GroupsTool($this->groups, $gate, $this->stack->channel);
         $this->groups->create('telegram', '-1005665676990', 'Mercurius - 368');
         $this->groups->decide('telegram', '-1005665676990', Group::APPROVED, Group::MENTION);

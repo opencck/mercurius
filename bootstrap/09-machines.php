@@ -36,14 +36,14 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\Infrastructure\Media\MediaModels $mediaModels
  * @var OpenCCK\App\Agent\Media\MediaPrefs $mediaPrefs
- * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
+ * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Vault\Vault $vault
  */
 
 $machineRepository = new PostgresMachineRepository($db);
 $machineHub = new MachineHub();
-$machineCards = new MachineCards($machineRepository, $machineHub, $principals, $channel, $ownerDirectory, $logger);
+$machineCards = new MachineCards($machineRepository, $machineHub, $members, $channel, $ownerDirectory, $logger);
 $machineCommands = new MachineCommands($machineRepository, $machineHub);
 $enrollCodes = new EnrollCodes($machineRepository);
 $devicePolicy = new \Mercurius\Device\Policy();
@@ -59,7 +59,7 @@ $machinesOff = match (true) {
 };
 if ($machinesOff === null) {
     try {
-        $machineServerKey = ServerKey::load($vault, $ownerDirectory->principal() ?? $configOwner);
+        $machineServerKey = ServerKey::load($vault, $ownerDirectory->member() ?? $configOwner);
     } catch (\Throwable $e) {
         $machinesOff = 'SECRETS_KEY';
         $logger->warning('The key of the machine entrance is not available', ['error' => $e::class]);
@@ -75,7 +75,7 @@ if ($connectRelease === null) {
 
 $deviceHandler = null;
 // spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients (role "chat"); the gateway comes in 11-http
-$deviceChat = new \OpenCCK\App\Machine\DeviceChat($principals, $machineRepository, $logger);
+$deviceChat = new \OpenCCK\App\Machine\DeviceChat($members, $machineRepository, $logger);
 if ($machineServerKey !== null && $config->appUrl !== null) {
     $deviceEntrance = new DeviceEntrance(
         $machineRepository,
@@ -84,7 +84,7 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         $machineServerKey,
         \Mercurius\Device\Handshake::audience($config->appUrl),
         $devicePolicy,
-        static fn(int $id): bool => $principals->find($id)?->isOwner() ?? false,
+        static fn(int $id): bool => $members->find($id)?->isOwner() ?? false,
         $machineCards->pending(...),
         $machineCards->enrolled(...),
         $logger,
@@ -101,7 +101,7 @@ $machineDoorHost = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MACHINE_DOOR_
 $machineDoorPort = max(1, min(65535, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MACHINE_DOOR_PORT') ?? 1081)));
 $machineDoor = null;
 if ($deviceHandler !== null) {
-    $machineDoor = new \OpenCCK\App\Machine\MachineDoor($machineNet, $machineRepository, $machineHub, $principals, $commandAudit, $logger, \OpenCCK\App\Machine\MachineDoor::projectMembership($projectRepository, $principals));
+    $machineDoor = new \OpenCCK\App\Machine\MachineDoor($machineNet, $machineRepository, $machineHub, $members, $commandAudit, $logger, \OpenCCK\App\Machine\MachineDoor::projectMembership($projectRepository, $members));
     try {
         $machineDoor->listen('0.0.0.0:' . $machineDoorPort);
     } catch (\Throwable $e) {
@@ -114,7 +114,7 @@ if ($connectRelease !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineConnectTool(
         $enrollCodes,
         $conversations,
-        $principals,
+        $members,
         $channel,
         $homeChannel,
         $config->appUrl,
@@ -126,7 +126,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepos
 // spec: brief/connections.md#команды-на-машине — bash with the policy of SSH (and its rules the owner took off), CMD and
 //       PowerShell with their own
 $machineConsole = new \OpenCCK\App\Machine\MachineConsole($machineRepository, $machineHub, $commandAudit, $sshClassifier, new \OpenCCK\CommandPolicy\CmdCommandClassifier(), new \OpenCCK\CommandPolicy\PowerShellCommandClassifier(), $logger);
-$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineRunTool($machineConsole, $machineRepository, $machineHub, $principals));
+$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineRunTool($machineConsole, $machineRepository, $machineHub, $members));
 // spec: brief/connections.md#файлы-машины — files of any size between a machine and the sandbox folder
 // spec: brief/connections.md#экран-и-ввод — the screen of a machine shared with --screen; a vision model of the owner's
 //       media settings looks at the shot, as for the browser
@@ -135,11 +135,11 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineScreenTool(
     new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
     $machineRepository,
     $machineHub,
-    $principals,
+    $members,
     $commandAudit,
     $sandbox,
     static function (string $png, string $question, \OpenCCK\App\Agent\Tool\ToolContext $context) use ($mediaModels, $mediaPrefs): array {
-        $refs = \OpenCCK\App\Agent\Media\MediaPrefs::candidates($mediaPrefs->settings, 'vision', $mediaPrefs->of($context->principal->id, 'image')->model);
+        $refs = \OpenCCK\App\Agent\Media\MediaPrefs::candidates($mediaPrefs->settings, 'vision', $mediaPrefs->of($context->member->id, 'image')->model);
         if ($refs === []) {
             return ['text' => null, 'model' => '', 'error' => \Mercurius\I18n\t('tool.browser.shot_no_vision')];
         }
@@ -155,7 +155,7 @@ if ($machineDoor !== null) {
         new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
         $machineRepository,
         $machineHub,
-        $principals,
+        $members,
         $sandbox,
         // a route is a secret of its context: the participant's own, or the project's for the door's host only
         static function (string $name, string $value, \OpenCCK\Domain\Entity\Member $author, ?int $project) use ($vault, $machineDoorHost): void {
@@ -175,7 +175,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineFileTool(
     new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
     $machineRepository,
     $machineHub,
-    $principals,
+    $members,
     $commandAudit,
     $sandbox,
     $logger,

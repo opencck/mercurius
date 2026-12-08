@@ -14,18 +14,18 @@ use OpenCCK\Domain\Repository\PeerRepository;
 use UnexpectedValueException;
 
 final class PostgresPeerRepository implements PeerRepository {
-    private const TASK = 'id, principal_id, context_id, message_id, state, run_id, result, depth, path::text AS path, leader_run, parent_task';
-    private const OUT = 'id, peer, remote_id, principal_id, channel, chat_id, task, state, result, leader_run_id, context_id';
+    private const TASK = 'id, member_id, context_id, message_id, state, run_id, result, depth, path::text AS path, leader_run, parent_task';
+    private const OUT = 'id, peer, remote_id, member_id, channel, chat_id, task, state, result, leader_run_id, context_id';
     private const REQUEST = 'id, fingerprint, name, url, transport, status';
     private const OPEN = "('TASK_STATE_SUBMITTED', 'TASK_STATE_WORKING')";
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function allowKey(int $principalId, string $name, string $fingerprint): void {
+    public function allowKey(int $memberId, string $name, string $fingerprint): void {
         $this->db->execute(
-            'INSERT INTO agent_keys (principal_id, name, fingerprint) VALUES (?, ?, ?)
-             ON CONFLICT (principal_id) DO UPDATE SET fingerprint = excluded.fingerprint, created_at = now(), revoked_at = NULL',
-            [$principalId, $name, $fingerprint],
+            'INSERT INTO agent_keys (member_id, name, fingerprint) VALUES (?, ?, ?)
+             ON CONFLICT (member_id) DO UPDATE SET fingerprint = excluded.fingerprint, created_at = now(), revoked_at = NULL',
+            [$memberId, $name, $fingerprint],
         );
     }
 
@@ -34,20 +34,20 @@ final class PostgresPeerRepository implements PeerRepository {
     }
 
     public function restoreKey(string $fingerprint): ?int {
-        $row = $this->db->execute('UPDATE agent_keys SET revoked_at = NULL WHERE fingerprint = ? RETURNING principal_id', [$fingerprint])->fetchRow();
-        return isset($row['principal_id']) && is_int($row['principal_id']) ? $row['principal_id'] : null;
+        $row = $this->db->execute('UPDATE agent_keys SET revoked_at = NULL WHERE fingerprint = ? RETURNING member_id', [$fingerprint])->fetchRow();
+        return isset($row['member_id']) && is_int($row['member_id']) ? $row['member_id'] : null;
     }
 
-    public function principalByFingerprint(string $fingerprint): ?int {
-        $row = $this->db->execute('SELECT principal_id FROM agent_keys WHERE fingerprint = ? AND revoked_at IS NULL', [$fingerprint])->fetchRow();
-        return isset($row['principal_id']) && is_int($row['principal_id']) ? $row['principal_id'] : null;
+    public function memberByFingerprint(string $fingerprint): ?int {
+        $row = $this->db->execute('SELECT member_id FROM agent_keys WHERE fingerprint = ? AND revoked_at IS NULL', [$fingerprint])->fetchRow();
+        return isset($row['member_id']) && is_int($row['member_id']) ? $row['member_id'] : null;
     }
 
     public function keys(): array {
         $found = [];
-        foreach ($this->db->query('SELECT name, fingerprint, principal_id, revoked_at IS NOT NULL AS revoked FROM agent_keys ORDER BY name') as $row) {
-            if (isset($row['name'], $row['fingerprint'], $row['principal_id']) && is_string($row['name']) && is_string($row['fingerprint']) && is_int($row['principal_id'])) {
-                $found[] = ['name' => $row['name'], 'fingerprint' => $row['fingerprint'], 'principal' => $row['principal_id'], 'revoked' => ($row['revoked'] ?? false) === true];
+        foreach ($this->db->query('SELECT name, fingerprint, member_id, revoked_at IS NOT NULL AS revoked FROM agent_keys ORDER BY name') as $row) {
+            if (isset($row['name'], $row['fingerprint'], $row['member_id']) && is_string($row['name']) && is_string($row['fingerprint']) && is_int($row['member_id'])) {
+                $found[] = ['name' => $row['name'], 'fingerprint' => $row['fingerprint'], 'member' => $row['member_id'], 'revoked' => ($row['revoked'] ?? false) === true];
             }
         }
         return $found;
@@ -108,15 +108,15 @@ final class PostgresPeerRepository implements PeerRepository {
         return $row === null ? null : self::taskRow($row);
     }
 
-    public function taskByMessage(int $principalId, string $messageId): ?A2aTask {
-        $row = $this->db->execute('SELECT ' . self::TASK . ' FROM a2a_tasks WHERE principal_id = ? AND message_id = ?', [$principalId, $messageId])->fetchRow();
+    public function taskByMessage(int $memberId, string $messageId): ?A2aTask {
+        $row = $this->db->execute('SELECT ' . self::TASK . ' FROM a2a_tasks WHERE member_id = ? AND message_id = ?', [$memberId, $messageId])->fetchRow();
         return $row === null ? null : self::taskRow($row);
     }
 
-    public function createTask(string $id, int $principalId, string $contextId, string $messageId, string $state, int $depth = 0, array $path = [], ?int $leaderRun = null, ?string $parentTask = null): bool {
+    public function createTask(string $id, int $memberId, string $contextId, string $messageId, string $state, int $depth = 0, array $path = [], ?int $leaderRun = null, ?string $parentTask = null): bool {
         return $this->db->execute(
-            'INSERT INTO a2a_tasks (id, principal_id, context_id, message_id, state, depth, path, leader_run, parent_task) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) ON CONFLICT DO NOTHING RETURNING id',
-            [$id, $principalId, $contextId, $messageId, $state, $depth, json_encode($path, JSON_THROW_ON_ERROR), $leaderRun, $parentTask],
+            'INSERT INTO a2a_tasks (id, member_id, context_id, message_id, state, depth, path, leader_run, parent_task) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) ON CONFLICT DO NOTHING RETURNING id',
+            [$id, $memberId, $contextId, $messageId, $state, $depth, json_encode($path, JSON_THROW_ON_ERROR), $leaderRun, $parentTask],
         )->fetchRow() !== null;
     }
 
@@ -132,8 +132,8 @@ final class PostgresPeerRepository implements PeerRepository {
         );
     }
 
-    public function contextTurns(int $principalId, string $contextId): int {
-        $row = $this->db->execute('SELECT count(*) AS n FROM a2a_tasks WHERE principal_id = ? AND context_id = ?', [$principalId, $contextId])->fetchRow();
+    public function contextTurns(int $memberId, string $contextId): int {
+        $row = $this->db->execute('SELECT count(*) AS n FROM a2a_tasks WHERE member_id = ? AND context_id = ?', [$memberId, $contextId])->fetchRow();
         return isset($row['n']) && is_int($row['n']) ? $row['n'] : 0;
     }
 
@@ -229,10 +229,10 @@ final class PostgresPeerRepository implements PeerRepository {
             : $this->db->execute('DELETE FROM peer_hidden WHERE name = ? RETURNING name', [$name]))->fetchRow() !== null;
     }
 
-    public function addOutgoing(string $peer, string $remoteId, int $principalId, string $channel, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask {
+    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $channel, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask {
         $row = $this->db->execute(
-            'INSERT INTO a2a_outgoing (peer, remote_id, principal_id, channel, chat_id, task, state, leader_run_id, context_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ' . self::OUT,
-            [$peer, $remoteId, $principalId, $channel, $chatId, $task, $state, $leaderRun, $contextId],
+            'INSERT INTO a2a_outgoing (peer, remote_id, member_id, channel, chat_id, task, state, leader_run_id, context_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ' . self::OUT,
+            [$peer, $remoteId, $memberId, $channel, $chatId, $task, $state, $leaderRun, $contextId],
         )->fetchRow();
         return self::outRow($row ?? throw new UnexpectedValueException('Outgoing task was not created'));
     }
@@ -298,7 +298,7 @@ final class PostgresPeerRepository implements PeerRepository {
     private static function taskRow(array $row): A2aTask {
         return new A2aTask(
             self::str($row, 'id'),
-            self::int($row, 'principal_id'),
+            self::int($row, 'member_id'),
             self::str($row, 'context_id'),
             self::str($row, 'message_id'),
             self::str($row, 'state'),
@@ -348,7 +348,7 @@ final class PostgresPeerRepository implements PeerRepository {
             self::int($row, 'id'),
             self::str($row, 'peer'),
             self::str($row, 'remote_id'),
-            self::int($row, 'principal_id'),
+            self::int($row, 'member_id'),
             self::str($row, 'channel'),
             self::str($row, 'chat_id'),
             self::str($row, 'task'),

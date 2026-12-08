@@ -56,8 +56,8 @@ final class SkillViewTool implements Tool {
      * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — a skill missing here is pointed at its project
      */
     private function elsewhere(string $name, ?Project $here, ToolContext $context): ?string {
-        foreach (array_slice($this->projectsOf === null ? [] : ($this->projectsOf)($context->principal), 0, 10) as $project) {
-            if ($project->id !== $here?->id && $this->library->view($context->principal, $project, $name, null, $context->cancellation) !== null) {
+        foreach (array_slice($this->projectsOf === null ? [] : ($this->projectsOf)($context->member), 0, 10) as $project) {
+            if ($project->id !== $here?->id && $this->library->view($context->member, $project, $name, null, $context->cancellation) !== null) {
                 return $project->name;
             }
         }
@@ -78,25 +78,25 @@ final class SkillViewTool implements Tool {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $name = Args::string($args, 'name') ?? '';
-        $project = ($this->projectOf)($context->conversationId, Args::string($args, 'project'), $context->principal);
+        $project = ($this->projectOf)($context->conversationId, Args::string($args, 'project'), $context->member);
         if ($name === '') {
             // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — in a private chat about a project the agent names it and gets its skills
             $lines = [];
-            foreach ($this->library->catalog($context->principal, $project, $context->cancellation) as $skill => $info) {
+            foreach ($this->library->catalog($context->member, $project, $context->cancellation) as $skill => $info) {
                 $lines[] = sprintf('- %s: %s [%s]', $skill, $info['description'], $info['where']);
             }
             return ToolResult::ok($lines === [] ? t('service.skill_commands.skillov_net_poprosite_menya_predlozhit') : implode("\n", $lines));
         }
         if (($args['export'] ?? false) === true) {
             try {
-                return ToolResult::ok(sprintf(t('tool.skill_view.exported'), $name, $this->library->export($context->principal, $project, $name, $context->cancellation)));
+                return ToolResult::ok(sprintf(t('tool.skill_view.exported'), $name, $this->library->export($context->member, $project, $name, $context->cancellation)));
             } catch (\RuntimeException $e) {
                 return ToolResult::error($e->getMessage());
             }
         }
         $path = Args::string($args, 'file_path');
         $path = $path === null ? null : ltrim(trim($path), './');
-        $skill = $this->library->view($context->principal, $project, $name, $path === '' ? null : $path, $context->cancellation);
+        $skill = $this->library->view($context->member, $project, $name, $path === '' ? null : $path, $context->cancellation);
         if ($skill === null) {
             $elsewhere = $path === null ? $this->elsewhere($name, $project, $context) : null;
             if ($elsewhere !== null) {

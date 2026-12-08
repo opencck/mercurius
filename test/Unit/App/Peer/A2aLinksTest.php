@@ -41,15 +41,15 @@ final class A2aLinksTest extends AsyncTestCase {
      */
     private function agent(string $name, string $answer, array $script = [], bool $addressless = false, float $probe = 5.0): void {
         $stack = new AgentStack(new ScriptedLlm($script === [] ? array_fill(0, 6, ScriptedLlm::text($answer)) : array_map(static fn(string $t) => ScriptedLlm::text($t), $script)));
-        $owner = $stack->principals->ensureOwner('telegram', $name, 'Owner ' . $name);
+        $owner = $stack->members->ensureOwner('telegram', $name, 'Owner ' . $name);
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $vault->put('entrance', 'token', 'entrance', $owner);
         $key = AgentIdentity::generate();
         $peers = new InMemoryPeerRepository();
         $links = new A2aLinks();
         $url = $addressless ? '' : 'https://' . $name . '.example';
-        $requests = new \OpenCCK\App\Peer\AgentRequests($peers, $stack->principals, $stack->channel, $name, retryDelays: []);
-        $server = new A2aServer($peers, $stack->principals, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->policies, 'test/model', $url, $name, 'test', new NullLogger(), $key, $addressless ? '' : 'entrance', transport: 'ws', links: $links, requests: $requests, probe: $probe);
+        $requests = new \OpenCCK\App\Peer\AgentRequests($peers, $stack->members, $stack->channel, $name, retryDelays: []);
+        $server = new A2aServer($peers, $stack->members, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->policies, 'test/model', $url, $name, 'test', new NullLogger(), $key, $addressless ? '' : 'entrance', transport: 'ws', links: $links, requests: $requests, probe: $probe);
         $stack->scheduler->useJobRuns($server);
         $test = $this;
         $connect = function (string $wsUrl, string $token) use ($test): InProcessA2aChannel {
@@ -63,7 +63,7 @@ final class A2aLinksTest extends AsyncTestCase {
             return $mine;
         };
         $client = new A2aClient(new HttpClient(new A2aWire($server), []), $key, null, $connect, $links, $server->handlerFor(...));
-        $network = new PeerNetwork($peers, $stack->principals, $vault, $client, $stack->conversations, $stack->transcript, $stack->channel, $url, new NullLogger(), $key, static fn(): Member => $owner, null, $links);
+        $network = new PeerNetwork($peers, $stack->members, $vault, $client, $stack->conversations, $stack->transcript, $stack->channel, $url, new NullLogger(), $key, static fn(): Member => $owner, null, $links);
         $this->agents[$name] = ['stack' => $stack, 'server' => $server, 'network' => $network, 'links' => $links, 'key' => $key, 'owner' => $owner, 'peers' => $peers, 'requests' => $requests];
     }
 
@@ -270,7 +270,7 @@ final class A2aLinksTest extends AsyncTestCase {
 
     public function testAParticipantTheOwnerGaveTheToolOpensAConnectionToo(): void {
         $a = $this->agents['a'];
-        $guest = $a['stack']->principals->createAgent('rekryt', Role::user());
+        $guest = $a['stack']->members->createAgent('rekryt', Role::user());
         $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerLinksTool($a['network']);
         $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $guest, new \Amp\NullCancellation());
 
@@ -371,7 +371,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $store = new \OpenCCK\Test\Support\InMemoryPeerModelShares();
         $catalog = new \OpenCCK\Test\Support\InMemoryModelStores();
         $catalog->replace('openrouter', [new \Mercurius\Llm\ModelCatalog\ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
-        $shares = new \OpenCCK\App\Peer\Models\ModelShares($store, $catalog, static fn(): array => ['openrouter'], new \OpenCCK\App\Agent\Model\ProviderRegistry(), $this->agents[$agent]['stack']->principals);
+        $shares = new \OpenCCK\App\Peer\Models\ModelShares($store, $catalog, static fn(): array => ['openrouter'], new \OpenCCK\App\Agent\Model\ProviderRegistry(), $this->agents[$agent]['stack']->members);
         $shares->give($to, null, 'openrouter', 1);
         $this->agents[$agent]['server']->useModels(new \OpenCCK\App\Peer\Models\PeerModelServer($shares, new \OpenCCK\App\Peer\Models\ModelLedger($store, $shares), new \OpenCCK\App\Peer\Models\ModelCalls(),
             new \OpenCCK\Infrastructure\Llm\ProviderRouter(['openrouter' => new \OpenCCK\Test\Support\GatedLlm()]), $store, $this->agents[$agent]['key']->fingerprint()));
@@ -392,8 +392,8 @@ final class A2aLinksTest extends AsyncTestCase {
         $this->addressless();
         $n = $this->of('n');
         $b = $this->of('b');
-        $idOfB = $n['peers']->principalByFingerprint($b['key']->fingerprint());
-        $agentB = $idOfB === null ? null : $n['stack']->principals->find($idOfB);
+        $idOfB = $n['peers']->memberByFingerprint($b['key']->fingerprint());
+        $agentB = $idOfB === null ? null : $n['stack']->members->find($idOfB);
         self::assertNotNull($agentB);
         $this->giveModels('n', $agentB->id);
         $n['network']->open('b');
@@ -442,7 +442,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $this->addressless();
         $n = $this->of('n');
         $b = $this->of('b');
-        $idOfB = $n['peers']->principalByFingerprint($b['key']->fingerprint());
+        $idOfB = $n['peers']->memberByFingerprint($b['key']->fingerprint());
         self::assertNotNull($idOfB);
         $this->giveModels('n', $idOfB);
         $n['network']->open('b');
@@ -508,13 +508,13 @@ final class A2aLinksTest extends AsyncTestCase {
         $b = $this->of('b');
         /** @var \ArrayObject<int, int> $left */
         $left = new \ArrayObject();
-        $leaving = static function (int $principal) use ($left): void {
-            $left->append($principal);
+        $leaving = static function (int $member) use ($left): void {
+            $left->append($member);
         };
         $a['network']->useLeaving($leaving);
         $b['network']->useLeaving($leaving);
-        $bAtA = $a['peers']->principalByFingerprint($b['key']->fingerprint());
-        $aAtB = $b['peers']->principalByFingerprint($a['key']->fingerprint());
+        $bAtA = $a['peers']->memberByFingerprint($b['key']->fingerprint());
+        $aAtB = $b['peers']->memberByFingerprint($a['key']->fingerprint());
         self::assertNotNull($bAtA);
         self::assertNotNull($aAtB);
 
@@ -559,8 +559,8 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame('https://b.example', end($paths[0]));
 
         // a task that already went through n comes back to it: a loop
-        $idOfB = $n['peers']->principalByFingerprint($b['key']->fingerprint());
-        $agentB = $idOfB === null ? null : $n['stack']->principals->find($idOfB);
+        $idOfB = $n['peers']->memberByFingerprint($b['key']->fingerprint());
+        $agentB = $idOfB === null ? null : $n['stack']->members->find($idOfB);
         self::assertNotNull($agentB);
         $message = A2aClient::message('m-loop', 'Ещё раз', 1, [$mine, 'https://b.example']);
         $answer = $n['server']->handle($agentB, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'SendMessage', 'params' => $message])[1];

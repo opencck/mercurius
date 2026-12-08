@@ -77,7 +77,7 @@ final class GroupsTool implements Tool, GrantKeyed {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->principal->isOwner()) {
+        if (!$context->member->isOwner()) {
             return ToolResult::error(t('tool.groups.owner_only'));
         }
         if ((Args::string($args, 'action') ?? 'list') === 'list') {

@@ -15,7 +15,7 @@ final class Experience {
     /** @param array<string, int> $profile notable scores by axis */
     public function __construct(
         public readonly int $conversationId,
-        public readonly ?int $principalId,
+        public readonly ?int $memberId,
         public readonly ?int $runId,
         public readonly string $goal,
         public readonly string $role,

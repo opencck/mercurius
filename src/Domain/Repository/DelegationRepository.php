@@ -19,7 +19,7 @@ interface DelegationRepository {
      * @param list<array{task: array<string, mixed>, share: int}> $tasks positions are 1, 2, …
      * @param positive-int $seconds time for the whole delegation
      */
-    public function create(int $conversationId, int $runId, int $principalId, string $callId, int $reserved, array $tasks, int $seconds): Delegation;
+    public function create(int $conversationId, int $runId, int $memberId, string $callId, int $reserved, array $tasks, int $seconds): Delegation;
 
     public function find(int $id): ?Delegation;
 
@@ -27,7 +27,7 @@ interface DelegationRepository {
     public function tasks(int $delegationId): array;
 
     /** Running delegations of a participant, in every conversation. */
-    public function runningCount(int $principalId): int;
+    public function runningCount(int $memberId): int;
 
     /** @return list<Delegation> running ones, oldest first */
     public function running(?int $conversationId = null): array;

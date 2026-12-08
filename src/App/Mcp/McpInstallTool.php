@@ -99,7 +99,7 @@ final class McpInstallTool implements Tool, GrantKeyed {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $who = $context->principal;
+        $who = $context->member;
         if (!$who->role->may(Permission::Mcp)) {
             return ToolResult::error(t('tool.mcp_install.no_right'));
         }
@@ -123,7 +123,7 @@ final class McpInstallTool implements Tool, GrantKeyed {
         $url = Args::string($args, 'url');
         $path = Args::string($args, 'path');
         if ($url !== null || $path === null) {
-            return $this->installer->fetch($context->principal, $name, $url, null);
+            return $this->installer->fetch($context->member, $name, $url, null);
         }
         $limits = $context->policy?->sandbox;
         if ($limits === null) {
@@ -134,7 +134,7 @@ final class McpInstallTool implements Tool, GrantKeyed {
         } catch (SandboxFailure $e) {
             return $e->getMessage();
         }
-        return $this->installer->fetch($context->principal, $name, null, [basename($path), $bytes]);
+        return $this->installer->fetch($context->member, $name, null, [basename($path), $bytes]);
     }
 
     /**
@@ -142,8 +142,8 @@ final class McpInstallTool implements Tool, GrantKeyed {
      */
     private function context(ToolContext $context): string {
         $mcp = $context->policy?->mcpContext;
-        if ($mcp === null || ($mcp === 'owners' && !$context->principal->isOwner())) {
-            return 'member:' . $context->principal->id;
+        if ($mcp === null || ($mcp === 'owners' && !$context->member->isOwner())) {
+            return 'member:' . $context->member->id;
         }
         return $mcp;
     }

@@ -30,7 +30,7 @@ final class PostgresConversationContextTest extends AsyncTestCase {
     }
 
     public function testAPrivateChatGetsTheProjectOfItsConversation(): void {
-        [$principalId] = TestDatabase::conversation($this->db);
+        [$memberId] = TestDatabase::conversation($this->db);
         $conversations = new PostgresConversationRepository($this->db);
         $projects = new PostgresProjectRepository($this->db);
         $chat = (string) random_int(100000, 999999999);
@@ -38,7 +38,7 @@ final class PostgresConversationContextTest extends AsyncTestCase {
         $active = static fn(): ?int => $projects->active('telegram', $chat)?->id;
         $bound = $projects->create('bound-' . $chat, 'goal');
 
-        $id = $conversations->openConversation($principalId, 'telegram', $chat);
+        $id = $conversations->openConversation($memberId, 'telegram', $chat);
         self::assertNull($conversations->meta($id)?->context);
         self::assertNull($active());
 
@@ -58,14 +58,14 @@ final class PostgresConversationContextTest extends AsyncTestCase {
     }
 
     public function testAGroupKeepsTheBindingOfItsChat(): void {
-        [$principalId] = TestDatabase::conversation($this->db);
+        [$memberId] = TestDatabase::conversation($this->db);
         $conversations = new PostgresConversationRepository($this->db);
         $projects = new PostgresProjectRepository($this->db);
         $chat = '-' . random_int(100000, 999999999);
         $project = $projects->create('group-' . $chat, 'goal');
         $active = static fn(): ?int => $projects->active('telegram', $chat)?->id;
 
-        $id = $conversations->openConversation($principalId, 'telegram', $chat);
+        $id = $conversations->openConversation($memberId, 'telegram', $chat);
         $conversations->setContext($id, 'project:' . $project->id);
         self::assertNull($active());
     }

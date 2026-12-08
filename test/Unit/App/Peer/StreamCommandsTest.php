@@ -27,11 +27,11 @@ final class StreamCommandsTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $principals = new InMemoryMemberRepository();
-        $this->owner = $principals->ensureOwner('telegram', '42', 'Owner');
-        $this->agent = $principals->createAgent('helper', Role::user());
+        $members = new InMemoryMemberRepository();
+        $this->owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $members->createAgent('helper', Role::user());
         $this->streams = new InMemoryPlaceStreamRepository();
-        $this->commands = new StreamCommands($this->streams, $principals, new NullLogger());
+        $this->commands = new StreamCommands($this->streams, $members, new NullLogger());
     }
 
     private function say(string $command, string $argument): string {

@@ -19,17 +19,17 @@ final class PostgresTraceReviewTest extends AsyncTestCase {
     public function testRunsOfTheEvalChannelAreNotReviewed(): void {
         $db = TestDatabase::connect();
         $tag = bin2hex(random_bytes(4));
-        $row = $db->execute("INSERT INTO principals (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
-        $principal = $row['id'] ?? null;
-        Assert::assertIsInt($principal);
-        $run = static function (string $channel, string $reason) use ($db, $principal, $tag): void {
-            $row = $db->execute('INSERT INTO conversations (principal_id, channel, chat_id) VALUES (?, ?, ?) RETURNING id', [$principal, $channel, 'review-' . $tag])->fetchRow();
+        $row = $db->execute("INSERT INTO members (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
+        $member = $row['id'] ?? null;
+        Assert::assertIsInt($member);
+        $run = static function (string $channel, string $reason) use ($db, $member, $tag): void {
+            $row = $db->execute('INSERT INTO conversations (member_id, channel, chat_id) VALUES (?, ?, ?) RETURNING id', [$member, $channel, 'review-' . $tag])->fetchRow();
             $conversation = $row['id'] ?? null;
             Assert::assertIsInt($conversation);
             $db->execute(
-                "INSERT INTO runs (conversation_id, principal_id, model, status, stop_reason, max_turns, token_budget, run_timeout, tool_timeout)
+                "INSERT INTO runs (conversation_id, member_id, model, status, stop_reason, max_turns, token_budget, run_timeout, tool_timeout)
                  VALUES (?, ?, 'm', 'done', ?, 1, 1, 1, 1)",
-                [$conversation, $principal, $reason],
+                [$conversation, $member, $reason],
             );
             $db->execute("INSERT INTO llm_calls (conversation_id, purpose, model, cost_usd, duration_ms) VALUES (?, ?, 'm', 0.5, 0)", [$conversation, 'review-' . $reason]);
             $row = $db->execute('SELECT id FROM runs WHERE conversation_id = ?', [$conversation])->fetchRow();
@@ -58,7 +58,7 @@ final class PostgresTraceReviewTest extends AsyncTestCase {
         $db->execute("DELETE FROM llm_calls WHERE purpose LIKE ?", ['review-%' . $tag]);
         $db->execute('DELETE FROM runs WHERE conversation_id IN (SELECT id FROM conversations WHERE chat_id = ?)', ['review-' . $tag]);
         $db->execute('DELETE FROM conversations WHERE chat_id = ?', ['review-' . $tag]);
-        $db->execute('DELETE FROM principals WHERE id = ?', [$principal]);
+        $db->execute('DELETE FROM members WHERE id = ?', [$member]);
         $db->close();
     }
 }

@@ -56,7 +56,7 @@ final class PeerKeysTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->principal->isOwner()) {
+        if (!$context->member->isOwner()) {
             return ToolResult::error(t('tool.peer_keys.owner_only'));
         }
         $key = trim(Args::string($args, 'key') ?? '');

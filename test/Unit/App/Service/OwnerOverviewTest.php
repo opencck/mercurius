@@ -29,16 +29,16 @@ use Psr\Log\NullLogger;
 final class OwnerOverviewTest extends AsyncTestCase {
     public function testTheOwnerFindsAndCancelsAJobOfSomeoneElsesProjectWithoutGoingIntoItsChat(): void {
         $stack = new AgentStack(new ScriptedLlm([]));
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $anna = $stack->principals->decideVisitor($stack->principals->createVisitor('telegram', '7', 'Анна')->id, Role::user(), MemberStatus::Active);
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $anna = $stack->members->decideVisitor($stack->members->createVisitor('telegram', '7', 'Анна')->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($anna);
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Сайт', '', $anna->id);
         $jobs = new InMemoryJobRepository();
         $job = $jobs->create($anna->id, 'telegram', '-100500', 'Проверка сайта', 'Проверь сайт', 'every:60', new DateTimeImmutable('+1 hour'), threadId: '4');
         $jobs->setProject($job->id, $project->id);
-        $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->principals, $stack->policies, $stack->registry, $stack->channel, 'test/model', new DateTimeZone('UTC'), null, new NullLogger());
-        $overview = new OwnerOverview($stack->principals, $projects, $jobs, $stack->policies, $stack->approvals, $scheduler);
+        $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->channel, 'test/model', new DateTimeZone('UTC'), null, new NullLogger());
+        $overview = new OwnerOverview($stack->members, $projects, $jobs, $stack->policies, $stack->approvals, $scheduler);
 
         self::assertStringContainsString('Анна', $overview->show($owner, ''));
         $shown = $overview->show($owner, 'Анна');

@@ -59,16 +59,16 @@ final class PostgresModelStoreTest extends ModelStoreContract {
 
     public function testARunTakesTheDecisionAboutItsModelMadeBeforeItStarted(): void {
         // spec: brief/models.md#профиль-модели
-        [$principalId, $conversationId] = \OpenCCK\Test\Support\TestDatabase::conversation($this->db, 'routing-' . bin2hex(random_bytes(4)));
+        [$memberId, $conversationId] = \OpenCCK\Test\Support\TestDatabase::conversation($this->db, 'routing-' . bin2hex(random_bytes(4)));
         $runs = new \OpenCCK\Infrastructure\Repository\PostgresRunRepository($this->db);
         $limits = new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120);
         $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($conversationId, 'complex', 'heuristic', 'strong', 'openrouter:a/strong', 'long task'));
-        $run = $runs->start($conversationId, $principalId, 'openrouter:a/strong', $limits);
+        $run = $runs->start($conversationId, $memberId, 'openrouter:a/strong', $limits);
         self::assertNotNull($run);
         $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($conversationId, 'fallback', 'failure', 'fallback', 'openrouter:a/other', 'down', $run->id));
         $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($conversationId, 'profile', 'profile', 'main', 'openrouter:a/worker', 'needs code'));
         [, $workerConversation] = \OpenCCK\Test\Support\TestDatabase::conversation($this->db, 'worker-' . bin2hex(random_bytes(4)));
-        $worker = $runs->start($workerConversation, $principalId, 'openrouter:a/worker', $limits, $run->id);
+        $worker = $runs->start($workerConversation, $memberId, 'openrouter:a/worker', $limits, $run->id);
 
         $taken = [];
         foreach ($this->db->execute('SELECT method, run_id FROM routing_decisions WHERE conversation_id = ? ORDER BY id', [$conversationId]) as $row) {

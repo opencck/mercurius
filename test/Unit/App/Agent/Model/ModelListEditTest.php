@@ -50,8 +50,8 @@ final class ModelListEditTest extends AsyncTestCase {
             self::info('author/a'), self::info('author/b'), self::info('author/c'),
             new ModelInfo('author/notools', 'author/notools', 100000, 0.000001, 0.000002, ['text'], ['text'], [], 4096),
         ]);
-        $principals = new InMemoryMemberRepository();
-        $this->owner = $principals->ensureOwner('telegram', '42', 'Owner');
+        $members = new InMemoryMemberRepository();
+        $this->owner = $members->ensureOwner('telegram', '42', 'Owner');
         $owner = $this->owner;
         $this->settings = new SettingsService(new InMemorySettingRepository(), new Vault(new InMemorySecretRepository(), random_bytes(32)), ['LLM_MAIN_MODELS' => 'author/a'], static fn(array $env): ?string => null, static fn(): Member => $owner);
         $this->lists = ModelLists::live(fn(string $setting): ?string => $this->settings->current($setting), 'author/a', fn(): float => $this->now);

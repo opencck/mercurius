@@ -29,7 +29,7 @@ final class Recipients {
     private ?\Closure $home = null;
 
     public function __construct(
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         /** the channel the people are written to in: their identities there are their chats */
         private readonly string $channel,
     ) {}
@@ -127,7 +127,7 @@ final class Recipients {
 
     /** The active person the name points to; the text — why there is none. */
     public function find(string $to): Member|string {
-        return self::among($this->principals, $to, false);
+        return self::among($this->members, $to, false);
     }
 
     /**
@@ -135,14 +135,14 @@ final class Recipients {
      *
      * spec: brief/participants.md#доступ-к-проектам-и-передача — access to a project is given to people and to agents alike
      */
-    public static function participant(MemberRepository $principals, string $to): Member|string {
-        return self::among($principals, $to, true);
+    public static function participant(MemberRepository $members, string $to): Member|string {
+        return self::among($members, $to, true);
     }
 
-    private static function among(MemberRepository $principals, string $to, bool $agents): Member|string {
+    private static function among(MemberRepository $members, string $to, bool $agents): Member|string {
         $to = trim($to);
         $people = array_values(array_filter(
-            $principals->all(),
+            $members->all(),
             static fn(Member $p): bool => ($agents || $p->type === MemberType::Human) && $p->status === MemberStatus::Active,
         ));
         // a participant as the agent itself shows them — «#2 · Имя» in lists, «Имя (#2)» in refusals — is that number
@@ -199,7 +199,7 @@ final class Recipients {
             return is_string($place) ? $place : [$place['chat'], $place['thread']];
         }
         // spec: brief/channels.md#домашний-канал — a person is written to where they wrote from last, else at home
-        $chat = \OpenCCK\App\Service\HomeChannel::personChat($this->principals, $person->id, $this->channel)[1] ?? null;
+        $chat = \OpenCCK\App\Service\HomeChannel::personChat($this->members, $person->id, $this->channel)[1] ?? null;
         return $chat === null ? sprintf(t('tool.send_message.no_chat'), $person->displayName ?? '#' . $person->id) : [$chat, null];
     }
 

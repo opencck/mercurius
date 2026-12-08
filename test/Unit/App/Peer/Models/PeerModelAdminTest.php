@@ -62,8 +62,8 @@ final class PeerModelAdminTest extends AsyncTestCase {
             $this->registry,
             static fn(): array => ['claude', 'openrouter'],
             static fn(string $name): ?string => $name === 'west' ? 'SHA256:' . str_repeat('a', 64) : null,
-            changed: function (?int $principal, ?string $role): void {
-                $this->changed[] = [$principal, $role];
+            changed: function (?int $member, ?string $role): void {
+                $this->changed[] = [$member, $role];
             },
             rename: function (Member $owner, string $old, string $new): int {
                 $this->renamed[] = [$old, $new];
@@ -77,7 +77,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
     public function testGiveToPeer(): void {
         $text = $this->admin->give($this->owner, 'north', 'openrouter:a/b');
 
-        self::assertSame([['principal' => $this->north->id, 'role' => null, 'provider' => 'openrouter', 'model' => 'a/b']], $this->store->grants());
+        self::assertSame([['member' => $this->north->id, 'role' => null, 'provider' => 'openrouter', 'model' => 'a/b']], $this->store->grants());
         self::assertStringContainsString(sprintf(t('peer.models_admin.pays_key'), 'openrouter'), $text);
         self::assertSame([[$this->north->id, null]], $this->changed, 'the receiver reads its list again');
     }
@@ -149,7 +149,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
     public function testLimitDefaultsToDay(): void {
         $this->admin->limit('north', 'usd=1.5 tokens=100000');
 
-        self::assertSame([['principal' => $this->north->id, 'role' => null, 'usd' => 1.5, 'tokens' => 100000, 'period' => 'day']], $this->store->limits());
+        self::assertSame([['member' => $this->north->id, 'role' => null, 'usd' => 1.5, 'tokens' => 100000, 'period' => 'day']], $this->store->limits());
         self::assertSame([[$this->north->id, null]], $this->changed);
     }
 

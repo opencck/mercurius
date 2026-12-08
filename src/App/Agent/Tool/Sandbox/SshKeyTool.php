@@ -78,7 +78,7 @@ final class SshKeyTool extends SandboxTool implements GrantKeyed {
 
     protected function run(array $args, ToolContext $context, SandboxLimits $limits): ToolResult {
         $action = Args::string($args, 'action') ?? '';
-        $holder = $context->principal->id;
+        $holder = $context->member->id;
         if ($action === 'list') {
             return $this->listed($this->scan($holder, $limits, $context));
         }
@@ -179,7 +179,7 @@ final class SshKeyTool extends SandboxTool implements GrantKeyed {
 
     private function passphrase(int $holder, string $name, ?string $secret, ToolContext $context): ToolResult {
         $secret = $secret === null || trim($secret) === '' ? null : trim($secret);
-        if ($secret !== null && $this->vault->reveal($secret, $context->principal) === null) {
+        if ($secret !== null && $this->vault->reveal($secret, $context->member) === null) {
             return ToolResult::error(sprintf(t('tool.ssh_key.no_secret'), $secret, $secret));
         }
         if (!$this->keys->setPassphrase($holder, $name, $secret)) {

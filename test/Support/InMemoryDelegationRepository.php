@@ -23,10 +23,10 @@ final class InMemoryDelegationRepository implements DelegationRepository {
     /** @var array<int, int> delegation id => run the report started */
     private array $deliveredRuns = [];
 
-    public function create(int $conversationId, int $runId, int $principalId, string $callId, int $reserved, array $tasks, int $seconds = 1800): Delegation {
+    public function create(int $conversationId, int $runId, int $memberId, string $callId, int $reserved, array $tasks, int $seconds = 1800): Delegation {
         $id = $this->nextId++;
         $this->deadlines[$id] = time() + $seconds;
-        $this->delegations[$id] = new Delegation($id, $conversationId, $runId, $principalId, $callId, $reserved, Delegation::RUNNING);
+        $this->delegations[$id] = new Delegation($id, $conversationId, $runId, $memberId, $callId, $reserved, Delegation::RUNNING);
         $this->tasks[$id] = [];
         foreach ($tasks as $i => $task) {
             $this->tasks[$id][$i + 1] = new DelegationTask($id, $i + 1, $task['task'], $task['share']);
@@ -44,7 +44,7 @@ final class InMemoryDelegationRepository implements DelegationRepository {
             $d->id,
             $d->conversationId,
             $d->runId,
-            $d->principalId,
+            $d->memberId,
             $d->callId,
             $d->reserved,
             $d->status,
@@ -65,8 +65,8 @@ final class InMemoryDelegationRepository implements DelegationRepository {
         return array_values($tasks);
     }
 
-    public function runningCount(int $principalId): int {
-        return count(array_filter($this->running(), static fn(Delegation $d): bool => $d->principalId === $principalId));
+    public function runningCount(int $memberId): int {
+        return count(array_filter($this->running(), static fn(Delegation $d): bool => $d->memberId === $memberId));
     }
 
     public function running(?int $conversationId = null): array {
@@ -116,7 +116,7 @@ final class InMemoryDelegationRepository implements DelegationRepository {
         if ($d === null || $d->status !== Delegation::RUNNING) {
             return false;
         }
-        $this->delegations[$id] = new Delegation($d->id, $d->conversationId, $d->runId, $d->principalId, $d->callId, $d->reserved, $status, $report);
+        $this->delegations[$id] = new Delegation($d->id, $d->conversationId, $d->runId, $d->memberId, $d->callId, $d->reserved, $status, $report);
         return true;
     }
 

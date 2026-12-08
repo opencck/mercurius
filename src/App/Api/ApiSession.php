@@ -10,7 +10,7 @@ use OpenCCK\Domain\Entity\Member;
 /** One open connection of the WebSocket API: whose it is, its chat and the key that detaches it. */
 final class ApiSession {
     public function __construct(
-        public readonly Member $principal,
+        public readonly Member $member,
         public readonly string $chatId,
         public readonly string $userId,
         public readonly int $key,

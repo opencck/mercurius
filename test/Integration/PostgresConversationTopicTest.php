@@ -28,14 +28,14 @@ final class PostgresConversationTopicTest extends AsyncTestCase {
     }
 
     public function testEachTopicOpensAndClosesItsOwnConversation(): void {
-        [$principalId] = TestDatabase::conversation($this->db);
+        [$memberId] = TestDatabase::conversation($this->db);
         $conversations = new PostgresConversationRepository($this->db);
 
-        $chat = $conversations->openConversation($principalId, 'telegram', '-100777');
-        $topic = $conversations->openConversation($principalId, 'telegram', '-100777', '12');
+        $chat = $conversations->openConversation($memberId, 'telegram', '-100777');
+        $topic = $conversations->openConversation($memberId, 'telegram', '-100777', '12');
 
         self::assertNotSame($chat, $topic);
-        self::assertSame($topic, $conversations->openConversation($principalId, 'telegram', '-100777', '12'));
+        self::assertSame($topic, $conversations->openConversation($memberId, 'telegram', '-100777', '12'));
         self::assertSame('12', $conversations->meta($topic)?->threadId);
         self::assertSame('', $conversations->meta($chat)?->threadId);
 
@@ -47,7 +47,7 @@ final class PostgresConversationTopicTest extends AsyncTestCase {
         $conversations->close('telegram', '-100777', '12');
         self::assertFalse($conversations->isOpen($topic), 'closed by /new');
         self::assertTrue($conversations->isOpen($chat));
-        self::assertNotSame($topic, $conversations->openConversation($principalId, 'telegram', '-100777', '12'));
-        self::assertSame($chat, $conversations->openConversation($principalId, 'telegram', '-100777'), 'closing a topic leaves the chat alone');
+        self::assertNotSame($topic, $conversations->openConversation($memberId, 'telegram', '-100777', '12'));
+        self::assertSame($chat, $conversations->openConversation($memberId, 'telegram', '-100777'), 'closing a topic leaves the chat alone');
     }
 }

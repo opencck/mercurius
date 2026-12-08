@@ -28,7 +28,7 @@ abstract class RunStoreContract extends AsyncTestCase {
     protected RunRepository $runs;
     protected TranscriptRepository $transcript;
     protected ConversationRepository $conversations;
-    protected int $principalId;
+    protected int $memberId;
     protected int $conversationId;
 
     private static function limits(int $budget = 100): RunLimits {
@@ -36,7 +36,7 @@ abstract class RunStoreContract extends AsyncTestCase {
     }
 
     private function startRun(int $budget = 100): int {
-        $run = $this->runs->start($this->conversationId, $this->principalId, 'm/x', self::limits($budget));
+        $run = $this->runs->start($this->conversationId, $this->memberId, 'm/x', self::limits($budget));
         self::assertNotNull($run);
         return $run->id;
     }
@@ -56,7 +56,7 @@ abstract class RunStoreContract extends AsyncTestCase {
         $this->runs->finish($parent, RunStatus::Done, StopReason::Answered);
         self::assertSame(0, $this->runs->childCount($parent));
 
-        $child = $this->runs->start($this->conversationId, $this->principalId, 'm/w', self::limits(), $parent);
+        $child = $this->runs->start($this->conversationId, $this->memberId, 'm/w', self::limits(), $parent);
         self::assertNotNull($child);
 
         self::assertSame(1, $this->runs->childCount($parent));
@@ -74,7 +74,7 @@ abstract class RunStoreContract extends AsyncTestCase {
     }
 
     public function testRunMayStartWithOutsideData(): void {
-        $run = $this->runs->start($this->conversationId, $this->principalId, 'm/x', self::limits(), null, 'group chat');
+        $run = $this->runs->start($this->conversationId, $this->memberId, 'm/x', self::limits(), null, 'group chat');
 
         self::assertNotNull($run);
         self::assertSame('group chat', $run->outside);
@@ -84,7 +84,7 @@ abstract class RunStoreContract extends AsyncTestCase {
     public function testStartRefusesSecondActiveRun(): void {
         $this->startRun();
 
-        self::assertNull($this->runs->start($this->conversationId, $this->principalId, 'm/x', self::limits()));
+        self::assertNull($this->runs->start($this->conversationId, $this->memberId, 'm/x', self::limits()));
     }
 
     public function testFinishedRunFreesTheConversation(): void {
@@ -95,7 +95,7 @@ abstract class RunStoreContract extends AsyncTestCase {
         $run = $this->fetchRun($id);
         self::assertSame(RunStatus::Done, $run->status);
         self::assertSame(StopReason::Answered, $run->stopReason);
-        self::assertNotNull($this->runs->start($this->conversationId, $this->principalId, 'm/x', self::limits()));
+        self::assertNotNull($this->runs->start($this->conversationId, $this->memberId, 'm/x', self::limits()));
     }
 
     public function testReserveRefusesBeyondBudget(): void {
@@ -356,13 +356,13 @@ abstract class RunStoreContract extends AsyncTestCase {
         $this->transcript->appendUser($this->conversationId, null, 'итог задания по расписанию');
         $this->transcript->appendUser($this->conversationId, null, 'проверь бэкапы', '502');
 
-        $lines = $this->transcript->spokenBy($this->principalId, time() - 3600, 10);
+        $lines = $this->transcript->spokenBy($this->memberId, time() - 3600, 10);
 
         self::assertSame(['проверь бэкапы', 'бэкапы базы делаются ночью'], array_column($lines, 0), 'newest first, no machine lines');
         self::assertEqualsWithDelta(time(), $lines[0][1], 120);
-        self::assertCount(1, $this->transcript->spokenBy($this->principalId, time() - 3600, 1), 'the limit');
-        self::assertSame([], $this->transcript->spokenBy($this->principalId, time() + 3600, 10), 'the window');
-        self::assertSame([], $this->transcript->spokenBy($this->principalId + 1000, time() - 3600, 10), 'another person');
+        self::assertCount(1, $this->transcript->spokenBy($this->memberId, time() - 3600, 1), 'the limit');
+        self::assertSame([], $this->transcript->spokenBy($this->memberId, time() + 3600, 10), 'the window');
+        self::assertSame([], $this->transcript->spokenBy($this->memberId + 1000, time() - 3600, 10), 'another person');
     }
 
     public function testConsumeInboxReturnsEachMessageOnce(): void {

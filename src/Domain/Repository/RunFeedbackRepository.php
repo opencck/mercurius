@@ -13,7 +13,7 @@ use DateTimeImmutable;
  */
 interface RunFeedbackRepository {
     /** The vote of a participant on a run; a second press changes it. */
-    public function record(int $runId, int $principalId, bool $up, DateTimeImmutable $at): void;
+    public function record(int $runId, int $memberId, bool $up, DateTimeImmutable $at): void;
 
     /** @return array{up: int, down: int} votes since then */
     public function summary(DateTimeImmutable $since): array;

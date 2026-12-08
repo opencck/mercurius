@@ -14,7 +14,7 @@ namespace OpenCCK\Domain\Repository;
  */
 interface CommandAuditRepository {
     /**
-     * @param array{principal: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record
+     * @param array{member: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record
      * @return int the record's id
      */
     public function append(array $record): int;

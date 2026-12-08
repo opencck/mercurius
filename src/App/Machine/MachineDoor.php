@@ -59,7 +59,7 @@ final class MachineDoor {
         private readonly MachineNetRepository $net,
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly CommandAuditRepository $audit,
         private readonly LoggerInterface $logger,
         /** whether a participant still belongs to a project (owner, member or owner of the agent); null — no projects */
@@ -76,11 +76,11 @@ final class MachineDoor {
      *
      * @return \Closure(int, int): bool
      */
-    public static function projectMembership(\OpenCCK\Domain\Repository\ProjectRepository $projects, MemberRepository $principals): \Closure {
-        return static function (int $principalId, int $projectId) use ($projects, $principals): bool {
-            $principal = $principals->find($principalId);
+    public static function projectMembership(\OpenCCK\Domain\Repository\ProjectRepository $projects, MemberRepository $members): \Closure {
+        return static function (int $memberId, int $projectId) use ($projects, $members): bool {
+            $member = $members->find($memberId);
             $project = $projects->find($projectId);
-            return $principal !== null && $project !== null && $project->levelOf($principal, $projects->memberLevel($projectId, $principalId)) !== null;
+            return $member !== null && $project !== null && $project->levelOf($member, $projects->memberLevel($projectId, $memberId)) !== null;
         };
     }
 
@@ -225,7 +225,7 @@ final class MachineDoor {
     }
 
     private function connect(Socket $client, string $first, MachineDoorKey $key, Machine $machine, string $host, int $port): void {
-        $record = ['principal' => $key->principalId, 'run' => null, 'server' => 'machine:' . $machine->id, 'command' => sprintf('net %s:%d (%s %s)', $host, $port, $key->kind, $key->label), 'class' => 'change', 'exit' => null, 'ms' => null, 'error' => null];
+        $record = ['member' => $key->memberId, 'run' => null, 'server' => 'machine:' . $machine->id, 'command' => sprintf('net %s:%d (%s %s)', $host, $port, $key->kind, $key->label), 'class' => 'change', 'exit' => null, 'ms' => null, 'error' => null];
         $session = $this->hub->session($machine->id);
         if ($session === null) {
             $client->write(self::reply(3));
@@ -320,12 +320,12 @@ final class MachineDoor {
         if ($key === null || !hash_equals($key->hash, hash('sha256', $password)) || !$key->live($this->now())) {
             return null;
         }
-        $member = $this->principals->find($key->principalId);
+        $member = $this->members->find($key->memberId);
         if ($member === null || $member->status !== MemberStatus::Active) {
             return null;
         }
         // a participant who left the project keeps no way into its machines
-        if (preg_match('~^project:(\d+)$~', $key->context, $m) === 1 && ($this->inProject === null || ($this->inProject)($key->principalId, (int) $m[1]) !== true)) {
+        if (preg_match('~^project:(\d+)$~', $key->context, $m) === 1 && ($this->inProject === null || ($this->inProject)($key->memberId, (int) $m[1]) !== true)) {
             return null;
         }
         return $key;
@@ -345,7 +345,7 @@ final class MachineDoor {
 
     public static function inContext(Machine $machine, string $context): bool {
         if (preg_match('~^member:(\d+)$~', $context, $m) === 1) {
-            return $machine->projectId === null && $machine->principalId === (int) $m[1];
+            return $machine->projectId === null && $machine->memberId === (int) $m[1];
         }
         return preg_match('~^project:(\d+)$~', $context, $m) === 1 && $machine->projectId === (int) $m[1];
     }
@@ -369,7 +369,7 @@ final class MachineDoor {
         }
     }
 
-    /** @param array{principal: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
+    /** @param array{member: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
     private function journal(array $record): void {
         try {
             $this->audit->append($record);

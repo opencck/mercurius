@@ -44,7 +44,7 @@ final class McpOAuth {
     private ?LoggerInterface $log = null;
 
     /**
-     * @param Closure(string): ?int $principalOf the agent a key fingerprint is let in as, now
+     * @param Closure(string): ?int $memberOf the agent a key fingerprint is let in as, now
      * @param Closure(string, string): string $knock asks the owner to let a new key in (fingerprint, name)
      * @param Closure(string): bool $entrance whether a token is the entrance token of A2A
      * @param Closure(): int $now
@@ -52,7 +52,7 @@ final class McpOAuth {
     public function __construct(
         private readonly McpOAuthRepository $store,
         private readonly string $base,
-        private readonly Closure $principalOf,
+        private readonly Closure $memberOf,
         private readonly Closure $knock,
         private readonly Closure $entrance,
         private readonly Closure $now,
@@ -225,8 +225,8 @@ final class McpOAuth {
         }
         $this->store->bindLogin($nonce, $fingerprint);
         $login['fingerprint'] = $fingerprint;
-        $principal = ($this->principalOf)($fingerprint);
-        if ($principal === null) {
+        $member = ($this->memberOf)($fingerprint);
+        if ($member === null) {
             $name = self::clean($name);
             if ($name === '') {
                 $name = ($this->store->client($login['clientId'])['name'] ?? '') ?: 'MCP';
@@ -235,7 +235,7 @@ final class McpOAuth {
             $this->log?->notice('MCP sign-in waits for the owner: an unknown key', ['address' => $address, 'client' => $login['clientId'], 'fingerprint' => $fingerprint]);
             return self::step('wait');
         }
-        return $this->finish($nonce, $login, $principal);
+        return $this->finish($nonce, $login, $member);
     }
 
     /**
@@ -248,8 +248,8 @@ final class McpOAuth {
         if ($login === null) {
             return self::step('error', error: 'expired');
         }
-        $principal = $login['fingerprint'] === null ? null : ($this->principalOf)($login['fingerprint']);
-        return $principal === null ? self::step('wait') : $this->finish($nonce, $login, $principal);
+        $member = $login['fingerprint'] === null ? null : ($this->memberOf)($login['fingerprint']);
+        return $member === null ? self::step('wait') : $this->finish($nonce, $login, $member);
     }
 
     /**
@@ -270,11 +270,11 @@ final class McpOAuth {
                 || self::field($form, 'redirect_uri') !== $code['redirect']
                 || !hash_equals($code['challenge'], self::s256(self::field($form, 'code_verifier')))
                 || ($resource !== '' && rtrim($resource, '/') !== $code['resource'])
-                || ($this->principalOf)($code['fingerprint']) !== $code['principal']
+                || ($this->memberOf)($code['fingerprint']) !== $code['member']
             ) {
                 return $this->invalidGrant($grant, $clientId);
             }
-            return $this->pair($code['clientId'], $code['principal'], $code['fingerprint']);
+            return $this->pair($code['clientId'], $code['member'], $code['fingerprint']);
         }
         if ($grant === 'refresh_token') {
             $token = $this->store->takeToken(self::hash(self::field($form, 'refresh_token')), 'refresh');
@@ -282,11 +282,11 @@ final class McpOAuth {
                 $token === null
                 || ($clientId !== '' && $clientId !== $token['clientId'])
                 || ($resource !== '' && rtrim($resource, '/') !== $token['resource'])
-                || ($this->principalOf)($token['fingerprint']) !== $token['principal']
+                || ($this->memberOf)($token['fingerprint']) !== $token['member']
             ) {
                 return $this->invalidGrant($grant, $clientId);
             }
-            return $this->pair($token['clientId'], $token['principal'], $token['fingerprint']);
+            return $this->pair($token['clientId'], $token['member'], $token['fingerprint']);
         }
         return [400, ['error' => 'unsupported_grant_type']];
     }
@@ -294,31 +294,31 @@ final class McpOAuth {
     /**
      * Who an Authorization header is: the agent and its key, while the key stays let in.
      *
-     * @return array{principal: int, fingerprint: string}|null
+     * @return array{member: int, fingerprint: string}|null
      */
     public function bearer(string $header): ?array {
         if (preg_match('#^Bearer\s+([A-Za-z0-9._~+/-]+=*)\s*\z#i', $header, $match) !== 1) {
             return null;
         }
         $token = $this->store->token(self::hash($match[1]), 'access');
-        if ($token === null || $token['resource'] !== $this->resource || ($this->principalOf)($token['fingerprint']) !== $token['principal']) {
+        if ($token === null || $token['resource'] !== $this->resource || ($this->memberOf)($token['fingerprint']) !== $token['member']) {
             return null;
         }
-        return ['principal' => $token['principal'], 'fingerprint' => $token['fingerprint']];
+        return ['member' => $token['member'], 'fingerprint' => $token['fingerprint']];
     }
 
     /**
      * @param McpLogin $login
      * @return Step
      */
-    private function finish(string $nonce, array $login, int $principal): array {
+    private function finish(string $nonce, array $login, int $member): array {
         $code = bin2hex(random_bytes(32));
         $this->store->dropLogin($nonce);
-        $this->log?->info('MCP sign-in done', ['client' => $login['clientId'], 'principal' => $principal, 'fingerprint' => (string) $login['fingerprint']]);
+        $this->log?->info('MCP sign-in done', ['client' => $login['clientId'], 'member' => $member, 'fingerprint' => (string) $login['fingerprint']]);
         $this->store->useClient($login['clientId']);
         $this->store->addCode(self::hash($code), [
             'clientId' => $login['clientId'],
-            'principal' => $principal,
+            'member' => $member,
             'fingerprint' => (string) $login['fingerprint'],
             'redirect' => $login['redirect'],
             'challenge' => $login['challenge'],
@@ -329,11 +329,11 @@ final class McpOAuth {
     }
 
     /** @return array{int, array<string, mixed>} */
-    private function pair(string $clientId, int $principal, string $fingerprint): array {
+    private function pair(string $clientId, int $member, string $fingerprint): array {
         $now = ($this->now)();
         $access = bin2hex(random_bytes(32));
         $refresh = bin2hex(random_bytes(32));
-        $token = ['clientId' => $clientId, 'principal' => $principal, 'fingerprint' => $fingerprint, 'resource' => $this->resource];
+        $token = ['clientId' => $clientId, 'member' => $member, 'fingerprint' => $fingerprint, 'resource' => $this->resource];
         $this->store->addToken(self::hash($access), 'access', $token + ['expiresAt' => $now + self::ACCESS_TTL]);
         $this->store->addToken(self::hash($refresh), 'refresh', $token + ['expiresAt' => $now + self::REFRESH_TTL]);
         return [200, ['access_token' => $access, 'token_type' => 'Bearer', 'expires_in' => self::ACCESS_TTL, 'refresh_token' => $refresh, 'scope' => self::SCOPE]];

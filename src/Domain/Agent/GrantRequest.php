@@ -14,7 +14,7 @@ final class GrantRequest {
     public function __construct(
         public readonly int $id,
         public readonly string $area,
-        public readonly int $principalId,
+        public readonly int $memberId,
         public readonly array $items,
         public readonly string $status,
         public readonly ?string $cardChatId = null,

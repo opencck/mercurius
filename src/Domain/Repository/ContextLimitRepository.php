@@ -12,7 +12,7 @@ namespace OpenCCK\Domain\Repository;
  */
 interface ContextLimitRepository {
     public const PROJECT = 'project';
-    public const PRINCIPAL = 'principal';
+    public const MEMBER = 'member';
 
     /** @return array{?int, ?int} tokens and percent */
     public function get(string $kind, int $id): array;

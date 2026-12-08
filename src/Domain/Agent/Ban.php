@@ -14,7 +14,7 @@ final class Ban {
     public function __construct(
         public readonly int $id,
         /** null — everyone */
-        public readonly ?int $principalId,
+        public readonly ?int $memberId,
         /** '' — everywhere; "project:N", "job:N" — runs of that area */
         public readonly string $area,
         public readonly string $key,
@@ -28,8 +28,8 @@ final class Ban {
      *
      * @param list<string> $areas
      */
-    public function reaches(int $principalId, array $areas): bool {
-        return ($this->principalId === null || $this->principalId === $principalId)
+    public function reaches(int $memberId, array $areas): bool {
+        return ($this->memberId === null || $this->memberId === $memberId)
             && ($this->area === '' || in_array($this->area, $areas, true));
     }
 

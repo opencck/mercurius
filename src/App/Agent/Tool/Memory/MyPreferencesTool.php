@@ -57,7 +57,7 @@ final class MyPreferencesTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $id = $context->principal->id;
+        $id = $context->member->id;
         $current = $this->prefs->get($id);
         $zone = $current['timezone'];
         $quiet = $current['quiet'];
@@ -90,7 +90,7 @@ final class MyPreferencesTool implements Tool {
         }
         $context = '';
         if ($this->limits !== null) {
-            [$tokens, $percent] = $this->limits->get(\OpenCCK\Domain\Repository\ContextLimitRepository::PRINCIPAL, $id);
+            [$tokens, $percent] = $this->limits->get(\OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $id);
             $askedTokens = isset($args['context_tokens']) && is_int($args['context_tokens']) ? $args['context_tokens'] : null;
             $askedPercent = isset($args['compact_percent']) && is_int($args['compact_percent']) ? $args['compact_percent'] : null;
             if ($askedTokens !== null) {
@@ -106,7 +106,7 @@ final class MyPreferencesTool implements Tool {
                 }
             }
             if ($askedTokens !== null || $askedPercent !== null) {
-                $this->limits->save(\OpenCCK\Domain\Repository\ContextLimitRepository::PRINCIPAL, $id, $tokens, $percent);
+                $this->limits->save(\OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $id, $tokens, $percent);
             }
             $context = "\n" . \OpenCCK\App\Agent\Context\ContextLimits::describe($tokens, $percent);
         }

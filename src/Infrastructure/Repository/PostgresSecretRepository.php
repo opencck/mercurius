@@ -14,18 +14,18 @@ use UnexpectedValueException;
 use function Mercurius\I18n\t;
 
 final class PostgresSecretRepository implements SecretRepository {
-    private const COLUMNS = "id, name, kind, encode(nonce, 'base64') AS nonce, encode(ciphertext, 'base64') AS ciphertext, principal_id";
+    private const COLUMNS = "id, name, kind, encode(nonce, 'base64') AS nonce, encode(ciphertext, 'base64') AS ciphertext, member_id";
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function store(string $name, string $kind, string $nonce, string $ciphertext, ?int $principalId): int {
+    public function store(string $name, string $kind, string $nonce, string $ciphertext, ?int $memberId): int {
         if ($this->find($name) !== null) {
             throw new DomainException(sprintf(t('repository.postgres_secret.sekret_uzhe_est'), $name));
         }
         try {
             $row = $this->db->execute(
-                'INSERT INTO secrets (name, kind, nonce, ciphertext, principal_id) VALUES (?, ?, ?, ?, ?) RETURNING id',
-                [$name, $kind, new PostgresByteA($nonce), new PostgresByteA($ciphertext), $principalId],
+                'INSERT INTO secrets (name, kind, nonce, ciphertext, member_id) VALUES (?, ?, ?, ?, ?) RETURNING id',
+                [$name, $kind, new PostgresByteA($nonce), new PostgresByteA($ciphertext), $memberId],
             )->fetchRow();
         } catch (SqlQueryError) {
             throw new DomainException(sprintf(t('repository.postgres_secret.sekret_uzhe_est'), $name));
@@ -46,13 +46,13 @@ final class PostgresSecretRepository implements SecretRepository {
 
     public function all(): array {
         $found = [];
-        foreach ($this->db->query('SELECT id, name, kind, principal_id FROM secrets WHERE project_id IS NULL AND NOT agent ORDER BY lower(name)') as $row) {
+        foreach ($this->db->query('SELECT id, name, kind, member_id FROM secrets WHERE project_id IS NULL AND NOT agent ORDER BY lower(name)') as $row) {
             $id = $row['id'] ?? null;
             $name = $row['name'] ?? null;
             $kind = $row['kind'] ?? null;
-            $principal = $row['principal_id'] ?? null;
+            $member = $row['member_id'] ?? null;
             if (is_int($id) && is_string($name) && is_string($kind)) {
-                $found[] = ['id' => $id, 'name' => $name, 'kind' => $kind, 'principal' => is_int($principal) ? $principal : null];
+                $found[] = ['id' => $id, 'name' => $name, 'kind' => $kind, 'member' => is_int($member) ? $member : null];
             }
         }
         return $found;
@@ -69,14 +69,14 @@ final class PostgresSecretRepository implements SecretRepository {
         return $this->db->execute('DELETE FROM secrets WHERE lower(name) = lower(?) AND project_id IS NULL AND NOT agent RETURNING id', [$name])->fetchRow() !== null;
     }
 
-    public function storeIn(int $projectId, string $site, string $name, string $kind, string $nonce, string $ciphertext, ?int $principalId): int {
+    public function storeIn(int $projectId, string $site, string $name, string $kind, string $nonce, string $ciphertext, ?int $memberId): int {
         if ($this->findIn($name, $projectId) !== null) {
             throw new DomainException(sprintf(t('repository.postgres_secret.sekret_uzhe_est'), $name));
         }
         try {
             $row = $this->db->execute(
-                'INSERT INTO secrets (name, kind, nonce, ciphertext, principal_id, project_id, site) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
-                [$name, $kind, new PostgresByteA($nonce), new PostgresByteA($ciphertext), $principalId, $projectId, $site],
+                'INSERT INTO secrets (name, kind, nonce, ciphertext, member_id, project_id, site) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
+                [$name, $kind, new PostgresByteA($nonce), new PostgresByteA($ciphertext), $memberId, $projectId, $site],
             )->fetchRow();
         } catch (SqlQueryError) {
             throw new DomainException(sprintf(t('repository.postgres_secret.sekret_uzhe_est'), $name));
@@ -120,7 +120,7 @@ final class PostgresSecretRepository implements SecretRepository {
 
     /**
      * @param array<string, mixed> $row
-     * @return array{id: int, name: string, kind: string, nonce: string, ciphertext: string, principal: ?int}
+     * @return array{id: int, name: string, kind: string, nonce: string, ciphertext: string, member: ?int}
      */
     private static function secret(array $row): array {
         $id = $row['id'] ?? null;
@@ -137,7 +137,7 @@ final class PostgresSecretRepository implements SecretRepository {
             'kind' => $kind,
             'nonce' => (string) base64_decode(str_replace("\n", '', $nonce), true),
             'ciphertext' => (string) base64_decode(str_replace("\n", '', $ciphertext), true),
-            'principal' => isset($row['principal_id']) && is_int($row['principal_id']) ? $row['principal_id'] : null,
+            'member' => isset($row['member_id']) && is_int($row['member_id']) ? $row['member_id'] : null,
         ];
     }
 
@@ -146,11 +146,11 @@ final class PostgresSecretRepository implements SecretRepository {
         return $row === null ? null : self::secret($row);
     }
 
-    public function storeAgent(string $name, string $kind, string $nonce, string $ciphertext, ?int $principalId): int {
+    public function storeAgent(string $name, string $kind, string $nonce, string $ciphertext, ?int $memberId): int {
         try {
             $row = $this->db->execute(
-                'INSERT INTO secrets (name, kind, nonce, ciphertext, principal_id, agent) VALUES (?, ?, ?, ?, ?, true) RETURNING id',
-                [$name, $kind, new PostgresByteA($nonce), new PostgresByteA($ciphertext), $principalId],
+                'INSERT INTO secrets (name, kind, nonce, ciphertext, member_id, agent) VALUES (?, ?, ?, ?, ?, true) RETURNING id',
+                [$name, $kind, new PostgresByteA($nonce), new PostgresByteA($ciphertext), $memberId],
             )->fetchRow();
         } catch (SqlQueryError) {
             throw new DomainException(sprintf(t('repository.postgres_secret.sekret_uzhe_est'), $name));

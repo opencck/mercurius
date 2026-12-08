@@ -86,7 +86,7 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
     public static function scope(HistoryScope $scope): array {
         if ($scope->isAll()) {
             // spec: brief/participants.md#несколько-пользователей — the private chats of a former owner stay theirs
-            return $scope->hidden === [] ? ['', []] : [' AND c.principal_id <> ALL(?::bigint[])', ['{' . implode(',', $scope->hidden) . '}']];
+            return $scope->hidden === [] ? ['', []] : [' AND c.member_id <> ALL(?::bigint[])', ['{' . implode(',', $scope->hidden) . '}']];
         }
         return [' AND c.channel = ? AND c.chat_id = ?', [(string) $scope->channel, (string) $scope->chatId]];
     }

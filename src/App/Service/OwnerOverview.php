@@ -27,7 +27,7 @@ final class OwnerOverview {
     private const JOBS = 20;
 
     public function __construct(
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly ProjectRepository $projects,
         private readonly JobRepository $jobs,
         private readonly PolicyService $policies,
@@ -54,7 +54,7 @@ final class OwnerOverview {
 
     private function everyone(): string {
         $lines = [t('overview.head_all')];
-        foreach ($this->principals->all() as $p) {
+        foreach ($this->members->all() as $p) {
             $projects = count(array_filter($this->projects->all(200, $p->isOwner() ? null : $p->id), static fn(Project $x): bool => $x->ownerId === ($p->isOwner() ? null : $p->id)));
             $lines[] = sprintf(t('overview.line_all'), $p->id, $p->displayName ?? '—', $p->role->value, $projects, count($this->jobs->list($p->id)), count($this->approvals->grants($p->id)));
         }
@@ -62,7 +62,7 @@ final class OwnerOverview {
     }
 
     private function participant(Member $who): string {
-        $policy = $this->policies->forPrincipal($who);
+        $policy = $this->policies->forMember($who);
         $parts = [sprintf(t('overview.head'), $who->displayName ?? '—', $who->id, $who->role->value, $who->status->value)];
         $parts[] = sprintf(t('overview.rights'), $policy->tools === null ? t('overview.all_tools') : (string) count($policy->tools), $policy->run->maxTurns, $policy->run->tokenBudget, $policy->dailySpendUsd > 0 ? sprintf('$%.2f', $policy->dailySpendUsd) : '—');
         $jobs = array_slice($this->jobs->list($who->id), 0, self::JOBS);
@@ -77,7 +77,7 @@ final class OwnerOverview {
                 . "\n  " . sprintf(t('overview.project_rest'), $secrets === [] ? '—' : implode(', ', $secrets), $mail === [] ? '—' : implode(', ', $mail), count(array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->area === 'project:' . $project->id)));
         }
         $grants = $this->approvals->grants($who->id);
-        $bans = array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->principalId === $who->id);
+        $bans = array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->memberId === $who->id);
         $secrets = array_column($this->vault?->names($who) ?? [], 'name');
         $mail = $this->mailboxes === null ? [] : ($this->mailboxes)('member:' . $who->id);
         $streams = array_map(static fn(\OpenCCK\Domain\Peer\PlaceStream $s): string => $s->title . ($s->subscribed ? ' ✓' : ''), $this->streams?->of($who->id) ?? []);
@@ -97,9 +97,9 @@ final class OwnerOverview {
     private function find(string $named): ?Member {
         $id = ltrim($named, '#');
         if (ctype_digit($id)) {
-            return $this->principals->find((int) $id);
+            return $this->members->find((int) $id);
         }
-        foreach ($this->principals->all() as $p) {
+        foreach ($this->members->all() as $p) {
             if (mb_strtolower((string) $p->displayName) === mb_strtolower($named)) {
                 return $p;
             }

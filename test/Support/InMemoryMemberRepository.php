@@ -11,33 +11,33 @@ use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\MemberRepository;
 
 final class InMemoryMemberRepository implements MemberRepository {
-    /** @var array<string, int> channel:external id => principal id */
+    /** @var array<string, int> channel:external id => member id */
     public array $identities = [];
     /** @var array<positive-int, Member> */
-    private array $principals = [];
+    private array $members = [];
     private ?int $ownerId = null;
 
     public function find(int $id): ?Member {
-        return $this->principals[$id] ?? null;
+        return $this->members[$id] ?? null;
     }
 
     public function owner(): ?Member {
-        ksort($this->principals);
-        foreach ($this->principals as $principal) {
-            if ($principal->isOwner() && $principal->status === MemberStatus::Active) {
-                return $principal;
+        ksort($this->members);
+        foreach ($this->members as $member) {
+            if ($member->isOwner() && $member->status === MemberStatus::Active) {
+                return $member;
             }
         }
         return null;
     }
 
     public function owners(): array {
-        ksort($this->principals);
-        return array_values(array_filter($this->principals, static fn(Member $p): bool => $p->isOwner() && $p->status === MemberStatus::Active));
+        ksort($this->members);
+        return array_values(array_filter($this->members, static fn(Member $p): bool => $p->isOwner() && $p->status === MemberStatus::Active));
     }
 
     public function countActivePeople(array $roles): int {
-        return count(array_filter($this->principals, static fn(Member $p): bool => $p->type === MemberType::Human
+        return count(array_filter($this->members, static fn(Member $p): bool => $p->type === MemberType::Human
             && $p->status === MemberStatus::Active && in_array($p->role->value, $roles, true)));
     }
 
@@ -45,7 +45,7 @@ final class InMemoryMemberRepository implements MemberRepository {
     private array $former = [];
 
     public function addOwner(int $to): bool {
-        $new = $this->principals[$to] ?? null;
+        $new = $this->members[$to] ?? null;
         if ($new === null || $new->type !== MemberType::Human || $new->status !== MemberStatus::Active || $new->isOwner()) {
             return false;
         }
@@ -53,7 +53,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         if ($role === null) {
             return false;
         }
-        $this->principals[$new->id] = new Member($new->id, $new->type, Role::of($role), $new->displayName, $new->status);
+        $this->members[$new->id] = new Member($new->id, $new->type, Role::of($role), $new->displayName, $new->status);
         return true;
     }
 
@@ -66,13 +66,13 @@ final class InMemoryMemberRepository implements MemberRepository {
         return $id === null ? null : $this->find($id);
     }
 
-    public function bindIdentity(int $principalId, string $channel, string $externalId): void {
-        $this->identities[$channel . ':' . $externalId] ??= $principalId;
+    public function bindIdentity(int $memberId, string $channel, string $externalId): void {
+        $this->identities[$channel . ':' . $externalId] ??= $memberId;
     }
 
-    public function externalId(int $principalId, string $channel): ?string {
+    public function externalId(int $memberId, string $channel): ?string {
         foreach ($this->identities as $key => $id) {
-            if ($id === $principalId && str_starts_with($key, $channel . ':')) {
+            if ($id === $memberId && str_starts_with($key, $channel . ':')) {
                 return substr($key, strlen($channel) + 1);
             }
         }
@@ -88,11 +88,11 @@ final class InMemoryMemberRepository implements MemberRepository {
         }
     }
 
-    public function lastSeen(int $principalId): array {
+    public function lastSeen(int $memberId): array {
         $at = [];
         foreach ($this->seen as $key => $when) {
             [$channel] = explode(':', $key, 2);
-            if (($this->identities[$key] ?? null) === $principalId && (!isset($at[$channel]) || $at[$channel] < $when)) {
+            if (($this->identities[$key] ?? null) === $memberId && (!isset($at[$channel]) || $at[$channel] < $when)) {
                 $at[$channel] = $when;
             }
         }
@@ -100,12 +100,12 @@ final class InMemoryMemberRepository implements MemberRepository {
         return array_keys($at);
     }
 
-    public function identities(int $principalId): array {
+    public function identities(int $memberId): array {
         $found = [];
         ksort($this->identities);
         foreach ($this->identities as $key => $id) {
             [$channel, $external] = explode(':', $key, 2) + ['', ''];
-            if ($id === $principalId && !isset($found[$channel])) {
+            if ($id === $memberId && !isset($found[$channel])) {
                 $found[$channel] = $external;
             }
         }
@@ -116,8 +116,8 @@ final class InMemoryMemberRepository implements MemberRepository {
         $this->identities[$channel . ':' . $externalId] = $to;
     }
 
-    public function unbindIdentity(int $principalId, string $channel): bool {
-        $mine = array_keys(array_filter($this->identities, static fn(int $id): bool => $id === $principalId));
+    public function unbindIdentity(int $memberId, string $channel): bool {
+        $mine = array_keys(array_filter($this->identities, static fn(int $id): bool => $id === $memberId));
         $there = array_values(array_filter($mine, static fn(string $key): bool => str_starts_with($key, $channel . ':')));
         if ($there === [] || count($mine) === count($there)) {
             return false;
@@ -135,12 +135,12 @@ final class InMemoryMemberRepository implements MemberRepository {
                 $this->identities[$key] = $into;
             }
         }
-        $kept = $this->principals[$into] ?? null;
+        $kept = $this->members[$into] ?? null;
         if ($kept === null) {
             return;
         }
-        $this->principals[$kept->id] = new Member($kept->id, $kept->type, $role, $kept->displayName, $status);
-        unset($this->principals[$from]);
+        $this->members[$kept->id] = new Member($kept->id, $kept->type, $role, $kept->displayName, $status);
+        unset($this->members[$from]);
     }
 
     public function ensureOwner(string $channel, string $externalId, ?string $displayName): Member {
@@ -162,35 +162,35 @@ final class InMemoryMemberRepository implements MemberRepository {
     }
 
     public function decideVisitor(int $id, Role $role, MemberStatus $status): ?Member {
-        $current = $this->principals[$id] ?? null;
+        $current = $this->members[$id] ?? null;
         if ($current === null || $current->status !== MemberStatus::Pending) {
             return null;
         }
-        return $this->principals[$current->id] = new Member($current->id, $current->type, $role, $current->displayName, $status);
+        return $this->members[$current->id] = new Member($current->id, $current->type, $role, $current->displayName, $status);
     }
 
     public function setRole(int $id, Role $role, MemberStatus $status): ?Member {
-        $current = $this->principals[$id] ?? null;
+        $current = $this->members[$id] ?? null;
         if ($current === null || ($role->isOwner() && $current->type !== MemberType::Human)) {
             return null;
         }
         $keeps = $role->isOwner() && $status === MemberStatus::Active;
-        $others = array_filter($this->principals, static fn(Member $p): bool => $p->id !== $id && $p->isOwner() && $p->status === MemberStatus::Active);
+        $others = array_filter($this->members, static fn(Member $p): bool => $p->id !== $id && $p->isOwner() && $p->status === MemberStatus::Active);
         if ($current->isOwner() && $current->status === MemberStatus::Active && !$keeps && $others === []) {
             return null;
         }
-        return $this->principals[$current->id] = new Member($current->id, $current->type, $role, $current->displayName, $status);
+        return $this->members[$current->id] = new Member($current->id, $current->type, $role, $current->displayName, $status);
     }
 
     /** Puts a ready participant in the store, bound to a channel identity. */
-    public function put(Member $principal, string $channel, string $externalId): void {
-        $this->principals[$principal->id] = $principal;
-        $this->identities[$channel . ':' . $externalId] = $principal->id;
+    public function put(Member $member, string $channel, string $externalId): void {
+        $this->members[$member->id] = $member;
+        $this->identities[$channel . ':' . $externalId] = $member->id;
     }
 
     public function all(): array {
-        ksort($this->principals);
-        return array_values($this->principals);
+        ksort($this->members);
+        return array_values($this->members);
     }
 
     public function createAgent(string $name, Role $role): Member {
@@ -198,13 +198,13 @@ final class InMemoryMemberRepository implements MemberRepository {
             throw new \InvalidArgumentException('An agent gets no owner role');
         }
         $existing = $this->findByIdentity('a2a', $name);
-        $id = $existing !== null ? $existing->id : ($this->principals === [] ? 1 : max(array_keys($this->principals)) + 1);
+        $id = $existing !== null ? $existing->id : ($this->members === [] ? 1 : max(array_keys($this->members)) + 1);
         $this->identities['a2a:' . $name] = $id;
-        return $this->principals[$id] = new Member($id, MemberType::Agent, $role, $name, MemberStatus::Active);
+        return $this->members[$id] = new Member($id, MemberType::Agent, $role, $name, MemberStatus::Active);
     }
 
     private function add(Role $role, ?string $displayName, MemberStatus $status): Member {
-        $id = $this->principals === [] ? 1 : max(array_keys($this->principals)) + 1;
-        return $this->principals[$id] = new Member($id, MemberType::Human, $role, $displayName, $status);
+        $id = $this->members === [] ? 1 : max(array_keys($this->members)) + 1;
+        return $this->members[$id] = new Member($id, MemberType::Human, $role, $displayName, $status);
     }
 }

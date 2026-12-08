@@ -46,7 +46,7 @@ final class ServersTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $all = $this->entries->visible($context->principal->id, $context->policy?->mcpContext);
+        $all = $this->entries->visible($context->member->id, $context->policy?->mcpContext);
         if ($all === []) {
             return ToolResult::ok(t('tool.servers.serverov_v_reestre_net_dobavit'));
         }

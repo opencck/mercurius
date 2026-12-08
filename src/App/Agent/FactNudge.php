@@ -76,8 +76,8 @@ final class FactNudge {
         $this->files = $files;
     }
 
-    public function afterRun(Run $run, Member $principal): void {
-        if ($this->every <= 0 || $run->stopReason !== StopReason::Answered || $principal->type === MemberType::Agent) {
+    public function afterRun(Run $run, Member $member): void {
+        if ($this->every <= 0 || $run->stopReason !== StopReason::Answered || $member->type === MemberType::Agent) {
             return;
         }
         $meta = $this->conversations->meta($run->conversationId);
@@ -98,14 +98,14 @@ final class FactNudge {
         }
         unset($this->turns[$run->conversationId]);
         try {
-            $this->review($run, $principal);
+            $this->review($run, $member);
         } catch (Throwable $e) {
             $this->logger->warning('Background fact review failed', ['run' => $run->id, 'error' => $e::class]);
         }
     }
 
-    private function review(Run $run, Member $principal): void {
-        $scopes = $this->audience->scopes($principal, $run->conversationId);
+    private function review(Run $run, Member $member): void {
+        $scopes = $this->audience->scopes($member, $run->conversationId);
         if ($scopes === []) {
             return;
         }
@@ -128,10 +128,10 @@ final class FactNudge {
             800,
         ), new TimeoutCancellation($this->timeout));
         $sent = 0;
-        $this->writeRules($run, $principal, self::rules($response->text));
+        $this->writeRules($run, $member, self::rules($response->text));
         foreach (self::facts($response->text) as $fact) {
             try {
-                $proposal = $this->proposals->propose('add', null, $fact['text'], t('agent.fact_nudge.reason') . $fact['reason'], $scopes, $principal->id, $run->id);
+                $proposal = $this->proposals->propose('add', null, $fact['text'], t('agent.fact_nudge.reason') . $fact['reason'], $scopes, $member->id, $run->id);
             } catch (InvalidArgumentException $e) {
                 $this->logger->info('Background fact not proposed', ['run' => $run->id, 'why' => $e->getMessage()]);
                 continue;
@@ -155,7 +155,7 @@ final class FactNudge {
     }
 
     /** @param list<string> $rules */
-    private function writeRules(Run $run, Member $principal, array $rules): void {
+    private function writeRules(Run $run, Member $member, array $rules): void {
         if ($rules === [] || $this->files === null) {
             return;
         }
@@ -164,7 +164,7 @@ final class FactNudge {
             return;
         }
         $private = $this->audience->isPrivate($run->conversationId);
-        $place = $this->files->shared($principal, $meta->channel, $meta->chatId, $meta->threadId, $private) ?? ($private ? $this->files->personal($principal) : null);
+        $place = $this->files->shared($member, $meta->channel, $meta->chatId, $meta->threadId, $private) ?? ($private ? $this->files->personal($member) : null);
         if ($place === null) {
             return;
         }

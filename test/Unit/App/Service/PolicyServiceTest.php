@@ -24,12 +24,12 @@ final class PolicyServiceTest extends TestCase {
     }
 
     /** @param positive-int $id */
-    private function principal(Role $role, int $id = 2): Member {
+    private function member(Role $role, int $id = 2): Member {
         return new Member($id, MemberType::Human, $role, null);
     }
 
     public function testOwnerHasAllToolsAndOwnerLimits(): void {
-        $policy = $this->service->forPrincipal($this->principal(Role::admin(), 1));
+        $policy = $this->service->forMember($this->member(Role::admin(), 1));
 
         self::assertNull($policy->tools);
         self::assertSame(30, $policy->run->maxTurns);
@@ -37,7 +37,7 @@ final class PolicyServiceTest extends TestCase {
     }
 
     public function testUserHasNoToolsByDefault(): void {
-        $policy = $this->service->forPrincipal($this->principal(Role::user()));
+        $policy = $this->service->forMember($this->member(Role::user()));
 
         self::assertSame([], $policy->tools);
         self::assertFalse($policy->mayRequestApproval);
@@ -53,14 +53,14 @@ final class PolicyServiceTest extends TestCase {
             default => [],
         });
         try {
-            $byRole = $service->forPrincipal($this->principal($trader));
+            $byRole = $service->forMember($this->member($trader));
             self::assertSame(['web_search', 'http_request'], $byRole->tools);
             self::assertSame(5, $byRole->run->maxTurns);
 
             $this->repository->save(3, ['tools' => ['web_search']]);
-            self::assertSame(['web_search'], $service->forPrincipal($this->principal($trader, 3))->tools, 'the personal settings lie on top');
+            self::assertSame(['web_search'], $service->forMember($this->member($trader, 3))->tools, 'the personal settings lie on top');
 
-            self::assertSame([], $service->forPrincipal($this->principal($mute))->tools, 'a role without the permission of tools gets none');
+            self::assertSame([], $service->forMember($this->member($mute))->tools, 'a role without the permission of tools gets none');
         } finally {
             Role::reset();
         }
@@ -70,10 +70,10 @@ final class PolicyServiceTest extends TestCase {
         // spec: brief/participants.md#свои-роли — publishing and managing participants are permissions of a role
         $this->repository->save(2, ['tools' => ['channel_post', 'participants', 'web_search']]);
 
-        self::assertSame(['web_search'], $this->service->forPrincipal($this->principal(Role::user()))->tools);
+        self::assertSame(['web_search'], $this->service->forMember($this->member(Role::user()))->tools);
         $manager = Role::define('manager', '', 15, [Permission::Tools, Permission::Publish, Permission::Participants]);
         try {
-            self::assertSame(['channel_post', 'participants', 'web_search'], $this->service->forPrincipal($this->principal($manager))->tools);
+            self::assertSame(['channel_post', 'participants', 'web_search'], $this->service->forMember($this->member($manager))->tools);
         } finally {
             Role::reset();
         }
@@ -91,10 +91,10 @@ final class PolicyServiceTest extends TestCase {
         self::assertSame(Permission::Machines, PolicyService::permissionOf('machine_connect'));
         self::assertSame(Permission::Machines, PolicyService::permissionOf('machines'));
         $this->repository->save(2, ['tools' => ['machine_connect', 'web_search']]);
-        self::assertSame(['web_search'], $this->service->forPrincipal($this->principal(Role::user()))->tools, 'not without the permission');
+        self::assertSame(['web_search'], $this->service->forMember($this->member(Role::user()))->tools, 'not without the permission');
         $maker = Role::define('maker', '', 15, [Permission::Tools, Permission::Machines]);
         try {
-            $tools = $this->service->forPrincipal($this->principal($maker, 3))->tools ?? [];
+            $tools = $this->service->forMember($this->member($maker, 3))->tools ?? [];
             self::assertContains('machine_connect', $tools);
             self::assertContains('machines', $tools);
         } finally {
@@ -103,17 +103,17 @@ final class PolicyServiceTest extends TestCase {
     }
 
     public function testUpdateIsStoredAndCapped(): void {
-        $user = $this->principal(Role::user());
+        $user = $this->member(Role::user());
         $policy = $this->service->update($user, ['tools' => ['http_request'], 'max_turns' => 100]);
 
         self::assertSame(['http_request'], $policy->tools);
         self::assertSame(30, $policy->run->maxTurns);
         self::assertSame(['tools' => ['http_request'], 'max_turns' => 100], $this->repository->find(2));
-        self::assertEquals($policy, $this->service->forPrincipal($user));
+        self::assertEquals($policy, $this->service->forMember($user));
     }
 
     public function testUpdateMergesWithEarlierOverrides(): void {
-        $user = $this->principal(Role::user());
+        $user = $this->member(Role::user());
         $this->service->update($user, ['tools' => ['http_request']]);
         $policy = $this->service->update($user, ['max_turns' => 5]);
 
@@ -123,6 +123,6 @@ final class PolicyServiceTest extends TestCase {
 
     public function testOwnerPolicyCannotBeChanged(): void {
         $this->expectException(DomainException::class);
-        $this->service->update($this->principal(Role::admin(), 1), ['max_turns' => 5]);
+        $this->service->update($this->member(Role::admin(), 1), ['max_turns' => 5]);
     }
 }

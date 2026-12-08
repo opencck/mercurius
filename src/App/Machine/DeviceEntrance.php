@@ -103,8 +103,8 @@ final class DeviceEntrance {
                 if ($grant === null) {
                     return $this->deny($channel, 'enroll', 'unknown device: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
-                $owner = ($this->isOwner)($grant['principalId']);
-                $machine = $this->machines->add($grant['principalId'], $grant['projectId'], self::name($hello->info['host']), $hello->role, $hello->fingerprint, $hello->key, $hello->info, $owner ? Machine::ACTIVE : Machine::PENDING, $grant['chatId'], $grant['threadId']);
+                $owner = ($this->isOwner)($grant['memberId']);
+                $machine = $this->machines->add($grant['memberId'], $grant['projectId'], self::name($hello->info['host']), $hello->role, $hello->fingerprint, $hello->key, $hello->info, $owner ? Machine::ACTIVE : Machine::PENDING, $grant['chatId'], $grant['threadId']);
                 $new = true;
             } elseif ($machine->status === Machine::REVOKED) {
                 return $this->deny($channel, 'revoked', 'this machine was disconnected: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);

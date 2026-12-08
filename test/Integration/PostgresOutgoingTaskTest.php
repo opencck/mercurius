@@ -18,16 +18,16 @@ use PHPUnit\Framework\Assert;
 final class PostgresOutgoingTaskTest extends AsyncTestCase {
     public function testATaskToAConnectedAgentIsKept(): void {
         $db = TestDatabase::connect();
-        $row = $db->execute("INSERT INTO principals (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
-        $principal = $row['id'] ?? null;
-        Assert::assertIsInt($principal);
+        $row = $db->execute("INSERT INTO members (kind, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
+        $member = $row['id'] ?? null;
+        Assert::assertIsInt($member);
         $name = 'linked-' . bin2hex(random_bytes(4));
 
-        $out = (new PostgresPeerRepository($db))->addOutgoing($name, 'task-1', $principal, 'telegram', '42', 'посчитай', 'TASK_STATE_SUBMITTED');
+        $out = (new PostgresPeerRepository($db))->addOutgoing($name, 'task-1', $member, 'telegram', '42', 'посчитай', 'TASK_STATE_SUBMITTED');
 
         self::assertSame($name, $out->peer);
         $db->execute('DELETE FROM a2a_outgoing WHERE peer = ?', [$name]);
-        $db->execute('DELETE FROM principals WHERE id = ?', [$principal]);
+        $db->execute('DELETE FROM members WHERE id = ?', [$member]);
         $db->close();
     }
 }

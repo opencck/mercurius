@@ -40,15 +40,15 @@ interface ProjectRepository {
      * @param 'read'|'write'|'full' $access
      * @param int|null $by who gave it; null — the owner of the agent
      */
-    public function share(int $projectId, int $principalId, string $access, ?int $by): void;
+    public function share(int $projectId, int $memberId, string $access, ?int $by): void;
 
     /** Takes the access back; false when there was none. */
-    public function unshare(int $projectId, int $principalId): bool;
+    public function unshare(int $projectId, int $memberId): bool;
 
     /** The level a participant was given in the project; null — none. The owner of a project is not its member. */
-    public function memberLevel(int $projectId, int $principalId): ?string;
+    public function memberLevel(int $projectId, int $memberId): ?string;
 
-    /** @return list<array{principalId: int, access: string}> by the time the access was given */
+    /** @return list<array{memberId: int, access: string}> by the time the access was given */
     public function members(int $projectId): array;
 
     /**
@@ -106,9 +106,9 @@ interface ProjectRepository {
      */
     public function rename(int $id, string $name): ?Project;
 
-    public function relation(int $projectId, int $principalId): ?string;
+    public function relation(int $projectId, int $memberId): ?string;
 
-    public function setRelation(int $projectId, int $principalId, string $text): void;
+    public function setRelation(int $projectId, int $memberId, string $text): void;
 
     /** @param string $threadId the forum topic; '' — the chat itself */
     public function active(string $channel, string $chatId, string $threadId = ''): ?Project;

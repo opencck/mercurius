@@ -21,7 +21,7 @@ final class A2aTask {
 
     public function __construct(
         public readonly string $id,
-        public readonly int $principalId,
+        public readonly int $memberId,
         public readonly string $contextId,
         public readonly string $messageId,
         public readonly string $state,

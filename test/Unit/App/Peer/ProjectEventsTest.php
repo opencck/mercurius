@@ -28,18 +28,18 @@ final class ProjectEventsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([]));
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $this->agent = $this->stack->principals->createAgent('helper', Role::user());
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $this->stack->members->createAgent('helper', Role::user());
         $this->projects = new InMemoryProjectRepository();
         $this->events = new ProjectEvents(
             $this->stack->runs,
             $this->stack->conversations,
             $this->stack->transcript,
             $this->projects,
-            $this->stack->principals,
-            function (int $principalId, string $method, array $params): bool {
+            $this->stack->members,
+            function (int $memberId, string $method, array $params): bool {
                 /** @var array{project: mixed, place: mixed, run: int, from: string, text: string, answer: string, status: string, at: string} $params */
-                $this->pushed[] = [$principalId, $method, $params];
+                $this->pushed[] = [$memberId, $method, $params];
                 return true;
             },
         );
@@ -84,11 +84,11 @@ final class ProjectEventsTest extends AsyncTestCase {
         $project = $this->projects->create('Поиск', 'работа');
         $this->projects->activate('telegram', '-100500', $project->id, '4');
         $this->projects->share($project->id, $this->agent->id, 'read', null);
-        $guest = $this->stack->principals->createVisitor('telegram', '555', 'Гость');
+        $guest = $this->stack->members->createVisitor('telegram', '555', 'Гость');
 
         $this->events->finished($this->exchange($this->owner, '-100500', '4', 'Что с откликами?', 'Три.'));
         $this->events->finished($this->exchange($guest, '-100500', '4', 'А у меня?', 'Нет.'));
-        $this->events->posted($this->stack->principals->createAgent('claude', Role::user()), 'Сборка готова', null, $project->id);
+        $this->events->posted($this->stack->members->createAgent('claude', Role::user()), 'Сборка готова', null, $project->id);
 
         $params = array_map(static fn(array $p): array => $p[2], $this->pushed());
         self::assertCount(3, $params);
@@ -141,7 +141,7 @@ final class ProjectEventsTest extends AsyncTestCase {
         // spec: brief/network.md#потоки-мест-для-агентов
         $streams = new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository();
         $this->events->useStreams($streams);
-        $commands = new \OpenCCK\App\Peer\StreamCommands($streams, $this->stack->principals, new \Psr\Log\NullLogger(), $this->projects);
+        $commands = new \OpenCCK\App\Peer\StreamCommands($streams, $this->stack->members, new \Psr\Log\NullLogger(), $this->projects);
         $inTopic = new \Mercurius\Messenger\IncomingMessage('telegram', '-100500', '42', 'owner', 'Owner', '/stream give helper', '1', null, false, new \DateTimeImmutable(), '1', '4', ...\OpenCCK\Test\Support\TelegramFields::of(['is_topic_message' => true]));
         self::assertStringContainsString('дан поток', $commands->handle($this->owner, $inTopic, '/stream', 'give helper'));
         $stream = $streams->of($this->agent->id)[0];
@@ -170,7 +170,7 @@ final class ProjectEventsTest extends AsyncTestCase {
         // spec: brief/network.md#потоки-мест-для-агентов
         $streams = new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository();
         $this->events->useStreams($streams);
-        $commands = new \OpenCCK\App\Peer\StreamCommands($streams, $this->stack->principals, new \Psr\Log\NullLogger(), $this->projects);
+        $commands = new \OpenCCK\App\Peer\StreamCommands($streams, $this->stack->members, new \Psr\Log\NullLogger(), $this->projects);
         $private = new \Mercurius\Messenger\IncomingMessage('telegram', '42', '42', 'owner', 'Owner', '/stream give helper', '2', null, true, new \DateTimeImmutable(), '2');
         self::assertStringContainsString('личка владельца', $commands->handle($this->owner, $private, '/stream', 'give helper'));
         $streams->setSubscribed($streams->of($this->agent->id)[0]->id, true);

@@ -35,7 +35,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
     public function __construct(
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Channel $channel,
         private readonly OwnerDirectory|string $owner,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -43,7 +43,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
 
     /** A machine of a participant waits: the owner decides. */
     public function pending(Machine $m): void {
-        $text = sprintf(t('machine.card'), $this->who($m->principalId), self::about($m), $m->fingerprint);
+        $text = sprintf(t('machine.card'), $this->who($m->memberId), self::about($m), $m->fingerprint);
         $sent = $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->owner), $text, disableLinkPreview: true, buttons: [[
             new Button(t('machine.allow'), sprintf('%s:%d:a', self::PREFIX, $m->id)),
             new Button(t('machine.refuse'), sprintf('%s:%d:r', self::PREFIX, $m->id)),
@@ -64,8 +64,8 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
             return false;
         }
         $machine = $this->machines->byId((int) $match[1]);
-        $presser = $this->principals->findByIdentity($callback->channel, $callback->userId);
-        return $machine !== null && $presser !== null && $presser->id === $machine->principalId;
+        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
+        return $machine !== null && $presser !== null && $presser->id === $machine->memberId;
     }
 
     public function handleCallback(IncomingCallback $callback): void {
@@ -74,7 +74,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
             return;
         }
         $machine = $this->machines->byId((int) $match[1]);
-        $by = $this->principals->findByIdentity($callback->channel, $callback->userId)?->id;
+        $by = $this->members->findByIdentity($callback->channel, $callback->userId)?->id;
         $status = $match[2] === 'a' ? Machine::ACTIVE : Machine::REVOKED;
         if ($machine === null || !$this->machines->setStatus($machine->id, $status, $by)) {
             $this->channel->answerCallback($callback->callbackId, t('machine.decided'));
@@ -119,9 +119,9 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         return $m->role === Machine::ROLE_CHAT ? t('machine.desktop') . ', ' . $about : $about;
     }
 
-    private function who(int $principalId): string {
-        $p = $this->principals->find($principalId);
-        return $p->displayName ?? '#' . $principalId;
+    private function who(int $memberId): string {
+        $p = $this->members->find($memberId);
+        return $p->displayName ?? '#' . $memberId;
     }
 
     private function news(Machine $m, string $text, bool $withButton = true): void {

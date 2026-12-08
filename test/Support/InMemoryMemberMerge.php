@@ -8,9 +8,9 @@ use InvalidArgumentException;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Repository\PrincipalMerge;
+use OpenCCK\Domain\Repository\MemberMerge;
 
-final class InMemoryPrincipalMerge implements PrincipalMerge {
+final class InMemoryMemberMerge implements MemberMerge {
     /** @var list<array{int, int}> */
     public array $merged = [];
     public bool $fail = false;

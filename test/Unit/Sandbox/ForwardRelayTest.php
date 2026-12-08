@@ -36,8 +36,8 @@ final class ForwardRelayTest extends AsyncTestCase {
         $this->setTimeout(10_000);
         $net = new InMemoryMachineNetRepository();
         $machines = new InMemoryMachineRepository();
-        $principals = new InMemoryMemberRepository();
-        $owner = $principals->ensureOwner('telegram', '42', 'Owner');
+        $members = new InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '42', 'Owner');
         $machine = $machines->add($owner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('b', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $hub = new MachineHub();
         [$server, $device] = MemoryDeviceChannel::pair();
@@ -57,7 +57,7 @@ final class ForwardRelayTest extends AsyncTestCase {
         async($session->run(...))->ignore();
         async($fake->run(...))->ignore();
         $hub->attach($machine->id, $session);
-        $door = new MachineDoor($net, $machines, $hub, $principals, new InMemoryCommandAuditRepository(), new NullLogger());
+        $door = new MachineDoor($net, $machines, $hub, $members, new InMemoryCommandAuditRepository(), new NullLogger());
         $address = (string) $door->listen('127.0.0.1:0');
         $context = 'member:' . $owner->id;
         $net->allow($machine->id, $context, 'db.corp', 5432, null);

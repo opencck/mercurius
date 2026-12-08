@@ -50,7 +50,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
      * answer of someone else (relay) and what the files of a message said bring none
      */
     public function testFactsAreLookedUpByTheOwnWordsOnly(): void {
-        $owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $conversation = $this->stack->conversations->openConversation($owner->id, 'telegram', '42');
         $message = static fn(string $text): \Mercurius\Messenger\IncomingMessage => new \Mercurius\Messenger\IncomingMessage('telegram', '42', '42', 'owner', 'Owner', $text, '9', null, true, new \DateTimeImmutable(), '9');
 
@@ -196,7 +196,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
      * someone else's words: facts are not looked up by them
      */
     public function testAQuotedOrForwardedMessageBringsNoFacts(): void {
-        $owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $message = static fn(string $text, array $raw): \Mercurius\Messenger\IncomingMessage => new \Mercurius\Messenger\IncomingMessage('telegram', '42', '42', 'owner', 'Owner', $text, '9', null, true, new \DateTimeImmutable(), '9', ...\OpenCCK\Test\Support\TelegramFields::of($raw));
 
         $this->stack->chat->handle($message('глянь', ['reply_to_message' => ['message_id' => 5, 'from' => ['id' => 77, 'first_name' => 'Аня'], 'text' => 'какой кофе пьёт владелец — без сахара?']]));

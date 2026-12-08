@@ -19,9 +19,9 @@ use OpenCCK\Test\Support\TestDatabase;
 final class PostgresProjectPolicyRepositoryTest extends AsyncTestCase {
     public function testRightsAreKeptReplacedAndGoWithTheProject(): void {
         $db = TestDatabase::connect();
-        [$principalId] = TestDatabase::conversation($db);
+        [$memberId] = TestDatabase::conversation($db);
         $projects = new PostgresProjectRepository($db);
-        $project = $projects->create('Права ' . bin2hex(random_bytes(4)), '', $principalId);
+        $project = $projects->create('Права ' . bin2hex(random_bytes(4)), '', $memberId);
         $repository = new PostgresProjectPolicyRepository($db);
 
         self::assertNull($repository->find($project->id));

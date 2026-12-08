@@ -26,7 +26,7 @@ final class McpSessionsTest extends TestCase {
     protected function setUp(): void {
         $this->listeners = new AgentListeners();
         $this->sessions = new McpSessions(
-            static fn(int $principal, string $fingerprint, EventBuffer $events): NetworkTools => new NetworkTools(
+            static fn(int $member, string $fingerprint, EventBuffer $events): NetworkTools => new NetworkTools(
                 new LocalLink(static fn(array $r): array => [200, ['jsonrpc' => '2.0', 'id' => 1, 'result' => []]], static fn(string $id): ?array => null, static fn(): array => []),
                 $events,
                 static function (string $path): array {

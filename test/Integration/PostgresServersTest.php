@@ -47,7 +47,7 @@ final class PostgresServersTest extends AsyncTestCase {
 
     public function testTheJournalChainHoldsAndBreaksWhenChanged(): void {
         $audit = new PostgresCommandAuditRepository($this->db);
-        $record = ['principal' => $this->owner->id, 'run' => null, 'server' => 'web', 'command' => 'uptime', 'class' => 'read', 'event' => 'start', 'exit' => null, 'ms' => null, 'error' => null];
+        $record = ['member' => $this->owner->id, 'run' => null, 'server' => 'web', 'command' => 'uptime', 'class' => 'read', 'event' => 'start', 'exit' => null, 'ms' => null, 'error' => null];
 
         $first = $audit->append($record);
         $audit->append(['event' => 'done', 'exit' => 0, 'ms' => 12] + $record);

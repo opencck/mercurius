@@ -20,7 +20,7 @@ final class PostgresRunStoreTest extends RunStoreContract {
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
-        [$this->principalId, $this->conversationId] = TestDatabase::conversation($this->db);
+        [$this->memberId, $this->conversationId] = TestDatabase::conversation($this->db);
         $this->runs = new PostgresRunRepository($this->db);
         $this->transcript = new PostgresTranscriptRepository($this->db);
         $this->conversations = new PostgresConversationRepository($this->db);

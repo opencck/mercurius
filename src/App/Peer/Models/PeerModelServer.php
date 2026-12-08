@@ -174,9 +174,9 @@ final class PeerModelServer {
      * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
      * @return int how many running calls stopped
      */
-    public function changed(?int $principalId, ?string $role, bool $stop = true): int {
+    public function changed(?int $memberId, ?string $role, bool $stop = true): int {
         $stopped = 0;
-        foreach ($this->shares->affected($principalId, $role) as $id) {
+        foreach ($this->shares->affected($memberId, $role) as $id) {
             try {
                 $stopped += $stop ? $this->stopTaken($id) : 0;
                 if ($this->tell !== null) {
@@ -184,25 +184,25 @@ final class PeerModelServer {
                 }
             } catch (Throwable $e) {
                 // the others are told all the same; this one reads its list at its next poll or connection
-                $this->logger->warning('A participant was not told that its models changed', ['principal' => $id, 'error' => $e::class]);
+                $this->logger->warning('A participant was not told that its models changed', ['member' => $id, 'error' => $e::class]);
             }
         }
         return $stopped;
     }
 
-    private function stopTaken(int $principalId): int {
-        $running = $this->calls->runningOf($principalId);
+    private function stopTaken(int $memberId): int {
+        $running = $this->calls->runningOf($memberId);
         if ($running === []) {
             return 0;
         }
-        $member = $this->shares->member($principalId);
+        $member = $this->shares->member($memberId);
         $given = [];
         foreach ($member === null ? [] : $this->shares->availableTo($member) as $model) {
             $given[$model->ref . '|' . $model->kind] = true;
         }
         $stopped = 0;
         foreach ($running as $callKey => $call) {
-            if (!isset($given[$call['ref'] . '|' . $call['kind']]) && $this->calls->cancel($principalId, $callKey, 'revoked')) {
+            if (!isset($given[$call['ref'] . '|' . $call['kind']]) && $this->calls->cancel($memberId, $callKey, 'revoked')) {
                 $stopped++;
             }
         }
@@ -257,8 +257,8 @@ final class PeerModelServer {
     }
 
     /** The key, the admission or the grants of a participant were taken back: its calls stop at the provider. */
-    public function revoked(int $principalId): int {
-        return $this->calls->cancelAllOf($principalId, 'revoked');
+    public function revoked(int $memberId): int {
+        return $this->calls->cancelAllOf($memberId, 'revoked');
     }
 
     /**

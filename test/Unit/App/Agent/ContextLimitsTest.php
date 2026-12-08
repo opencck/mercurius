@@ -43,7 +43,7 @@ final class ContextLimitsTest extends AsyncTestCase {
     }
 
     public function testAProjectOverAParticipantOverTheAgentEachValueOnItsOwn(): void {
-        $owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $private = $this->stack->conversations->openConversation($owner->id, 'telegram', '42');
         $this->stack->conversations->setPrivateChat($private, true);
         $group = $this->stack->conversations->openConversation($owner->id, 'telegram', '-100');
@@ -56,7 +56,7 @@ final class ContextLimitsTest extends AsyncTestCase {
         );
 
         self::assertSame([100_000, null], $resolver->of($private), 'the agent\'s');
-        $this->limits->save(ContextLimitRepository::PRINCIPAL, $owner->id, null, 60);
+        $this->limits->save(ContextLimitRepository::MEMBER, $owner->id, null, 60);
         self::assertSame([100_000, 60], $resolver->of($private), 'the participant\'s percent, the agent\'s tokens');
         self::assertSame([100_000, null], $resolver->of($group), 'a group without a project is not anyone\'s private chat');
         $this->limits->save(ContextLimitRepository::PROJECT, 7, 50_000, null);
@@ -64,8 +64,8 @@ final class ContextLimitsTest extends AsyncTestCase {
     }
 
     public function testTheOwnerOfAProjectSetsItsLimitsAndAMemberOnlySeesThem(): void {
-        $owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $member = $this->stack->principals->createAgent('helper', Role::user());
+        $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $member = $this->stack->members->createAgent('helper', Role::user());
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Новости', '');
         $projects->share($project->id, $member->id, 'write', null);
@@ -83,14 +83,14 @@ final class ContextLimitsTest extends AsyncTestCase {
     }
 
     public function testAParticipantSetsTheLimitsOfTheirOwnPrivateChats(): void {
-        $who = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $who = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $prefs = new InMemoryParticipantPrefRepository();
         $tool = new MyPreferencesTool($prefs, new ParticipantClock($prefs, new \DateTimeZone('UTC'), null), $this->limits);
 
         $set = $tool->execute(['compact_percent' => 60], $this->as($who, 'p'));
         self::assertFalse($set->isError, $set->content);
         self::assertStringContainsString(ContextLimits::describe(null, 60), $set->content);
-        self::assertSame([null, 60], $this->limits->get(ContextLimitRepository::PRINCIPAL, $who->id));
+        self::assertSame([null, 60], $this->limits->get(ContextLimitRepository::MEMBER, $who->id));
         self::assertTrue($tool->execute(['context_tokens' => 10], $this->as($who, 'p'))->isError);
     }
 }

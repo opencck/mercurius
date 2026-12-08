@@ -60,7 +60,7 @@ final class WorkerReportTool implements Tool {
         $parentId = $run?->parentRunId;
         $parent = $parentId === null ? null : $this->runs->find($parentId);
         // In a group one conversation serves several participants: the run must also be theirs (or the owner asks).
-        $theirs = $parent !== null && ($parent->principalId === $context->principal->id || $context->principal->isOwner());
+        $theirs = $parent !== null && ($parent->memberId === $context->member->id || $context->member->isOwner());
         if ($run === null || $parent === null || !$theirs || ($parent->id !== $context->runId && $parent->conversationId !== $context->conversationId)) {
             return ToolResult::error(t('delegation.worker_report_tool.takogo_zapuska_vorkera_u_etoy'));
         }

@@ -19,7 +19,7 @@ use function Mercurius\I18n\t;
 final class ApiKeyCommands {
     public function __construct(
         private readonly ApiKeys $keys,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
     ) {}
 
     public function handle(string $argument): string {
@@ -29,7 +29,7 @@ final class ApiKeyCommands {
             return $this->keys->text();
         }
         if ($action === 'new') {
-            $who = $this->principals->find((int) ltrim($parts[1] ?? '0', '#'));
+            $who = $this->members->find((int) ltrim($parts[1] ?? '0', '#'));
             if ($who === null || $who->status !== MemberStatus::Active) {
                 return t('api.keys.usage');
             }

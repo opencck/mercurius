@@ -49,17 +49,17 @@ interface MemberRepository {
     public function formerOwners(): array;
 
     /** The participant's account in a channel (in Telegram, the user id), or null when they have none there. */
-    public function externalId(int $principalId, string $channel): ?string;
+    public function externalId(int $memberId, string $channel): ?string;
 
     /** Gives the participant an identity in a channel; an identity that already exists is kept as it is. */
-    public function bindIdentity(int $principalId, string $channel, string $externalId): void;
+    public function bindIdentity(int $memberId, string $channel, string $externalId): void;
 
     /**
      * spec: brief/participants.md#связь-учётных-записей — the accounts of a participant, one per messenger
      *
      * @return array<string, string> channel => external id, by channel
      */
-    public function identities(int $principalId): array;
+    public function identities(int $memberId): array;
 
     /** The person wrote from this account at this moment; an account of nobody changes nothing. */
     public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void;
@@ -69,13 +69,13 @@ interface MemberRepository {
      *
      * @return list<string>
      */
-    public function lastSeen(int $principalId): array;
+    public function lastSeen(int $memberId): array;
 
     /** The account passes to a participant: added when it is nobody's, taken from its holder otherwise. */
     public function moveIdentity(string $channel, string $externalId, int $to): void;
 
     /** Unbinds the account of a participant in a channel; false — they have none there, or it is their last one. */
-    public function unbindIdentity(int $principalId, string $channel): bool;
+    public function unbindIdentity(int $memberId, string $channel): bool;
 
     /**
      * The member of the account from the configuration: an existing one as it is, else a new administrator (a person).

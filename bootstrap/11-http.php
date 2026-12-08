@@ -44,7 +44,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Mercurius\Messenger\Slack\SlackGateway|null $slackGateway
  * @var string|null $slackSigningSecret
  * @var Mercurius\Messenger\Telegram\UpdateParser $parser
- * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
+ * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\App\Agent\Tool\Messaging\Recipients $recipients
  * @var OpenCCK\App\Agent\RunScheduler $scheduler
  * @var OpenCCK\Infrastructure\Services\ServiceModules $serviceModules
@@ -153,9 +153,9 @@ if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpO
     $mcpBase = rtrim($a2aServer->self, '/');
     $mcpHttpUrl = $mcpBase . '/mcp';
     $mcpStore = new \OpenCCK\Infrastructure\Repository\PostgresMcpOAuthRepository($db);
-    $mcpAgentOf = static function (string $fingerprint) use ($peerRepository, $principals): ?\OpenCCK\Domain\Entity\Member {
-        $id = $peerRepository->principalByFingerprint($fingerprint);
-        $agent = $id === null ? null : $principals->find($id);
+    $mcpAgentOf = static function (string $fingerprint) use ($peerRepository, $members): ?\OpenCCK\Domain\Entity\Member {
+        $id = $peerRepository->memberByFingerprint($fingerprint);
+        $agent = $id === null ? null : $members->find($id);
         return $agent !== null && $agent->type === \OpenCCK\Domain\Entity\MemberType::Agent ? $agent : null;
     };
     $mcpOAuth = new \OpenCCK\App\Mcp\Http\McpOAuth(
@@ -168,11 +168,11 @@ if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpO
     );
     $mcpOAuth->useLog($logger);
     $mcpSessions = new \OpenCCK\App\Mcp\Http\McpSessions(
-        static function (int $principal, string $fingerprint, \Mercurius\Peer\Mcp\EventBuffer $events) use ($a2aServer, $mcpAgentOf): \Mercurius\Peer\Mcp\NetworkTools {
+        static function (int $member, string $fingerprint, \Mercurius\Peer\Mcp\EventBuffer $events) use ($a2aServer, $mcpAgentOf): \Mercurius\Peer\Mcp\NetworkTools {
             // the agent of the key now: a key revoked or moved to another agent ends the work of the session
-            $agent = static function () use ($mcpAgentOf, $fingerprint, $principal): \OpenCCK\Domain\Entity\Member {
+            $agent = static function () use ($mcpAgentOf, $fingerprint, $member): \OpenCCK\Domain\Entity\Member {
                 $agent = $mcpAgentOf($fingerprint);
-                return $agent !== null && $agent->id === $principal ? $agent : throw new \RuntimeException('The key is no longer let in');
+                return $agent !== null && $agent->id === $member ? $agent : throw new \RuntimeException('The key is no longer let in');
             };
             return new \Mercurius\Peer\Mcp\NetworkTools(
                 new \OpenCCK\App\Mcp\Http\LocalLink(
@@ -246,7 +246,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
             // spec: brief/channels.md#сообщение-в-группу-или-тему-по-просьбе — the places are counted at the call
             . "\n\n" . ($places === [] ? \Mercurius\I18n\t('self.channels.no_places') : sprintf(\Mercurius\I18n\t('self.channels.places'), implode('; ', $places)))
             // spec: brief/participants.md#связь-учётных-записей — the person's linked accounts; the owner sees everyone's
-            . "\n\n" . $accountLinks->identities($c->principal)
+            . "\n\n" . $accountLinks->identities($c->member)
             // spec: brief/channels.md#slack-подключение — the messengers connected now, Slack among them when its tokens are set
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.channels.connected'), implode(', ', $messengerChannels));
     },
@@ -274,7 +274,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
                 . ' ' . ($sleepAuto() === [] ? \Mercurius\I18n\t('self.modules.sleep_auto_none') : sprintf(\Mercurius\I18n\t('self.modules.sleep_auto'), implode(', ', $sleepAuto()))));
     },
     // spec: brief/participants.md#свои-роли — the role and its permissions of the one the agent talks to
-    'limits' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.limits') . "\n" . \OpenCCK\App\Service\RoleCatalog::ofMember($c->principal->role) . "\n" . ($c->policy === null ? '—' : json_encode($c->policy->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
+    'limits' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.limits') . "\n" . \OpenCCK\App\Service\RoleCatalog::ofMember($c->member->role) . "\n" . ($c->policy === null ? '—' : json_encode($c->policy->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
     'skills' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.skills'),
     'self_improvement' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.self_improvement'),
     // spec: brief/participants.md#доступ-к-проектам-и-передача — how projects are shared and handed over, on demand
@@ -304,7 +304,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         }
         // spec: brief/models.md#усилие-мышления — the effort of the roles in the context of this conversation, and where it is from
         $meta = $conversations->meta($c->conversationId);
-        $effort = $meta === null ? '' : "\n\n" . $effortCommands->summary($c->principal, $meta);
+        $effort = $meta === null ? '' : "\n\n" . $effortCommands->summary($c->member, $meta);
         // spec: brief/models.md#провайдеры-по-списку-hermes — the names, the billing, what is not connectable yet
         return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.now'), "\n- " . implode("\n- ", $parts)) . $effort . \Mercurius\I18n\t('self.models.peers');
@@ -314,7 +314,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'mail' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.mail') . "\n\n" . sprintf(
         \Mercurius\I18n\t('self.mail.now'),
         $tools->get('mcp_mail_mail_list') !== null ? \Mercurius\I18n\t('self.mail.installed') : \Mercurius\I18n\t('self.mail.not_installed'),
-        $c->principal->role->may(\OpenCCK\Domain\Entity\Permission::Mail) ? \Mercurius\I18n\t('self.mail.power_yes') : \Mercurius\I18n\t('self.mail.power_no'),
+        $c->member->role->may(\OpenCCK\Domain\Entity\Permission::Mail) ? \Mercurius\I18n\t('self.mail.power_yes') : \Mercurius\I18n\t('self.mail.power_no'),
     ),
     // spec: brief/memory.md#словари — where memory keeps what, and the owner's table of words as it is now
     'memory' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.memory') . "\n\n"
@@ -328,13 +328,13 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'work' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.work'),
     // spec: brief/servers.md#ключи-ssh-в-песочнице — how keys are made, brought and used; the caller's keys are read at the call
     'ssh_keys' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($sshKeys): string {
-        $names = $sshKeys === null ? [] : array_map(static fn(\OpenCCK\Domain\Ssh\SshKey $k): string => $k->name . ' ' . $k->fingerprint, $sshKeys->of($c->principal->id));
+        $names = $sshKeys === null ? [] : array_map(static fn(\OpenCCK\Domain\Ssh\SshKey $k): string => $k->name . ' ' . $k->fingerprint, $sshKeys->of($c->member->id));
         return \Mercurius\I18n\t('self.ssh_keys') . ($names === [] ? \Mercurius\I18n\t('tool.ssh_key.none') : implode("\n", $names));
     },
     // spec: brief/skills-mcp.md#подстановка-секретов — the layers of secrets and how a project gets them; in a project its
     //       secret names and what it inherits are read at the call, never values
     'secrets' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($vault, $secretInheritance): string {
-        $context = $c->policy->mcpContext ?? 'member:' . $c->principal->id;
+        $context = $c->policy->mcpContext ?? 'member:' . $c->member->id;
         if (preg_match('~^project:(\d+)$~', $context, $m) !== 1) {
             return \Mercurius\I18n\t('self.secrets');
         }
@@ -352,7 +352,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — how an entry is written and approved; the connections of
     //       the caller's context and their states are read at the call
     'mcp' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($mcpServers, $mcpManager): string {
-        $context = $c->policy->mcpContext ?? 'member:' . $c->principal->id;
+        $context = $c->policy->mcpContext ?? 'member:' . $c->member->id;
         $lines = [];
         foreach ($mcpServers->inContext($context) as $server) {
             $tools = count($mcpManager->tools($server->key()));
@@ -375,7 +375,7 @@ $apiSocket = new \OpenCCK\Infrastructure\API\Handler\ApiSocketHandler($apiGatewa
 // spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients of /connect/ws ride the same gateway
 $deviceChat->useGateway($apiGateway);
 // spec: brief/connections.md#клиент-для-рабочего-стола — a card for an owner whose client is closed goes to a messenger
-$ownerDirectory->useReach(static fn(string $channel, int $principalId): bool => $channel !== \Mercurius\Messenger\Websocket\WebsocketChannel::NAME || $apiGateway->online($principalId));
+$ownerDirectory->useReach(static fn(string $channel, int $memberId): bool => $channel !== \Mercurius\Messenger\Websocket\WebsocketChannel::NAME || $apiGateway->online($memberId));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
     $http,
@@ -404,7 +404,7 @@ if (strtolower($webUrl) !== 'off' && $webAppUrl !== '') {
 if ($telegram->enabled && $deviceHandler !== null && $machineServerKey !== null) {
     $routes[] = ['POST', '/web/telegram', new \OpenCCK\Infrastructure\API\Handler\MiniAppHandler(new \OpenCCK\App\Api\MiniAppEntrance(
         $telegram->token(),
-        $principals,
+        $members,
         $enrollCodes,
         $machineRepository,
         $machineServerKey->fingerprint(),
@@ -414,7 +414,7 @@ if ($telegram->enabled && $deviceHandler !== null && $machineServerKey !== null)
 }
 
 // spec: brief/scheduler.md#как-сделано-задания-по-событию-и-проекты — a signed event starts a job by event
-$routes[] = ['POST', '/hooks/{id:\d+}', new JobHookHandler(new HookReceiver($jobRepository, $jobScheduler, $vault, $principals, $logger))];
+$routes[] = ['POST', '/hooks/{id:\d+}', new JobHookHandler(new HookReceiver($jobRepository, $jobScheduler, $vault, $members, $logger))];
 
 // Prometheus: GET /metrics behind METRICS_TOKEN; without the token the endpoint does not exist.
 /** @var (\Closure(): array{calls: list<array{state: string, error: ?string, calls: int, tokens: int}>, refusals: array<string, int>})|null $givenMetrics */

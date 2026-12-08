@@ -64,7 +64,7 @@ final class ConversationContextToolTest extends TestCase {
         $result = $tool->execute(['action' => 'effort', 'role' => 'main', 'effort' => 'high'], $context);
 
         self::assertFalse($result->isError, $result->content);
-        self::assertSame(['main' => 'high'], $store->get(\OpenCCK\Domain\Agent\EffortScope::principal(1)));
+        self::assertSame(['main' => 'high'], $store->get(\OpenCCK\Domain\Agent\EffortScope::member(1)));
         self::assertStringContainsString('main: high', $tool->execute(['action' => 'effort'], $context)->content);
     }
 }

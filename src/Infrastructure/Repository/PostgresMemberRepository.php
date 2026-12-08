@@ -19,15 +19,15 @@ final class PostgresMemberRepository implements MemberRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
     public function owner(): ?Member {
-        $row = $this->db->query("SELECT id, kind, role, display_name, status FROM principals
+        $row = $this->db->query("SELECT id, kind, role, display_name, status FROM members
              WHERE kind = 'human' AND status = 'active' AND role IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions))
-             ORDER BY id = (SELECT to_principal FROM ownership_transfers ORDER BY at DESC, id DESC LIMIT 1) DESC NULLS LAST, id LIMIT 1")->fetchRow();
+             ORDER BY id = (SELECT to_member FROM ownership_transfers ORDER BY at DESC, id DESC LIMIT 1) DESC NULLS LAST, id LIMIT 1")->fetchRow();
         return $row === null ? null : self::hydrate($row);
     }
 
     public function owners(): array {
         $found = [];
-        foreach ($this->db->query("SELECT id, kind, role, display_name, status FROM principals
+        foreach ($this->db->query("SELECT id, kind, role, display_name, status FROM members
              WHERE kind = 'human' AND status = 'active' AND role IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions)) ORDER BY id") as $row) {
             $found[] = self::hydrate($row);
         }
@@ -39,7 +39,7 @@ final class PostgresMemberRepository implements MemberRepository {
             return 0;
         }
         $count = $this->db->execute(
-            "SELECT count(*) AS n FROM principals WHERE kind = 'human' AND status = 'active' AND role = ANY(?::text[])",
+            "SELECT count(*) AS n FROM members WHERE kind = 'human' AND status = 'active' AND role = ANY(?::text[])",
             ['{' . implode(',', $roles) . '}'],
         )->fetchRow()['n'] ?? 0;
         return is_int($count) ? $count : 0;
@@ -52,7 +52,7 @@ final class PostgresMemberRepository implements MemberRepository {
             return false;
         }
         $row = $this->db->execute(
-            "UPDATE principals SET role = ? WHERE id = ? AND kind = 'human' AND status = 'active' AND role NOT IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions))
+            "UPDATE members SET role = ? WHERE id = ? AND kind = 'human' AND status = 'active' AND role NOT IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions))
              RETURNING id",
             [$role, $to],
         )->fetchRow();
@@ -62,8 +62,8 @@ final class PostgresMemberRepository implements MemberRepository {
     public function formerOwners(): array {
         $former = [];
         foreach ($this->db->query(
-            "SELECT t.from_principal AS id, extract(epoch FROM max(t.at))::bigint AS until FROM ownership_transfers t
-             JOIN principals p ON p.id = t.from_principal WHERE p.role NOT IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions)) GROUP BY t.from_principal",
+            "SELECT t.from_member AS id, extract(epoch FROM max(t.at))::bigint AS until FROM ownership_transfers t
+             JOIN members p ON p.id = t.from_member WHERE p.role NOT IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions)) GROUP BY t.from_member",
         ) as $row) {
             $id = $row['id'] ?? null;
             $until = $row['until'] ?? null;
@@ -75,14 +75,14 @@ final class PostgresMemberRepository implements MemberRepository {
     }
 
     public function find(int $id): ?Member {
-        $row = $this->db->execute('SELECT id, kind, role, display_name, status FROM principals WHERE id = ?', [$id])->fetchRow();
+        $row = $this->db->execute('SELECT id, kind, role, display_name, status FROM members WHERE id = ?', [$id])->fetchRow();
 
         return $row === null ? null : self::hydrate($row);
     }
 
     public function findByIdentity(string $channel, string $externalId): ?Member {
         $row = $this->db->execute(
-            'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN principals p ON p.id = i.principal_id
+            'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN members p ON p.id = i.member_id
              WHERE i.channel = ? AND i.external_id = ?',
             [$channel, $externalId],
         )->fetchRow();
@@ -90,23 +90,23 @@ final class PostgresMemberRepository implements MemberRepository {
         return $row === null ? null : self::hydrate($row);
     }
 
-    public function externalId(int $principalId, string $channel): ?string {
+    public function externalId(int $memberId, string $channel): ?string {
         $row = $this->db->execute(
-            'SELECT external_id FROM channel_identities WHERE principal_id = ? AND channel = ? ORDER BY external_id LIMIT 1',
-            [$principalId, $channel],
+            'SELECT external_id FROM channel_identities WHERE member_id = ? AND channel = ? ORDER BY external_id LIMIT 1',
+            [$memberId, $channel],
         )->fetchRow();
         $id = $row['external_id'] ?? null;
 
         return is_string($id) ? $id : null;
     }
 
-    public function bindIdentity(int $principalId, string $channel, string $externalId): void {
-        $this->db->execute('INSERT INTO channel_identities (channel, external_id, principal_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING', [$channel, $externalId, $principalId]);
+    public function bindIdentity(int $memberId, string $channel, string $externalId): void {
+        $this->db->execute('INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING', [$channel, $externalId, $memberId]);
     }
 
-    public function identities(int $principalId): array {
+    public function identities(int $memberId): array {
         $found = [];
-        foreach ($this->db->execute('SELECT channel, external_id FROM channel_identities WHERE principal_id = ? ORDER BY channel, external_id', [$principalId]) as $row) {
+        foreach ($this->db->execute('SELECT channel, external_id FROM channel_identities WHERE member_id = ? ORDER BY channel, external_id', [$memberId]) as $row) {
             $channel = $row['channel'] ?? null;
             $id = $row['external_id'] ?? null;
             if (is_string($channel) && is_string($id) && !isset($found[$channel])) {
@@ -125,12 +125,12 @@ final class PostgresMemberRepository implements MemberRepository {
         );
     }
 
-    public function lastSeen(int $principalId): array {
+    public function lastSeen(int $memberId): array {
         $channels = [];
         foreach ($this->db->execute(
-            'SELECT channel, max(last_seen_at) AS at FROM channel_identities WHERE principal_id = ? AND last_seen_at IS NOT NULL
+            'SELECT channel, max(last_seen_at) AS at FROM channel_identities WHERE member_id = ? AND last_seen_at IS NOT NULL
              GROUP BY channel ORDER BY at DESC, channel',
-            [$principalId],
+            [$memberId],
         ) as $row) {
             $channel = $row['channel'] ?? null;
             if (is_string($channel)) {
@@ -142,18 +142,18 @@ final class PostgresMemberRepository implements MemberRepository {
 
     public function moveIdentity(string $channel, string $externalId, int $to): void {
         $this->db->execute(
-            'INSERT INTO channel_identities (channel, external_id, principal_id) VALUES (?, ?, ?)
-             ON CONFLICT (channel, external_id) DO UPDATE SET principal_id = EXCLUDED.principal_id',
+            'INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?)
+             ON CONFLICT (channel, external_id) DO UPDATE SET member_id = EXCLUDED.member_id',
             [$channel, $externalId, $to],
         );
     }
 
-    public function unbindIdentity(int $principalId, string $channel): bool {
+    public function unbindIdentity(int $memberId, string $channel): bool {
         // the last account stays: without one the participant could not write at all
         $row = $this->db->execute(
-            'DELETE FROM channel_identities WHERE principal_id = ? AND channel = ?
-             AND (SELECT count(*) FROM channel_identities WHERE principal_id = ? AND channel <> ?) > 0 RETURNING 1 AS gone',
-            [$principalId, $channel, $principalId, $channel],
+            'DELETE FROM channel_identities WHERE member_id = ? AND channel = ?
+             AND (SELECT count(*) FROM channel_identities WHERE member_id = ? AND channel <> ?) > 0 RETURNING 1 AS gone',
+            [$memberId, $channel, $memberId, $channel],
         )->fetchRow();
         return $row !== null;
     }
@@ -163,12 +163,12 @@ final class PostgresMemberRepository implements MemberRepository {
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::OWNER_LOCK]);
             $row = $tx->execute(
-                'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN principals p ON p.id = i.principal_id
+                'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN members p ON p.id = i.member_id
                  WHERE i.channel = ? AND i.external_id = ?',
                 [$channel, $externalId],
             )->fetchRow()
                 ?? $tx->execute(
-                    "INSERT INTO principals (kind, role, display_name) VALUES ('human', 'admin', ?) RETURNING id, kind, role, display_name, status",
+                    "INSERT INTO members (kind, role, display_name) VALUES ('human', 'admin', ?) RETURNING id, kind, role, display_name, status",
                     [$displayName],
                 )->fetchRow();
             if ($row === null) {
@@ -176,7 +176,7 @@ final class PostgresMemberRepository implements MemberRepository {
             }
             $owner = self::hydrate($row);
             $tx->execute(
-                'INSERT INTO channel_identities (channel, external_id, principal_id) VALUES (?, ?, ?)
+                'INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?)
                  ON CONFLICT (channel, external_id) DO NOTHING',
                 [$channel, $externalId, $owner->id],
             );
@@ -198,16 +198,16 @@ final class PostgresMemberRepository implements MemberRepository {
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::OWNER_LOCK, 'a2a:' . $name]);
             $found = $tx->execute(
-                'SELECT p.id FROM channel_identities i JOIN principals p ON p.id = i.principal_id WHERE i.channel = ? AND i.external_id = ?',
+                'SELECT p.id FROM channel_identities i JOIN members p ON p.id = i.member_id WHERE i.channel = ? AND i.external_id = ?',
                 ['a2a', $name],
             )->fetchRow();
             $row = isset($found['id']) && is_int($found['id'])
                 ? $tx->execute(
-                    "UPDATE principals SET role = ?, status = 'active', display_name = ? WHERE id = ? RETURNING id, kind, role, display_name, status",
+                    "UPDATE members SET role = ?, status = 'active', display_name = ? WHERE id = ? RETURNING id, kind, role, display_name, status",
                     [$role->value, $name, $found['id']],
                 )->fetchRow()
                 : $tx->execute(
-                    "INSERT INTO principals (kind, role, display_name, status) VALUES ('agent', ?, ?, 'active') RETURNING id, kind, role, display_name, status",
+                    "INSERT INTO members (kind, role, display_name, status) VALUES ('agent', ?, ?, 'active') RETURNING id, kind, role, display_name, status",
                     [$role->value, $name],
                 )->fetchRow();
             if ($row === null) {
@@ -215,7 +215,7 @@ final class PostgresMemberRepository implements MemberRepository {
             }
             $agent = self::hydrate($row);
             $tx->execute(
-                'INSERT INTO channel_identities (channel, external_id, principal_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING',
+                'INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?) ON CONFLICT (channel, external_id) DO NOTHING',
                 ['a2a', $name, $agent->id],
             );
             $tx->commit();
@@ -233,11 +233,11 @@ final class PostgresMemberRepository implements MemberRepository {
             // Serialises two first messages of the same stranger: one visitor, one card.
             $tx->execute('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::OWNER_LOCK, $channel . ':' . $externalId]);
             $row = $tx->execute(
-                'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN principals p ON p.id = i.principal_id
+                'SELECT p.id, p.kind, p.role, p.display_name, p.status FROM channel_identities i JOIN members p ON p.id = i.member_id
                  WHERE i.channel = ? AND i.external_id = ?',
                 [$channel, $externalId],
             )->fetchRow() ?? $tx->execute(
-                "INSERT INTO principals (kind, role, display_name, status) VALUES ('human', 'reader', ?, 'pending')
+                "INSERT INTO members (kind, role, display_name, status) VALUES ('human', 'reader', ?, 'pending')
                  RETURNING id, kind, role, display_name, status",
                 [$displayName],
             )->fetchRow();
@@ -246,7 +246,7 @@ final class PostgresMemberRepository implements MemberRepository {
             }
             $visitor = self::hydrate($row);
             $tx->execute(
-                'INSERT INTO channel_identities (channel, external_id, principal_id) VALUES (?, ?, ?)
+                'INSERT INTO channel_identities (channel, external_id, member_id) VALUES (?, ?, ?)
                  ON CONFLICT (channel, external_id) DO NOTHING',
                 [$channel, $externalId, $visitor->id],
             );
@@ -261,7 +261,7 @@ final class PostgresMemberRepository implements MemberRepository {
 
     public function decideVisitor(int $id, Role $role, MemberStatus $status): ?Member {
         $row = $this->db->execute(
-            "UPDATE principals SET role = ?, status = ? WHERE id = ? AND status = 'pending'
+            "UPDATE members SET role = ?, status = ? WHERE id = ? AND status = 'pending'
              RETURNING id, kind, role, display_name, status",
             [$role->value, $status->value, $id],
         )->fetchRow();
@@ -276,9 +276,9 @@ final class PostgresMemberRepository implements MemberRepository {
             $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::OWNER_LOCK]);
             // spec: brief/participants.md#свои-роли — an agent is never an owner, and the last owner keeps the role
             $row = $tx->execute(
-                "UPDATE principals SET role = ?, status = ? WHERE id = ? AND (kind = 'human' OR NOT ?::boolean)
+                "UPDATE members SET role = ?, status = ? WHERE id = ? AND (kind = 'human' OR NOT ?::boolean)
                    AND (?::boolean OR NOT (kind = 'human' AND status = 'active' AND role IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions)))
-                        OR EXISTS (SELECT 1 FROM principals o WHERE o.id <> ? AND o.kind = 'human' AND o.status = 'active'
+                        OR EXISTS (SELECT 1 FROM members o WHERE o.id <> ? AND o.kind = 'human' AND o.status = 'active'
                                    AND o.role IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions))))
                  RETURNING id, kind, role, display_name, status",
                 [$role->value, $status->value, $id, $role->isOwner(), $keeps, $id],
@@ -294,7 +294,7 @@ final class PostgresMemberRepository implements MemberRepository {
 
     public function all(): array {
         $found = [];
-        foreach ($this->db->query('SELECT id, kind, role, display_name, status FROM principals ORDER BY id') as $row) {
+        foreach ($this->db->query('SELECT id, kind, role, display_name, status FROM members ORDER BY id') as $row) {
             $found[] = self::hydrate($row);
         }
         return $found;
@@ -306,7 +306,7 @@ final class PostgresMemberRepository implements MemberRepository {
         $kind = $row['kind'] ?? null;
         $role = $row['role'] ?? null;
         if (!is_int($id) || $id < 1 || !is_string($kind) || !is_string($role)) {
-            throw new UnexpectedValueException('Malformed principals row');
+            throw new UnexpectedValueException('Malformed members row');
         }
         $name = isset($row['display_name']) && is_string($row['display_name']) ? $row['display_name'] : null;
         $status = isset($row['status']) && is_string($row['status']) ? MemberStatus::from($row['status']) : MemberStatus::Active;

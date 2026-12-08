@@ -43,25 +43,25 @@ final class ConversationAudience {
     }
 
     /** @return list<string> memory scopes this conversation may read; [] when the conversation is gone */
-    public function scopes(Member $principal, int $conversationId): array {
+    public function scopes(Member $member, int $conversationId): array {
         $meta = $this->conversations->meta($conversationId);
         if ($meta === null) {
             return [];
         }
         // spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the facts of the chat's active project
-        $project = $this->project === null ? null : ($this->project)($principal, $meta->channel, $meta->chatId, $meta->threadId);
-        return Audience::scopes($principal->isOwner(), $principal->id, $meta->channel, $meta->chatId, $this->isPrivate($conversationId), $project);
+        $project = $this->project === null ? null : ($this->project)($member, $meta->channel, $meta->chatId, $meta->threadId);
+        return Audience::scopes($member->isOwner(), $member->id, $meta->channel, $meta->chatId, $this->isPrivate($conversationId), $project);
     }
 
     /**
      * Past conversations this one may search: the owner in a private chat — all of them, anyone else and any group —
      * this chat's only. Null when the conversation is gone.
      */
-    public function history(Member $principal, int $conversationId): ?HistoryScope {
+    public function history(Member $member, int $conversationId): ?HistoryScope {
         $meta = $this->conversations->meta($conversationId);
         if ($meta === null) {
             return null;
         }
-        return $principal->isOwner() && $this->isPrivate($conversationId) ? HistoryScope::all($this->formerOwners === null ? [] : ($this->formerOwners)()) : HistoryScope::chat($meta->channel, $meta->chatId);
+        return $member->isOwner() && $this->isPrivate($conversationId) ? HistoryScope::all($this->formerOwners === null ? [] : ($this->formerOwners)()) : HistoryScope::chat($meta->channel, $meta->chatId);
     }
 }

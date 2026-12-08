@@ -50,7 +50,7 @@ final class MachinesTool implements Tool {
     public function execute(array $args, ToolContext $context): ToolResult {
         $place = $context->policy->mcpContext ?? '';
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
-        $list = $this->machines->inContext($context->principal->id, $projectId);
+        $list = $this->machines->inContext($context->member->id, $projectId);
         if ($list === []) {
             return ToolResult::ok(t('tool.machines.none'));
         }

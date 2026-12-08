@@ -98,7 +98,7 @@ final class SendContentTool implements Tool, GrantKeyed {
             return ToolResult::error($sent);
         }
         if ($sent->success) {
-            $this->recipients->sent(Args::string($args, 'to'), $kind . ': ' . (Args::string($args, 'title') ?? Args::string($args, 'question') ?? ''), $context->principal);
+            $this->recipients->sent(Args::string($args, 'to'), $kind . ': ' . (Args::string($args, 'title') ?? Args::string($args, 'question') ?? ''), $context->member);
         }
         return $sent->success
             ? ToolResult::ok(sprintf(t('tool.send_content.sent'), $kind))

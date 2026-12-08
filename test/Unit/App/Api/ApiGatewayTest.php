@@ -26,7 +26,7 @@ use OpenCCK\Test\Support\RecordingConnection;
  * spec: brief/operations.md#второй-канал-websocket-api
  */
 final class ApiGatewayTest extends AsyncTestCase {
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private ApiKeys $keys;
     private Member $owner;
     /** @var list<IncomingMessage> */
@@ -36,9 +36,9 @@ final class ApiGatewayTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->principals = new InMemoryMemberRepository();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $this->keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->principals);
+        $this->members = new InMemoryMemberRepository();
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
     }
 
     private function gateway(WebsocketChannel $channel): ApiGateway {
@@ -57,23 +57,23 @@ final class ApiGatewayTest extends AsyncTestCase {
     }
 
     public function testARevokedKeyAndARejectedParticipantDoNotConnect(): void {
-        $user = $this->principals->createVisitor('telegram', '77', 'Вася');
-        $this->principals->decideVisitor($user->id, Role::user(), MemberStatus::Active);
+        $user = $this->members->createVisitor('telegram', '77', 'Вася');
+        $this->members->decideVisitor($user->id, Role::user(), MemberStatus::Active);
         $key = $this->keys->issue($user, '');
         self::assertNotNull($this->keys->authenticate('Bearer ' . $key));
 
-        $this->principals->setRole($user->id, Role::user(), MemberStatus::Rejected);
+        $this->members->setRole($user->id, Role::user(), MemberStatus::Rejected);
         self::assertNull($this->keys->authenticate('Bearer ' . $key), 'a rejected participant');
 
-        $this->principals->setRole($user->id, Role::user(), MemberStatus::Active);
+        $this->members->setRole($user->id, Role::user(), MemberStatus::Active);
         self::assertTrue($this->keys->revoke(1));
         self::assertNull($this->keys->authenticate('Bearer ' . $key), 'a revoked key');
     }
 
     public function testARevokedKeyClosesItsOpenConnectionsAndTheNextFrameIsNotTaken(): void {
         $gateway = $this->gateway(new WebsocketChannel());
-        $user = $this->principals->createVisitor('telegram', '77', 'Вася');
-        $this->principals->decideVisitor($user->id, Role::user(), MemberStatus::Active);
+        $user = $this->members->createVisitor('telegram', '77', 'Вася');
+        $this->members->decideVisitor($user->id, Role::user(), MemberStatus::Active);
         $first = $this->keys->session('Bearer ' . $this->keys->issue($user, 'laptop'));
         $second = $this->keys->session('Bearer ' . $this->keys->issue($user, 'phone'));
         self::assertNotNull($first);
@@ -97,7 +97,7 @@ final class ApiGatewayTest extends AsyncTestCase {
 
         $gateway->frame($phone, '{"type":"message","text":"три"}');
         self::assertCount(2, $this->messages);
-        $this->principals->setRole($user->id, Role::user(), MemberStatus::Rejected);
+        $this->members->setRole($user->id, Role::user(), MemberStatus::Rejected);
         $gateway->frame($phone, '{"type":"message","text":"четыре"}');
         self::assertCount(2, $this->messages, 'a participant who is no longer active is not heard');
         self::assertSame(['laptop', 'phone'], $closed->getArrayCopy());
@@ -110,7 +110,7 @@ final class ApiGatewayTest extends AsyncTestCase {
 
         $session = $gateway->open($this->owner, $client);
         self::assertSame('ws:p' . $this->owner->id, $session->chatId);
-        self::assertSame($this->owner->id, $this->principals->findByIdentity('ws', 'p' . $this->owner->id)?->id, 'the participant has an identity in the channel');
+        self::assertSame($this->owner->id, $this->members->findByIdentity('ws', 'p' . $this->owner->id)?->id, 'the participant has an identity in the channel');
 
         $gateway->frame($session, '{"type":"message","text":"привет"}');
         self::assertCount(1, $this->messages);
@@ -134,7 +134,7 @@ final class ApiGatewayTest extends AsyncTestCase {
     }
 
     public function testTheOwnerIssuesListsAndRevokesKeysByCommand(): void {
-        $commands = new ApiKeyCommands($this->keys, $this->principals);
+        $commands = new ApiKeyCommands($this->keys, $this->members);
 
         $answer = $commands->handle('new 1 телефон');
         self::assertMatchesRegularExpression('~mk_[0-9a-f]{48}~', $answer);

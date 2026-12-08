@@ -61,7 +61,7 @@ final class ProjectArchive {
         private readonly ProjectPrefRepository $prefs,
         private readonly ApprovalRepository $approvals,
         private readonly JobRepository $jobs,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly string $folder,
         private readonly ?Sandbox $sandbox = null,
         private readonly ?Closure $limitsOf = null,
@@ -93,17 +93,17 @@ final class ProjectArchive {
             )),
             'grants' => array_values(array_unique(array_map(
                 static fn(\OpenCCK\Domain\Agent\Grant $g): string => self::arealess($g->key, $project->id),
-                array_filter($this->approvals->grants($project->ownerId ?? $this->principals->owner()?->id), static fn(\OpenCCK\Domain\Agent\Grant $g): bool => $g->conversationId === null && self::inArea($g->key, $project->id)),
+                array_filter($this->approvals->grants($project->ownerId ?? $this->members->owner()?->id), static fn(\OpenCCK\Domain\Agent\Grant $g): bool => $g->conversationId === null && self::inArea($g->key, $project->id)),
             ))),
             'jobs' => array_map(static fn(Job $j): array => [
                 'title' => $j->title, 'prompt' => $j->prompt, 'schedule' => $j->schedule, 'status' => $j->status,
                 'hook_filter' => $j->hookFilter, 'model_role' => $j->modelRole, 'watch_url' => $j->watchUrl,
             ], $this->jobs->ofProjects([$project->id])),
-            'subscriptions' => array_values(array_filter(array_map(fn(int $id): ?string => $this->principals->find($id)?->displayName, $this->links?->subscribers($project->id) ?? []))),
+            'subscriptions' => array_values(array_filter(array_map(fn(int $id): ?string => $this->members->find($id)?->displayName, $this->links?->subscribers($project->id) ?? []))),
             'mailboxes' => $this->mailboxes === null ? [] : ($this->mailboxes)('project:' . $project->id),
             'secrets' => array_map(static fn(array $s): array => ['name' => $s['name'], 'site' => $s['site']], $this->vault?->projectNames($project->id) ?? []),
         ];
-        $owner = $project->ownerId ?? $this->principals->owner()?->id;
+        $owner = $project->ownerId ?? $this->members->owner()?->id;
         $folder = $owner === null ? '' : $this->pack($owner, $project->id, $cancellation);
         $json = json_encode(['format' => self::FORMAT, 'version' => 1, 'source' => $project->id, 'manifest' => $manifest, 'folder' => base64_encode($folder)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         if (!is_dir($this->folder) && !mkdir($this->folder, 0700, true) && !is_dir($this->folder)) {
@@ -176,9 +176,9 @@ final class ProjectArchive {
         }
         $subscribed = [];
         foreach (self::strings($m, 'subscriptions') as $agent) {
-            foreach ($this->principals->all() as $principal) {
-                if ($principal->isAgent() && $principal->displayName === $agent) {
-                    $this->links?->subscribe($project->id, $principal->id);
+            foreach ($this->members->all() as $member) {
+                if ($member->isAgent() && $member->displayName === $agent) {
+                    $this->links?->subscribe($project->id, $member->id);
                     $subscribed[] = $agent;
                 }
             }
@@ -211,7 +211,7 @@ final class ProjectArchive {
         } catch (InvalidArgumentException) {
             return false;
         }
-        $chat = \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->principals->externalId($who->id, $this->home)) ?? '';
+        $chat = \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->members->externalId($who->id, $this->home)) ?? '';
         // an imported text comes from outside: its runs carry that mark until the owner trusts the job
         $job = $this->jobs->create($who->id, $this->home, $chat, $title, $prompt, (string) $parsed, null, 'project import');
         $this->jobs->setProject($job->id, $project->id);

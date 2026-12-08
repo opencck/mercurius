@@ -30,8 +30,8 @@ final class ProjectFoldersTest extends TestCase {
             /** @param \ArrayObject<int, string> $log */
             public function __construct(private readonly int $parts, private readonly bool $unpacks, private readonly \ArrayObject $log) {}
 
-            public function exec(int $principalId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome {
-                $this->log->append(sprintf('exec %d %s', $principalId, explode('-', $callId)[1]));
+            public function exec(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome {
+                $this->log->append(sprintf('exec %d %s', $memberId, explode('-', $callId)[1]));
                 $out = match (true) {
                     str_contains($callId, '-pack-') => $this->parts === 0 ? 'none' : 'parts ' . $this->parts,
                     str_contains($callId, '-unpack-') => $this->unpacks ? 'unpacked' : '',
@@ -40,27 +40,27 @@ final class ProjectFoldersTest extends TestCase {
                 return new CommandOutcome(0, $out . "\n", $this->unpacks ? '' : 'tar: broken', false, false, 1);
             }
 
-            public function fetch(int $principalId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {
+            public function fetch(int $memberId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {
                 if ($maxBytes > 25_000_000) {
                     throw new RuntimeException('max_bytes must be up to 25000000');
                 }
-                $this->log->append(sprintf('fetch %d %s', $principalId, basename($path)));
+                $this->log->append(sprintf('fetch %d %s', $memberId, basename($path)));
                 return 'bytes of ' . basename($path);
             }
 
-            public function put(int $principalId, SandboxLimits $limits, string $path, string $bytes, Cancellation $cancellation): void {
-                $this->log->append(sprintf('put %d %s', $principalId, basename($path)));
+            public function put(int $memberId, SandboxLimits $limits, string $path, string $bytes, Cancellation $cancellation): void {
+                $this->log->append(sprintf('put %d %s', $memberId, basename($path)));
             }
 
-            public function read(int $principalId, SandboxLimits $limits, string $path, int $startLine, int $maxLines, Cancellation $cancellation): array {
+            public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines, Cancellation $cancellation): array {
                 throw new RuntimeException('not used');
             }
 
-            public function write(int $principalId, SandboxLimits $limits, string $path, string $content, Cancellation $cancellation): void {}
+            public function write(int $memberId, SandboxLimits $limits, string $path, string $content, Cancellation $cancellation): void {}
 
-            public function replace(int $principalId, SandboxLimits $limits, string $path, string $old, string $new, Cancellation $cancellation): void {}
+            public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new, Cancellation $cancellation): void {}
 
-            public function list(int $principalId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {
+            public function list(int $memberId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {
                 return [];
             }
         };

@@ -35,14 +35,14 @@ final class SpendGuard {
      *
      * spec: brief/participants.md#несколько-пользователей — each participant has their own spend and cap
      */
-    public function exceeded(?int $principalId = null, float $participantCap = 0.0): ?string {
-        if ($this->dailyCap <= 0.0 && $this->monthlyCap <= 0.0 && ($participantCap <= 0.0 || $principalId === null)) {
+    public function exceeded(?int $memberId = null, float $participantCap = 0.0): ?string {
+        if ($this->dailyCap <= 0.0 && $this->monthlyCap <= 0.0 && ($participantCap <= 0.0 || $memberId === null)) {
             return null;
         }
         try {
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-            if ($principalId !== null && $participantCap > 0.0) {
-                $own = $this->spend->spentBy($principalId, $now->setTime(0, 0));
+            if ($memberId !== null && $participantCap > 0.0) {
+                $own = $this->spend->spentBy($memberId, $now->setTime(0, 0));
                 if ($own >= $participantCap) {
                     return sprintf(t('agent.spend_guard.participant_cap'), $participantCap, $own);
                 }

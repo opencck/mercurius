@@ -45,15 +45,15 @@ final class ProjectJobsTest extends AsyncTestCase {
 
     private function scheduler(ScriptedLlm $llm): JobScheduler {
         $this->stack = new AgentStack($llm);
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $this->agent = $this->stack->principals->createAgent('helper', Role::user());
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $this->stack->members->createAgent('helper', Role::user());
         $scheduler = new JobScheduler(
             $this->jobs,
             $this->stack->loop,
             $this->stack->runs,
             $this->stack->transcript,
             $this->stack->conversations,
-            $this->stack->principals,
+            $this->stack->members,
             $this->stack->policies,
             $this->stack->registry,
             $this->stack->channel,
@@ -88,7 +88,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         $scheduler->tick(true);
 
         $run = $this->stack->runs->find(1);
-        self::assertSame($this->owner->id, $run?->principalId, 'the project is the owner\'s: the run is theirs, with their sandbox and browser profile');
+        self::assertSame($this->owner->id, $run?->memberId, 'the project is the owner\'s: the run is theirs, with their sandbox and browser profile');
         self::assertStringContainsString('Поиск', $this->stack->llm->requests[0]->messages[0]->content ?? '', 'the run knows its project');
         self::assertNull($this->projects->active(JobScheduler::CHANNEL, 'job-1-1'), 'the run is unbound from the project when it ends');
         self::assertSame($this->owner->id, $this->told[0][0], 'no topic: the report goes to the owner of the project');
@@ -112,7 +112,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         foreach ($runs as $run) {
             $byScope[(string) $run?->effortScope] = $run?->role;
         }
-        self::assertSame(['project:' . $project->id => 'cheap', 'principal:' . $this->owner->id => 'main'], $byScope);
+        self::assertSame(['project:' . $project->id => 'cheap', 'member:' . $this->owner->id => 'main'], $byScope);
     }
 
     /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a job of a project gets its connections */
@@ -236,7 +236,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         $tool = $this->create($scheduler);
         $args = ['title' => 'Отклики', 'prompt' => 'Сделай отклики', 'schedule' => 'every:60', 'project' => 'Поиск'];
 
-        $prepared = $tool->prepare($args, $this->agent, $this->stack->policies->forPrincipal($this->agent), new NullCancellation());
+        $prepared = $tool->prepare($args, $this->agent, $this->stack->policies->forMember($this->agent), new NullCancellation());
         self::assertIsArray($prepared);
         self::assertSame(DangerClass::Irreversible, $tool->danger($prepared), 'the job will run in the name of the project\'s owner: the owner of the agent sees it first');
         self::assertSame('job-create:project:' . $project->id, $tool->grantKey($prepared));
@@ -246,7 +246,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         self::assertSame($project->id, $job->projectId);
         self::assertTrue($job->trusted, 'the owner saw the job on the card: saved grants apply in its runs');
 
-        $own = $tool->prepare($args, $this->owner, $this->stack->policies->forPrincipal($this->owner), new NullCancellation());
+        $own = $tool->prepare($args, $this->owner, $this->stack->policies->forMember($this->owner), new NullCancellation());
         self::assertIsArray($own);
         self::assertSame(DangerClass::Write, $tool->danger($own), 'the owner of the project sets its jobs without a card');
     }
@@ -257,9 +257,9 @@ final class ProjectJobsTest extends AsyncTestCase {
         $tool = $this->create($scheduler);
         $args = ['title' => 'Отклики', 'prompt' => 'Сделай отклики', 'schedule' => 'every:60', 'project' => 'Поиск'];
 
-        self::assertIsString($tool->prepare($args, $this->agent, $this->stack->policies->forPrincipal($this->agent), new NullCancellation()), 'a stranger to the project');
+        self::assertIsString($tool->prepare($args, $this->agent, $this->stack->policies->forMember($this->agent), new NullCancellation()), 'a stranger to the project');
         $this->projects->share($project->id, $this->agent->id, 'read', null);
-        self::assertIsString($tool->prepare($args, $this->agent, $this->stack->policies->forPrincipal($this->agent), new NullCancellation()), 'read does not set jobs');
+        self::assertIsString($tool->prepare($args, $this->agent, $this->stack->policies->forMember($this->agent), new NullCancellation()), 'read does not set jobs');
     }
 
     public function testTheOwnerOfAProjectSeesItsJobsAndPutsAJobIntoIt(): void {
@@ -271,7 +271,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         self::assertFalse($manage->execute(['action' => 'to_project', 'id' => $job->id, 'project' => 'Поиск'], $this->as($this->owner, 'telegram'))->isError);
         self::assertSame($project->id, $this->jobs->find($job->id)?->projectId);
 
-        $member = $this->stack->principals->createAgent('second', Role::user());
+        $member = $this->stack->members->createAgent('second', Role::user());
         self::assertStringNotContainsString('Отклики', $manage->execute(['action' => 'list'], $this->as($member))->content);
         $this->projects->share($project->id, $member->id, 'write', null);
         self::assertStringContainsString('Отклики', $manage->execute(['action' => 'list'], $this->as($member))->content, 'a member sees the jobs of the project');
@@ -295,7 +295,7 @@ final class ProjectJobsTest extends AsyncTestCase {
         self::assertSame(['42', '7'], $scheduler->homeOf(sprintf('job-%d-1', $plain->id)));
         self::assertNull($scheduler->homeOf('job-999-1'));
 
-        $recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($this->stack->principals, 'telegram');
+        $recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($this->stack->members, 'telegram');
         $recipients->useHome(static fn(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?array => $meta->channel === JobScheduler::CHANNEL ? $scheduler->homeOf($meta->chatId) : null);
         $conversation = $this->stack->conversations->openConversation($this->owner->id, JobScheduler::CHANNEL, sprintf('job-%d-3', $inTopic->id));
         $context = new ToolContext(1, $conversation, $this->owner, new NullCancellation());
@@ -343,13 +343,13 @@ final class ProjectJobsTest extends AsyncTestCase {
     public function testAJobOfAProjectRunsAtTenByTheProjectsZoneNotItsOwners(): void {
         // spec: brief/scheduler.md#часовой-пояс-проекта
         $this->stack = new AgentStack(new ScriptedLlm([]));
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $people = new \OpenCCK\Test\Support\InMemoryParticipantPrefRepository();
         $people->save($this->owner->id, 'Europe/Moscow', null);
         $projectPrefs = new \OpenCCK\Test\Support\InMemoryProjectPrefRepository();
         $clock = new \OpenCCK\App\Job\ParticipantClock($people, new DateTimeZone('UTC'), null);
         $clock->useProjects($projectPrefs);
-        $scheduler = new JobScheduler($this->jobs, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations, $this->stack->principals, $this->stack->policies, $this->stack->registry, $this->stack->channel, 'test/model', new DateTimeZone('UTC'), null, new NullLogger(), fn(): DateTimeImmutable => $this->now, clock: $clock);
+        $scheduler = new JobScheduler($this->jobs, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations, $this->stack->members, $this->stack->policies, $this->stack->registry, $this->stack->channel, 'test/model', new DateTimeZone('UTC'), null, new NullLogger(), fn(): DateTimeImmutable => $this->now, clock: $clock);
         $scheduler->useProjects($this->projects);
         $project = $this->projects->create('Таиланд', '');
         $edit = new \OpenCCK\App\Agent\Tool\Projects\ProjectEditTool($this->projects, $this->stack->conversations);

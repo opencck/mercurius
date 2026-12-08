@@ -34,7 +34,7 @@ final class MemoryCommandsTest extends AsyncTestCase {
         $aliases = new \Mercurius\Memory\App\Aliases(new \Mercurius\Memory\Infrastructure\InMemoryAliasStore(), $analyzer, $this->store, new ContentScreen());
         $this->probes = new \Mercurius\Memory\Infrastructure\InMemoryProbes();
         $commands = new MemoryCommands($this->store, $this->proposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), null, $aliases, probes: $this->probes);
-        $this->chat = new ChatService(new AccessService($this->stack->principals, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, memory: $commands);
+        $this->chat = new ChatService(new AccessService($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, memory: $commands);
     }
 
     private function lastReply(): string {
@@ -44,7 +44,7 @@ final class MemoryCommandsTest extends AsyncTestCase {
 
     public function testOverviewShowsFactsCoreAndPending(): void {
         $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер pve-01 в Хельсинки', ['pve-01'], 0.8, Fact::OWNER_SAID, null);
-        $this->store->addFact('principal:9', Fact::KNOWLEDGE, 'Чужой факт', ['чуж'], 0.8, Fact::OWNER_SAID, null);
+        $this->store->addFact('member:9', Fact::KNOWLEDGE, 'Чужой факт', ['чуж'], 0.8, Fact::OWNER_SAID, null);
         $this->store->setCore('profile', 'Любит короткие ответы');
         // a new fact is written at once: what waits is a change
         $this->proposals->propose(Proposal::CHANGE, $fact->id, 'Кофе без сахара', 'сказал', ['owner'], null, null);

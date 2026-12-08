@@ -44,13 +44,13 @@ final class Vault {
 
     /** Who stored the secret; null — no such secret, or its author is gone. */
     public function authorOf(string $name): ?int {
-        return $this->secrets->find($name)['principal'] ?? null;
+        return $this->secrets->find($name)['member'] ?? null;
     }
 
     /** Whether the reader may use the secret as their own, without opening it. */
     public function readable(string $name, Member $reader): bool {
         $secret = $this->secrets->find($name);
-        return $secret !== null && $this->mayRead($secret['principal'], $reader);
+        return $secret !== null && $this->mayRead($secret['member'], $reader);
     }
 
     /** A host fits a secret given for a site: the site itself or a name under it. */
@@ -71,7 +71,7 @@ final class Vault {
         if ($secret === null || !self::hostFits($host, $secret['site'])) {
             return null;
         }
-        return $secret['principal'] ?? 0;
+        return $secret['member'] ?? 0;
     }
 
     /** The value of a secret of the project, for a request to its site; the caller has checked the right to work in the project. */
@@ -148,7 +148,7 @@ final class Vault {
             return [(string) self::known($project), self::LAYER_PROJECT];
         }
         $personal = $owner ? $this->secrets->find($name) : null;
-        $owned = $personal !== null && $personal['principal'] === $ownerId ? $this->decrypt($personal) : null;
+        $owned = $personal !== null && $personal['member'] === $ownerId ? $this->decrypt($personal) : null;
         if ($owned !== null && $owned !== '') {
             return [(string) self::known($owned), self::LAYER_OWNER];
         }
@@ -206,7 +206,7 @@ final class Vault {
         $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
         $existing = $replace ? $this->secrets->find($name) : null;
         if ($existing !== null) {
-            if (!$this->mayRead($existing['principal'], $author)) {
+            if (!$this->mayRead($existing['member'], $author)) {
                 throw new DomainException(sprintf(t('repository.postgres_secret.sekret_uzhe_est'), $name));
             }
             $this->secrets->replace($name, $kind, $nonce, sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($value, mb_strtolower($name), $nonce, $key));
@@ -238,7 +238,7 @@ final class Vault {
     public function names(Member $reader): array {
         $found = [];
         foreach ($this->secrets->all() as $secret) {
-            if ($this->mayRead($secret['principal'], $reader)) {
+            if ($this->mayRead($secret['member'], $reader)) {
                 $found[] = ['name' => $secret['name'], 'kind' => $secret['kind']];
             }
         }
@@ -247,7 +247,7 @@ final class Vault {
 
     public function remove(string $name, Member $who): bool {
         $secret = $this->secrets->find($name);
-        if ($secret === null || !$this->mayRead($secret['principal'], $who)) {
+        if ($secret === null || !$this->mayRead($secret['member'], $who)) {
             return false;
         }
         return $this->secrets->delete($name);
@@ -266,12 +266,12 @@ final class Vault {
         return $author === $reader->id || ($reader->isOwner() && ($this->hidden === null || !($this->hidden)($author)));
     }
 
-    /** @param array{id: int, name: string, kind: string, nonce: string, ciphertext: string, principal: ?int}|null $secret */
+    /** @param array{id: int, name: string, kind: string, nonce: string, ciphertext: string, member: ?int}|null $secret */
     private function open(?array $secret, Member $reader): ?string {
-        return $secret === null || !$this->mayRead($secret['principal'], $reader) ? null : $this->decrypt($secret);
+        return $secret === null || !$this->mayRead($secret['member'], $reader) ? null : $this->decrypt($secret);
     }
 
-    /** @param array{id: int, name: string, kind: string, nonce: string, ciphertext: string, principal: ?int, site?: string}|null $secret */
+    /** @param array{id: int, name: string, kind: string, nonce: string, ciphertext: string, member: ?int, site?: string}|null $secret */
     private function decrypt(?array $secret): ?string {
         if ($secret === null || $this->key === null) {
             return null;

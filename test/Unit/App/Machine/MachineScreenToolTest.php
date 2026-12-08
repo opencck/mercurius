@@ -39,7 +39,7 @@ use function Amp\async;
  */
 final class MachineScreenToolTest extends AsyncTestCase {
     private InMemoryMachineRepository $machines;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private InMemoryCommandAuditRepository $audit;
     private MachineHub $hub;
     private FakeSandbox $sandbox;
@@ -56,18 +56,18 @@ final class MachineScreenToolTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->machines = new InMemoryMachineRepository();
-        $this->principals = new InMemoryMemberRepository();
+        $this->members = new InMemoryMemberRepository();
         $this->audit = new InMemoryCommandAuditRepository();
         $this->hub = new MachineHub();
         $this->sandbox = new FakeSandbox();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
-        $this->roman = $this->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->members->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $look = function (string $png, string $question, ToolContext $context): array {
             $this->looked[] = $question;
             return ['text' => 'A window "Notes" with a button Save at 640,410.', 'model' => 'vision-x', 'error' => null];
         };
-        $this->tool = new MachineScreenTool(new MachineScreen($this->hub), new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->principals, $this->audit, $this->sandbox, $look, new NullLogger());
+        $this->tool = new MachineScreenTool(new MachineScreen($this->hub), new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->members, $this->audit, $this->sandbox, $look, new NullLogger());
     }
 
     private function machine(Member $holder): Machine {

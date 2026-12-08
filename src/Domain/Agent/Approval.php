@@ -14,7 +14,7 @@ final class Approval {
         public readonly int $id,
         public readonly int $runId,
         public readonly string $callId,
-        public readonly int $principalId,
+        public readonly int $memberId,
         public readonly string $tool,
         public readonly string $summary,
         public readonly ?string $grantKey,

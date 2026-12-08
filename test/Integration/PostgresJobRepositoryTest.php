@@ -18,12 +18,12 @@ use OpenCCK\Test\Support\TestDatabase;
 final class PostgresJobRepositoryTest extends AsyncTestCase {
     private PostgresConnection $db;
     private PostgresJobRepository $jobs;
-    private int $principalId;
+    private int $memberId;
 
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
-        [$this->principalId] = TestDatabase::conversation($this->db);
+        [$this->memberId] = TestDatabase::conversation($this->db);
         $this->jobs = new PostgresJobRepository($this->db);
     }
 
@@ -34,8 +34,8 @@ final class PostgresJobRepositoryTest extends AsyncTestCase {
 
     public function testAJobIsClaimedOnceAndAOneOffEndsAfterItsRun(): void {
         $now = new DateTimeImmutable('2026-11-17 10:00 UTC');
-        $every = $this->jobs->create($this->principalId, 'telegram', '42', 'Диск', 'Проверь диск', 'every:60', $now->modify('-1 minute'));
-        $once = $this->jobs->create($this->principalId, 'telegram', '42', 'Вода', 'Напомни', 'once:2026-11-17T09:59:00Z', $now->modify('-1 minute'));
+        $every = $this->jobs->create($this->memberId, 'telegram', '42', 'Диск', 'Проверь диск', 'every:60', $now->modify('-1 minute'));
+        $once = $this->jobs->create($this->memberId, 'telegram', '42', 'Вода', 'Напомни', 'once:2026-11-17T09:59:00Z', $now->modify('-1 minute'));
 
         self::assertSame([$every->id, $once->id], array_map(static fn(Job $j): int => $j->id, $this->jobs->due($now, 5)));
         self::assertTrue($this->jobs->claim($every->id, $now, $now->modify('+60 minutes')));
@@ -55,8 +55,8 @@ final class PostgresJobRepositoryTest extends AsyncTestCase {
     }
 
     public function testAJobByEventTakesEachDeliveryOnceAndStaysActive(): void {
-        $job = $this->jobs->create($this->principalId, 'telegram', '42', 'PR', 'Разбери', Schedule::EVENT, null);
-        $timed = $this->jobs->create($this->principalId, 'telegram', '42', 'Время', 'x', 'every:60', new DateTimeImmutable());
+        $job = $this->jobs->create($this->memberId, 'telegram', '42', 'PR', 'Разбери', Schedule::EVENT, null);
+        $timed = $this->jobs->create($this->memberId, 'telegram', '42', 'Время', 'x', 'every:60', new DateTimeImmutable());
 
         self::assertFalse($this->jobs->bindHook($timed->id, 'gh-hook'), 'only a job by event takes a webhook');
         self::assertTrue($this->jobs->bindHook($job->id, 'gh-hook'));
@@ -79,18 +79,18 @@ final class PostgresJobRepositoryTest extends AsyncTestCase {
     }
 
     public function testAJobKeepsItsOriginAndTheTrustOfTheOwner(): void {
-        $job = $this->jobs->create($this->principalId, 'telegram', '42', 'Цена', 'Сообщи цену', 'every:60', new DateTimeImmutable(), 'http_request');
+        $job = $this->jobs->create($this->memberId, 'telegram', '42', 'Цена', 'Сообщи цену', 'every:60', new DateTimeImmutable(), 'http_request');
         self::assertSame('http_request', $job->origin);
         self::assertFalse($job->trusted);
 
         self::assertTrue($this->jobs->setTrusted($job->id, true));
         self::assertTrue($this->jobs->find($job->id)?->trusted);
-        self::assertNull($this->jobs->create($this->principalId, 'telegram', '42', 'Сводка', 'Пришли', 'every:60', null)->origin);
+        self::assertNull($this->jobs->create($this->memberId, 'telegram', '42', 'Сводка', 'Пришли', 'every:60', null)->origin);
     }
 
     public function testThePlaceOfTheReportIsKeptAndResetToTheDefault(): void {
         // spec: brief/scheduler.md#место-итога-задания
-        $job = $this->jobs->create($this->principalId, 'telegram', '-100500', 'Курс', 'Узнай', 'every:60', null, threadId: '577');
+        $job = $this->jobs->create($this->memberId, 'telegram', '-100500', 'Курс', 'Узнай', 'every:60', null, threadId: '577');
         self::assertSame(Job::DELIVER_DEFAULT, $job->deliver);
 
         self::assertTrue($this->jobs->setDelivery($job->id, Job::DELIVER_CHAT, '-100600', '12'));

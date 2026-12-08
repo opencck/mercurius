@@ -47,7 +47,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         private readonly MachineConsole $console,
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
     ) {}
 
     public function definition(): ToolDefinition {
@@ -76,8 +76,8 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
      * The machine of the run's context, by number or name, fixed before the card: its number, who holds it and who
      * calls go into the arguments the card shows and the grant is keyed by.
      */
-    public function prepare(array $args, Member $principal, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
-        return (new MachineTarget($this->machines, $this->hub))->fix($args, Args::string($args, 'machine') ?? '', $principal, $policy);
+    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
+        return (new MachineTarget($this->machines, $this->hub))->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
     }
 
     public function danger(array $args): DangerClass {
@@ -136,7 +136,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
     /** The holder of the machine decides; the owner of the agent — about their own machines. */
     public function decider(array $args): ?Member {
         $holder = Args::int($args, 'holder');
-        return $holder === null ? null : $this->principals->find($holder);
+        return $holder === null ? null : $this->members->find($holder);
     }
 
     /** Another participant's machine says what it wants: its output is outside data for this run (Б7). */
@@ -154,10 +154,10 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
-        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->principalId !== Args::int($args, 'holder')) {
+        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->memberId !== Args::int($args, 'holder')) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
-        [$ok, $text] = $this->console->run($context->principal, $context->runId, $machine, [
+        [$ok, $text] = $this->console->run($context->member, $context->runId, $machine, [
             'shell' => Args::string($args, 'shell') ?? 'bash',
             'command' => Args::string($args, 'command') ?? '',
             'cwd' => Args::string($args, 'cwd'),

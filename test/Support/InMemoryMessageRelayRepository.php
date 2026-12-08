@@ -13,14 +13,14 @@ final class InMemoryMessageRelayRepository implements MessageRelayRepository {
     public array $relays = [];
     private int $next = 1;
 
-    public function create(string $channel, string $recipientChatId, int $recipientPrincipalId, int $originConversationId, int $originPrincipalId, ?int $originRunId, string $question): int {
+    public function create(string $channel, string $recipientChatId, int $recipientMemberId, int $originConversationId, int $originMemberId, ?int $originRunId, string $question): int {
         foreach ($this->relays as $old => $relay) {
             if ($relay->channel === $channel && $relay->recipientChatId === $recipientChatId && $relay->originConversationId === $originConversationId) {
                 unset($this->relays[$old]);
             }
         }
         $id = $this->next++;
-        $this->relays[$id] = new MessageRelay($id, $channel, $recipientChatId, $recipientPrincipalId, $originConversationId, $originPrincipalId, $originRunId, $question);
+        $this->relays[$id] = new MessageRelay($id, $channel, $recipientChatId, $recipientMemberId, $originConversationId, $originMemberId, $originRunId, $question);
         return $id;
     }
 

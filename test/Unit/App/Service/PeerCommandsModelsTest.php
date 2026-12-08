@@ -44,14 +44,14 @@ final class PeerCommandsModelsTest extends AsyncTestCase {
         parent::setUp();
         Role::reset();
         $this->stack = new AgentStack(new ScriptedLlm([]));
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $this->stack->principals->createAgent('north', Role::user());
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->members->createAgent('north', Role::user());
         $catalog = new InMemoryModelStores();
         $catalog->replace('claude', [new ModelInfo('claude-opus-5', 'Opus', 200000, 0.0, 0.0, ['text'], ['text'], ['tools'])]);
         $this->store = new InMemoryPeerModelShares();
         $registry = new ProviderRegistry();
-        $shares = new ModelShares($this->store, $catalog, static fn(): array => ['claude'], $registry, $this->stack->principals);
-        $admin = new PeerModelAdmin($shares, new ModelLedger($this->store, $shares), $this->stack->principals, $registry, static fn(): array => ['claude'], static fn(string $name): ?string => null);
+        $shares = new ModelShares($this->store, $catalog, static fn(): array => ['claude'], $registry, $this->stack->members);
+        $admin = new PeerModelAdmin($shares, new ModelLedger($this->store, $shares), $this->stack->members, $registry, static fn(): array => ['claude'], static fn(string $name): ?string => null);
         $peers = new InMemoryPeerRepository();
         $this->commands = new PeerCommands($this->network($peers), $peers, $admin);
     }
@@ -82,14 +82,14 @@ final class PeerCommandsModelsTest extends AsyncTestCase {
         $answer = $this->commands->handle($this->owner, 'allow west ' . $fingerprint);
 
         self::assertSame(sprintf(t('peer.models_admin.pick_role'), 'west', $fingerprint, 'helper'), $answer);
-        self::assertSame([], array_values(array_filter($this->stack->principals->all(), static fn(Member $m): bool => $m->displayName === 'west')), 'nothing is decided for the owner');
+        self::assertSame([], array_values(array_filter($this->stack->members->all(), static fn(Member $m): bool => $m->displayName === 'west')), 'nothing is decided for the owner');
     }
 
     private function network(InMemoryPeerRepository $peers): PeerNetwork {
         $key = AgentIdentity::generate();
         return new PeerNetwork(
             $peers,
-            $this->stack->principals,
+            $this->stack->members,
             new Vault(new InMemorySecretRepository(), random_bytes(32)),
             new A2aClient(HttpClientBuilder::buildDefault(), $key),
             $this->stack->conversations,

@@ -17,10 +17,10 @@ final class RequestTest extends TestCase {
     }
 
     public function testParsesCommonFields(): void {
-        $request = Request::parse('exec', self::json(['principal_id' => 7, 'call_id' => 'c1', 'limits' => self::LIMITS, 'command' => 'ls', 'timeout' => 5]));
+        $request = Request::parse('exec', self::json(['member_id' => 7, 'call_id' => 'c1', 'limits' => self::LIMITS, 'command' => 'ls', 'timeout' => 5]));
 
-        self::assertSame(7, $request->principalId);
-        self::assertSame(0, Request::parse('exec', self::json(['principal_id' => 0, 'limits' => self::LIMITS, 'command' => 'ls']))->principalId, 'the owners\' area');
+        self::assertSame(7, $request->memberId);
+        self::assertSame(0, Request::parse('exec', self::json(['member_id' => 0, 'limits' => self::LIMITS, 'command' => 'ls']))->memberId, 'the owners\' area');
         self::assertSame('c1', $request->callId);
         self::assertSame(10, $request->limits->processes);
         self::assertSame('ls', $request->string('command'));
@@ -37,16 +37,16 @@ final class RequestTest extends TestCase {
         preg_match_all("/^ {12}'([a-z_]+)' =>/m", $body, $m);
         self::assertContains('forward_open', $m[1]);
         foreach ($m[1] as $operation) {
-            self::assertSame($operation, Request::parse($operation, self::json(['principal_id' => 7, 'limits' => self::LIMITS]))->operation);
+            self::assertSame($operation, Request::parse($operation, self::json(['member_id' => 7, 'limits' => self::LIMITS]))->operation);
         }
     }
 
     public function testRequestRejectsUnknownOp(): void {
         $this->expectException(SandboxError::class);
-        Request::parse('rm', self::json(['principal_id' => 7, 'limits' => self::LIMITS]));
+        Request::parse('rm', self::json(['member_id' => 7, 'limits' => self::LIMITS]));
     }
 
-    public function testRequestRequiresPrincipal(): void {
+    public function testRequestRequiresMember(): void {
         try {
             Request::parse('read', self::json(['limits' => self::LIMITS, 'path' => 'a']));
             self::fail('No error');
@@ -58,10 +58,10 @@ final class RequestTest extends TestCase {
     /** spec: brief/agent-loop.md#папка-контекста — a project is a holder of its own; a negative number that is none is not */
     public function testAProjectHolderIsTakenAndANumberThatIsNoneIsNot(): void {
         $holder = \OpenCCK\Sandbox\Workspace::projectHolder(12, 7);
-        self::assertSame($holder, Request::parse('exec', self::json(['principal_id' => $holder, 'limits' => self::LIMITS, 'command' => 'ls']))->principalId);
+        self::assertSame($holder, Request::parse('exec', self::json(['member_id' => $holder, 'limits' => self::LIMITS, 'command' => 'ls']))->memberId);
         foreach ([-1, -2_097_152, -12 * 2_097_152] as $bad) {
             try {
-                Request::parse('exec', self::json(['principal_id' => $bad, 'limits' => self::LIMITS, 'command' => 'ls']));
+                Request::parse('exec', self::json(['member_id' => $bad, 'limits' => self::LIMITS, 'command' => 'ls']));
                 self::fail('No error for ' . $bad);
             } catch (SandboxError $e) {
                 self::assertSame(400, $e->status);
@@ -75,14 +75,14 @@ final class RequestTest extends TestCase {
     }
 
     public function testIntOutOfRangeIsRejected(): void {
-        $request = Request::parse('exec', self::json(['principal_id' => 7, 'limits' => self::LIMITS, 'timeout' => 9999]));
+        $request = Request::parse('exec', self::json(['member_id' => 7, 'limits' => self::LIMITS, 'timeout' => 9999]));
 
         $this->expectException(SandboxError::class);
         $request->int('timeout', 30, 1, 600);
     }
 
     public function testMissingStringIsRejected(): void {
-        $request = Request::parse('exec', self::json(['principal_id' => 7, 'limits' => self::LIMITS]));
+        $request = Request::parse('exec', self::json(['member_id' => 7, 'limits' => self::LIMITS]));
 
         $this->expectException(SandboxError::class);
         $request->string('command');

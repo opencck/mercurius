@@ -38,7 +38,7 @@ use function Amp\async;
 final class MachineNetToolTest extends AsyncTestCase {
     private InMemoryMachineNetRepository $net;
     private InMemoryMachineRepository $machines;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private MachineHub $hub;
     private FakeSandbox $sandbox;
     private MachineNetTool $tool;
@@ -51,16 +51,16 @@ final class MachineNetToolTest extends AsyncTestCase {
         parent::setUp();
         $this->net = new InMemoryMachineNetRepository();
         $this->machines = new InMemoryMachineRepository();
-        $this->principals = new InMemoryMemberRepository();
+        $this->members = new InMemoryMemberRepository();
         $this->hub = new MachineHub();
         $this->sandbox = new FakeSandbox();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
-        $this->roman = $this->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->members->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $store = function (string $name, string $value, Member $author, ?int $project): void {
             $this->secrets[$name] = $value;
         };
-        $this->tool = new MachineNetTool($this->net, new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->principals, $this->sandbox, $store, static fn(string $name, Member $who, ?int $project): bool => true, 'app', 1081);
+        $this->tool = new MachineNetTool($this->net, new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->members, $this->sandbox, $store, static fn(string $name, Member $who, ?int $project): bool => true, 'app', 1081);
     }
 
     private function machine(Member $holder): Machine {

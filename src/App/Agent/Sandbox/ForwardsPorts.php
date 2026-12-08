@@ -19,7 +19,7 @@ interface ForwardsPorts {
      * @return array{id: string, socket: string} the forward and the path of its socket inside the participant's folder
      * @throws SandboxFailure
      */
-    public function forwardOpen(int $principalId, SandboxLimits $limits, string $name, string $host, int $port, int $ttlSeconds, array $door, Cancellation $cancellation): array;
+    public function forwardOpen(int $memberId, SandboxLimits $limits, string $name, string $host, int $port, int $ttlSeconds, array $door, Cancellation $cancellation): array;
 
-    public function forwardClose(int $principalId, SandboxLimits $limits, string $id): bool;
+    public function forwardClose(int $memberId, SandboxLimits $limits, string $id): bool;
 }

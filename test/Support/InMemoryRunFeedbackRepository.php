@@ -8,11 +8,11 @@ use DateTimeImmutable;
 use OpenCCK\Domain\Repository\RunFeedbackRepository;
 
 final class InMemoryRunFeedbackRepository implements RunFeedbackRepository {
-    /** @var array<string, array{run: int, up: bool, at: DateTimeImmutable}> run:principal => vote */
+    /** @var array<string, array{run: int, up: bool, at: DateTimeImmutable}> run:member => vote */
     public array $votes = [];
 
-    public function record(int $runId, int $principalId, bool $up, DateTimeImmutable $at): void {
-        $this->votes[$runId . ':' . $principalId] = ['run' => $runId, 'up' => $up, 'at' => $at];
+    public function record(int $runId, int $memberId, bool $up, DateTimeImmutable $at): void {
+        $this->votes[$runId . ':' . $memberId] = ['run' => $runId, 'up' => $up, 'at' => $at];
     }
 
     public function summary(DateTimeImmutable $since): array {

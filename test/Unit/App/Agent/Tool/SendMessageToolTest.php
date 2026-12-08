@@ -32,18 +32,18 @@ final class SendMessageToolTest extends AsyncTestCase {
     private function stack(ScriptedLlm $llm): void {
         $this->stack = new AgentStack($llm);
         $this->relays = new InMemoryMessageRelayRepository();
-        $this->stack->principals->ensureOwner('telegram', '42', 'Сергей Иванов');
-        $roman = $this->stack->principals->createVisitor('telegram', '77', 'Roman');
-        $this->roman = $this->stack->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
-        $ivan = $this->stack->principals->createVisitor('telegram', '78', 'Сергей Петров');
-        $this->stack->principals->decideVisitor($ivan->id, Role::user(), MemberStatus::Active);
-        $this->tool = new SendMessageTool($this->stack->principals, $this->stack->channel, $this->relays, 'telegram');
+        $this->stack->members->ensureOwner('telegram', '42', 'Сергей Иванов');
+        $roman = $this->stack->members->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $this->stack->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $ivan = $this->stack->members->createVisitor('telegram', '78', 'Сергей Петров');
+        $this->stack->members->decideVisitor($ivan->id, Role::user(), MemberStatus::Active);
+        $this->tool = new SendMessageTool($this->stack->members, $this->stack->channel, $this->relays, 'telegram');
         $this->stack->registry->register($this->tool);
         $this->stack->useRelays($this->relays);
     }
 
     private function context(int $conversationId): ToolContext {
-        $owner = $this->stack->principals->findByIdentity('telegram', '42');
+        $owner = $this->stack->members->findByIdentity('telegram', '42');
         self::assertNotNull($owner);
         return new ToolContext(1, $conversationId, $owner, new NullCancellation(), approved: true);
     }
@@ -88,8 +88,8 @@ final class SendMessageToolTest extends AsyncTestCase {
         try {
             $this->stack(new ScriptedLlm([]));
             $conversation = $this->stack->conversations->openConversation(1, 'telegram', '42', '');
-            $this->stack->principals->moveIdentity('slack', 'U77', $this->roman->id);
-            $this->stack->principals->seen('slack', 'U77', new \DateTimeImmutable());
+            $this->stack->members->moveIdentity('slack', 'U77', $this->roman->id);
+            $this->stack->members->seen('slack', 'U77', new \DateTimeImmutable());
 
             $home = $this->tool->execute(['to' => 'Roman', 'text' => 'Где ты?', 'expect_reply' => false], $this->context($conversation));
             $asked = $this->tool->execute(['to' => 'Roman', 'text' => 'А в Telegram?', 'messenger' => 'telegram', 'expect_reply' => false], $this->context($conversation));
@@ -219,10 +219,10 @@ final class SendMessageToolTest extends AsyncTestCase {
     public function testFilesGoToThePersonAfterTheText(): void {
         $this->stack(new ScriptedLlm([]));
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
-        $owner = $this->stack->principals->findByIdentity('telegram', '42');
+        $owner = $this->stack->members->findByIdentity('telegram', '42');
         self::assertNotNull($owner);
         $sandbox->files[$owner->id]['screenshots/qr.png'] = 'QRPNG';
-        $tool = new SendMessageTool($this->stack->principals, $this->stack->channel, $this->relays, 'telegram', $sandbox);
+        $tool = new SendMessageTool($this->stack->members, $this->stack->channel, $this->relays, 'telegram', $sandbox);
         $conversation = $this->stack->conversations->openConversation(1, 'telegram', '42', '');
         $policy = new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true);
         $context = new ToolContext(1, $conversation, $owner, new NullCancellation(), $policy, approved: true);
@@ -239,7 +239,7 @@ final class SendMessageToolTest extends AsyncTestCase {
     public function testAMessageGoesToAnApprovedGroupOrATopicOfAProjectOnARequest(): void {
         // spec: brief/channels.md#сообщение-в-группу-или-тему-по-просьбе
         $this->stack(new ScriptedLlm([]));
-        $places = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($this->stack->principals, 'telegram');
+        $places = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($this->stack->members, 'telegram');
         $places->usePlaces(static fn(): array => [
             ['chat' => '-100500', 'thread' => null, 'label' => 'DoorotarTV', 'names' => []],
             ['chat' => '-100500', 'thread' => '13', 'label' => 'DoorotarTV / Youtube', 'names' => ['Youtube']],
@@ -249,7 +249,7 @@ final class SendMessageToolTest extends AsyncTestCase {
         $places->useRecorder(static function (string $chat, ?string $thread, string $what, Member $by) use (&$noted): void {
             $noted[] = [$chat, $thread, $what, $by->displayName];
         });
-        $tool = new SendMessageTool($this->stack->principals, $this->stack->channel, $this->relays, 'telegram', null, null, $places);
+        $tool = new SendMessageTool($this->stack->members, $this->stack->channel, $this->relays, 'telegram', null, null, $places);
 
         self::assertSame(DangerClass::Irreversible, $tool->danger(['to' => 'DoorotarTV', 'text' => 'hello world']), 'everyone there reads it: the owner sees it first');
         self::assertSame('message:place:-100500', $tool->grantKey(['to' => 'группа DoorotarTV', 'text' => 'x']));

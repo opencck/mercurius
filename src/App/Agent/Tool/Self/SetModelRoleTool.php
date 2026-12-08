@@ -92,7 +92,7 @@ final class SetModelRoleTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Too
                 Args::string($args, 'role') ?? '',
                 Args::string($args, 'model') ?? '',
                 Args::string($args, 'reason') ?? '',
-                $context->principal,
+                $context->member,
                 ($args['fix'] ?? false) === true,
             );
         } catch (DomainException $e) {

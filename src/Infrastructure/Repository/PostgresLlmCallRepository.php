@@ -28,11 +28,11 @@ final class PostgresLlmCallRepository implements LlmCallRepository, SpendReposit
         );
     }
 
-    public function spentBy(int $principalId, DateTimeImmutable $since): float {
+    public function spentBy(int $memberId, DateTimeImmutable $since): float {
         $row = $this->db->execute(
             'SELECT coalesce(sum(c.cost_usd), 0)::float8 AS spent FROM llm_calls c JOIN conversations v ON v.id = c.conversation_id
-             WHERE v.principal_id = ? AND c.created_at >= to_timestamp(?)',
-            [$principalId, $since->getTimestamp()],
+             WHERE v.member_id = ? AND c.created_at >= to_timestamp(?)',
+            [$memberId, $since->getTimestamp()],
         )->fetchRow();
         $spent = $row['spent'] ?? 0.0;
         return is_float($spent) ? $spent : 0.0;

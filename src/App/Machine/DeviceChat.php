@@ -39,7 +39,7 @@ final class DeviceChat {
     private ?ApiGateway $gateway = null;
 
     public function __construct(
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly MachineRepository $machines,
         private readonly LoggerInterface $logger,
     ) {
@@ -77,11 +77,11 @@ final class DeviceChat {
     /** Attaches the device to its participant's private chat; false — not served, the caller closes the session. */
     public function open(Machine $device, Session $session): bool {
         $gateway = $this->gateway;
-        $principal = $this->principals->find($device->principalId);
-        if ($gateway === null || $principal === null || $principal->status !== MemberStatus::Active || !$this->alive($device->id)) {
+        $member = $this->members->find($device->memberId);
+        if ($gateway === null || $member === null || $member->status !== MemberStatus::Active || !$this->alive($device->id)) {
             return false;
         }
-        $this->open[$session] = $gateway->open($principal, self::connection($session), 0, $session->close(...));
+        $this->open[$session] = $gateway->open($member, self::connection($session), 0, $session->close(...));
         return true;
     }
 
@@ -98,7 +98,7 @@ final class DeviceChat {
         if ($device === null || $device->status !== Machine::ACTIVE || $device->role !== Machine::ROLE_CHAT) {
             return false;
         }
-        return $this->principals->find($device->principalId)?->status === MemberStatus::Active;
+        return $this->members->find($device->memberId)?->status === MemberStatus::Active;
     }
 
     /** The WebSocket API's connection over the device session: each frame becomes one `chat.frame` notification. */

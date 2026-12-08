@@ -51,7 +51,7 @@ final class PeerCancelTool implements Tool {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $id = Args::int($args, 'task') ?? 0;
-        $why = $this->network->cancel($context->principal, $id);
+        $why = $this->network->cancel($context->member, $id);
         return $why === null ? ToolResult::ok(sprintf(t('peer.peer_network.canceled'), $id)) : ToolResult::error($why);
     }
 }

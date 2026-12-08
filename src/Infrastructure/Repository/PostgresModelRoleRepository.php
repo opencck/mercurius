@@ -14,34 +14,34 @@ final class PostgresModelRoleRepository implements ModelRoleRepository {
 
     public function all(): array {
         $roles = [];
-        foreach ($this->db->query('SELECT role, provider, model, reason, set_by, set_by_principal FROM model_roles ORDER BY role') as $row) {
+        foreach ($this->db->query('SELECT role, provider, model, reason, set_by, set_by_member FROM model_roles ORDER BY role') as $row) {
             $role = $row['role'] ?? null;
             $provider = $row['provider'] ?? null;
             $model = $row['model'] ?? null;
             $reason = $row['reason'] ?? null;
             $setBy = $row['set_by'] ?? null;
-            $principal = $row['set_by_principal'] ?? null;
+            $member = $row['set_by_member'] ?? null;
             if (is_string($role) && is_string($provider) && is_string($model) && is_string($reason) && is_string($setBy)) {
-                $roles[$role] = new ModelRole($role, new ModelRef($provider, $model), $reason, $setBy, is_int($principal) ? $principal : null);
+                $roles[$role] = new ModelRole($role, new ModelRef($provider, $model), $reason, $setBy, is_int($member) ? $member : null);
             }
         }
         return $roles;
     }
 
-    public function set(string $role, ModelRef $model, string $reason, string $setBy, ?int $principalId = null, bool $byOwner = false): bool {
+    public function set(string $role, ModelRef $model, string $reason, string $setBy, ?int $memberId = null, bool $byOwner = false): bool {
         // One statement: a row the owner fixed is changed only by the owner.
         $row = $this->db->execute(
-            "INSERT INTO model_roles (role, provider, model, reason, set_by, set_by_principal) VALUES (?, ?, ?, ?, ?, ?)
+            "INSERT INTO model_roles (role, provider, model, reason, set_by, set_by_member) VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT (role) DO UPDATE SET provider = EXCLUDED.provider, model = EXCLUDED.model, reason = EXCLUDED.reason,
-                set_by = EXCLUDED.set_by, set_by_principal = EXCLUDED.set_by_principal, updated_at = now()
+                set_by = EXCLUDED.set_by, set_by_member = EXCLUDED.set_by_member, updated_at = now()
              WHERE model_roles.set_by <> 'owner' OR EXCLUDED.set_by = 'owner' OR ?::boolean
              RETURNING role",
-            [$role, $model->provider, $model->model, $reason, $setBy, $principalId, $byOwner],
+            [$role, $model->provider, $model->model, $reason, $setBy, $memberId, $byOwner],
         )->fetchRow();
         if ($row !== null) {
             $this->db->execute(
-                'INSERT INTO model_role_history (role, provider, model, reason, set_by, principal_id) VALUES (?, ?, ?, ?, ?, ?)',
-                [$role, $model->provider, $model->model, $reason, $setBy, $principalId],
+                'INSERT INTO model_role_history (role, provider, model, reason, set_by, member_id) VALUES (?, ?, ?, ?, ?, ?)',
+                [$role, $model->provider, $model->model, $reason, $setBy, $memberId],
             );
         }
         return $row !== null;
@@ -50,7 +50,7 @@ final class PostgresModelRoleRepository implements ModelRoleRepository {
     public function history(int $limit): array {
         $out = [];
         foreach ($this->db->execute(
-            'SELECT id, role, provider, model, reason, set_by, principal_id, extract(epoch FROM created_at)::bigint AS at FROM model_role_history ORDER BY id DESC LIMIT ?',
+            'SELECT id, role, provider, model, reason, set_by, member_id, extract(epoch FROM created_at)::bigint AS at FROM model_role_history ORDER BY id DESC LIMIT ?',
             [$limit],
         ) as $row) {
             $id = self::intOf($row, 'id');
@@ -66,7 +66,7 @@ final class PostgresModelRoleRepository implements ModelRoleRepository {
                 'model' => new ModelRef($provider, $model),
                 'reason' => self::textOf($row, 'reason'),
                 'setBy' => self::textOf($row, 'set_by'),
-                'by' => self::intOf($row, 'principal_id'),
+                'by' => self::intOf($row, 'member_id'),
                 'at' => self::intOf($row, 'at') ?? 0,
             ];
         }

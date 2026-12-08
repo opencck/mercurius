@@ -13,12 +13,12 @@ final class AuditChain {
     public const GENESIS = '0';
 
     /**
-     * @param array{at: string, principal: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record
+     * @param array{at: string, member: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record
      */
     public static function hash(array $record, string $previous): string {
         $fields = [
             $record['at'],
-            $record['principal'],
+            $record['member'],
             $record['run'],
             $record['server'],
             $record['command'],

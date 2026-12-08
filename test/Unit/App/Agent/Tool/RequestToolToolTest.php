@@ -45,7 +45,7 @@ final class RequestToolToolTest extends AsyncTestCase {
     }
 
     private function context(): ToolContext {
-        return new ToolContext(1, 1, $this->agent, new NullCancellation(), $this->policies->forPrincipal($this->agent), approved: true);
+        return new ToolContext(1, 1, $this->agent, new NullCancellation(), $this->policies->forMember($this->agent), approved: true);
     }
 
     public function testItAsksTheOwnerWithACardAndTheReason(): void {
@@ -61,15 +61,15 @@ final class RequestToolToolTest extends AsyncTestCase {
     }
 
     public function testTheToolIsTheParticipantsForGoodOnceApproved(): void {
-        self::assertFalse($this->policies->forPrincipal($this->agent)->allowsTool('peer_links'));
+        self::assertFalse($this->policies->forMember($this->agent)->allowsTool('peer_links'));
 
         $result = $this->tool->execute(['tool' => 'peer_links', 'reason' => 'нужно'], $this->context());
 
         self::assertFalse($result->isError);
-        self::assertTrue($this->policies->forPrincipal($this->agent)->allowsTool('peer_links'));
+        self::assertTrue($this->policies->forMember($this->agent)->allowsTool('peer_links'));
         self::assertSame('peer_links', $this->tool->grantedTool(['tool' => 'peer_links']));
         $this->tool->execute(['tool' => 'read_file', 'reason' => 'ещё'], $this->context());
-        self::assertTrue($this->policies->forPrincipal($this->agent)->allowsTool('peer_links'), 'earlier grants stay');
+        self::assertTrue($this->policies->forMember($this->agent)->allowsTool('peer_links'), 'earlier grants stay');
     }
 
     public function testAnUnknownOrHeldToolIsNotAsked(): void {

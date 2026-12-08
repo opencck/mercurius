@@ -11,14 +11,14 @@ use OpenCCK\Domain\Repository\JobRepository;
 use UnexpectedValueException;
 
 final class PostgresJobRepository implements JobRepository {
-    private const COLUMNS = "id, principal_id, channel, chat_id, title, prompt, schedule, extract(epoch FROM next_run_at)::bigint AS next, runs, last_result, pending_report, status, hook_secret, watch_url, watch_hash, origin, trusted, thread_id, hook_filter, model_role, project_id, deliver, deliver_chat, deliver_thread";
+    private const COLUMNS = "id, member_id, channel, chat_id, title, prompt, schedule, extract(epoch FROM next_run_at)::bigint AS next, runs, last_result, pending_report, status, hook_secret, watch_url, watch_hash, origin, trusted, thread_id, hook_filter, model_role, project_id, deliver, deliver_chat, deliver_thread";
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function create(int $principalId, string $channel, string $chatId, string $title, string $prompt, string $schedule, ?DateTimeImmutable $nextRunAt, ?string $origin = null, string $threadId = ''): Job {
+    public function create(int $memberId, string $channel, string $chatId, string $title, string $prompt, string $schedule, ?DateTimeImmutable $nextRunAt, ?string $origin = null, string $threadId = ''): Job {
         $row = $this->db->execute(
-            'INSERT INTO jobs (principal_id, channel, chat_id, title, prompt, schedule, next_run_at, origin, thread_id) VALUES (?, ?, ?, ?, ?, ?, to_timestamp(?), ?, ?) RETURNING ' . self::COLUMNS,
-            [$principalId, $channel, $chatId, $title, $prompt, $schedule, $nextRunAt?->getTimestamp(), $origin, $threadId],
+            'INSERT INTO jobs (member_id, channel, chat_id, title, prompt, schedule, next_run_at, origin, thread_id) VALUES (?, ?, ?, ?, ?, ?, to_timestamp(?), ?, ?) RETURNING ' . self::COLUMNS,
+            [$memberId, $channel, $chatId, $title, $prompt, $schedule, $nextRunAt?->getTimestamp(), $origin, $threadId],
         )->fetchRow();
         return self::job($row ?? throw new UnexpectedValueException('Job was not created'));
     }
@@ -46,23 +46,23 @@ final class PostgresJobRepository implements JobRepository {
         return $found;
     }
 
-    public function finished(?int $principalId, array $projectIds, DateTimeImmutable $since): array {
+    public function finished(?int $memberId, array $projectIds, DateTimeImmutable $since): array {
         $inProjects = $projectIds === [] ? 'false' : 'project_id IN (' . implode(',', array_map('intval', $projectIds)) . ')';
         $found = [];
         foreach ($this->db->execute(
-            'SELECT ' . self::COLUMNS . " FROM jobs WHERE status = 'done' AND runs > 0 AND last_run_at >= to_timestamp(?) AND (?::bigint IS NULL OR principal_id = ? OR " . $inProjects . ') ORDER BY id DESC LIMIT 20',
-            [$since->getTimestamp(), $principalId, $principalId],
+            'SELECT ' . self::COLUMNS . " FROM jobs WHERE status = 'done' AND runs > 0 AND last_run_at >= to_timestamp(?) AND (?::bigint IS NULL OR member_id = ? OR " . $inProjects . ') ORDER BY id DESC LIMIT 20',
+            [$since->getTimestamp(), $memberId, $memberId],
         ) as $row) {
             $found[] = self::job($row);
         }
         return $found;
     }
 
-    public function list(?int $principalId): array {
+    public function list(?int $memberId): array {
         $found = [];
         foreach ($this->db->execute(
-            "SELECT " . self::COLUMNS . " FROM jobs WHERE status <> 'done' AND (?::bigint IS NULL OR principal_id = ?) ORDER BY id DESC LIMIT 50",
-            [$principalId, $principalId],
+            "SELECT " . self::COLUMNS . " FROM jobs WHERE status <> 'done' AND (?::bigint IS NULL OR member_id = ?) ORDER BY id DESC LIMIT 50",
+            [$memberId, $memberId],
         ) as $row) {
             $found[] = self::job($row);
         }
@@ -202,6 +202,6 @@ final class PostgresJobRepository implements JobRepository {
         $str = static fn(string $k): string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : throw new UnexpectedValueException('Malformed job row: ' . $k);
         $opt = static fn(string $k): ?string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : null;
         $next = isset($row['next']) && is_int($row['next']) ? new DateTimeImmutable('@' . $row['next']) : null;
-        return new Job($int('id'), $int('principal_id'), $str('channel'), $str('chat_id'), $str('title'), $str('prompt'), $str('schedule'), $next, $int('runs'), $opt('last_result'), $opt('pending_report'), $str('status'), $opt('hook_secret'), $opt('watch_url'), $opt('watch_hash'), $opt('origin'), ($row['trusted'] ?? false) === true, $str('thread_id'), $str('hook_filter'), $str('model_role'), isset($row['project_id']) && is_int($row['project_id']) ? $row['project_id'] : null, $str('deliver'), $str('deliver_chat'), $str('deliver_thread'));
+        return new Job($int('id'), $int('member_id'), $str('channel'), $str('chat_id'), $str('title'), $str('prompt'), $str('schedule'), $next, $int('runs'), $opt('last_result'), $opt('pending_report'), $str('status'), $opt('hook_secret'), $opt('watch_url'), $opt('watch_hash'), $opt('origin'), ($row['trusted'] ?? false) === true, $str('thread_id'), $str('hook_filter'), $str('model_role'), isset($row['project_id']) && is_int($row['project_id']) ? $row['project_id'] : null, $str('deliver'), $str('deliver_chat'), $str('deliver_thread'));
     }
 }

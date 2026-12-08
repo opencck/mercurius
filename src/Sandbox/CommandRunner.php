@@ -32,7 +32,7 @@ final class CommandRunner implements Runner {
     ) {}
 
     public function run(
-        int $principalId,
+        int $memberId,
         SandboxLimits $limits,
         string $command,
         string $cwd,
@@ -42,27 +42,27 @@ final class CommandRunner implements Runner {
         array $env = [],
     ): CommandResult {
         self::checkEnv($env);
-        $this->users->ensure($principalId);
-        if (($this->running[$principalId] ?? 0) >= $limits->concurrentCommands) {
+        $this->users->ensure($memberId);
+        if (($this->running[$memberId] ?? 0) >= $limits->concurrentCommands) {
             throw new SandboxError(sprintf(t('sandbox.command_runner.slishkom_mnogo_odnovremennyh_komand_ne'), $limits->concurrentCommands), 429);
         }
-        $this->running[$principalId] = ($this->running[$principalId] ?? 0) + 1;
+        $this->running[$memberId] = ($this->running[$memberId] ?? 0) + 1;
         try {
             // The process starts in the home (as root, before the privilege drop); the requested directory is entered
             // by the participant's shell, so a symlink into another home is refused by the kernel.
             // With an environment of its own the command gets it from the process, not from `env -i` arguments, which
             // other users could read in /proc.
             $result = $env === []
-                ? $this->proc->run($this->argv($principalId, $limits, $cwd), $this->workspace->home($principalId), $timeoutSeconds, self::input($command, $stdin), $cancellation)
-                : $this->proc->run($this->streamArgv($principalId, $limits, $cwd), $this->workspace->home($principalId), $timeoutSeconds, self::input($command, $stdin), $cancellation, $this->baseEnv($principalId) + $env);
+                ? $this->proc->run($this->argv($memberId, $limits, $cwd), $this->workspace->home($memberId), $timeoutSeconds, self::input($command, $stdin), $cancellation)
+                : $this->proc->run($this->streamArgv($memberId, $limits, $cwd), $this->workspace->home($memberId), $timeoutSeconds, self::input($command, $stdin), $cancellation, $this->baseEnv($memberId) + $env);
         } finally {
-            $this->running[$principalId]--;
+            $this->running[$memberId]--;
         }
-        if ($principalId === Workspace::OWNERS) {
+        if ($memberId === Workspace::OWNERS) {
             // the area has no quota of its own: its files lie in the members' folders and in the root
             return new CommandResult($result->exitCode, $result->stdout, $result->stderr, $result->timedOut, $result->cancelled, $result->durationMs, false);
         }
-        $over = $this->files->usage($principalId) > $limits->diskBytes;
+        $over = $this->files->usage($memberId) > $limits->diskBytes;
         return new CommandResult($result->exitCode, $result->stdout, $result->stderr, $result->timedOut, $result->cancelled, $result->durationMs, $over);
     }
 
@@ -86,10 +86,10 @@ final class CommandRunner implements Runner {
     }
 
     /** @return array<string, string> the minimal environment every command of the participant starts with */
-    public function baseEnv(int $principalId): array {
+    public function baseEnv(int $memberId): array {
         return [
-            'HOME' => $this->workspace->home($principalId),
-            'USER' => $this->workspace->user($principalId),
+            'HOME' => $this->workspace->home($memberId),
+            'USER' => $this->workspace->user($memberId),
             'PATH' => self::PATH,
             'LANG' => 'C.UTF-8',
         ];
@@ -101,8 +101,8 @@ final class CommandRunner implements Runner {
      *
      * @return list<string>
      */
-    public function streamArgv(int $principalId, SandboxLimits $limits, string $cwd): array {
-        $argv = $this->argv($principalId, $limits, $cwd);
+    public function streamArgv(int $memberId, SandboxLimits $limits, string $cwd): array {
+        $argv = $this->argv($memberId, $limits, $cwd);
         $env = array_search('env', $argv, true);
         $setsid = array_search('setsid', $argv, true);
         if (!is_int($env) || !is_int($setsid)) {
@@ -131,8 +131,8 @@ final class CommandRunner implements Runner {
      * @param string $cwd directory the participant's shell enters before the command (umask 077: new files are private)
      * @return list<string>
      */
-    public function argv(int $principalId, SandboxLimits $limits, string $cwd): array {
-        $uid = (string) $this->workspace->uid($principalId);
+    public function argv(int $memberId, SandboxLimits $limits, string $cwd): array {
+        $uid = (string) $this->workspace->uid($memberId);
         return [
             'prlimit',
             '--nproc=' . $limits->processes,
@@ -143,8 +143,8 @@ final class CommandRunner implements Runner {
             '--',
             'setpriv', '--reuid=' . $uid, '--regid=' . $uid, '--clear-groups', '--',
             'env', '-i',
-            'HOME=' . $this->workspace->home($principalId),
-            'USER=' . $this->workspace->user($principalId),
+            'HOME=' . $this->workspace->home($memberId),
+            'USER=' . $this->workspace->user($memberId),
             'PATH=' . self::PATH,
             'LANG=C.UTF-8',
             'setsid', '--wait',

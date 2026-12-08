@@ -9,7 +9,7 @@ use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\MemberRepository;
-use OpenCCK\Domain\Repository\PrincipalMerge;
+use OpenCCK\Domain\Repository\MemberMerge;
 
 /**
  * The owner's accounts from the configuration (`TELEGRAM_ADMIN_ID`, later `SLACK_ADMIN_ID`): they belong to the owner
@@ -57,14 +57,14 @@ final class OwnerAccounts {
      *
      * @return Member|null the owner of the first account; null — no account is configured
      */
-    public function ensure(MemberRepository $principals, PrincipalMerge $merge): ?Member {
+    public function ensure(MemberRepository $members, MemberMerge $merge): ?Member {
         $first = null;
         foreach ($this->accounts as $channel => $id) {
-            $holder = $principals->findByIdentity($channel, $id);
+            $holder = $members->findByIdentity($channel, $id);
             if ($holder === null || $holder->type !== MemberType::Human) {
-                $owner = $principals->ensureOwner($channel, $id, null);
+                $owner = $members->ensureOwner($channel, $id, null);
             } elseif (!$holder->isOwner() || $holder->status !== MemberStatus::Active) {
-                $owner = $principals->setRole($holder->id, $holder->isOwner() ? $holder->role : Role::admin(), MemberStatus::Active) ?? $holder;
+                $owner = $members->setRole($holder->id, $holder->isOwner() ? $holder->role : Role::admin(), MemberStatus::Active) ?? $holder;
             } else {
                 $owner = $holder;
             }

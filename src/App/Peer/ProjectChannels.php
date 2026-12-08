@@ -73,8 +73,8 @@ final class ProjectChannels {
         return $this->links->unsubscribe($project->id, $who->id);
     }
 
-    public function subscribed(int $projectId, int $principalId): bool {
-        return $this->links->subscribed($projectId, $principalId);
+    public function subscribed(int $projectId, int $memberId): bool {
+        return $this->links->subscribed($projectId, $memberId);
     }
 
     /** Makes the project the working one of the agent: its next tasks run there. Entering is also listening. */

@@ -106,7 +106,7 @@ final class RoleCatalogTest extends TestCase {
 
     public function testTheOwnerKeepsTheListByCommandsInTheirPrivateChat(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack();
-        $stack->principals->ensureOwner('telegram', '42', 'Владелец');
+        $stack->members->ensureOwner('telegram', '42', 'Владелец');
         $stack->chat->useRoles($this->catalog);
 
         $stack->say('/role add trader Трейдер рынка');

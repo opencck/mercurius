@@ -236,7 +236,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
             'http://example.com/list' => [200, [], 'list'],
         ]);
         $cookies = new \OpenCCK\Infrastructure\Repository\InMemoryHttpCookieRepository();
-        $scope = static fn(ToolContext $context): string => $context->conversationId === 7 ? 'project:3' : 'p' . $context->principal->id;
+        $scope = static fn(ToolContext $context): string => $context->conversationId === 7 ? 'project:3' : 'p' . $context->member->id;
         $tool = new HttpRequestTool($this->http, new AddressGuard(static fn(string $host): array => ['93.184.216.34']), cookies: $cookies, cookieScope: $scope);
 
         $tool->execute(['url' => 'http://example.com/login', 'method' => 'POST'], new ToolContext(1, 7, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation()));

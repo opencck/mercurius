@@ -37,7 +37,7 @@ final class StreamSession {
      */
     public function __construct(
         public readonly string $id,
-        public readonly int $principalId,
+        public readonly int $memberId,
         array $argv,
         string $cwd,
         array $env,

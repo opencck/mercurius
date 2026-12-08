@@ -158,7 +158,7 @@ final class GitToolTest extends AsyncTestCase {
     /** spec: brief/skills-mcp.md#подстановка-секретов — a secret of a wider layer the context inherits */
     public function testAMemberUsesASecretTheirContextInherits(): void {
         $tool = $this->tool();
-        $tool->useWiderSecrets(static fn(string $name, ToolContext $c): ?string => $name === 'agent-github' && $c->principal->id === 5 ? 'agent-token-1' : null);
+        $tool->useWiderSecrets(static fn(string $name, ToolContext $c): ?string => $name === 'agent-github' && $c->member->id === 5 ? 'agent-token-1' : null);
 
         $result = $tool->execute(['args' => ['pull'], 'secret' => 'agent-github', 'origin' => 'https://github.com'], $this->context(new Member(5, MemberType::Human, Role::user(), null)));
 

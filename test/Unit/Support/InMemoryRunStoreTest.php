@@ -16,7 +16,7 @@ final class InMemoryRunStoreTest extends RunStoreContract {
         $this->transcript = new InMemoryTranscriptRepository();
         $this->conversations = new InMemoryConversationRepository();
         $this->conversations->openConversation(1, 'test', '1');
-        $this->principalId = 1;
+        $this->memberId = 1;
         $this->conversationId = 1;
     }
 }

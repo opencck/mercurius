@@ -18,11 +18,11 @@ use function Amp\Future\await;
 abstract class ApprovalStoreContract extends AsyncTestCase {
     protected ApprovalRepository $approvals;
     protected int $runId;
-    protected int $principalId;
+    protected int $memberId;
     protected int $conversationId;
 
     private function create(string $callId = 'c1', string $expires = '+30 minutes'): int {
-        return $this->approvals->create($this->runId, $callId, $this->principalId, 'run_command', 'git push', 'git-push:origin', new DateTimeImmutable($expires))->id;
+        return $this->approvals->create($this->runId, $callId, $this->memberId, 'run_command', 'git push', 'git-push:origin', new DateTimeImmutable($expires))->id;
     }
 
     public function testAnApprovalKnowsWhenItsCardWasAskedFor(): void {
@@ -41,22 +41,22 @@ abstract class ApprovalStoreContract extends AsyncTestCase {
         $first = $this->create('c1');
         $this->approvals->decide($first, ApprovalStatus::Approved, null, null);
         foreach (['c2', 'c3'] as $call) {
-            $this->approvals->decide($this->create($call), ApprovalStatus::Denied, 'нет', $this->principalId);
+            $this->approvals->decide($this->create($call), ApprovalStatus::Denied, 'нет', $this->memberId);
         }
         $this->create('c4');
 
-        self::assertSame(2, $this->approvals->deniedInARow($this->principalId, 'git push', $since), 'a pending one and the approval before do not count');
-        self::assertSame(0, $this->approvals->deniedInARow($this->principalId, 'git push --force', $since), 'another action is another streak');
+        self::assertSame(2, $this->approvals->deniedInARow($this->memberId, 'git push', $since), 'a pending one and the approval before do not count');
+        self::assertSame(0, $this->approvals->deniedInARow($this->memberId, 'git push --force', $since), 'another action is another streak');
     }
 
     public function testOnlyRefusalsOfAPersonAreCounted(): void {
         $since = new DateTimeImmutable('-1 day');
-        $this->approvals->decide($this->create('c1'), ApprovalStatus::Denied, 'нет', $this->principalId);
+        $this->approvals->decide($this->create('c1'), ApprovalStatus::Denied, 'нет', $this->memberId);
         // spec: brief/agent-loop.md#три-отказа-подряд — a card that did not reach the owner is not their refusal
         foreach (['c2', 'c3', 'c4'] as $call) {
             $this->approvals->decide($this->create($call), ApprovalStatus::Denied, 'карточка не дошла', null);
         }
-        self::assertSame(1, $this->approvals->deniedInARow($this->principalId, 'git push', $since), 'automatic refusals neither count nor break the streak');
+        self::assertSame(1, $this->approvals->deniedInARow($this->memberId, 'git push', $since), 'automatic refusals neither count nor break the streak');
     }
 
     public function testCreatedApprovalIsPending(): void {
@@ -73,8 +73,8 @@ abstract class ApprovalStoreContract extends AsyncTestCase {
     public function testDecisionIsTakenOnce(): void {
         $id = $this->create();
         $results = await([
-            async(fn() => $this->approvals->decide($id, ApprovalStatus::Approved, null, $this->principalId)),
-            async(fn() => $this->approvals->decide($id, ApprovalStatus::Denied, 'нет', $this->principalId)),
+            async(fn() => $this->approvals->decide($id, ApprovalStatus::Approved, null, $this->memberId)),
+            async(fn() => $this->approvals->decide($id, ApprovalStatus::Denied, 'нет', $this->memberId)),
         ]);
 
         self::assertCount(1, array_filter($results, static fn($r) => $r !== null));
@@ -84,8 +84,8 @@ abstract class ApprovalStoreContract extends AsyncTestCase {
     public function testExpiredCardCannotBeApprovedOnlyExpired(): void {
         $id = $this->create('c1', '-1 minute');
 
-        self::assertNull($this->approvals->decide($id, ApprovalStatus::Approved, null, $this->principalId));
-        self::assertNull($this->approvals->decide($id, ApprovalStatus::Denied, 'нет', $this->principalId));
+        self::assertNull($this->approvals->decide($id, ApprovalStatus::Approved, null, $this->memberId));
+        self::assertNull($this->approvals->decide($id, ApprovalStatus::Denied, 'нет', $this->memberId));
         self::assertSame(ApprovalStatus::Expired, $this->approvals->decide($id, ApprovalStatus::Expired, null, null)?->status);
     }
 
@@ -104,48 +104,48 @@ abstract class ApprovalStoreContract extends AsyncTestCase {
     }
 
     public function testGrantsAreAddedOnceAndRevoked(): void {
-        self::assertFalse($this->approvals->hasGrant($this->principalId, 'git-push:origin'));
-        $this->approvals->addGrant($this->principalId, 'git-push:origin');
-        $this->approvals->addGrant($this->principalId, 'git-push:origin');
+        self::assertFalse($this->approvals->hasGrant($this->memberId, 'git-push:origin'));
+        $this->approvals->addGrant($this->memberId, 'git-push:origin');
+        $this->approvals->addGrant($this->memberId, 'git-push:origin');
 
-        self::assertTrue($this->approvals->hasGrant($this->principalId, 'git-push:origin'));
-        $grants = $this->approvals->grants($this->principalId);
+        self::assertTrue($this->approvals->hasGrant($this->memberId, 'git-push:origin'));
+        $grants = $this->approvals->grants($this->memberId);
         self::assertCount(1, $grants);
         self::assertSame('git-push:origin', $this->approvals->revokeGrant($grants[0]->id)?->key);
-        self::assertFalse($this->approvals->hasGrant($this->principalId, 'git-push:origin'));
+        self::assertFalse($this->approvals->hasGrant($this->memberId, 'git-push:origin'));
         self::assertNull($this->approvals->revokeGrant($grants[0]->id));
     }
 
     public function testAGrantHasATermAndALevel(): void {
         // spec: brief/agent-loop.md#разрешения-навсегда — for a conversation or for good; after outside data only a grant given for that
-        $this->approvals->addGrant($this->principalId, 'http:POST a.example.com');
-        self::assertNotNull($this->approvals->grantFor($this->principalId, ['x', 'http:POST a.example.com'], null, false));
-        self::assertNull($this->approvals->grantFor($this->principalId, ['http:POST a.example.com'], null, true), 'an ordinary grant does not work after outside data');
+        $this->approvals->addGrant($this->memberId, 'http:POST a.example.com');
+        self::assertNotNull($this->approvals->grantFor($this->memberId, ['x', 'http:POST a.example.com'], null, false));
+        self::assertNull($this->approvals->grantFor($this->memberId, ['http:POST a.example.com'], null, true), 'an ordinary grant does not work after outside data');
 
-        $this->approvals->addGrant($this->principalId, 'http:POST a.example.com', null, true);
-        $grant = $this->approvals->grantFor($this->principalId, ['http:POST a.example.com'], null, true);
+        $this->approvals->addGrant($this->memberId, 'http:POST a.example.com', null, true);
+        $grant = $this->approvals->grantFor($this->memberId, ['http:POST a.example.com'], null, true);
         self::assertNotNull($grant, 'the same grant was widened');
-        self::assertCount(1, $this->approvals->grants($this->principalId));
+        self::assertCount(1, $this->approvals->grants($this->memberId));
         $this->approvals->useGrant($grant->id);
-        self::assertSame(1, $this->approvals->grants($this->principalId)[0]->uses);
+        self::assertSame(1, $this->approvals->grants($this->memberId)[0]->uses);
         // spec: brief/agent-loop.md#список-разрешений — the words of a grant are kept once and stay
-        $this->approvals->addGrant($this->principalId, 'ssh:v2:base:abc', null, false, 'ssh base: docker ps');
-        $this->approvals->addGrant($this->principalId, 'ssh:v2:base:abc', null, false, 'other words');
-        $kept = $this->approvals->grantFor($this->principalId, ['ssh:v2:base:abc'], null, false);
+        $this->approvals->addGrant($this->memberId, 'ssh:v2:base:abc', null, false, 'ssh base: docker ps');
+        $this->approvals->addGrant($this->memberId, 'ssh:v2:base:abc', null, false, 'other words');
+        $kept = $this->approvals->grantFor($this->memberId, ['ssh:v2:base:abc'], null, false);
         self::assertNotNull($kept);
         self::assertSame('ssh base: docker ps', $kept->label);
         self::assertNotNull($kept->createdAt);
         self::assertSame(1, $this->approvals->revokeGrants('ssh:'));
 
         self::assertSame(1, $this->approvals->revokeGrants('http:POST'));
-        self::assertSame([], $this->approvals->grants($this->principalId));
+        self::assertSame([], $this->approvals->grants($this->memberId));
     }
 
     public function testTheListOfLackingGrantsOfAnAreaIsOneAndDecidedOnce(): void {
         // spec: brief/scheduler.md#разрешения-задания
-        $this->approvals->noteNeed('job:5', $this->principalId, 'http:POST a.example.com', 'POST a.example.com');
-        $this->approvals->noteNeed('job:5', $this->principalId, 'http:POST a.example.com', 'POST a.example.com');
-        $this->approvals->noteNeed('job:5', $this->principalId, 'ssh-any:base', 'команды на base');
+        $this->approvals->noteNeed('job:5', $this->memberId, 'http:POST a.example.com', 'POST a.example.com');
+        $this->approvals->noteNeed('job:5', $this->memberId, 'http:POST a.example.com', 'POST a.example.com');
+        $this->approvals->noteNeed('job:5', $this->memberId, 'ssh-any:base', 'команды на base');
 
         $needs = $this->approvals->needs('job:5');
         self::assertNotNull($needs);
@@ -159,8 +159,8 @@ abstract class ApprovalStoreContract extends AsyncTestCase {
 
     public function testABanIsKeptOnceAndLifted(): void {
         // spec: brief/agent-loop.md#запреты
-        $ban = $this->approvals->addBan($this->principalId, '', 'ssh:v1:prod:*', 'команды на prod', $this->principalId);
-        $again = $this->approvals->addBan($this->principalId, '', 'ssh:v1:prod:*', null, null);
+        $ban = $this->approvals->addBan($this->memberId, '', 'ssh:v1:prod:*', 'команды на prod', $this->memberId);
+        $again = $this->approvals->addBan($this->memberId, '', 'ssh:v1:prod:*', null, null);
         $area = $this->approvals->addBan(null, 'project:4', 'tool:push', null, null);
 
         self::assertSame($ban->id, $again->id, 'the same ban is kept once');

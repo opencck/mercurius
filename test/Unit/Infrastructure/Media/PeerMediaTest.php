@@ -67,13 +67,13 @@ final class PeerMediaTest extends AsyncTestCase {
         $leaderKey = AgentIdentity::generate();
         $followerKey = AgentIdentity::generate();
         $follower = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok')]));
-        $follower->principals->ensureOwner('telegram', '42', 'Owner');
+        $follower->members->ensureOwner('telegram', '42', 'Owner');
         $peers = new InMemoryPeerRepository();
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
-        $server = new A2aServer($peers, $follower->principals, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', self::FOLLOWER, 'Follower', 'test', new NullLogger(), $followerKey, 'entrance');
-        $network = new PeerNetwork($peers, $follower->principals, new Vault(new InMemorySecretRepository(), random_bytes(32)), new A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $followerKey), $follower->conversations, $follower->transcript, $follower->channel, self::FOLLOWER, new NullLogger(), $followerKey, static fn(): ?\OpenCCK\Domain\Entity\Member => null);
+        $server = new A2aServer($peers, $follower->members, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', self::FOLLOWER, 'Follower', 'test', new NullLogger(), $followerKey, 'entrance');
+        $network = new PeerNetwork($peers, $follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $followerKey), $follower->conversations, $follower->transcript, $follower->channel, self::FOLLOWER, new NullLogger(), $followerKey, static fn(): ?\OpenCCK\Domain\Entity\Member => null);
         $network->allow('leader', $leaderKey->fingerprint(), Role::user());
-        $leaderId = $peers->principalByFingerprint($leaderKey->fingerprint()) ?? 0;
+        $leaderId = $peers->memberByFingerprint($leaderKey->fingerprint()) ?? 0;
         $store = new InMemoryPeerModelShares();
         $catalog = new InMemoryModelStores();
         $catalog->replace('openrouter', [
@@ -81,7 +81,7 @@ final class PeerMediaTest extends AsyncTestCase {
             new ModelInfo('g/veo', 'Veo', null, 0.000001, 0.0, ['text'], ['video']),
             new ModelInfo('g/eye', 'Eye', 100000, 0.000001, 0.000002, ['text', 'image'], ['text']),
         ]);
-        $shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->principals);
+        $shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
         $models = new PeerModelServer($shares, new ModelLedger($store, $shares), new ModelCalls(), new ProviderRouter(['openrouter' => new GatedLlm()]), $store, $followerKey->fingerprint());
         $models->useFiles(new CallFiles($this->root, static fn(): int => 10_000_000));
         $test = $this;

@@ -79,7 +79,7 @@ final class RunState {
         public Run $run,
         /** a tool the owner grants during the run joins it (request_tool) */
         public ParticipantPolicy $policy,
-        public readonly Member $principal,
+        public readonly Member $member,
         public readonly RunObserver $observer,
         public readonly Cancellation $cancellation,
         public readonly string $systemPrompt,

@@ -28,7 +28,7 @@ final class McpOAuthTest extends TestCase {
     private MemoryMcpOAuthRepository $store;
     private McpOAuth $oauth;
     private AgentIdentity $key;
-    /** @var array<string, int> fingerprint → principal */
+    /** @var array<string, int> fingerprint → member */
     private array $agents = [];
     /** @var list<string> */
     private array $knocks = [];
@@ -210,7 +210,7 @@ final class McpOAuthTest extends TestCase {
     public function testAKnownKeyGetsACodeAndTheCodeTokensThatOpenTheEntrance(): void {
         $tokens = $this->tokens();
 
-        self::assertSame(['principal' => 41, 'fingerprint' => $this->key->fingerprint()], $this->oauth->bearer('Bearer ' . $tokens['access']));
+        self::assertSame(['member' => 41, 'fingerprint' => $this->key->fingerprint()], $this->oauth->bearer('Bearer ' . $tokens['access']));
         self::assertNull($this->oauth->bearer('Bearer nope'));
         self::assertNull($this->oauth->bearer($tokens['access']), 'only as a bearer');
         self::assertSame([], $this->store->logins, 'the sign-in is done');

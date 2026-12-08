@@ -38,10 +38,10 @@ final class PeerDirectoryTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         Role::define('scout', 'Разведчик', 50, [Permission::Tools, Permission::Peers]);
-        $this->scout = $this->stack->principals->createAgent('scout', Role::of('scout'));
-        $this->plain = $this->stack->principals->createAgent('plain', Role::user());
+        $this->scout = $this->stack->members->createAgent('scout', Role::of('scout'));
+        $this->plain = $this->stack->members->createAgent('plain', Role::user());
         $this->peers = new InMemoryPeerRepository();
         $this->north = AgentIdentity::generate();
         $this->south = AgentIdentity::generate();
@@ -98,7 +98,7 @@ final class PeerDirectoryTest extends AsyncTestCase {
         self::assertTrue($tool->execute([], $context($this->plain))->isError);
         self::assertStringContainsString('wss://north.example/a2a/ws', $tool->execute([], $context($this->scout))->content);
 
-        $server = new A2aServer($this->peers, $this->stack->principals, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations, $this->stack->policies, 'test/model', 'https://self.example', 'Self', 'test', new NullLogger(), AgentIdentity::generate(), 'entrance-token-entrance-token');
+        $server = new A2aServer($this->peers, $this->stack->members, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations, $this->stack->policies, 'test/model', 'https://self.example', 'Self', 'test', new NullLogger(), AgentIdentity::generate(), 'entrance-token-entrance-token');
         $server->useDirectory($this->directory());
         [, $refused] = $server->handle($this->plain, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ListPeers', 'params' => []]);
         [, $answered] = $server->handle($this->scout, ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ListPeers', 'params' => []]);
@@ -110,7 +110,7 @@ final class PeerDirectoryTest extends AsyncTestCase {
     }
 
     public function testThePermissionBringsTheTool(): void {
-        self::assertTrue($this->stack->policies->forPrincipal($this->scout)->allowsTool(PeerDirectoryTool::NAME));
-        self::assertFalse($this->stack->policies->forPrincipal($this->plain)->allowsTool(PeerDirectoryTool::NAME));
+        self::assertTrue($this->stack->policies->forMember($this->scout)->allowsTool(PeerDirectoryTool::NAME));
+        self::assertFalse($this->stack->policies->forMember($this->plain)->allowsTool(PeerDirectoryTool::NAME));
     }
 }

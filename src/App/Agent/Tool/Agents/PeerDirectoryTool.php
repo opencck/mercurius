@@ -58,7 +58,7 @@ final class PeerDirectoryTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->principal->role->may(Permission::Peers)) {
+        if (!$context->member->role->may(Permission::Peers)) {
             return ToolResult::error(t('tool.peer_directory.no_right'));
         }
         $peer = trim(Args::string($args, 'peer') ?? '');
@@ -71,6 +71,6 @@ final class PeerDirectoryTool implements Tool {
             }
             return ToolResult::ok((string) json_encode($directory, self::JSON));
         }
-        return ToolResult::ok((string) json_encode($this->directory->of($context->principal), self::JSON));
+        return ToolResult::ok((string) json_encode($this->directory->of($context->member), self::JSON));
     }
 }

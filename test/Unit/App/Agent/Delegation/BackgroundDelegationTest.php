@@ -51,7 +51,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
 
     /** A fresh service on the same stores: what the server builds after a restart. */
     private function background(AgentStack $stack): BackgroundDelegations {
-        $background = new BackgroundDelegations($this->workers, $this->delegations, $stack->runs, $stack->principals, $stack->policies, new NullLogger());
+        $background = new BackgroundDelegations($this->workers, $this->delegations, $stack->runs, $stack->members, $stack->policies, new NullLogger());
         $background->useScheduler($stack->scheduler);
         $stack->scheduler->useBackground($background);
         return $background;
@@ -192,7 +192,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
             $llm->byModel[$this->worker][] = ScriptedLlm::calls(new ToolCall('r' . $i, 'read', '{"q":"' . $i . '"}'));
         }
         $here = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), null), new \Amp\NullCancellation());
-        $elsewhere = new \OpenCCK\App\Agent\Tool\ToolContext(1, 99, $here->principal, new \Amp\NullCancellation());
+        $elsewhere = new \OpenCCK\App\Agent\Tool\ToolContext(1, 99, $here->member, new \Amp\NullCancellation());
 
         $stack->say('задача');
         $stack->scheduler->awaitIdle();

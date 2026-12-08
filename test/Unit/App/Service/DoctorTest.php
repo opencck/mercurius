@@ -69,7 +69,7 @@ final class DoctorTest extends AsyncTestCase {
     public function testABrokenCommandJournalFails(): void {
         // spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — doctor checks the chain of the command journal
         $audit = new \OpenCCK\Test\Support\InMemoryCommandAuditRepository();
-        $audit->append(['principal' => 1, 'run' => null, 'server' => 'web', 'command' => 'id', 'class' => 'read', 'event' => 'done', 'exit' => 0, 'ms' => 5, 'error' => null]);
+        $audit->append(['member' => 1, 'run' => null, 'server' => 'web', 'command' => 'id', 'class' => 'read', 'event' => 'done', 'exit' => 0, 'ms' => 5, 'error' => null]);
         $doctor = new Doctor([], null, dirname(__DIR__, 4) . '/migrations', sys_get_temp_dir(), null, $audit);
         self::assertStringContainsString('✅ ' . \Mercurius\I18n\t('service.doctor.audit'), Doctor::render($doctor->run()));
 

@@ -22,10 +22,10 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
  */
 final class MultiUserTest extends AsyncTestCase {
     public function testAUserWorksWithTheirOwnProjectsOnly(): void {
-        $principals = new \OpenCCK\Test\Support\InMemoryMemberRepository();
-        $owner = $principals->ensureOwner('telegram', '42', 'Owner');
-        $visitor = $principals->createVisitor('telegram', '7', 'Сергей');
-        $user = $principals->decideVisitor($visitor->id, Role::user(), MemberStatus::Active);
+        $members = new \OpenCCK\Test\Support\InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $visitor = $members->createVisitor('telegram', '7', 'Сергей');
+        $user = $members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($user);
         $projects = new InMemoryProjectRepository();
         $conversations = new InMemoryConversationRepository();
@@ -51,6 +51,6 @@ final class MultiUserTest extends AsyncTestCase {
 
     public function testLayerOneIsKeptPerParticipant(): void {
         self::assertSame('profile', MemoryContext::section('profile', Audience::OWNER));
-        self::assertSame('profile@principal:7', MemoryContext::section('profile', Audience::principal(7)));
+        self::assertSame('profile@member:7', MemoryContext::section('profile', Audience::member(7)));
     }
 }

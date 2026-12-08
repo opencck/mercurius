@@ -13,7 +13,7 @@ namespace OpenCCK\Domain\Peer;
 final class PlaceStream {
     public function __construct(
         public readonly int $id,
-        public readonly int $principalId,
+        public readonly int $memberId,
         public readonly string $channel,
         public readonly string $chatId,
         /** '' — the whole chat, its topics too */

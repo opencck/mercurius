@@ -10,11 +10,11 @@ final class InMemoryParticipantPrefRepository implements ParticipantPrefReposito
     /** @var array<int, array{timezone: ?string, quiet: ?string}> */
     private array $prefs = [];
 
-    public function get(int $principalId): array {
-        return $this->prefs[$principalId] ?? ['timezone' => null, 'quiet' => null];
+    public function get(int $memberId): array {
+        return $this->prefs[$memberId] ?? ['timezone' => null, 'quiet' => null];
     }
 
-    public function save(int $principalId, ?string $timezone, ?string $quiet): void {
-        $this->prefs[$principalId] = ['timezone' => $timezone, 'quiet' => $quiet];
+    public function save(int $memberId, ?string $timezone, ?string $quiet): void {
+        $this->prefs[$memberId] = ['timezone' => $timezone, 'quiet' => $quiet];
     }
 }

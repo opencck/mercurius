@@ -43,11 +43,11 @@ final class ApiGateway {
      * @param int $apiKey the number of the key the connection came with: a revoke of that key closes it
      * @param (Closure(): void)|null $close closes the connection
      */
-    public function open(Member $principal, Connection $connection, int $apiKey = 0, ?Closure $close = null): ApiSession {
-        $userId = 'p' . $principal->id;
-        $this->keys->principals()->bindIdentity($principal->id, WebsocketChannel::NAME, $userId);
+    public function open(Member $member, Connection $connection, int $apiKey = 0, ?Closure $close = null): ApiSession {
+        $userId = 'p' . $member->id;
+        $this->keys->members()->bindIdentity($member->id, WebsocketChannel::NAME, $userId);
         $chatId = WebsocketChannel::PREFIX . $userId;
-        $session = new ApiSession($principal, $chatId, $userId, $this->channel->attach($chatId, $connection), $connection, $apiKey, $close);
+        $session = new ApiSession($member, $chatId, $userId, $this->channel->attach($chatId, $connection), $connection, $apiKey, $close);
         $this->sessions[$this->next++] = $session;
         return $session;
     }
@@ -56,7 +56,7 @@ final class ApiGateway {
     public function frame(ApiSession $session, string $frame): void {
         // spec: brief/operations.md#второй-канал-websocket-api — the key and the participant are checked on every frame:
         //       a revoked key or a participant who is no longer active is not heard, the connection closes
-        if ($session->apiKey !== 0 && !$this->keys->alive($session->apiKey, $session->principal->id)) {
+        if ($session->apiKey !== 0 && !$this->keys->alive($session->apiKey, $session->member->id)) {
             $this->end($session);
             return;
         }
@@ -65,14 +65,14 @@ final class ApiGateway {
         $list = $lists === null ? null : self::listAsked($frame);
         if ($lists !== null && $list !== null) {
             /** @var mixed $items */
-            $items = $lists($session->principal, $list);
+            $items = $lists($session->member, $list);
             if (is_array($items)) {
                 $session->connection->send(json_encode(['type' => $list, 'items' => $items], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
                 return;
             }
         }
         try {
-            $incoming = $this->channel->receive($session->chatId, $session->userId, $session->principal->displayName, $frame);
+            $incoming = $this->channel->receive($session->chatId, $session->userId, $session->member->displayName, $frame);
         } catch (InvalidArgumentException $e) {
             $session->connection->send(json_encode(['type' => 'error', 'message' => $e->getMessage()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
             return;
@@ -97,9 +97,9 @@ final class ApiGateway {
     }
 
     /** Whether a participant has a connection open now: a client or the web app that would show a card. */
-    public function online(int $principalId): bool {
+    public function online(int $memberId): bool {
         foreach ($this->sessions as $session) {
-            if ($session->principal->id === $principalId) {
+            if ($session->member->id === $memberId) {
                 return true;
             }
         }

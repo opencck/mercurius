@@ -10,7 +10,7 @@ use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemoryAccountLinkRepository;
-use OpenCCK\Test\Support\InMemoryPrincipalMerge;
+use OpenCCK\Test\Support\InMemoryMemberMerge;
 use OpenCCK\Test\Support\ScriptedLlm;
 
 use function Mercurius\I18n\t;
@@ -24,8 +24,8 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm());
-        $this->stack->chat->useLinks(new AccountLinks($this->stack->principals, new InMemoryAccountLinkRepository(), new InMemoryPrincipalMerge($this->stack->principals), $this->stack->channel, 'owners'));
-        $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->chat->useLinks(new AccountLinks($this->stack->members, new InMemoryAccountLinkRepository(), new InMemoryMemberMerge($this->stack->members), $this->stack->channel, 'owners'));
+        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
     }
 
     private function code(string $userId): string {
@@ -40,16 +40,16 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
     }
 
     public function testAStrangerWithACodeIsNotAVisitor(): void {
-        $anna = $this->stack->principals->createVisitor('telegram', '10', 'Анна');
-        $this->stack->principals->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
+        $anna = $this->stack->members->createVisitor('telegram', '10', 'Анна');
+        $this->stack->members->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
         $code = $this->code('10');
 
         $this->sayInWs('/link ' . $code);
 
-        self::assertSame($anna->id, $this->stack->principals->findByIdentity('ws', 'w1')?->id, 'the account is Anna’s, no visitor was made');
+        self::assertSame($anna->id, $this->stack->members->findByIdentity('ws', 'w1')?->id, 'the account is Anna’s, no visitor was made');
         $sent = $this->stack->channel->texts('send');
         self::assertSame(sprintf(t('link.linked'), 'WebSocket API'), end($sent));
-        self::assertCount(2, $this->stack->principals->all(), 'the owner and Anna only');
+        self::assertCount(2, $this->stack->members->all(), 'the owner and Anna only');
     }
 
     public function testLinkInAGroupIsRefused(): void {
@@ -60,8 +60,8 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
     }
 
     public function testACodeShownInAGroupIsBurned(): void {
-        $anna = $this->stack->principals->createVisitor('telegram', '10', 'Анна');
-        $this->stack->principals->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
+        $anna = $this->stack->members->createVisitor('telegram', '10', 'Анна');
+        $this->stack->members->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
         $code = $this->code('10');
 
         $this->stack->sayInGroup('/link ' . $code, '10');
@@ -74,13 +74,13 @@ final class ChatLinkCommandsTest extends AsyncTestCase {
     }
 
     public function testOnlyTheFirstWordIsTheCode(): void {
-        $anna = $this->stack->principals->createVisitor('telegram', '10', 'Анна');
-        $this->stack->principals->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
+        $anna = $this->stack->members->createVisitor('telegram', '10', 'Анна');
+        $this->stack->members->decideVisitor($anna->id, Role::user(), MemberStatus::Active);
         $code = $this->code('10');
 
         $this->sayInWs('/link ' . $code . "\nспасибо");
 
-        self::assertSame($anna->id, $this->stack->principals->findByIdentity('ws', 'w1')?->id);
+        self::assertSame($anna->id, $this->stack->members->findByIdentity('ws', 'w1')?->id);
     }
 
     public function testUnlinkTheLastAccount(): void {

@@ -57,7 +57,7 @@ final class McpHttpHandler implements RequestHandler {
             return new Response(405, ['allow' => 'POST, DELETE'], '');
         }
         if ($request->getMethod() === 'DELETE') {
-            if ($this->sessions->tools($session, $who['principal'], $who['fingerprint']) === null) {
+            if ($this->sessions->tools($session, $who['member'], $who['fingerprint']) === null) {
                 return self::json(404, ['error' => 'unknown session']);
             }
             $this->sessions->close($session);
@@ -85,10 +85,10 @@ final class McpHttpHandler implements RequestHandler {
         $id = $message['id'] ?? null;
         $params = isset($message['params']) && is_array($message['params']) ? $message['params'] : [];
         if ($message['method'] === 'initialize') {
-            $session = $this->sessions->open($who['principal'], $who['fingerprint']);
+            $session = $this->sessions->open($who['member'], $who['fingerprint']);
             return self::json(200, ['jsonrpc' => '2.0', 'id' => $id, 'result' => $this->initialize($params)], ['mcp-session-id' => $session]);
         }
-        $tools = $session === '' ? null : $this->sessions->tools($session, $who['principal'], $who['fingerprint']);
+        $tools = $session === '' ? null : $this->sessions->tools($session, $who['member'], $who['fingerprint']);
         if ($session === '') {
             return self::json(400, ['error' => 'Mcp-Session-Id is needed']);
         }
@@ -100,7 +100,7 @@ final class McpHttpHandler implements RequestHandler {
         }
         $result = match ($message['method']) {
             'tools/list' => ['tools' => NetworkTools::list()],
-            'tools/call' => $this->call($tools, $params, $who['principal']),
+            'tools/call' => $this->call($tools, $params, $who['member']),
             'ping' => new \stdClass(),
             default => null,
         };
@@ -127,7 +127,7 @@ final class McpHttpHandler implements RequestHandler {
      * @param array<array-key, mixed> $params
      * @return array<string, mixed>
      */
-    private function call(NetworkTools $tools, array $params, int $principal): array {
+    private function call(NetworkTools $tools, array $params, int $member): array {
         /** @var mixed $name */
         $name = $params['name'] ?? null;
         /** @var mixed $args */
@@ -136,7 +136,7 @@ final class McpHttpHandler implements RequestHandler {
         $result = $tools->call($tool, is_array($args) ? $args : []);
         // spec: brief/network.md#как-устроен-вход-mcp — which tool a client called and whether it was refused, so a
         //       call that did nothing is seen; the arguments and answers are the client's and the network's words
-        $this->logger?->info('MCP tool call', ['principal' => $principal, 'tool' => $tool, 'refused' => $result['isError']]);
+        $this->logger?->info('MCP tool call', ['member' => $member, 'tool' => $tool, 'refused' => $result['isError']]);
         return $result;
     }
 

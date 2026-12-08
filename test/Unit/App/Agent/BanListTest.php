@@ -21,12 +21,12 @@ use Psr\Log\NullLogger;
 final class BanListTest extends AsyncTestCase {
     public function testTheOwnerOfAProjectBansInTheirProjectAndDoesNotLiftTheBanOfTheAgentsOwner(): void {
         $stack = new AgentStack(new ScriptedLlm([]));
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $anna = $stack->principals->decideVisitor($stack->principals->createVisitor('telegram', '7', 'Анна')->id, Role::user(), MemberStatus::Active);
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $anna = $stack->members->decideVisitor($stack->members->createVisitor('telegram', '7', 'Анна')->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($anna);
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Сайт', '', $anna->id);
-        $bans = new BanList($stack->approvals, $stack->principals, $stack->channel, new NullLogger(), $projects);
+        $bans = new BanList($stack->approvals, $stack->members, $stack->channel, new NullLogger(), $projects);
         $last = static fn(): string => array_slice($stack->channel->texts('send'), -1)[0] ?? '';
 
         $bans->command($anna, 'all tool push', '7', null);

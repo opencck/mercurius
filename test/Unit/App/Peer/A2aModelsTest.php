@@ -70,21 +70,21 @@ final class A2aModelsTest extends AsyncTestCase {
         $this->leaderKey = AgentIdentity::generate();
         $this->followerKey = AgentIdentity::generate();
         $follower = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok')]));
-        $follower->principals->ensureOwner('telegram', '42', 'Owner');
+        $follower->members->ensureOwner('telegram', '42', 'Owner');
         $peers = new InMemoryPeerRepository();
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
-        $this->server = new A2aServer($peers, $follower->principals, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', self::FOLLOWER, 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance');
-        $network = new PeerNetwork($peers, $follower->principals, new Vault(new InMemorySecretRepository(), random_bytes(32)), new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->channel, self::FOLLOWER, new NullLogger(), $this->followerKey, static fn(): ?Member => null);
+        $this->server = new A2aServer($peers, $follower->members, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', self::FOLLOWER, 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance');
+        $network = new PeerNetwork($peers, $follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->channel, self::FOLLOWER, new NullLogger(), $this->followerKey, static fn(): ?Member => null);
         $network->allow('leader', $this->leaderKey->fingerprint(), Role::user());
-        $id = $peers->principalByFingerprint($this->leaderKey->fingerprint());
-        $leader = $id === null ? null : $follower->principals->find($id);
+        $id = $peers->memberByFingerprint($this->leaderKey->fingerprint());
+        $leader = $id === null ? null : $follower->members->find($id);
         self::assertNotNull($leader);
         $this->leader = $leader;
 
         $store = new InMemoryPeerModelShares();
         $catalog = new InMemoryModelStores();
         $catalog->replace('openrouter', [new ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
-        $this->shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->principals);
+        $this->shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
         $this->llm = new GatedLlm();
         $models = new PeerModelServer($this->shares, new ModelLedger($store, $this->shares), new ModelCalls(), new ProviderRouter(['openrouter' => $this->llm]), $store, $this->followerKey->fingerprint());
         $this->root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'a2a-models-' . bin2hex(random_bytes(6));

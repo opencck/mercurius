@@ -47,8 +47,8 @@ final class MachineDoorTest extends AsyncTestCase {
         $this->machines = new InMemoryMachineRepository();
         $this->audit = new InMemoryCommandAuditRepository();
         $this->hub = new MachineHub();
-        $principals = new InMemoryMemberRepository();
-        $this->owner = $principals->ensureOwner('telegram', '42', 'Owner');
+        $members = new InMemoryMemberRepository();
+        $this->owner = $members->ensureOwner('telegram', '42', 'Owner');
         $this->machine = $this->machines->add($this->owner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         [$server, $device] = MemoryDeviceChannel::pair();
         $session = new Session($server, new Policy(), static fn() => null);
@@ -77,7 +77,7 @@ final class MachineDoorTest extends AsyncTestCase {
         async($fake->run(...))->ignore();
         $this->session = $session;
         $this->hub->attach($this->machine->id, $session);
-        $this->door = new MachineDoor($this->net, $this->machines, $this->hub, $principals, $this->audit, new NullLogger());
+        $this->door = new MachineDoor($this->net, $this->machines, $this->hub, $members, $this->audit, new NullLogger());
         $address = (string) $this->door->listen('127.0.0.1:0');
         $this->port = (int) substr($address, (int) strrpos($address, ':') + 1);
     }
@@ -176,16 +176,16 @@ final class MachineDoorTest extends AsyncTestCase {
     }
 
     public function testProjectMembershipIsTheOwnersOrAMembersAccess(): void {
-        $principals = new InMemoryMemberRepository();
-        $owner = $principals->ensureOwner('telegram', '42', 'Owner');
-        $member = $principals->setRole($principals->createVisitor('telegram', '7', 'Roman')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
-        $stranger = $principals->setRole($principals->createVisitor('telegram', '8', 'Ivan')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $members = new InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $member = $members->setRole($members->createVisitor('telegram', '7', 'Roman')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $stranger = $members->setRole($members->createVisitor('telegram', '8', 'Ivan')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         self::assertNotNull($member);
         self::assertNotNull($stranger);
         $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
         $project = $projects->create('lab', 'goal', $member->id);
         $other = $projects->create('other', 'goal', $stranger->id);
-        $in = MachineDoor::projectMembership($projects, $principals);
+        $in = MachineDoor::projectMembership($projects, $members);
 
         self::assertTrue($in($owner->id, $project->id), 'the owner of the agent');
         self::assertTrue($in($member->id, $project->id), 'the owner of the project');
@@ -197,9 +197,9 @@ final class MachineDoorTest extends AsyncTestCase {
 
     public function testAProjectKeyOfAMemberGetsIn(): void {
         $this->door->stop();
-        $principals = new InMemoryMemberRepository();
-        self::assertSame($this->owner->id, $principals->ensureOwner('telegram', '42', 'Owner')->id);
-        $this->door = new MachineDoor($this->net, $this->machines, $this->hub, $principals, $this->audit, new NullLogger(), static fn(int $p, int $project): bool => $project === 5);
+        $members = new InMemoryMemberRepository();
+        self::assertSame($this->owner->id, $members->ensureOwner('telegram', '42', 'Owner')->id);
+        $this->door = new MachineDoor($this->net, $this->machines, $this->hub, $members, $this->audit, new NullLogger(), static fn(int $p, int $project): bool => $project === 5);
         $address = (string) $this->door->listen('127.0.0.1:0');
         $this->port = (int) substr($address, (int) strrpos($address, ':') + 1);
         $lab = $this->machines->add($this->owner->id, 5, 'lab', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('d', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);

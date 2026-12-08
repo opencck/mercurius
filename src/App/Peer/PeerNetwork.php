@@ -74,7 +74,7 @@ final class PeerNetwork {
 
     public function __construct(
         private readonly PeerRepository $peers,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Vault $vault,
         private readonly A2aClient $client,
         private readonly ConversationRepository $conversations,
@@ -419,7 +419,7 @@ final class PeerNetwork {
         if (!in_array($role, Role::grantable(), true) || !$role->may(\OpenCCK\Domain\Entity\Permission::Tools)) {
             throw new DomainException(t('peer.peer_network.rol_agenta_user_ili_admin'));
         }
-        $agent = $this->principals->createAgent($name, $role);
+        $agent = $this->members->createAgent($name, $role);
         $this->peers->allowKey($agent->id, $name, $fingerprint);
         return sprintf(t('peer.peer_network.agent_mozhet_podklyuchatsya_rol_prava'), $name, $fingerprint, $role->value);
     }
@@ -453,17 +453,17 @@ final class PeerNetwork {
     /** Revokes the key of an agent and closes the connections it has open with this one. */
     public function revoke(string $name): bool {
         $fingerprints = [];
-        $principals = [];
+        $members = [];
         foreach ($this->peers->keys() as $key) {
             if ($key['name'] === $name && !$key['revoked']) {
                 $fingerprints[] = $key['fingerprint'];
-                $principals[$key['principal']] = true;
+                $members[$key['member']] = true;
             }
         }
         if (!$this->peers->revokeKey($name)) {
             return false;
         }
-        $this->left(array_keys($principals));
+        $this->left(array_keys($members));
         // spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — a revoked key does not stay on a connection already open
         foreach ($fingerprints as $fingerprint) {
             $this->links?->closeKey($fingerprint);
@@ -493,11 +493,11 @@ final class PeerNetwork {
     public function removePeer(string $name): bool {
         $peer = $this->peers->peer($name);
         $fingerprint = $peer === null ? null : AgentIdentity::fingerprintOf($peer->publicKey);
-        $principal = $fingerprint === null ? null : $this->peers->principalByFingerprint($fingerprint);
+        $member = $fingerprint === null ? null : $this->peers->memberByFingerprint($fingerprint);
         if ($peer === null || !$this->peers->removePeer($name)) {
             return false;
         }
-        $this->left($principal === null ? [] : [$principal]);
+        $this->left($member === null ? [] : [$member]);
         if ($fingerprint !== null) {
             $this->modelProviders?->removed($fingerprint);
         }
@@ -514,11 +514,11 @@ final class PeerNetwork {
         $this->leaving = $leaving;
     }
 
-    /** @param list<int> $principals */
-    private function left(array $principals): void {
-        foreach ($principals as $principal) {
+    /** @param list<int> $members */
+    private function left(array $members): void {
+        foreach ($members as $member) {
             try {
-                ($this->leaving ?? static function (int $principal): void {})($principal);
+                ($this->leaving ?? static function (int $member): void {})($member);
             } catch (\Throwable) {
                 // the key is revoked either way; a call that goes on ends at its deadline
             }
@@ -829,7 +829,7 @@ final class PeerNetwork {
      */
     public function cancel(Member $who, int $id): ?string {
         $out = $this->peers->findOutgoing($id);
-        if ($out === null || (!$who->isOwner() && $out->principalId !== $who->id)) {
+        if ($out === null || (!$who->isOwner() && $out->memberId !== $who->id)) {
             return sprintf(t('peer.peer_network.no_task'), $id);
         }
         if (!in_array($out->state, [A2aTask::SUBMITTED, A2aTask::WORKING], true)) {
@@ -1009,14 +1009,14 @@ final class PeerNetwork {
             $answer .= "\n\n" . $kept;
         }
         // The next turn of the conversation sees the reply as data, not instructions.
-        $conversation = $this->conversations->openConversation($out->principalId, $out->channel, $out->chatId);
+        $conversation = $this->conversations->openConversation($out->memberId, $out->channel, $out->chatId);
         $this->transcript->appendUser($conversation, null, UntrustedWrapper::wrap('agent:' . $out->peer, sprintf(t('peer.peer_network.itog_zadachi_sosedu'), $out->id, $out->peer, $label, $answer)));
         if ($this->answered !== null) {
             ($this->answered)($conversation, 'agent:' . $out->peer);
         }
         if ($this->finished !== null) {
             try {
-                ($this->finished)(new OutgoingTask($out->id, $out->peer, $out->remoteId, $out->principalId, $out->channel, $out->chatId, $out->task, $state, $answer, $out->leaderRun));
+                ($this->finished)(new OutgoingTask($out->id, $out->peer, $out->remoteId, $out->memberId, $out->channel, $out->chatId, $out->task, $state, $answer, $out->leaderRun));
             } catch (Throwable $e) {
                 $this->logger->error('A2A chain not continued', ['task' => $out->id, 'error' => $e::class]);
             }
@@ -1090,14 +1090,14 @@ final class PeerNetwork {
         if ($files === []) {
             return '';
         }
-        $limits = $this->limitsOf === null ? null : ($this->limitsOf)($out->principalId);
+        $limits = $this->limitsOf === null ? null : ($this->limitsOf)($out->memberId);
         $lines = [];
         foreach ($files as $file) {
             $path = self::inboxOf($out) . '/' . \OpenCCK\App\Agent\Media\MediaNames::clean($file['name']);
             $kept = false;
             if ($this->sandbox !== null && $limits !== null) {
                 try {
-                    $this->sandbox->put($out->principalId, $limits, $path, $file['bytes'], new \Amp\NullCancellation());
+                    $this->sandbox->put($out->memberId, $limits, $path, $file['bytes'], new \Amp\NullCancellation());
                     $kept = true;
                 } catch (Throwable $e) {
                     $this->logger->notice('A2A answer file was not kept', ['task' => $out->id, 'error' => $e::class]);

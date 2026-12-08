@@ -11,9 +11,9 @@ use OpenCCK\Domain\Repository\MediaPrefRepository;
 final class PostgresMediaPrefRepository implements MediaPrefRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function of(int $principalId): array {
+    public function of(int $memberId): array {
         $prefs = [];
-        foreach ($this->db->execute('SELECT kind, mode, model, rules FROM media_prefs WHERE principal_id = ?', [$principalId]) as $row) {
+        foreach ($this->db->execute('SELECT kind, mode, model, rules FROM media_prefs WHERE member_id = ?', [$memberId]) as $row) {
             $kind = $row['kind'] ?? null;
             $mode = $row['mode'] ?? null;
             $model = $row['model'] ?? null;
@@ -25,15 +25,15 @@ final class PostgresMediaPrefRepository implements MediaPrefRepository {
         return $prefs;
     }
 
-    public function save(int $principalId, MediaPref $pref): void {
+    public function save(int $memberId, MediaPref $pref): void {
         if ($pref->mode === null && $pref->model === null && $pref->rules === '') {
-            $this->db->execute('DELETE FROM media_prefs WHERE principal_id = ? AND kind = ?', [$principalId, $pref->kind]);
+            $this->db->execute('DELETE FROM media_prefs WHERE member_id = ? AND kind = ?', [$memberId, $pref->kind]);
             return;
         }
         $this->db->execute(
-            'INSERT INTO media_prefs (principal_id, kind, mode, model, rules) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (principal_id, kind) DO UPDATE SET mode = excluded.mode, model = excluded.model, rules = excluded.rules, updated_at = now()',
-            [$principalId, $pref->kind, $pref->mode, $pref->model, $pref->rules],
+            'INSERT INTO media_prefs (member_id, kind, mode, model, rules) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (member_id, kind) DO UPDATE SET mode = excluded.mode, model = excluded.model, rules = excluded.rules, updated_at = now()',
+            [$memberId, $pref->kind, $pref->mode, $pref->model, $pref->rules],
         );
     }
 }

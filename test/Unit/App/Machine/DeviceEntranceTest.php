@@ -68,7 +68,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
             self::server(),
             self::AUDIENCE,
             new Policy(),
-            static fn(int $principal): bool => $principal === self::OWNER,
+            static fn(int $member): bool => $member === self::OWNER,
             function (Machine $m): void {
                 $this->pending[] = $m;
             },
@@ -149,7 +149,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
         self::assertSame('ready', $out['type']);
         self::assertSame('active', $out['status']);
         $m = self::machine($admitted);
-        self::assertSame([Machine::ROLE_CHAT, Machine::ACTIVE, self::OWNER], [$m->role, $m->status, $m->principalId]);
+        self::assertSame([Machine::ROLE_CHAT, Machine::ACTIVE, self::OWNER], [$m->role, $m->status, $m->memberId]);
         self::assertSame([], $this->pending);
         self::assertSame([$m->id], $this->hub->onlineIds());
         self::assertSame([], $this->hub->onlineMachineIds(), 'a desktop does not switch on the machine tools');

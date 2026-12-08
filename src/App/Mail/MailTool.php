@@ -56,9 +56,9 @@ final class MailTool implements Tool, ReadsOutside, GrantKeyed, PreparesInConver
         return new ToolDefinition($this->name(), '[MCP mail] ' . $about, $schema);
     }
 
-    public function prepareIn(array $args, Member $principal, int $conversationId, Cancellation $cancellation): array|string {
+    public function prepareIn(array $args, Member $member, int $conversationId, Cancellation $cancellation): array|string {
         $name = isset($args['mailbox']) && is_string($args['mailbox']) ? $args['mailbox'] : null;
-        $box = $this->entries->pick($principal->id, ($this->contextOf)($conversationId, $principal), $name);
+        $box = $this->entries->pick($member->id, ($this->contextOf)($conversationId, $member), $name);
         if (is_string($box)) {
             return $box;
         }
@@ -101,7 +101,7 @@ final class MailTool implements Tool, ReadsOutside, GrantKeyed, PreparesInConver
     public function execute(array $args, ToolContext $context): ToolResult {
         // the choice is checked again at the run: a mailbox removed or turned off after the card is not used
         $chosen = self::chosen($args);
-        $box = $chosen === null ? null : $this->entries->pick($context->principal->id, ($this->contextOf)($context->conversationId, $context->principal), $chosen);
+        $box = $chosen === null ? null : $this->entries->pick($context->member->id, ($this->contextOf)($context->conversationId, $context->member), $chosen);
         $tool = $box instanceof MailTarget ? ($this->toolOf)($box->context, \OpenCCK\App\Mcp\McpManager::toolName($box->name, $this->remote)) : null;
         if ($tool === null) {
             return ToolResult::error(t('mail.mailbox.none'));

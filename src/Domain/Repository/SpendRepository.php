@@ -16,5 +16,5 @@ interface SpendRepository {
     public function spentSince(DateTimeImmutable $since): float;
 
     /** USD of the model calls in the conversations of one participant since the moment. */
-    public function spentBy(int $principalId, DateTimeImmutable $since): float;
+    public function spentBy(int $memberId, DateTimeImmutable $since): float;
 }

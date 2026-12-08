@@ -20,10 +20,10 @@ interface SandboxStreams {
      * @return string the session
      * @throws SandboxFailure
      */
-    public function spawn(int $principalId, SandboxLimits $limits, string $command, #[SensitiveParameter] array $env, Cancellation $cancellation): string;
+    public function spawn(int $memberId, SandboxLimits $limits, string $command, #[SensitiveParameter] array $env, Cancellation $cancellation): string;
 
     /** @throws SandboxFailure */
-    public function send(int $principalId, SandboxLimits $limits, string $session, string $data, Cancellation $cancellation): void;
+    public function send(int $memberId, SandboxLimits $limits, string $session, string $data, Cancellation $cancellation): void;
 
     /**
      * Output since the last call, waiting up to $wait seconds for some.
@@ -31,10 +31,10 @@ interface SandboxStreams {
      * @return array{stdout: string, exited: bool, exitCode: ?int, stderr: string}
      * @throws SandboxFailure
      */
-    public function receive(int $principalId, SandboxLimits $limits, string $session, int $wait, Cancellation $cancellation): array;
+    public function receive(int $memberId, SandboxLimits $limits, string $session, int $wait, Cancellation $cancellation): array;
 
-    public function close(int $principalId, SandboxLimits $limits, string $session): void;
+    public function close(int $memberId, SandboxLimits $limits, string $session): void;
 
     /** Closes every process of a holder, the ones a restarted application left behind among them. */
-    public function closeAll(int $principalId, SandboxLimits $limits): void;
+    public function closeAll(int $memberId, SandboxLimits $limits): void;
 }

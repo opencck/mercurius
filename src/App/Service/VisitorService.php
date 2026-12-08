@@ -54,7 +54,7 @@ final class VisitorService implements CallbackHandler {
     private int $nextSummary = 1;
 
     public function __construct(
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Channel $channel,
         private readonly OwnerDirectory|string $ownerChatId,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -70,7 +70,7 @@ final class VisitorService implements CallbackHandler {
      *                               summary card (spec: brief/channels.md#группа — one card of strangers in a big group)
      */
     public function admit(IncomingMessage $message, ?string $group = null, ?string $groupChat = null): Member {
-        $visitor = $this->principals->createVisitor($message->channel, $message->userId, $message->displayName ?? $message->userName);
+        $visitor = $this->members->createVisitor($message->channel, $message->userId, $message->displayName ?? $message->userName);
         if ($group !== null && $groupChat !== null) {
             $shown = $this->singles[$groupChat] ?? 0;
             if ($shown >= self::GROUP_SINGLE_CARDS) {
@@ -105,9 +105,9 @@ final class VisitorService implements CallbackHandler {
     /** @return list<string> the chats of the participants whose role may admit visitors, the owner left out */
     private function admitters(string $channel): array {
         $chats = [];
-        foreach ($this->principals->all() as $p) {
+        foreach ($this->members->all() as $p) {
             if (!$p->isOwner() && $p->status === MemberStatus::Active && $p->role->may(Permission::Admit)) {
-                $chat = $this->principals->externalId($p->id, $channel);
+                $chat = $this->members->externalId($p->id, $channel);
                 if ($chat !== null) {
                     $chats[] = $chat;
                 }
@@ -121,7 +121,7 @@ final class VisitorService implements CallbackHandler {
         if (OwnerDirectory::isOwner($this->ownerChatId, $callback->userId)) {
             return null;
         }
-        $who = $this->principals->findByIdentity($callback->channel, $callback->userId);
+        $who = $this->members->findByIdentity($callback->channel, $callback->userId);
         return $who !== null && $who->status === MemberStatus::Active && ($who->isOwner() || $who->role->may(Permission::Admit)) ? ($who->isOwner() ? null : $who) : false;
     }
 
@@ -157,7 +157,7 @@ final class VisitorService implements CallbackHandler {
             $this->channel->answerCallback($callback->callbackId, t('tool.participants.above_own'), true);
             return;
         }
-        $decided = $this->principals->decideVisitor((int) $match[1], $role, $status);
+        $decided = $this->members->decideVisitor((int) $match[1], $role, $status);
         if ($decided === null) {
             $this->channel->answerCallback($callback->callbackId, t('service.visitor.uzhe_resheno'));
             return;
@@ -216,11 +216,11 @@ final class VisitorService implements CallbackHandler {
         }
         $decided = 0;
         foreach ($summary['visitors'] as $visitorId) {
-            $principal = $this->principals->decideVisitor($visitorId, Role::reader(), $talk ? MemberStatus::Active : MemberStatus::Rejected);
-            if ($principal !== null) {
+            $member = $this->members->decideVisitor($visitorId, Role::reader(), $talk ? MemberStatus::Active : MemberStatus::Rejected);
+            if ($member !== null) {
                 $decided++;
                 if ($talk) {
-                    $this->tell($principal, $callback->channel, \Mercurius\I18n\t(self::LET_IN_TALK));
+                    $this->tell($member, $callback->channel, \Mercurius\I18n\t(self::LET_IN_TALK));
                 }
             }
         }
@@ -255,19 +255,19 @@ final class VisitorService implements CallbackHandler {
 
     /** A private chat with a person has the id of their account (Telegram), so the message goes there. */
     private function tell(Member $visitor, string $channel, string $text): void {
-        $chatId = $this->principals->externalId($visitor->id, $channel);
+        $chatId = $this->members->externalId($visitor->id, $channel);
         if ($chatId === null || !$this->channel->send(new OutgoingMessage($chatId, $text))->success) {
             $this->logger->warning('Visitor was not told about the decision', ['visitor' => $visitor->id]);
         }
     }
 
-    private static function who(Member $principal, ?string $userName, ?string $userId): string {
+    private static function who(Member $member, ?string $userName, ?string $userId): string {
         return trim(sprintf(
             t('service.visitor.uchastnik'),
-            $principal->displayName ?? t('service.visitor.bez_imeni'),
+            $member->displayName ?? t('service.visitor.bez_imeni'),
             $userName !== null ? ' @' . $userName : '',
             $userId !== null ? ', id ' . $userId : '',
-            $principal->id,
+            $member->id,
         ));
     }
 }

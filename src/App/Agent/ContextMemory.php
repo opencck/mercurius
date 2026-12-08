@@ -39,18 +39,18 @@ final class ContextMemory {
     ) {}
 
     /** The person's own file: in their sandbox folder, when they have one. */
-    public function personal(Member $principal): ?MemoryPlace {
-        return ($this->limitsOf)($principal->id) === null ? null : new MemoryPlace($principal->id, self::FILE, MemoryPlace::PERSON);
+    public function personal(Member $member): ?MemoryPlace {
+        return ($this->limitsOf)($member->id) === null ? null : new MemoryPlace($member->id, self::FILE, MemoryPlace::PERSON);
     }
 
     /**
      * The file of the place a conversation is in: the project's when the chat (or topic, or task) is bound to one the
      * person has access to; else, outside a private chat, the place's own. A private chat without a project has none.
      */
-    public function shared(Member $principal, string $channel, string $chatId, string $threadId, bool $private): ?MemoryPlace {
-        $project = $principal->role->may(Permission::Projects) ? $this->projects->active($channel, $chatId, $threadId) : null;
+    public function shared(Member $member, string $channel, string $chatId, string $threadId, bool $private): ?MemoryPlace {
+        $project = $member->role->may(Permission::Projects) ? $this->projects->active($channel, $chatId, $threadId) : null;
         if ($project !== null) {
-            if ($project->levelOf($principal, $this->projects->memberLevel($project->id, $principal->id)) === null) {
+            if ($project->levelOf($member, $this->projects->memberLevel($project->id, $member->id)) === null) {
                 return null;
             }
             $holder = $project->ownerId ?? ($this->ownerId)();

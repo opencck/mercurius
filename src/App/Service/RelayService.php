@@ -32,7 +32,7 @@ final class RelayService {
 
     public function __construct(
         private readonly MessageRelayRepository $relays,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly ConversationRepository $conversations,
         private readonly RunScheduler $scheduler,
         private readonly Channel $channel,
@@ -53,7 +53,7 @@ final class RelayService {
         if ($relay === null) {
             return false;
         }
-        $asker = $this->principals->find($relay->originPrincipalId);
+        $asker = $this->members->find($relay->originMemberId);
         $meta = $this->conversations->meta($relay->originConversationId);
         if ($asker === null || $meta === null) {
             $this->logger->warning('Relay lost its conversation', ['relay' => $relay->id]);
@@ -63,7 +63,7 @@ final class RelayService {
         // spec: brief/internet.md#между-агентами — the files of the answer are taken as the asker's own, kept in its sandbox
         $taken = '';
         if ($this->intake !== null && $this->policies !== null && $message->attachments !== []) {
-            $taken = $this->intake->intake($asker, $this->policies->forPrincipal($asker), $message, new \Amp\NullCancellation(), $relay->originConversationId)->text;
+            $taken = $this->intake->intake($asker, $this->policies->forMember($asker), $message, new \Amp\NullCancellation(), $relay->originConversationId)->text;
         }
         $body = sprintf(t('relay.answer'), MessageMeta::inline($name), $relay->originRunId ?? 0, MessageMeta::inline($relay->question))
             . "\n" . UntrustedWrapper::wrap('direct-reply', trim($text . "\n\n" . $taken));
@@ -71,7 +71,7 @@ final class RelayService {
         $relayed = new IncomingMessage(
             $meta->channel,
             $meta->chatId,
-            $this->principals->externalId($asker->id, $meta->channel) ?? '',
+            $this->members->externalId($asker->id, $meta->channel) ?? '',
             null,
             $asker->displayName,
             $body,

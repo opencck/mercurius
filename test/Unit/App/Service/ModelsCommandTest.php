@@ -17,7 +17,7 @@ use OpenCCK\Test\Support\ScriptedLlm;
 final class ModelsCommandTest extends AsyncTestCase {
     public function testTheOwnerSeesTheHistoryAndRollsARoleBack(): void {
         $stack = new AgentStack(new ScriptedLlm([]));
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
         $stores = new InMemoryModelStores();
         $stores->replace('openrouter', [
             new ModelInfo('x/tools', 'tools', 100_000, 0.0000001, 0.0000004, ['text'], ['text'], ['tools']),
@@ -47,7 +47,7 @@ final class ModelsCommandTest extends AsyncTestCase {
     public function testARoleWhoseModelThePlanLacksSaysSo(): void {
         // spec: brief/models.md#модель-вне-плана-подписки
         $stack = new AgentStack(new ScriptedLlm([]));
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
         $stores = new InMemoryModelStores();
         $stores->replace('openrouter', [new ModelInfo('x/tools', 'tools', 100_000, 0.0000001, 0.0000004, ['text'], ['text'], ['tools'])]);
         $roles = new ModelRoles($stores, $stores);

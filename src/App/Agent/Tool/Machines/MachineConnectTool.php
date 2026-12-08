@@ -44,7 +44,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
     public function __construct(
         private readonly EnrollCodes $codes,
         private readonly ConversationRepository $conversations,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Channel $channel,
         private readonly string $channelName,
         /** the address of the agent (APP_URL); null — the entrance is off */
@@ -72,9 +72,9 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
      * @param array<string, mixed> $args
      * @return array<string, mixed>
      */
-    public function prepare(array $args, Member $principal, ParticipantPolicy $policy, Cancellation $cancellation): array {
+    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array {
         $context = $policy->mcpContext;
-        $context = $context !== null && str_starts_with($context, 'project:') ? $context : 'member:' . $principal->id;
+        $context = $context !== null && str_starts_with($context, 'project:') ? $context : 'member:' . $member->id;
         return ['context' => $context] + $args;
     }
 
@@ -105,12 +105,12 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         if ($this->serverKey === null) {
             return ToolResult::error(t('tool.machine_connect.no_vault'));
         }
-        $who = $context->principal;
+        $who = $context->member;
         if (!$who->role->may(Permission::Machines)) {
             return ToolResult::error(t('tool.machine_connect.no_right'));
         }
         $meta = $this->conversations->meta($context->conversationId);
-        $private = HomeChannel::personChat($this->principals, $who->id, $this->channelName);
+        $private = HomeChannel::personChat($this->members, $who->id, $this->channelName);
         if ($meta === null || $private === null) {
             return ToolResult::error(t('tool.machine_connect.no_chat'));
         }

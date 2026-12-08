@@ -58,7 +58,7 @@ final class ImprovementProposeTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->principal->isOwner()) {
+        if (!$context->member->isOwner()) {
             return ToolResult::error(t('tool.improvement_propose.owner_only'));
         }
         $kind = Args::string($args, 'kind') ?? '';

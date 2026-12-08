@@ -24,28 +24,28 @@ final class ApiLists {
     /**
      * @return list<array<string, mixed>>|null the items; null — not a list this answers
      */
-    public function __invoke(Member $principal, string $what): ?array {
+    public function __invoke(Member $member, string $what): ?array {
         return match ($what) {
-            'projects' => $this->projects($principal),
-            'chats' => $this->chats($principal),
+            'projects' => $this->projects($member),
+            'chats' => $this->chats($member),
             default => null,
         };
     }
 
     /** @return list<array{id: int, name: string, goal: string, status: string, access: string}> */
-    private function projects(Member $principal): array {
+    private function projects(Member $member): array {
         $out = [];
-        foreach ($this->visible($principal) as $p) {
-            $access = $p->ownerId === $principal->id ? 'own' : ($principal->isOwner() ? 'full' : ($this->projects->memberLevel($p->id, $principal->id) ?? 'read'));
+        foreach ($this->visible($member) as $p) {
+            $access = $p->ownerId === $member->id ? 'own' : ($member->isOwner() ? 'full' : ($this->projects->memberLevel($p->id, $member->id) ?? 'read'));
             $out[] = ['id' => $p->id, 'name' => $p->name, 'goal' => mb_substr($p->goal, 0, 500), 'status' => $p->status, 'access' => $access];
         }
         return $out;
     }
 
     /** @return list<array<string, mixed>> */
-    private function chats(Member $principal): array {
-        $out = [['id' => WebsocketChannel::PREFIX . 'p' . $principal->id, 'kind' => 'private', 'title' => $principal->displayName ?? ('p' . $principal->id)]];
-        foreach ($this->visible($principal) as $p) {
+    private function chats(Member $member): array {
+        $out = [['id' => WebsocketChannel::PREFIX . 'p' . $member->id, 'kind' => 'private', 'title' => $member->displayName ?? ('p' . $member->id)]];
+        foreach ($this->visible($member) as $p) {
             foreach ($this->projects->placesOf($p->id) as $place) {
                 $out[] = [
                     'id' => $place['channel'] . ':' . $place['chatId'] . ($place['threadId'] === '' ? '' : ':' . $place['threadId']),
@@ -60,7 +60,7 @@ final class ApiLists {
     }
 
     /** @return list<\OpenCCK\Domain\Project\Project> */
-    private function visible(Member $principal): array {
-        return $this->projects->all(self::LIMIT, $principal->isOwner() ? null : $principal->id);
+    private function visible(Member $member): array {
+        return $this->projects->all(self::LIMIT, $member->isOwner() ? null : $member->id);
     }
 }

@@ -99,7 +99,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
 
     public function __construct(
         private readonly GroupRepository $groups,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Channel $channel,
         private readonly OwnerDirectory|string $ownerChatId,
         private readonly string $botId,
@@ -183,7 +183,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if ($group->status !== Group::APPROVED) {
             return null;
         }
-        if ($this->visitors !== null && $this->principals->findByIdentity($message->channel, $message->userId) === null) {
+        if ($this->visitors !== null && $this->members->findByIdentity($message->channel, $message->userId) === null) {
             // spec: brief/channels.md#группа — the owner can give a group member rights before they write to the bot
             $this->visitors->admit($message, $group->title, $message->chatId);
             return null;
@@ -206,13 +206,13 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if (!$addressed && $group->mode !== Group::FREE) {
             return null;
         }
-        $principal = $this->principals->findByIdentity($message->channel, $message->userId);
+        $member = $this->members->findByIdentity($message->channel, $message->userId);
         // spec: brief/channels.md#группа — over its daily tokens a free group gets answers only when it asks; the owner pays for the
         //      agent, so their words are answered past the limit
-        if (!$addressed && $principal?->isOwner() !== true && $this->overDailyTokens($message, $group)) {
+        if (!$addressed && $member?->isOwner() !== true && $this->overDailyTokens($message, $group)) {
             return null;
         }
-        if ($principal === null || $principal->status !== MemberStatus::Active) {
+        if ($member === null || $member->status !== MemberStatus::Active) {
             return null;
         }
         $mention = $this->mentions[$message->channel] ?? null;
@@ -245,7 +245,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
         // spec: brief/internet.md#приём — in a group files come when the message is addressed to the agent, and always in
         //      the free mode, where the agent takes part in everything (only such messages reach this point)
-        return [$principal, MessageCopy::withText($message, $prefix . "\n\n" . $text, false), $group->mode === Group::FREE && !$addressed, $own];
+        return [$member, MessageCopy::withText($message, $prefix . "\n\n" . $text, false), $group->mode === Group::FREE && !$addressed, $own];
     }
 
     /**
@@ -329,11 +329,11 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      */
     private function topicOpened(IncomingMessage $message, string $name): void {
         $thread = MessageMeta::topicKey($message);
-        $principal = $this->principals->findByIdentity($message->channel, $message->userId);
-        if ($this->forum === null || $thread === '' || $principal === null || $principal->status !== MemberStatus::Active) {
+        $member = $this->members->findByIdentity($message->channel, $message->userId);
+        if ($this->forum === null || $thread === '' || $member === null || $member->status !== MemberStatus::Active) {
             return;
         }
-        $this->forum->opened($message->channel, $message->chatId, $thread, $name, \OpenCCK\Domain\Project\Project::scopeOf($principal));
+        $this->forum->opened($message->channel, $message->chatId, $thread, $name, \OpenCCK\Domain\Project\Project::scopeOf($member));
     }
 
     private function runOfReply(IncomingMessage $message): ?int {

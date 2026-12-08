@@ -16,8 +16,8 @@ use OpenCCK\Test\Support\TestDatabase;
 final class PostgresRunMessageRepositoryTest extends AsyncTestCase {
     public function testAMessageNamesTheRunThatWroteIt(): void {
         $db = TestDatabase::connect();
-        [$principalId, $conversationId] = TestDatabase::conversation($db);
-        $run = (new PostgresRunRepository($db))->start($conversationId, $principalId, 'm', new RunLimits(30, 1000, 900, 120));
+        [$memberId, $conversationId] = TestDatabase::conversation($db);
+        $run = (new PostgresRunRepository($db))->start($conversationId, $memberId, 'm', new RunLimits(30, 1000, 900, 120));
         self::assertNotNull($run);
         $messages = new PostgresRunMessageRepository($db);
 

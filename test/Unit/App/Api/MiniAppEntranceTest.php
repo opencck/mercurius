@@ -80,7 +80,7 @@ final class MiniAppEntranceTest extends TestCase {
         self::assertFalse($body['owner']);
         self::assertIsString($body['code']);
         self::assertNull($codes->spend($body['code'], Machine::ROLE_CHAT, DeviceKey::generate()->fingerprint()), 'another key cannot use it');
-        self::assertSame($person->id, $codes->spend($body['code'], Machine::ROLE_CHAT, $key->fingerprint())['principalId'] ?? null);
+        self::assertSame($person->id, $codes->spend($body['code'], Machine::ROLE_CHAT, $key->fingerprint())['memberId'] ?? null);
     }
 
     public function testAForgedOrChangedSignatureIsRefused(): void {

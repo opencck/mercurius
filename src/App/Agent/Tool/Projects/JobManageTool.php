@@ -86,12 +86,12 @@ final class JobManageTool implements Tool {
         $id = Args::int($args, 'id');
         $action = Args::string($args, 'action') ?? ($id === null ? 'list' : 'cancel');
         if ($action === 'list') {
-            $list = $this->jobs->list($context->principal->isOwner() ? null : $context->principal->id);
+            $list = $this->jobs->list($context->member->isOwner() ? null : $context->member->id);
             /** @var list<int> $mine the projects the participant works with */
             $mine = [];
             // spec: brief/scheduler.md#задания-проекта — the jobs of a project are seen by everyone who works with it
-            if (!$context->principal->isOwner() && $this->projects !== null) {
-                $mine = array_map(static fn(\OpenCCK\Domain\Project\Project $p): int => $p->id, $this->projects->all(100, $context->principal->id));
+            if (!$context->member->isOwner() && $this->projects !== null) {
+                $mine = array_map(static fn(\OpenCCK\Domain\Project\Project $p): int => $p->id, $this->projects->all(100, $context->member->id));
                 $seen = array_map(static fn(Job $j): int => $j->id, $list);
                 foreach ($this->jobs->ofProjects($mine) as $job) {
                     if (!in_array($job->id, $seen, true)) {
@@ -107,13 +107,13 @@ final class JobManageTool implements Tool {
             $list = $filtered;
             $lines = array_map(fn(Job $j): string => self::line($j, $this->scheduler), $list);
             // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a one-off job that ran stays in the list for a day, with its outcome
-            foreach ($this->jobs->finished($context->principal->isOwner() ? null : $context->principal->id, $mine, new DateTimeImmutable('-1 day')) as $job) {
+            foreach ($this->jobs->finished($context->member->isOwner() ? null : $context->member->id, $mine, new DateTimeImmutable('-1 day')) as $job) {
                 $lines[] = self::finishedLine($job);
             }
             return ToolResult::ok($lines === [] ? t('tool.job_manage.zadaniy_net') : implode("\n", $lines));
         }
         $job = $id === null ? null : $this->jobs->find($id);
-        if ($job === null || !$this->manages($job, $context->principal) || ($job->status === Job::DONE && $job->runs === 0)) {
+        if ($job === null || !$this->manages($job, $context->member) || ($job->status === Job::DONE && $job->runs === 0)) {
             return ToolResult::error(sprintf(t('tool.job_manage.zadaniya_net'), (int) $id));
         }
         if ($job->status === Job::DONE) {
@@ -141,7 +141,7 @@ final class JobManageTool implements Tool {
 
     /** A job is managed by whoever set it, by the owner of the agent, and by those who change its project. */
     private function manages(Job $job, \OpenCCK\Domain\Entity\Member $who): bool {
-        if ($who->isOwner() || $job->principalId === $who->id) {
+        if ($who->isOwner() || $job->memberId === $who->id) {
             return true;
         }
         $project = $job->projectId === null ? null : $this->projects?->find($job->projectId);
@@ -163,8 +163,8 @@ final class JobManageTool implements Tool {
             $this->reschedule($job->id);
             return ToolResult::ok(sprintf(t('tool.job_manage.out_of_project'), $job->id, $job->title));
         }
-        $project = $this->projects->byName($name, \OpenCCK\Domain\Project\Project::scopeOf($context->principal));
-        if ($project === null || !$project->visibleTo($context->principal)) {
+        $project = $this->projects->byName($name, \OpenCCK\Domain\Project\Project::scopeOf($context->member));
+        if ($project === null || !$project->visibleTo($context->member)) {
             return ToolResult::error(sprintf(t('tool.job_manage.project_owner_only'), $name));
         }
         $this->jobs->setProject($job->id, $project->id);
@@ -220,7 +220,7 @@ final class JobManageTool implements Tool {
     }
 
     private function trust(Job $job, bool $trusted, ToolContext $context): ToolResult {
-        if (!$context->principal->isOwner()) {
+        if (!$context->member->isOwner()) {
             return ToolResult::error(t('tool.job_manage.trust_owner_only'));
         }
         $this->jobs->setTrusted($job->id, $trusted);
@@ -308,13 +308,13 @@ final class JobManageTool implements Tool {
     }
 
     private ?\OpenCCK\Domain\Repository\ConversationRepository $conversations = null;
-    private ?\OpenCCK\Domain\Repository\MemberRepository $principals = null;
+    private ?\OpenCCK\Domain\Repository\MemberRepository $members = null;
 
     /** spec: brief/scheduler.md#место-итога-задания — the place of the call, and the participants the owner picks by */
     /** @param list<string>|null $channels the messenger channels of the instance; null — any channel with a chat */
-    public function usePlaces(\OpenCCK\Domain\Repository\ConversationRepository $conversations, \OpenCCK\Domain\Repository\MemberRepository $principals, ?array $channels = null): void {
+    public function usePlaces(\OpenCCK\Domain\Repository\ConversationRepository $conversations, \OpenCCK\Domain\Repository\MemberRepository $members, ?array $channels = null): void {
         $this->conversations = $conversations;
-        $this->principals = $principals;
+        $this->members = $members;
         $this->channels = $channels;
     }
 
@@ -331,7 +331,7 @@ final class JobManageTool implements Tool {
      * @return string|null why not; null — set
      */
     private function deliverTo(Job $job, string $deliver, ToolContext $context): ?string {
-        if (!$context->principal->isOwner() && $job->principalId !== $context->principal->id) {
+        if (!$context->member->isOwner() && $job->memberId !== $context->member->id) {
             return t('tool.job_manage.deliver_setter_only');
         }
         if ($deliver === 'default') {
@@ -348,7 +348,7 @@ final class JobManageTool implements Tool {
             return t('tool.job_manage.deliver_here_unknown');
         }
         // a private chat of the setter is their private place: a person's private chat and their inbox are one
-        if (!\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) && $job->principalId === $context->principal->id) {
+        if (!\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) && $job->memberId === $context->member->id) {
             $this->jobs->setDelivery($job->id, Job::DELIVER_PRIVATE, '', '');
             return null;
         }
@@ -367,17 +367,17 @@ final class JobManageTool implements Tool {
         $who = trim(Args::string($args, 'participant') ?? '');
         $name = trim(Args::string($args, 'project') ?? '');
         if ($who !== '') {
-            if (!$context->principal->isOwner()) {
+            if (!$context->member->isOwner()) {
                 return t('tool.job_manage.participant_owner_only');
             }
             $found = $this->participant($who);
             if ($found === null) {
                 return sprintf(t('tool.job_manage.no_participant'), $who);
             }
-            $list = array_values(array_filter($list, static fn(Job $j): bool => $j->principalId === $found));
+            $list = array_values(array_filter($list, static fn(Job $j): bool => $j->memberId === $found));
         }
         if ($name !== '') {
-            $project = $this->projects?->byName($name, \OpenCCK\Domain\Project\Project::scopeOf($context->principal));
+            $project = $this->projects?->byName($name, \OpenCCK\Domain\Project\Project::scopeOf($context->member));
             if ($project === null) {
                 return sprintf(t('tool.job_manage.project_owner_only'), $name);
             }
@@ -390,11 +390,11 @@ final class JobManageTool implements Tool {
     private function participant(string $who): ?int {
         $id = ltrim($who, '#');
         if (ctype_digit($id)) {
-            return $this->principals?->find((int) $id)?->id;
+            return $this->members?->find((int) $id)?->id;
         }
-        foreach ($this->principals?->all() ?? [] as $principal) {
-            if (mb_strtolower((string) $principal->displayName) === mb_strtolower($who)) {
-                return $principal->id;
+        foreach ($this->members?->all() ?? [] as $member) {
+            if (mb_strtolower((string) $member->displayName) === mb_strtolower($who)) {
+                return $member->id;
             }
         }
         return null;

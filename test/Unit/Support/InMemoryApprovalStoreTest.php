@@ -12,7 +12,7 @@ final class InMemoryApprovalStoreTest extends ApprovalStoreContract {
         parent::setUp();
         $this->approvals = new InMemoryApprovalRepository();
         $this->runId = 1;
-        $this->principalId = 1;
+        $this->memberId = 1;
         $this->conversationId = 1;
     }
 }

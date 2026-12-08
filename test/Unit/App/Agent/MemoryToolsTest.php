@@ -33,7 +33,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         $recall = new Recall($this->store, $analyzer);
         $audience = $this->audience = new ConversationAudience($stack->conversations);
         $proposals = new Proposals($this->store, $analyzer, new ContentScreen(), 'k');
-        $this->cards = new MemoryCards($proposals, $this->store, $stack->channel, '42', $stack->principals);
+        $this->cards = new MemoryCards($proposals, $this->store, $stack->channel, '42', $stack->members);
         $stack->scheduler->useMemory(new MemoryContext($this->store, $recall), $audience);
         $stack->registry->register(new MemorySearchTool($recall, $audience));
         $stack->registry->register(new MemoryProposeTool($proposals, $this->cards, $audience));
@@ -82,8 +82,8 @@ final class MemoryToolsTest extends AsyncTestCase {
             ScriptedLlm::text('Запомнил.'),
         ]));
         $asked = [];
-        $this->cards->useCorroboration(static function (int $principalId, string $text) use (&$asked): int {
-            $asked[] = [$principalId, $text];
+        $this->cards->useCorroboration(static function (int $memberId, string $text) use (&$asked): int {
+            $asked[] = [$memberId, $text];
             return 3;
         });
 
@@ -95,7 +95,7 @@ final class MemoryToolsTest extends AsyncTestCase {
 ", array_filter(array_column($stack->channel->log, 2), static fn(string $t): bool => str_contains($t, 'Память: предложение')));
         self::assertStringContainsString('Происхождение: сказано', $card);
         self::assertStringContainsString('сказано в 3 разных днях за 60 дней — устойчивое', $card);
-        self::assertSame([$stack->principals->owner()?->id, 'Владелец пьёт кофе без сахара'], $asked[0] ?? null, 'the owner\'s own messages');
+        self::assertSame([$stack->members->owner()?->id, 'Владелец пьёт кофе без сахара'], $asked[0] ?? null, 'the owner\'s own messages');
     }
 
     public function testACardAboutAnExistingFactSaysHowItServedInAnswers(): void {
@@ -127,7 +127,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         self::assertStringContainsString(sprintf('слить факты #%d и #%d в один', $keep->id, $drop->id), $card);
         self::assertStringContainsString('#' . $drop->id . ': У pve-01 128 ГБ памяти', $card);
         self::assertStringContainsString("Станет:\nСервер pve-01 стоит в Хельсинки, 128 ГБ памяти", $card);
-        $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $stack->members->ensureOwner('telegram', '42', 'Owner');
         $this->press('mp:' . $proposal->id . ':a');
         self::assertSame('Сервер pve-01 стоит в Хельсинки, 128 ГБ памяти', $this->store->fact($keep->id)?->text);
         self::assertNull($this->store->fact($drop->id));
@@ -136,7 +136,7 @@ final class MemoryToolsTest extends AsyncTestCase {
     public function testACardOfSleepCanBeAllowedForGoodAndOnlySleepsCardsOfferIt(): void {
         // spec: brief/memory.md#постоянное-разрешение
         $this->current = $stack = $this->stack(new ScriptedLlm([]));
-        $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $stack->members->ensureOwner('telegram', '42', 'Owner');
         $allowed = [];
         $this->cards->useAlways(static function ($owner, string $kind) use (&$allowed): void {
             $allowed[] = $kind;
@@ -197,7 +197,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         $stack->registry->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryFeedbackTool($this->store, $this->audience));
         $analyzer = new TextAnalyzer();
         $old = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер pve-01 стоит в Хельсинки', $analyzer->keys('Сервер pve-01 стоит в Хельсинки'), 0.4, Fact::AGENT, null);
-        $this->store->addFact('principal:999', Fact::KNOWLEDGE, 'Чужой факт', ['чужой'], 0.5, Fact::AGENT, null);
+        $this->store->addFact('member:999', Fact::KNOWLEDGE, 'Чужой факт', ['чужой'], 0.5, Fact::AGENT, null);
 
         $stack->say('где стоит pve-01?');
         $stack->scheduler->awaitIdle();

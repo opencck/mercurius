@@ -21,14 +21,14 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  */
 final class InboxCleanerTest extends AsyncTestCase {
     public function testOldDaysOfTheInboxGoForEveryoneWithASandbox(): void {
-        $principals = new InMemoryMemberRepository();
-        $owner = $principals->ensureOwner('telegram', '42', 'Owner');
-        $visitor = $principals->createVisitor('telegram', '55', 'Гость');
-        $user = $principals->decideVisitor($principals->createVisitor('telegram', '56', 'Костя')->id, Role::user(), MemberStatus::Active);
+        $members = new InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '42', 'Owner');
+        $visitor = $members->createVisitor('telegram', '55', 'Гость');
+        $user = $members->decideVisitor($members->createVisitor('telegram', '56', 'Костя')->id, Role::user(), MemberStatus::Active);
         $sandbox = new FakeSandbox();
         $policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
 
-        $cleaned = (new InboxCleaner($principals, $policies, $sandbox, MediaSettings::fromEnv(['MEDIA_INBOX_DAYS' => '7'])))->run();
+        $cleaned = (new InboxCleaner($members, $policies, $sandbox, MediaSettings::fromEnv(['MEDIA_INBOX_DAYS' => '7'])))->run();
 
         self::assertSame(3, $cleaned, 'the owner, the user and the visitor have a home');
         self::assertContains('exec ' . $owner->id . ' find inbox -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null; true @. t60', $sandbox->calls);

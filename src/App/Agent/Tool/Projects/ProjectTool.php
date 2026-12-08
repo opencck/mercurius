@@ -60,12 +60,12 @@ final class ProjectTool implements Tool {
     public function execute(array $args, ToolContext $context): ToolResult {
         $meta = $this->conversations->meta($context->conversationId);
         $active = $meta === null ? null : $this->projects->active($meta->channel, $meta->chatId, $meta->threadId);
-        if ($active !== null && $active->levelOf($context->principal, $this->projects->memberLevel($active->id, $context->principal->id)) === null) {
+        if ($active !== null && $active->levelOf($context->member, $this->projects->memberLevel($active->id, $context->member->id)) === null) {
             $active = null;
         }
         $name = Args::string($args, 'name');
         if ($name === null) {
-            $all = $this->projects->all(self::LIST, Project::scopeOf($context->principal));
+            $all = $this->projects->all(self::LIST, Project::scopeOf($context->member));
             if ($all === []) {
                 return ToolResult::ok(t('tool.project.proektov_poka_net'));
             }
@@ -80,14 +80,14 @@ final class ProjectTool implements Tool {
                 $all,
             )));
         }
-        $project = $this->projects->byName($name, Project::scopeOf($context->principal));
+        $project = $this->projects->byName($name, Project::scopeOf($context->member));
         if ($project === null) {
             return ToolResult::error(sprintf(t('tool.project.proekta_net'), $name));
         }
         $parts = [sprintf('%s — %s', $project->name, ProjectContext::status($project->status))];
         $parts[] = t('tool.project.tsel_2') . ($project->goal === '' ? t('tool.project.ne_zadana') : $project->goal);
         $parts[] = t('tool.project.kartochka') . ($project->card === '' ? t('tool.project.pusto') : $project->card);
-        $relation = $this->projects->relation($project->id, $context->principal->id);
+        $relation = $this->projects->relation($project->id, $context->member->id);
         if ($relation !== null) {
             $parts[] = t('tool.project.otnoshenie_sobesednika') . $relation;
         }

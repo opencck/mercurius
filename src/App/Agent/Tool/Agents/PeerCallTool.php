@@ -93,7 +93,7 @@ final class PeerCallTool implements Tool, ReadsOutside, LongRunning {
             return null;
         }
         $asked = $peers->findOutgoing($replyTo);
-        if ($asked === null || $asked->peer !== $peer || $asked->contextId === '' || (!$context->principal->isOwner() && $asked->principalId !== $context->principal->id)) {
+        if ($asked === null || $asked->peer !== $peer || $asked->contextId === '' || (!$context->member->isOwner() && $asked->memberId !== $context->member->id)) {
             return false;
         }
         return $asked->contextId;
@@ -115,7 +115,7 @@ final class PeerCallTool implements Tool, ReadsOutside, LongRunning {
         // a run that is itself a task from a neighbour carries its chain on
         $parent = $network->parentTask($context->runId, $meta->channel);
         try {
-            $out = $network->delegate($context->principal, $peer, $task, $meta->channel, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, [], $context->runId, true, $contextId, $context->policy?->run->tokenBudget, $parent?->id);
+            $out = $network->delegate($context->member, $peer, $task, $meta->channel, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, [], $context->runId, true, $contextId, $context->policy?->run->tokenBudget, $parent?->id);
         } catch (DomainException | RuntimeException $e) {
             return $e->getMessage();
         }

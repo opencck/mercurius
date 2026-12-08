@@ -12,7 +12,7 @@ use OpenCCK\Domain\Repository\MessageRelayRepository;
 final class PostgresMessageRelayRepository implements MessageRelayRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function create(string $channel, string $recipientChatId, int $recipientPrincipalId, int $originConversationId, int $originPrincipalId, ?int $originRunId, string $question): int {
+    public function create(string $channel, string $recipientChatId, int $recipientMemberId, int $originConversationId, int $originMemberId, ?int $originRunId, string $question): int {
         // the same person asked again from the same conversation: the new question replaces the old one
         $this->db->execute(
             'UPDATE message_relays SET answered_at = now() WHERE channel = ? AND recipient_chat_id = ? AND origin_conversation_id = ? AND answered_at IS NULL',
@@ -20,9 +20,9 @@ final class PostgresMessageRelayRepository implements MessageRelayRepository {
         );
         /** @var array<string, mixed>|null $row */
         $row = $this->db->execute(
-            'INSERT INTO message_relays (channel, recipient_chat_id, recipient_principal_id, origin_conversation_id, origin_principal_id, origin_run_id, question)
+            'INSERT INTO message_relays (channel, recipient_chat_id, recipient_member_id, origin_conversation_id, origin_member_id, origin_run_id, question)
              VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
-            [$channel, $recipientChatId, $recipientPrincipalId, $originConversationId, $originPrincipalId, $originRunId, $question],
+            [$channel, $recipientChatId, $recipientMemberId, $originConversationId, $originMemberId, $originRunId, $question],
         )->fetchRow();
         return $row === null ? 0 : self::int($row, 'id');
     }
@@ -34,7 +34,7 @@ final class PostgresMessageRelayRepository implements MessageRelayRepository {
             'UPDATE message_relays SET answered_at = now()
              WHERE id = (SELECT id FROM message_relays WHERE channel = ? AND recipient_chat_id = ? AND answered_at IS NULL AND created_at >= ?
                          ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-             RETURNING id, channel, recipient_chat_id, recipient_principal_id, origin_conversation_id, origin_principal_id, origin_run_id, question',
+             RETURNING id, channel, recipient_chat_id, recipient_member_id, origin_conversation_id, origin_member_id, origin_run_id, question',
             [$channel, $recipientChatId, $since->format('Y-m-d H:i:sP')],
         )->fetchRow();
         if ($row === null) {
@@ -44,9 +44,9 @@ final class PostgresMessageRelayRepository implements MessageRelayRepository {
             self::int($row, 'id'),
             self::str($row, 'channel'),
             self::str($row, 'recipient_chat_id'),
-            self::int($row, 'recipient_principal_id'),
+            self::int($row, 'recipient_member_id'),
             self::int($row, 'origin_conversation_id'),
-            self::int($row, 'origin_principal_id'),
+            self::int($row, 'origin_member_id'),
             isset($row['origin_run_id']) ? self::int($row, 'origin_run_id') : null,
             self::str($row, 'question'),
         );

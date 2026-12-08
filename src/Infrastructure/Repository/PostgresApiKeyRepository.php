@@ -10,14 +10,14 @@ use OpenCCK\Domain\Repository\ApiKeyRepository;
 final class PostgresApiKeyRepository implements ApiKeyRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function add(int $principalId, string $name, string $hash): int {
-        $row = $this->db->execute('INSERT INTO api_keys (principal_id, name, hash) VALUES (?, ?, ?) RETURNING id', [$principalId, $name, $hash])->fetchRow();
+    public function add(int $memberId, string $name, string $hash): int {
+        $row = $this->db->execute('INSERT INTO api_keys (member_id, name, hash) VALUES (?, ?, ?) RETURNING id', [$memberId, $name, $hash])->fetchRow();
         return self::int($row ?? [], 'id') ?? 0;
     }
 
-    public function principalOf(string $hash): ?int {
-        $row = $this->db->execute('UPDATE api_keys SET used_at = now() WHERE hash = ? AND revoked_at IS NULL RETURNING principal_id', [$hash])->fetchRow();
-        return self::int($row ?? [], 'principal_id');
+    public function memberOf(string $hash): ?int {
+        $row = $this->db->execute('UPDATE api_keys SET used_at = now() WHERE hash = ? AND revoked_at IS NULL RETURNING member_id', [$hash])->fetchRow();
+        return self::int($row ?? [], 'member_id');
     }
 
     public function idOf(string $hash): ?int {
@@ -26,17 +26,17 @@ final class PostgresApiKeyRepository implements ApiKeyRepository {
     }
 
     public function holder(int $id): ?int {
-        $row = $this->db->execute('SELECT principal_id FROM api_keys WHERE id = ? AND revoked_at IS NULL', [$id])->fetchRow();
-        return self::int($row ?? [], 'principal_id');
+        $row = $this->db->execute('SELECT member_id FROM api_keys WHERE id = ? AND revoked_at IS NULL', [$id])->fetchRow();
+        return self::int($row ?? [], 'member_id');
     }
 
     public function active(): array {
         $keys = [];
-        foreach ($this->db->query('SELECT id, principal_id, name, extract(epoch FROM created_at)::bigint AS created, extract(epoch FROM used_at)::bigint AS used FROM api_keys WHERE revoked_at IS NULL ORDER BY id') as $row) {
+        foreach ($this->db->query('SELECT id, member_id, name, extract(epoch FROM created_at)::bigint AS created, extract(epoch FROM used_at)::bigint AS used FROM api_keys WHERE revoked_at IS NULL ORDER BY id') as $row) {
             $name = $row['name'] ?? '';
             $keys[] = [
                 'id' => self::int($row, 'id') ?? 0,
-                'principal' => self::int($row, 'principal_id') ?? 0,
+                'member' => self::int($row, 'member_id') ?? 0,
                 'name' => is_string($name) ? $name : '',
                 'created' => self::int($row, 'created') ?? 0,
                 'used' => self::int($row, 'used'),

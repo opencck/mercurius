@@ -50,15 +50,15 @@ final class ModelShares {
      *
      * @throws DomainException not exactly one receiver, or not a provider or model name
      */
-    public function give(?int $principalId, ?string $role, string $what, int $by): void {
-        [$provider, $model] = $this->what($principalId, $role, $what);
-        $this->store->grant($principalId, $role, $provider, $model, $by);
+    public function give(?int $memberId, ?string $role, string $what, int $by): void {
+        [$provider, $model] = $this->what($memberId, $role, $what);
+        $this->store->grant($memberId, $role, $provider, $model, $by);
     }
 
     /** @throws DomainException not exactly one receiver, or not a provider or model name */
-    public function take(?int $principalId, ?string $role, string $what): bool {
-        [$provider, $model] = $this->what($principalId, $role, $what);
-        return $this->store->revoke($principalId, $role, $provider, $model);
+    public function take(?int $memberId, ?string $role, string $what): bool {
+        [$provider, $model] = $this->what($memberId, $role, $what);
+        return $this->store->revoke($memberId, $role, $provider, $model);
     }
 
     /**
@@ -96,22 +96,22 @@ final class ModelShares {
      *
      * @throws DomainException not exactly one receiver, a negative value or not a period
      */
-    public function limit(?int $principalId, ?string $role, ?float $usd, ?int $tokens, string $period = 'day'): void {
-        self::receiver($principalId, $role);
+    public function limit(?int $memberId, ?string $role, ?float $usd, ?int $tokens, string $period = 'day'): void {
+        self::receiver($memberId, $role);
         if (!in_array($period, self::PERIODS, true)) {
             throw new DomainException(sprintf(t('peer.model_shares.bad_period'), $period, implode(', ', self::PERIODS)));
         }
         if (($usd !== null && ($usd < 0.0 || !is_finite($usd))) || ($tokens !== null && $tokens < 0)) {
             throw new DomainException(t('peer.model_shares.bad_limit'));
         }
-        $this->store->setLimit($principalId, $role, $usd, $tokens, $period);
+        $this->store->setLimit($memberId, $role, $usd, $tokens, $period);
     }
 
     /** @return array{usd: ?float, tokens: ?int, period: string}|null the personal limit, else the role's */
     public function limitOf(Member $agent): ?array {
         $byRole = null;
         foreach ($this->store->limits() as $limit) {
-            if ($limit['principal'] === $agent->id) {
+            if ($limit['member'] === $agent->id) {
                 return ['usd' => $limit['usd'], 'tokens' => $limit['tokens'], 'period' => $limit['period']];
             }
             if ($limit['role'] !== null && $limit['role'] === $agent->role->value) {
@@ -132,7 +132,7 @@ final class ModelShares {
         $offered = [];
         $found = [];
         foreach ($this->store->grants() as $grant) {
-            if ($grant['principal'] !== $agent->id && ($grant['role'] === null || $grant['role'] !== $agent->role->value)) {
+            if ($grant['member'] !== $agent->id && ($grant['role'] === null || $grant['role'] !== $agent->role->value)) {
                 continue;
             }
             $offered[$grant['provider']] ??= $this->offered($grant['provider']);
@@ -158,17 +158,17 @@ final class ModelShares {
         return null;
     }
 
-    /** @return list<array{principal: ?int, role: ?string, what: string}> */
+    /** @return list<array{member: ?int, role: ?string, what: string}> */
     public function all(): array {
         return array_map(
-            static fn(array $g): array => ['principal' => $g['principal'], 'role' => $g['role'], 'what' => $g['provider'] . ($g['model'] === null ? '' : ':' . $g['model'])],
+            static fn(array $g): array => ['member' => $g['member'], 'role' => $g['role'], 'what' => $g['provider'] . ($g['model'] === null ? '' : ':' . $g['model'])],
             $this->store->grants(),
         );
     }
 
     /** The participant of an id, for what is given to it now. */
-    public function member(int $principalId): ?Member {
-        return $this->members->find($principalId);
+    public function member(int $memberId): ?Member {
+        return $this->members->find($memberId);
     }
 
     /**
@@ -177,9 +177,9 @@ final class ModelShares {
      *
      * @return list<int>
      */
-    public function affected(?int $principalId, ?string $role): array {
-        if ($principalId !== null) {
-            return [$principalId];
+    public function affected(?int $memberId, ?string $role): array {
+        if ($memberId !== null) {
+            return [$memberId];
         }
         $ids = [];
         foreach ($this->members->all() as $member) {
@@ -192,8 +192,8 @@ final class ModelShares {
     }
 
     /** @return array{string, ?string} */
-    private function what(?int $principalId, ?string $role, string $what): array {
-        self::receiver($principalId, $role);
+    private function what(?int $memberId, ?string $role, string $what): array {
+        self::receiver($memberId, $role);
         return self::split($what);
     }
 
@@ -209,8 +209,8 @@ final class ModelShares {
         return [$provider, $model];
     }
 
-    private static function receiver(?int $principalId, ?string $role): void {
-        if (($principalId === null) === ($role === null || $role === '')) {
+    private static function receiver(?int $memberId, ?string $role): void {
+        if (($memberId === null) === ($role === null || $role === '')) {
             throw new DomainException(t('peer.model_shares.one_receiver'));
         }
     }

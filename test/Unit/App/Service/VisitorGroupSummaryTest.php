@@ -19,16 +19,16 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  * get their own cards, the next ones are gathered on one card that is edited, with buttons for all of them at once.
  */
 final class VisitorGroupSummaryTest extends AsyncTestCase {
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private FakeChannel $channel;
     private VisitorService $visitors;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->principals = new InMemoryMemberRepository();
-        $this->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->members = new InMemoryMemberRepository();
+        $this->members->ensureOwner('telegram', '42', 'Owner');
         $this->channel = new FakeChannel(4096);
-        $this->visitors = new VisitorService($this->principals, $this->channel, '42', retryDelays: []);
+        $this->visitors = new VisitorService($this->members, $this->channel, '42', retryDelays: []);
     }
 
     private function stranger(string $id, string $name, string $chat = '-100500'): void {
@@ -60,9 +60,9 @@ final class VisitorGroupSummaryTest extends AsyncTestCase {
 
         $this->visitors->handleCallback(new IncomingCallback('telegram', 'cb', '42', '42', 'Owner', $summaryId, 'pv:g1:t', 'u1'));
 
-        $third = $this->principals->findByIdentity('telegram', '103');
-        $fourth = $this->principals->findByIdentity('telegram', '104');
-        $first = $this->principals->findByIdentity('telegram', '101');
+        $third = $this->members->findByIdentity('telegram', '103');
+        $fourth = $this->members->findByIdentity('telegram', '104');
+        $first = $this->members->findByIdentity('telegram', '101');
         self::assertNotNull($third);
         self::assertSame(MemberStatus::Active, $third->status);
         self::assertSame(Role::reader(), $third->role);

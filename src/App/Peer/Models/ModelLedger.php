@@ -139,7 +139,7 @@ final class ModelLedger {
      * What every participant called since a time.
      *
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа
-     * @return list<array{principal: int, model: string, calls: int, tokens: int, usd: float}>
+     * @return list<array{member: int, model: string, calls: int, tokens: int, usd: float}>
      */
     public function given(int $since): array {
         return $this->store->givenUsage($since);

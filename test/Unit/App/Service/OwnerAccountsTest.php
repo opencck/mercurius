@@ -8,7 +8,7 @@ use OpenCCK\App\Service\HomeChannel;
 use OpenCCK\App\Service\OwnerAccounts;
 use OpenCCK\App\Service\OwnerDirectory;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
-use OpenCCK\Test\Support\InMemoryPrincipalMerge;
+use OpenCCK\Test\Support\InMemoryMemberMerge;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -22,7 +22,7 @@ final class OwnerAccountsTest extends TestCase {
 
     public function testEachAccountIsAnOwnerOfItsOwnUntilLinked(): void {
         $members = new InMemoryMemberRepository();
-        $owner = (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1', 'ws' => '']))->ensure($members, new InMemoryPrincipalMerge($members));
+        $owner = (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1', 'ws' => '']))->ensure($members, new InMemoryMemberMerge($members));
 
         self::assertNotNull($owner);
         self::assertSame(['telegram' => '42'], $members->identities($owner->id), 'the first account is the participant returned');
@@ -35,7 +35,7 @@ final class OwnerAccountsTest extends TestCase {
     public function testAStrangerHoldingTheAccountBecomesAnOwner(): void {
         $members = new InMemoryMemberRepository();
         $stranger = $members->createVisitor('slack', 'U1', 'Кто-то');
-        $merge = new InMemoryPrincipalMerge($members);
+        $merge = new InMemoryMemberMerge($members);
 
         (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1']))->ensure($members, $merge);
 
@@ -65,7 +65,7 @@ final class OwnerAccountsTest extends TestCase {
     public function testTwoOwnersAreEachWrittenToInTheirOwnMessenger(): void {
         HomeChannel::usePrefixes(['slack' => 'slack:']);
         $members = new InMemoryMemberRepository();
-        (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1']))->ensure($members, new InMemoryPrincipalMerge($members));
+        (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1']))->ensure($members, new InMemoryMemberMerge($members));
 
         self::assertSame(['42', 'slack:U1'], (new OwnerDirectory($members, 'telegram', '42'))->chatIds());
     }

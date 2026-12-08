@@ -17,7 +17,7 @@ final class PostgresPlaceStreamRepositoryTest extends AsyncTestCase {
     public function testGrantKeepsWriteFlag(): void {
         $db = TestDatabase::connect();
         $streams = new PostgresPlaceStreamRepository($db);
-        $agent = $db->execute("INSERT INTO principals (kind, role, display_name) VALUES ('agent', 'user', 'w-peer') RETURNING id")->fetchRow()['id'] ?? null;
+        $agent = $db->execute("INSERT INTO members (kind, role, display_name) VALUES ('agent', 'user', 'w-peer') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agent);
         $chat = '-100' . random_int(1000, 999999);
 
@@ -31,7 +31,7 @@ final class PostgresPlaceStreamRepositoryTest extends AsyncTestCase {
     public function testSetWrite(): void {
         $db = TestDatabase::connect();
         $streams = new PostgresPlaceStreamRepository($db);
-        $agent = $db->execute("INSERT INTO principals (kind, role, display_name) VALUES ('agent', 'user', 'w-peer') RETURNING id")->fetchRow()['id'] ?? null;
+        $agent = $db->execute("INSERT INTO members (kind, role, display_name) VALUES ('agent', 'user', 'w-peer') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agent);
         $stream = $streams->grant($agent, 'telegram', '-100' . random_int(1000, 999999), '7', 'the topic', null);
 

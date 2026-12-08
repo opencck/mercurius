@@ -100,7 +100,7 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->principal->isOwner()) {
+        if (!$context->member->isOwner()) {
             return ToolResult::error(t('model.lists.owner_only'));
         }
         $action = Args::string($args, 'action') ?? 'list';
@@ -129,7 +129,7 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
         }
         $models = isset($args['models']) && is_array($args['models']) ? array_values(array_filter($args['models'], 'is_string')) : [];
         try {
-            return ToolResult::ok($this->editor->change($context->principal, Args::string($args, 'category') ?? '', $action, $models));
+            return ToolResult::ok($this->editor->change($context->member, Args::string($args, 'category') ?? '', $action, $models));
         } catch (DomainException $e) {
             return ToolResult::error($e->getMessage());
         }

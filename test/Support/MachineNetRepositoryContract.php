@@ -18,7 +18,7 @@ abstract class MachineNetRepositoryContract extends AsyncTestCase {
     /** two machines and a participant that exist in the store under test */
     protected int $machine;
     protected int $other;
-    protected int $principal;
+    protected int $member;
 
     public function testADirectionIsOpenForItsContextOnly(): void {
         $this->net->allow($this->machine, 'member:1', 'db.corp', 5432, null);
@@ -35,15 +35,15 @@ abstract class MachineNetRepositoryContract extends AsyncTestCase {
     }
 
     public function testKeysLiveUntilRevokedOrExpired(): void {
-        $route = $this->net->addKey(hash('sha256', 'a' . random_bytes(8)), $this->principal, 'member:1', $this->machine, MachineDoorKey::ROUTE, null, null, 'MACHINE_DESK_ROUTE', null);
-        $forward = $this->net->addKey(hash('sha256', 'b' . random_bytes(8)), $this->principal, 'member:1', $this->machine, MachineDoorKey::FORWARD, 'db.corp', 5432, 'desk-5432', 3600);
+        $route = $this->net->addKey(hash('sha256', 'a' . random_bytes(8)), $this->member, 'member:1', $this->machine, MachineDoorKey::ROUTE, null, null, 'MACHINE_DESK_ROUTE', null);
+        $forward = $this->net->addKey(hash('sha256', 'b' . random_bytes(8)), $this->member, 'member:1', $this->machine, MachineDoorKey::FORWARD, 'db.corp', 5432, 'desk-5432', 3600);
 
         $key = $this->net->key($forward);
         self::assertNotNull($key);
         self::assertSame([MachineDoorKey::FORWARD, 'db.corp', 5432, 'desk-5432'], [$key->kind, $key->host, $key->port, $key->label]);
         self::assertTrue($key->live(time()));
         self::assertFalse($key->live(time() + 7200));
-        self::assertSame([$route], array_map(static fn(MachineDoorKey $k): int => $k->id, $this->net->keysOf($this->principal, MachineDoorKey::ROUTE)));
+        self::assertSame([$route], array_map(static fn(MachineDoorKey $k): int => $k->id, $this->net->keysOf($this->member, MachineDoorKey::ROUTE)));
         self::assertCount(2, $this->net->keysTo($this->machine));
 
         $this->net->setLabel($forward, 'desk-5432#relay');
@@ -52,6 +52,6 @@ abstract class MachineNetRepositoryContract extends AsyncTestCase {
         self::assertTrue($this->net->revokeKey($route));
         self::assertFalse($this->net->revokeKey($route));
         self::assertTrue($this->net->key($route)?->revoked);
-        self::assertSame([$forward], array_map(static fn(MachineDoorKey $k): int => $k->id, $this->net->keysOf($this->principal)));
+        self::assertSame([$forward], array_map(static fn(MachineDoorKey $k): int => $k->id, $this->net->keysOf($this->member)));
     }
 }

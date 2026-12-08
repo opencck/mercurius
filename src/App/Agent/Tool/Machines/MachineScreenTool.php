@@ -66,7 +66,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
         private readonly MachineTarget $target,
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly CommandAuditRepository $audit,
         private readonly ?Sandbox $sandbox,
         private readonly Closure $look,
@@ -104,7 +104,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
         return $this->hub->onlineMachineIds() !== [];
     }
 
-    public function prepare(array $args, Member $principal, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
+    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
         $action = Args::string($args, 'action') ?? '';
         if (!in_array($action, [...self::SHOTS, ...self::ACTIONS, 'wait'], true)) {
             return t('tool.machine_screen.bad_action');
@@ -124,7 +124,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
         if ($action === 'type' && self::blockedText(Args::string($args, 'text') ?? '')) {
             return t('tool.machine_screen.blocked_text');
         }
-        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $principal, $policy);
+        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
     }
 
     public function danger(array $args): DangerClass {
@@ -160,7 +160,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
 
     public function decider(array $args): ?Member {
         $holder = Args::int($args, 'holder');
-        return $holder === null ? null : $this->principals->find($holder);
+        return $holder === null ? null : $this->members->find($holder);
     }
 
     /** A screenshot is outside data whoever holds the machine; an action — when the machine is another holder's. */
@@ -178,7 +178,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
-        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->principalId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE) {
+        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->memberId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
         $action = Args::string($args, 'action') ?? '';
@@ -186,7 +186,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
             delay((float) max(1, min(self::WAIT_MAX, Args::int($args, 'seconds') ?? 1)), cancellation: $context->cancellation);
             return ToolResult::ok(t('tool.machine_screen.waited'));
         }
-        $record = ['principal' => $context->principal->id, 'run' => $context->runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask(self::journalLine($args)), 'class' => in_array($action, self::SHOTS, true) ? 'read' : 'change', 'exit' => null, 'ms' => null, 'error' => null];
+        $record = ['member' => $context->member->id, 'run' => $context->runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask(self::journalLine($args)), 'class' => in_array($action, self::SHOTS, true) ? 'read' : 'change', 'exit' => null, 'ms' => null, 'error' => null];
         try {
             $this->audit->append(['event' => 'start'] + $record);
         } catch (Throwable $e) {
@@ -221,7 +221,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
         if ($this->sandbox !== null && $limits !== null && !$this->held($args) && str_starts_with($context->policy->mcpContext ?? '', 'member:')) {
             $path = 'machines/screen-' . date('Ymd-His') . '.png';
             try {
-                $this->sandbox->put($context->principal->id, $limits, $path, $shot['png'], $context->cancellation);
+                $this->sandbox->put($context->member->id, $limits, $path, $shot['png'], $context->cancellation);
                 $copy = "\n" . sprintf(t('tool.machine_screen.copy'), $path);
             } catch (Throwable) {
                 // the description is what matters; a copy that did not fit is no failure
@@ -335,7 +335,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
         return false;
     }
 
-    /** @param array{principal: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
+    /** @param array{member: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
     private function journal(array $record): void {
         try {
             $this->audit->append($record);

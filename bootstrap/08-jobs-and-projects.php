@@ -47,7 +47,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\App\Mcp\McpManager $mcpManager
  * @var OpenCCK\Infrastructure\Repository\PostgresSecretInheritanceRepository $secretInheritance
  * @var OpenCCK\App\Service\RoleCatalog $roleCatalog
- * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
+ * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\App\Agent\Tool\Agents\RequestToolTool $requestTool
  * @var OpenCCK\App\Vault\Vault $vault
@@ -84,7 +84,7 @@ $participantClock = new \OpenCCK\App\Job\ParticipantClock($participantPrefs, $ow
 $projectPrefs = new \OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository($db);
 $participantClock->useProjects($projectPrefs);
 $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool($participantPrefs, $participantClock, $contextLimitRepository));
-$jobScheduler = new JobScheduler($jobRepository, $loop, $runs, $transcript, $conversations, $principals, $policies, $tools, $channel, $llmSettings->model, $ownerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $participantClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
+$jobScheduler = new JobScheduler($jobRepository, $loop, $runs, $transcript, $conversations, $members, $policies, $tools, $channel, $llmSettings->model, $ownerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $participantClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
     $request = new \Amp\Http\Client\Request($url);
     $request->setTransferTimeout(30);
     $request->setBodySizeLimit(2_000_000);
@@ -99,8 +99,8 @@ $jobScheduler->useSkills($skillLibrary);
 // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job marked cheap runs on the model of the cheap role
 $jobScheduler->useModels(static fn(string $role): string => (string) $modelRoles->model($role));
 // spec: brief/participants.md#контекст-по-месту-и-аудитории — the memory core only for a job that reports to its owner's private chat
-$jobScheduler->useCore(static function (Member $who, \OpenCCK\Domain\Job\Job $job) use ($scheduler, $principals): string {
-    $private = $job->threadId === '' && $principals->externalId($who->id, $job->channel) === $job->chatId;
+$jobScheduler->useCore(static function (Member $who, \OpenCCK\Domain\Job\Job $job) use ($scheduler, $members): string {
+    $private = $job->threadId === '' && $members->externalId($who->id, $job->channel) === $job->chatId;
     return $private ? $scheduler->coreOf($who) : '';
 });
 // spec: brief/memory.md#файл-памяти-места — a job of a project gets the project's MEMORY.md
@@ -114,7 +114,7 @@ if ($contextMemory !== null) {
     });
 }
 // spec: brief/scheduler.md#задания-проекта — a job of a project runs in the name of the project's owner and reports to them
-$participantInbox = new \OpenCCK\App\Service\ParticipantInbox($channel, $principals, $homeChannel, $logger);
+$participantInbox = new \OpenCCK\App\Service\ParticipantInbox($channel, $members, $homeChannel, $logger);
 $jobScheduler->useHomeChannel($homeChannel);
 $jobScheduler->useProjects($projectRepository);
 $jobScheduler->useInbox(static fn(Member $to, string $text): bool => $participantInbox->tell($to, $text));
@@ -124,7 +124,7 @@ $jobManage = new JobManageTool($jobRepository, $jobScheduler, $projectRepository
     $approvals->forgetArea('job:' . $jobId);
 });
 // spec: brief/scheduler.md#место-итога-задания — a job reports where its setter chose
-$jobManage->usePlaces($conversations, $principals, $messengerChannels);
+$jobManage->usePlaces($conversations, $members, $messengerChannels);
 $tools->register($jobManage);
 // spec: brief/scheduler.md#разрешения-задания — a job run is not asked by a card: what it lacked is one list after the run
 $loop->useAreas(new \OpenCCK\App\Job\JobAreas($conversations, $projectRepository));
@@ -161,13 +161,13 @@ $groupRepository = new \OpenCCK\Infrastructure\Repository\PostgresGroupRepositor
 $forumTopics = new \OpenCCK\App\Service\ForumTopics($channel, $groupRepository, $projectRepository, $logger);
 // spec: brief/participants.md#доступ-к-проектам-и-передача — a project passes to another participant with their consent: the
 //       taker is told in their private place, the folder of the project follows it into the taker's sandbox
-$projectFolders = $sandbox === null ? null : new \OpenCCK\App\Service\ProjectFolders($sandbox, static function (int $id) use ($principals, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
-    $principal = $principals->find($id);
-    return $principal === null ? null : $policies->forPrincipal($principal)->sandbox;
+$projectFolders = $sandbox === null ? null : new \OpenCCK\App\Service\ProjectFolders($sandbox, static function (int $id) use ($members, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
+    $member = $members->find($id);
+    return $member === null ? null : $policies->forMember($member)->sandbox;
 });
 $projectTransfers = new \OpenCCK\App\Service\ProjectTransfers(
     $projectRepository,
-    $principals,
+    $members,
     $projectFolders === null ? null : $projectFolders->move(...),
     static function (Member $to, string $text, array $buttons) use ($participantInbox): void {
         $participantInbox->tell($to, $text, $buttons);
@@ -178,14 +178,14 @@ $projectTransfers = new \OpenCCK\App\Service\ProjectTransfers(
 $projectLinks = new \OpenCCK\Infrastructure\Repository\PostgresProjectLinkRepository($db);
 // spec: brief/network.md#проект-как-канал-для-агентов — an agent of the network enters a project, listens to it, leaves it
 $projectChannels = new \OpenCCK\App\Peer\ProjectChannels($projectRepository, $projectLinks);
-$projectEditTool = new ProjectEditTool($projectRepository, $conversations, $forumTopics, $principals, $projectTransfers);
+$projectEditTool = new ProjectEditTool($projectRepository, $conversations, $forumTopics, $members, $projectTransfers);
 $projectEditTool->useChannels($projectChannels);
 // spec: brief/skills-mcp.md#подстановка-секретов — the agent opens a wider layer of secrets to a project, with the owner's card
-$projectEditTool->useInheritance($secretInheritance, static fn(): ?int => $principals->owner()?->id);
+$projectEditTool->useInheritance($secretInheritance, static fn(): ?int => $members->owner()?->id);
 // spec: brief/participants.md#удаление-проекта — a deleted project leaves no folder and no running MCP entries
 $projectEditTool->useRemoval(
     $projectFolders,
-    static fn(): ?int => $principals->owner()?->id,
+    static fn(): ?int => $members->owner()?->id,
     static function (int $projectId) use ($mcpServers, $mcpManager): void {
         foreach ($mcpServers->inContext('project:' . $projectId) as $server) {
             $mcpManager->remove($server->context, $server->name);
@@ -198,7 +198,7 @@ $projectPolicyStore = new \OpenCCK\Infrastructure\Repository\PostgresProjectPoli
 $projectPolicies = new \OpenCCK\App\Service\ProjectPolicies(
     $projectPolicyStore,
     $projectRepository,
-    $principals,
+    $members,
     $policies,
     static fn(\OpenCCK\Domain\Agent\ParticipantPolicy $policy): array => $tools->names($policy),
     $logger,
@@ -214,7 +214,7 @@ $scheduler->useProjectPolicies($projectPolicies);
 // spec: brief/network.md#участник-просит-инструмент — a tool asked for in a project goes to the project's rights
 $requestTool->useProjects($projectPolicies, $projectRepository);
 // spec: brief/agent-loop.md#папка-контекста — a project works in its folder by its own user
-$sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $ownerDirectory->principal()?->id);
+$sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $ownerDirectory->member()?->id);
 $scheduler->useSandboxHolders($sandboxHolders);
 $jobScheduler->useSandboxHolders($sandboxHolders);
 // spec: brief/participants.md#контекст-беседы-в-личном-чате — a private conversation works in its own, the shared or a project's context

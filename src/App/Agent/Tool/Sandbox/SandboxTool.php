@@ -24,8 +24,8 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * spec: brief/participants.md#контекст-беседы-в-личном-чате — in the shared context of the owners a call without an
      * area works in the root: the area goes into the arguments, so the card and the grant see it as asked
      */
-    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $principal, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
-        if (!isset($args['area']) && $policy->mcpContext === \OpenCCK\App\Service\ConversationPlace::OWNERS && $principal->isOwner()) {
+    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
+        if (!isset($args['area']) && $policy->mcpContext === \OpenCCK\App\Service\ConversationPlace::OWNERS && $member->isOwner()) {
             $args['area'] = 'owners';
         }
         return $args;
@@ -50,7 +50,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
             return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));
         }
         // spec: brief/agent-loop.md#раскладка-каталогов — the root is the owners' area: only an owner of the agent works there
-        if (self::inOwnersArea($args) && !$context->principal->isOwner()) {
+        if (self::inOwnersArea($args) && !$context->member->isOwner()) {
             return ToolResult::error(t('tool.sandbox.area_owners_only'));
         }
         try {
@@ -82,9 +82,9 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * spec: brief/agent-loop.md#папка-контекста
      */
     public static function holderOf(ToolContext $context): int {
-        $holder = $context->policy->holder ?? $context->principal->id;
+        $holder = $context->policy->holder ?? $context->member->id;
         // the root is only an owner's, whatever a policy says
-        return $holder === self::OWNERS_AREA && !$context->principal->isOwner() ? $context->principal->id : $holder;
+        return $holder === self::OWNERS_AREA && !$context->member->isOwner() ? $context->member->id : $holder;
     }
 
     /**

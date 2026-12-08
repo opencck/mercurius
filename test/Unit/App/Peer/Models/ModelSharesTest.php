@@ -73,9 +73,9 @@ final class ModelSharesTest extends AsyncTestCase {
     }
 
     public function testGrantNamesOneReceiver(): void {
-        foreach ([[null, null], [$this->north->id, 'guests']] as [$principal, $role]) {
+        foreach ([[null, null], [$this->north->id, 'guests']] as [$member, $role]) {
             try {
-                $this->shares->give($principal, $role, 'claude', 1);
+                $this->shares->give($member, $role, 'claude', 1);
                 self::fail('one receiver');
             } catch (DomainException $e) {
                 self::assertNotSame('', $e->getMessage());
@@ -204,8 +204,8 @@ final class ModelSharesTest extends AsyncTestCase {
         $this->shares->give(null, 'guests', 'openrouter:a/b', 1);
         $this->shares->give(null, 'guests', 'openrouter:a/b', 1);
         self::assertSame([
-            ['principal' => $this->north->id, 'role' => null, 'what' => 'claude'],
-            ['principal' => null, 'role' => 'guests', 'what' => 'openrouter:a/b'],
+            ['member' => $this->north->id, 'role' => null, 'what' => 'claude'],
+            ['member' => null, 'role' => 'guests', 'what' => 'openrouter:a/b'],
         ], $this->shares->all());
         self::assertSame([$this->north->id], $this->shares->affected($this->north->id, null));
     }

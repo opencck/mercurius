@@ -62,7 +62,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         private readonly MachineTarget $target,
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly CommandAuditRepository $audit,
         private readonly ?Sandbox $sandbox,
         private readonly LoggerInterface $logger,
@@ -88,7 +88,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
     }
 
     /** The machine fixed by its number and the place in the sandbox fixed before the card: both are what is allowed. */
-    public function prepare(array $args, Member $principal, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
+    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
         $action = Args::string($args, 'action') ?? '';
         if (!in_array($action, ['list', 'get', 'put'], true)) {
             return t('tool.machine_file.bad_action');
@@ -103,7 +103,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             }
             $args['sandbox_path'] = $place ?? 'machines/' . self::baseName(Args::string($args, 'path') ?? '');
         }
-        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $principal, $policy);
+        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
     }
 
     public function danger(array $args): DangerClass {
@@ -154,7 +154,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
     /** The holder of the machine decides. */
     public function decider(array $args): ?Member {
         $holder = Args::int($args, 'holder');
-        return $holder === null ? null : $this->principals->find($holder);
+        return $holder === null ? null : $this->members->find($holder);
     }
 
     /** Another participant's machine says what it wants: its files and lists are outside data (Б7). */
@@ -172,7 +172,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
-        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->principalId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE) {
+        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->memberId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
         $action = Args::string($args, 'action') ?? '';
@@ -184,7 +184,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             $this->danger($args) === DangerClass::Read => Classification::READ,
             default => Classification::CHANGE,
         };
-        $record = ['principal' => $context->principal->id, 'run' => $context->runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask(sprintf('file %s %s%s', $action, $path, $action === 'list' ? '' : ' <> sandbox:' . $place)), 'class' => $class, 'exit' => null, 'ms' => null, 'error' => null];
+        $record = ['member' => $context->member->id, 'run' => $context->runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask(sprintf('file %s %s%s', $action, $path, $action === 'list' ? '' : ' <> sandbox:' . $place)), 'class' => $class, 'exit' => null, 'ms' => null, 'error' => null];
         if ($never !== null && !$context->approved) {
             $this->journal(['event' => 'refused', 'error' => 'never: ' . $never] + $record);
             return ToolResult::error(sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), sprintf(t('machine.files.never_place'), $never)));
@@ -289,7 +289,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         return MachinePaths::never(Args::string($args, 'path') ?? '');
     }
 
-    /** @param array{principal: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
+    /** @param array{member: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
     private function journal(array $record): void {
         try {
             $this->audit->append($record);

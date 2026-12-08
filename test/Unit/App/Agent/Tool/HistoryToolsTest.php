@@ -36,8 +36,8 @@ final class HistoryToolsTest extends AsyncTestCase {
         $this->guest = new Member(2, MemberType::Human, Role::user(), 'Гость');
     }
 
-    private function conversation(int $principal, string $chatId, bool $private): int {
-        $id = $this->conversations->openConversation($principal, 'telegram', $chatId);
+    private function conversation(int $member, string $chatId, bool $private): int {
+        $id = $this->conversations->openConversation($member, 'telegram', $chatId);
         $this->conversations->close('telegram', $chatId);
         $this->episodes->conversations[$id] = ['telegram', $chatId];
         $this->experience->conversations[$id] = ['telegram', $chatId];

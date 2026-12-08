@@ -17,7 +17,7 @@ final class PostgresMcpOAuthRepositoryTest extends AsyncTestCase {
     public function testClientsLoginsCodesAndTokens(): void {
         $db = TestDatabase::connect();
         $oauth = new PostgresMcpOAuthRepository($db);
-        $agent = $db->execute("INSERT INTO principals (kind, role, display_name) VALUES ('agent', 'user', 'mcp-oauth') RETURNING id")->fetchRow()['id'] ?? null;
+        $agent = $db->execute("INSERT INTO members (kind, role, display_name) VALUES ('agent', 'user', 'mcp-oauth') RETURNING id")->fetchRow()['id'] ?? null;
         self::assertIsInt($agent);
         $client = 'c-' . bin2hex(random_bytes(6));
         $now = time();
@@ -34,12 +34,12 @@ final class PostgresMcpOAuthRepositoryTest extends AsyncTestCase {
         $oauth->dropLogin('n1');
         self::assertNull($oauth->login('n1'));
 
-        $code = ['clientId' => $client, 'principal' => $agent, 'fingerprint' => 'SHA256:aa', 'redirect' => 'https://claude.ai/api/mcp/auth_callback', 'challenge' => 'ch', 'resource' => 'https://a.example/mcp', 'expiresAt' => $now + 60];
+        $code = ['clientId' => $client, 'member' => $agent, 'fingerprint' => 'SHA256:aa', 'redirect' => 'https://claude.ai/api/mcp/auth_callback', 'challenge' => 'ch', 'resource' => 'https://a.example/mcp', 'expiresAt' => $now + 60];
         $oauth->addCode('h-code', $code);
         self::assertSame($code, $oauth->takeCode('h-code'));
         self::assertNull($oauth->takeCode('h-code'), 'a code is taken once');
 
-        $token = ['clientId' => $client, 'principal' => $agent, 'fingerprint' => 'SHA256:aa', 'resource' => 'https://a.example/mcp', 'expiresAt' => $now + 3600];
+        $token = ['clientId' => $client, 'member' => $agent, 'fingerprint' => 'SHA256:aa', 'resource' => 'https://a.example/mcp', 'expiresAt' => $now + 3600];
         $oauth->addToken('h-access', 'access', $token);
         $oauth->addToken('h-refresh', 'refresh', $token);
         $oauth->addToken('h-old', 'access', ['expiresAt' => $now - 1] + $token);
@@ -59,7 +59,7 @@ final class PostgresMcpOAuthRepositoryTest extends AsyncTestCase {
         self::assertNotNull($oauth->client($client), 'a used client stays');
         self::assertNull($oauth->client($client . 'x'), 'an unused old client goes');
         $db->execute('DELETE FROM mcp_clients WHERE id = ?', [$client]);
-        $db->execute('DELETE FROM principals WHERE id = ?', [$agent]);
+        $db->execute('DELETE FROM members WHERE id = ?', [$agent]);
         $db->close();
     }
 }

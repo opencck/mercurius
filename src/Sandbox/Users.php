@@ -31,12 +31,12 @@ final class Users {
     ) {}
 
     /** @throws SandboxError */
-    public function ensure(int $principalId): void {
-        $this->ready[$principalId] ??= async($this->create(...), $principalId);
+    public function ensure(int $memberId): void {
+        $this->ready[$memberId] ??= async($this->create(...), $memberId);
         try {
-            $this->ready[$principalId]->await();
+            $this->ready[$memberId]->await();
         } catch (Throwable $e) {
-            unset($this->ready[$principalId]);
+            unset($this->ready[$memberId]);
             throw $e;
         }
     }
@@ -75,19 +75,19 @@ final class Users {
     }
 
     /** @throws SandboxError */
-    private function create(int $principalId): void {
-        if (Workspace::isProject($principalId)) {
-            $this->createProject($principalId);
+    private function create(int $memberId): void {
+        if (Workspace::isProject($memberId)) {
+            $this->createProject($memberId);
             return;
         }
-        $user = $this->workspace->user($principalId);
-        $id = (string) $this->workspace->uid($principalId);
-        $home = $this->workspace->home($principalId);
+        $user = $this->workspace->user($memberId);
+        $id = (string) $this->workspace->uid($memberId);
+        $home = $this->workspace->home($memberId);
         if ($this->proc->run(['getent', 'passwd', $user], '/', 10)->exitCode !== 0) {
             $this->must(['groupadd', '--gid', $id, $user]);
             $this->must(['useradd', '--uid', $id, '--gid', $id, '--no-create-home', '--home-dir', $home, '--shell', '/bin/bash', $user]);
         }
-        if ($principalId === Workspace::OWNERS) {
+        if ($memberId === Workspace::OWNERS) {
             // spec: brief/agent-loop.md#раскладка-каталогов — the root stays root's; the owners get it by ACL, and every
             //       member's folder too: the kernel checks each file, so a link a member plants opens nothing more
             $this->must(['setfacl', '-m', 'u:' . Workspace::OWNERS_UID . ':rwx', $home]);
@@ -107,7 +107,7 @@ final class Users {
             mkdir($home, 0700);
         }
         $this->must(['chown', '-h', $id . ':' . $id, $home]);
-        $this->share($principalId);
+        $this->share($memberId);
     }
 
     /**
@@ -116,13 +116,13 @@ final class Users {
      *
      * spec: brief/agent-loop.md#раскладка-каталогов
      */
-    private function share(int $principalId): void {
-        $id = (string) $this->workspace->uid($principalId);
+    private function share(int $memberId): void {
+        $id = (string) $this->workspace->uid($memberId);
         $owners = (string) Workspace::OWNERS_UID;
         // a file the member keeps from the owners on purpose (an ACL taken off) stays so: the result is not checked
         $this->proc->run([
             'setpriv', '--reuid=' . $id, '--regid=' . $id, '--clear-groups', '--',
-            'setfacl', '-R', '-P', '-m', 'u:' . $owners . ':rwX,d:u:' . $owners . ':rwX,d:u:' . $id . ':rwX', $this->workspace->home($principalId),
+            'setfacl', '-R', '-P', '-m', 'u:' . $owners . ':rwX,d:u:' . $owners . ':rwX,d:u:' . $id . ':rwX', $this->workspace->home($memberId),
         ], '/', 600);
     }
 

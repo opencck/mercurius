@@ -16,17 +16,17 @@ use OpenCCK\Domain\Repository\RunRepository;
 abstract class DelegationStoreContract extends AsyncTestCase {
     protected DelegationRepository $delegations;
     protected RunRepository $runs;
-    protected int $principalId;
+    protected int $memberId;
     protected int $conversationId;
 
     private function orchestrator(): int {
-        $run = $this->runs->start($this->conversationId, $this->principalId, 'm/x', new RunLimits(30, 100_000, 900, 120));
+        $run = $this->runs->start($this->conversationId, $this->memberId, 'm/x', new RunLimits(30, 100_000, 900, 120));
         self::assertNotNull($run);
         return $run->id;
     }
 
     private function create(int $runId): Delegation {
-        return $this->delegations->create($this->conversationId, $runId, $this->principalId, 'call-1', 20_000, [
+        return $this->delegations->create($this->conversationId, $runId, $this->memberId, 'call-1', 20_000, [
             ['task' => ['goal' => 'раз', 'tools' => ['read']], 'share' => 10_000],
             ['task' => ['goal' => 'два', 'profile' => ['code' => 7]], 'share' => 10_000],
         ], 600);
@@ -37,8 +37,8 @@ abstract class DelegationStoreContract extends AsyncTestCase {
 
         self::assertSame(Delegation::RUNNING, $delegation->status);
         self::assertSame(20_000, $delegation->reserved);
-        self::assertSame(1, $this->delegations->runningCount($this->principalId));
-        self::assertSame(0, $this->delegations->runningCount($this->principalId + 1000));
+        self::assertSame(1, $this->delegations->runningCount($this->memberId));
+        self::assertSame(0, $this->delegations->runningCount($this->memberId + 1000));
         self::assertGreaterThan(590, $delegation->secondsLeft);
         self::assertLessThanOrEqual(600, $delegation->secondsLeft);
         self::assertFalse($delegation->stopRequested);
@@ -54,7 +54,7 @@ abstract class DelegationStoreContract extends AsyncTestCase {
         $orchestrator = $this->orchestrator();
         $delegation = $this->create($orchestrator);
         $this->runs->finish($orchestrator, \OpenCCK\Domain\Agent\RunStatus::Done, \OpenCCK\Domain\Agent\StopReason::Answered);
-        $worker = $this->runs->start($this->conversationId, $this->principalId, 'm/w', new RunLimits(15, 10_000, 900, 120), $orchestrator);
+        $worker = $this->runs->start($this->conversationId, $this->memberId, 'm/w', new RunLimits(15, 10_000, 900, 120), $orchestrator);
         self::assertNotNull($worker);
 
         $this->delegations->setTaskRun($delegation->id, 1, 1, $worker->id);
@@ -69,7 +69,7 @@ abstract class DelegationStoreContract extends AsyncTestCase {
 
         // The cascade's retry is a worker of the delegation too: the scheduler must leave it to the delegation.
         $this->runs->finish($worker->id, \OpenCCK\Domain\Agent\RunStatus::Failed, \OpenCCK\Domain\Agent\StopReason::ModelFailed);
-        $retry = $this->runs->start($this->conversationId, $this->principalId, 'm/s', new RunLimits(15, 10_000, 900, 120), $orchestrator);
+        $retry = $this->runs->start($this->conversationId, $this->memberId, 'm/s', new RunLimits(15, 10_000, 900, 120), $orchestrator);
         self::assertNotNull($retry);
         $this->delegations->setTaskRun($delegation->id, 1, 2, $retry->id);
         self::assertSame($retry->id, $this->delegations->tasks($delegation->id)[0]->retryRunId);
@@ -77,7 +77,7 @@ abstract class DelegationStoreContract extends AsyncTestCase {
         self::assertTrue($this->delegations->ownsRun($retry->id));
 
         $this->runs->finish($retry->id, \OpenCCK\Domain\Agent\RunStatus::Done, \OpenCCK\Domain\Agent\StopReason::Answered);
-        $verifier = $this->runs->start($this->conversationId, $this->principalId, 'm/v', new RunLimits(15, 10_000, 900, 120), $orchestrator);
+        $verifier = $this->runs->start($this->conversationId, $this->memberId, 'm/v', new RunLimits(15, 10_000, 900, 120), $orchestrator);
         self::assertNotNull($verifier);
         $this->delegations->setTaskRun($delegation->id, 1, 3, $verifier->id);
         self::assertSame($verifier->id, $this->delegations->tasks($delegation->id)[0]->verifyRunId);
@@ -114,7 +114,7 @@ abstract class DelegationStoreContract extends AsyncTestCase {
 
         $orchestrator = $this->delegations->find($delegation->id)->runId ?? 0;
         $this->runs->finish($orchestrator, \OpenCCK\Domain\Agent\RunStatus::Done, \OpenCCK\Domain\Agent\StopReason::Answered);
-        $next = $this->runs->start($this->conversationId, $this->principalId, 'm/x', new RunLimits(30, 100_000, 900, 120));
+        $next = $this->runs->start($this->conversationId, $this->memberId, 'm/x', new RunLimits(30, 100_000, 900, 120));
         self::assertNotNull($next);
         $this->delegations->markDelivered($delegation->id, $next->id);
 

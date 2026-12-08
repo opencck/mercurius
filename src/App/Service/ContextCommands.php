@@ -26,7 +26,7 @@ final class ContextCommands implements CallbackHandler {
     public function __construct(
         private readonly ConversationPlaces $places,
         private readonly Channel $channel,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
     ) {}
 
     /** The answer to /context; null — the place went as a message with buttons. */
@@ -50,7 +50,7 @@ final class ContextCommands implements CallbackHandler {
     }
 
     public function handleCallback(IncomingCallback $callback): void {
-        $who = $this->principals->findByIdentity($callback->channel, $callback->userId);
+        $who = $this->members->findByIdentity($callback->channel, $callback->userId);
         if (preg_match('/^' . self::PREFIX . ':(p|g|\d+)$/', $callback->data, $m) !== 1) {
             $this->channel->answerCallback($callback->callbackId);
             return;

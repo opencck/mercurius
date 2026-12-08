@@ -61,13 +61,13 @@ final class RunSchedulerTest extends AsyncTestCase {
         delay(0.1);
         $run = $stack->runs->find(1);
         self::assertNotNull($run);
-        $agent = $stack->principals->createAgent('claude', \OpenCCK\Domain\Entity\Role::user());
+        $agent = $stack->members->createAgent('claude', \OpenCCK\Domain\Entity\Role::user());
 
         $stack->scheduler->submitApart($agent, $stack->message('[ask task-0123456789abcdef] только запиши описание'), $run->conversationId, 'agent:claude');
         $stack->scheduler->awaitIdle();
 
         self::assertCount(2, $stack->runs->runs, 'the question started a run of its own');
-        self::assertSame($agent->id, $stack->runs->runs[2]->principalId);
+        self::assertSame($agent->id, $stack->runs->runs[2]->memberId);
         foreach ($stack->llm->requests[1]->messages as $message) {
             self::assertStringNotContainsString('только запиши описание', $message->content, 'the run of the owner never saw it');
         }
@@ -87,12 +87,12 @@ final class RunSchedulerTest extends AsyncTestCase {
         self::assertNotNull($run);
         $meta = $stack->conversations->meta($run->conversationId);
         self::assertNotNull($meta);
-        $principal = $stack->principals->find($run->principalId);
-        self::assertNotNull($principal);
+        $member = $stack->members->find($run->memberId);
+        self::assertNotNull($member);
         $stack->conversations->close($meta->channel, $meta->chatId, $meta->threadId);
         $delivered = [];
 
-        $stack->scheduler->deliver($principal, $run->conversationId, 'отчёт воркеров', static function (int $runId) use (&$delivered): void {
+        $stack->scheduler->deliver($member, $run->conversationId, 'отчёт воркеров', static function (int $runId) use (&$delivered): void {
             $delivered[] = $runId;
         });
         $stack->scheduler->awaitIdle();
@@ -158,7 +158,7 @@ final class RunSchedulerTest extends AsyncTestCase {
 
     public function testWorkersAreNotResumed(): void {
         $stack = new AgentStack();
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
         $conversation = $stack->conversations->openConversation($owner->id, 'worker', 'run1-d1-1');
         $parent = $stack->runs->start(1, $owner->id, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120));
         self::assertNotNull($parent);

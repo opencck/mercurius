@@ -29,7 +29,7 @@ final class ParticipantInbox {
 
     public function __construct(
         private readonly Channel $channel,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         /** the channel where people have private chats */
         private readonly string $channelName,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -51,10 +51,10 @@ final class ParticipantInbox {
                 return $this->toAgent !== null && ($this->toAgent)($to, $text);
             }
             // spec: brief/channels.md#домашний-канал — where the person wrote from last, else at home
-            $chat = HomeChannel::personChat($this->principals, $to->id, $this->channelName)[1] ?? null;
+            $chat = HomeChannel::personChat($this->members, $to->id, $this->channelName)[1] ?? null;
             return $chat !== null && $this->channel->send(new OutgoingMessage($chat, $text, buttons: $buttons))->success;
         } catch (Throwable $e) {
-            $this->logger->warning('A participant was not told', ['principal' => $to->id, 'error' => $e::class]);
+            $this->logger->warning('A participant was not told', ['member' => $to->id, 'error' => $e::class]);
             return false;
         }
     }

@@ -19,7 +19,7 @@ final class Delegation {
         public readonly int $conversationId,
         /** the orchestrator's run: the workers' tokens were reserved from its budget */
         public readonly int $runId,
-        public readonly int $principalId,
+        public readonly int $memberId,
         public readonly string $callId,
         public readonly int $reserved,
         /** running, done, stopped */

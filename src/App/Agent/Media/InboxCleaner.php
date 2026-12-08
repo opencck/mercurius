@@ -22,7 +22,7 @@ use Psr\Log\NullLogger;
  */
 final class InboxCleaner {
     public function __construct(
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly PolicyService $policies,
         private readonly Sandbox $sandbox,
         private readonly MediaSettings $settings,
@@ -33,16 +33,16 @@ final class InboxCleaner {
     public function run(): int {
         $command = sprintf('find inbox -mindepth 1 -maxdepth 1 -type d -mtime +%d -exec rm -rf {} + 2>/dev/null; true', $this->settings->inboxDays);
         $done = 0;
-        foreach ($this->principals->all() as $principal) {
-            $limits = $this->policies->forPrincipal($principal)->sandbox;
-            if ($limits === null || $principal->status === MemberStatus::Rejected) {
+        foreach ($this->members->all() as $member) {
+            $limits = $this->policies->forMember($member)->sandbox;
+            if ($limits === null || $member->status === MemberStatus::Rejected) {
                 continue;
             }
             try {
-                $this->sandbox->exec($principal->id, $limits, 'inbox-' . $principal->id, $command, '.', 60, new NullCancellation());
+                $this->sandbox->exec($member->id, $limits, 'inbox-' . $member->id, $command, '.', 60, new NullCancellation());
                 $done++;
             } catch (SandboxFailure $e) {
-                $this->logger->notice('Inbox was not cleaned', ['principal' => $principal->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+                $this->logger->notice('Inbox was not cleaned', ['member' => $member->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
             }
         }
         return $done;

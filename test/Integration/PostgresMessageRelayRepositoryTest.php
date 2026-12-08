@@ -17,10 +17,10 @@ use OpenCCK\Test\Support\TestDatabase;
 final class PostgresMessageRelayRepositoryTest extends AsyncTestCase {
     public function testAnAnswerTakesTheOldestQuestionOnce(): void {
         $db = TestDatabase::connect();
-        $principals = new PostgresMemberRepository($db);
-        $owner = $principals->ensureOwner('telegram', 'relay-owner', 'Owner');
+        $members = new PostgresMemberRepository($db);
+        $owner = $members->ensureOwner('telegram', 'relay-owner', 'Owner');
         $chat = 'relay-' . bin2hex(random_bytes(4));
-        $roman = $principals->createVisitor('telegram', $chat, 'Roman');
+        $roman = $members->createVisitor('telegram', $chat, 'Roman');
         $conversations = new PostgresConversationRepository($db);
         $conversation = $conversations->openConversation($owner->id, 'telegram', '-100' . random_int(1, 999999));
         $other = $conversations->openConversation($owner->id, 'telegram', '-200' . random_int(1, 999999));

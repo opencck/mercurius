@@ -30,25 +30,25 @@ final class ParticipantClock {
     }
 
     /** The zone of a place: a project's own, else the environment's; without a project — the participant's. */
-    public function zoneFor(?int $principalId, ?int $projectId): DateTimeZone {
+    public function zoneFor(?int $memberId, ?int $projectId): DateTimeZone {
         if ($projectId === null || $this->projects === null) {
-            return $this->zone($principalId);
+            return $this->zone($memberId);
         }
         $name = $this->projects->get($projectId)['timezone'];
         return ($name === null ? null : self::parseZone($name)) ?? $this->ownerZone;
     }
 
     /** @return array{int, int}|null the quiet hours of a place, as zoneFor() picks its zone */
-    public function quietFor(?int $principalId, ?int $projectId): ?array {
+    public function quietFor(?int $memberId, ?int $projectId): ?array {
         if ($projectId === null || $this->projects === null) {
-            return $this->quiet($principalId);
+            return $this->quiet($memberId);
         }
         $raw = $this->projects->get($projectId)['quiet'];
         return $raw === null ? $this->ownerQuiet : self::parseQuiet($raw);
     }
 
-    public function zone(?int $principalId): DateTimeZone {
-        $name = $principalId === null ? null : $this->prefs->get($principalId)['timezone'];
+    public function zone(?int $memberId): DateTimeZone {
+        $name = $memberId === null ? null : $this->prefs->get($memberId)['timezone'];
         if ($name === null) {
             return $this->ownerZone;
         }
@@ -56,8 +56,8 @@ final class ParticipantClock {
     }
 
     /** @return array{int, int}|null [from, to) hours; null — no quiet hours */
-    public function quiet(?int $principalId): ?array {
-        $raw = $principalId === null ? null : $this->prefs->get($principalId)['quiet'];
+    public function quiet(?int $memberId): ?array {
+        $raw = $memberId === null ? null : $this->prefs->get($memberId)['quiet'];
         if ($raw === null) {
             return $this->ownerQuiet;
         }

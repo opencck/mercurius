@@ -10,7 +10,7 @@ use InvalidArgumentException;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Repository\PostgresMemberRepository;
-use OpenCCK\Infrastructure\Repository\PostgresPrincipalMerge;
+use OpenCCK\Infrastructure\Repository\PostgresMemberMerge;
 use OpenCCK\Test\Support\TestDatabase;
 
 /**
@@ -20,9 +20,9 @@ use OpenCCK\Test\Support\TestDatabase;
  *
  * @group integration
  */
-final class PostgresPrincipalMergeTest extends AsyncTestCase {
+final class PostgresMemberMergeTest extends AsyncTestCase {
     private PostgresConnection $db;
-    private PostgresPrincipalMerge $merge;
+    private PostgresMemberMerge $merge;
     private int $from;
     private int $into;
     private int $fromConversation;
@@ -30,10 +30,10 @@ final class PostgresPrincipalMergeTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
-        $this->merge = new PostgresPrincipalMerge($this->db);
+        $this->merge = new PostgresMemberMerge($this->db);
         [$this->from, $this->fromConversation] = TestDatabase::conversation($this->db, 'a');
         [$this->into] = TestDatabase::conversation($this->db, 'b');
-        $this->db->execute("INSERT INTO channel_identities (channel, external_id, principal_id) VALUES ('telegram', 'f', ?), ('ws', 'i', ?)", [$this->from, $this->into]);
+        $this->db->execute("INSERT INTO channel_identities (channel, external_id, member_id) VALUES ('telegram', 'f', ?), ('ws', 'i', ?)", [$this->from, $this->into]);
     }
 
     protected function tearDown(): void {
@@ -73,13 +73,13 @@ final class PostgresPrincipalMergeTest extends AsyncTestCase {
 
     public function testMergeTakesTheHigherProjectLevel(): void {
         $shared = $this->project('Третий', TestDatabase::conversation($this->db, 'c')[0]);
-        $this->db->execute("INSERT INTO project_members (project_id, principal_id, access) VALUES (?, ?, 'full'), (?, ?, 'read')", [$shared, $this->from, $shared, $this->into]);
+        $this->db->execute("INSERT INTO project_members (project_id, member_id, access) VALUES (?, ?, 'full'), (?, ?, 'read')", [$shared, $this->from, $shared, $this->into]);
 
         $this->merge->merge($this->from, $this->into, Role::user(), MemberStatus::Active);
 
         $rows = [];
-        foreach ($this->db->execute('SELECT principal_id, access FROM project_members WHERE project_id = ?', [$shared]) as $row) {
-            $rows[] = [$row['principal_id'], $row['access']];
+        foreach ($this->db->execute('SELECT member_id, access FROM project_members WHERE project_id = ?', [$shared]) as $row) {
+            $rows[] = [$row['member_id'], $row['access']];
         }
         self::assertSame([[$this->into, 'full']], $rows);
     }
@@ -89,8 +89,8 @@ final class PostgresPrincipalMergeTest extends AsyncTestCase {
 
         $this->merge->merge($this->from, $this->into, Role::user(), MemberStatus::Active);
 
-        $conversation = $this->db->execute('SELECT principal_id FROM conversations WHERE id = ?', [$this->fromConversation])->fetchRow();
-        self::assertSame($this->into, $conversation['principal_id'] ?? null);
+        $conversation = $this->db->execute('SELECT member_id FROM conversations WHERE id = ?', [$this->fromConversation])->fetchRow();
+        self::assertSame($this->into, $conversation['member_id'] ?? null);
         $cookies = [];
         foreach ($this->db->execute('SELECT name, value FROM http_cookies WHERE scope = ? ORDER BY name', ['p' . $this->into]) as $row) {
             $cookies[] = [$row['name'], $row['value']];
@@ -100,20 +100,20 @@ final class PostgresPrincipalMergeTest extends AsyncTestCase {
 
     public function testMergeSettlesBansGrantsLimitsUsageAndCodes(): void {
         foreach ([$this->from, $this->into] as $who) {
-            $this->db->execute("INSERT INTO approval_bans (principal_id, area, key) VALUES (?, 'tool', 'x')", [$who]);
-            $this->db->execute("INSERT INTO peer_model_grants (principal_id, provider) VALUES (?, 'openrouter')", [$who]);
-            $this->db->execute("INSERT INTO peer_model_limits (principal_id, tokens) VALUES (?, 100)", [$who]);
-            $this->db->execute("INSERT INTO peer_model_usage (principal_id, period_start, tokens, usd) VALUES (?, '2026-12-01', 10, 1)", [$who]);
-            $this->db->execute("INSERT INTO link_codes (principal_id, code_hash, expires_at) VALUES (?, ?, now() + interval '10 minutes')", [$who, 'h' . $who]);
+            $this->db->execute("INSERT INTO approval_bans (member_id, area, key) VALUES (?, 'tool', 'x')", [$who]);
+            $this->db->execute("INSERT INTO peer_model_grants (member_id, provider) VALUES (?, 'openrouter')", [$who]);
+            $this->db->execute("INSERT INTO peer_model_limits (member_id, tokens) VALUES (?, 100)", [$who]);
+            $this->db->execute("INSERT INTO peer_model_usage (member_id, period_start, tokens, usd) VALUES (?, '2026-12-01', 10, 1)", [$who]);
+            $this->db->execute("INSERT INTO link_codes (member_id, code_hash, expires_at) VALUES (?, ?, now() + interval '10 minutes')", [$who, 'h' . $who]);
         }
 
         $this->merge->merge($this->from, $this->into, Role::user(), MemberStatus::Active);
 
-        $usage = $this->db->execute('SELECT tokens, usd::text AS usd FROM peer_model_usage WHERE principal_id = ?', [$this->into])->fetchRow();
+        $usage = $this->db->execute('SELECT tokens, usd::text AS usd FROM peer_model_usage WHERE member_id = ?', [$this->into])->fetchRow();
         self::assertSame(20, $usage['tokens'] ?? null, 'the spend of the period is counted for both');
-        $bans = $this->db->execute('SELECT count(*) AS n FROM approval_bans WHERE principal_id = ? AND removed_at IS NULL', [$this->into])->fetchRow();
+        $bans = $this->db->execute('SELECT count(*) AS n FROM approval_bans WHERE member_id = ? AND removed_at IS NULL', [$this->into])->fetchRow();
         self::assertSame(1, $bans['n'] ?? null);
-        $codes = $this->db->execute('SELECT count(*) AS n FROM link_codes WHERE principal_id = ?', [$this->into])->fetchRow();
+        $codes = $this->db->execute('SELECT count(*) AS n FROM link_codes WHERE member_id = ?', [$this->into])->fetchRow();
         self::assertSame(1, $codes['n'] ?? null, 'the code of the one who stays stays');
     }
 

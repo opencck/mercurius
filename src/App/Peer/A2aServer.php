@@ -153,7 +153,7 @@ final class A2aServer implements JobRuns {
         }
         if ($handler !== 'streams') {
             $stream = isset($params['stream']) && is_int($params['stream']) ? $this->streams->find($params['stream']) : null;
-            if ($stream === null || $stream->principalId !== $agent->id) {
+            if ($stream === null || $stream->memberId !== $agent->id) {
                 return self::error($id, self::ERR_INVALID_PARAMS, 'this stream is not given to this agent: the owner of the agent gives streams (ListStreams)');
             }
             $this->streams->setSubscribed($stream->id, $handler === 'stream_on');
@@ -370,7 +370,7 @@ final class A2aServer implements JobRuns {
                 }
             }
         }
-        return $this->policies->forPrincipal($agent);
+        return $this->policies->forMember($agent);
     }
 
     /**
@@ -413,7 +413,7 @@ final class A2aServer implements JobRuns {
     /** @param (Closure(): DateTimeImmutable)|null $now */
     public function __construct(
         private readonly PeerRepository $peers,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly AgentLoop $loop,
         private readonly RunRepository $runs,
         private readonly TranscriptRepository $transcript,
@@ -479,8 +479,8 @@ final class A2aServer implements JobRuns {
      */
     public function handlerFor(string $fingerprint, string $name = '', string $url = ''): \Closure {
         return function (array $request, A2aSocket $socket) use ($fingerprint, $name, $url): array {
-            $id = $this->peers->principalByFingerprint($fingerprint);
-            $agent = $id === null ? null : $this->principals->find($id);
+            $id = $this->peers->memberByFingerprint($fingerprint);
+            $agent = $id === null ? null : $this->members->find($id);
             if ($agent === null || $agent->type !== MemberType::Agent) {
                 /** @var mixed $requestId */
                 $requestId = $request['id'] ?? null;
@@ -502,7 +502,7 @@ final class A2aServer implements JobRuns {
     public function knows(string $keyHeader): bool {
         $key = base64_decode($keyHeader, true);
         $fingerprint = $key === false || $key === '' ? null : AgentIdentity::fingerprintOf($key);
-        return $fingerprint !== null && $this->peers->principalByFingerprint($fingerprint) !== null;
+        return $fingerprint !== null && $this->peers->memberByFingerprint($fingerprint) !== null;
     }
 
     public function identity(): AgentIdentity {
@@ -545,13 +545,13 @@ final class A2aServer implements JobRuns {
         if (!$this->peers->useNonce($nonce)) {
             return [null, 401, 'a replayed request'];
         }
-        $id = $this->peers->principalByFingerprint($fingerprint);
-        $principal = $id === null ? null : $this->principals->find($id);
-        if ($principal === null || $principal->type !== MemberType::Agent) {
+        $id = $this->peers->memberByFingerprint($fingerprint);
+        $member = $id === null ? null : $this->members->find($id);
+        if ($member === null || $member->type !== MemberType::Agent) {
             $this->logger->notice('Unknown agent key', ['fingerprint' => $fingerprint]);
             return [null, 403, $this->unknown($fingerprint, $headers['x-a2a-name'] ?? '', $headers['x-a2a-url'] ?? '', 'http')];
         }
-        return [$principal, 200, ''];
+        return [$member, 200, ''];
     }
 
     /**
@@ -572,7 +572,7 @@ final class A2aServer implements JobRuns {
             // spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — the key is checked on every request, not only at the
             //       handshake: a key revoked while the connection is open stops working on it at once
             $socket = A2aSocket::accepted($channel, function (array $request, A2aSocket $socket) use ($agent, $fingerprint, $channel): array {
-                if ($this->peers->principalByFingerprint($fingerprint) !== $agent->id) {
+                if ($this->peers->memberByFingerprint($fingerprint) !== $agent->id) {
                     $channel->close();
                     return ['jsonrpc' => '2.0', 'id' => $request['id'] ?? null, 'error' => ['code' => -32001, 'message' => 'the key of this agent was revoked']];
                 }
@@ -620,8 +620,8 @@ final class A2aServer implements JobRuns {
             $this->deny($channel, 'the random number is not signed by the key of the hello');
             return null;
         }
-        $id = $this->peers->principalByFingerprint($fingerprint);
-        $agent = $id === null ? null : $this->principals->find($id);
+        $id = $this->peers->memberByFingerprint($fingerprint);
+        $agent = $id === null ? null : $this->members->find($id);
         if ($agent === null || $agent->type !== MemberType::Agent) {
             $this->logger->notice('Unknown agent key', ['fingerprint' => $fingerprint]);
             $this->deny($channel, $this->unknown($fingerprint, isset($hello['name']) && is_string($hello['name']) ? $hello['name'] : '', isset($hello['url']) && is_string($hello['url']) ? $hello['url'] : '', 'ws'));
@@ -836,7 +836,7 @@ final class A2aServer implements JobRuns {
 
     public function continueRun(Run $run, bool $decided): void {
         $task = $this->peers->taskByRun($run->id);
-        $agent = $this->principals->find($run->principalId);
+        $agent = $this->members->find($run->memberId);
         if ($task === null || $agent === null) {
             return;
         }
@@ -989,7 +989,7 @@ final class A2aServer implements JobRuns {
         if ($task === null || $task->terminal() || $this->waiting($out->leaderRun)) {
             return;
         }
-        $agent = $this->principals->find($task->principalId);
+        $agent = $this->members->find($task->memberId);
         if ($agent === null) {
             return;
         }
@@ -1021,7 +1021,7 @@ final class A2aServer implements JobRuns {
         $feed = $this->feed;
         $task = $feed === null ? null : $this->peers->task($taskId);
         if ($feed !== null && $task !== null && !str_starts_with($task->contextId, 'ask-')) {
-            $feed->answered($task->principalId, $task->contextId, $task->id, $text ?? $state);
+            $feed->answered($task->memberId, $task->contextId, $task->id, $text ?? $state);
         }
     }
 
@@ -1030,7 +1030,7 @@ final class A2aServer implements JobRuns {
             return;
         }
         foreach ($this->peers->keys() as $key) {
-            if ($key['principal'] === $task->principalId && !$key['revoked']) {
+            if ($key['member'] === $task->memberId && !$key['revoked']) {
                 $this->links?->to($key['fingerprint'])?->notify('TaskStatusUpdate', ['id' => $task->id, 'state' => $state]);
                 $this->listeners?->notify($key['fingerprint'], 'TaskStatusUpdate', ['id' => $task->id, 'state' => $state]);
             }
@@ -1118,7 +1118,7 @@ final class A2aServer implements JobRuns {
     private function own(Member $agent, array $params): ?A2aTask {
         $taskId = isset($params['id']) && is_string($params['id']) ? $params['id'] : '';
         $task = $taskId === '' ? null : $this->peers->task($taskId);
-        return $task !== null && $task->principalId === $agent->id ? $task : null;
+        return $task !== null && $task->memberId === $agent->id ? $task : null;
     }
 
     /** @return array<string, mixed> */
@@ -1167,9 +1167,9 @@ final class A2aServer implements JobRuns {
         if ($task === null || $this->files === null || strlen($bytes) > A2aFiles::FILE_MAX) {
             return false;
         }
-        $this->files->answer($task->principalId, $task->id, $name, $bytes);
+        $this->files->answer($task->memberId, $task->id, $name, $bytes);
         if (!str_starts_with($task->contextId, 'ask-')) {
-            $this->feed?->answerFile($task->principalId, $task->contextId, $task->id, $name, $bytes);
+            $this->feed?->answerFile($task->memberId, $task->contextId, $task->id, $name, $bytes);
         }
         return true;
     }
@@ -1223,7 +1223,7 @@ final class A2aServer implements JobRuns {
         if ($files === []) {
             return '';
         }
-        $limits = $this->policies->forPrincipal($agent)->sandbox;
+        $limits = $this->policies->forMember($agent)->sandbox;
         $lines = [];
         foreach ($files as $file) {
             $path = 'inbox/' . $taskId . '/' . $file['name'];

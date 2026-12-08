@@ -15,18 +15,18 @@ use UnexpectedValueException;
  * spec: brief/orchestration.md#часть-3--фоновое-делегирование
  */
 final class PostgresDelegationRepository implements DelegationRepository {
-    private const COLUMNS = 'id, conversation_id, run_id, principal_id, call_id, reserved, status, report, delivered_at IS NOT NULL AS delivered, '
+    private const COLUMNS = 'id, conversation_id, run_id, member_id, call_id, reserved, status, report, delivered_at IS NOT NULL AS delivered, '
         . 'floor(extract(epoch FROM deadline_at - now()))::integer AS seconds_left, stop_requested';
     private const TASK_COLUMNS = 'delegation_id, position, task::text AS task, share, run_id, retry_run_id, report::text AS report, verify_run_id';
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function create(int $conversationId, int $runId, int $principalId, string $callId, int $reserved, array $tasks, int $seconds): Delegation {
+    public function create(int $conversationId, int $runId, int $memberId, string $callId, int $reserved, array $tasks, int $seconds): Delegation {
         $transaction = $this->db->beginTransaction();
         try {
             $row = $transaction->execute(
-                "INSERT INTO delegations (conversation_id, run_id, principal_id, call_id, reserved, deadline_at) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?)) RETURNING " . self::COLUMNS,
-                [$conversationId, $runId, $principalId, $callId, $reserved, $seconds],
+                "INSERT INTO delegations (conversation_id, run_id, member_id, call_id, reserved, deadline_at) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?)) RETURNING " . self::COLUMNS,
+                [$conversationId, $runId, $memberId, $callId, $reserved, $seconds],
             )->fetchRow();
             if ($row === null) {
                 throw new UnexpectedValueException('Delegation was not created');
@@ -61,8 +61,8 @@ final class PostgresDelegationRepository implements DelegationRepository {
         return $tasks;
     }
 
-    public function runningCount(int $principalId): int {
-        $row = $this->db->execute("SELECT count(*) AS n FROM delegations WHERE principal_id = ? AND status = 'running'", [$principalId])->fetchRow();
+    public function runningCount(int $memberId): int {
+        $row = $this->db->execute("SELECT count(*) AS n FROM delegations WHERE member_id = ? AND status = 'running'", [$memberId])->fetchRow();
         return $row === null ? 0 : self::int($row, 'n');
     }
 
@@ -132,7 +132,7 @@ final class PostgresDelegationRepository implements DelegationRepository {
             self::int($row, 'id'),
             self::int($row, 'conversation_id'),
             self::int($row, 'run_id'),
-            self::int($row, 'principal_id'),
+            self::int($row, 'member_id'),
             self::string($row, 'call_id'),
             self::int($row, 'reserved'),
             self::string($row, 'status'),

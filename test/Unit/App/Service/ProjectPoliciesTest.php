@@ -29,7 +29,7 @@ final class ProjectPoliciesTest extends TestCase {
     private const TOOLS = ['read_file', 'web_read', 'ssh_run', 'http_request'];
 
     private InMemoryProjectRepository $projects;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private InMemoryProjectPolicyRepository $stored;
     private PolicyService $policies;
     private ProjectPolicies $rights;
@@ -39,8 +39,8 @@ final class ProjectPoliciesTest extends TestCase {
 
     protected function setUp(): void {
         $this->projects = new InMemoryProjectRepository();
-        $this->principals = new InMemoryMemberRepository();
-        $this->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->members = new InMemoryMemberRepository();
+        $this->members->ensureOwner('telegram', '42', 'Owner');
         $this->policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 1_000_000, 900, 120));
         $this->alice = $this->participant('51', 'Алиса');
         $this->bob = $this->participant('52', 'Боб');
@@ -50,7 +50,7 @@ final class ProjectPoliciesTest extends TestCase {
         $this->rights = new ProjectPolicies(
             $this->stored,
             $this->projects,
-            $this->principals,
+            $this->members,
             $this->policies,
             static fn(ParticipantPolicy $p): array => array_values(array_filter(self::TOOLS, $p->allowsTool(...))),
             new NullLogger(),
@@ -64,8 +64,8 @@ final class ProjectPoliciesTest extends TestCase {
     }
 
     private function participant(string $id, string $name): Member {
-        $visitor = $this->principals->createVisitor('telegram', $id, $name);
-        return $this->principals->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? throw new \RuntimeException('no participant');
+        $visitor = $this->members->createVisitor('telegram', $id, $name);
+        return $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? throw new \RuntimeException('no participant');
     }
 
     public function testANewProjectHasTheRightsOfItsOwner(): void {
@@ -106,7 +106,7 @@ final class ProjectPoliciesTest extends TestCase {
         $rights = new ProjectPolicies(
             new InMemoryProjectPolicyRepository(),
             $this->projects,
-            $this->principals,
+            $this->members,
             $policies,
             static fn(ParticipantPolicy $p): array => self::TOOLS,
             new NullLogger(),

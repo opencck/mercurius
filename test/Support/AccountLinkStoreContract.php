@@ -57,7 +57,7 @@ abstract class AccountLinkStoreContract extends AsyncTestCase {
     public function testAPendingLinkIsReadUntilDropped(): void {
         $id = $this->links->pend($this->first, 'ws', 'p' . $this->salt, 'Анна');
 
-        self::assertSame(['principal' => $this->first, 'channel' => 'ws', 'external' => 'p' . $this->salt, 'name' => 'Анна'], $this->links->pending($id));
+        self::assertSame(['member' => $this->first, 'channel' => 'ws', 'external' => 'p' . $this->salt, 'name' => 'Анна'], $this->links->pending($id));
         $this->links->dropPending($id);
         self::assertNull($this->links->pending($id));
     }

@@ -12,7 +12,7 @@ use OpenCCK\Domain\Repository\MachineNetRepository;
  * spec: brief/connections.md#сеть-через-машину
  */
 final class PostgresMachineNetRepository implements MachineNetRepository {
-    private const KEY = 'id, hash, principal_id, context, machine_id, kind, host, port, label, extract(epoch FROM expires_at)::bigint AS expires, revoked_at IS NOT NULL AS revoked';
+    private const KEY = 'id, hash, member_id, context, machine_id, kind, host, port, label, extract(epoch FROM expires_at)::bigint AS expires, revoked_at IS NOT NULL AS revoked';
     private const LIVE = '(revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()))';
 
     public function __construct(private readonly PostgresLink $db) {}
@@ -44,10 +44,10 @@ final class PostgresMachineNetRepository implements MachineNetRepository {
         return $out;
     }
 
-    public function addKey(string $hash, int $principalId, string $context, int $machineId, string $kind, ?string $host, ?int $port, string $label, ?int $ttlSeconds): int {
+    public function addKey(string $hash, int $memberId, string $context, int $machineId, string $kind, ?string $host, ?int $port, string $label, ?int $ttlSeconds): int {
         $row = $this->db->execute(
-            'INSERT INTO machine_doors (hash, principal_id, context, machine_id, kind, host, port, label, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ?::int IS NULL THEN NULL ELSE now() + make_interval(secs => ?::int) END) RETURNING id',
-            [$hash, $principalId, $context, $machineId, $kind, $host, $port, $label, $ttlSeconds, $ttlSeconds],
+            'INSERT INTO machine_doors (hash, member_id, context, machine_id, kind, host, port, label, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ?::int IS NULL THEN NULL ELSE now() + make_interval(secs => ?::int) END) RETURNING id',
+            [$hash, $memberId, $context, $machineId, $kind, $host, $port, $label, $ttlSeconds, $ttlSeconds],
         )->fetchRow();
         $id = $row['id'] ?? null;
         return is_int($id) ? $id : throw new \RuntimeException('door key not stored');
@@ -65,10 +65,10 @@ final class PostgresMachineNetRepository implements MachineNetRepository {
         $this->db->execute('UPDATE machine_doors SET label = ? WHERE id = ?', [$label, $id]);
     }
 
-    public function keysOf(int $principalId, ?string $kind = null): array {
+    public function keysOf(int $memberId, ?string $kind = null): array {
         return self::list($kind === null
-            ? $this->db->execute('SELECT ' . self::KEY . ' FROM machine_doors WHERE principal_id = ? AND ' . self::LIVE . ' ORDER BY id', [$principalId])
-            : $this->db->execute('SELECT ' . self::KEY . ' FROM machine_doors WHERE principal_id = ? AND kind = ? AND ' . self::LIVE . ' ORDER BY id', [$principalId, $kind]));
+            ? $this->db->execute('SELECT ' . self::KEY . ' FROM machine_doors WHERE member_id = ? AND ' . self::LIVE . ' ORDER BY id', [$memberId])
+            : $this->db->execute('SELECT ' . self::KEY . ' FROM machine_doors WHERE member_id = ? AND kind = ? AND ' . self::LIVE . ' ORDER BY id', [$memberId, $kind]));
     }
 
     public function keysTo(int $machineId): array {
@@ -92,7 +92,7 @@ final class PostgresMachineNetRepository implements MachineNetRepository {
 
     /** @param array<string, mixed> $row */
     private static function door(array $row): ?MachineDoorKey {
-        [$id, $hash, $principal, $context, $machine, $kind] = [$row['id'] ?? null, $row['hash'] ?? null, $row['principal_id'] ?? null, $row['context'] ?? null, $row['machine_id'] ?? null, $row['kind'] ?? null];
+        [$id, $hash, $member, $context, $machine, $kind] = [$row['id'] ?? null, $row['hash'] ?? null, $row['member_id'] ?? null, $row['context'] ?? null, $row['machine_id'] ?? null, $row['kind'] ?? null];
         /** @var mixed $host */
         $host = $row['host'] ?? null;
         /** @var mixed $port */
@@ -101,13 +101,13 @@ final class PostgresMachineNetRepository implements MachineNetRepository {
         $label = $row['label'] ?? null;
         /** @var mixed $expires */
         $expires = $row['expires'] ?? null;
-        if (!is_int($id) || !is_string($hash) || !is_int($principal) || !is_string($context) || !is_int($machine) || !is_string($kind)) {
+        if (!is_int($id) || !is_string($hash) || !is_int($member) || !is_string($context) || !is_int($machine) || !is_string($kind)) {
             return null;
         }
         return new MachineDoorKey(
             $id,
             $hash,
-            $principal,
+            $member,
             $context,
             $machine,
             $kind,

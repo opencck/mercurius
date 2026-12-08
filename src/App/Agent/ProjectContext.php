@@ -63,13 +63,13 @@ final class ProjectContext {
         return $this->projects->active($channel, $chatId, $threadId);
     }
 
-    public function block(Member $principal, string $channel, string $chatId, string $threadId = ''): string {
-        if (!$principal->role->may(Permission::Projects)) {
+    public function block(Member $member, string $channel, string $chatId, string $threadId = ''): string {
+        if (!$member->role->may(Permission::Projects)) {
             return '';
         }
         $project = $this->projects->active($channel, $chatId, $threadId);
         // spec: brief/participants.md#доступ-к-проектам-и-передача — the card goes to the owner of the project and to its members
-        if ($project !== null && $project->levelOf($principal, $this->projects->memberLevel($project->id, $principal->id)) === null) {
+        if ($project !== null && $project->levelOf($member, $this->projects->memberLevel($project->id, $member->id)) === null) {
             return '';
         }
         if ($project === null) {
@@ -82,7 +82,7 @@ final class ProjectContext {
         if ($project->card !== '') {
             $parts[] = t('agent.project_context.kartochka') . $project->card;
         }
-        $relation = $this->projects->relation($project->id, $principal->id);
+        $relation = $this->projects->relation($project->id, $member->id);
         if ($relation !== null) {
             $parts[] = t('agent.project_context.otnoshenie_sobesednika_k_proektu_ego') . $relation;
         }

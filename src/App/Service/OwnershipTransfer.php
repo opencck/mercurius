@@ -35,7 +35,7 @@ final class OwnershipTransfer implements CallbackHandler {
 
     /** @param (Closure(): int)|null $clock */
     public function __construct(
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly Channel $channel,
         private readonly OwnerDirectory $owner,
         private readonly LoggerInterface $logger,
@@ -49,7 +49,7 @@ final class OwnershipTransfer implements CallbackHandler {
         if (!ctype_digit(trim($argument))) {
             return t('ownership.usage');
         }
-        $target = $this->principals->find((int) trim($argument));
+        $target = $this->members->find((int) trim($argument));
         if ($target === null || !$this->eligible($owner, $target)) {
             return t('ownership.not_eligible');
         }
@@ -81,15 +81,15 @@ final class OwnershipTransfer implements CallbackHandler {
     }
 
     private function pass(int $from, int $to): string {
-        $asker = $this->principals->find($from);
-        $target = $this->principals->find($to);
+        $asker = $this->members->find($from);
+        $target = $this->members->find($to);
         // the press comes from an owner (CallbackRouter); the one who asked must still be an owner
-        if ($asker === null || !$asker->isOwner() || $target === null || !$this->eligible($asker, $target) || !$this->principals->addOwner($to)) {
+        if ($asker === null || !$asker->isOwner() || $target === null || !$this->eligible($asker, $target) || !$this->members->addOwner($to)) {
             return t('ownership.failed');
         }
         $this->owner->forget();
         $this->logger->notice('Owner added', ['by' => $from, 'member' => $to]);
-        $chat = $this->principals->externalId($to, $this->channel->name());
+        $chat = $this->members->externalId($to, $this->channel->name());
         if ($chat !== null) {
             $this->channel->send(new OutgoingMessage($chat, t('ownership.welcome')));
         }

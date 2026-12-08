@@ -18,5 +18,5 @@ interface PreparesInConversation {
      * @param array<string, mixed> $args the validated arguments
      * @return array<string, mixed>|string the completed arguments, or why the call cannot run
      */
-    public function prepareIn(array $args, Member $principal, int $conversationId, Cancellation $cancellation): array|string;
+    public function prepareIn(array $args, Member $member, int $conversationId, Cancellation $cancellation): array|string;
 }

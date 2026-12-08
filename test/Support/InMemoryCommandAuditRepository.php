@@ -9,7 +9,7 @@ use OpenCCK\Domain\Server\AuditChain;
 use RuntimeException;
 
 final class InMemoryCommandAuditRepository implements CommandAuditRepository {
-    /** @var list<array{id: int, at: string, principal: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string, prev: string, hash: string}> */
+    /** @var list<array{id: int, at: string, member: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string, prev: string, hash: string}> */
     public array $records = [];
     /** @var array<int, string> participant => name, as the database joins it */
     public array $names = [];
@@ -39,7 +39,7 @@ final class InMemoryCommandAuditRepository implements CommandAuditRepository {
     public function verify(): ?int {
         $previous = AuditChain::GENESIS;
         foreach ($this->records as $r) {
-            $fields = ['at' => $r['at'], 'principal' => $r['principal'], 'run' => $r['run'], 'server' => $r['server'], 'command' => $r['command'], 'class' => $r['class'], 'event' => $r['event'], 'exit' => $r['exit'], 'ms' => $r['ms'], 'error' => $r['error']];
+            $fields = ['at' => $r['at'], 'member' => $r['member'], 'run' => $r['run'], 'server' => $r['server'], 'command' => $r['command'], 'class' => $r['class'], 'event' => $r['event'], 'exit' => $r['exit'], 'ms' => $r['ms'], 'error' => $r['error']];
             if ($r['prev'] !== $previous || $r['hash'] !== AuditChain::hash($fields, $previous)) {
                 return $r['id'];
             }
@@ -51,7 +51,7 @@ final class InMemoryCommandAuditRepository implements CommandAuditRepository {
     public function recent(int $limit): array {
         $found = [];
         foreach (array_slice(array_reverse($this->records), 0, $limit) as $r) {
-            $who = $r['principal'] === null ? null : ($this->names[$r['principal']] ?? '#' . $r['principal']);
+            $who = $r['member'] === null ? null : ($this->names[$r['member']] ?? '#' . $r['member']);
             $found[] = ['id' => $r['id'], 'at' => $r['at'], 'server' => $r['server'], 'command' => $r['command'], 'class' => $r['class'], 'event' => $r['event'], 'exit' => $r['exit'], 'who' => $who];
         }
         return $found;

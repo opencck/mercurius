@@ -12,7 +12,7 @@ namespace OpenCCK\Domain\Repository;
  */
 interface AccountLinkRepository {
     /** Keeps the hash of a new code of a participant for $ttl seconds; their former code stops working. */
-    public function issue(int $principalId, string $hash, int $ttl): void;
+    public function issue(int $memberId, string $hash, int $ttl): void;
 
     /** The participant who issued a living code, and the code is gone; null — no such code or it expired. */
     public function take(string $hash): ?int;
@@ -23,9 +23,9 @@ interface AccountLinkRepository {
     public function attempt(string $channel, string $externalId): void;
 
     /** Keeps a link that waits for an owner's card; the number of the request. */
-    public function pend(int $principalId, string $channel, string $externalId, ?string $name): int;
+    public function pend(int $memberId, string $channel, string $externalId, ?string $name): int;
 
-    /** @return array{principal: int, channel: string, external: string, name: ?string}|null */
+    /** @return array{member: int, channel: string, external: string, name: ?string}|null */
     public function pending(int $id): ?array;
 
     public function dropPending(int $id): void;
@@ -36,5 +36,5 @@ interface AccountLinkRepository {
      * @param 'link'|'merge'|'unlink' $action
      * @param array<string, mixed> $details
      */
-    public function log(?int $principalId, string $action, string $channel, string $externalId, ?int $mergedFrom = null, array $details = []): void;
+    public function log(?int $memberId, string $action, string $channel, string $externalId, ?int $mergedFrom = null, array $details = []): void;
 }

@@ -104,7 +104,7 @@ final class SshRunTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wide
 
     public function execute(array $args, ToolContext $context): ToolResult {
         [$ok, $text] = $this->console->run(
-            $context->principal,
+            $context->member,
             $context->runId,
             Args::string($args, 'server') ?? '',
             Args::string($args, 'command') ?? '',

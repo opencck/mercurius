@@ -29,8 +29,8 @@ final class ChatContextCommandsTest extends AsyncTestCase {
         $places = new ConversationPlaces($stack->conversations, $projects);
         $sandbox = new FakeSandbox();
         $sandbox->outcome = new CommandOutcome(0, "4096\t./a.md\n4096\t.\n" . FolderTree::DIRS . "\n", '', false, false, 1);
-        $stack->chat->useContexts(new ContextCommands($places, $stack->channel, $stack->principals), $places, new FolderTree($sandbox, $projects, static fn(): int => 1), static fn(\OpenCCK\Domain\Entity\Member $who): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $stack->chat->useContexts(new ContextCommands($places, $stack->channel, $stack->members), $places, new FolderTree($sandbox, $projects, static fn(): int => 1), static fn(\OpenCCK\Domain\Entity\Member $who): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
 
         $stack->say('/context global');
         self::assertSame('owners', $stack->conversations->meta($stack->conversations->openConversation($owner->id, 'telegram', '42'))?->context);

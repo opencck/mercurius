@@ -14,8 +14,8 @@ use OpenCCK\Domain\Repository\McpOAuthRepository;
  * @psalm-import-type McpToken from McpOAuthRepository
  */
 final class PostgresMcpOAuthRepository implements McpOAuthRepository {
-    private const CODE = 'client_id, principal_id, fingerprint, redirect_uri, code_challenge, resource, extract(epoch FROM expires_at)::bigint AS expires';
-    private const TOKEN = 'client_id, principal_id, fingerprint, resource, extract(epoch FROM expires_at)::bigint AS expires';
+    private const CODE = 'client_id, member_id, fingerprint, redirect_uri, code_challenge, resource, extract(epoch FROM expires_at)::bigint AS expires';
+    private const TOKEN = 'client_id, member_id, fingerprint, resource, extract(epoch FROM expires_at)::bigint AS expires';
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -86,8 +86,8 @@ final class PostgresMcpOAuthRepository implements McpOAuthRepository {
 
     public function addCode(string $hash, array $code): void {
         $this->db->execute(
-            'INSERT INTO mcp_codes (hash, client_id, principal_id, fingerprint, redirect_uri, code_challenge, resource, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, to_timestamp(?))',
-            [$hash, $code['clientId'], $code['principal'], $code['fingerprint'], $code['redirect'], $code['challenge'], $code['resource'], $code['expiresAt']],
+            'INSERT INTO mcp_codes (hash, client_id, member_id, fingerprint, redirect_uri, code_challenge, resource, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, to_timestamp(?))',
+            [$hash, $code['clientId'], $code['member'], $code['fingerprint'], $code['redirect'], $code['challenge'], $code['resource'], $code['expiresAt']],
         );
     }
 
@@ -98,7 +98,7 @@ final class PostgresMcpOAuthRepository implements McpOAuthRepository {
         }
         return [
             'clientId' => self::text($row['client_id'] ?? null),
-            'principal' => self::int($row['principal_id'] ?? null),
+            'member' => self::int($row['member_id'] ?? null),
             'fingerprint' => self::text($row['fingerprint'] ?? null),
             'redirect' => self::text($row['redirect_uri'] ?? null),
             'challenge' => self::text($row['code_challenge'] ?? null),
@@ -109,8 +109,8 @@ final class PostgresMcpOAuthRepository implements McpOAuthRepository {
 
     public function addToken(string $hash, string $kind, array $token): void {
         $this->db->execute(
-            'INSERT INTO mcp_tokens (hash, kind, client_id, principal_id, fingerprint, resource, expires_at) VALUES (?, ?, ?, ?, ?, ?, to_timestamp(?))',
-            [$hash, $kind, $token['clientId'], $token['principal'], $token['fingerprint'], $token['resource'], $token['expiresAt']],
+            'INSERT INTO mcp_tokens (hash, kind, client_id, member_id, fingerprint, resource, expires_at) VALUES (?, ?, ?, ?, ?, ?, to_timestamp(?))',
+            [$hash, $kind, $token['clientId'], $token['member'], $token['fingerprint'], $token['resource'], $token['expiresAt']],
         );
     }
 
@@ -137,7 +137,7 @@ final class PostgresMcpOAuthRepository implements McpOAuthRepository {
         }
         return [
             'clientId' => self::text($row['client_id'] ?? null),
-            'principal' => self::int($row['principal_id'] ?? null),
+            'member' => self::int($row['member_id'] ?? null),
             'fingerprint' => self::text($row['fingerprint'] ?? null),
             'resource' => self::text($row['resource'] ?? null),
             'expiresAt' => self::int($row['expires'] ?? null),

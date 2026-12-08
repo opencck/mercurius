@@ -15,11 +15,11 @@ final class InMemoryRunRepository implements RunRepository {
     public array $runs = [];
     private int $next = 1;
 
-    public function start(int $conversationId, int $principalId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run {
+    public function start(int $conversationId, int $memberId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run {
         if ($this->active($conversationId) !== null) {
             return null;
         }
-        $run = new Run($this->next++, $conversationId, $principalId, $parentRunId, $model, RunStatus::Running, null, $limits, outside: $outside, role: $role, reasoningEffort: $reasoningEffort, effortScope: $effortScope);
+        $run = new Run($this->next++, $conversationId, $memberId, $parentRunId, $model, RunStatus::Running, null, $limits, outside: $outside, role: $role, reasoningEffort: $reasoningEffort, effortScope: $effortScope);
         return $this->runs[$run->id] = $run;
     }
 
@@ -135,7 +135,7 @@ final class InMemoryRunRepository implements RunRepository {
         return new Run(
             $run->id,
             $run->conversationId,
-            $run->principalId,
+            $run->memberId,
             $run->parentRunId,
             $run->model,
             $status ?? $run->status,

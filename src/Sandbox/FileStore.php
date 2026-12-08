@@ -14,28 +14,28 @@ interface FileStore {
      * @return array{text: string, totalLines: int}
      * @throws SandboxError
      */
-    public function read(int $principalId, SandboxLimits $limits, string $path, int $startLine, int $maxLines): array;
+    public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines): array;
 
     /** @throws SandboxError */
-    public function write(int $principalId, SandboxLimits $limits, string $path, string $content): void;
+    public function write(int $memberId, SandboxLimits $limits, string $path, string $content): void;
 
     /** @throws SandboxError */
-    public function replace(int $principalId, SandboxLimits $limits, string $path, string $old, string $new): void;
+    public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new): void;
 
     /**
      * @return list<array{path: string, type: string, size: int}>
      * @throws SandboxError
      */
-    public function list(int $principalId, SandboxLimits $limits, string $path, int $depth): array;
+    public function list(int $memberId, SandboxLimits $limits, string $path, int $depth): array;
 
-    public function usage(int $principalId): int;
+    public function usage(int $memberId): int;
 
     /**
      * The file whole, as bytes, up to $maxBytes.
      *
      * @throws SandboxError
      */
-    public function fetch(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): string;
+    public function fetch(int $memberId, SandboxLimits $limits, string $path, int $maxBytes): string;
 
     /**
      * The file as a stream: the process whose stdout is its bytes, and its size; refused over $maxBytes.
@@ -43,12 +43,12 @@ interface FileStore {
      * @return array{\Amp\Process\Process, int}
      * @throws SandboxError
      */
-    public function openRead(int $principalId, SandboxLimits $limits, string $path, int $maxBytes): array;
+    public function openRead(int $memberId, SandboxLimits $limits, string $path, int $maxBytes): array;
 
     /**
      * Writes a stream of $size bytes into the folder; the quota is checked first.
      *
      * @throws SandboxError
      */
-    public function writeFrom(int $principalId, SandboxLimits $limits, string $path, \Amp\ByteStream\ReadableStream $body, int $size): void;
+    public function writeFrom(int $memberId, SandboxLimits $limits, string $path, \Amp\ByteStream\ReadableStream $body, int $size): void;
 }

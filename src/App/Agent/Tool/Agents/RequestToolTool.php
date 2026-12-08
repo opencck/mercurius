@@ -105,11 +105,11 @@ final class RequestToolTool implements Tool, GrantKeyed, RequestsAccess {
             }
             return ToolResult::ok(sprintf(t('tool.request_tool.granted_project'), $name, $project->name));
         }
-        $current = $this->policies->forPrincipal($context->principal);
+        $current = $this->policies->forMember($context->member);
         if ($current->allowsTool($name)) {
             return ToolResult::ok(sprintf(t('tool.request_tool.in_run'), $name));
         }
-        $this->policies->update($context->principal, ['tools' => array_values(array_unique([...($current->tools ?? []), $name]))]);
+        $this->policies->update($context->member, ['tools' => array_values(array_unique([...($current->tools ?? []), $name]))]);
         return ToolResult::ok(sprintf(t('tool.request_tool.granted'), $name));
     }
 

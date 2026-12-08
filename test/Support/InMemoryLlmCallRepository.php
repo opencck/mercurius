@@ -18,8 +18,8 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
     /** @var array<int, float> what each participant spent today, set by a test */
     public array $spentBy = [];
 
-    public function spentBy(int $principalId, \DateTimeImmutable $since): float {
-        return $this->spentBy[$principalId] ?? 0.0;
+    public function spentBy(int $memberId, \DateTimeImmutable $since): float {
+        return $this->spentBy[$memberId] ?? 0.0;
     }
 
     /** Every recorded call counts as recent. */

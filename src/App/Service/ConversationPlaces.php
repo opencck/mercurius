@@ -100,7 +100,7 @@ final class ConversationPlaces {
         return match ($place->kind) {
             ConversationPlace::OWNERS => EffortScope::owners(),
             ConversationPlace::PROJECT => $place->project === null ? null : EffortScope::project($place->project->id),
-            default => EffortScope::principal($who->id),
+            default => EffortScope::member($who->id),
         };
     }
 

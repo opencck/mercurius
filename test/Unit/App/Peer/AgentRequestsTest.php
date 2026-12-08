@@ -21,7 +21,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 final class AgentRequestsTest extends AsyncTestCase {
     private FakeChannel $channel;
     private InMemoryPeerRepository $peers;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private AgentRequests $requests;
     private string $fingerprint;
     private \OpenCCK\Test\Support\InMemoryConversationRepository $conversations;
@@ -31,11 +31,11 @@ final class AgentRequestsTest extends AsyncTestCase {
         parent::setUp();
         $this->channel = new FakeChannel();
         $this->peers = new InMemoryPeerRepository();
-        $this->principals = new InMemoryMemberRepository();
-        $this->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->members = new InMemoryMemberRepository();
+        $this->members->ensureOwner('telegram', '42', 'Owner');
         $this->conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $this->transcript = new \OpenCCK\Test\Support\InMemoryTranscriptRepository();
-        $this->requests = new AgentRequests($this->peers, $this->principals, $this->channel, '42', maxPending: 2, retryDelays: [], conversations: $this->conversations, transcript: $this->transcript);
+        $this->requests = new AgentRequests($this->peers, $this->members, $this->channel, '42', maxPending: 2, retryDelays: [], conversations: $this->conversations, transcript: $this->transcript);
         $this->fingerprint = AgentIdentity::generate()->fingerprint();
     }
 
@@ -56,52 +56,52 @@ final class AgentRequestsTest extends AsyncTestCase {
         self::assertStringContainsString($this->fingerprint, $cards[0]);
         $buttons = array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, $this->channel->buttons['100'][0] ?? []);
         self::assertSame(['pa:1:u', 'pa:1:r'], $buttons, 'an agent is never offered an owner role');
-        self::assertNull($this->peers->principalByFingerprint($this->fingerprint), 'not let in before the owner decides');
+        self::assertNull($this->peers->memberByFingerprint($this->fingerprint), 'not let in before the owner decides');
     }
 
     public function testTheOwnerLetsTheAgentInWithARole(): void {
         $this->requests->knock($this->fingerprint, 'claude-tester', '', 'http');
 
         $this->press('pa:1:a');
-        self::assertNull($this->peers->principalByFingerprint($this->fingerprint), 'an old button of the role admin makes no agent an owner');
+        self::assertNull($this->peers->memberByFingerprint($this->fingerprint), 'an old button of the role admin makes no agent an owner');
         $this->press('pa:1:u');
         $this->press('pa:1:r');
 
-        $id = $this->peers->principalByFingerprint($this->fingerprint);
+        $id = $this->peers->memberByFingerprint($this->fingerprint);
         self::assertNotNull($id);
-        $agent = $this->principals->find($id);
+        $agent = $this->members->find($id);
         self::assertSame([MemberType::Agent, Role::user(), 'claude-tester'], [$agent?->type, $agent?->role, $agent?->displayName]);
         self::assertSame('edit', $this->channel->log[1][0] ?? null, 'the card shows the decision');
         self::assertNotNull($this->channel->answers[2][1] ?? null, 'a second press is already decided');
-        self::assertSame(Role::user(), $this->principals->find($id)?->role, 'the second press changes nothing');
+        self::assertSame(Role::user(), $this->members->find($id)?->role, 'the second press changes nothing');
     }
 
     public function testARevokedKeyLetInAgainGoesBackToItsAgentAndMakesNoNewOne(): void {
-        $agent = $this->principals->createAgent('mercurius', Role::user());
+        $agent = $this->members->createAgent('mercurius', Role::user());
         $this->peers->allowKey($agent->id, 'mercurius', $this->fingerprint);
         $this->peers->revokeKey('mercurius');
-        $before = count($this->principals->all());
+        $before = count($this->members->all());
 
         $this->requests->knock($this->fingerprint, 'mercurius', 'https://main.example', 'ws');
         $this->press('pa:1:u');
 
-        self::assertSame($agent->id, $this->peers->principalByFingerprint($this->fingerprint), 'the key is its agent again');
-        self::assertCount($before, $this->principals->all(), 'no second participant for the same key');
+        self::assertSame($agent->id, $this->peers->memberByFingerprint($this->fingerprint), 'the key is its agent again');
+        self::assertCount($before, $this->members->all(), 'no second participant for the same key');
         self::assertStringContainsString('mercurius', implode("
 ", $this->channel->texts('edit')));
     }
 
     public function testATakenNameGetsATailOfTheKey(): void {
-        $neighbour = $this->principals->createAgent('neighbour', Role::user());
+        $neighbour = $this->members->createAgent('neighbour', Role::user());
         $this->peers->allowKey($neighbour->id, 'neighbour', 'SHA256:' . str_repeat('0', 64));
 
         $this->requests->knock($this->fingerprint, 'neighbour', '', 'ws');
         $this->press('pa:1:u');
 
-        $id = $this->peers->principalByFingerprint($this->fingerprint);
+        $id = $this->peers->memberByFingerprint($this->fingerprint);
         self::assertNotSame($neighbour->id, $id, 'a claimed name never takes over a known agent');
-        self::assertSame('neighbour-' . substr($this->fingerprint, 7, 8), $this->principals->find((int) $id)?->displayName);
-        self::assertSame($neighbour->id, $this->peers->principalByFingerprint('SHA256:' . str_repeat('0', 64)));
+        self::assertSame('neighbour-' . substr($this->fingerprint, 7, 8), $this->members->find((int) $id)?->displayName);
+        self::assertSame($neighbour->id, $this->peers->memberByFingerprint('SHA256:' . str_repeat('0', 64)));
     }
 
     public function testARefusedAgentIsNotShownAgain(): void {
@@ -112,7 +112,7 @@ final class AgentRequestsTest extends AsyncTestCase {
 
         self::assertStringContainsString('refused', $why);
         self::assertCount(1, $this->channel->texts('send'));
-        self::assertNull($this->peers->principalByFingerprint($this->fingerprint));
+        self::assertNull($this->peers->memberByFingerprint($this->fingerprint));
     }
 
     public function testTooManyWaitingAgentsAreNotShown(): void {
@@ -150,7 +150,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         self::assertStringContainsString('mercurius-second', $said[0]);
         self::assertStringContainsString('untrusted', $said[0], 'the name and the address are the agent\'s words');
         self::assertStringContainsString('user', $said[1]);
-        $owner = $this->principals->findByIdentity('telegram', '42');
+        $owner = $this->members->findByIdentity('telegram', '42');
         self::assertSame($this->conversations->openConversation((int) $owner?->id, 'telegram', '42'), $this->transcript->messages[0]['conversation']);
     }
 

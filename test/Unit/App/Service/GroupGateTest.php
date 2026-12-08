@@ -29,9 +29,9 @@ final class GroupGateTest extends AsyncTestCase {
 
     private function stack(ScriptedLlm $llm, float $quiet = 0.0, ?string $botName = 'mrcuribot'): void {
         $this->stack = new AgentStack($llm, quietDebounce: $quiet);
-        $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $this->groups = new InMemoryGroupRepository();
-        $this->gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', self::BOT, $botName, new NullLogger(), visitors: $this->stack->visitors);
+        $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, $botName, new NullLogger(), visitors: $this->stack->visitors);
         $this->stack->useGroups($this->gate);
     }
 
@@ -106,7 +106,7 @@ final class GroupGateTest extends AsyncTestCase {
     public function testAForumIsRecognisedAndATopicSomeoneOpensBecomesAProject(): void {
         $this->stack(new ScriptedLlm([]));
         $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
-        $this->gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), new \OpenCCK\App\Service\ForumTopics($this->stack->channel, $this->groups, $projects, new NullLogger()));
+        $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), new \OpenCCK\App\Service\ForumTopics($this->stack->channel, $this->groups, $projects, new NullLogger()));
         $this->stack->useGroups($this->gate);
         $forum = ['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup', 'is_forum' => true]];
         $this->say('первое', extra: $forum);
@@ -132,9 +132,9 @@ final class GroupGateTest extends AsyncTestCase {
         $this->gate->useBots(new \OpenCCK\App\Service\BotLoopGuard());
 
         self::assertNull($this->gate->route($this->message('@mrcuribot привет', '901', true)), 'a new bot waits for the owner like a person');
-        $bot = $this->stack->principals->findByIdentity('telegram', '901');
+        $bot = $this->stack->members->findByIdentity('telegram', '901');
         self::assertNotNull($bot);
-        $this->stack->principals->decideVisitor($bot->id, \OpenCCK\Domain\Entity\Role::reader(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $this->stack->members->decideVisitor($bot->id, \OpenCCK\Domain\Entity\Role::reader(), \OpenCCK\Domain\Entity\MemberStatus::Active);
 
         self::assertNull($this->gate->route($this->message('просто болтаю', '901', true)), 'a free group still wants a bot to address the agent');
         $answered = 0;
@@ -154,7 +154,7 @@ final class GroupGateTest extends AsyncTestCase {
         $ignores = new \OpenCCK\Test\Support\InMemoryGroupIgnoreRepository();
         $this->gate->useIgnores($ignores);
         $tool = new \OpenCCK\App\Agent\Tool\Messaging\GroupIgnoreTool($ignores, $this->stack->conversations, $this->groups);
-        $owner = $this->stack->principals->findByIdentity('telegram', '42');
+        $owner = $this->stack->members->findByIdentity('telegram', '42');
         self::assertNotNull($owner);
         $conversation = $this->stack->conversations->openConversation($owner->id, 'telegram', self::GROUP);
         $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, $conversation, $owner, new \Amp\NullCancellation());
@@ -180,14 +180,14 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertCount(1, $cards, 'one card, at the first message');
         self::assertStringContainsString('«Дом»', $cards[0]);
         self::assertStringContainsString('Всем привет, я Роман', $cards[0]);
-        self::assertSame(\OpenCCK\Domain\Entity\MemberStatus::Pending, $this->stack->principals->findByIdentity('telegram', '77')?->status);
+        self::assertSame(\OpenCCK\Domain\Entity\MemberStatus::Pending, $this->stack->members->findByIdentity('telegram', '77')?->status);
         self::assertCount(0, $this->stack->llm->requests, 'a stranger is still not answered');
     }
 
     public function testTheTalkOfATopicStaysInItsTopicAndSurvivesARestart(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('a'), ScriptedLlm::text('b')]));
         $talk = new \OpenCCK\Infrastructure\Repository\InMemoryGroupTalkRepository();
-        $this->gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), talk: $talk);
+        $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), talk: $talk);
         $this->stack->useGroups($this->gate);
         $topic = static fn(string $id): array => ['is_topic_message' => true];
         $this->say('первое');
@@ -196,7 +196,7 @@ final class GroupGateTest extends AsyncTestCase {
         $this->say('в теме 13 про воду', thread: '13', extra: $topic('13'));
 
         // a restart: a new gate over the same store
-        $this->gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), talk: $talk);
+        $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), talk: $talk);
         $this->stack->useGroups($this->gate);
         $this->say('@mrcuribot что там?', thread: '12', extra: $topic('12'));
 
@@ -210,7 +210,7 @@ final class GroupGateTest extends AsyncTestCase {
         //      addressed to it are a turn of their conversation already
         $this->stack(new ScriptedLlm([ScriptedLlm::text('a'), ScriptedLlm::text('b')]));
         $talk = new \OpenCCK\Infrastructure\Repository\InMemoryGroupTalkRepository();
-        $this->gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), talk: $talk);
+        $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), talk: $talk);
         $this->stack->useGroups($this->gate);
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':m');
@@ -267,13 +267,13 @@ final class GroupGateTest extends AsyncTestCase {
 
     public function testAFreeGroupOverItsDailyTokensOnlyAnswersWhenAsked(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('ок')]));
-        $this->gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), spentToday: static fn(string $channel, string $chatId): int => 250_000, freeDailyTokens: 200_000);
+        $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), spentToday: static fn(string $channel, string $chatId): int => 250_000, freeDailyTokens: 200_000);
         $this->stack->useGroups($this->gate);
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':f');
 
-        $member = $this->stack->principals->createVisitor('telegram', '77', 'Роман');
-        $this->stack->principals->decideVisitor($member->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $member = $this->stack->members->createVisitor('telegram', '77', 'Роман');
+        $this->stack->members->decideVisitor($member->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
 
         $this->say('просто болтаем', '77');
         self::assertCount(0, $this->stack->llm->requests, 'over the limit the agent does not join in by itself');
@@ -283,12 +283,12 @@ final class GroupGateTest extends AsyncTestCase {
 
     public function testTheOwnerIsWarnedOnceAndMayRaiseOrLiftTheLimit(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('ок'), ScriptedLlm::text('ок')]));
-        $this->gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), spentToday: static fn(string $channel, string $chatId): int => 250_000, freeDailyTokens: 200_000);
+        $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), spentToday: static fn(string $channel, string $chatId): int => 250_000, freeDailyTokens: 200_000);
         $this->stack->useGroups($this->gate);
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':f');
-        $member = $this->stack->principals->createVisitor('telegram', '77', 'Роман');
-        $this->stack->principals->decideVisitor($member->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $member = $this->stack->members->createVisitor('telegram', '77', 'Роман');
+        $this->stack->members->decideVisitor($member->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
 
         $this->say('болтаем', '77');
         $this->say('и ещё', '77');
@@ -309,7 +309,7 @@ final class GroupGateTest extends AsyncTestCase {
 
     public function testTheDailyLimitDoesNotSilenceTheOwner(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('ок')]));
-        $this->gate = new GroupGate($this->groups, $this->stack->principals, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), spentToday: static fn(string $channel, string $chatId): int => 250_000, freeDailyTokens: 200_000);
+        $this->gate = new GroupGate($this->groups, $this->stack->members, $this->stack->channel, '42', self::BOT, 'mrcuribot', new NullLogger(), spentToday: static fn(string $channel, string $chatId): int => 250_000, freeDailyTokens: 200_000);
         $this->stack->useGroups($this->gate);
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':f');
@@ -355,8 +355,8 @@ final class GroupGateTest extends AsyncTestCase {
     public function testInAGroupARunHasNoMoreRightsThanItsWeakestSpeaker(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('раз'), ScriptedLlm::text('два')]));
         $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('read_file'));
-        $visitor = $this->stack->principals->createVisitor('telegram', '77', 'Гость');
-        $this->stack->principals->decideVisitor($visitor->id, \OpenCCK\Domain\Entity\Role::reader(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $visitor = $this->stack->members->createVisitor('telegram', '77', 'Гость');
+        $this->stack->members->decideVisitor($visitor->id, \OpenCCK\Domain\Entity\Role::reader(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         $this->say('первое сообщение');
         $this->press('gr:' . self::GROUP . ':m');
 
@@ -389,8 +389,8 @@ final class GroupGateTest extends AsyncTestCase {
             ScriptedLlm::text('готово'),
         ]));
         $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('slow', delay: 0.2));
-        $visitor = $this->stack->principals->createVisitor('telegram', '77', 'Гость');
-        $this->stack->principals->decideVisitor($visitor->id, \OpenCCK\Domain\Entity\Role::reader(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $visitor = $this->stack->members->createVisitor('telegram', '77', 'Гость');
+        $this->stack->members->decideVisitor($visitor->id, \OpenCCK\Domain\Entity\Role::reader(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         $this->say('первое сообщение');
         $this->press('gr:' . self::GROUP . ':m');
 
@@ -589,7 +589,7 @@ final class GroupGateTest extends AsyncTestCase {
     public function testAPhotoAddressedToTheAgentInAGroupComesWithItsFile(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('Модель зрения не назначена.')]));
         $intake = new \OpenCCK\App\Agent\Media\AttachmentIntake($this->stack->channel, new \OpenCCK\Test\Support\FakeSandbox(), \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv([]), new \DateTimeZone('+03:00'));
-        $this->stack->chat = new \OpenCCK\App\Service\ChatService(new \OpenCCK\App\Service\AccessService($this->stack->principals, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, groups: $this->gate, intake: $intake, policies: $this->stack->policies);
+        $this->stack->chat = new \OpenCCK\App\Service\ChatService(new \OpenCCK\App\Service\AccessService($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, groups: $this->gate, intake: $intake, policies: $this->stack->policies);
         $this->say('первое сообщение');
         $this->press('gr:' . self::GROUP . ':m');
         $this->stack->channel->downloads['ph'] = 'JPEG';
@@ -612,7 +612,7 @@ final class GroupGateTest extends AsyncTestCase {
     public function testInAFreeGroupTheAgentTakesEveryPhoto(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('[SILENT]')]));
         $intake = new \OpenCCK\App\Agent\Media\AttachmentIntake($this->stack->channel, new \OpenCCK\Test\Support\FakeSandbox(), \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv([]), new \DateTimeZone('+03:00'));
-        $this->stack->chat = new \OpenCCK\App\Service\ChatService(new \OpenCCK\App\Service\AccessService($this->stack->principals, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, groups: $this->gate, intake: $intake, policies: $this->stack->policies);
+        $this->stack->chat = new \OpenCCK\App\Service\ChatService(new \OpenCCK\App\Service\AccessService($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, groups: $this->gate, intake: $intake, policies: $this->stack->policies);
         $this->say('первое сообщение');
         $this->press('gr:' . self::GROUP . ':f');
         $this->stack->channel->downloads['ph'] = 'JPEG';

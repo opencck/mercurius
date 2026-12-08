@@ -8,15 +8,15 @@ use DomainException;
 use OpenCCK\Domain\Repository\SecretRepository;
 
 final class InMemorySecretRepository implements SecretRepository {
-    /** @var array<int, array{id: int, name: string, kind: string, nonce: string, ciphertext: string, principal: ?int}> */
+    /** @var array<int, array{id: int, name: string, kind: string, nonce: string, ciphertext: string, member: ?int}> */
     public array $secrets = [];
 
-    public function store(string $name, string $kind, string $nonce, string $ciphertext, ?int $principalId): int {
+    public function store(string $name, string $kind, string $nonce, string $ciphertext, ?int $memberId): int {
         if ($this->find($name) !== null) {
             throw new DomainException(sprintf('Секрет «%s» уже есть.', $name));
         }
         $id = count($this->secrets) + 1;
-        $this->secrets[$id] = ['id' => $id, 'name' => $name, 'kind' => $kind, 'nonce' => $nonce, 'ciphertext' => $ciphertext, 'principal' => $principalId];
+        $this->secrets[$id] = ['id' => $id, 'name' => $name, 'kind' => $kind, 'nonce' => $nonce, 'ciphertext' => $ciphertext, 'member' => $memberId];
         return $id;
     }
 
@@ -34,7 +34,7 @@ final class InMemorySecretRepository implements SecretRepository {
     }
 
     public function all(): array {
-        return array_values(array_map(static fn(array $s): array => ['id' => $s['id'], 'name' => $s['name'], 'kind' => $s['kind'], 'principal' => $s['principal']], $this->secrets));
+        return array_values(array_map(static fn(array $s): array => ['id' => $s['id'], 'name' => $s['name'], 'kind' => $s['kind'], 'member' => $s['member']], $this->secrets));
     }
 
     public function replace(string $name, string $kind, string $nonce, string $ciphertext): bool {
@@ -55,22 +55,22 @@ final class InMemorySecretRepository implements SecretRepository {
         return true;
     }
 
-    /** @var array<int, array{id: int, name: string, kind: string, nonce: string, ciphertext: string, principal: ?int, site: string, project: int}> */
+    /** @var array<int, array{id: int, name: string, kind: string, nonce: string, ciphertext: string, member: ?int, site: string, project: int}> */
     public array $projectSecrets = [];
 
-    public function storeIn(int $projectId, string $site, string $name, string $kind, string $nonce, string $ciphertext, ?int $principalId): int {
+    public function storeIn(int $projectId, string $site, string $name, string $kind, string $nonce, string $ciphertext, ?int $memberId): int {
         if ($this->findIn($name, $projectId) !== null) {
             throw new DomainException(sprintf('Секрет «%s» уже есть.', $name));
         }
         $id = 1000 + count($this->projectSecrets) + 1;
-        $this->projectSecrets[$id] = ['id' => $id, 'name' => $name, 'kind' => $kind, 'nonce' => $nonce, 'ciphertext' => $ciphertext, 'principal' => $principalId, 'site' => $site, 'project' => $projectId];
+        $this->projectSecrets[$id] = ['id' => $id, 'name' => $name, 'kind' => $kind, 'nonce' => $nonce, 'ciphertext' => $ciphertext, 'member' => $memberId, 'site' => $site, 'project' => $projectId];
         return $id;
     }
 
     public function findIn(string $name, int $projectId): ?array {
         foreach ($this->projectSecrets as $secret) {
             if ($secret['project'] === $projectId && mb_strtolower($secret['name']) === mb_strtolower($name)) {
-                return ['id' => $secret['id'], 'name' => $secret['name'], 'kind' => $secret['kind'], 'nonce' => $secret['nonce'], 'ciphertext' => $secret['ciphertext'], 'principal' => $secret['principal'], 'site' => $secret['site']];
+                return ['id' => $secret['id'], 'name' => $secret['name'], 'kind' => $secret['kind'], 'nonce' => $secret['nonce'], 'ciphertext' => $secret['ciphertext'], 'member' => $secret['member'], 'site' => $secret['site']];
             }
         }
         return null;
@@ -104,7 +104,7 @@ final class InMemorySecretRepository implements SecretRepository {
         return true;
     }
 
-    /** @var array<int, array{id: int, name: string, kind: string, nonce: string, ciphertext: string, principal: ?int}> */
+    /** @var array<int, array{id: int, name: string, kind: string, nonce: string, ciphertext: string, member: ?int}> */
     public array $agentSecrets = [];
 
     public function findAgent(string $name): ?array {
@@ -116,12 +116,12 @@ final class InMemorySecretRepository implements SecretRepository {
         return null;
     }
 
-    public function storeAgent(string $name, string $kind, string $nonce, string $ciphertext, ?int $principalId): int {
+    public function storeAgent(string $name, string $kind, string $nonce, string $ciphertext, ?int $memberId): int {
         if ($this->findAgent($name) !== null) {
             throw new DomainException(sprintf('Секрет «%s» уже есть.', $name));
         }
         $id = 5000 + count($this->agentSecrets) + 1;
-        $this->agentSecrets[$id] = ['id' => $id, 'name' => $name, 'kind' => $kind, 'nonce' => $nonce, 'ciphertext' => $ciphertext, 'principal' => $principalId];
+        $this->agentSecrets[$id] = ['id' => $id, 'name' => $name, 'kind' => $kind, 'nonce' => $nonce, 'ciphertext' => $ciphertext, 'member' => $memberId];
         return $id;
     }
 

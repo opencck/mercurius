@@ -13,7 +13,7 @@ use OpenCCK\Domain\Entity\Role;
  *
  * spec: brief/participants.md#связь-учётных-записей
  */
-interface PrincipalMerge {
+interface MemberMerge {
     /**
      * @param Role $role the role of the participant who stays: the higher of the two
      * @param MemberStatus $status active when either was

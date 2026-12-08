@@ -109,9 +109,9 @@ final class MachineConsole {
      * @param bool $approved the holder allowed this very call: only then a "never" command runs
      * @return array{bool, string} success and the text for the model (already masked)
      */
-    public function run(Member $principal, ?int $runId, Machine $machine, array $request, Cancellation $cancellation, bool $approved = false): array {
+    public function run(Member $member, ?int $runId, Machine $machine, array $request, Cancellation $cancellation, bool $approved = false): array {
         $class = $this->classify($request['shell'], $request['command'], $request['env'], $request['stdin'], $request['cwd']);
-        $record = ['principal' => $principal->id, 'run' => $runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask($request['shell'] . ': ' . $request['command']), 'class' => $class->class, 'exit' => null, 'ms' => null, 'error' => null];
+        $record = ['member' => $member->id, 'run' => $runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask($request['shell'] . ': ' . $request['command']), 'class' => $class->class, 'exit' => null, 'ms' => null, 'error' => null];
         if ($class->class === Classification::NEVER && !$approved) {
             $this->journal(['event' => 'refused', 'error' => $class->reason] + $record);
             return [false, sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), $class->reason)];
@@ -192,7 +192,7 @@ final class MachineConsole {
         return ['exit' => $exit, 'stdout' => $stdout, 'stderr' => $stderr, 'cut' => $cut, 'timedOut' => ($answer['timedOut'] ?? false) === true, 'ms' => max(0, $ms)];
     }
 
-    /** @param array{principal: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
+    /** @param array{member: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
     private function journal(array $record): bool {
         try {
             $this->audit->append($record);

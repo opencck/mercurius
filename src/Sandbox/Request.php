@@ -20,7 +20,7 @@ final class Request {
     /** @param array<string, mixed> $body */
     private function __construct(
         public readonly string $operation,
-        public readonly int $principalId,
+        public readonly int $memberId,
         public readonly SandboxLimits $limits,
         public readonly string $callId,
         private readonly array $body,
@@ -33,16 +33,16 @@ final class Request {
         }
         $body = self::decode($json);
 
-        $principal = $body['principal_id'] ?? null;
+        $member = $body['member_id'] ?? null;
         // 0 is the owners' area; members are numbered from 1; a project is negative, with its number and its owner in it
-        if (!is_int($principal) || ($principal < 0 && (Workspace::projectOf($principal) < 1 || Workspace::ownerOf($principal) < 1))) {
-            throw new SandboxError(t('sandbox.request.ne_ukazan_uchastnik_principal_id'));
+        if (!is_int($member) || ($member < 0 && (Workspace::projectOf($member) < 1 || Workspace::ownerOf($member) < 1))) {
+            throw new SandboxError(t('sandbox.request.ne_ukazan_uchastnik_member_id'));
         }
         $callId = $body['call_id'] ?? '';
         if (!is_string($callId) || strlen($callId) > 128) {
             throw new SandboxError(t('sandbox.request.nedopustimyy_call_id'));
         }
-        return new self($operation, $principal, self::limits($body['limits'] ?? null), $callId, $body);
+        return new self($operation, $member, self::limits($body['limits'] ?? null), $callId, $body);
     }
 
     /** @throws SandboxError */

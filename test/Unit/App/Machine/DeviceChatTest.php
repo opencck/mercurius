@@ -34,7 +34,7 @@ use function Amp\delay;
  * spec: brief/connections.md#клиент-для-рабочего-стола
  */
 final class DeviceChatTest extends AsyncTestCase {
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private InMemoryMachineRepository $machines;
     private WebsocketChannel $channel;
     private DeviceChat $chat;
@@ -48,13 +48,13 @@ final class DeviceChatTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->principals = new InMemoryMemberRepository();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->members = new InMemoryMemberRepository();
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
         $this->machines = new InMemoryMachineRepository();
         $this->channel = new WebsocketChannel();
         $gateway = new ApiGateway(
             $this->channel,
-            new ApiKeys(new InMemoryApiKeyRepository(), $this->principals),
+            new ApiKeys(new InMemoryApiKeyRepository(), $this->members),
             function (IncomingMessage $m): void {
                 $this->messages[] = $m;
             },
@@ -63,13 +63,13 @@ final class DeviceChatTest extends AsyncTestCase {
             },
             static fn(Member $who, string $what): ?array => $what === 'projects' ? [['id' => 1, 'name' => 'Site']] : null,
         );
-        $this->chat = new DeviceChat($this->principals, $this->machines, new NullLogger());
+        $this->chat = new DeviceChat($this->members, $this->machines, new NullLogger());
         $this->chat->useGateway($gateway);
         $this->heard = [];
     }
 
-    private function device(int $principal = 0): Machine {
-        return $this->machines->add($principal === 0 ? $this->owner->id : $principal, null, 'desk', Machine::ROLE_CHAT, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'me'], Machine::ACTIVE, 'ws:p1', null);
+    private function device(int $member = 0): Machine {
+        return $this->machines->add($member === 0 ? $this->owner->id : $member, null, 'desk', Machine::ROLE_CHAT, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'me'], Machine::ACTIVE, 'ws:p1', null);
     }
 
     /** @return array{Session, Session} [the server side, the device side] */
@@ -149,7 +149,7 @@ final class DeviceChatTest extends AsyncTestCase {
     }
 
     public function testAParticipantWhoIsNoLongerActiveIsNotLetIn(): void {
-        $visitor = $this->principals->createVisitor('telegram', '77', 'Roman');
+        $visitor = $this->members->createVisitor('telegram', '77', 'Roman');
         $device = $this->device($visitor->id);
         [$server] = $this->link($device);
         self::assertSame(MemberStatus::Pending, $visitor->status);

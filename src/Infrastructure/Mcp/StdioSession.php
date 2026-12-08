@@ -61,7 +61,7 @@ final class StdioSession {
     public function __construct(
         private readonly SandboxStreams $sandbox,
         private readonly SandboxLimits $limits,
-        private readonly int $principalId,
+        private readonly int $memberId,
         private readonly string $id,
         private readonly string $server,
         private readonly ?Closure $onToolsChanged,
@@ -125,7 +125,7 @@ final class StdioSession {
         if (!$this->closed) {
             $this->fail(t('mcp.stdio.closed'));
         }
-        $this->sandbox->close($this->principalId, $this->limits, $this->id);
+        $this->sandbox->close($this->memberId, $this->limits, $this->id);
     }
 
     /**
@@ -134,7 +134,7 @@ final class StdioSession {
      */
     private function write(array $message): void {
         try {
-            $this->sandbox->send($this->principalId, $this->limits, $this->id, json_encode($message, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", new TimeoutCancellation(30));
+            $this->sandbox->send($this->memberId, $this->limits, $this->id, json_encode($message, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", new TimeoutCancellation(30));
         } catch (SandboxFailure | CancelledException $e) {
             $this->fail(t('mcp.stdio.ended_short') . $e->getMessage());
             throw new RuntimeException($this->failure);
@@ -144,7 +144,7 @@ final class StdioSession {
     private function read(): void {
         while (!$this->closed) {
             try {
-                $got = $this->sandbox->receive($this->principalId, $this->limits, $this->id, self::POLL_SECONDS, new NullCancellation());
+                $got = $this->sandbox->receive($this->memberId, $this->limits, $this->id, self::POLL_SECONDS, new NullCancellation());
             } catch (Throwable $e) {
                 $this->fail(t('mcp.stdio.ended_short') . $e->getMessage());
                 return;
@@ -159,7 +159,7 @@ final class StdioSession {
             }
             if (strlen($this->buffer) > self::LINE_MAX) {
                 $this->fail(t('mcp.stdio.line_too_long'));
-                $this->sandbox->close($this->principalId, $this->limits, $this->id);
+                $this->sandbox->close($this->memberId, $this->limits, $this->id);
                 return;
             }
             if ($got['exited']) {

@@ -58,13 +58,13 @@ final class ParticipantClockTest extends AsyncTestCase {
         $prefs = new InMemoryParticipantPrefRepository();
         $now = new DateTimeImmutable('2026-11-18 16:00:00 UTC'); // 19:00 in +03:00, 23:00 in Bangkok
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Отчёт пользователя')]));
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $user = $stack->principals->createVisitor('telegram', '77', 'Вася');
-        $stack->principals->decideVisitor($user->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
+        $user = $stack->members->createVisitor('telegram', '77', 'Вася');
+        $stack->members->decideVisitor($user->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         $prefs->save($user->id, 'Asia/Bangkok', '22-7');
         $jobs = new InMemoryJobRepository();
         $clock = new ParticipantClock($prefs, new DateTimeZone('+03:00'), [23, 8]);
-        $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->principals, $stack->policies, $stack->registry, $stack->channel, 'test/model', new DateTimeZone('+03:00'), [23, 8], new NullLogger(), static fn(): DateTimeImmutable => $now, clock: $clock);
+        $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->channel, 'test/model', new DateTimeZone('+03:00'), [23, 8], new NullLogger(), static fn(): DateTimeImmutable => $now, clock: $clock);
         $jobs->create($user->id, 'telegram', '77', 'Сводка', 'Сделай сводку', 'daily:09:00', $now->modify('-1 minute'));
 
         self::assertSame('Asia/Bangkok', $scheduler->zone($user->id)->getName());

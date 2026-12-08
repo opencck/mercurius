@@ -114,13 +114,13 @@ final class SshEntryTool implements Tool, GrantKeyed, WideGrant {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $run = fn(string $journalled, string $class, string $command, ?string $stdin): array => $this->console->runPrepared($context->principal, $context->runId, $this->target->key, $journalled, $class, $command, $stdin, 60, $context->cancellation, $this->target->context);
+        $run = fn(string $journalled, string $class, string $command, ?string $stdin): array => $this->console->runPrepared($context->member, $context->runId, $this->target->key, $journalled, $class, $command, $stdin, 60, $context->cancellation, $this->target->context);
         $path = Args::string($args, 'path') ?? '';
         if (in_array($this->remote, ['read_file', 'write_file'], true) && (preg_match('~[\x00-\x1F\x7F]~', $path) === 1 || preg_match('~[\p{Cf}]~u', $path) === 1 || trim($path) !== $path || $path === '')) {
             return ToolResult::error(t('tool.file_write.v_puti_upravlyayuschie_ili_nevidimye'));
         }
         [$ok, $text] = match ($this->remote) {
-            'run' => $this->console->run($context->principal, $context->runId, $this->target->key, Args::string($args, 'command') ?? '', Args::int($args, 'timeout') ?? 60, $context->cancellation, $context->approved, $this->target->context, Args::string($args, 'stdin')),
+            'run' => $this->console->run($context->member, $context->runId, $this->target->key, Args::string($args, 'command') ?? '', Args::int($args, 'timeout') ?? 60, $context->cancellation, $context->approved, $this->target->context, Args::string($args, 'stdin')),
             'read_file' => $run('read_file ' . $path, Classification::READ, sprintf('head -c %d -- %s', self::FILE_MAX, SshEntries::quote($path)), null),
             'write_file' => $this->write($path, Args::string($args, 'content') ?? '', $context, $run),
             'tcp_probe' => $this->probe(Args::string($args, 'host') ?? '', Args::int($args, 'port') ?? 0, $run),

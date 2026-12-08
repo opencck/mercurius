@@ -69,7 +69,7 @@ final class EffortCommandsTest extends AsyncTestCase {
     public function testThePersonalContextIsTheOwnersOwn(): void {
         $this->effort->handle($this->owner, $this->meta(), 'cheap medium');
 
-        self::assertSame(['cheap' => 'medium'], $this->store->get(EffortScope::principal($this->owner->id)));
+        self::assertSame(['cheap' => 'medium'], $this->store->get(EffortScope::member($this->owner->id)));
     }
 
     public function testOnlyTheOwnerAndOnlyKnownRolesAndLevels(): void {
@@ -85,11 +85,11 @@ final class EffortCommandsTest extends AsyncTestCase {
         $stack = new \OpenCCK\Test\Support\AgentStack(new \OpenCCK\Test\Support\ScriptedLlm());
         $places = new ConversationPlaces($stack->conversations, $this->projects);
         $stack->chat->useEffort(new EffortCommands(new ReasoningEfforts(static fn(string $key): ?string => null, $this->store), $this->store, $places), $stack->conversations);
-        $owner = $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
 
         $stack->say('/effort strong max');
 
-        self::assertSame(['strong' => 'max'], $this->store->get(EffortScope::principal($owner->id)));
+        self::assertSame(['strong' => 'max'], $this->store->get(EffortScope::member($owner->id)));
         $sent = $stack->channel->texts('send');
         self::assertStringContainsString('strong: max (' . t('effort.source.context') . ')', (string) end($sent));
     }

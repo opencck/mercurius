@@ -74,7 +74,7 @@ final class PeerModelsTool implements Tool, GrantKeyed {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $action = Args::string($args, 'action') ?? 'given';
-        $who = $context->principal;
+        $who = $context->member;
         if (!$who->role->may(Permission::Peers)) {
             return ToolResult::error(t('tool.peer_models.need_peers'));
         }

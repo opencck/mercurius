@@ -24,7 +24,7 @@ use OpenCCK\Test\Support\RecordingConnection;
  *       and sees only what the participant may
  */
 final class ApiListsTest extends AsyncTestCase {
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private InMemoryProjectRepository $projects;
     private ApiGateway $gateway;
     private Member $owner;
@@ -32,12 +32,12 @@ final class ApiListsTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->principals = new InMemoryMemberRepository();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
-        $this->roman = $this->principals->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
+        $this->members = new InMemoryMemberRepository();
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->members->createVisitor('telegram', '77', 'Roman');
+        $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $this->projects = new InMemoryProjectRepository();
-        $keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->principals);
+        $keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
         $this->gateway = new ApiGateway(new WebsocketChannel(), $keys, static fn(IncomingMessage $m) => null, static fn(IncomingCallback $c) => null, (new ApiLists($this->projects))(...));
     }
 

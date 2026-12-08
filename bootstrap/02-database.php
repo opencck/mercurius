@@ -79,19 +79,19 @@ if ($upgraded > 0) {
 
 // spec: brief/operations.md#настройки-агента — settings from the dialog over .env; a stored value is checked by the start checks
 // when it is kept, and once more here: if they fail, the agent starts on .env and says why.
-$principals = new PostgresMemberRepository($db);
+$members = new PostgresMemberRepository($db);
 // spec: brief/participants.md#несколько-пользователей — TELEGRAM_ADMIN_ID is the first owner; ownership may pass on, the owner is asked here
 // spec: brief/participants.md#связь-учётных-записей — the configured accounts are the owner's at once; whoever wrote from one
 // before is merged into the owner
-$configOwner = $ownerAccounts->ensure($principals, new \OpenCCK\Infrastructure\Repository\PostgresPrincipalMerge($db))
+$configOwner = $ownerAccounts->ensure($members, new \OpenCCK\Infrastructure\Repository\PostgresMemberMerge($db))
     // an instance that already has an owner and switched its messengers off keeps that owner, not a second one
-    ?? ($messengerless ? $principals->owner() : null)
-    ?? $principals->ensureOwner($firstOwnerChannel, $firstOwnerId, null);
+    ?? ($messengerless ? $members->owner() : null)
+    ?? $members->ensureOwner($firstOwnerChannel, $firstOwnerId, null);
 if ($messengerless) {
-    $principals->bindIdentity($configOwner->id, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME, 'p' . $configOwner->id);
+    $members->bindIdentity($configOwner->id, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME, 'p' . $configOwner->id);
     [$firstOwnerChannel, $firstOwnerId] = [\Mercurius\Messenger\Websocket\WebsocketChannel::NAME, 'p' . $configOwner->id];
 }
-$ownerDirectory = new \OpenCCK\App\Service\OwnerDirectory($principals, $firstOwnerChannel, $firstOwnerId);
+$ownerDirectory = new \OpenCCK\App\Service\OwnerDirectory($members, $firstOwnerChannel, $firstOwnerId);
 // spec: brief/participants.md#несколько-пользователей — the owner reads every secret but a former owner's
 $vault = new Vault(new PostgresSecretRepository($db), $vaultSettings->key(), hidden: $ownerDirectory->isFormerOwner(...));
 $restarter = new \OpenCCK\App\Settings\Restarter();
@@ -128,7 +128,7 @@ $settingsService = new \OpenCCK\App\Settings\SettingsService(
     $vault,
     $_ENV,
     $validateSettings,
-    static fn(): ?Member => $ownerDirectory->principal(),
+    static fn(): ?Member => $ownerDirectory->member(),
 );
 $overlay = $settingsService->overlay();
 // spec: brief/operations.md#настройки-агента — a stored key the release no longer has is not applied; it is named

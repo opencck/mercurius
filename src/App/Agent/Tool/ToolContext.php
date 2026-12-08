@@ -15,7 +15,7 @@ final class ToolContext {
     public function __construct(
         public readonly int $runId,
         public readonly int $conversationId,
-        public readonly Member $principal,
+        public readonly Member $member,
         public readonly Cancellation $cancellation,
         public readonly ?ParticipantPolicy $policy = null,
         public readonly string $callId = '',
@@ -24,6 +24,6 @@ final class ToolContext {
     ) {}
 
     public function withCancellation(Cancellation $cancellation): self {
-        return new self($this->runId, $this->conversationId, $this->principal, $cancellation, $this->policy, $this->callId, $this->approved);
+        return new self($this->runId, $this->conversationId, $this->member, $cancellation, $this->policy, $this->callId, $this->approved);
     }
 }

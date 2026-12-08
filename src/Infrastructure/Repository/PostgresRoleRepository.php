@@ -37,7 +37,7 @@ final class PostgresRoleRepository implements RoleRepository {
 
     public function remove(string $name): bool {
         return $this->db->execute(
-            'DELETE FROM participant_roles WHERE name = ? AND NOT EXISTS (SELECT 1 FROM principals WHERE role = ?)',
+            'DELETE FROM participant_roles WHERE name = ? AND NOT EXISTS (SELECT 1 FROM members WHERE role = ?)',
             [$name, $name],
         )->getRowCount() === 1;
     }

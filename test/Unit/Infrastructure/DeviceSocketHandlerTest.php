@@ -52,19 +52,19 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
     }
 
     public function testADesktopClientStaysConnectedAndIsServed(): void {
-        $principals = new InMemoryMemberRepository();
-        $owner = $principals->ensureOwner('telegram', '42', 'Owner');
+        $members = new InMemoryMemberRepository();
+        $owner = $members->ensureOwner('telegram', '42', 'Owner');
         $machines = new InMemoryMachineRepository();
         $codes = new EnrollCodes($machines);
         $this->hub = new MachineHub();
         $serverKey = DeviceKey::generate();
-        $chat = new DeviceChat($principals, $machines, new NullLogger());
+        $chat = new DeviceChat($members, $machines, new NullLogger());
         $wsChannel = new WebsocketChannel();
         // something waits in the private chat before the device connects, as the news of its sign-in does
         $wsChannel->send(new \Mercurius\Messenger\OutgoingMessage('ws:p' . $owner->id, 'waiting'));
         $chat->useGateway(new ApiGateway(
             $wsChannel,
-            new ApiKeys(new InMemoryApiKeyRepository(), $principals),
+            new ApiKeys(new InMemoryApiKeyRepository(), $members),
             function (IncomingMessage $m): void {
                 $this->messages[] = $m;
             },

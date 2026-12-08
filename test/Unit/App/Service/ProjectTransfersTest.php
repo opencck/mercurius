@@ -22,7 +22,7 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
  * spec: brief/participants.md#доступ-к-проектам-и-передача
  */
 final class ProjectTransfersTest extends AsyncTestCase {
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private InMemoryProjectRepository $projects;
     private InMemoryConversationRepository $conversations;
     private Member $owner;
@@ -37,16 +37,16 @@ final class ProjectTransfersTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->principals = new InMemoryMemberRepository();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $this->agent = $this->principals->createAgent('helper', Role::user());
-        $visitor = $this->principals->createVisitor('telegram', '7', 'Анна');
-        $this->user = $this->principals->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? self::fail('no user');
+        $this->members = new InMemoryMemberRepository();
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $this->members->createAgent('helper', Role::user());
+        $visitor = $this->members->createVisitor('telegram', '7', 'Анна');
+        $this->user = $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? self::fail('no user');
         $this->projects = new InMemoryProjectRepository();
         $this->conversations = new InMemoryConversationRepository();
         $this->transfers = new ProjectTransfers(
             $this->projects,
-            $this->principals,
+            $this->members,
             function (int $from, int $to, int $project): void {
                 $this->moved[] = [$from, $to, $project];
             },
@@ -54,7 +54,7 @@ final class ProjectTransfersTest extends AsyncTestCase {
                 $this->told[] = [$to->id, $text, count($buttons)];
             },
         );
-        $this->edit = new ProjectEditTool($this->projects, $this->conversations, principals: $this->principals, transfers: $this->transfers);
+        $this->edit = new ProjectEditTool($this->projects, $this->conversations, members: $this->members, transfers: $this->transfers);
     }
 
     private function as(Member $who): ToolContext {
@@ -136,7 +136,7 @@ final class ProjectTransfersTest extends AsyncTestCase {
 
     public function testAFolderThatDidNotMoveLeavesTheProjectWithItsOwner(): void {
         $project = $this->project('Поиск', $this->agent);
-        $failing = new ProjectTransfers($this->projects, $this->principals, static function (): void {
+        $failing = new ProjectTransfers($this->projects, $this->members, static function (): void {
             throw new \RuntimeException('disk is full');
         });
         $offer = $failing->offer($project, $this->user);

@@ -29,7 +29,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
  * @var OpenCCK\App\Service\ParticipantInbox $participantInbox
  * @var OpenCCK\App\Service\PolicyService $policies
- * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $principals
+ * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\App\Agent\RunScheduler $scheduler
@@ -63,7 +63,7 @@ $agentIdentity = $vault->enabled()
     : \Mercurius\Peer\AgentIdentity::generate();
 // spec: brief/network.md#вход-по-websocket-и-несколько-ключей — keys the agent makes itself, the
 // transport of a neighbour from its card: a WebSocket opened with the entrance token, or HTTP
-$agentKeys = new \OpenCCK\App\Peer\AgentKeys($vault, static fn(): ?Member => $ownerDirectory->principal(), $agentIdentity);
+$agentKeys = new \OpenCCK\App\Peer\AgentKeys($vault, static fn(): ?Member => $ownerDirectory->member(), $agentIdentity);
 // native WebSocket pings from this side too: every 10 s; three unanswered — the connection is dead and is closed
 // spec: brief/internet.md#между-агентами — files go ahead by POST /a2a/files (http, by default) or as bytes over a WebSocket (ws)
 // spec: brief/network.md#запрос-к-текстовой-модели — a frame after the handshake may reach 28 MB: a call of a model of a
@@ -93,7 +93,7 @@ $a2aServeFor = static function (string $fingerprint, string $name, string $url) 
 };
 $peerNetwork = new \OpenCCK\App\Peer\PeerNetwork(
     $peerRepository,
-    $principals,
+    $members,
     $vault,
     new \Mercurius\Peer\A2aClient(HttpClients::create(), $agentIdentity, $agentKeys, $a2aConnect, $a2aLinks, $a2aServeFor, $selfUrl ?? '', $a2aFileTransport),
     $conversations,
@@ -102,11 +102,11 @@ $peerNetwork = new \OpenCCK\App\Peer\PeerNetwork(
     $selfUrl ?? 'local:' . ($telegram->ownerId === '' ? 'owner' : $telegram->ownerId),
     $logger,
     $agentIdentity,
-    static fn(): ?Member => $ownerDirectory->principal(),
+    static fn(): ?Member => $ownerDirectory->member(),
     $agentKeys,
     $a2aLinks,
     $sandbox,
-    static fn(int $principalId): ?\OpenCCK\Domain\Agent\SandboxLimits => ($p = $principals->find($principalId)) === null ? null : $policies->forPrincipal($p)->sandbox,
+    static fn(int $memberId): ?\OpenCCK\Domain\Agent\SandboxLimits => ($p = $members->find($memberId)) === null ? null : $policies->forMember($p)->sandbox,
 );
 // spec: brief/network.md#принимающая-сторона — a neighbour that gives this agent models is a provider of models here:
 //       known from the base at start, available while its connection is open, its list read again when it changes
@@ -179,7 +179,7 @@ if ($vault->enabled()) {
 // spec: brief/participants.md#доступ-к-проектам-и-передача — what the code tells a participant reaches an agent over the
 //       network of agents, as it reaches a person in their private chat
 $participantInbox->useAgents(static function (Member $agent, string $text) use ($peerNetwork, $ownerDirectory, $homeChannel): bool {
-    $owner = $ownerDirectory->principal();
+    $owner = $ownerDirectory->member();
     if ($owner === null || $agent->displayName === null || !in_array($agent->displayName, $peerNetwork->names(), true)) {
         return false;
     }
@@ -197,11 +197,11 @@ $projectEvents = new \OpenCCK\App\Peer\ProjectEvents(
     $conversations,
     $transcript,
     new \OpenCCK\Infrastructure\Repository\PostgresProjectRepository($db),
-    $principals,
-    static function (int $principalId, string $method, array $params) use ($peerRepository, $a2aLinks, $agentListeners): bool {
+    $members,
+    static function (int $memberId, string $method, array $params) use ($peerRepository, $a2aLinks, $agentListeners): bool {
         $sent = false;
         foreach ($peerRepository->keys() as $key) {
-            if ($key['principal'] === $principalId && !$key['revoked']) {
+            if ($key['member'] === $memberId && !$key['revoked']) {
                 $sent = $agentListeners->deliver($a2aLinks, $key['fingerprint'], $method, $params) || $sent;
             }
         }
@@ -227,14 +227,14 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerLinksTool($peerNetwork))
 }));
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerKeysTool($peerNetwork, $agentKeys));
 // spec: brief/network.md#незнакомый-агент-стучится — an unknown agent knocks, the owner decides
-$agentRequests = new \OpenCCK\App\Peer\AgentRequests($peerRepository, $principals, $channel, $ownerDirectory, $logger, conversations: $conversations, transcript: $transcript);
+$agentRequests = new \OpenCCK\App\Peer\AgentRequests($peerRepository, $members, $channel, $ownerDirectory, $logger, conversations: $conversations, transcript: $transcript);
 // ws (by default) — neighbours connect by WebSocket only; http — by POST /a2a only
 $a2aTransport = (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_TRANSPORT') ?? 'ws') === 'http' ? 'http' : 'ws';
 // spec: brief/network.md#одно-соединение-и-агент-без-адреса — the server is made without an address and a token too: it
 //       serves what comes over the connections this agent opened; only its entrances need both
 $a2aServer = !$vault->enabled() ? null : new \OpenCCK\App\Peer\A2aServer(
     $peerRepository,
-    $principals,
+    $members,
     $loop,
     $runs,
     $transcript,
@@ -290,14 +290,14 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerDirectoryTool($peerDirec
 // spec: brief/network.md#сообщения-агента-в-места — this agent writes and asks in the places a neighbour gave it
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($peerNetwork, $conversations));
 // spec: brief/network.md#чтение-мест-агентами — a place is an approved group (and its topics) or an owner's private chat
-$isPlace = static function (string $channel, string $chatId) use ($groupRepository, $principals): bool {
+$isPlace = static function (string $channel, string $chatId) use ($groupRepository, $members): bool {
     foreach ($groupRepository->all() as $group) {
         if ($group->channel === $channel && $group->chatId === $chatId && $group->status === \OpenCCK\Domain\Group\Group::APPROVED) {
             return true;
         }
     }
-    foreach ($principals->owners() as $owner) {
-        if ($principals->externalId($owner->id, $channel) === $chatId) {
+    foreach ($members->owners() as $owner) {
+        if ($members->externalId($owner->id, $channel) === $chatId) {
             return true;
         }
     }
@@ -344,7 +344,7 @@ if ($a2aServer !== null) {
     //       key of the vault): a person keeps one sign across starts
     $placeKeySeed = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_KEY') ?? '';
     $placeKey = $placeKeySeed !== '' ? hash('sha256', 'place-feed:' . $placeKeySeed, true) : random_bytes(32);
-    $placeOwner = static fn(string $channelName, string $userId): bool => $principals->findByIdentity($channelName, $userId)?->isOwner() === true;
+    $placeOwner = static fn(string $channelName, string $userId): bool => $members->findByIdentity($channelName, $userId)?->isOwner() === true;
     $placeFiles = new \OpenCCK\App\Peer\PlaceFiles(
         $placeFeedRepository,
         static fn(string $fileId, int $max): ?string => $channel->download($fileId, $max),
@@ -388,14 +388,14 @@ if ($a2aServer !== null) {
     $a2aServer->useAgentPosts($agentPosts);
     $a2aServer->useSkills(static function (Member $agent) use ($tools, $policies): array {
         $skills = [];
-        foreach (array_slice($tools->definitions($policies->forPrincipal($agent)), 0, 30) as $definition) {
+        foreach (array_slice($tools->definitions($policies->forMember($agent)), 0, 30) as $definition) {
             $skills[] = ['id' => $definition->name, 'name' => $definition->name, 'description' => mb_substr(trim(explode("\n", $definition->description)[0]), 0, 160)];
         }
         return $skills;
     });
     // spec: brief/network.md#отдающая-сторона — the models of this agent given to neighbours: grants, limits, calls
     $peerModelStore = new \OpenCCK\Infrastructure\Repository\PostgresPeerModelShareRepository($db);
-    $modelShares = new \OpenCCK\App\Peer\Models\ModelShares($peerModelStore, $modelCatalog, static fn(): array => array_keys($clients), $providerRegistry, $principals);
+    $modelShares = new \OpenCCK\App\Peer\Models\ModelShares($peerModelStore, $modelCatalog, static fn(): array => array_keys($clients), $providerRegistry, $members);
     // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the owner learns once a period that a limit is used up
     $modelLedger = new \OpenCCK\App\Peer\Models\ModelLedger($peerModelStore, $modelShares, null, static function (\OpenCCK\Domain\Entity\Member $agent, int $until) use ($channel): void {
         $channel->send(new \Mercurius\Messenger\OutgoingMessage(\OpenCCK\App\Service\OwnersChannel::OWNERS, sprintf(\Mercurius\I18n\t('peer.model_ledger.limit_told'), $agent->displayName ?? '#' . $agent->id, gmdate('Y-m-d H:i', $until) . ' UTC')));
@@ -419,9 +419,9 @@ if ($a2aServer !== null) {
         $providerPauses,
         $llmCalls,
         // a notice to every live connection of the participant: the list of its models changed
-        static function (int $principal, string $method, array $params) use ($peerRepository, $a2aLinks, $agentListeners): void {
+        static function (int $member, string $method, array $params) use ($peerRepository, $a2aLinks, $agentListeners): void {
             foreach ($peerRepository->keys() as $key) {
-                if ($key['principal'] === $principal && !$key['revoked']) {
+                if ($key['member'] === $member && !$key['revoked']) {
                     $agentListeners->deliver($a2aLinks, $key['fingerprint'], $method, $params);
                 }
             }
@@ -431,8 +431,8 @@ if ($a2aServer !== null) {
     $a2aServer->useModels($peerModels);
     // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a revoked key or a removed neighbour stops the
     //       calls of models it runs here, over a connection or over HTTP
-    $peerNetwork->useLeaving(static function (int $principal) use ($peerModels): void {
-        $peerModels->revoked($principal);
+    $peerNetwork->useLeaving(static function (int $member) use ($peerModels): void {
+        $peerModels->revoked($member);
     });
     // spec: brief/network.md#цепочки-моделей — what this agent holds changed (a neighbour or an MCP gave or took a
     //       model): the agents it gives to read their lists again
@@ -450,11 +450,11 @@ if ($a2aServer !== null) {
     $callFiles = new \OpenCCK\App\Peer\Models\CallFiles(PATH_ROOT . '/storage/app/a2a-model-files', $modelFilesMax);
     $peerModels->useFiles($callFiles);
     $peerModels->useMedia(new \OpenCCK\Infrastructure\Media\PeerMediaRunner($mediaModels));
-    $givenUsage = static function (\DateTimeImmutable $since) use ($modelLedger, $principals): array {
+    $givenUsage = static function (\DateTimeImmutable $since) use ($modelLedger, $members): array {
         $rows = [];
         foreach ($modelLedger->given($since->getTimestamp()) as $row) {
-            $member = $principals->find($row['principal']);
-            $rows[] = ['peer' => $member->displayName ?? '#' . $row['principal'], 'model' => $row['model'], 'calls' => $row['calls'], 'tokens' => $row['tokens'], 'usd' => $row['usd']];
+            $member = $members->find($row['member']);
+            $rows[] = ['peer' => $member->displayName ?? '#' . $row['member'], 'model' => $row['model'], 'calls' => $row['calls'], 'tokens' => $row['tokens'], 'usd' => $row['usd']];
         }
         return $rows;
     };
@@ -469,15 +469,15 @@ if ($a2aServer !== null) {
     $peerModelAdmin = new \OpenCCK\App\Peer\Models\PeerModelAdmin(
         $modelShares,
         $modelLedger,
-        $principals,
+        $members,
         $providerRegistry,
         static fn(): array => array_keys($clients),
         static function (string $name) use ($peerRepository): ?string {
             $peer = $peerRepository->peer($name);
             return $peer === null ? null : \Mercurius\Peer\AgentIdentity::fingerprintOf($peer->publicKey);
         },
-        static function (?int $principal, ?string $role) use ($peerModels): void {
-            $peerModels->changed($principal, $role);
+        static function (?int $member, ?string $role) use ($peerModels): void {
+            $peerModels->changed($member, $role);
         },
         $peerRename->rename(...),
         $peerModelProviders->usageAt(...),

@@ -58,9 +58,9 @@ final class ProjectChannelsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
-        $this->agent = $this->stack->principals->createAgent('helper', Role::user());
-        $this->other = $this->stack->principals->createAgent('stranger', Role::user());
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
+        $this->agent = $this->stack->members->createAgent('helper', Role::user());
+        $this->other = $this->stack->members->createAgent('stranger', Role::user());
         $this->projects = new InMemoryProjectRepository();
         $this->links = new InMemoryProjectLinkRepository();
         $this->channels = new ProjectChannels($this->projects, $this->links);
@@ -71,7 +71,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
     private function server(): A2aServer {
         $server = new A2aServer(
             new InMemoryPeerRepository(),
-            $this->stack->principals,
+            $this->stack->members,
             $this->stack->loop,
             $this->stack->runs,
             $this->stack->transcript,
@@ -146,7 +146,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
         self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, self::errorOf($this->call($server, $this->agent, 'PostMessage'))['code'], 'no posting without AgentPosts');
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
         $places = new \OpenCCK\App\Peer\AgentPlaces(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram');
-        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->principals, static fn(): bool => true);
+        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, static fn(): bool => true);
         $server->useAgentPosts(new \OpenCCK\App\Peer\AgentPosts($places, new \OpenCCK\Test\Support\InMemoryAgentPostRepository(), $this->stack->channel, $events, static function (): void {}, new NullLogger()));
 
         self::assertSame(['posted' => ['-100600/3']], $this->call($server, $this->agent, 'PostMessage', ['place' => '-100600/3', 'text' => 'Готово', 'messageId' => 'm1'])['result'] ?? null);
@@ -161,7 +161,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
         $server = $this->server();
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
         $places = new \OpenCCK\App\Peer\AgentPlaces(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->channels, static fn(string $channel): bool => $channel === 'telegram');
-        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->principals, static fn(): bool => true);
+        $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, static fn(): bool => true);
         $posts = new \OpenCCK\App\Peer\AgentPosts($places, new \OpenCCK\Test\Support\InMemoryAgentPostRepository(), $this->stack->channel, $events, static function (): void {}, new NullLogger());
         $submitted = 0;
         $posts->useAsks(new InMemoryPeerRepository(), $this->stack->runs, $this->stack->transcript, $this->stack->conversations, static function () use (&$submitted): void {
@@ -238,7 +238,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
         $rights = new \OpenCCK\App\Service\ProjectPolicies(
             new \OpenCCK\Test\Support\InMemoryProjectPolicyRepository(),
             $this->projects,
-            $this->stack->principals,
+            $this->stack->members,
             $this->stack->policies,
             static fn(\OpenCCK\Domain\Agent\ParticipantPolicy $p): array => array_values(array_filter(['http_request', 'read_file'], $p->allowsTool(...))),
             new NullLogger(),
@@ -273,7 +273,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
         self::assertIsArray($result);
         /** @var array{id?: string, task?: array{id?: string}} $result */
         $taskId = $result['id'] ?? ($result['task']['id'] ?? '');
-        $runs = array_filter($this->stack->runs->runs, fn(\OpenCCK\Domain\Agent\Run $r): bool => $r->principalId === $this->agent->id);
+        $runs = array_filter($this->stack->runs->runs, fn(\OpenCCK\Domain\Agent\Run $r): bool => $r->memberId === $this->agent->id);
         $run = end($runs);
         self::assertInstanceOf(\OpenCCK\Domain\Agent\Run::class, $run);
         $this->stack->runs->setStatus($run->id, RunStatus::WaitingApproval);
@@ -286,7 +286,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
     }
 
     public function testAnAgentEntersAProjectFromItsOwnTask(): void {
-        $edit = new ProjectEditTool($this->projects, $this->stack->conversations, principals: $this->stack->principals);
+        $edit = new ProjectEditTool($this->projects, $this->stack->conversations, members: $this->stack->members);
         $edit->useChannels($this->channels);
         $conversation = $this->stack->conversations->openConversation($this->agent->id, 'a2a', 'a2a-' . $this->agent->id . '-ctx-1');
         $context = new ToolContext(1, $conversation, $this->agent, new NullCancellation());
@@ -311,10 +311,10 @@ final class ProjectChannelsTest extends AsyncTestCase {
             $this->stack->conversations,
             $this->stack->transcript,
             $this->projects,
-            $this->stack->principals,
-            function (int $principalId, string $method, array $params): bool {
+            $this->stack->members,
+            function (int $memberId, string $method, array $params): bool {
                 /** @var array<string, mixed> $params */
-                $this->pushed[] = [$principalId, $method, $params];
+                $this->pushed[] = [$memberId, $method, $params];
                 return true;
             },
             new NullLogger(),
@@ -358,7 +358,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
                 /** @var bool $inProject */
                 return $inProject && $who->id === $this->agent->id ? $this->project->id : null;
             },
-            principals: $this->stack->principals,
+            members: $this->stack->members,
         );
         $prepared = $tool->prepareIn(['url' => 'https://api.hh.ru/me', 'secret' => 'hh-token', 'secret_owner' => 999], $this->agent, 1, new NullCancellation());
         self::assertSame($this->owner->id, $prepared['secret_owner'] ?? null, 'what a model wrote there is replaced');
@@ -394,7 +394,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
             new AddressGuard(static fn(string $host): array => ['93.184.216.34']),
             $vault,
             projectOf: fn(int $conversationId, Member $who): int => $this->project->id,
-            principals: $this->stack->principals,
+            members: $this->stack->members,
         );
 
         $prepared = $tool->prepareIn(['url' => 'https://api.hh.ru/me', 'secret' => 'hh-token'], $this->agent, 1, new NullCancellation());
@@ -412,7 +412,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
             '42',
             projectOf: fn(int $conversationId): ?int => $conversationId === 7 ? $this->project->id : null,
             holderOf: fn(int $projectId, Member $who): int => $this->owner->id,
-            principals: $this->stack->principals,
+            members: $this->stack->members,
         );
 
         $own = $tool->prepareIn(['action' => 'click', 'ref' => 3, 'holder' => 999], $this->owner, 7, new NullCancellation());

@@ -13,7 +13,7 @@ use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeChannel;
 use OpenCCK\Test\Support\InMemoryAccountLinkRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
-use OpenCCK\Test\Support\InMemoryPrincipalMerge;
+use OpenCCK\Test\Support\InMemoryMemberMerge;
 use PHPUnit\Framework\TestCase;
 
 use function Mercurius\I18n\t;
@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
 final class AccountLinksTest extends TestCase {
     private InMemoryMemberRepository $members;
     private InMemoryAccountLinkRepository $store;
-    private InMemoryPrincipalMerge $merge;
+    private InMemoryMemberMerge $merge;
     private FakeChannel $channel;
     private AccountLinks $links;
     /** @var array<int, string> */
@@ -34,7 +34,7 @@ final class AccountLinksTest extends TestCase {
         HomeChannel::usePrefixes(['ws' => 'ws:']);
         $this->members = new InMemoryMemberRepository();
         $this->store = new InMemoryAccountLinkRepository();
-        $this->merge = new InMemoryPrincipalMerge($this->members);
+        $this->merge = new InMemoryMemberMerge($this->members);
         $this->channel = new FakeChannel();
         $this->links = new AccountLinks(
             $this->members, $this->store, $this->merge, $this->channel, 'owners',

@@ -72,11 +72,11 @@ final class SkillFolders {
         try {
             $outcome = $this->sandbox->exec($owner, $limits, 'skills-move-' . $owner, self::moveCommand($old, $new, $backup), '.', 60, new NullCancellation());
         } catch (SandboxFailure $e) {
-            $this->logger->warning('Skills were not moved', ['principal' => $owner, 'from' => $old, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            $this->logger->warning('Skills were not moved', ['member' => $owner, 'from' => $old, 'error' => mb_substr($e->getMessage(), 0, 200)]);
             return 0;
         }
         if (trim($outcome->stdout) === 'moved') {
-            $this->logger->notice('Skills moved to the new layout', ['principal' => $owner, 'from' => $old, 'to' => $new]);
+            $this->logger->notice('Skills moved to the new layout', ['member' => $owner, 'from' => $old, 'to' => $new]);
             return 1;
         }
         return 0;

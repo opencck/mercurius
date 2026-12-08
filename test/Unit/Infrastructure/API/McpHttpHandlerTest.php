@@ -53,10 +53,10 @@ final class McpHttpHandlerTest extends AsyncTestCase {
             static fn(string $token): bool => false,
             fn(): int => $this->store->now,
         );
-        $this->store->addToken(hash('sha256', self::TOKEN), 'access', ['clientId' => 'mcp-1', 'principal' => 5, 'fingerprint' => 'SHA256:aa', 'resource' => self::BASE . '/mcp', 'expiresAt' => $this->store->now + 3600]);
+        $this->store->addToken(hash('sha256', self::TOKEN), 'access', ['clientId' => 'mcp-1', 'member' => 5, 'fingerprint' => 'SHA256:aa', 'resource' => self::BASE . '/mcp', 'expiresAt' => $this->store->now + 3600]);
         $this->listeners = new AgentListeners();
         $this->sessions = $sessions = new McpSessions(
-            static fn(int $principal, string $fingerprint, EventBuffer $events): NetworkTools => new NetworkTools(
+            static fn(int $member, string $fingerprint, EventBuffer $events): NetworkTools => new NetworkTools(
                 new LocalLink(static fn(array $r): array => [200, ['jsonrpc' => '2.0', 'id' => $r['id'] ?? null, 'result' => ['places' => []]]], static fn(string $id): ?array => null, static fn(): array => ['name' => 'Mercurius']),
                 $events,
                 static function (string $path): array {
@@ -166,7 +166,7 @@ final class McpHttpHandlerTest extends AsyncTestCase {
         [$message, $context] = $logger->lines[0];
         self::assertSame('MCP tool call', $message);
         self::assertSame('message_send', $context['tool'] ?? null);
-        self::assertSame(5, $context['principal'] ?? null);
+        self::assertSame(5, $context['member'] ?? null);
         self::assertTrue($context['refused'] ?? false);
         self::assertStringNotContainsString('secret words', (string) json_encode($context));
     }
@@ -183,7 +183,7 @@ final class McpHttpHandlerTest extends AsyncTestCase {
         self::assertSame(400, $this->post($request)->getStatus(), 'no session');
         self::assertSame(404, $this->post($request, ['mcp-session-id' => str_repeat('0', 32)])->getStatus());
         $session = $this->session();
-        $this->store->addToken(hash('sha256', 'other'), 'access', ['clientId' => 'mcp-1', 'principal' => 6, 'fingerprint' => 'SHA256:bb', 'resource' => self::BASE . '/mcp', 'expiresAt' => $this->store->now + 3600]);
+        $this->store->addToken(hash('sha256', 'other'), 'access', ['clientId' => 'mcp-1', 'member' => 6, 'fingerprint' => 'SHA256:bb', 'resource' => self::BASE . '/mcp', 'expiresAt' => $this->store->now + 3600]);
         $this->agents['SHA256:bb'] = 6;
         self::assertSame(404, $this->post($request, ['mcp-session-id' => $session, 'authorization' => 'Bearer other'])->getStatus(), 'the session of another agent');
     }

@@ -12,14 +12,14 @@ use OpenCCK\Domain\Repository\MachineRepository;
  * spec: brief/connections.md#регистрация-машины
  */
 final class PostgresMachineRepository implements MachineRepository {
-    private const COLUMNS = 'id, principal_id, project_id, name, role, fingerprint, public_key, info::text AS info, capabilities::text AS capabilities, status, chat_id, thread_id, client, extract(epoch FROM last_seen_at)::bigint AS seen';
+    private const COLUMNS = 'id, member_id, project_id, name, role, fingerprint, public_key, info::text AS info, capabilities::text AS capabilities, status, chat_id, thread_id, client, extract(epoch FROM last_seen_at)::bigint AS seen';
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function add(int $principalId, ?int $projectId, string $name, string $role, string $fingerprint, string $publicKey, array $info, string $status, string $chatId, ?string $threadId): Machine {
+    public function add(int $memberId, ?int $projectId, string $name, string $role, string $fingerprint, string $publicKey, array $info, string $status, string $chatId, ?string $threadId): Machine {
         $row = $this->db->execute(
-            'INSERT INTO machines (principal_id, project_id, name, role, fingerprint, public_key, info, status, chat_id, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?) RETURNING ' . self::COLUMNS,
-            [$principalId, $projectId, $name, $role, $fingerprint, $publicKey, json_encode($info, JSON_THROW_ON_ERROR), $status, $chatId, $threadId],
+            'INSERT INTO machines (member_id, project_id, name, role, fingerprint, public_key, info, status, chat_id, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?) RETURNING ' . self::COLUMNS,
+            [$memberId, $projectId, $name, $role, $fingerprint, $publicKey, json_encode($info, JSON_THROW_ON_ERROR), $status, $chatId, $threadId],
         )->fetchRow();
         return self::machine($row ?? []) ?? throw new \RuntimeException('machine not stored');
     }
@@ -32,9 +32,9 @@ final class PostgresMachineRepository implements MachineRepository {
         return self::machine($this->db->execute('SELECT ' . self::COLUMNS . ' FROM machines WHERE id = ?', [$id])->fetchRow() ?? []);
     }
 
-    public function inContext(int $principalId, ?int $projectId): array {
+    public function inContext(int $memberId, ?int $projectId): array {
         $result = $projectId === null
-            ? $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE principal_id = ? AND project_id IS NULL AND status <> 'revoked' AND role = 'machine' ORDER BY id", [$principalId])
+            ? $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE member_id = ? AND project_id IS NULL AND status <> 'revoked' AND role = 'machine' ORDER BY id", [$memberId])
             : $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE project_id = ? AND status <> 'revoked' AND role = 'machine' ORDER BY id", [$projectId]);
         return self::list($result);
     }
@@ -63,48 +63,48 @@ final class PostgresMachineRepository implements MachineRepository {
         );
     }
 
-    public function pendingOf(int $principalId): int {
-        $row = $this->db->execute("SELECT count(*)::int AS n FROM machines WHERE principal_id = ? AND status = 'pending'", [$principalId])->fetchRow();
+    public function pendingOf(int $memberId): int {
+        $row = $this->db->execute("SELECT count(*)::int AS n FROM machines WHERE member_id = ? AND status = 'pending'", [$memberId])->fetchRow();
         return isset($row['n']) && is_int($row['n']) ? $row['n'] : 0;
     }
 
-    public function addCode(string $hash, int $principalId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void {
+    public function addCode(string $hash, int $memberId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void {
         $this->db->execute(
-            "INSERT INTO machine_codes (hash, principal_id, project_id, chat_id, thread_id, expires_at, role, fingerprint, source) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?), ?, ?, ?)",
-            [$hash, $principalId, $projectId, $chatId, $threadId, $ttlSeconds, $role, $fingerprint, $source],
+            "INSERT INTO machine_codes (hash, member_id, project_id, chat_id, thread_id, expires_at, role, fingerprint, source) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?), ?, ?, ?)",
+            [$hash, $memberId, $projectId, $chatId, $threadId, $ttlSeconds, $role, $fingerprint, $source],
         );
     }
 
     public function peekCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int {
         $row = $this->db->execute(
-            'SELECT principal_id FROM machine_codes WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now()',
+            'SELECT member_id FROM machine_codes WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now()',
             [$hash, $role, $fingerprint ?? ''],
         )->fetchRow();
-        return isset($row['principal_id']) && is_int($row['principal_id']) ? $row['principal_id'] : null;
+        return isset($row['member_id']) && is_int($row['member_id']) ? $row['member_id'] : null;
     }
 
     public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array {
         $row = $this->db->execute(
-            'UPDATE machine_codes SET used_at = now() WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now() RETURNING principal_id, project_id, chat_id, thread_id',
+            'UPDATE machine_codes SET used_at = now() WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now() RETURNING member_id, project_id, chat_id, thread_id',
             [$hash, $role, $fingerprint ?? ''],
         )->fetchRow();
-        if ($row === null || !isset($row['principal_id']) || !is_int($row['principal_id']) || !isset($row['chat_id']) || !is_string($row['chat_id'])) {
+        if ($row === null || !isset($row['member_id']) || !is_int($row['member_id']) || !isset($row['chat_id']) || !is_string($row['chat_id'])) {
             return null;
         }
         return [
-            'principalId' => $row['principal_id'],
+            'memberId' => $row['member_id'],
             'projectId' => isset($row['project_id']) && is_int($row['project_id']) ? $row['project_id'] : null,
             'chatId' => $row['chat_id'],
             'threadId' => isset($row['thread_id']) && is_string($row['thread_id']) ? $row['thread_id'] : null,
         ];
     }
 
-    public function dropCodes(int $principalId, string $role, string $source): void {
-        $this->db->execute('DELETE FROM machine_codes WHERE principal_id = ? AND role = ? AND source = ? AND used_at IS NULL', [$principalId, $role, $source]);
+    public function dropCodes(int $memberId, string $role, string $source): void {
+        $this->db->execute('DELETE FROM machine_codes WHERE member_id = ? AND role = ? AND source = ? AND used_at IS NULL', [$memberId, $role, $source]);
     }
 
-    public function liveCodesOf(int $principalId, string $role = Machine::ROLE_MACHINE): int {
-        $row = $this->db->execute('SELECT count(*)::int AS n FROM machine_codes WHERE principal_id = ? AND role = ? AND used_at IS NULL AND expires_at > now()', [$principalId, $role])->fetchRow();
+    public function liveCodesOf(int $memberId, string $role = Machine::ROLE_MACHINE): int {
+        $row = $this->db->execute('SELECT count(*)::int AS n FROM machine_codes WHERE member_id = ? AND role = ? AND used_at IS NULL AND expires_at > now()', [$memberId, $role])->fetchRow();
         return isset($row['n']) && is_int($row['n']) ? $row['n'] : 0;
     }
 
@@ -128,13 +128,13 @@ final class PostgresMachineRepository implements MachineRepository {
         $int = static fn(string $k): ?int => isset($row[$k]) && is_int($row[$k]) ? $row[$k] : null;
         $str = static fn(string $k): string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : '';
         $id = $int('id');
-        $principal = $int('principal_id');
-        if ($id === null || $principal === null) {
+        $member = $int('member_id');
+        if ($id === null || $member === null) {
             return null;
         }
         return new Machine(
             $id,
-            $principal,
+            $member,
             $int('project_id'),
             $str('name'),
             $str('role'),

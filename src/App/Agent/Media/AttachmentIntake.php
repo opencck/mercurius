@@ -80,7 +80,7 @@ final class AttachmentIntake {
     }
 
     /** @param int|null $conversationId where the spend of the models is counted */
-    public function intake(Member $principal, ParticipantPolicy $policy, IncomingMessage $message, Cancellation $cancellation, ?int $conversationId = null): IntakeResult {
+    public function intake(Member $member, ParticipantPolicy $policy, IncomingMessage $message, Cancellation $cancellation, ?int $conversationId = null): IntakeResult {
         // the files of the message, then those of the message it replies to (a question to a photo sent earlier), once each
         $files = [];
         $replied = [];
@@ -129,19 +129,19 @@ final class AttachmentIntake {
             //      to its message brings it again; a file of the message replied to is wanted again and is kept
             if (in_array($attachment->kind, self::TRANSIENT, true) && $note === '') {
                 $understood = false;
-                $content = $this->content($principal, $limits, $attachment, $name, $bytes, null, $cancellation, $call, $understood);
+                $content = $this->content($member, $limits, $attachment, $name, $bytes, null, $cancellation, $call, $understood);
                 if ($understood || $limits === null) {
                     $blocks[] = $this->line($attachment, $name, strlen($bytes), null) . ($limits === null ? '' : t('media.intake.not_kept')) . "\n" . $content;
                     continue;
                 }
                 // not understood now (no model, failed, left for a request): kept, the agent works with it later
-                $path = $this->keep($policy->holder ?? $principal->id, $limits, $folder, $name, $bytes, $cancellation);
+                $path = $this->keep($policy->holder ?? $member->id, $limits, $folder, $name, $bytes, $cancellation);
                 $blocks[] = $this->line($attachment, $name, strlen($bytes), $path) . "\n" . $content;
                 continue;
             }
-            $path = $limits === null ? null : $this->keep($policy->holder ?? $principal->id, $limits, $folder, $name, $bytes, $cancellation);
+            $path = $limits === null ? null : $this->keep($policy->holder ?? $member->id, $limits, $folder, $name, $bytes, $cancellation);
             $blocks[] = $this->line($attachment, $name, strlen($bytes), $path) . $note
-                . "\n" . $this->content($principal, $limits, $attachment, $name, $bytes, $path, $cancellation, $call);
+                . "\n" . $this->content($member, $limits, $attachment, $name, $bytes, $path, $cancellation, $call);
         }
         return new IntakeResult(implode("\n\n", $blocks), $outside);
     }
@@ -172,14 +172,14 @@ final class AttachmentIntake {
     }
 
     /** @param bool $understood set when a model understood the file now */
-    private function content(Member $principal, ?SandboxLimits $limits, Attachment $attachment, string $name, string $bytes, ?string $path, Cancellation $cancellation, \OpenCCK\Infrastructure\Media\MediaCall $call, bool &$understood = false): string {
+    private function content(Member $member, ?SandboxLimits $limits, Attachment $attachment, string $name, string $bytes, ?string $path, Cancellation $cancellation, \OpenCCK\Infrastructure\Media\MediaCall $call, bool &$understood = false): string {
         $category = self::category($attachment);
         $model = self::MODEL[$category] ?? null;
         if ($model !== null) {
             if ($this->settings->models($model) === []) {
                 return sprintf(t('media.intake.not_set'), t('media.model.' . $model), 'MEDIA_' . strtoupper($model) . '_MODELS', t('media.input.' . $model));
             }
-            return $this->understand($principal, $attachment, $category, $model, $name, $bytes, $call, $understood);
+            return $this->understand($member, $attachment, $category, $model, $name, $bytes, $call, $understood);
         }
         return match ($category) {
             'text' => $this->text($name, $bytes, $path),
@@ -193,8 +193,8 @@ final class AttachmentIntake {
      * answers — at once if the participant's way for this kind is "auto" (and a recording is not too long); else a note
      * how to ask. The principles of choosing come along: the agent picks a model by them for questions about details.
      */
-    private function understand(Member $principal, Attachment $attachment, string $category, string $model, string $name, string $bytes, \OpenCCK\Infrastructure\Media\MediaCall $call, bool &$understood = false): string {
-        $pref = $this->prefs?->of($principal->id, $category) ?? new \OpenCCK\Domain\Media\MediaPref($category, in_array($category, $this->settings->auto, true) ? 'auto' : 'demand');
+    private function understand(Member $member, Attachment $attachment, string $category, string $model, string $name, string $bytes, \OpenCCK\Infrastructure\Media\MediaCall $call, bool &$understood = false): string {
+        $pref = $this->prefs?->of($member->id, $category) ?? new \OpenCCK\Domain\Media\MediaPref($category, in_array($category, $this->settings->auto, true) ? 'auto' : 'demand');
         $principles = $this->principles($model, $pref->rules);
         if ($pref->mode === 'off') {
             return t('media.intake.off') . $principles;

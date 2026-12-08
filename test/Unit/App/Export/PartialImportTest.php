@@ -22,12 +22,12 @@ final class PartialImportTest extends AsyncTestCase {
     private const TABLES = [
         'facts' => "SET x = 1;\n\nCOPY public.facts (id, scope, category, text, keys, trust, provenance, status) FROM stdin;\n"
             . "1\towner\tknowledge\tВладелец пьёт чай без сахара\t{чай}\t0.9\towner_said\tactive\n"
-            . "2\tprincipal:5\tknowledge\tЧужое\t{}\t0.5\tagent\tactive\n"
+            . "2\tmember:5\tknowledge\tЧужое\t{}\t0.5\tagent\tactive\n"
             . "3\towner\trule\tОтвечать коротко\\nи по делу\t{}\t0.7\towner_confirmed\tactive\n"
             . "4\towner\tknowledge\tСтарое\t{}\t0.5\tagent\tended\n"
             . "5\towner\tknowledge\tУже известно\t{}\t0.5\tagent\tactive\n"
             . "\\.\n",
-        'principals' => "COPY public.principals (id, kind, role, created_at) FROM stdin;\n7\thuman\towner\t2026-11-01\n8\thuman\tuser\t\\N\n\\.\n",
+        'members' => "COPY public.members (id, kind, role, created_at) FROM stdin;\n7\thuman\towner\t2026-11-01\n8\thuman\tuser\t\\N\n\\.\n",
     ];
 
     private string $staging = '';
@@ -111,7 +111,7 @@ final class PartialImportTest extends AsyncTestCase {
     public function testAnArchiveWithOwnerRolesBringsTheOwnersSkills(): void {
         // spec: brief/participants.md#свои-роли — in a newer archive the owner is the person of a role with owner
         self::$tables = [
-            'principals' => "COPY public.principals (id, kind, role, created_at) FROM stdin;
+            'members' => "COPY public.members (id, kind, role, created_at) FROM stdin;
 7	human	admin	2026-11-01
 9	human	admin	\N
 8	human	user	\N

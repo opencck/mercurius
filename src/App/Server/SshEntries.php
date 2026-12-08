@@ -79,9 +79,9 @@ final class SshEntries {
      * The entry a call names: in the context of the run first, then among the caller's own — the servers a member keeps
      * in their file follow them into a project's chat, as the registry of servers did. `context|name` names it exactly.
      */
-    public function find(string $name, int $principalId, ?string $context): ?SshTarget {
+    public function find(string $name, int $memberId, ?string $context): ?SshTarget {
         $name = mb_strtolower(trim($name));
-        foreach ($this->visible($principalId, $context) as $target) {
+        foreach ($this->visible($memberId, $context) as $target) {
             if ($target->name === $name || $target->key === $name) {
                 return $target;
             }
@@ -90,8 +90,8 @@ final class SshEntries {
     }
 
     /** @return list<SshTarget> the entries a member reaches from a run: of its context, then their own */
-    public function visible(int $principalId, ?string $context): array {
-        $own = 'member:' . $principalId;
+    public function visible(int $memberId, ?string $context): array {
+        $own = 'member:' . $memberId;
         $found = [];
         foreach (array_values(array_unique(array_filter([$context, $own]))) as $at) {
             foreach ($this->servers->inContext($at) as $server) {

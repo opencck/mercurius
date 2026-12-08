@@ -31,12 +31,12 @@ final class ProjectRightsRunTest extends AsyncTestCase {
     public function testAMemberWithFewerRightsWorksInTheProjectWithTheProjectsTools(): void {
         $llm = new ScriptedLlm([ScriptedLlm::text('в проекте'), ScriptedLlm::text('вне проекта')]);
         $stack = new AgentStack($llm);
-        $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $stack->members->ensureOwner('telegram', '42', 'Owner');
         foreach (['read_file', 'web_read', 'ssh_run'] as $name) {
             $stack->registry->register(new FakeTool($name));
         }
-        $alice = $stack->principals->decideVisitor($stack->principals->createVisitor('telegram', '51', 'Алиса')->id, Role::user(), MemberStatus::Active);
-        $bob = $stack->principals->decideVisitor($stack->principals->createVisitor('telegram', '52', 'Боб')->id, Role::user(), MemberStatus::Active);
+        $alice = $stack->members->decideVisitor($stack->members->createVisitor('telegram', '51', 'Алиса')->id, Role::user(), MemberStatus::Active);
+        $bob = $stack->members->decideVisitor($stack->members->createVisitor('telegram', '52', 'Боб')->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($alice);
         self::assertNotNull($bob);
         $stack->policies->update($alice, ['tools' => ['read_file', 'web_read', 'ssh_run']]);
@@ -44,7 +44,7 @@ final class ProjectRightsRunTest extends AsyncTestCase {
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Новости', '', $alice->id);
         $projects->share($project->id, $bob->id, 'write', $alice->id);
-        $rights = new ProjectPolicies(new InMemoryProjectPolicyRepository(), $projects, $stack->principals, $stack->policies, $stack->registry->names(...), new NullLogger());
+        $rights = new ProjectPolicies(new InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new NullLogger());
         $rights->revoke($project, 'ssh_run');
         $stack->scheduler->useProjects(new ProjectContext($projects));
         $stack->scheduler->useProjectPolicies($rights);
@@ -64,14 +64,14 @@ final class ProjectRightsRunTest extends AsyncTestCase {
     public function testARunGetsTheConnectionsOfItsContext(): void {
         $llm = new ScriptedLlm([ScriptedLlm::text('в проекте'), ScriptedLlm::text('в личке'), ScriptedLlm::text('в группе')]);
         $stack = new AgentStack($llm);
-        $stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $stack->members->ensureOwner('telegram', '42', 'Owner');
         $stack->registry->register(new FakeTool('read_file'));
-        $alice = $stack->principals->decideVisitor($stack->principals->createVisitor('telegram', '51', 'Алиса')->id, Role::user(), MemberStatus::Active);
+        $alice = $stack->members->decideVisitor($stack->members->createVisitor('telegram', '51', 'Алиса')->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($alice);
         $stack->policies->update($alice, ['tools' => ['read_file']]);
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Новости', '', $alice->id);
-        $rights = new ProjectPolicies(new InMemoryProjectPolicyRepository(), $projects, $stack->principals, $stack->policies, $stack->registry->names(...), new NullLogger());
+        $rights = new ProjectPolicies(new InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new NullLogger());
         $stack->scheduler->useProjects(new ProjectContext($projects));
         $stack->scheduler->useProjectPolicies($rights);
         $stack->registry->registerIn('project:' . $project->id, new FakeTool('mcp_docs_search'));

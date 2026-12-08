@@ -42,7 +42,7 @@ final class ContextLimits {
         $project = ($this->project)($meta);
         $own = match (true) {
             $project !== null => $this->limits->get(ContextLimitRepository::PROJECT, $project),
-            $this->conversations->privateChat($conversationId) === true => $this->limits->get(ContextLimitRepository::PRINCIPAL, $meta->principalId),
+            $this->conversations->privateChat($conversationId) === true => $this->limits->get(ContextLimitRepository::MEMBER, $meta->memberId),
             default => [null, null],
         };
         return [$own[0] ?? $tokens, $own[1] ?? $percent];

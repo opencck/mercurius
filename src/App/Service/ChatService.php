@@ -410,25 +410,25 @@ final class ChatService implements MessageHandler {
         // spec: brief/network.md#чтение-мест-агентами — the owner's private chat is a place too; a secret in it is masked
         //       here and its message leaves the feed when it is deleted
         $this->feed?->heard($message);
-        $principal = $this->access->resolveMessage($message);
-        if ($principal === null || $principal->status === MemberStatus::Rejected) {
+        $member = $this->access->resolveMessage($message);
+        if ($member === null || $member->status === MemberStatus::Rejected) {
             $this->logger->notice('Message from an unknown participant refused', ['channel' => $message->channel, 'user_id' => $message->userId]);
             $this->reply($message, t(self::REFUSAL));
             return;
         }
-        if ($principal->status === MemberStatus::Pending) {
+        if ($member->status === MemberStatus::Pending) {
             $this->reply($message, \Mercurius\I18n\t(VisitorService::WAITING));
             return;
         }
         // spec: brief/channels.md#личные-сообщения-участникам — an answer to the agent's question goes to the conversation that asked
-        if ($this->relays?->answer($principal, $message) === true) {
+        if ($this->relays?->answer($member, $message) === true) {
             return;
         }
-        $this->proceed($principal, $message);
+        $this->proceed($member, $message);
     }
 
     /** @param string|null $own the participant's own words in the message, when they are not its whole text (a group) */
-    private function proceed(Member $principal, IncomingMessage $message, bool $silenceAllowed = false, ?string $own = null): void {
+    private function proceed(Member $member, IncomingMessage $message, bool $silenceAllowed = false, ?string $own = null): void {
         // spec: brief/channels.md#как-сделано-группы — a command in a group is a command: it is read from the participant's
         //       own words, not from the message the group wraps them in; one no command knows goes to the agent wrapped
         $wrapped = null;
@@ -444,9 +444,9 @@ final class ChatService implements MessageHandler {
                 foreach ($pieces as $piece) {
                     // in a group each command line is the participant's own words of its own
                     if ($wrapped === null) {
-                        $this->proceed($principal, self::withText($message, $piece), $silenceAllowed, $own);
+                        $this->proceed($member, self::withText($message, $piece), $silenceAllowed, $own);
                     } else {
-                        $this->proceed($principal, $wrapped, $silenceAllowed, $piece);
+                        $this->proceed($member, $wrapped, $silenceAllowed, $piece);
                     }
                 }
                 return;
@@ -470,7 +470,7 @@ final class ChatService implements MessageHandler {
         }
         if ($command === '/stop') {
             // The run's status message says "Остановлено." itself.
-            if (!$this->scheduler->stop($this->conversations->openConversation($principal->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)))) {
+            if (!$this->scheduler->stop($this->conversations->openConversation($member->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)))) {
                 $this->reply($message, t(self::NOTHING_TO_STOP));
             }
             return;
@@ -486,47 +486,47 @@ final class ChatService implements MessageHandler {
             }
             $this->reply($message, match (true) {
                 !$message->isPrivateChat || $wrapped !== null => t('link.private_only'),
-                $command === '/unlink' => $this->links->unlink($principal, substr($text, strlen($command))),
+                $command === '/unlink' => $this->links->unlink($member, substr($text, strlen($command))),
                 // a /link line of several commands in one message: its code is entered as well
                 $code !== '' => $this->links->redeem($message->channel, $message->userId, $message->displayName ?? $message->userName, $code),
-                default => $this->links->issue($principal),
+                default => $this->links->issue($member),
             });
             return;
         }
         // spec: brief/participants.md#обзор-владельца — a participant at a glance, from the owner's own chat
         if ($command === '/overview' && $this->overview !== null) {
-            $this->reply($message, $this->overview->show($principal, trim(substr($text, strlen($command)))));
+            $this->reply($message, $this->overview->show($member, trim(substr($text, strlen($command)))));
             return;
         }
         // spec: brief/network.md#потоки-мест-для-агентов — the owner gives agents the streams of places
         if (in_array($command, ['/stream', '/streams'], true) && $this->streamCommands !== null) {
-            $this->reply($message, $this->streamCommands->handle($principal, $message, $command, trim(substr($text, strlen($command)))));
+            $this->reply($message, $this->streamCommands->handle($member, $message, $command, trim(substr($text, strlen($command)))));
             return;
         }
         // spec: brief/agent-loop.md#запреты — bans by command: the owner of the agent, and the owner of a project for it
         if ($command === '/deny' && $this->bans !== null) {
-            $this->bans->command($principal, trim(substr($text, strlen($command))), $message->chatId, $message->messageId);
+            $this->bans->command($member, trim(substr($text, strlen($command))), $message->chatId, $message->messageId);
             return;
         }
         if ($command === '/permissions') {
             $argument = trim(substr($text, strlen($command)));
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (str_starts_with(strtolower($argument), 'allow') && $this->approvals !== null) {
                 // spec: brief/agent-loop.md#разрешения-навсегда — a grant for an area as a whole, by the owner's command
-                $this->reply($message, $this->approvals->allow($principal, substr($argument, 5)));
+                $this->reply($message, $this->approvals->allow($member, substr($argument, 5)));
             } elseif ($this->approvals?->showGrants($message->chatId, $message->messageId, $argument) !== true) {
                 $this->reply($message, t(self::NO_GRANTS));
             }
             return;
         }
         if (in_array($command, ['/usage', '/runs', '/trace', '/delegation'], true) && $this->reports !== null) {
-            $this->report($principal, $command, trim(substr($text, strlen($command))), $message);
+            $this->report($member, $command, trim(substr($text, strlen($command))), $message);
             return;
         }
         if (in_array($command, ['/memory', '/forget', '/consolidate', '/dream', '/aliases', '/probe'], true) && $this->memory !== null) {
             // spec: brief/participants.md#контекст-по-месту-и-аудитории — memory is the owner's and is shown only in a private chat
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::MEMORY_PRIVATE));
@@ -545,12 +545,12 @@ final class ChatService implements MessageHandler {
             // spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — a secret goes to the vault and its message leaves the chat
             $argument = substr($text, strlen($command));
             $carries = trim($argument) !== '' && !str_starts_with(trim($argument), '- ');
-            if (!$principal->role->may(Permission::Secrets)) {
+            if (!$member->role->may(Permission::Secrets)) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
             } else {
-                $this->reply($message, $this->servers->secret($principal, $argument));
+                $this->reply($message, $this->servers->secret($member, $argument));
             }
             if ($carries && !$this->deleteOnce($message)) {
                 $this->reply($message, t('service.chat.ne_udalos_udalit_soobschenie_s'));
@@ -558,7 +558,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($command === '/codex' && $this->codex !== null) {
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
@@ -568,7 +568,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($command === '/copilot' && $this->copilot !== null) {
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
@@ -578,7 +578,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($command === '/kilo' && $this->kilo !== null) {
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
@@ -588,7 +588,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($command === '/minimax' && $this->minimax !== null) {
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
@@ -598,7 +598,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($command === '/grok' && $this->grok !== null) {
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
@@ -613,7 +613,7 @@ final class ChatService implements MessageHandler {
             $argument = (preg_split('~\s~u', $text, 2) ?: [])[1] ?? '';
             if ($this->claude === null) {
                 $this->reply($message, t('claude.module_off'));
-            } elseif (!$principal->isOwner()) {
+            } elseif (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
@@ -627,7 +627,7 @@ final class ChatService implements MessageHandler {
         }
         if ($this->kimi !== null && ($command === '/kimi' || str_starts_with($command, '/kimi@'))) {
             $argument = (preg_split('~\s~u', $text, 2) ?: [])[1] ?? '';
-            $this->reply($message, $principal->isOwner() ? $this->kimi->handle($argument) : t(self::OWNER_ONLY));
+            $this->reply($message, $member->isOwner() ? $this->kimi->handle($argument) : t(self::OWNER_ONLY));
             return;
         }
         if ($command === '/antigravity' || str_starts_with($command, '/antigravity@')) {
@@ -636,7 +636,7 @@ final class ChatService implements MessageHandler {
             $argument = (preg_split('~\s~u', $text, 2) ?: [])[1] ?? '';
             if ($this->antigravity === null) {
                 $this->reply($message, t('antigravity.module_off'));
-            } elseif (!$principal->isOwner()) {
+            } elseif (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
@@ -651,7 +651,7 @@ final class ChatService implements MessageHandler {
         if ($command === '/export' && $this->export !== null) {
             // spec: brief/operations.md#экспорт-и-импорт-агента — the password goes in a private chat, and its message leaves the chat
             $argument = trim(substr($text, strlen($command)));
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
@@ -667,12 +667,12 @@ final class ChatService implements MessageHandler {
             // spec: brief/operations.md#экспорт-и-импорт-агента — the archive comes with its password, and the message leaves the chat
             $argument = trim(substr($text, strlen($command)));
             $file = $message->attachments[0] ?? $message->repliedAttachments[0] ?? null;
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
             } else {
-                $this->reply($message, $this->import->start($message->chatId, $argument, $file, $principal->id));
+                $this->reply($message, $this->import->start($message->chatId, $argument, $file, $member->id));
             }
             if (!in_array(strtolower($argument), ['', 'yes', 'no', 'memory', 'skills'], true) && !$this->deleteOnce($message)) {
                 $this->reply($message, t('service.chat.ne_udalos_udalit_soobschenie_s'));
@@ -680,20 +680,20 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($command === '/models' && $this->modelRoles !== null) {
-            $this->reply($message, $principal->isOwner() ? $this->modelsCommand($this->modelRoles, $principal, substr($text, strlen($command))) : t(self::OWNER_ONLY));
+            $this->reply($message, $member->isOwner() ? $this->modelsCommand($this->modelRoles, $member, substr($text, strlen($command))) : t(self::OWNER_ONLY));
             return;
         }
         if (in_array($command, ['/settings', '/set', '/restart'], true) && $this->settings !== null) {
             // spec: brief/operations.md#настройки-агента — settings by commands, without a model; a secret value leaves the chat
             $argument = substr($text, strlen($command));
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif ($command === '/set' && SettingsCommands::carriesSecret($argument) && !$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
             } else {
                 $this->reply($message, match ($command) {
                     '/settings' => $this->settings->show($argument),
-                    '/set' => $this->settings->set($principal, $argument),
+                    '/set' => $this->settings->set($member, $argument),
                     default => $this->settings->restart(),
                 });
             }
@@ -705,16 +705,16 @@ final class ChatService implements MessageHandler {
         if (in_array($command, ['/peer', '/peers'], true) && $this->peers !== null) {
             // spec: brief/network.md#подключения-агентов — tokens are shown once, so only in the private chat
             $this->reply($message, match (true) {
-                !$principal->isOwner() => t(self::OWNER_ONLY),
+                !$member->isOwner() => t(self::OWNER_ONLY),
                 !$message->isPrivateChat => t(self::SECRET_PRIVATE),
-                default => $this->peers->handle($principal, $command === '/peers' ? '' : substr($text, strlen($command))),
+                default => $this->peers->handle($member, $command === '/peers' ? '' : substr($text, strlen($command))),
             });
             return;
         }
         if (in_array($command, ['/roles', '/role'], true) && $this->roles !== null) {
             // spec: brief/participants.md#свои-роли — only the owner, only in the private chat
             $this->reply($message, match (true) {
-                !$principal->isOwner() => t(self::OWNER_ONLY),
+                !$member->isOwner() => t(self::OWNER_ONLY),
                 !$message->isPrivateChat => t(self::PRIVATE_ONLY),
                 default => $this->roleCommand($this->roles, $command === '/roles' ? '' : substr($text, strlen($command))),
             });
@@ -723,9 +723,9 @@ final class ChatService implements MessageHandler {
         if ($command === '/owner' && $this->ownership !== null) {
             // spec: brief/participants.md#несколько-пользователей — only the owner, only in the private chat, always by a card
             $answer = match (true) {
-                !$principal->isOwner() => t(self::OWNER_ONLY),
+                !$member->isOwner() => t(self::OWNER_ONLY),
                 !$message->isPrivateChat => t(self::PRIVATE_ONLY),
-                default => $this->ownership->ask($principal, $message->chatId, trim(substr($text, strlen($command)))),
+                default => $this->ownership->ask($member, $message->chatId, trim(substr($text, strlen($command)))),
             };
             if ($answer !== null) {
                 $this->reply($message, $answer);
@@ -734,7 +734,7 @@ final class ChatService implements MessageHandler {
         }
         if ($command === '/proposals' && $this->improvements !== null) {
             // spec: brief/self-improvement.md#самоулучшение — a lost card is shown again
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } elseif ($this->improvements->showOpen() === 0) {
                 $this->reply($message, t('improve.none_open'));
@@ -743,25 +743,25 @@ final class ChatService implements MessageHandler {
         }
         if ($command === '/prompt' && $this->prompt !== null) {
             // spec: brief/self-improvement.md#самоулучшение — versions of the notes and a rollback, the owner only
-            $this->reply($message, $principal->isOwner() ? $this->prompt->handle(substr($text, strlen($command))) : t(self::OWNER_ONLY));
+            $this->reply($message, $member->isOwner() ? $this->prompt->handle(substr($text, strlen($command))) : t(self::OWNER_ONLY));
             return;
         }
         if ($command === '/apikey' && $this->apiKeys !== null) {
             // spec: brief/operations.md#второй-канал-websocket-api — a key is shown once, so only in the private chat
             $this->reply($message, match (true) {
-                !$principal->isOwner() => t(self::OWNER_ONLY),
+                !$member->isOwner() => t(self::OWNER_ONLY),
                 !$message->isPrivateChat => t(self::SECRET_PRIVATE),
                 default => $this->apiKeys->handle(substr($text, strlen($command))),
             });
             return;
         }
         if ($command === '/doctor' && $this->doctor !== null) {
-            $this->reply($message, $principal->isOwner() ? Doctor::render($this->doctor->run()) : t(self::OWNER_ONLY));
+            $this->reply($message, $member->isOwner() ? Doctor::render($this->doctor->run()) : t(self::OWNER_ONLY));
             return;
         }
         if (in_array($command, ['/jobs', '/hook'], true) && $this->jobs !== null) {
             $this->reply($message, match (true) {
-                !$principal->isOwner() => t(self::OWNER_ONLY),
+                !$member->isOwner() => t(self::OWNER_ONLY),
                 $command === '/jobs' => $this->jobs->jobs(),
                 default => $this->jobs->hook(substr($text, strlen($command))),
             });
@@ -769,20 +769,20 @@ final class ChatService implements MessageHandler {
         }
         if ($command === '/mcp' && $this->mcp !== null) {
             // spec: brief/participants.md#свои-роли — MCP servers are managed by whoever has the permission mcp
-            $this->reply($message, $principal->role->may(Permission::Mcp) ? $this->mcp->handle(substr($text, strlen($command)), $principal) : t(self::OWNER_ONLY));
+            $this->reply($message, $member->role->may(Permission::Mcp) ? $this->mcp->handle(substr($text, strlen($command)), $member) : t(self::OWNER_ONLY));
             return;
         }
         if (in_array($command, ['/skills', '/skill'], true) && $this->skills !== null) {
-            $this->reply($message, !$principal->isOwner() ? t(self::OWNER_ONLY) : ($command === '/skills' ? $this->skills->list($principal, $message) : $this->skills->skill($principal, $message, substr($text, strlen($command)))));
+            $this->reply($message, !$member->isOwner() ? t(self::OWNER_ONLY) : ($command === '/skills' ? $this->skills->list($member, $message) : $this->skills->skill($member, $message, substr($text, strlen($command)))));
             return;
         }
         if ($command === '/secrets' && $this->servers !== null) {
-            $this->reply($message, $principal->role->may(Permission::Secrets) && $message->isPrivateChat ? $this->servers->secrets($principal, substr($text, strlen($command))) : t(self::SECRET_PRIVATE));
+            $this->reply($message, $member->role->may(Permission::Secrets) && $message->isPrivateChat ? $this->servers->secrets($member, substr($text, strlen($command))) : t(self::SECRET_PRIVATE));
             return;
         }
         if (in_array($command, ['/servers', '/server', '/audit'], true) && $this->servers !== null) {
             $this->reply($message, match (true) {
-                !$principal->isOwner() => t(self::OWNER_ONLY),
+                !$member->isOwner() => t(self::OWNER_ONLY),
                 $command === '/servers' => $this->servers->servers(),
                 $command === '/server' => $this->servers->server(substr($text, strlen($command))),
                 default => $this->servers->audit(),
@@ -791,7 +791,7 @@ final class ChatService implements MessageHandler {
         }
         // spec: brief/connections.md#права-и-принадлежность — machines are handled by whoever may connect them
         if (in_array($command, ['/machine', '/machines'], true) && $this->machines !== null) {
-            $this->reply($message, $principal->role->may(Permission::Machines) ? $this->machines->handle($principal, substr($text, strlen($command))) : t(self::OWNER_ONLY));
+            $this->reply($message, $member->role->may(Permission::Machines) ? $this->machines->handle($member, substr($text, strlen($command))) : t(self::OWNER_ONLY));
             return;
         }
         // spec: brief/servers.md#ключи-ssh-в-песочнице — one's own key goes into ~/.ssh past the model; the file leaves the chat
@@ -803,7 +803,7 @@ final class ChatService implements MessageHandler {
             } elseif (strtolower($words[0] ?? '') !== 'add') {
                 $this->reply($message, t('sshkey.usage'));
             } else {
-                $this->reply($message, $this->sshKeys->add($principal, $words[1] ?? '', $file));
+                $this->reply($message, $this->sshKeys->add($member, $words[1] ?? '', $file));
             }
             if ($file !== null && !$this->deleteOnce($message)) {
                 $this->reply($message, t('service.chat.ne_udalos_udalit_soobschenie_s'));
@@ -817,9 +817,9 @@ final class ChatService implements MessageHandler {
             if (!$message->isPrivateChat) {
                 $this->reply($message, t(self::SECRET_PRIVATE));
             } elseif ($sub === 'export') {
-                $this->reply($message, $this->projectArchives->export($principal, $message->chatId, $argument));
+                $this->reply($message, $this->projectArchives->export($member, $message->chatId, $argument));
             } else {
-                $this->reply($message, $this->projectArchives->import($principal, $message->chatId, $argument, $message->attachments[0] ?? $message->repliedAttachments[0] ?? null));
+                $this->reply($message, $this->projectArchives->import($member, $message->chatId, $argument, $message->attachments[0] ?? $message->repliedAttachments[0] ?? null));
             }
             if ($argument !== '' && !$this->deleteOnce($message)) {
                 $this->reply($message, t('service.chat.ne_udalos_udalit_soobschenie_s'));
@@ -827,7 +827,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if (in_array($command, ['/project', '/projects'], true) && $this->projects !== null) {
-            if (!$principal->isOwner()) {
+            if (!$member->isOwner()) {
                 $this->reply($message, t(self::OWNER_ONLY));
             } else {
                 $this->reply($message, $command === '/projects'
@@ -838,13 +838,13 @@ final class ChatService implements MessageHandler {
         }
         if ($command === '/effort' && $this->effort !== null && $this->effortConversations !== null) {
             // spec: brief/models.md#усилие-мышления — the effort of the roles in the context of this conversation
-            $meta = $this->effortConversations->meta($this->effortConversations->openConversation($principal->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)));
-            $this->reply($message, $meta === null ? t('effort.no_context') : $this->effort->handle($principal, $meta, substr($text, strlen($command))));
+            $meta = $this->effortConversations->meta($this->effortConversations->openConversation($member->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)));
+            $this->reply($message, $meta === null ? t('effort.no_context') : $this->effort->handle($member, $meta, substr($text, strlen($command))));
             return;
         }
         if ($command === '/context' && $this->contexts !== null) {
             $answer = $message->isPrivateChat
-                ? $this->contexts->command($principal, $message->channel, $message->chatId, substr($text, strlen($command)))
+                ? $this->contexts->command($member, $message->channel, $message->chatId, substr($text, strlen($command)))
                 : t('place.private_only');
             if ($answer !== null) {
                 $this->reply($message, $answer);
@@ -853,21 +853,21 @@ final class ChatService implements MessageHandler {
         }
         [$tree, $places, $sandboxLimits] = [$this->tree, $this->places, $this->sandboxLimits];
         if ($command === '/ls' && $tree !== null && $places !== null && $sandboxLimits !== null) {
-            $limits = $sandboxLimits($principal);
+            $limits = $sandboxLimits($member);
             $depth = max(1, min(3, (int) (trim(substr($text, strlen($command))) ?: 2)));
             $this->reply($message, $limits === null
                 ? t('ls.no_sandbox')
-                : $tree->show($principal, $places->of($principal, $message->channel, $message->chatId, MessageMeta::topicKey($message)), $limits, $depth, new \Amp\TimeoutCancellation(90)));
+                : $tree->show($member, $places->of($member, $message->channel, $message->chatId, MessageMeta::topicKey($message)), $limits, $depth, new \Amp\TimeoutCancellation(90)));
             return;
         }
         if ($command === '/new') {
-            $this->scheduler->stop($this->conversations->openConversation($principal->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)));
+            $this->scheduler->stop($this->conversations->openConversation($member->id, $message->channel, $message->chatId, MessageMeta::topicKey($message)));
             $this->conversations->close($message->channel, $message->chatId, MessageMeta::topicKey($message));
             $this->reply($message, t(self::NEW_CONVERSATION));
             return;
         }
 
-        $message = $this->withoutSecrets($principal, $wrapped ?? $message);
+        $message = $this->withoutSecrets($member, $wrapped ?? $message);
         // spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by what the participant wrote: not by what
         //      their files said, not by the message they answer (the header below quotes it), not by a forwarded text
         $own = $own !== null ? SecretMasker::mask($own) : (MessageMeta::forwarded($message) ? '' : $message->text);
@@ -878,17 +878,17 @@ final class ChatService implements MessageHandler {
                 $message = self::withText($message, $header . "\n" . $message->text);
             }
         }
-        $conversationId = $this->conversations->openConversation($principal->id, $message->channel, $message->chatId, MessageMeta::topicKey($message));
+        $conversationId = $this->conversations->openConversation($member->id, $message->channel, $message->chatId, MessageMeta::topicKey($message));
         $outside = null;
         if (($original->attachments !== [] || $original->repliedAttachments !== []) && $intake !== null && $policies !== null) {
             // the spend of the media models is counted on the conversation
-            $taken = $intake->intake($principal, $this->inContext($principal, $policies->forPrincipal($principal), $message), $original, new \Amp\TimeoutCancellation(180), $conversationId);
+            $taken = $intake->intake($member, $this->inContext($member, $policies->forMember($member), $message), $original, new \Amp\TimeoutCancellation(180), $conversationId);
             $outside = $taken->outside ? 'attachments' : null;
             $message = self::withText($message, trim($message->text . "\n\n" . $taken->text));
             // the participant's own voice is their words: it counts with the text
             $own = $taken->outside ? $own : trim($own . "\n\n" . $taken->text);
         }
-        $this->scheduler->submit($principal, $message, $conversationId, $silenceAllowed, $outside, $own);
+        $this->scheduler->submit($member, $message, $conversationId, $silenceAllowed, $outside, $own);
     }
 
     /**
@@ -897,7 +897,7 @@ final class ChatService implements MessageHandler {
      *
      * spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — a secret that appeared in Telegram is deleted by the bot and kept in the vault
      */
-    private function withoutSecrets(Member $principal, IncomingMessage $message): IncomingMessage {
+    private function withoutSecrets(Member $member, IncomingMessage $message): IncomingMessage {
         if (!SecretMasker::carriesSecret($message->text) || $this->servers === null) {
             return $message;
         }
@@ -905,7 +905,7 @@ final class ChatService implements MessageHandler {
         if ($masked === $message->text) {
             return $message;
         }
-        $name = $message->isPrivateChat && $principal->role->may(Permission::Secrets) ? $this->servers->stash($principal, $message->text, $message->messageId) : null;
+        $name = $message->isPrivateChat && $member->role->may(Permission::Secrets) ? $this->servers->stash($member, $message->text, $message->messageId) : null;
         $deleted = $this->deleteOnce($message);
         $this->reply($message, sprintf(
             t('service.chat.v_soobschenii_byl_sekret'),
@@ -937,9 +937,9 @@ final class ChatService implements MessageHandler {
     }
 
     /** spec: brief/operations.md#команды-и-отчёты-владельца — reports for the owner; a long one goes as a file */
-    private function report(\OpenCCK\Domain\Entity\Member $principal, string $command, string $argument, IncomingMessage $message): void {
+    private function report(\OpenCCK\Domain\Entity\Member $member, string $command, string $argument, IncomingMessage $message): void {
         // spec: brief/participants.md#свои-роли — reports are a permission of a role too
-        if ((!$principal->isOwner() && !$principal->role->may(\OpenCCK\Domain\Entity\Permission::Reports)) || $this->reports === null) {
+        if ((!$member->isOwner() && !$member->role->may(\OpenCCK\Domain\Entity\Permission::Reports)) || $this->reports === null) {
             $this->reply($message, t(self::OWNER_ONLY));
             return;
         }
@@ -952,7 +952,7 @@ final class ChatService implements MessageHandler {
         // spec: brief/operations.md#команды-и-отчёты-владельца — /trace <run> <step>: the step's prompt and answer as a file
         if ($command === '/trace' && count($words) === 2 && ctype_digit($words[0]) && ctype_digit($words[1])) {
             $run = (int) $words[0];
-            $visible = $principal->isOwner() || $this->runVisible === null || ($this->runVisible)($run, $principal);
+            $visible = $member->isOwner() || $this->runVisible === null || ($this->runVisible)($run, $member);
             $payload = $visible ? $this->reports->payload($run, (int) $words[1]) : null;
             if ($payload !== null && $payload['json'] !== null) {
                 $this->channel->sendFile($message->chatId, sprintf('trace-%d-%d.json', $run, (int) $words[1]), $payload['json'], t('service.chat.otchet_tselikom'));
@@ -969,7 +969,7 @@ final class ChatService implements MessageHandler {
             ),
             '/delegation' => $this->reports->delegation(ctype_digit($argument) ? (int) $argument : 14),
             // the trace of a run in another one's private chat is the owner's to see
-            default => ctype_digit($argument) && ($principal->isOwner() || $this->runVisible === null || ($this->runVisible)((int) $argument, $principal)) ? $this->reports->trace((int) $argument) : null,
+            default => ctype_digit($argument) && ($member->isOwner() || $this->runVisible === null || ($this->runVisible)((int) $argument, $member)) ? $this->reports->trace((int) $argument) : null,
         } ?? \Mercurius\I18n\t(TraceReports::NO_RUN);
         if (mb_strlen($text) > self::REPORT_LIMIT) {
             $this->channel->sendFile($message->chatId, sprintf('%s-%s.txt', ltrim($command, '/'), $argument === '' ? 'report' : $argument), $text, t('service.chat.otchet_tselikom'));

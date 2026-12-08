@@ -35,11 +35,11 @@ final class InitiativeTest extends AsyncTestCase {
 
     private function scheduler(ScriptedLlm $llm, int $perDay): JobScheduler {
         $this->stack = new AgentStack($llm);
-        $this->owner = $this->stack->principals->ensureOwner('telegram', '42', 'Owner');
+        $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $zone = new DateTimeZone('UTC');
         return new JobScheduler(
             $this->jobs, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations,
-            $this->stack->principals, $this->stack->policies, $this->stack->registry, $this->stack->channel, 'test/model',
+            $this->stack->members, $this->stack->policies, $this->stack->registry, $this->stack->channel, 'test/model',
             $zone, null, new NullLogger(), fn(): DateTimeImmutable => $this->now,
             budget: new ProactiveBudget($perDay, $zone, fn(): DateTimeImmutable => $this->now),
         );

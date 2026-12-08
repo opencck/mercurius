@@ -20,8 +20,8 @@ final class PostgresApprovalStoreTest extends ApprovalStoreContract {
     protected function setUp(): void {
         parent::setUp();
         $this->db = TestDatabase::connect();
-        [$this->principalId, $this->conversationId] = TestDatabase::conversation($this->db);
-        $run = (new PostgresRunRepository($this->db))->start($this->conversationId, $this->principalId, 'm/x', new RunLimits(30, 1000, 900, 120));
+        [$this->memberId, $this->conversationId] = TestDatabase::conversation($this->db);
+        $run = (new PostgresRunRepository($this->db))->start($this->conversationId, $this->memberId, 'm/x', new RunLimits(30, 1000, 900, 120));
         self::assertNotNull($run);
         $this->runId = $run->id;
         $this->approvals = new PostgresApprovalRepository($this->db);

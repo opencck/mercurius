@@ -84,7 +84,7 @@ final class SettingsTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wi
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        if (!$context->principal->isOwner()) {
+        if (!$context->member->isOwner()) {
             return ToolResult::error(t('tool.settings.nastroyki_menyaet_tolko_vladelets'));
         }
         $action = Args::string($args, 'action') ?? 'list';
@@ -102,9 +102,9 @@ final class SettingsTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wi
                 if (Args::string($args, 'value') !== null && Args::string($args, 'value') !== '') {
                     return ToolResult::error(sprintf(t('tool.settings.sekret_vladelets_kladet_ego_komandoy'), $key, $key));
                 }
-                return ToolResult::ok($secret === null ? $this->settings->set($context->principal, $key, '') : $this->settings->setFromSecret($context->principal, $key, $secret));
+                return ToolResult::ok($secret === null ? $this->settings->set($context->member, $key, '') : $this->settings->setFromSecret($context->member, $key, $secret));
             }
-            return ToolResult::ok($this->settings->set($context->principal, $key, Args::string($args, 'value') ?? ''));
+            return ToolResult::ok($this->settings->set($context->member, $key, Args::string($args, 'value') ?? ''));
         } catch (DomainException $e) {
             return ToolResult::error($e->getMessage());
         }

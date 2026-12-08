@@ -39,7 +39,7 @@ final class ProjectTransfers implements CallbackHandler {
      */
     public function __construct(
         private readonly ProjectRepository $projects,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly ?Closure $move = null,
         private readonly ?Closure $tell = null,
         private readonly ?Channel $channel = null,
@@ -55,7 +55,7 @@ final class ProjectTransfers implements CallbackHandler {
 
     /** The participant an owner id stands for: null is the owner of the agent. */
     private function holder(?int $id): ?Member {
-        return $id === null ? $this->principals->owner() : $this->principals->find($id);
+        return $id === null ? $this->members->owner() : $this->members->find($id);
     }
 
     private static function name(?Member $who): string {
@@ -162,7 +162,7 @@ final class ProjectTransfers implements CallbackHandler {
         try {
             ($this->tell)($who, $text, []);
         } catch (Throwable $e) {
-            $this->logger->warning('A notice about a project was not delivered', ['principal' => $who->id, 'error' => $e::class]);
+            $this->logger->warning('A notice about a project was not delivered', ['member' => $who->id, 'error' => $e::class]);
         }
     }
 
@@ -175,7 +175,7 @@ final class ProjectTransfers implements CallbackHandler {
             return;
         }
         // whoever pressed is found by their account in the channel: the offer is theirs alone
-        $by = $this->principals->findByIdentity($this->channel->name(), $callback->userId);
+        $by = $this->members->findByIdentity($this->channel->name(), $callback->userId);
         try {
             $text = $by === null ? t('service.project_transfers.not_yours') : $this->decide((int) $m[1], $by, $m[2] === 'a');
         } catch (DomainException $e) {

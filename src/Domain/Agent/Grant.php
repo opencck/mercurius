@@ -12,7 +12,7 @@ namespace OpenCCK\Domain\Agent;
 final class Grant {
     public function __construct(
         public readonly int $id,
-        public readonly int $principalId,
+        public readonly int $memberId,
         public readonly string $key,
         /** the conversation the grant lasts for; null — for good */
         public readonly ?int $conversationId = null,

@@ -29,7 +29,7 @@ final class MachinesTopic {
         $state = $this->off === null ? t('self.machines.on') : sprintf(t('self.machines.off'), $this->off);
         $place = $context->policy->mcpContext ?? '';
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
-        $list = $this->machines->inContext($context->principal->id, $projectId);
+        $list = $this->machines->inContext($context->member->id, $projectId);
         // only the cleaned name, the OS and the state: host and user are the machine's own words, and self_info is not
         // read as outside data — they come through the tool machines, which is
         $lines = $list === [] ? t('tool.machines.none') : implode("\n", array_map(fn($m): string => sprintf(

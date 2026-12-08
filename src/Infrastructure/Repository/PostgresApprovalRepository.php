@@ -20,16 +20,16 @@ use UnexpectedValueException;
  *      — "resolve, then draw"; hermes pops in-memory state, we decide by a conditional UPDATE
  */
 final class PostgresApprovalRepository implements ApprovalRepository {
-    private const COLUMNS = 'id, run_id, call_id, principal_id, tool, summary, grant_key, status, reason, card_chat_id, card_message_id, extract(epoch FROM created_at)::float8 AS created_epoch, wide_key';
-    private const GRANT = 'id, principal_id, key, conversation_id, outside, uses, label, extract(epoch FROM created_at)::bigint AS created';
+    private const COLUMNS = 'id, run_id, call_id, member_id, tool, summary, grant_key, status, reason, card_chat_id, card_message_id, extract(epoch FROM created_at)::float8 AS created_epoch, wide_key';
+    private const GRANT = 'id, member_id, key, conversation_id, outside, uses, label, extract(epoch FROM created_at)::bigint AS created';
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function create(int $runId, string $callId, int $principalId, string $tool, string $summary, ?string $grantKey, DateTimeImmutable $expiresAt): Approval {
+    public function create(int $runId, string $callId, int $memberId, string $tool, string $summary, ?string $grantKey, DateTimeImmutable $expiresAt): Approval {
         $row = $this->db->execute(
-            "INSERT INTO approvals (run_id, call_id, principal_id, tool, summary, grant_key, status, expires_at)
+            "INSERT INTO approvals (run_id, call_id, member_id, tool, summary, grant_key, status, expires_at)
              VALUES (?, ?, ?, ?, ?, ?, 'pending', ?) RETURNING " . self::COLUMNS,
-            [$runId, $callId, $principalId, $tool, $summary, $grantKey, $expiresAt->format(DateTimeInterface::ATOM)],
+            [$runId, $callId, $memberId, $tool, $summary, $grantKey, $expiresAt->format(DateTimeInterface::ATOM)],
         )->fetchRow();
         return self::approval($row ?? []);
     }
@@ -76,15 +76,15 @@ final class PostgresApprovalRepository implements ApprovalRepository {
         $this->db->execute('UPDATE approvals SET card_chat_id = ?, card_message_id = ? WHERE id = ?', [$chatId, $messageId, $id]);
     }
 
-    public function deniedInARow(int $principalId, string $summary, DateTimeImmutable $since): int {
+    public function deniedInARow(int $memberId, string $summary, DateTimeImmutable $since): int {
         $denied = 0;
         foreach ($this->db->execute(
             // spec: brief/agent-loop.md#три-отказа-подряд — only a person's refusal counts: one the agent made itself
             //       (the card did not reach the owner, already refused in a row) neither counts nor breaks the streak
-            "SELECT status FROM approvals WHERE principal_id = ? AND summary = ? AND created_at >= ?
+            "SELECT status FROM approvals WHERE member_id = ? AND summary = ? AND created_at >= ?
                AND (status = 'approved' OR (status = 'denied' AND decided_by IS NOT NULL))
              ORDER BY id DESC LIMIT 10",
-            [$principalId, $summary, $since->format('Y-m-d H:i:sP')],
+            [$memberId, $summary, $since->format('Y-m-d H:i:sP')],
         ) as $row) {
             if (($row['status'] ?? null) !== 'denied') {
                 break;
@@ -98,32 +98,32 @@ final class PostgresApprovalRepository implements ApprovalRepository {
         $this->db->execute('UPDATE approvals SET wide_key = ? WHERE id = ?', [$wideKey, $id]);
     }
 
-    public function hasGrant(int $principalId, string $key): bool {
+    public function hasGrant(int $memberId, string $key): bool {
         return $this->db->execute(
-            'SELECT 1 FROM approval_grants WHERE principal_id = ? AND key = ? AND conversation_id IS NULL AND revoked_at IS NULL',
-            [$principalId, $key],
+            'SELECT 1 FROM approval_grants WHERE member_id = ? AND key = ? AND conversation_id IS NULL AND revoked_at IS NULL',
+            [$memberId, $key],
         )->fetchRow() !== null;
     }
 
-    public function addGrant(int $principalId, string $key, ?int $conversationId = null, bool $outside = false, ?string $label = null): void {
+    public function addGrant(int $memberId, string $key, ?int $conversationId = null, bool $outside = false, ?string $label = null): void {
         $this->db->execute(
-            'INSERT INTO approval_grants (principal_id, key, conversation_id, outside, label) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (principal_id, key, COALESCE(conversation_id, 0)) WHERE revoked_at IS NULL
+            'INSERT INTO approval_grants (member_id, key, conversation_id, outside, label) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (member_id, key, COALESCE(conversation_id, 0)) WHERE revoked_at IS NULL
              DO UPDATE SET outside = approval_grants.outside OR EXCLUDED.outside, label = COALESCE(approval_grants.label, EXCLUDED.label)',
-            [$principalId, $key, $conversationId, $outside, $label === null ? null : mb_substr($label, 0, 300)],
+            [$memberId, $key, $conversationId, $outside, $label === null ? null : mb_substr($label, 0, 300)],
         );
     }
 
-    public function grantFor(int $principalId, array $keys, ?int $conversationId, bool $outside): ?Grant {
+    public function grantFor(int $memberId, array $keys, ?int $conversationId, bool $outside): ?Grant {
         if ($keys === []) {
             return null;
         }
         $row = $this->db->execute(
             'SELECT ' . self::GRANT . ' FROM approval_grants
-             WHERE principal_id = ? AND key = ANY(?) AND revoked_at IS NULL
+             WHERE member_id = ? AND key = ANY(?) AND revoked_at IS NULL
                AND (conversation_id IS NULL OR conversation_id = ?) AND (outside OR NOT ?::boolean)
              ORDER BY conversation_id NULLS FIRST, id LIMIT 1',
-            [$principalId, $keys, $conversationId, $outside],
+            [$memberId, $keys, $conversationId, $outside],
         )->fetchRow();
         return $row === null ? null : self::grant($row);
     }
@@ -132,37 +132,37 @@ final class PostgresApprovalRepository implements ApprovalRepository {
         $this->db->execute('UPDATE approval_grants SET uses = uses + 1, last_used_at = now() WHERE id = ?', [$id]);
     }
 
-    public function grants(?int $principalId = null): array {
+    public function grants(?int $memberId = null): array {
         $grants = [];
         foreach ($this->db->execute(
-            'SELECT ' . self::GRANT . ' FROM approval_grants WHERE (?::bigint IS NULL OR principal_id = ?) AND revoked_at IS NULL ORDER BY id',
-            [$principalId, $principalId],
+            'SELECT ' . self::GRANT . ' FROM approval_grants WHERE (?::bigint IS NULL OR member_id = ?) AND revoked_at IS NULL ORDER BY id',
+            [$memberId, $memberId],
         ) as $row) {
             $grants[] = self::grant($row);
         }
         return $grants;
     }
 
-    public function addBan(?int $principalId, string $area, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban {
+    public function addBan(?int $memberId, string $area, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban {
         $row = $this->db->execute(
-            "INSERT INTO approval_bans (principal_id, area, key, label, created_by) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (COALESCE(principal_id, 0), area, key) WHERE removed_at IS NULL DO UPDATE SET label = COALESCE(approval_bans.label, EXCLUDED.label)
-             RETURNING id, principal_id, area, key, label, created_by",
-            [$principalId, $area, $key, $label === null ? null : mb_substr($label, 0, 300), $createdBy],
+            "INSERT INTO approval_bans (member_id, area, key, label, created_by) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (COALESCE(member_id, 0), area, key) WHERE removed_at IS NULL DO UPDATE SET label = COALESCE(approval_bans.label, EXCLUDED.label)
+             RETURNING id, member_id, area, key, label, created_by",
+            [$memberId, $area, $key, $label === null ? null : mb_substr($label, 0, 300), $createdBy],
         )->fetchRow();
         return self::ban($row ?? []);
     }
 
     public function bans(): array {
         $bans = [];
-        foreach ($this->db->execute('SELECT id, principal_id, area, key, label, created_by FROM approval_bans WHERE removed_at IS NULL ORDER BY id') as $row) {
+        foreach ($this->db->execute('SELECT id, member_id, area, key, label, created_by FROM approval_bans WHERE removed_at IS NULL ORDER BY id') as $row) {
             $bans[] = self::ban($row);
         }
         return $bans;
     }
 
     public function removeBan(int $id): ?\OpenCCK\Domain\Agent\Ban {
-        $row = $this->db->execute('UPDATE approval_bans SET removed_at = now() WHERE id = ? AND removed_at IS NULL RETURNING id, principal_id, area, key, label, created_by', [$id])->fetchRow();
+        $row = $this->db->execute('UPDATE approval_bans SET removed_at = now() WHERE id = ? AND removed_at IS NULL RETURNING id, member_id, area, key, label, created_by', [$id])->fetchRow();
         return $row === null ? null : self::ban($row);
     }
 
@@ -170,7 +170,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
     private static function ban(array $row): \OpenCCK\Domain\Agent\Ban {
         $int = static fn(string $k): ?int => isset($row[$k]) && is_int($row[$k]) ? $row[$k] : null;
         $str = static fn(string $k): string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : '';
-        return new \OpenCCK\Domain\Agent\Ban($int('id') ?? 0, $int('principal_id'), $str('area'), $str('key'), isset($row['label']) && is_string($row['label']) ? $row['label'] : null, $int('created_by'));
+        return new \OpenCCK\Domain\Agent\Ban($int('id') ?? 0, $int('member_id'), $str('area'), $str('key'), isset($row['label']) && is_string($row['label']) ? $row['label'] : null, $int('created_by'));
     }
 
     public function revokeGrant(int $id): ?Grant {
@@ -192,23 +192,23 @@ final class PostgresApprovalRepository implements ApprovalRepository {
         return $count;
     }
 
-    public function noteNeed(string $area, int $principalId, string $key, string $label): void {
+    public function noteNeed(string $area, int $memberId, string $key, string $label): void {
         $item = json_encode([['key' => $key, 'label' => $label]], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         $this->db->execute(
-            "INSERT INTO grant_requests (area, principal_id, items) VALUES (?, ?, ?::jsonb)
+            "INSERT INTO grant_requests (area, member_id, items) VALUES (?, ?, ?::jsonb)
              ON CONFLICT (area) WHERE status = 'pending' DO UPDATE SET items = grant_requests.items || EXCLUDED.items
              WHERE NOT grant_requests.items @> jsonb_build_array(jsonb_build_object('key', ?::text))",
-            [$area, $principalId, $item, $key],
+            [$area, $memberId, $item, $key],
         );
     }
 
     public function needs(string $area): ?GrantRequest {
-        $row = $this->db->execute("SELECT id, area, principal_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE area = ? AND status = 'pending'", [$area])->fetchRow();
+        $row = $this->db->execute("SELECT id, area, member_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE area = ? AND status = 'pending'", [$area])->fetchRow();
         return $row === null ? null : self::request($row);
     }
 
     public function findNeeds(int $id): ?GrantRequest {
-        $row = $this->db->execute('SELECT id, area, principal_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE id = ?', [$id])->fetchRow();
+        $row = $this->db->execute('SELECT id, area, member_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE id = ?', [$id])->fetchRow();
         return $row === null ? null : self::request($row);
     }
 
@@ -218,7 +218,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
 
     public function closeNeeds(int $id, string $status): ?GrantRequest {
         $row = $this->db->execute(
-            "UPDATE grant_requests SET status = ? WHERE id = ? AND status = 'pending' RETURNING id, area, principal_id, items::text AS items, status, card_chat_id, card_message_id",
+            "UPDATE grant_requests SET status = ? WHERE id = ? AND status = 'pending' RETURNING id, area, member_id, items::text AS items, status, card_chat_id, card_message_id",
             [$status, $id],
         )->fetchRow();
         return $row === null ? null : self::request($row);
@@ -235,7 +235,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
                 $items[] = ['key' => $item['key'], 'label' => $item['label']];
             }
         }
-        return new GrantRequest(self::int($row, 'id'), self::string($row, 'area'), self::int($row, 'principal_id'), $items, self::string($row, 'status'), self::nullable($row, 'card_chat_id'), self::nullable($row, 'card_message_id'));
+        return new GrantRequest(self::int($row, 'id'), self::string($row, 'area'), self::int($row, 'member_id'), $items, self::string($row, 'status'), self::nullable($row, 'card_chat_id'), self::nullable($row, 'card_message_id'));
     }
 
     /** @param array<string, mixed> $row */
@@ -244,7 +244,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
             self::int($row, 'id'),
             self::int($row, 'run_id'),
             self::string($row, 'call_id'),
-            self::int($row, 'principal_id'),
+            self::int($row, 'member_id'),
             self::string($row, 'tool'),
             self::string($row, 'summary'),
             self::nullable($row, 'grant_key'),
@@ -261,7 +261,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
 
     /** @param array<string, mixed> $row */
     private static function grant(array $row): Grant {
-        return new Grant(self::int($row, 'id'), self::int($row, 'principal_id'), self::string($row, 'key'), isset($row['conversation_id']) && is_int($row['conversation_id']) ? $row['conversation_id'] : null, ($row['outside'] ?? false) === true, isset($row['uses']) && is_int($row['uses']) ? $row['uses'] : 0, self::nullable($row, 'label'), isset($row['created']) && is_int($row['created']) ? (new \DateTimeImmutable())->setTimestamp($row['created']) : null);
+        return new Grant(self::int($row, 'id'), self::int($row, 'member_id'), self::string($row, 'key'), isset($row['conversation_id']) && is_int($row['conversation_id']) ? $row['conversation_id'] : null, ($row['outside'] ?? false) === true, isset($row['uses']) && is_int($row['uses']) ? $row['uses'] : 0, self::nullable($row, 'label'), isset($row['created']) && is_int($row['created']) ? (new \DateTimeImmutable())->setTimestamp($row['created']) : null);
     }
 
     /** @param array<string, mixed> $row */

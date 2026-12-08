@@ -10,7 +10,7 @@ use OpenCCK\Test\Support\MemberStoreContract;
 final class InMemoryMemberStoreTest extends MemberStoreContract {
     protected function setUp(): void {
         parent::setUp();
-        $this->principals = new InMemoryMemberRepository();
+        $this->members = new InMemoryMemberRepository();
         $this->externalId = '99';
     }
 }

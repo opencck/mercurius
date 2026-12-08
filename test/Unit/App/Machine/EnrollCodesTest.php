@@ -21,7 +21,7 @@ final class EnrollCodesTest extends AsyncTestCase {
         self::assertMatchesRegularExpression('/^[A-Z2-7]{32}$/', $code);
         self::assertNotSame($code, $codes->issue(1, null, 'chat-1', null));
         self::assertStringNotContainsString($code, serialize($repo));
-        self::assertSame(['principalId' => 1, 'projectId' => null, 'chatId' => 'chat-1', 'threadId' => null], $codes->spend($code));
+        self::assertSame(['memberId' => 1, 'projectId' => null, 'chatId' => 'chat-1', 'threadId' => null], $codes->spend($code));
         self::assertNull($codes->spend($code));
         self::assertNull($codes->spend('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'));
         self::assertNull($codes->spend('not a code'));

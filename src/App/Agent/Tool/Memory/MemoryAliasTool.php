@@ -59,14 +59,14 @@ final class MemoryAliasTool implements Tool {
         if (($args['action'] ?? null) === 'list') {
             return ToolResult::ok($this->aliases->list());
         }
-        if (!$context->principal->isOwner()) {
+        if (!$context->member->isOwner()) {
             return ToolResult::error(t('tool.memory_alias.owner_only'));
         }
         $words = Args::strings($args, 'words');
         if (count($words) < 2) {
             return ToolResult::error(t('app.aliases.too_few'));
         }
-        [$changed, $said] = $this->aliases->add($words, $context->principal->id);
+        [$changed, $said] = $this->aliases->add($words, $context->member->id);
         return $changed ? ToolResult::ok($said) : ToolResult::error($said);
     }
 }

@@ -32,7 +32,7 @@ final class ChatAttachmentsTest extends AsyncTestCase {
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Вижу файл.'), ScriptedLlm::text('Ещё.')]));
         $this->sandbox = new FakeSandbox();
         $intake = new AttachmentIntake($this->stack->channel, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'));
-        $this->stack->chat = new ChatService(new AccessService($this->stack->principals, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, intake: $intake, policies: $this->stack->policies);
+        $this->stack->chat = new ChatService(new AccessService($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->channel, $this->stack->approvalService, intake: $intake, policies: $this->stack->policies);
     }
 
     /** @param list<Attachment> $attachments */

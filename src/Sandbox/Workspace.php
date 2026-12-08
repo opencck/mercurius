@@ -54,25 +54,25 @@ final class Workspace {
         return -$holder % self::OWNER_SPAN;
     }
 
-    public function user(int $principalId): string {
-        if (self::isProject($principalId)) {
-            return 'j' . self::projectOf($principalId);
+    public function user(int $memberId): string {
+        if (self::isProject($memberId)) {
+            return 'j' . self::projectOf($memberId);
         }
-        return $principalId === self::OWNERS ? 'owners' : 'p' . $principalId;
+        return $memberId === self::OWNERS ? 'owners' : 'p' . $memberId;
     }
 
-    public function uid(int $principalId): int {
-        if (self::isProject($principalId)) {
-            return self::PROJECT_UID_BASE + self::projectOf($principalId);
+    public function uid(int $memberId): int {
+        if (self::isProject($memberId)) {
+            return self::PROJECT_UID_BASE + self::projectOf($memberId);
         }
-        return $principalId === self::OWNERS ? self::OWNERS_UID : self::UID_BASE + $principalId;
+        return $memberId === self::OWNERS ? self::OWNERS_UID : self::UID_BASE + $memberId;
     }
 
-    public function home(int $principalId): string {
-        if (self::isProject($principalId)) {
-            return $this->home(self::ownerOf($principalId)) . '/projects/' . self::projectOf($principalId);
+    public function home(int $memberId): string {
+        if (self::isProject($memberId)) {
+            return $this->home(self::ownerOf($memberId)) . '/projects/' . self::projectOf($memberId);
         }
-        return $principalId === self::OWNERS ? $this->root : $this->root . '/' . $this->user($principalId);
+        return $memberId === self::OWNERS ? $this->root : $this->root . '/' . $this->user($memberId);
     }
 
     /**
@@ -80,11 +80,11 @@ final class Workspace {
      *
      * @throws SandboxError
      */
-    public function resolve(int $principalId, string $path): string {
+    public function resolve(int $memberId, string $path): string {
         if (str_contains($path, "\0") || strlen($path) > self::MAX_PATH) {
             throw new SandboxError(t('sandbox.workspace.nedopustimyy_put'));
         }
-        $home = $this->home($principalId);
+        $home = $this->home($memberId);
         $full = str_starts_with($path, '/') ? $path : $home . '/' . $path;
 
         $parts = [];

@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
 final class HistoryScopeTest extends TestCase {
     public function testAllConversationsLeaveOutThoseOfFormerOwners(): void {
         self::assertSame(['', []], PostgresEpisodeRepository::scope(HistoryScope::all()));
-        self::assertSame([' AND c.principal_id <> ALL(?::bigint[])', ['{5,9}']], PostgresEpisodeRepository::scope(HistoryScope::all([5, 9])));
+        self::assertSame([' AND c.member_id <> ALL(?::bigint[])', ['{5,9}']], PostgresEpisodeRepository::scope(HistoryScope::all([5, 9])));
         self::assertSame([' AND c.channel = ? AND c.chat_id = ?', ['telegram', '42']], PostgresEpisodeRepository::scope(HistoryScope::chat('telegram', '42')));
     }
 }

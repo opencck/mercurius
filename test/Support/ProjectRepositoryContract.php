@@ -14,7 +14,7 @@ use OpenCCK\Domain\Repository\ProjectRepository;
  */
 abstract class ProjectRepositoryContract extends AsyncTestCase {
     protected ProjectRepository $projects;
-    protected int $principalId = 1;
+    protected int $memberId = 1;
 
     public function testProjectsAreFoundByNameWhateverTheCase(): void {
         $project = $this->projects->create('Меркурий', 'Агент на сервере');
@@ -47,16 +47,16 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
 
     public function testEachOwnerHasTheirOwnProjectsAndTheAgentOwnerSeesAll(): void {
         $mine = $this->projects->create('Дом', 'мой');
-        $theirs = $this->projects->create('дом', 'пользователя', $this->principalId);
+        $theirs = $this->projects->create('дом', 'пользователя', $this->memberId);
 
         self::assertNull($mine->ownerId);
-        self::assertSame($this->principalId, $theirs->ownerId);
+        self::assertSame($this->memberId, $theirs->ownerId);
         self::assertSame($mine->id, $this->projects->byName('ДОМ')?->id, 'the owner gets their own first');
-        self::assertSame($theirs->id, $this->projects->byName('Дом', $this->principalId)?->id);
-        self::assertSame([$theirs->id], array_map(static fn(Project $p): int => $p->id, $this->projects->all(10, $this->principalId)));
+        self::assertSame($theirs->id, $this->projects->byName('Дом', $this->memberId)?->id);
+        self::assertSame([$theirs->id], array_map(static fn(Project $p): int => $p->id, $this->projects->all(10, $this->memberId)));
         self::assertCount(2, $this->projects->all(10));
         try {
-            $this->projects->create('ДОМ', 'ещё раз', $this->principalId);
+            $this->projects->create('ДОМ', 'ещё раз', $this->memberId);
             self::fail('one name per owner');
         } catch (DomainException) {
         }
@@ -67,40 +67,40 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         $mine = $this->projects->create('Дом', 'мой');
         $this->projects->create('Дача', 'тоже мой');
 
-        self::assertNull($this->projects->memberLevel($mine->id, $this->principalId));
-        self::assertNull($this->projects->byName('Дом', $this->principalId), 'not shared yet');
+        self::assertNull($this->projects->memberLevel($mine->id, $this->memberId));
+        self::assertNull($this->projects->byName('Дом', $this->memberId), 'not shared yet');
 
-        $this->projects->share($mine->id, $this->principalId, 'read', null);
-        $this->projects->share($mine->id, $this->principalId, 'full', null);
+        $this->projects->share($mine->id, $this->memberId, 'read', null);
+        $this->projects->share($mine->id, $this->memberId, 'full', null);
 
-        self::assertSame('full', $this->projects->memberLevel($mine->id, $this->principalId), 'a second share changes the level');
-        self::assertSame([['principalId' => $this->principalId, 'access' => 'full']], $this->projects->members($mine->id));
-        self::assertSame($mine->id, $this->projects->byName('дом', $this->principalId)?->id, 'a shared project is found by its name');
-        self::assertSame([$mine->id], array_map(static fn(Project $p): int => $p->id, $this->projects->all(10, $this->principalId)));
-        self::assertNull($this->projects->byName('Дача', $this->principalId), 'only what was shared');
+        self::assertSame('full', $this->projects->memberLevel($mine->id, $this->memberId), 'a second share changes the level');
+        self::assertSame([['memberId' => $this->memberId, 'access' => 'full']], $this->projects->members($mine->id));
+        self::assertSame($mine->id, $this->projects->byName('дом', $this->memberId)?->id, 'a shared project is found by its name');
+        self::assertSame([$mine->id], array_map(static fn(Project $p): int => $p->id, $this->projects->all(10, $this->memberId)));
+        self::assertNull($this->projects->byName('Дача', $this->memberId), 'only what was shared');
 
-        $own = $this->projects->create('Дом', 'свой', $this->principalId);
-        self::assertSame($own->id, $this->projects->byName('Дом', $this->principalId)?->id, 'their own project of that name comes first');
+        $own = $this->projects->create('Дом', 'свой', $this->memberId);
+        self::assertSame($own->id, $this->projects->byName('Дом', $this->memberId)?->id, 'their own project of that name comes first');
 
-        self::assertTrue($this->projects->unshare($mine->id, $this->principalId));
-        self::assertFalse($this->projects->unshare($mine->id, $this->principalId));
-        self::assertNull($this->projects->memberLevel($mine->id, $this->principalId));
+        self::assertTrue($this->projects->unshare($mine->id, $this->memberId));
+        self::assertFalse($this->projects->unshare($mine->id, $this->memberId));
+        self::assertNull($this->projects->memberLevel($mine->id, $this->memberId));
     }
 
     public function testAProjectPassesToANewOwnerAndTakesThePlaceOfAnEmptyOne(): void {
         // spec: brief/participants.md#доступ-к-проектам-и-передача — a project is handed over with the consent of the one who takes it
         $empty = $this->projects->create('Поиск', '');
         $this->projects->activate('telegram', '-100', $empty->id, '4');
-        $theirs = $this->projects->create('Поиск', 'работа', $this->principalId);
+        $theirs = $this->projects->create('Поиск', 'работа', $this->memberId);
 
         self::assertTrue($this->projects->isEmpty($empty->id));
         self::assertFalse($this->projects->isEmpty($theirs->id));
 
-        $first = $this->projects->offer($theirs->id, $this->principalId, null);
-        $offer = $this->projects->offer($theirs->id, $this->principalId, null);
+        $first = $this->projects->offer($theirs->id, $this->memberId, null);
+        $offer = $this->projects->offer($theirs->id, $this->memberId, null);
         self::assertSame('cancelled', $this->projects->transfer($first->id)?->status, 'a new offer replaces the one that waited');
         self::assertSame([$offer->id], array_map(static fn($t): int => $t->id, $this->projects->offersTo(null)));
-        self::assertSame([], $this->projects->offersTo($this->principalId));
+        self::assertSame([], $this->projects->offersTo($this->memberId));
 
         try {
             $this->projects->setOwner($theirs->id, null);
@@ -120,23 +120,23 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
     public function testRelationsAreKeptPerParticipant(): void {
         $project = $this->projects->create('Меркурий', '');
 
-        self::assertNull($this->projects->relation($project->id, $this->principalId));
-        $this->projects->setRelation($project->id, $this->principalId, 'Главный проект, качество важнее сроков');
-        $this->projects->setRelation($project->id, $this->principalId, 'Главный проект');
+        self::assertNull($this->projects->relation($project->id, $this->memberId));
+        $this->projects->setRelation($project->id, $this->memberId, 'Главный проект, качество важнее сроков');
+        $this->projects->setRelation($project->id, $this->memberId, 'Главный проект');
 
-        self::assertSame('Главный проект', $this->projects->relation($project->id, $this->principalId));
+        self::assertSame('Главный проект', $this->projects->relation($project->id, $this->memberId));
     }
 
     public function testEachForumTopicHasItsOwnProjectAndTheOwnerIsKept(): void {
         $chat = $this->projects->create('Чат', '');
-        $topic = $this->projects->create('Тема', '', $this->principalId);
+        $topic = $this->projects->create('Тема', '', $this->memberId);
 
         $this->projects->activate('telegram', '-100', $chat->id);
         $this->projects->activate('telegram', '-100', $topic->id, '12');
 
         self::assertSame($chat->id, $this->projects->active('telegram', '-100')?->id);
         $active = $this->projects->active('telegram', '-100', '12');
-        self::assertSame([$topic->id, $this->principalId], [$active?->id, $active?->ownerId], 'the owner comes with the active project');
+        self::assertSame([$topic->id, $this->memberId], [$active?->id, $active?->ownerId], 'the owner comes with the active project');
         self::assertNull($this->projects->active('telegram', '-100', '13'));
         $this->projects->activate('telegram', '-100', null, '12');
         self::assertNull($this->projects->active('telegram', '-100', '12'));

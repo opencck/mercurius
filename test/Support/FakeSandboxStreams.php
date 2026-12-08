@@ -16,7 +16,7 @@ use function Amp\delay;
  * the output, which receive() hands out with a short wait.
  */
 final class FakeSandboxStreams implements SandboxStreams {
-    /** @var list<array{int, string, array<string, string>}> principal, command, env of every spawn */
+    /** @var list<array{int, string, array<string, string>}> member, command, env of every spawn */
     public array $spawned = [];
     /** @var list<array<array-key, mixed>> every message written, in order */
     public array $written = [];
@@ -31,14 +31,14 @@ final class FakeSandboxStreams implements SandboxStreams {
     /** answer tools/call after this many seconds */
     public float $callDelay = 0.0;
 
-    public function spawn(int $principalId, SandboxLimits $limits, string $command, array $env, Cancellation $cancellation): string {
+    public function spawn(int $memberId, SandboxLimits $limits, string $command, array $env, Cancellation $cancellation): string {
         $id = 's' . (count($this->spawned) + 1);
-        $this->spawned[] = [$principalId, $command, $env];
+        $this->spawned[] = [$memberId, $command, $env];
         $this->output[$id] = '';
         return $id;
     }
 
-    public function send(int $principalId, SandboxLimits $limits, string $session, string $data, Cancellation $cancellation): void {
+    public function send(int $memberId, SandboxLimits $limits, string $session, string $data, Cancellation $cancellation): void {
         if (isset($this->ended[$session]) || isset($this->closed[$session])) {
             throw new SandboxFailure('Процесс завершился и больше не читает ввод.');
         }
@@ -53,7 +53,7 @@ final class FakeSandboxStreams implements SandboxStreams {
     /** how much output one receive gives at most, as a pipe does; 0 — all there is */
     public int $chunk = 0;
 
-    public function receive(int $principalId, SandboxLimits $limits, string $session, int $wait, Cancellation $cancellation): array {
+    public function receive(int $memberId, SandboxLimits $limits, string $session, int $wait, Cancellation $cancellation): array {
         $until = microtime(true) + (float) min($wait, 1);
         while (($this->output[$session] ?? '') === '' && !isset($this->ended[$session]) && !isset($this->closed[$session]) && microtime(true) < $until) {
             delay(0.01, cancellation: $cancellation);
@@ -71,15 +71,15 @@ final class FakeSandboxStreams implements SandboxStreams {
         return ['stdout' => $out, 'exited' => $end !== null, 'exitCode' => $end[0] ?? null, 'stderr' => $end[1] ?? ''];
     }
 
-    public function close(int $principalId, SandboxLimits $limits, string $session): void {
+    public function close(int $memberId, SandboxLimits $limits, string $session): void {
         $this->closed[$session] = true;
     }
 
     /** @var list<int> holders whose processes were all closed */
     public array $closedAll = [];
 
-    public function closeAll(int $principalId, SandboxLimits $limits): void {
-        $this->closedAll[] = $principalId;
+    public function closeAll(int $memberId, SandboxLimits $limits): void {
+        $this->closedAll[] = $memberId;
     }
 
     /** The server writes a line on its own: a notification or a request. */

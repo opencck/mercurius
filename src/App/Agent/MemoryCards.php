@@ -68,7 +68,7 @@ final class MemoryCards implements CallbackHandler {
         private readonly MemoryStore $store,
         private readonly Channel $channel,
         private readonly OwnerDirectory|string $ownerChatId,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 
@@ -91,7 +91,7 @@ final class MemoryCards implements CallbackHandler {
         // spec: brief/memory.md#постоянное-разрешение — what sleep found, in a participant's memory too, goes to the owner
         $who = $proposal->provenance === Proposal::SLEEP ? null : $this->ownerOf($proposal);
         if ($who !== null) {
-            $chatId = $this->principals->externalId($who, $this->channel->name()) ?? OwnerDirectory::chat($this->ownerChatId);
+            $chatId = $this->members->externalId($who, $this->channel->name()) ?? OwnerDirectory::chat($this->ownerChatId);
         }
         // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — a fact the agent wrote itself comes as a notice the owner
         //       may undo with one press; anything else waits for the owner's decision
@@ -121,7 +121,7 @@ final class MemoryCards implements CallbackHandler {
             return;
         }
         $approve = $match[2] !== 'r';
-        $presser = $this->principals->findByIdentity($callback->channel, $callback->userId);
+        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
         $card = $this->store->proposal((int) $match[1]);
         $kind = $card === null ? null : self::always($card);
         // a standing permission is the owner's to give, and only on a card of sleep
@@ -158,19 +158,19 @@ final class MemoryCards implements CallbackHandler {
 
     /** The participant whose own memory a proposal is about; null — the owner's or a chat's memory. */
     private function ownerOf(Proposal $proposal): ?int {
-        if (preg_match('~^principal:(\d+)$~', $proposal->scope, $m) !== 1) {
+        if (preg_match('~^member:(\d+)$~', $proposal->scope, $m) !== 1) {
             return null;
         }
-        $principal = $this->principals->find((int) $m[1]);
-        return $principal === null || $principal->isOwner() ? null : $principal->id;
+        $member = $this->members->find((int) $m[1]);
+        return $member === null || $member->isOwner() ? null : $member->id;
     }
 
     /** The owner undoes a fact the agent wrote: it is forgotten, as by /forget. */
     private function forgetWritten(IncomingCallback $callback, int $factId): void {
-        $presser = $this->principals->findByIdentity($callback->channel, $callback->userId);
+        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
         $scope = $this->store->fact($factId)?->scope;
         // the owner forgets any fact; a participant — one of their own memory
-        $mine = $presser !== null && $scope === \Mercurius\Memory\App\Audience::principal($presser->id);
+        $mine = $presser !== null && $scope === \Mercurius\Memory\App\Audience::member($presser->id);
         if ($presser === null || (!$presser->isOwner() && !$mine)) {
             $this->channel->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
             return;
@@ -184,7 +184,7 @@ final class MemoryCards implements CallbackHandler {
 
     /** The owner decides any proposal; a participant only one of their own memory. */
     private function mayDecide(IncomingCallback $callback, int $id): bool {
-        $presser = $this->principals->findByIdentity($callback->channel, $callback->userId);
+        $presser = $this->members->findByIdentity($callback->channel, $callback->userId);
         if ($presser !== null && $presser->isOwner()) {
             return true;
         }
@@ -239,7 +239,7 @@ final class MemoryCards implements CallbackHandler {
             t('agent.memory_cards.pamyat_predlozhenie_predlozhil_gde_budet'),
             $proposal->id,
             $what,
-            $this->who($proposal->principalId),
+            $this->who($proposal->memberId),
             $this->place($proposal->scope),
             $text,
             SecretMasker::mask($proposal->reason),
@@ -261,7 +261,7 @@ final class MemoryCards implements CallbackHandler {
         if ($proposal->provenance !== null && $proposal->provenance !== '') {
             $lines .= "\n" . sprintf(t('agent.memory_cards.provenance'), t('memory.provenance.' . $proposal->provenance));
         }
-        $person = $this->ownerOf($proposal) ?? $this->principals->owner()?->id;
+        $person = $this->ownerOf($proposal) ?? $this->members->owner()?->id;
         if ($this->days === null || $person === null) {
             return $lines;
         }
@@ -275,24 +275,24 @@ final class MemoryCards implements CallbackHandler {
         return $lines . "\n" . sprintf(t($key), $days, \Mercurius\Memory\App\Corroboration::WINDOW_DAYS);
     }
 
-    private function who(?int $principalId): string {
-        if ($principalId === null) {
+    private function who(?int $memberId): string {
+        if ($memberId === null) {
             return t('agent.memory_cards.agent');
         }
-        $principal = $this->principals->find($principalId);
-        if ($principal === null) {
-            return sprintf(t('agent.memory_cards.uchastnik'), $principalId);
+        $member = $this->members->find($memberId);
+        if ($member === null) {
+            return sprintf(t('agent.memory_cards.uchastnik'), $memberId);
         }
-        return $principal->isOwner() ? t('agent.memory_cards.agent_v_razgovore_s_vami') : sprintf(t('agent.memory_cards.agent_v_razgovore_s'), $principal->displayName ?? ('#' . $principalId));
+        return $member->isOwner() ? t('agent.memory_cards.agent_v_razgovore_s_vami') : sprintf(t('agent.memory_cards.agent_v_razgovore_s'), $member->displayName ?? ('#' . $memberId));
     }
 
     private function place(string $scope): string {
         if ($scope === Audience::OWNER) {
             return t('agent.memory_cards.vasha_pamyat_tolko_vam_v');
         }
-        if (str_starts_with($scope, 'principal:')) {
-            $id = (int) substr($scope, strlen('principal:'));
-            $name = $this->principals->find($id)->displayName ?? ('#' . $id);
+        if (str_starts_with($scope, 'member:')) {
+            $id = (int) substr($scope, strlen('member:'));
+            $name = $this->members->find($id)->displayName ?? ('#' . $id);
             return sprintf(t('agent.memory_cards.lichnaya_pamyat_uchastnika'), $name);
         }
         $chat = explode(':', $scope, 3);

@@ -63,7 +63,7 @@ final class Checkpoints {
     ) {}
 
     /** A snapshot before the first change of the run; later calls of the same run do nothing. Never throws. */
-    public function ensure(int $principalId, SandboxLimits $limits, int $runId, Cancellation $cancellation): void {
+    public function ensure(int $memberId, SandboxLimits $limits, int $runId, Cancellation $cancellation): void {
         if (isset($this->taken[$runId])) {
             return;
         }
@@ -72,15 +72,15 @@ final class Checkpoints {
             unset($this->taken[array_key_first($this->taken)]);
         }
         try {
-            $this->take($principalId, $limits, 'before run ' . $runId, $cancellation);
+            $this->take($memberId, $limits, 'before run ' . $runId, $cancellation);
         } catch (Throwable $e) {
             $this->logger->notice('Checkpoint was not taken', ['run' => $runId, 'error' => $e::class]);
         }
     }
 
-    public function take(int $principalId, SandboxLimits $limits, string $reason, Cancellation $cancellation): CommandOutcome {
+    public function take(int $memberId, SandboxLimits $limits, string $reason, Cancellation $cancellation): CommandOutcome {
         $message = self::quote(preg_replace('~[^\w .:-]~u', '', $reason) ?? 'snapshot');
-        return $this->git($principalId, $limits, 'add -A && { ' . self::dropScript(self::MAX_FILE_KB) . '; ' . self::GIT . ' -c user.name=mercurius -c user.email=checkpoint@mercurius commit -q -m ' . $message . '; } || true; '
+        return $this->git($memberId, $limits, 'add -A && { ' . self::dropScript(self::MAX_FILE_KB) . '; ' . self::GIT . ' -c user.name=mercurius -c user.email=checkpoint@mercurius commit -q -m ' . $message . '; } || true; '
             . self::trimScript(self::KEEP) . '; ' . self::capScript(self::MAX_STORE_KB), $cancellation);
     }
 
@@ -123,18 +123,18 @@ final class Checkpoints {
             . 'g update-ref HEAD "$p" && { g reflog expire --expire=now --all 2>/dev/null; g gc --prune=now -q 2>/dev/null; true; }; fi';
     }
 
-    public function list(int $principalId, SandboxLimits $limits, Cancellation $cancellation): CommandOutcome {
-        return $this->git($principalId, $limits, "log -n 20 --format='%h %ci %s' 2>/dev/null || echo none", $cancellation, false);
+    public function list(int $memberId, SandboxLimits $limits, Cancellation $cancellation): CommandOutcome {
+        return $this->git($memberId, $limits, "log -n 20 --format='%h %ci %s' 2>/dev/null || echo none", $cancellation, false);
     }
 
-    public function diff(int $principalId, SandboxLimits $limits, string $id, Cancellation $cancellation): CommandOutcome {
-        return $this->git($principalId, $limits, 'diff --stat ' . self::quote($id) . ' 2>&1 | tail -50', $cancellation, false);
+    public function diff(int $memberId, SandboxLimits $limits, string $id, Cancellation $cancellation): CommandOutcome {
+        return $this->git($memberId, $limits, 'diff --stat ' . self::quote($id) . ' 2>&1 | tail -50', $cancellation, false);
     }
 
     /** Takes what is there now first, so the restore itself can be undone; then the files of the snapshot. */
-    public function restore(int $principalId, SandboxLimits $limits, string $id, ?string $path, Cancellation $cancellation): CommandOutcome {
-        $this->take($principalId, $limits, 'before restore of ' . $id, $cancellation);
-        return $this->git($principalId, $limits, 'checkout ' . self::quote($id) . ' -- ' . self::quote($path ?? '.') . ' 2>&1', $cancellation, false);
+    public function restore(int $memberId, SandboxLimits $limits, string $id, ?string $path, Cancellation $cancellation): CommandOutcome {
+        $this->take($memberId, $limits, 'before restore of ' . $id, $cancellation);
+        return $this->git($memberId, $limits, 'checkout ' . self::quote($id) . ' -- ' . self::quote($path ?? '.') . ' 2>&1', $cancellation, false);
     }
 
     /** A hash of a snapshot: hex, 4 to 40 characters, nothing an option could hide in. */
@@ -159,7 +159,7 @@ final class Checkpoints {
     /** the config of the snapshot store, written anew before every command: filters and the like set there are gone */
     private const CONFIG = "printf '[core]\\n\\trepositoryformatversion = 0\\n\\tbare = false\\n' > " . self::DIR . '/config';
 
-    private function git(int $principalId, SandboxLimits $limits, string $command, Cancellation $cancellation, bool $init = true): CommandOutcome {
+    private function git(int $memberId, SandboxLimits $limits, string $command, Cancellation $cancellation, bool $init = true): CommandOutcome {
         $setup = '';
         if ($init) {
             // the excludes are written anew every time: a store made under an older list follows the present one
@@ -167,7 +167,7 @@ final class Checkpoints {
                 . '; } && mkdir -p ' . self::DIR . "/info && printf '" . self::excludes() . "\\n' > " . self::DIR . '/info/exclude && ';
         }
         $setup .= '{ [ ! -d ' . self::DIR . ' ] || ' . self::CONFIG . '; } && ';
-        return $this->sandbox->exec($principalId, $limits, 'checkpoint-' . bin2hex(random_bytes(4)), $setup . self::GIT . ' ' . $command, '.', self::SECONDS, $cancellation);
+        return $this->sandbox->exec($memberId, $limits, 'checkpoint-' . bin2hex(random_bytes(4)), $setup . self::GIT . ' ' . $command, '.', self::SECONDS, $cancellation);
     }
 
     /** POSIX single quotes for the sandbox shell, whatever runs this. */

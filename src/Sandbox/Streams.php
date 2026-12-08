@@ -16,7 +16,7 @@ use function Mercurius\I18n\t;
  * spec: brief/agent-loop.md#песочница — the streaming API of the executor (stdio MCP servers run on it)
  */
 final class Streams {
-    public const PER_PRINCIPAL = 4;
+    public const PER_MEMBER = 4;
     /** in each pool: the members' processes and the MCP servers' are counted apart */
     public const TOTAL = 32;
     /** holders from here on are the processes of MCP servers */
@@ -39,8 +39,8 @@ final class Streams {
     ) {}
 
     /** @return self::POOL_* the count a holder's sessions go into */
-    public static function pool(int $principalId): string {
-        return $principalId >= self::MCP_BASE ? self::POOL_MCP : self::POOL_MEMBERS;
+    public static function pool(int $memberId): string {
+        return $memberId >= self::MCP_BASE ? self::POOL_MCP : self::POOL_MEMBERS;
     }
 
     /**
@@ -48,25 +48,25 @@ final class Streams {
      *                                     process, never into its arguments, which other users could see in /proc
      * @throws SandboxError
      */
-    public function spawn(int $principalId, SandboxLimits $limits, string $command, string $cwd, array $env): string {
+    public function spawn(int $memberId, SandboxLimits $limits, string $command, string $cwd, array $env): string {
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — MCP servers have a count of their own
-        $pool = self::pool($principalId);
-        if (count(array_filter($this->sessions, static fn(StreamSession $s): bool => self::pool($s->principalId) === $pool)) >= self::TOTAL) {
+        $pool = self::pool($memberId);
+        if (count(array_filter($this->sessions, static fn(StreamSession $s): bool => self::pool($s->memberId) === $pool)) >= self::TOTAL) {
             throw new SandboxError(sprintf(t('sandbox.streams.too_many'), self::TOTAL), 429);
         }
-        $own = count(array_filter($this->sessions, static fn(StreamSession $s): bool => $s->principalId === $principalId));
-        if ($own >= self::PER_PRINCIPAL) {
-            throw new SandboxError(sprintf(t('sandbox.streams.too_many'), self::PER_PRINCIPAL), 429);
+        $own = count(array_filter($this->sessions, static fn(StreamSession $s): bool => $s->memberId === $memberId));
+        if ($own >= self::PER_MEMBER) {
+            throw new SandboxError(sprintf(t('sandbox.streams.too_many'), self::PER_MEMBER), 429);
         }
         CommandRunner::checkEnv($env);
-        $this->users->ensure($principalId);
+        $this->users->ensure($memberId);
         $id = bin2hex(random_bytes(16));
-        $base = $this->runner->baseEnv($principalId);
+        $base = $this->runner->baseEnv($memberId);
         $this->sessions[$id] = new StreamSession(
             $id,
-            $principalId,
-            $this->runner->streamArgv($principalId, $limits, $cwd),
-            $this->workspace->home($principalId),
+            $memberId,
+            $this->runner->streamArgv($memberId, $limits, $cwd),
+            $this->workspace->home($memberId),
             $base + $env,
             self::BUFFER_BYTES,
             prelude: CommandRunner::input($command),
@@ -75,8 +75,8 @@ final class Streams {
     }
 
     /** @throws SandboxError */
-    public function send(int $principalId, string $id, string $data): void {
-        $this->session($principalId, $id)->send($data);
+    public function send(int $memberId, string $id, string $data): void {
+        $this->session($memberId, $id)->send($data);
     }
 
     /**
@@ -84,17 +84,17 @@ final class Streams {
      * @return array{stdout: string, exited: bool, exit_code: ?int, stderr: string}
      * @throws SandboxError
      */
-    public function receive(int $principalId, string $id, int $max, float $wait): array {
-        $received = $this->session($principalId, $id)->receive(min($max, self::RECEIVE_MAX), min($wait, (float) self::WAIT_MAX));
+    public function receive(int $memberId, string $id, int $max, float $wait): array {
+        $received = $this->session($memberId, $id)->receive(min($max, self::RECEIVE_MAX), min($wait, (float) self::WAIT_MAX));
         if ($received['exited']) {
-            $this->close($principalId, $id);
+            $this->close($memberId, $id);
         }
         return $received;
     }
 
-    public function close(int $principalId, string $id): bool {
+    public function close(int $memberId, string $id): bool {
         $session = $this->sessions[$id] ?? null;
-        if ($session === null || $session->principalId !== $principalId) {
+        if ($session === null || $session->memberId !== $memberId) {
             return false;
         }
         unset($this->sessions[$id]);
@@ -107,10 +107,10 @@ final class Streams {
      *
      * spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — orphans are cleared before a new start
      */
-    public function closeAll(int $principalId): int {
+    public function closeAll(int $memberId): int {
         $closed = 0;
         foreach ($this->sessions as $id => $session) {
-            if ($session->principalId === $principalId) {
+            if ($session->memberId === $memberId) {
                 unset($this->sessions[$id]);
                 $session->stop();
                 $closed++;
@@ -145,10 +145,10 @@ final class Streams {
     }
 
     /** @throws SandboxError */
-    private function session(int $principalId, string $id): StreamSession {
+    private function session(int $memberId, string $id): StreamSession {
         $session = $this->sessions[$id] ?? null;
         // someone else's session looks the same as a missing one
-        if ($session === null || $session->principalId !== $principalId) {
+        if ($session === null || $session->memberId !== $memberId) {
             throw new SandboxError(t('sandbox.streams.no_session'), 404);
         }
         return $session;

@@ -79,8 +79,8 @@ final class ServerConsole {
     }
 
     /** The entry a call names, as the caller reaches it from the run; null — none. */
-    public function target(string $serverName, Member $principal, ?string $context): ?SshTarget {
-        return $this->entries->find($serverName, $principal->id, $context);
+    public function target(string $serverName, Member $member, ?string $context): ?SshTarget {
+        return $this->entries->find($serverName, $member->id, $context);
     }
 
     /**
@@ -90,13 +90,13 @@ final class ServerConsole {
      * @param string|null $stdin what the command reads: data, never a reason to classify it otherwise
      * @return array{bool, string} success and the text for the model (already masked)
      */
-    public function run(Member $principal, ?int $runId, string $serverName, string $command, int $timeout, Cancellation $cancellation, bool $approved = false, ?string $context = null, #[SensitiveParameter] ?string $stdin = null): array {
-        $target = $this->target($serverName, $principal, $context);
+    public function run(Member $member, ?int $runId, string $serverName, string $command, int $timeout, Cancellation $cancellation, bool $approved = false, ?string $context = null, #[SensitiveParameter] ?string $stdin = null): array {
+        $target = $this->target($serverName, $member, $context);
         if ($target === null) {
             return [false, sprintf(t('server.server_console.servera_net_v_reestre'), $serverName)];
         }
         $class = $this->classify($command, $target->key);
-        $record = self::record($principal, $runId, $target, SecretMasker::mask($command), $class->class);
+        $record = self::record($member, $runId, $target, SecretMasker::mask($command), $class->class);
         if ($class->class === Classification::NEVER && !$approved) {
             $this->journal(['event' => 'refused', 'error' => $class->reason] + $record);
             return [false, sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), $class->reason)];
@@ -110,8 +110,8 @@ final class ServerConsole {
      *
      * @return array{bool, string}
      */
-    public function runPrepared(Member $principal, ?int $runId, string $serverName, string $journalled, string $class, string $command, #[SensitiveParameter] ?string $stdin, int $timeout, Cancellation $cancellation, ?string $context = null): array {
-        $target = $this->target($serverName, $principal, $context);
+    public function runPrepared(Member $member, ?int $runId, string $serverName, string $journalled, string $class, string $command, #[SensitiveParameter] ?string $stdin, int $timeout, Cancellation $cancellation, ?string $context = null): array {
+        $target = $this->target($serverName, $member, $context);
         if ($target === null) {
             return [false, sprintf(t('server.server_console.servera_net_v_reestre'), $serverName)];
         }
@@ -119,11 +119,11 @@ final class ServerConsole {
         if ($stdin !== null) {
             $args['stdin'] = $stdin;
         }
-        return $this->go($target, self::record($principal, $runId, $target, SecretMasker::mask($journalled), $class), $args, $timeout, $cancellation, true);
+        return $this->go($target, self::record($member, $runId, $target, SecretMasker::mask($journalled), $class), $args, $timeout, $cancellation, true);
     }
 
     /**
-     * @param array{principal: ?int, run: ?int, server: string, command: string, class: string, exit: ?int, ms: ?int, error: ?string} $record
+     * @param array{member: ?int, run: ?int, server: string, command: string, class: string, exit: ?int, ms: ?int, error: ?string} $record
      * @param array<string, mixed> $args
      * @return array{bool, string}
      */
@@ -199,12 +199,12 @@ final class ServerConsole {
             : sprintf(t('server.server_console.server_esche_ne_znakom_vladeltsu'), $name, $e->fingerprint);
     }
 
-    /** @return array{principal: ?int, run: ?int, server: string, command: string, class: string, exit: ?int, ms: ?int, error: ?string} */
-    private static function record(Member $principal, ?int $runId, SshTarget $target, string $command, string $class): array {
-        return ['principal' => $principal->id, 'run' => $runId, 'server' => $target->key, 'command' => $command, 'class' => $class, 'exit' => null, 'ms' => null, 'error' => null];
+    /** @return array{member: ?int, run: ?int, server: string, command: string, class: string, exit: ?int, ms: ?int, error: ?string} */
+    private static function record(Member $member, ?int $runId, SshTarget $target, string $command, string $class): array {
+        return ['member' => $member->id, 'run' => $runId, 'server' => $target->key, 'command' => $command, 'class' => $class, 'exit' => null, 'ms' => null, 'error' => null];
     }
 
-    /** @param array{principal: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
+    /** @param array{member: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string} $record */
     private function journal(array $record): bool {
         try {
             $this->audit->append($record);

@@ -30,7 +30,7 @@ final class MachineConnectToolTest extends TestCase {
     private const KEY = 'SHA256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
     private InMemoryMachineRepository $machines;
-    private InMemoryMemberRepository $principals;
+    private InMemoryMemberRepository $members;
     private InMemoryConversationRepository $conversations;
     private FakeChannel $channel;
     private Member $owner;
@@ -38,14 +38,14 @@ final class MachineConnectToolTest extends TestCase {
 
     protected function setUp(): void {
         $this->machines = new InMemoryMachineRepository();
-        $this->principals = new InMemoryMemberRepository();
+        $this->members = new InMemoryMemberRepository();
         $this->conversations = new InMemoryConversationRepository();
         $this->channel = new FakeChannel();
-        $this->owner = $this->principals->ensureOwner('telegram', '42', 'Owner');
-        $roman = $this->principals->createVisitor('telegram', '77', 'Roman');
+        $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
+        $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         // spec: brief/connections.md#права-и-принадлежность — a participant connects machines with the permission machines
         $role = Role::define('maker', 'Maker', 25, [Permission::Tools, Permission::Machines]);
-        $this->roman = $this->principals->decideVisitor($roman->id, $role, MemberStatus::Active) ?? $roman;
+        $this->roman = $this->members->decideVisitor($roman->id, $role, MemberStatus::Active) ?? $roman;
     }
 
     protected function tearDown(): void {
@@ -53,7 +53,7 @@ final class MachineConnectToolTest extends TestCase {
     }
 
     private function tool(?string $server = 'https://agent.example', ?string $key = self::KEY): MachineConnectTool {
-        return new MachineConnectTool(new EnrollCodes($this->machines), $this->conversations, $this->principals, $this->channel, 'telegram', $server, $key, new ConnectRelease('84e5892', null, []));
+        return new MachineConnectTool(new EnrollCodes($this->machines), $this->conversations, $this->members, $this->channel, 'telegram', $server, $key, new ConnectRelease('84e5892', null, []));
     }
 
     private function context(Member $who, int $conversation): ToolContext {
@@ -99,7 +99,7 @@ final class MachineConnectToolTest extends TestCase {
         self::assertStringNotContainsString('--code', $sends[1][2], 'the group gets only a notice');
         // the code is bound to the project and to the chat where it was asked
         $code = $this->codeIn($sends[0][2]);
-        self::assertSame(['principalId' => $this->roman->id, 'projectId' => 5, 'chatId' => '-100', 'threadId' => '7'], (new EnrollCodes($this->machines))->spend($code));
+        self::assertSame(['memberId' => $this->roman->id, 'projectId' => 5, 'chatId' => '-100', 'threadId' => '7'], (new EnrollCodes($this->machines))->spend($code));
     }
 
     public function testGivingACodeIsIrreversibleAndGrantedPerContext(): void {
@@ -139,7 +139,7 @@ final class MachineConnectToolTest extends TestCase {
 
     public function testWithoutThePermissionTheCodeIsNotGiven(): void {
         $conversation = $this->conversations->openConversation($this->roman->id, 'telegram', '77');
-        $plain = $this->principals->setRole($this->roman->id, Role::user(), MemberStatus::Active);
+        $plain = $this->members->setRole($this->roman->id, Role::user(), MemberStatus::Active);
         self::assertNotNull($plain);
 
         $result = $this->tool()->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:' . $plain->id], $this->context($plain, $conversation));

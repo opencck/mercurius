@@ -30,7 +30,7 @@ final class SpendingTool implements Tool {
         /** finds the run that wrote a message of the chat */
         private readonly ?\OpenCCK\Domain\Repository\RunMessageRepository $messages = null,
         private readonly ?\OpenCCK\Domain\Repository\ConversationRepository $conversations = null,
-        private readonly ?\OpenCCK\Domain\Repository\MemberRepository $principals = null,
+        private readonly ?\OpenCCK\Domain\Repository\MemberRepository $members = null,
         /** the owner's zone: periods are their days */
         private readonly string $timezone = 'UTC',
     ) {}
@@ -104,16 +104,16 @@ final class SpendingTool implements Tool {
             return ToolResult::error(t('tool.spending.bad_date'));
         }
         $scope = [];
-        $principal = null;
-        if (!$context->principal->isOwner()) {
-            $principal = $context->principal->id;
-            $scope[] = $context->principal->displayName ?? ('#' . $context->principal->id);
+        $member = null;
+        if (!$context->member->isOwner()) {
+            $member = $context->member->id;
+            $scope[] = $context->member->displayName ?? ('#' . $context->member->id);
         } elseif (($name = trim(Args::string($args, 'participant') ?? '')) !== '') {
             $found = $this->person($name);
             if ($found === null) {
                 return ToolResult::error(sprintf(t('tool.spending.no_participant'), $name));
             }
-            $principal = $found->id;
+            $member = $found->id;
             $scope[] = $found->displayName ?? ('#' . $found->id);
         }
         $place = null;
@@ -125,7 +125,7 @@ final class SpendingTool implements Tool {
             $place = [$meta->channel, $meta->chatId, $meta->threadId];
             $scope[] = $meta->threadId === '' ? t('tool.spending.this_chat') : t('tool.spending.this_topic');
         }
-        $query = new \OpenCCK\Domain\Agent\SpendQuery($by, $from, $to, $principal, $place);
+        $query = new \OpenCCK\Domain\Agent\SpendQuery($by, $from, $to, $member, $place);
         return ToolResult::ok($this->reports->breakdown($query, implode(', ', $scope)));
     }
 
@@ -140,7 +140,7 @@ final class SpendingTool implements Tool {
 
     private function person(string $name): ?\OpenCCK\Domain\Entity\Member {
         $key = mb_strtolower(ltrim($name, '#@'));
-        $people = $this->principals?->all() ?? [];
+        $people = $this->members?->all() ?? [];
         foreach ($people as $p) {
             if ((ctype_digit($key) && $p->id === (int) $key) || mb_strtolower($p->displayName ?? '') === $key) {
                 return $p;
@@ -172,7 +172,7 @@ final class SpendingTool implements Tool {
         if ($action === 'breakdown') {
             return $this->breakdown($args, $context);
         }
-        $owner = $context->principal->isOwner();
+        $owner = $context->member->isOwner();
         if ($action !== 'run' && !$owner) {
             return ToolResult::error(t('tool.spending.obschiy_rashod_vidit_tolko_vladelets'));
         }
@@ -205,7 +205,7 @@ final class SpendingTool implements Tool {
             $prefix = sprintf(t('tool.spending.soobschenie_napisal_zapusk'), $messageId, $found);
         }
         $run = $this->runs->find($runId);
-        if ($run === null || (!$owner && $run->principalId !== $context->principal->id)) {
+        if ($run === null || (!$owner && $run->memberId !== $context->member->id)) {
             return ToolResult::error(sprintf(t('tool.spending.zapuska_net'), $runId));
         }
         $summary = $prefix . ($runId === $context->runId

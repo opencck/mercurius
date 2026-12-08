@@ -34,7 +34,7 @@ final class ProjectPolicies {
     public function __construct(
         private readonly ProjectPolicyRepository $repository,
         private readonly ProjectRepository $projects,
-        private readonly MemberRepository $principals,
+        private readonly MemberRepository $members,
         private readonly PolicyService $policies,
         /** @var \Closure(ParticipantPolicy): list<string> the registered tools a policy allows */
         private readonly \Closure $names,
@@ -44,8 +44,8 @@ final class ProjectPolicies {
 
     /** The ceiling: the rights of the project's owner. */
     public function ceiling(Project $project): ParticipantPolicy {
-        $owner = $project->ownerId === null ? null : $this->principals->find($project->ownerId);
-        return $owner === null ? $this->policies->owner() : $this->policies->forPrincipal($owner);
+        $owner = $project->ownerId === null ? null : $this->members->find($project->ownerId);
+        return $owner === null ? $this->policies->owner() : $this->policies->forMember($owner);
     }
 
     /** The project's rights now: its own capped by its owner's, or its owner's when it has none. */
@@ -175,7 +175,7 @@ final class ProjectPolicies {
                 continue;
             }
             $this->logger->info('Project policy narrowed under its owner', ['project' => $id, 'changes' => count($changes)]);
-            $owner = $project->ownerId === null ? $this->principals->owner() : $this->principals->find($project->ownerId);
+            $owner = $project->ownerId === null ? $this->members->owner() : $this->members->find($project->ownerId);
             if ($owner !== null) {
                 $this->inbox?->tell($owner, sprintf(t('project.policy.narrowed'), $project->name, implode('; ', $changes)));
             }

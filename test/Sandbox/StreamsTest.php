@@ -30,11 +30,11 @@ final class StreamsTest extends SandboxTestCase {
     }
 
     /** @return string everything the session printed within $seconds */
-    private function collect(int $principal, string $id, float $seconds): string {
+    private function collect(int $member, string $id, float $seconds): string {
         $out = '';
         $until = microtime(true) + $seconds;
         while (microtime(true) < $until) {
-            $got = $this->streams->receive($principal, $id, 65536, 0.5);
+            $got = $this->streams->receive($member, $id, 65536, 0.5);
             $out .= $got['stdout'];
             if ($got['exited']) {
                 break;
@@ -93,7 +93,7 @@ final class StreamsTest extends SandboxTestCase {
         } catch (SandboxError $e) {
             self::assertSame(404, $e->status);
         }
-        for ($i = 1; $i < Streams::PER_PRINCIPAL; $i++) {
+        for ($i = 1; $i < Streams::PER_MEMBER; $i++) {
             $this->streams->spawn(905, self::limits(), 'sleep 30', '.', []);
         }
         $this->expectException(SandboxError::class);
