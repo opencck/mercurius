@@ -18,7 +18,7 @@ use function Mercurius\I18n\t;
  * to one to hear what is said in its chats and topics, and may make it its working project — then its tasks run in
  * that project, with the browser, mail, secrets and skills of the project, until it leaves.
  *
- * spec: brief/network.md#проект-как-канал-для-агентов
+ * spec: brief/network.md#слежение-за-проектом
  */
 final class ProjectWatch {
     /** the chats of agents: the place of the working project of an agent is `a2a-<agent>` there */

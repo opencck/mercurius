@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Where a member is reached when no chat is given.
  *
- * spec: brief/channels.md#домашний-канал
+ * spec: brief/channels.md#домашний-мессенджер
  */
 final class HomeMessengerTest extends TestCase {
     public function testTelegramByDefault(): void {

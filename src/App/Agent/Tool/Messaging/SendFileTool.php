@@ -133,7 +133,7 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
             //       the messenger's (for Telegram: 50 MB of the cloud Bot API, 2000 MB of a local one)
             $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'send-' . bin2hex(random_bytes(8));
             try {
-                // spec: brief/channels.md#возможности-канала — and no more than the channel of this chat takes
+                // spec: brief/channels.md#возможности-мессенджера — and no more than the channel of this chat takes
                 $limit = min($this->messenger->uploadLimit(), \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chat)->uploadLimitBytes);
                 try {
                     $size = $this->sandbox->fetchTo($this->holder($args, $context), $limits, $path, $limit, $local, $context->cancellation);

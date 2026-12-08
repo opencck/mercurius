@@ -102,7 +102,7 @@ final class AttachmentIntake {
         $total = 0;
         $outside = false;
         $call = new \OpenCCK\Infrastructure\Media\MediaCall($conversationId, null, $cancellation);
-        // spec: brief/channels.md#возможности-канала — no file bigger than the channel of the chat gives is asked of it
+        // spec: brief/channels.md#возможности-мессенджера — no file bigger than the channel of the chat gives is asked of it
         $maxFile = min($this->maxFile, \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $message->chatId)->downloadLimitBytes);
         foreach (array_values($files) as $i => $attachment) {
             // only the member's own voice is their words; anything else — and anything not processed — is data

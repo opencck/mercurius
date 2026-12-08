@@ -234,7 +234,7 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         self::assertStringContainsString('25 МБ', $result->text, 'the application holds a file in memory: larger ones need streaming');
     }
 
-    /** spec: brief/channels.md#возможности-канала — a file is not asked of a channel that does not give one so big */
+    /** spec: brief/channels.md#возможности-мессенджера — a file is not asked of a channel that does not give one so big */
     public function testAFileOverTheDownloadLimitOfTheChannelIsNotAsked(): void {
         $this->messenger->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 5_000_000);
         $this->messenger->downloads['f1'] = 'x';

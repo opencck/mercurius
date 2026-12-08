@@ -9,7 +9,7 @@ namespace OpenCCK\App\Service;
  * member, the notice about memory rules. The setting `HOME_MESSENGER` names it; without it — Telegram, when it is
  * connected, otherwise the first connected channel.
  *
- * spec: brief/channels.md#домашний-канал — a setting, not the name of Telegram in the code
+ * spec: brief/channels.md#домашний-мессенджер — a setting, not the name of Telegram in the code
  */
 final class HomeMessenger {
     /** the home when the setting names none: the spec's default while it is connected */
@@ -51,7 +51,7 @@ final class HomeMessenger {
      * The private chat to write a person in: the messenger asked for, else the one they wrote from last, else the home
      * one, else any messenger of theirs (not the agent network, not MCP). Null — no account there (or none at all).
      *
-     * spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
+     * spec: brief/channels.md#домашний-мессенджер — the main messenger of a person is the one they wrote from last
      *
      * @return array{0: string, 1: string}|null the channel and the chat
      */

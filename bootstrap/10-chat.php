@@ -255,7 +255,7 @@ $recipients->useRecorder(static function (string $chat, ?string $thread, string 
     );
 });
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($members, $messenger, $messageRelays, $homeMessenger, $sandbox, $peerNetwork, $recipients));
-// spec: brief/operations.md#второй-канал-websocket-api — keys of members for the WebSocket API
+// spec: brief/operations.md#второй-мессенджер-websocket-api — keys of members for the WebSocket API
 $apiKeys = new \OpenCCK\App\Api\ApiKeys(new \OpenCCK\Infrastructure\Repository\PostgresApiKeyRepository($db), $members);
 /**
  * @var (\Closure(\DateTimeImmutable): list<array{peer: string, model: string, calls: int, tokens: int, usd: float}>)|null $givenUsage
@@ -312,7 +312,7 @@ $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $agentOwnerAccounts,
 );
 $chat->useLinks($accountLinks);
-// spec: brief/channels.md#домашний-канал — the messenger a person wrote from last is where they are reached
+// spec: brief/channels.md#домашний-мессенджер — the messenger a person wrote from last is where they are reached
 $chat->useSeen($members->seen(...));
 // spec: brief/channels.md#поток-проекта-в-нескольких-местах — a project with several places gets everything in each
 $projectMirror = new \OpenCCK\App\Service\ProjectMirror(
@@ -603,9 +603,9 @@ $presses = new CallbackRouter($messenger, $agentOwnerDirectory, [\OpenCCK\App\Im
 
 $botId = (int) explode(':', $telegram->token(), 2)[0];
 $parser = new UpdateParser($botId, allowBots: true);
-// spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — a text Telegram split at 4096 characters is glued back (2 s, as hermes)
+// spec: brief/channels.md#мессенджер-необязательные-возможности-и-разрезанные-тексты — a text Telegram split at 4096 characters is glued back (2 s, as hermes)
 $dispatcher = new ChatDispatcher($chat, $logger, callbacks: $presses, memberships: new \OpenCCK\App\Service\MembershipRouter([$groupGate, $publicChannelRegistry]), posts: $publicChannelRegistry, splitDelay: 2.0);
-// spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — updates taken are kept a day in the database:
+// spec: brief/channels.md#мессенджер-необязательные-возможности-и-разрезанные-тексты — updates taken are kept a day in the database:
 // a redelivery after a restart is not run twice
 $seenUpdates = new \OpenCCK\Infrastructure\Repository\PostgresSeenUpdates($db);
 $deduplicator = new Deduplicator(firstSeen: $seenUpdates->fresh(...));

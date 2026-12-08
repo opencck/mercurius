@@ -129,11 +129,11 @@
 | М-13 | поток места | `PlaceStream` | Право соседа слушать место и писать в него | brief/network.md, потоки мест | `PlaceStream`, `place_streams`, `/stream`, `/streams` |
 | М-14 | место проекта | `ProjectPlace` | Привязка «место → проект» | [Поток проекта в нескольких местах](channels.md#поток-проекта-в-нескольких-местах) | `chat_projects`, `placesOf`, `topicsOf` |
 | М-15 | зеркало проекта | `ProjectMirror` | Повтор сообщений проекта во всех его местах | [Поток проекта в нескольких местах](channels.md#поток-проекта-в-нескольких-местах) | `ProjectMirror` |
-| М-16 | слежение за проектом | `ProjectWatch` | Сосед слушает события проекта | [Проект как канал для агентов](network.md#проект-как-канал-для-агентов) | `ProjectChannels`, `project_subscriptions`, `ProjectLinkRepository` |
+| М-16 | слежение за проектом | `ProjectWatch` | Сосед слушает события проекта | [Слежение за проектом](network.md#слежение-за-проектом) | `ProjectChannels`, `project_subscriptions`, `ProjectLinkRepository` |
 | М-17 | событие проекта | `ProjectEvent` | Событие, которое уходит соседям | [События проекта для агентов](network.md#события-проекта-для-агентов) | `ProjectEvents`, `ProjectEvent`, `PlaceEvent` |
 | М-18 | доступ соседа к месту | peer place access (`PeerPlaceAccess`) | Место вместе с тем, что соседу в нём можно | [Сообщения агента в места](network.md#сообщения-агента-в-места) | `AgentPlace`, `AgentPlaces`, `peer_places` |
 | М-19 | сообщение соседа; вопрос соседа | `PeerPost`; `PeerAsk` | Сообщение или вопрос соседа в место | [Сообщения агента в места](network.md#сообщения-агента-в-места) | `AgentPosts`, `agent_posts`, `post`, `ask` |
-| М-20 | домашний мессенджер | `HomeMessenger` | Мессенджер, в который агент пишет участнику первым | [Домашний канал](channels.md#домашний-канал) | `HomeChannel`, `HOME_CHANNEL` |
+| М-20 | домашний мессенджер | `HomeMessenger` | Мессенджер, в который агент пишет участнику первым | [Домашний мессенджер](channels.md#домашний-мессенджер) | `HomeChannel`, `HOME_CHANNEL` |
 | М-21 | рассылка владельцам агента | `AgentOwnersBroadcast` | Отправка сообщения в личные чаты всех владельцев агента |  | `OwnersChannel` |
 | М-22 | личный чат | private chat | Чат один на один с ботом |  | `isPrivateChat`, `private_chat`, `ChatKind::Private` |
 | М-23 | личное место | `PersonalPlace` | Куда писать участнику: человеку — личный чат, агенту — сеть агентов | [Место итога задания](scheduler.md#место-итога-задания) | `ParticipantInbox`, `personChat` |

@@ -343,7 +343,7 @@ final class JobManageTool implements Tool {
             return null;
         }
         $meta = $this->conversations?->meta($context->conversationId);
-        // spec: brief/channels.md#домашний-канал — a chat of any messenger of the instance, not the agent network
+        // spec: brief/channels.md#домашний-мессенджер — a chat of any messenger of the instance, not the agent network
         if ($meta === null || $meta->chatId === '' || ($this->messengers !== null && !in_array($meta->messenger, $this->messengers, true))) {
             return t('tool.job_manage.deliver_here_unknown');
         }

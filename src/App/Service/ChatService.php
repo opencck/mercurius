@@ -380,7 +380,7 @@ final class ChatService implements MessageHandler {
 
     public function handle(IncomingMessage $message): void {
         $this->gone = [];
-        // spec: brief/channels.md#домашний-канал — a person is written to in the messenger they wrote from last
+        // spec: brief/channels.md#домашний-мессенджер — a person is written to in the messenger they wrote from last
         if (!$message->fromBot && $this->seen !== null) {
             try {
                 ($this->seen)($message->messenger, $message->userId, $message->receivedAt);
@@ -747,7 +747,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($command === '/apikey' && $this->apiKeys !== null) {
-            // spec: brief/operations.md#второй-канал-websocket-api — a key is shown once, so only in the private chat
+            // spec: brief/operations.md#второй-мессенджер-websocket-api — a key is shown once, so only in the private chat
             $this->reply($message, match (true) {
                 !$member->isAgentOwner() => t(self::AGENT_OWNER_ONLY),
                 !$message->isPrivateChat => t(self::SECRET_PRIVATE),

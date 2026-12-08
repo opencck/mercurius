@@ -72,7 +72,7 @@ final class ExportCommands {
         $name = basename($path);
         $this->logger->info('Export ready', ['file' => $name, 'bytes' => $size]);
         $where = 'storage/app/exports/' . $name;
-        // spec: brief/channels.md#возможности-канала — with a margin under what the channel of the chat takes
+        // spec: brief/channels.md#возможности-мессенджера — with a margin under what the channel of the chat takes
         if ($size <= min($this->sendLimit, \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chatId)->uploadLimitBytes - self::MARGIN)) {
             $sent = $this->messenger->sendFile($chatId, $name, (string) file_get_contents($path), sprintf(t('export.ready'), $where), $threadId);
             if ($sent->success) {

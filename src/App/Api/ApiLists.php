@@ -13,7 +13,7 @@ use OpenCCK\Domain\Repository\ProjectRepository;
  * member — the private chat and the places of those projects. Only what the member may see (Б49): the owner of
  * the agent sees every project, a member — their own and those shared with them, as every tool does.
  *
- * spec: brief/operations.md#второй-канал-websocket-api
+ * spec: brief/operations.md#второй-мессенджер-websocket-api
  * ref: src/App/Peer/PeerPlaceAccesses.php — the places of a project for an agent of the network; here for a member
  */
 final class ApiLists {

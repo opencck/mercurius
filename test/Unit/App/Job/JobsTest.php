@@ -263,7 +263,7 @@ description: Отчёт о диске таблицей
         self::assertTrue($manage->execute(['action' => 'edit', 'id' => $job->id, 'deliver' => 'private'], new ToolContext(1, $topic, $visitor, new NullCancellation()))->isError, 'not their job');
     }
 
-    /** spec: brief/channels.md#домашний-канал — "deliver here" works in any messenger of the instance, not only Telegram */
+    /** spec: brief/channels.md#домашний-мессенджер — "deliver here" works in any messenger of the instance, not only Telegram */
     public function testDeliverHereWorksInAWebsocketChat(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([]));
         $private = $this->stack->conversations->openConversation($this->agentOwner->id, 'ws', 'ws:owner');

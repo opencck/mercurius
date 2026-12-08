@@ -247,7 +247,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         return ToolResult::ok($this->rights->describe($project));
     }
 
-    /** spec: brief/network.md#проект-как-канал-для-агентов — an agent that binds its chat to a project works there from then on */
+    /** spec: brief/network.md#слежение-за-проектом — an agent that binds its chat to a project works there from then on */
     public function useProjectWatch(\OpenCCK\App\Peer\ProjectWatch $projectWatch): void {
         $this->projectWatch = $projectWatch;
     }
@@ -605,7 +605,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
             return ToolResult::error(t('tool.project_edit.beseda_ne_naydena'));
         }
         $this->projects->activate($meta->messenger, $meta->chatId, $project->id, $meta->threadId);
-        // spec: brief/network.md#проект-как-канал-для-агентов — an agent of the network enters the project for its next tasks too
+        // spec: brief/network.md#слежение-за-проектом — an agent of the network enters the project for its next tasks too
         if ($this->projectWatch !== null && $meta->messenger === \OpenCCK\App\Peer\A2aServer::MESSENGER && $context->member->isAgent()) {
             $this->projectWatch->enter($context->member, $project);
             return ToolResult::ok(sprintf(t('tool.project_edit.agent_entered'), $project->name));

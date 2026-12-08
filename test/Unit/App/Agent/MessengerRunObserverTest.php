@@ -32,7 +32,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
     }
 
     public function testAnAnswerOfMoreThanEightPartsGoesAsAFile(): void {
-        // spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — a long answer is a file, not a flood
+        // spec: brief/channels.md#мессенджер-необязательные-возможности-и-разрезанные-тексты — a long answer is a file, not a flood
         $messenger = new FakeMessenger(maxLength: 100);
         $observer = $this->observer($messenger);
         $observer->start();
@@ -47,7 +47,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
     }
 
     public function testAChannelWithoutEditsGetsOnlyWhatIsFinal(): void {
-        // spec: brief/agent-loop.md#канал — the core reads what a channel can do: no edits, no status message
+        // spec: brief/agent-loop.md#сообщения-в-мессенджере — the core reads what a channel can do: no edits, no status message
         $messenger = new FakeMessenger(canEdit: false);
         $observer = $this->observer($messenger);
         $observer->start();
@@ -313,7 +313,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         return is_string($text) && mb_strlen($text) > 9000;
     }
 
-    /** spec: brief/channels.md#возможности-канала — an answer in a chat of the WebSocket API is cut by its own limit */
+    /** spec: brief/channels.md#возможности-мессенджера — an answer in a chat of the WebSocket API is cut by its own limit */
     public function testAWebsocketAnswerIsSplitByTheWebsocketLimit(): void {
         $ws = new \Mercurius\Messenger\Websocket\WebsocketMessenger();
         $client = new class implements \Mercurius\Messenger\Websocket\Connection {

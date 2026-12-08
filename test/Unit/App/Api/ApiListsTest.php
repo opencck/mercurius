@@ -20,7 +20,7 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
 use OpenCCK\Test\Support\RecordingConnection;
 
 /**
- * spec: brief/operations.md#второй-канал-websocket-api — a client asks for the projects and chats of its member
+ * spec: brief/operations.md#второй-мессенджер-websocket-api — a client asks for the projects and chats of its member
  *       and sees only what the member may
  */
 final class ApiListsTest extends AsyncTestCase {

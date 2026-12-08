@@ -8,18 +8,18 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Пакет | Каталог | Коммит | Проверено | Назначение |
 |-------|---------|--------|-----------|------------|
-| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `98fb682` | 2026-12-08 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
-| [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `f5fcbfe` | 2026-12-08 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
-| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `40faa62` | 2026-12-08 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
-| [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `aca0f69` | 2026-12-08 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
-| [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `b6b21d9` | 2026-12-08 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
+| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `417741d` | 2026-12-08 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
+| [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `7682122` | 2026-12-08 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
+| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `ac7555a` | 2026-12-08 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
+| [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `5444f33` | 2026-12-08 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
+| [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `bb135e9` | 2026-12-08 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `f7ae583` | 2026-11-27 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `bcb45bc` | 2026-12-08 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `7f8cdde` | 2026-12-08 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `15860ed` | 2026-11-27 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `376e946` | 2026-12-08 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `2c8e999` | 2026-11-21 | План беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
-| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `261f006` | 2026-12-08 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями), инструменты сети и моделей для клиентов MCP (`Mcp\NetworkTools`, `Mcp\ModelTools`) |
-| [mercurius-device](https://github.com/opencck/mercurius-device) | [device/](device/) | `67a8cdc` | 2026-12-08 | Серверная сторона протокола устройств: ключ P-256 и рукопожатие, двоичные кадры потоков с кредитным окном, сессия JSON-RPC в обе стороны |
+| [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `bfe4df1` | 2026-12-08 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями), инструменты сети и моделей для клиентов MCP (`Mcp\NetworkTools`, `Mcp\ModelTools`) |
+| [mercurius-device](https://github.com/opencck/mercurius-device) | [device/](device/) | `770c9ba` | 2026-12-08 | Серверная сторона протокола устройств: ключ P-256 и рукопожатие, двоичные кадры потоков с кредитным окном, сессия JSON-RPC в обе стороны |
 
 Репозиторий `mercurius-command-policy` заведён, код пока в основном репозитории (`src/CommandPolicy/`) — так и сказано в его README (2026-11-20); срока выноса нет. `mercurius-browser-service` не используется: сервис браузера — модуль `mercurius-browser`.
 
@@ -29,8 +29,8 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
-| [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `00f5e60` | 2026-12-06 | Общие компоненты Vue 3 + Nuxt UI и логика клиентов (кадры, лента, слова), тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
-| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `f3d16e7` | 2026-12-08 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство с ролью `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
+| [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `9fa2a87` | 2026-12-08 | Общие компоненты Vue 3 + Nuxt UI и логика клиентов (кадры, лента, слова), тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
+| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `9e5d1b7` | 2026-12-08 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство с ролью `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
 | [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `9feb2cb` | 2026-12-08 | Клиент подключённой машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, обновление и автозапуск; команда `mercurius-connect` |
 
 ## Модули: сервисы, MCP, скиллы
@@ -46,7 +46,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `589ffc3` | 2026-11-21 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
 | [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `668d250` | 2026-12-08 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
 | [mercurius-skill-creator](https://github.com/opencck/mercurius-skill-creator) | [../skills/skill-creator/](../skills/skill-creator/) | `c63571b` | 2026-11-21 | — | Встроенный скилл: создание и доработка скиллов агентом |
-| [mercurius-skill-memory-file](https://github.com/opencck/mercurius-skill-memory-file) | [../skills/memory-file/](../skills/memory-file/) | `05dc021` | 2026-12-08 | — | Встроенный скилл: сжатие и порядок в `MEMORY.md` участника |
+| [mercurius-skill-memory-file](https://github.com/opencck/mercurius-skill-memory-file) | [../skills/memory-file/](../skills/memory-file/) | `31033f5` | 2026-12-08 | — | Встроенный скилл: сжатие и порядок в `MEMORY.md` участника |
 | [mercurius-skill-context-compact](https://github.com/opencck/mercurius-skill-context-compact) | [../skills/context-compact/](../skills/context-compact/) | `a587a5d` | 2026-12-05 | — | Встроенный скилл: шаблон резюме при сжатии беседы ([шаблон пересказа](../brief/agent-loop.md#шаблон-пересказа-скилл-context-compact)) |
 | [mercurius-telegram-bot-api](https://github.com/opencck/mercurius-telegram-bot-api) | [../services/telegram-bot-api/](../services/telegram-bot-api/) | `04eca20` | 2026-11-22 | `telegram-api` | Локальный сервер Bot API из исходников tdlib (файлы до 2000 МБ) |
 | [mercurius-claude-code](https://github.com/opencck/mercurius-claude-code) | [../services/claude-code/](../services/claude-code/) | `616fb72` | 2026-12-08 | `claude-code` | Claude по подписке владельца агента: официальный Claude Code как клиент одного вызова модели; пока каркас — здоровье, вход, окружение CLI |
@@ -69,6 +69,21 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-08 — Мессенджер в текстах
+
+- `mercurius-i18n` `bcb45bc` → `7f8cdde`: тексты говорят «мессенджер» вместо канала-мессенджера; SQL отчёта трассировки — колонка messenger
+- `mercurius-messenger` `40faa62` → `ac7555a`: брифы и README: мессенджер, паблик, транспорт
+- `mercurius-messenger-telegram` `b6b21d9` → `bb135e9`: брифы и README
+- `mercurius-messenger-slack` `aca0f69` → `5444f33`: брифы и README
+- `mercurius-device` `67a8cdc` → `770c9ba`: README: Transport
+- `mercurius-peer` `261f006` → `bfe4df1`: BRIEF.md: транспорт
+- `mercurius-llm` `98fb682` → `417741d`: ссылки на переименованные заголовки
+- `mercurius-connectors` `f5fcbfe` → `7682122`: ссылки на переименованные заголовки
+- `mercurius-skill-memory-file` `05dc021` → `31033f5`: паблик среди мест
+- `mercurius-mcp-a2a` `e3d0181` → `e2ee298`: BRIEF.md: транспорт
+- `mercurius-desktop` `f3d16e7` → `9e5d1b7`: ссылки на переименованные заголовки
+- `mercurius-ui` `53cddc6` → `9fa2a87`: ссылки на переименованные заголовки
 
 ### 2026-12-08 — Инструмент пабликов и домашний мессенджер
 

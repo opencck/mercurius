@@ -176,7 +176,7 @@ final class ImportCommands {
         return t('import.part_started');
     }
 
-    /** spec: brief/channels.md#возможности-канала — no more than the channel of the chat gives */
+    /** spec: brief/channels.md#возможности-мессенджера — no more than the channel of the chat gives */
     private function limit(string $chatId): int {
         return min(self::DOWNLOAD_LIMIT, \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chatId)->downloadLimitBytes);
     }

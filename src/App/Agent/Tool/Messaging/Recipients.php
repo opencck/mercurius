@@ -198,7 +198,7 @@ final class Recipients {
             }
             return is_string($place) ? $place : [$place['chat'], $place['thread']];
         }
-        // spec: brief/channels.md#домашний-канал — a person is written to where they wrote from last, else at home
+        // spec: brief/channels.md#домашний-мессенджер — a person is written to where they wrote from last, else at home
         $chat = \OpenCCK\App\Service\HomeMessenger::personChat($this->members, $person->id, $this->messenger)[1] ?? null;
         return $chat === null ? sprintf(t('tool.send_message.no_chat'), $person->displayName ?? '#' . $person->id) : [$chat, null];
     }

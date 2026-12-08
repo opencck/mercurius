@@ -42,7 +42,7 @@ use function Mercurius\I18n\t;
  * from `RoutingMessenger` (null, false or a failed result).
  *
  * spec: brief/participants.md#свои-роли — cards and notices go to every owner, any presses, every copy shows the decision
- * spec: brief/channels.md#возможности-канала — the capabilities and features of the chat's own channel
+ * spec: brief/channels.md#возможности-мессенджера — the capabilities and features of the chat's own channel
  */
 final class AgentOwnersBroadcast implements
     Messenger,

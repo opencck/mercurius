@@ -61,7 +61,7 @@ if ($telegram->enabled && $telegram->apiUrl !== null && !is_file($cloudLoggedOut
     @unlink($cloudLoggedOut);
 }
 $logger->info('Telegram route', ['proxy' => $telegram->route() === null ? 'direct' : (str_starts_with($telegram->route(), 'vless') ? 'vless' : 'proxy'), 'api' => $telegram->apiUrl ?? 'cloud']);
-// spec: brief/operations.md#второй-канал-websocket-api — chats ws:… go to the WebSocket API, the rest to Telegram
+// spec: brief/operations.md#второй-мессенджер-websocket-api — chats ws:… go to the WebSocket API, the rest to Telegram
 $wsMessenger = new \Mercurius\Messenger\Websocket\WebsocketMessenger();
 // spec: brief/channels.md#slack-подключение — Slack is on when both tokens are set; its chats are slack:…; the route is
 // SLACK_PROXY (direct — none), else the proxy of the installation
@@ -83,7 +83,7 @@ $slackSigningSecret = $slackGateway !== null && strtolower(\OpenCCK\Infrastructu
 $messenger = new \Mercurius\Messenger\RoutingMessenger($telegramApi !== null ? new TelegramMessenger($telegramApi, logger: $logger) : new \OpenCCK\Infrastructure\Messenger\OffMessenger(TelegramMessenger::NAME), [\Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX => $wsMessenger, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::PREFIX => $slackGateway->messenger])]);
 // the names of the messenger channels of the instance (not the agent network, not jobs)
 $connectedMessengers = [...($telegram->enabled ? [TelegramMessenger::NAME] : []), \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::NAME])];
-// spec: brief/channels.md#домашний-канал — where a member is reached when no chat is given
+// spec: brief/channels.md#домашний-мессенджер — where a member is reached when no chat is given
 $homeMessenger = \OpenCCK\App\Service\HomeMessenger::choose($settingsService->current('HOME_MESSENGER'), $connectedMessengers);
 \OpenCCK\App\Service\HomeMessenger::usePrefixes([\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME => \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX, \Mercurius\Messenger\Slack\SlackMessenger::NAME => \Mercurius\Messenger\Slack\SlackMessenger::PREFIX]);
 $agentOwnerDirectory->useHome($homeMessenger, $agentOwnerAccounts->in($homeMessenger), $connectedMessengers);

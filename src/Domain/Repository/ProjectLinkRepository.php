@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Repository;
 /**
  * What hangs on a project besides its members: who listens to it.
  *
- * spec: brief/network.md#проект-как-канал-для-агентов
+ * spec: brief/network.md#слежение-за-проектом
  */
 interface ProjectLinkRepository {
     public function subscribe(int $projectId, int $memberId): void;

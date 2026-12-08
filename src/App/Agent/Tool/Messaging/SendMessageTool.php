@@ -130,7 +130,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
             $known = $this->places?->places() ?? [];
             return ToolResult::error($place ?? ($known === [] ? $recipient : $recipient . ' ' . sprintf(t('tool.send_message.places'), implode('; ', $known))));
         }
-        // spec: brief/channels.md#домашний-канал — where the person wrote from last, unless a messenger is asked for
+        // spec: brief/channels.md#домашний-мессенджер — where the person wrote from last, unless a messenger is asked for
         $messenger = Args::string($args, 'messenger');
         $target = \OpenCCK\App\Service\HomeMessenger::personChat($this->members, $recipient->id, $this->messengerName, $messenger);
         if ($target === null) {
@@ -159,7 +159,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
         if ($waits) {
             $this->relays->create($messengerName, $chatId, $recipient->id, $context->conversationId, $context->member->id, $context->runId, mb_substr($text, 0, 1000));
         }
-        // spec: brief/channels.md#домашний-канал — the result names the messenger: without it the agent asked for Telegram
+        // spec: brief/channels.md#домашний-мессенджер — the result names the messenger: without it the agent asked for Telegram
         //      did not see the message went to Slack, where the person wrote from last
         // ref: references/hermes-agent/tools/send_message_tool.py@e96221fa:L284-L286 — the result says which platform
         //      the home channel was

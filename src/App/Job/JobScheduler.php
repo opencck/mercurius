@@ -406,7 +406,7 @@ final class JobScheduler implements JobRuns {
         $this->projects = $projects;
     }
 
-    /** spec: brief/channels.md#домашний-канал — the messenger of a member's private chat */
+    /** spec: brief/channels.md#домашний-мессенджер — the messenger of a member's private chat */
     private string $home = \OpenCCK\App\Service\HomeMessenger::PREFERRED;
 
     public function useHomeMessenger(string $home): void {

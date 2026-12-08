@@ -50,7 +50,7 @@ final class PersonalPlace {
             if ($to->type === MemberType::Agent) {
                 return $this->toAgent !== null && ($this->toAgent)($to, $text);
             }
-            // spec: brief/channels.md#домашний-канал — where the person wrote from last, else at home
+            // spec: brief/channels.md#домашний-мессенджер — where the person wrote from last, else at home
             $chat = HomeMessenger::personChat($this->members, $to->id, $this->messengerName)[1] ?? null;
             return $chat !== null && $this->messenger->send(new OutgoingMessage($chat, $text, buttons: $buttons))->success;
         } catch (Throwable $e) {

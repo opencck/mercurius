@@ -203,7 +203,7 @@ final class ProjectEvents {
         $found = [];
         foreach (array_unique($ids) as $id) {
             $target = $id === $author ? null : $this->members->find($id);
-            // spec: brief/network.md#проект-как-канал-для-агентов — an event goes to those who subscribed
+            // spec: brief/network.md#слежение-за-проектом — an event goes to those who subscribed
             if ($target !== null && $target->type === MemberType::Agent && $target->status === MemberStatus::Active && ($this->subscribed === null || ($this->subscribed)($projectId, $target->id))) {
                 $found[] = $target;
             }

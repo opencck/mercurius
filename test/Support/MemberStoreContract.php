@@ -99,7 +99,7 @@ abstract class MemberStoreContract extends AsyncTestCase {
     }
 
     public function testTheMessengerWrittenFromLastComesFirst(): void {
-        // spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
+        // spec: brief/channels.md#домашний-мессенджер — the main messenger of a person is the one they wrote from last
         $visitor = $this->members->createVisitor('telegram', $this->externalId, 'Гость');
         $this->members->moveMessengerAccount('slack', 's-' . $this->externalId, $visitor->id);
         self::assertSame([], $this->members->lastSeen($visitor->id), 'nobody wrote yet');

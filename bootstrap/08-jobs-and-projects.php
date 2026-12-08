@@ -176,7 +176,7 @@ $projectTransfers = new \OpenCCK\App\Service\ProjectTransfers(
     $logger,
 );
 $projectLinks = new \OpenCCK\Infrastructure\Repository\PostgresProjectLinkRepository($db);
-// spec: brief/network.md#проект-как-канал-для-агентов — an agent of the network enters a project, listens to it, leaves it
+// spec: brief/network.md#слежение-за-проектом — an agent of the network enters a project, listens to it, leaves it
 $projectWatch = new \OpenCCK\App\Peer\ProjectWatch($projectRepository, $projectLinks);
 $projectEditTool = new ProjectEditTool($projectRepository, $conversations, $forumTopics, $members, $projectTransfers);
 $projectEditTool->useProjectWatch($projectWatch);

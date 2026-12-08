@@ -37,7 +37,7 @@ final class AgentOwnerDirectory {
     }
 
     /**
-     * spec: brief/channels.md#домашний-канал — the owners are written to in the home channel
+     * spec: brief/channels.md#домашний-мессенджер — the owners are written to in the home channel
      *
      * @param string|null $configured the configured account of the owner there; null — none
      * @param list<string> $connected the messengers that are on: an account in one that is off (Telegram without a
@@ -64,7 +64,7 @@ final class AgentOwnerDirectory {
      * configured account, else any they have. A messenger they are not reachable in right now (a closed client) is
      * passed over while another is there.
      *
-     * spec: brief/channels.md#домашний-канал — the main messenger of a person is the one they wrote from last
+     * spec: brief/channels.md#домашний-мессенджер — the main messenger of a person is the one they wrote from last
      */
     private function chatOfAgentOwner(Member $agentOwner): ?string {
         $mine = $this->members->messengerAccounts($agentOwner->id);

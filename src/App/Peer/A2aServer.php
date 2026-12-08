@@ -80,7 +80,7 @@ final class A2aServer implements JobRuns {
         'GetExtendedAgentCard' => ['extended', true], 'agent/getAuthenticatedExtendedCard' => ['extended', false],
         // spec: brief/internet.md#между-агентами — a file of an answer over a connection, when the neighbour has no address
         'GetFile' => ['file', true],
-        // spec: brief/network.md#проект-как-канал-для-агентов — the projects an agent may work with, as channels
+        // spec: brief/network.md#слежение-за-проектом — the projects an agent may work with, as channels
         'ListProjects' => ['projects', true],
         'SubscribeProject' => ['subscribe', true],
         'UnsubscribeProject' => ['unsubscribe', true],
@@ -333,7 +333,7 @@ final class A2aServer implements JobRuns {
 
     private ?ProjectWatch $projectWatch = null;
 
-    /** spec: brief/network.md#проект-как-канал-для-агентов */
+    /** spec: brief/network.md#слежение-за-проектом */
     public function useProjects(ProjectWatch $projectWatch): void {
         $this->projectWatch = $projectWatch;
     }
@@ -902,7 +902,7 @@ final class A2aServer implements JobRuns {
     }
 
     private function start(Member $agent, string $taskId, string $contextId, string $text, string $via = 'http', ?int $tokens = null, ?string $project = null): void {
-        // spec: brief/network.md#проект-как-канал-для-агентов — a task of an agent runs in its working project (or in the one
+        // spec: brief/network.md#слежение-за-проектом — a task of an agent runs in its working project (or in the one
         //       it names): the chat of the task is put there before anything looks for the project of the chat
         $misplaced = $this->projectWatch?->place($agent, 'a2a-' . $agent->id . '-' . $contextId, $project);
         if ($misplaced !== null) {

@@ -17,7 +17,7 @@ use OpenCCK\Domain\Entity\Member;
  * (`ws:p<id>`) and an identity in the channel, so the agent sees the same member with the same rights as in
  * Telegram; their frames go to the same queues as messages and presses of Telegram.
  *
- * spec: brief/operations.md#второй-канал-websocket-api
+ * spec: brief/operations.md#второй-мессенджер-websocket-api
  */
 final class ApiGateway {
     /**
@@ -54,13 +54,13 @@ final class ApiGateway {
 
     /** One frame of the client; a frame that is not a message or a press gets an error frame back. */
     public function frame(ApiSession $session, string $frame): void {
-        // spec: brief/operations.md#второй-канал-websocket-api — the key and the member are checked on every frame:
+        // spec: brief/operations.md#второй-мессенджер-websocket-api — the key and the member are checked on every frame:
         //       a revoked key or a member who is no longer active is not heard, the connection closes
         if ($session->apiKey !== 0 && !$this->keys->alive($session->apiKey, $session->member->id)) {
             $this->end($session);
             return;
         }
-        // spec: brief/operations.md#второй-канал-websocket-api — a list of the member's projects or chats
+        // spec: brief/operations.md#второй-мессенджер-websocket-api — a list of the member's projects or chats
         $lists = $this->lists;
         $list = $lists === null ? null : self::listAsked($frame);
         if ($lists !== null && $list !== null) {

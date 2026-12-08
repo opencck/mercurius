@@ -40,7 +40,7 @@ use Psr\Log\NullLogger;
  * works in one; what the owner gave to the project — a browser login, a secret — serves those who work there, and
  * what is done with it is confirmed by the one it belongs to.
  *
- * spec: brief/network.md#проект-как-канал-для-агентов
+ * spec: brief/network.md#слежение-за-проектом
  * spec: brief/participants.md#ресурсы-проекта
  */
 final class ProjectWatchTest extends AsyncTestCase {

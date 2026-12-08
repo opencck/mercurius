@@ -25,7 +25,7 @@ use function Mercurius\I18n\t;
  * Shows a run in the chat with one status message: a placeholder, then the current step, then the streamed answer;
  * the final text replaces it, long text goes on in new messages. Edits are throttled as in the plain chat.
  *
- * spec: brief/agent-loop.md#канал — one status message edited as the run goes
+ * spec: brief/agent-loop.md#сообщения-в-мессенджере — one status message edited as the run goes
  */
 final class MessengerRunObserver implements RunObserver {
     public const PLACEHOLDER = '…';
@@ -101,7 +101,7 @@ final class MessengerRunObserver implements RunObserver {
                 return;
             }
         }
-        // spec: brief/agent-loop.md#канал — a channel that cannot edit gets no status message, only what is final
+        // spec: brief/agent-loop.md#сообщения-в-мессенджере — a channel that cannot edit gets no status message, only what is final
         if (!$this->capabilities()->canEdit) {
             if ($notice !== null) {
                 $this->messenger->send(new OutgoingMessage($this->chatId, $notice, $this->replyTo, threadId: $this->threadId));
@@ -250,7 +250,7 @@ final class MessengerRunObserver implements RunObserver {
         }
         $splitter = new TextSplitter($this->capabilities()->maxMessageLength);
         $parts = $splitter->split($finalText);
-        // spec: brief/channels.md#канал-необязательные-возможности-и-разрезанные-тексты — more than 8 parts go as a file: a flood
+        // spec: brief/channels.md#мессенджер-необязательные-возможности-и-разрезанные-тексты — more than 8 parts go as a file: a flood
         //       of messages is hard to read and hits the messenger's limits; the references have no such rule
         if (count($parts) > self::MAX_PARTS) {
             $file = $this->messenger->sendFile($this->chatId, sprintf('answer-%d.md', $run->id), $finalText, null, $this->threadId);

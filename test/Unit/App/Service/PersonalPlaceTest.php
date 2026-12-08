@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * A member is written in the home channel: in the chat of their identity there, not at the bare identity.
  *
- * spec: brief/channels.md#домашний-канал
+ * spec: brief/channels.md#домашний-мессенджер
  */
 final class PersonalPlaceTest extends TestCase {
     protected function tearDown(): void {
@@ -46,7 +46,7 @@ final class PersonalPlaceTest extends TestCase {
     }
 
     public function testAPersonIsWrittenToWhereTheyWroteLastOrWhereAsked(): void {
-        // spec: brief/channels.md#домашний-канал — the messenger written from last, unless another one is asked for
+        // spec: brief/channels.md#домашний-мессенджер — the messenger written from last, unless another one is asked for
         HomeMessenger::usePrefixes(['slack' => 'slack:']);
         $members = new InMemoryMemberRepository();
         $anna = $members->createVisitor('telegram', '77', 'Анна');

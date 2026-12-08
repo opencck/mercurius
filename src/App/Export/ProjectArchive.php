@@ -44,7 +44,7 @@ final class ProjectArchive {
     /** the folder of a project packed at most this big */
     public const FOLDER_BYTES = 30_000_000;
 
-    /** spec: brief/channels.md#домашний-канал — the messenger the jobs of an imported project report to */
+    /** spec: brief/channels.md#домашний-мессенджер — the messenger the jobs of an imported project report to */
     private string $home = \OpenCCK\App\Service\HomeMessenger::PREFERRED;
 
     public function useHomeMessenger(string $home): self {

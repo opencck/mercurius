@@ -1,5 +1,5 @@
 -- Who listens to a project: an agent that subscribed gets what is said in its chats and topics over its connection.
--- spec: brief/network.md#проект-как-канал-для-агентов
+-- spec: brief/network.md#слежение-за-проектом
 CREATE TABLE project_subscriptions (
     project_id bigint NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
     principal_id bigint NOT NULL REFERENCES principals (id) ON DELETE CASCADE,

@@ -142,7 +142,7 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
         self::assertStringEndsWith(sprintf(t('agent_owners.decided_by'), 'Борис'), $edits[0][2] ?? '');
     }
 
-    /** spec: brief/channels.md#возможности-канала — a chat of the WebSocket API gets the limits of its own channel */
+    /** spec: brief/channels.md#возможности-мессенджера — a chat of the WebSocket API gets the limits of its own channel */
     public function testCapabilitiesOfAWebsocketChatPassThrough(): void {
         $routing = new \Mercurius\Messenger\RoutingMessenger($this->inner, ['ws:' => new \Mercurius\Messenger\Websocket\WebsocketMessenger()]);
         $messenger = new AgentOwnersBroadcast($routing, new AgentOwnerDirectory($this->members, 'telegram', '100'), new InMemoryAgentOwnerCardRepository());
