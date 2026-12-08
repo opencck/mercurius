@@ -20,8 +20,8 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
 use OpenCCK\Test\Support\RecordingConnection;
 
 /**
- * spec: brief/operations.md#второй-канал-websocket-api — a client asks for the projects and chats of its participant
- *       and sees only what the participant may
+ * spec: brief/operations.md#второй-канал-websocket-api — a client asks for the projects and chats of its member
+ *       and sees only what the member may
  */
 final class ApiListsTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
@@ -52,7 +52,7 @@ final class ApiListsTest extends AsyncTestCase {
         return $answer;
     }
 
-    public function testAParticipantSeesOnlyTheirOwnAndSharedProjects(): void {
+    public function testAMemberSeesOnlyTheirOwnAndSharedProjects(): void {
         $mine = $this->projects->create('Roman work', 'goal', $this->roman->id);
         $shared = $this->projects->create('Shared', 'goal', $this->owner->id);
         $this->projects->share($shared->id, $this->roman->id, 'read', $this->owner->id);

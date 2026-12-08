@@ -9,15 +9,15 @@ use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Job\ParticipantClock;
+use OpenCCK\App\Job\MemberClock;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Repository\ParticipantPrefRepository;
+use OpenCCK\Domain\Repository\MemberPrefRepository;
 
 use function Mercurius\I18n\t;
 
 /**
- * The participant's own time zone and quiet hours: their jobs run by their clock, reports wait for the end of their
- * night. Without arguments — what is set now. Each participant changes only their own.
+ * The member's own time zone and quiet hours: their jobs run by their clock, reports wait for the end of their
+ * night. Without arguments — what is set now. Each member changes only their own.
  *
  * spec: brief/participants.md#несколько-пользователей
  */
@@ -25,9 +25,9 @@ final class MyPreferencesTool implements Tool {
     public const NAME = 'my_preferences';
 
     public function __construct(
-        private readonly ParticipantPrefRepository $prefs,
-        private readonly ParticipantClock $clock,
-        /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the limits of the context in the participant's private chats */
+        private readonly MemberPrefRepository $prefs,
+        private readonly MemberClock $clock,
+        /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the limits of the context in the member's private chats */
         private readonly ?\OpenCCK\Domain\Repository\ContextLimitRepository $limits = null,
     ) {}
 
@@ -66,7 +66,7 @@ final class MyPreferencesTool implements Tool {
             $askedZone = trim($askedZone);
             if ($askedZone === 'default') {
                 $zone = null;
-            } elseif (ParticipantClock::parseZone($askedZone) === null) {
+            } elseif (MemberClock::parseZone($askedZone) === null) {
                 return ToolResult::error(t('tool.my_preferences.bad_zone'));
             } else {
                 $zone = $askedZone;
@@ -79,7 +79,7 @@ final class MyPreferencesTool implements Tool {
                 $quiet = null;
             } elseif ($askedQuiet === 'none' || $askedQuiet === '') {
                 $quiet = '';
-            } elseif (ParticipantClock::parseQuiet($askedQuiet) === null) {
+            } elseif (MemberClock::parseQuiet($askedQuiet) === null) {
                 return ToolResult::error(t('tool.my_preferences.bad_quiet'));
             } else {
                 $quiet = $askedQuiet;

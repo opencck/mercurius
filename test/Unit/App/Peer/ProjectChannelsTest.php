@@ -240,7 +240,7 @@ final class ProjectChannelsTest extends AsyncTestCase {
             $this->projects,
             $this->stack->members,
             $this->stack->policies,
-            static fn(\OpenCCK\Domain\Agent\ParticipantPolicy $p): array => array_values(array_filter(['http_request', 'read_file'], $p->allowsTool(...))),
+            static fn(\OpenCCK\Domain\Agent\MemberPolicy $p): array => array_values(array_filter(['http_request', 'read_file'], $p->allowsTool(...))),
             new NullLogger(),
         );
         $server = $this->server();

@@ -8,7 +8,7 @@ use Amp\Cancellation;
 use OpenCCK\Domain\Agent\SandboxLimits;
 
 /**
- * A sandbox that moves a file as a stream between a participant's folder and a local file of the app: a video of
+ * A sandbox that moves a file as a stream between a member's folder and a local file of the app: a video of
  * hundreds of megabytes never sits in memory whole. The size is limited by where the file goes (the messenger), and by
  * the quota of the folder on the way in.
  *

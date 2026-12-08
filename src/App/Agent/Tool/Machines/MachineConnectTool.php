@@ -20,7 +20,7 @@ use OpenCCK\App\Machine\ConnectRelease;
 use OpenCCK\App\Machine\EnrollCodes;
 use OpenCCK\App\Service\HomeChannel;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -72,7 +72,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
      * @param array<string, mixed> $args
      * @return array<string, mixed>
      */
-    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array {
+    public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array {
         $context = $policy->mcpContext;
         $context = $context !== null && str_starts_with($context, 'project:') ? $context : 'member:' . $member->id;
         return ['context' => $context] + $args;

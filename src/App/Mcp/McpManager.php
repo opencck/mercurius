@@ -209,7 +209,7 @@ final class McpManager {
     private ?\DateTimeZone $zone = null;
 
     /**
-     * spec: brief/skills-mcp.md#почта-встроенный-mcp-сервер — files of MCP tools go to and from the participants' sandbox
+     * spec: brief/skills-mcp.md#почта-встроенный-mcp-сервер — files of MCP tools go to and from the members' sandbox
      */
     public function useSandbox(\OpenCCK\App\Agent\Sandbox\Sandbox $sandbox, \DateTimeZone $zone): void {
         $this->sandbox = $sandbox;

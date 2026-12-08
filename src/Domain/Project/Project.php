@@ -25,19 +25,19 @@ final class Project {
         public readonly string $status,
         public readonly string $card,
         public readonly int $updatedAt,
-        /** null — the agent's owner; otherwise the participant the project belongs to */
+        /** null — the agent's owner; otherwise the member the project belongs to */
         public readonly ?int $ownerId = null,
         /** an active skill loaded into the context of the project's chats and forum topics; '' — none */
         public readonly string $skill = '',
     ) {}
 
-    /** The owner of the agent sees every project; a participant only their own. */
+    /** The owner of the agent sees every project; a member only their own. */
     public function visibleTo(\OpenCCK\Domain\Entity\Member $member): bool {
         return $member->isOwner() || $this->ownerId === $member->id;
     }
 
     /**
-     * How far a participant goes in the project: the owner of the agent and the owner of the project own it, a member
+     * How far a member goes in the project: the owner of the agent and the owner of the project own it, a member
      * has the level they were given, anyone else has none.
      *
      * spec: brief/participants.md#доступ-к-проектам-и-передача
@@ -49,7 +49,7 @@ final class Project {
         return $given === null ? null : ProjectLevel::given($given);
     }
 
-    /** The filter for a participant: null — the owner, who sees everything. */
+    /** The filter for a member: null — the owner, who sees everything. */
     public static function scopeOf(\OpenCCK\Domain\Entity\Member $member): ?int {
         return $member->isOwner() ? null : $member->id;
     }

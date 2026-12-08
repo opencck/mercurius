@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\GrantKeys;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Available;
-use OpenCCK\App\Agent\Tool\DecidedByParticipant;
+use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\PreparesCall;
@@ -26,7 +26,7 @@ use OpenCCK\App\Machine\MachineScreen;
 use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\CommandPolicy\CardText;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\CommandAuditRepository;
@@ -50,7 +50,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/computer_use/tool.py@e96221fa:L44-L66 (_reject_unsafe) — the hard refusals before
  *      the approval; L458-L485 (_ACTIONS) — every input action asks, a capture does not
  */
-final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, DecidedByParticipant, ReadsOutside, Available {
+final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, Available {
     public const NAME = 'machine_screen';
     private const SHOTS = ['screenshot', 'zoom'];
     private const ACTIONS = ['move', 'click', 'double_click', 'right_click', 'middle_click', 'drag', 'scroll', 'type', 'key'];
@@ -104,7 +104,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
         return $this->hub->onlineMachineIds() !== [];
     }
 
-    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
+    public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
         $action = Args::string($args, 'action') ?? '';
         if (!in_array($action, [...self::SHOTS, ...self::ACTIONS, 'wait'], true)) {
             return t('tool.machine_screen.bad_action');

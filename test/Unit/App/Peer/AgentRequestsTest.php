@@ -86,7 +86,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         $this->press('pa:1:u');
 
         self::assertSame($agent->id, $this->peers->memberByFingerprint($this->fingerprint), 'the key is its agent again');
-        self::assertCount($before, $this->members->all(), 'no second participant for the same key');
+        self::assertCount($before, $this->members->all(), 'no second member for the same key');
         self::assertStringContainsString('mercurius', implode("
 ", $this->channel->texts('edit')));
     }

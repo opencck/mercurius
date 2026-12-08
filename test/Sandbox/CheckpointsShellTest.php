@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\Domain\Agent\SandboxLimits;
 
 /**
- * The commands of the snapshots run in a real sandbox as the participant: a snapshot, a change, a restore of one file
+ * The commands of the snapshots run in a real sandbox as the member: a snapshot, a change, a restore of one file
  * and of the snapshot taken before the restore.
  */
 final class CheckpointsShellTest extends SandboxTestCase {

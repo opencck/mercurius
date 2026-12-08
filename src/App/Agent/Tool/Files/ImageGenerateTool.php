@@ -20,7 +20,7 @@ use OpenCCK\Infrastructure\Media\MediaModels;
 use function Mercurius\I18n\t;
 
 /**
- * A picture drawn by an image model of the owner's list (`MEDIA_IMAGE_MODELS`), saved as a file of the participant's
+ * A picture drawn by an image model of the owner's list (`MEDIA_IMAGE_MODELS`), saved as a file of the member's
  * sandbox (`images/<name>.<ext>`): the agent sends it with send_file or looks at it with media. The owner's principles
  * of choosing come with the tool; the first model of the list draws when none is named, the next one when it fails.
  * Offered only while the list has a model.

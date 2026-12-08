@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Project;
 
 /**
- * An offer to hand a project over: it waits for the participant it is offered to.
+ * An offer to hand a project over: it waits for the member it is offered to.
  *
  * spec: brief/participants.md#доступ-к-проектам-и-передача
  */

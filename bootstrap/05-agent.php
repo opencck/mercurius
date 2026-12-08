@@ -15,7 +15,7 @@ use OpenCCK\App\Agent\ApprovalService;
 use OpenCCK\App\Agent\Context\ContextCompactor;
 use OpenCCK\App\Agent\Model\FallbackModels;
 use OpenCCK\App\Agent\SpendGuard;
-use OpenCCK\App\Agent\Tool\Agents\SetParticipantPolicyTool;
+use OpenCCK\App\Agent\Tool\Agents\SetMemberPolicyTool;
 use OpenCCK\App\Agent\Tool\Files\ListFilesTool;
 use OpenCCK\App\Agent\Tool\Files\ReadFileTool;
 use OpenCCK\App\Agent\Tool\Files\WriteFileTool;
@@ -82,7 +82,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
 
 // Agent: runs, tools, scheduler.
 $conversations = new PostgresConversationRepository($db);
-// spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the limits of a conversation: its project's, its participant's
+// spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the limits of a conversation: its project's, its member's
 //       in a private chat, the agent's; read at each check, a change works at once
 $contextLimitRepository = new \OpenCCK\Infrastructure\Repository\PostgresContextLimitRepository($db);
 $contextProjects = new \OpenCCK\Infrastructure\Repository\PostgresProjectRepository($db);
@@ -149,7 +149,7 @@ $tools->withServices($serviceModules->up(...));
 // spec: brief/agent-loop.md#подтверждения-и-запреты — a host the owner allowed is dialled through a guard that lets it alone in
 $guardedClient = static fn(AddressGuard $guard): \Amp\Http\Client\HttpClient => HttpClients::guarded($guard);
 // spec: brief/servers.md#вход-по-логину-и-паролю — cookies of http_request live with the project of the conversation,
-//       else with the participant, like browser profiles
+//       else with the member, like browser profiles
 $httpCookieProjects = new PostgresProjectRepository($db);
 $httpCookieScope = static function (\OpenCCK\App\Agent\Tool\ToolContext $context) use ($conversations, $httpCookieProjects): string {
     $meta = $conversations->meta($context->conversationId);
@@ -206,11 +206,11 @@ $ownerPrivateChat = static function (int $conversationId) use ($conversations, $
     $meta = $conversations->meta($conversationId);
     return $meta !== null && in_array($meta->channel, $messengerChannels, true) && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId);
 };
-$tools->register(new SetParticipantPolicyTool($members, $policies, $ownerPrivateChat));
-// spec: brief/network.md#участник-просит-инструмент — a participant without a tool asks the owner for it
+$tools->register(new SetMemberPolicyTool($members, $policies, $ownerPrivateChat));
+// spec: brief/network.md#участник-просит-инструмент — a member without a tool asks the owner for it
 $requestTool = new \OpenCCK\App\Agent\Tool\Agents\RequestToolTool($tools, $policies);
 $tools->register($requestTool);
-// spec: brief/internet.md#как-влияют-пользователи — the owner's media models and principles, each participant's own way with files
+// spec: brief/internet.md#как-влияют-пользователи — the owner's media models and principles, each member's own way with files
 $mediaSettings = \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv($_ENV);
 $mediaSettings->useLocal(static fn(): bool => $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER));
 $modelListEditor->useLocalSpeech($mediaSettings->localSpeech(...));
@@ -227,7 +227,7 @@ $mediaPrefs = new \OpenCCK\App\Agent\Media\MediaPrefs(new \OpenCCK\Infrastructur
 $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaPrefsTool($mediaPrefs));
 /** @var \OpenCCK\Infrastructure\Repository\PostgresPeerRepository|null $peerRepository set below */
 $peerRepository = null;
-$tools->register(new \OpenCCK\App\Agent\Tool\Agents\ParticipantsTool($members, $policies, static function () use (&$peerRepository): array {
+$tools->register(new \OpenCCK\App\Agent\Tool\Agents\MembersTool($members, $policies, static function () use (&$peerRepository): array {
     return $peerRepository?->keys() ?? [];
 }, $ownerPrivateChat));
 $tools->register(new SetModelRoleTool($modelRoles, $providerPauses));
@@ -261,7 +261,7 @@ if ($sandbox !== null && $checkpoints !== null) {
     $tools->register($writeFile);
     $tools->register($runCommandTool = new RunCommandTool($sandbox, $agentSettings->toolTimeout));
     // spec: brief/scheduler.md#git-с-доступом-из-хранилища — git with a token of the vault in the environment of one command
-    // spec: brief/servers.md#ключи-ssh-в-песочнице — keys of the participant's ~/.ssh, the private part stays in the sandbox
+    // spec: brief/servers.md#ключи-ssh-в-песочнице — keys of the member's ~/.ssh, the private part stays in the sandbox
     $sshKeys = new \OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository($db);
     $tools->register($gitTool = new \OpenCCK\App\Agent\Tool\Sandbox\GitTool($sandbox, $sandbox, $vault, $agentSettings->toolTimeout, $sshKeys));
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\SshKeyTool($sandbox, $sandbox, $sshKeys, $vault));
@@ -281,8 +281,8 @@ $tracer = new Tracer($traces, $modelCatalog, $logger);
 $approvalStore = new PostgresApprovalRepository($db);
 $approvals = new ApprovalService($approvalStore, $members, $channel, $ownerDirectory, $agentSettings->approvalTimeout, $logger, $tracer);
 $approvals->useRuns($runs);
-// spec: brief/skills-mcp.md#ящики-участников-и-проектов — a card about a participant's own mailbox goes to their private chat
-$approvals->useParticipantCards($homeChannel);
+// spec: brief/skills-mcp.md#ящики-участников-и-проектов — a card about a member's own mailbox goes to their private chat
+$approvals->useMemberCards($homeChannel);
 // spec: brief/internet.md#модели-вложений — vision, speech and video models through the models' HTTP client (VLESS when set);
 // an own endpoint's key is the vault secret media-endpoint-<name>
 $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
@@ -350,10 +350,10 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
         // a screenshot goes to the chat it was asked in and is kept in the sandbox, to be sent on
         $conversations,
         $sandbox,
-        // and the agent looks at it with a vision model of the owner's settings or the participant's choice
+        // and the agent looks at it with a vision model of the owner's settings or the member's choice
         $mediaModels,
         $mediaPrefs,
-        // spec: brief/agent-loop.md#раскладка-каталогов — each participant has profiles of their own and of their project
+        // spec: brief/agent-loop.md#раскладка-каталогов — each member has profiles of their own and of their project
         static function (int $conversationId) use ($conversations, $httpCookieProjects): ?int {
             $meta = $conversations->meta($conversationId);
             return $meta === null ? null : $httpCookieProjects->active($meta->channel, $meta->chatId, $meta->threadId)?->id;

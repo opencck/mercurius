@@ -51,7 +51,7 @@ interface JobRepository {
      */
     public function finished(?int $memberId, array $projectIds, DateTimeImmutable $since): array;
 
-    /** @return list<Job> active and paused jobs of a participant (all of them for null), newest first */
+    /** @return list<Job> active and paused jobs of a member (all of them for null), newest first */
     public function list(?int $memberId): array;
 
     /** @return list<Job> active jobs due by $now that are not running */

@@ -7,12 +7,12 @@ namespace OpenCCK\Sandbox;
 use function Mercurius\I18n\t;
 
 /**
- * Participants' homes in the sandbox: user p<id>, uid 20000 + id, home /workspace/p<id>. The owners' area is the
+ * Members' homes in the sandbox: user p<id>, uid 20000 + id, home /workspace/p<id>. The owners' area is the
  * holder 0: user owners, uid 19999, home the root itself, where every member's folder lies.
  * resolve() is the first line of defence (lexical); the second is the kernel, because every operation runs as
- * the participant's user and homes are 0700.
+ * the member's user and homes are 0700.
  *
- * spec: brief/agent-loop.md#песочница — a home and a Unix user per participant
+ * spec: brief/agent-loop.md#песочница — a home and a Unix user per member
  * spec: brief/agent-loop.md#раскладка-каталогов — the owners' area is the root
  */
 final class Workspace {
@@ -76,7 +76,7 @@ final class Workspace {
     }
 
     /**
-     * An absolute path inside the participant's home; relative paths start from the home.
+     * An absolute path inside the member's home; relative paths start from the home.
      *
      * @throws SandboxError
      */

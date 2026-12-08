@@ -15,7 +15,7 @@ use OpenCCK\App\Mcp\McpFiles;
 use OpenCCK\App\Mcp\McpManager;
 use OpenCCK\App\Mcp\McpSecrets;
 use OpenCCK\App\Vault\Vault;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -483,8 +483,8 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->sandbox->files[$holder][$path] = $json;
     }
 
-    private function in(string $context): ParticipantPolicy {
-        return (new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), null, true))->withMcpContext($context, open: true);
+    private function in(string $context): MemberPolicy {
+        return (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true))->withMcpContext($context, open: true);
     }
 
     public function testANewEntryWaitsForApprovalAndTheApprovalStandsForWhatItSaw(): void {

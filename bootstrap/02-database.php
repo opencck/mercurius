@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * An import the owner confirmed, the database and its migrations, participants, the vault, settings over .env, the language.
+ * An import the owner confirmed, the database and its migrations, members, the vault, settings over .env, the language.
  *
  * A part of the start of the agent: bootstrap/index.php includes the parts in order, in one scope. A part reads what the parts
  * before it made and leaves what it makes to the parts after it.

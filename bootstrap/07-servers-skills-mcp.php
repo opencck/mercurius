@@ -94,7 +94,7 @@ $tools->register(new FileWriteTool($serverConsole, new SshCommandClassifier($ssh
 $tools->register(new TcpProbeTool($addressGuard));
 $tools->register(new OpenRouterByokTool($modelHttp, $vault));
 
-// spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files: built-in ones (submodules in skills/), the participant's folder and the
+// spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files: built-in ones (submodules in skills/), the member's folder and the
 // active project's folder in the sandbox; the index is in the prompt, the texts on demand
 $skillProjects = new PostgresProjectRepository($db);
 $skillLibrary = new \OpenCCK\App\Skill\SkillLibrary(
@@ -153,7 +153,7 @@ $skillProjectOf = static function (int $conversationId, ?string $name, \OpenCCK\
     $here = $meta === null ? null : $skillProjects->active($meta->channel, $meta->chatId, $meta->threadId);
     if ($name !== null && trim($name) !== '') {
         // the project of this chat counts when named, whoever writes: the library then says the writer has no right in
-        // it, instead of "no project here" (found on F: a participant without a level named the topic's project)
+        // it, instead of "no project here" (found on F: a member without a level named the topic's project)
         return $skillProjects->byName(trim($name), \OpenCCK\Domain\Project\Project::scopeOf($who))
             ?? ($here !== null && mb_strtolower($here->name) === mb_strtolower(trim($name)) ? $here : null);
     }

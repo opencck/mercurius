@@ -17,7 +17,7 @@ final class MemoryPlace {
 
     /** @param self::PERSON|self::PROJECT|self::PLACE $kind */
     public function __construct(
-        /** the participant whose sandbox folder holds the file */
+        /** the member whose sandbox folder holds the file */
         public readonly int $holder,
         public readonly string $path,
         public readonly string $kind,

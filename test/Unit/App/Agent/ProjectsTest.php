@@ -167,6 +167,6 @@ final class ProjectsTest extends AsyncTestCase {
         self::assertStringContainsString('<untrusted-data source="project">', $context);
         self::assertStringContainsString('Активный проект: Меркурий', $context);
         self::assertSame('', $stack->scheduler->workerContext($parent, []), 'isolation unless asked');
-        self::assertSame('', $stack->scheduler->workerContext($parent, ['participant']), 'no core memory without the memory module');
+        self::assertSame('', $stack->scheduler->workerContext($parent, ['member']), 'no core memory without the memory module');
     }
 }

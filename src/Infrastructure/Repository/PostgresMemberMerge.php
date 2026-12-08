@@ -13,9 +13,9 @@ use OpenCCK\Domain\Repository\MemberMerge;
 
 /**
  * One transaction: rows that would clash are settled first (the higher project level stays, a duplicate preference or
- * subscription of the leaving participant yields, a project or key of the same name is renamed), then every column
+ * subscription of the leaving member yields, a project or key of the same name is renamed), then every column
  * that points at `members` — found in the catalog, so a table added later is not forgotten — passes to the one who
- * stays, and the leaving participant is deleted. A clash nobody foresaw fails the transaction: nothing changes.
+ * stays, and the leaving member is deleted. A clash nobody foresaw fails the transaction: nothing changes.
  *
  * spec: brief/participants.md#связь-учётных-записей
  */
@@ -23,10 +23,10 @@ final class PostgresMemberMerge implements MemberMerge {
     /** the advisory lock of the members' roles (PostgresMemberRepository::OWNER_LOCK) */
     private const LOCK = 7_331_002;
 
-    /** tables where a row of the leaving participant yields to one of the staying, by the columns that must differ */
+    /** tables where a row of the leaving member yields to one of the staying, by the columns that must differ */
     private const YIELD = [
         'member_policies' => [],
-        'participant_prefs' => [],
+        'member_prefs' => [],
         'agent_keys' => [],
         'media_prefs' => ['kind'],
         'project_relations' => ['project_id'],
@@ -38,7 +38,7 @@ final class PostgresMemberMerge implements MemberMerge {
         'a2a_tasks' => ['message_id'],
     ];
 
-    /** columns that hold a participant without a foreign key */
+    /** columns that hold a member without a foreign key */
     private const LOOSE = [
         ['skill_edits', 'owner_id'],
         ['mcp_installs', 'installed_by'],
@@ -55,7 +55,7 @@ final class PostgresMemberMerge implements MemberMerge {
 
     public function merge(int $from, int $into, Role $role, MemberStatus $status): array {
         if ($from === $into) {
-            throw new InvalidArgumentException('A participant is not merged into themselves');
+            throw new InvalidArgumentException('A member is not merged into themselves');
         }
         $tx = $this->db->beginTransaction();
         try {
@@ -121,7 +121,7 @@ final class PostgresMemberMerge implements MemberMerge {
             [$from, $into],
         );
         $tx->execute('DELETE FROM peer_model_limits f USING peer_model_limits t WHERE f.member_id = ? AND t.member_id = ?', [$from, $into]);
-        // the code of the one who leaves is spent: one code per participant
+        // the code of the one who leaves is spent: one code per member
         $tx->execute('DELETE FROM link_codes WHERE member_id = ?', [$from]);
         foreach (self::YIELD as $table => $keys) {
             $same = implode('', array_map(static fn(string $k): string => sprintf(' AND f.%s = t.%s', $k, $k), $keys));
@@ -137,7 +137,7 @@ final class PostgresMemberMerge implements MemberMerge {
             ...$this->rename($tx, 'projects', 'owner_id', 'id', $from, $into, static fn(string $name, int $n): string => sprintf('%s (%d)', $name, $n), true),
             ...$this->rename($tx, 'ssh_keys', 'holder', 'name', $from, $into, static fn(string $name, int $n): string => sprintf('%s-%d', $name, $n), false),
         ];
-        // memory and cookies keep the participant in a scope of letters
+        // memory and cookies keep the member in a scope of letters
         $tx->execute('DELETE FROM http_cookies f USING http_cookies t WHERE f.scope = ? AND t.scope = ? AND f.host = t.host AND f.name = t.name', ['p' . $from, 'p' . $into]);
         foreach (['http_cookies', 'facts', 'memory_proposals'] as $table) {
             $tx->execute(sprintf('UPDATE %s SET scope = ? WHERE scope = ?', $table), ['p' . $into, 'p' . $from]);
@@ -146,7 +146,7 @@ final class PostgresMemberMerge implements MemberMerge {
     }
 
     /**
-     * Renames what the leaving participant holds under a name the staying one already uses.
+     * Renames what the leaving member holds under a name the staying one already uses.
      *
      * @param \Closure(string, int): string $next
      * @return list<string>

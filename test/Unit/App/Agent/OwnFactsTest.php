@@ -19,13 +19,13 @@ use Mercurius\Memory\Infrastructure\InMemoryMemoryStore;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 
 /**
- * A participant approves the facts of their own memory: the card goes to their private chat and their press decides
- * it; another participant cannot, the owner still can. Facts of the owner's memory stay with the owner.
+ * A member approves the facts of their own memory: the card goes to their private chat and their press decides
+ * it; another member cannot, the owner still can. Facts of the owner's memory stay with the owner.
  *
- * spec: brief/participants.md#несколько-пользователей — a participant approves their own facts
+ * spec: brief/participants.md#несколько-пользователей — a member approves their own facts
  */
 final class OwnFactsTest extends AsyncTestCase {
-    public function testAParticipantDecidesAProposalOfTheirOwnMemory(): void {
+    public function testAMemberDecidesAProposalOfTheirOwnMemory(): void {
         $members = new InMemoryMemberRepository();
         $owner = $members->ensureOwner('telegram', '42', 'Owner');
         $vasya = $members->createVisitor('telegram', '77', 'Вася');
@@ -44,7 +44,7 @@ final class OwnFactsTest extends AsyncTestCase {
         self::assertSame('77', $channel->log[0][1] ?? null, 'the notice goes to Vasya, not the owner');
         $factId = (int) $own->factId;
         $router->handleCallback(new IncomingCallback('telegram', 'cb0', '88', '88', 'Петя', '1', sprintf('mf:%d:f', $factId), 'u0'));
-        self::assertNotNull($store->fact($factId), 'another participant cannot forget it');
+        self::assertNotNull($store->fact($factId), 'another member cannot forget it');
         $router->handleCallback(new IncomingCallback('telegram', 'cb1', '77', '77', 'Вася', '1', sprintf('mf:%d:f', $factId), 'u1'));
         self::assertNull($store->fact($factId), 'Vasya forgot it');
 
@@ -53,7 +53,7 @@ final class OwnFactsTest extends AsyncTestCase {
         $change = $proposals->propose('change', $fact->id, 'Вася живёт в Казани', 'переехал', [Audience::member($vasya->id)], $vasya->id, null);
         $cards->show($change);
         $router->handleCallback(new IncomingCallback('telegram', 'cb2', '88', '88', 'Петя', '2', sprintf('mp:%d:a', $change->id), 'u2'));
-        self::assertSame('pending', $store->proposal($change->id)?->status, 'another participant cannot decide it');
+        self::assertSame('pending', $store->proposal($change->id)?->status, 'another member cannot decide it');
         $router->handleCallback(new IncomingCallback('telegram', 'cb3', '77', '77', 'Вася', '2', sprintf('mp:%d:a', $change->id), 'u3'));
         self::assertNotContains($change->id, array_map(static fn($p): int => $p->id, $store->pending()), 'Vasya decided it');
 

@@ -309,10 +309,10 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertStringContainsString('не проси его снова', $tool);
     }
 
-    public function testABanOfAnotherParticipantOrAreaDoesNotReachThisRunButAPatternDoes(): void {
+    public function testABanOfAnotherMemberOrAreaDoesNotReachThisRunButAPatternDoes(): void {
         $ban = new \OpenCCK\Domain\Agent\Ban(1, 7, '', 'ssh:v1:prod:*');
 
-        self::assertFalse($ban->reaches(1, []), 'a ban of participant 7');
+        self::assertFalse($ban->reaches(1, []), 'a ban of member 7');
         self::assertTrue($ban->reaches(7, ['job:3']));
         self::assertTrue($ban->covers(['ssh:v1:prod:rm -rf /tmp']));
         self::assertFalse($ban->covers(['ssh:v1:stage:rm -rf /tmp']));

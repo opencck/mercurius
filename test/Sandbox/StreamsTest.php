@@ -11,7 +11,7 @@ use OpenCCK\Sandbox\Users;
 use function Amp\delay;
 
 /**
- * The streaming API on real processes: a long-lived process as the participant, its stdin, stdout by long polling,
+ * The streaming API on real processes: a long-lived process as the member, its stdin, stdout by long polling,
  * the end, the limits.
  *
  * @group sandbox
@@ -43,7 +43,7 @@ final class StreamsTest extends SandboxTestCase {
         return $out;
     }
 
-    public function testALongLivedProcessAnswersEachLineAsTheParticipant(): void {
+    public function testALongLivedProcessAnswersEachLineAsTheMember(): void {
         $id = $this->streams->spawn(901, self::limits(), 'while read line; do echo "got:$line:$(id -u):$SECRET_X"; done', '.', ['SECRET_X' => 'v1']);
 
         $this->streams->send(901, $id, "one\n");
@@ -85,11 +85,11 @@ final class StreamsTest extends SandboxTestCase {
         self::assertSame(0, $this->streams->count(), 'an ended session is gone once read');
     }
 
-    public function testASessionIsOnlyItsParticipantsAndTheirNumberIsCapped(): void {
+    public function testASessionIsOnlyItsMembersAndTheirNumberIsCapped(): void {
         $id = $this->streams->spawn(905, self::limits(), 'sleep 30', '.', []);
         try {
             $this->streams->send(906, $id, "x\n");
-            self::fail('another participant reached the session');
+            self::fail('another member reached the session');
         } catch (SandboxError $e) {
             self::assertSame(404, $e->status);
         }

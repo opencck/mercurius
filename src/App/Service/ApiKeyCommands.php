@@ -11,7 +11,7 @@ use OpenCCK\Domain\Repository\MemberRepository;
 use function Mercurius\I18n\t;
 
 /**
- * The owner's `/apikey`: keys of the WebSocket API. `new <participant> [name]` shows a key once, `list` names the keys
+ * The owner's `/apikey`: keys of the WebSocket API. `new <member> [name]` shows a key once, `list` names the keys
  * that work, `revoke <#>` takes one away.
  *
  * spec: brief/operations.md#второй-канал-websocket-api

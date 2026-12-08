@@ -68,7 +68,7 @@ final class ProjectTransfersTest extends AsyncTestCase {
     public function testAProjectBecomesTheTakersOnlyAfterTheirYes(): void {
         $project = $this->project('Поиск', $this->agent);
 
-        $offered = $this->edit->execute(['action' => 'transfer', 'project' => 'Поиск', 'participant' => 'Анна'], $this->as($this->agent));
+        $offered = $this->edit->execute(['action' => 'transfer', 'project' => 'Поиск', 'member' => 'Анна'], $this->as($this->agent));
         self::assertFalse($offered->isError, $offered->content);
         self::assertSame($this->agent->id, $this->projects->find($project->id)?->ownerId, 'an offer changes nothing');
         self::assertSame([$this->user->id, 1], [$this->told[0][0], $this->told[0][2]], 'the taker is told, with buttons');
@@ -154,7 +154,7 @@ final class ProjectTransfersTest extends AsyncTestCase {
         $this->project('Поиск', $this->agent);
         $this->projects->share(1, $this->user->id, 'full', $this->agent->id);
 
-        self::assertTrue($this->edit->execute(['action' => 'transfer', 'project' => 'Поиск', 'participant' => 'owner'], $this->as($this->user))->isError, 'the full access shares, it does not give the project away');
-        self::assertFalse($this->edit->execute(['action' => 'transfer', 'project' => 'Поиск', 'participant' => 'Анна'], $this->as($this->owner))->isError, 'the owner of the agent hands any project over');
+        self::assertTrue($this->edit->execute(['action' => 'transfer', 'project' => 'Поиск', 'member' => 'owner'], $this->as($this->user))->isError, 'the full access shares, it does not give the project away');
+        self::assertFalse($this->edit->execute(['action' => 'transfer', 'project' => 'Поиск', 'member' => 'Анна'], $this->as($this->owner))->isError, 'the owner of the agent hands any project over');
     }
 }

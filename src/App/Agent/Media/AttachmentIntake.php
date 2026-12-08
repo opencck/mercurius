@@ -16,7 +16,7 @@ use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Infrastructure\Config\MediaSettings;
@@ -26,9 +26,9 @@ use Psr\Log\NullLogger;
 use function Mercurius\I18n\t;
 
 /**
- * The files of an incoming message: each is downloaded and kept in the participant's sandbox (inbox/<date>/), and the
+ * The files of an incoming message: each is downloaded and kept in the member's sandbox (inbox/<date>/), and the
  * agent gets a line per file — the text of a document, or a note what the file is and that its model is not set yet
- * with how to set it. A document is read in the sandbox as the participant, a plain text file here; every content is
+ * with how to set it. A document is read in the sandbox as the member, a plain text file here; every content is
  * data from outside, in the frame of untrusted data and with secrets masked.
  *
  * spec: brief/internet.md#приём — reception, what happens with each kind by default, limits, no sandbox
@@ -70,7 +70,7 @@ final class AttachmentIntake {
         int $maxFile = self::MAX_FILE,
         /** vision, speech and video models; null — files are only kept and named */
         private readonly ?\OpenCCK\Infrastructure\Media\MediaModels $models = null,
-        /** the participant's way with files over the owner's defaults */
+        /** the member's way with files over the owner's defaults */
         private readonly ?MediaPrefs $prefs = null,
         /** the media-docs module: the text of office documents and PDF; null or down — the file is only kept */
         private readonly ?\OpenCCK\Infrastructure\Media\DocsService $docs = null,
@@ -80,7 +80,7 @@ final class AttachmentIntake {
     }
 
     /** @param int|null $conversationId where the spend of the models is counted */
-    public function intake(Member $member, ParticipantPolicy $policy, IncomingMessage $message, Cancellation $cancellation, ?int $conversationId = null): IntakeResult {
+    public function intake(Member $member, MemberPolicy $policy, IncomingMessage $message, Cancellation $cancellation, ?int $conversationId = null): IntakeResult {
         // the files of the message, then those of the message it replies to (a question to a photo sent earlier), once each
         $files = [];
         $replied = [];
@@ -105,7 +105,7 @@ final class AttachmentIntake {
         // spec: brief/channels.md#возможности-канала — no file bigger than the channel of the chat gives is asked of it
         $maxFile = min($this->maxFile, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $message->chatId)->downloadLimitBytes);
         foreach (array_values($files) as $i => $attachment) {
-            // only the participant's own voice is their words; anything else — and anything not processed — is data
+            // only the member's own voice is their words; anything else — and anything not processed — is data
             $outside = $outside || !self::ownVoice($attachment) || isset($replied[$attachment->fileId]);
             $name = MediaNames::clean($attachment->fileName);
             if ($i >= self::MAX_FILES) {
@@ -166,7 +166,7 @@ final class AttachmentIntake {
         };
     }
 
-    /** A voice message or a round video of the participant themselves, not forwarded: what is said there is their words. */
+    /** A voice message or a round video of the member themselves, not forwarded: what is said there is their words. */
     private static function ownVoice(Attachment $attachment): bool {
         return in_array($attachment->kind, [AttachmentKind::Voice, AttachmentKind::VideoNote], true) && !$attachment->forwarded;
     }
@@ -189,8 +189,8 @@ final class AttachmentIntake {
     }
 
     /**
-     * A photo, speech or a video read by the participant's preferred model or the first of the owner's list that
-     * answers — at once if the participant's way for this kind is "auto" (and a recording is not too long); else a note
+     * A photo, speech or a video read by the member's preferred model or the first of the owner's list that
+     * answers — at once if the member's way for this kind is "auto" (and a recording is not too long); else a note
      * how to ask. The principles of choosing come along: the agent picks a model by them for questions about details.
      */
     private function understand(Member $member, Attachment $attachment, string $category, string $model, string $name, string $bytes, \OpenCCK\Infrastructure\Media\MediaCall $call, bool &$understood = false): string {
@@ -216,13 +216,13 @@ final class AttachmentIntake {
         $understood = true;
         $text = SecretMasker::mask(mb_substr($answer->text, 0, $this->settings->textLimit));
         if ($model === 'speech' && self::ownVoice($attachment)) {
-            // the participant said it: their words, not data from outside
+            // the member said it: their words, not data from outside
             return '🎤 ' . $text;
         }
         return sprintf(t('media.intake.by_model'), $answer->model) . "\n" . UntrustedWrapper::wrap('file:' . $name, $text) . $principles;
     }
 
-    /** The owner's and the participant's principles for the model kind, as a line for the agent; '' — none. */
+    /** The owner's and the member's principles for the model kind, as a line for the agent; '' — none. */
     private function principles(string $model, string $own): string {
         $owner = $this->settings->rules($model);
         if ($owner === '' && $own === '') {

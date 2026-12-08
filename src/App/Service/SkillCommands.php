@@ -20,7 +20,7 @@ use function Mercurius\I18n\t;
  * with how often each was opened; `/skill <name>` shows one, `pin`/`unpin` keep it off the list of stale ones,
  * `/skill import <url> [project]` brings one into the owner's or the project's folder.
  *
- * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files: built-in ones plus the folders of the participant and the project
+ * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files: built-in ones plus the folders of the member and the project
  */
 final class SkillCommands {
     /** @param Closure(string, string, string): ?Project $projectOf the active project of a chat and topic */

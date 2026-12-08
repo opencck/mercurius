@@ -8,7 +8,7 @@ use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\Tool\ToolCallValidator;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Test\Support\FakeTool;
 use PHPUnit\Framework\TestCase;
@@ -28,8 +28,8 @@ final class ToolCallValidatorTest extends TestCase {
         $this->validator = new ToolCallValidator($registry);
     }
 
-    private function policy(): ParticipantPolicy {
-        return new ParticipantPolicy(['read', 'write'], new RunLimits(30, 1000, 900, 120), null, true);
+    private function policy(): MemberPolicy {
+        return new MemberPolicy(['read', 'write'], new RunLimits(30, 1000, 900, 120), null, true);
     }
 
     public function testValidCallKeepsArgumentsAndDanger(): void {
@@ -63,11 +63,11 @@ final class ToolCallValidatorTest extends TestCase {
 
         // ref: references/hermes-agent/tools/arg_coercion.py@e96221fa:L173-L240 — a string of a number, a boolean or JSON
         //      is read as the schema says; what does not parse stays as it was
-        $outcome = $validator->validate([new ToolCall('c1', 'typed', '{"n":"42","x":"1.5","on":"True","list":"[\"a\",\"b\"]","name":"7"}')], new ParticipantPolicy(['typed'], new RunLimits(30, 1000, 900, 120), null, true));
+        $outcome = $validator->validate([new ToolCall('c1', 'typed', '{"n":"42","x":"1.5","on":"True","list":"[\"a\",\"b\"]","name":"7"}')], new MemberPolicy(['typed'], new RunLimits(30, 1000, 900, 120), null, true));
         self::assertNull($outcome->calls[0]->error);
         self::assertSame(['n' => 42, 'x' => 1.5, 'on' => true, 'list' => ['a', 'b'], 'name' => '7'], $outcome->calls[0]->args);
 
-        $wrong = $validator->validate([new ToolCall('c2', 'typed', '{"n":"4.5"}')], new ParticipantPolicy(['typed'], new RunLimits(30, 1000, 900, 120), null, true));
+        $wrong = $validator->validate([new ToolCall('c2', 'typed', '{"n":"4.5"}')], new MemberPolicy(['typed'], new RunLimits(30, 1000, 900, 120), null, true));
         self::assertNotNull($wrong->calls[0]->error, 'a decimal is not an integer: the schema refuses it');
     }
 
@@ -87,7 +87,7 @@ final class ToolCallValidatorTest extends TestCase {
             'required' => ['name'],
         ]));
         $validator = new ToolCallValidator($registry);
-        $policy = new ParticipantPolicy(['edit'], new RunLimits(30, 1000, 900, 120), null, true);
+        $policy = new MemberPolicy(['edit'], new RunLimits(30, 1000, 900, 120), null, true);
 
         $outcome = $validator->validate([new ToolCall('c1', 'edit', '{"name":"a","output":null,"subtitles":{"file":null,"size":"96","cues":[]}}')], $policy);
         self::assertNull($outcome->calls[0]->error);
@@ -111,11 +111,11 @@ final class ToolCallValidatorTest extends TestCase {
         self::assertStringStartsWith('Неизвестный инструмент «secret»', (string) $outcome->calls[0]->error);
     }
 
-    public function testAParticipantWhoMayAskForToolsIsToldToAskInsteadOfCallingAgain(): void {
+    public function testAMemberWhoMayAskForToolsIsToldToAskInsteadOfCallingAgain(): void {
         $registry = new ToolRegistry();
         $registry->register(new FakeTool('request_tool'));
         $registry->register(new FakeTool('self_info'));
-        $outcome = (new ToolCallValidator($registry))->validate([new ToolCall('c1', 'self_info', '{}')], new ParticipantPolicy(['request_tool'], new RunLimits(30, 1000, 900, 120), null, true));
+        $outcome = (new ToolCallValidator($registry))->validate([new ToolCall('c1', 'self_info', '{}')], new MemberPolicy(['request_tool'], new RunLimits(30, 1000, 900, 120), null, true));
 
         self::assertStringContainsString('request_tool (tool, reason)', (string) $outcome->calls[0]->error);
         self::assertStringStartsWith('Неизвестный инструмент «self_info»', (string) $outcome->calls[0]->error, 'whether the tool exists is still not said');
@@ -174,7 +174,7 @@ final class ToolCallValidatorTest extends TestCase {
             'additionalProperties' => false,
         ]));
         $validator = new ToolCallValidator($registry);
-        $policy = new ParticipantPolicy(['save'], new RunLimits(30, 1000, 900, 120), null, true);
+        $policy = new MemberPolicy(['save'], new RunLimits(30, 1000, 900, 120), null, true);
 
         $kept = $validator->validate([new ToolCall('c1', 'save', '{"name":"memo","where=project</arg_value><arg_key>body":"text of the skill"}')], $policy);
         self::assertNull($kept->calls[0]->error);

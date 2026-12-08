@@ -6,7 +6,7 @@ namespace OpenCCK\Domain\Agent;
 
 /**
  * Something that never runs, whatever grant there is: a key of a grant (exact or wide) or a pattern with "*", in an
- * area — everyone, one participant, a project or a job.
+ * area — everyone, one member, a project or a job.
  *
  * spec: brief/agent-loop.md#запреты
  */
@@ -24,7 +24,7 @@ final class Ban {
     ) {}
 
     /**
-     * Whether it reaches a run of this participant in these areas.
+     * Whether it reaches a run of this member in these areas.
      *
      * @param list<string> $areas
      */

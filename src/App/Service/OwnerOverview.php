@@ -18,7 +18,7 @@ use OpenCCK\Domain\Repository\ProjectRepository;
 use function Mercurius\I18n\t;
 
 /**
- * The owner's look at a participant in one message: their private place and projects — jobs, rights and limits,
+ * The owner's look at a member in one message: their private place and projects — jobs, rights and limits,
  * grants and bans, secrets by name, mailboxes, streams — and how to change each from the owner's own chat.
  *
  * spec: brief/participants.md#обзор-владельца
@@ -49,7 +49,7 @@ final class OwnerOverview {
             return $this->everyone();
         }
         $who = $this->find($argument);
-        return $who === null ? sprintf(t('overview.no_one'), $argument) : $this->participant($who);
+        return $who === null ? sprintf(t('overview.no_one'), $argument) : $this->member($who);
     }
 
     private function everyone(): string {
@@ -61,7 +61,7 @@ final class OwnerOverview {
         return implode("\n", $lines) . "\n\n" . t('overview.hint_all');
     }
 
-    private function participant(Member $who): string {
+    private function member(Member $who): string {
         $policy = $this->policies->forMember($who);
         $parts = [sprintf(t('overview.head'), $who->displayName ?? '—', $who->id, $who->role->value, $who->status->value)];
         $parts[] = sprintf(t('overview.rights'), $policy->tools === null ? t('overview.all_tools') : (string) count($policy->tools), $policy->run->maxTurns, $policy->run->tokenBudget, $policy->dailySpendUsd > 0 ? sprintf('$%.2f', $policy->dailySpendUsd) : '—');
@@ -93,7 +93,7 @@ final class OwnerOverview {
         return implode("\n\n", $parts);
     }
 
-    /** A participant by "#id", an id or a name. */
+    /** A member by "#id", an id or a name. */
     private function find(string $named): ?Member {
         $id = ltrim($named, '#');
         if (ctype_digit($id)) {

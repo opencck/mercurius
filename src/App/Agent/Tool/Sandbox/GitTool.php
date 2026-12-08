@@ -19,7 +19,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use function Mercurius\I18n\t;
 
 /**
- * git in the participant's sandbox home, with a token of the vault for one origin. The token goes into the environment
+ * git in the member's sandbox home, with a token of the vault for one origin. The token goes into the environment
  * of this one command as an HTTP header of the origin (`GIT_CONFIG_*` → `http.<origin>/.extraheader`): never into the
  * URL, the arguments other users see or the repository config, and it is masked in what git prints. The agent could
  * still read it with a program git starts, so options that start programs are refused; the rest is the owner's trust
@@ -29,11 +29,11 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/hermes_cli/git_credentials.py@e96221fa:L137-L165 (with_git_auth) — basic auth as a
  *      one-shot extraheader of the origin in GIT_CONFIG_*; here the token is the owner's secret, not a found login
  * ref: references/hermes-agent/hermes_cli/_subprocess_compat.py@e96221fa:L290-L300 — no prompts; we keep the
- *      repository's hooks (the participant's own) and refuse only options that start other programs
+ *      repository's hooks (the member's own) and refuse only options that start other programs
  *
  * With a secret the call is never a plain read or write: the owner sees the secret and the address on a card, and a
  * grant names that pair — a page the agent read must not be able to send a token to a host of its choice. Only the
- * network commands run with it, and without the settings and hooks of the participant: a program git starts would
+ * network commands run with it, and without the settings and hooks of the member: a program git starts would
  * see the header in its environment. Hermes adds the header and nothing more.
  * spec: brief/agent-loop.md#секреты-маскирование-и-вызовы-с-секретом — a call with a secret is always a card with the pair secret + address
  */
@@ -55,7 +55,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
     private const UPLOAD_PACK = ['clone', 'fetch', 'pull', 'ls-remote'];
     /** the only commands a secret is given to: they talk to the origin and nothing else */
     private const NETWORK = ['clone', 'fetch', 'pull', 'push', 'ls-remote'];
-    /** settings the participant's config could use to start a program next to the header, or to follow it elsewhere */
+    /** settings the member's config could use to start a program next to the header, or to follow it elsewhere */
     private const HARDENED = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'credential.helper=', 'http.followRedirects=false'];
     /** secrets of the agent's own settings (`/set`): never a token for git */
     private const SETTING_PREFIX = 'setting.';
@@ -66,7 +66,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
         private readonly SandboxEnv $env,
         private readonly Vault $vault,
         private readonly int $defaultTimeout,
-        /** the account of the participants' SSH keys; null — git over SSH with a key is not offered */
+        /** the account of the members' SSH keys; null — git over SSH with a key is not offered */
         private readonly ?\OpenCCK\Domain\Repository\SshKeyRepository $keys = null,
     ) {
         parent::__construct($sandbox);
@@ -124,7 +124,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             return $origin === null ? null : sprintf('git-secret:%s %s', $secret, $origin);
         }
         $classified = (new OutwardActionClassifier())->classify(self::command(self::args($args)))->key;
-        // a grant with a key names the key: a grant of a plain clone does not reach a clone with the participant's key
+        // a grant with a key names the key: a grant of a plain clone does not reach a clone with the member's key
         $key = trim(Args::string($args, 'ssh_key') ?? '');
         return $key === '' ? $classified : sprintf('git-key:%s %s', $key, $classified ?? (self::args($args)[0] ?? 'git'));
     }
@@ -187,7 +187,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             $hidden = [$token, $basic];
             $hardened = self::HARDENED;
         }
-        // spec: brief/servers.md#ключи-ssh-в-песочнице — git over SSH with a key of the participant's ~/.ssh; its
+        // spec: brief/servers.md#ключи-ssh-в-песочнице — git over SSH with a key of the member's ~/.ssh; its
         //       passphrase comes from the vault into this one command for ssh to ask, and nothing git starts sees it
         $keyName = trim(Args::string($args, 'ssh_key') ?? '');
         if ($keyName !== '') {
@@ -210,7 +210,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
         $check = '';
         if ($secret === null && $keyName === '' && in_array($list[0], self::READS, true) && !self::startsProgram($list)) {
             // spec: brief/scheduler.md#git-с-доступом-из-хранилища — a read runs without a card: the settings of the
-            //       repository and of the participant that start programs are off, and filters or diff programs in
+            //       repository and of the member that start programs are off, and filters or diff programs in
             //       the repository config stop it (they cannot be turned off from the command line)
             $env += ['GIT_CONFIG_NOSYSTEM' => '1', 'GIT_CONFIG_GLOBAL' => '/dev/null'];
             $hardened = self::READ_HARDENED;

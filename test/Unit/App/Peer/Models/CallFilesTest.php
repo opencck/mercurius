@@ -77,8 +77,8 @@ final class CallFilesTest extends AsyncTestCase {
         self::assertSame(['raw' => base64_encode('def'), 'last' => true], $files->getPart(1, ['file' => $id, 'offset' => 3]));
     }
 
-    public function testFewOpenFilesPerParticipant(): void {
-        // spec: brief/network.md#виды-моделей-и-файлы-соседа — a participant does not hold the disk with endless unfinished files
+    public function testFewOpenFilesPerMember(): void {
+        // spec: brief/network.md#виды-моделей-и-файлы-соседа — a member does not hold the disk with endless unfinished files
         $files = $this->files();
         for ($i = 0; $i < CallFiles::OPEN_MAX; $i++) {
             $files->part(1, self::part(null, 0, false, 'a', 10));
@@ -89,7 +89,7 @@ final class CallFilesTest extends AsyncTestCase {
         } catch (ModelCallError $e) {
             self::assertSame('busy', $e->reason);
         }
-        self::assertStringStartsWith('m-', self::id($files->part(2, self::part(null, 0, false, 'a', 10))), 'another participant is not held by it');
+        self::assertStringStartsWith('m-', self::id($files->part(2, self::part(null, 0, false, 'a', 10))), 'another member is not held by it');
     }
 
     public function testFreeSpaceCountsTheUnfinished(): void {

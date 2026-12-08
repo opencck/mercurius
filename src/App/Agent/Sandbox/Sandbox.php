@@ -8,8 +8,8 @@ use Amp\Cancellation;
 use OpenCCK\Domain\Agent\SandboxLimits;
 
 /**
- * The sandbox as the core sees it: every call names the participant and their limits. Paths are relative to the
- * participant's home or absolute inside it.
+ * The sandbox as the core sees it: every call names the member and their limits. Paths are relative to the
+ * member's home or absolute inside it.
  *
  * spec: brief/agent-loop.md#песочница
  */

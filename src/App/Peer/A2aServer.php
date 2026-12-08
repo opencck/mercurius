@@ -42,7 +42,7 @@ use function Mercurius\I18n\t;
  * The side that takes tasks from neighbouring agents over A2A v1.0 (JSON-RPC). The entrance needs the token of this
  * instance (A2A_TOKEN); who speaks is known by the ECDSA key that signs each request (method, path, time, a one-time
  * number, the hash of the body), and the owner lets an agent in by the fingerprint of its key. A known agent is a
- * participant of kind agent with its own policy; its task runs under that policy, approvals go to this agent's owner,
+ * member of kind agent with its own policy; its task runs under that policy, approvals go to this agent's owner,
  * the answer leaves without secrets and signed by this agent's key. Checks in order: token, signature, time, replay,
  * known key, rate, method, a repeated message, a loop in the chain, the cap of turns in one context.
  *
@@ -357,7 +357,7 @@ final class A2aServer implements JobRuns {
      *
      * spec: brief/participants.md#права-проекта
      */
-    private function policyIn(Member $agent, int $conversationId): \OpenCCK\Domain\Agent\ParticipantPolicy {
+    private function policyIn(Member $agent, int $conversationId): \OpenCCK\Domain\Agent\MemberPolicy {
         $rights = $this->projectRights;
         if ($rights !== null) {
             $meta = $this->conversations->meta($conversationId);

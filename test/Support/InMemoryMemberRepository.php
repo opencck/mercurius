@@ -128,7 +128,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         return true;
     }
 
-    /** spec: brief/participants.md#связь-учётных-записей — a merged participant is gone, their accounts pass on */
+    /** spec: brief/participants.md#связь-учётных-записей — a merged member is gone, their accounts pass on */
     public function absorb(int $from, int $into, Role $role, MemberStatus $status): void {
         foreach ($this->identities as $key => $id) {
             if ($id === $from) {
@@ -182,7 +182,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         return $this->members[$current->id] = new Member($current->id, $current->type, $role, $current->displayName, $status);
     }
 
-    /** Puts a ready participant in the store, bound to a channel identity. */
+    /** Puts a ready member in the store, bound to a channel identity. */
     public function put(Member $member, string $channel, string $externalId): void {
         $this->members[$member->id] = $member;
         $this->identities[$channel . ':' . $externalId] = $member->id;

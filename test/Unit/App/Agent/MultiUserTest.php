@@ -49,7 +49,7 @@ final class MultiUserTest extends AsyncTestCase {
         self::assertTrue($edit->execute(['action' => 'card', 'text' => 'чужое'], $asUser)->isError);
     }
 
-    public function testLayerOneIsKeptPerParticipant(): void {
+    public function testLayerOneIsKeptPerMember(): void {
         self::assertSame('profile', MemoryContext::section('profile', Audience::OWNER));
         self::assertSame('profile@member:7', MemoryContext::section('profile', Audience::member(7)));
     }

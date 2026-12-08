@@ -19,7 +19,7 @@ use function Mercurius\I18n\t;
  * The agent's own spend: tokens of this run so far, a run by its number, recent runs, spend by day and model. The
  * owner asked how many tokens an answer took and the agent could only guess.
  *
- * spec: brief/operations.md#расход-что-знает-агент — the agent sees its own spend; a participant sees only the current run
+ * spec: brief/operations.md#расход-что-знает-агент — the agent sees its own spend; a member sees only the current run
  */
 final class SpendingTool implements Tool {
     public const NAME = 'spending';
@@ -53,7 +53,7 @@ final class SpendingTool implements Tool {
                 'from' => ['type' => 'string', 'description' => t('tool.spending.from')],
                 'to' => ['type' => 'string', 'description' => t('tool.spending.to')],
                 'here' => ['type' => 'boolean', 'description' => t('tool.spending.here')],
-                'participant' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.spending.participant')],
+                'member' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.spending.member')],
                 'run_id' => ['type' => 'integer', 'minimum' => 1],
                 'message_id' => ['type' => 'integer', 'minimum' => 1],
                 'days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 366],
@@ -75,10 +75,10 @@ final class SpendingTool implements Tool {
     }
 
     /**
-     * Spend split by topic, chat, project, participant, model or day, for a period of the owner's days, here or
-     * everywhere. A participant gets only their own figures, whoever they name.
+     * Spend split by topic, chat, project, member, model or day, for a period of the owner's days, here or
+     * everywhere. A member gets only their own figures, whoever they name.
      *
-     * spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods
+     * spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, members and periods
      *
      * @param array<string, mixed> $args
      */
@@ -108,10 +108,10 @@ final class SpendingTool implements Tool {
         if (!$context->member->isOwner()) {
             $member = $context->member->id;
             $scope[] = $context->member->displayName ?? ('#' . $context->member->id);
-        } elseif (($name = trim(Args::string($args, 'participant') ?? '')) !== '') {
+        } elseif (($name = trim(Args::string($args, 'member') ?? '')) !== '') {
             $found = $this->person($name);
             if ($found === null) {
-                return ToolResult::error(sprintf(t('tool.spending.no_participant'), $name));
+                return ToolResult::error(sprintf(t('tool.spending.no_member'), $name));
             }
             $member = $found->id;
             $scope[] = $found->displayName ?? ('#' . $found->id);

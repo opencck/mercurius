@@ -20,7 +20,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\RecordingConnection;
 
 /**
- * The second channel: a participant connects to the WebSocket API with a key the owner issued and talks to the agent
+ * The second channel: a member connects to the WebSocket API with a key the owner issued and talks to the agent
  * in a chat of their own, with the rights they have in Telegram.
  *
  * spec: brief/operations.md#второй-канал-websocket-api
@@ -56,14 +56,14 @@ final class ApiGatewayTest extends AsyncTestCase {
         self::assertStringContainsString('laptop', $this->keys->text());
     }
 
-    public function testARevokedKeyAndARejectedParticipantDoNotConnect(): void {
+    public function testARevokedKeyAndARejectedMemberDoNotConnect(): void {
         $user = $this->members->createVisitor('telegram', '77', 'Вася');
         $this->members->decideVisitor($user->id, Role::user(), MemberStatus::Active);
         $key = $this->keys->issue($user, '');
         self::assertNotNull($this->keys->authenticate('Bearer ' . $key));
 
         $this->members->setRole($user->id, Role::user(), MemberStatus::Rejected);
-        self::assertNull($this->keys->authenticate('Bearer ' . $key), 'a rejected participant');
+        self::assertNull($this->keys->authenticate('Bearer ' . $key), 'a rejected member');
 
         $this->members->setRole($user->id, Role::user(), MemberStatus::Active);
         self::assertTrue($this->keys->revoke(1));
@@ -99,18 +99,18 @@ final class ApiGatewayTest extends AsyncTestCase {
         self::assertCount(2, $this->messages);
         $this->members->setRole($user->id, Role::user(), MemberStatus::Rejected);
         $gateway->frame($phone, '{"type":"message","text":"четыре"}');
-        self::assertCount(2, $this->messages, 'a participant who is no longer active is not heard');
+        self::assertCount(2, $this->messages, 'a member who is no longer active is not heard');
         self::assertSame(['laptop', 'phone'], $closed->getArrayCopy());
     }
 
-    public function testFramesOfAClientReachTheAgentAsItsParticipant(): void {
+    public function testFramesOfAClientReachTheAgentAsItsMember(): void {
         $channel = new WebsocketChannel();
         $gateway = $this->gateway($channel);
         $client = new RecordingConnection();
 
         $session = $gateway->open($this->owner, $client);
         self::assertSame('ws:p' . $this->owner->id, $session->chatId);
-        self::assertSame($this->owner->id, $this->members->findByIdentity('ws', 'p' . $this->owner->id)?->id, 'the participant has an identity in the channel');
+        self::assertSame($this->owner->id, $this->members->findByIdentity('ws', 'p' . $this->owner->id)?->id, 'the member has an identity in the channel');
 
         $gateway->frame($session, '{"type":"message","text":"привет"}');
         self::assertCount(1, $this->messages);
@@ -142,6 +142,6 @@ final class ApiGatewayTest extends AsyncTestCase {
         self::assertStringContainsString('#1', $commands->handle('list'));
         $commands->handle('revoke 1');
         self::assertStringNotContainsString('телефон', $commands->handle('list'));
-        self::assertStringContainsString('/apikey', $commands->handle('new 999'), 'an unknown participant: the usage');
+        self::assertStringContainsString('/apikey', $commands->handle('new 999'), 'an unknown member: the usage');
     }
 }

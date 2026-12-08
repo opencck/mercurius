@@ -11,7 +11,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use function Mercurius\I18n\t;
 
 /**
- * A parsed and checked request to the executor. Every operation names the participant and their limits;
+ * A parsed and checked request to the executor. Every operation names the member and their limits;
  * the core is trusted (it holds the token), so limits come from the request.
  */
 final class Request {

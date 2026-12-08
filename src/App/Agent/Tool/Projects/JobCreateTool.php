@@ -37,7 +37,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
         private readonly ContentScreen $screen,
         /** the runs, to see whether the one setting the job up had read outside data; null — not marked */
         private readonly ?\OpenCCK\Domain\Repository\RunRepository $runs = null,
-        /** the projects a job may belong to; null — jobs belong to their participants only */
+        /** the projects a job may belong to; null — jobs belong to their members only */
         private readonly ?\OpenCCK\Domain\Repository\ProjectRepository $projects = null,
     ) {}
 
@@ -66,7 +66,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
      *
      * spec: brief/scheduler.md#задания-проекта
      */
-    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
+    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array|string {
         $name = trim(Args::string($args, 'project') ?? '');
         unset($args['project_id'], $args['card']);
         if ($name === '') {
@@ -136,7 +136,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
         }
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a job set up after outside data carries the mark to its runs
         $origin = $this->runs?->find($context->runId)?->outside;
-        // spec: brief/scheduler.md#задания-проекта — a named project, else the project of this chat when it is the participant's own
+        // spec: brief/scheduler.md#задания-проекта — a named project, else the project of this chat when it is the member's own
         $projectId = Args::int($args, 'project_id');
         $carded = ($args['card'] ?? false) === true;
         if ($projectId === null && $this->projects !== null) {

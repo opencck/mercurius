@@ -35,7 +35,7 @@ use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Domain\Agent\PromptCache;
 use OpenCCK\Domain\Agent\ProviderProfile;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Agent\StopReason;
@@ -119,7 +119,7 @@ final class AgentLoop {
     public const STOPPED_NOTE = 'agent.agent_loop.stopped_note';
 
     private readonly ToolCallValidator $validator;
-    /** @var (Closure(int): ?ParticipantPolicy)|null a ceiling for a run's policy, read before every model call */
+    /** @var (Closure(int): ?MemberPolicy)|null a ceiling for a run's policy, read before every model call */
     private ?Closure $cap = null;
     /** which models get the rule to act through tools (AGENT_TOOL_USE_GUIDANCE) */
     private ToolUseGuidance $toolUse;
@@ -199,7 +199,7 @@ final class AgentLoop {
     private readonly \OpenCCK\App\Agent\Tool\ResultBudget $budget;
 
     /** Runs until the run ends; on shutdown returns the run still running, to resume after restart. */
-    public function run(Run $run, ParticipantPolicy $policy, Member $member, RunObserver $observer, Cancellation $cancellation): Run {
+    public function run(Run $run, MemberPolicy $policy, Member $member, RunObserver $observer, Cancellation $cancellation): Run {
         \OpenCCK\Infrastructure\Logger\RunContext::set($run->id);
         $meta = $this->conversations->meta($run->conversationId);
         $state = new RunState(
@@ -254,7 +254,7 @@ final class AgentLoop {
      * A ceiling for the policy of a run, read before every model call: someone with fewer rights may have joined the
      * conversation, and their words are delivered next.
      *
-     * @param Closure(int): ?ParticipantPolicy $cap by run
+     * @param Closure(int): ?MemberPolicy $cap by run
      */
     public function useCap(Closure $cap): void {
         $this->cap = $cap;
@@ -281,7 +281,7 @@ final class AgentLoop {
 
     /** The ceiling of a group, steering messages, limits, spend and compaction before the call; null — go on. */
     private function prepareTurn(RunState $state): ?Step {
-        // spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active participant
+        // spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
         $ceiling = $this->cap === null ? null : ($this->cap)($state->run->id);
         if ($ceiling !== null) {
             $state->policy = $state->policy->narrowedBy($ceiling, ownersRun: $state->member->isOwner());
@@ -911,7 +911,7 @@ final class AgentLoop {
      *
      * spec: brief/agent-loop.md#контекст — history of earlier runs without tool rounds, with the actions they made
      */
-    private function actionsNote(int $runId, ?ParticipantPolicy $policy = null): string {
+    private function actionsNote(int $runId, ?MemberPolicy $policy = null): string {
         $calls = [];
         $lines = [];
         try {

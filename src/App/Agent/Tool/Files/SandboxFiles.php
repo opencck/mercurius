@@ -13,7 +13,7 @@ use RuntimeException;
 use function Mercurius\I18n\t;
 
 /**
- * Files to attach, read whole from the participant's sandbox before anything is sent: a missing one stops the message.
+ * Files to attach, read whole from the member's sandbox before anything is sent: a missing one stops the message.
  *
  * spec: brief/internet.md#между-агентами — up to 10 files and 20 MB a message
  */

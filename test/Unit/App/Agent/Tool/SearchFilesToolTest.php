@@ -10,7 +10,7 @@ use OpenCCK\App\Agent\Sandbox\CommandOutcome;
 use OpenCCK\App\Agent\Tool\Files\SearchFilesTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -19,14 +19,14 @@ use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeSandbox;
 
 /**
- * The agent searches the files of the participant by content or by name, as a read: one quoted command in the
+ * The agent searches the files of the member by content or by name, as a read: one quoted command in the
  * sandbox, the folder of snapshots left out, the number of lines bounded.
  *
  * spec: brief/agent-loop.md#инструменты
  */
 final class SearchFilesToolTest extends AsyncTestCase {
     private static function context(): ToolContext {
-        return new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+        return new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     public function testContentAndNamesAreSearchedAsAReadWithQuotedArguments(): void {

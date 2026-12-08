@@ -30,7 +30,7 @@ final class CallbackRouter implements CallbackHandler {
         private readonly OwnerDirectory|string $ownerUserId,
         private readonly array $handlers,
         private readonly array $otherOwnerIds = [],
-        /** @var list<string> prefixes whose handlers take presses of participants too and check the right themselves */
+        /** @var list<string> prefixes whose handlers take presses of members too and check the right themselves */
         private readonly array $openPrefixes = [],
     ) {}
 

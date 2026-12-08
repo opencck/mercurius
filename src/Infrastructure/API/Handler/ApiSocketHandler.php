@@ -15,7 +15,7 @@ use OpenCCK\App\Api\ApiGateway;
 use Throwable;
 
 /**
- * GET /api/ws — the WebSocket API of participants. The key is checked before the upgrade (401 otherwise); then every
+ * GET /api/ws — the WebSocket API of members. The key is checked before the upgrade (401 otherwise); then every
  * text frame is a message or a press of a button, and the agent's messages come back as frames.
  *
  * spec: brief/operations.md#второй-канал-websocket-api

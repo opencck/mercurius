@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Ssh;
 
 /**
- * A key of a participant's ~/.ssh as the agent keeps it: the file name, its fingerprint and public key, and the name
+ * A key of a member's ~/.ssh as the agent keeps it: the file name, its fingerprint and public key, and the name
  * of the secret that holds its passphrase. The private key stays in the sandbox and is never kept here.
  *
  * spec: brief/servers.md#ключи-ssh-в-песочнице

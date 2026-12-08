@@ -26,7 +26,7 @@ interface DelegationRepository {
     /** @return list<DelegationTask> by position */
     public function tasks(int $delegationId): array;
 
-    /** Running delegations of a participant, in every conversation. */
+    /** Running delegations of a member, in every conversation. */
     public function runningCount(int $memberId): int;
 
     /** @return list<Delegation> running ones, oldest first */

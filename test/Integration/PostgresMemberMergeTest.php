@@ -14,7 +14,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMemberMerge;
 use OpenCCK\Test\Support\TestDatabase;
 
 /**
- * Two participants become one: nothing either held is lost.
+ * Two members become one: nothing either held is lost.
  *
  * spec: brief/participants.md#связь-учётных-записей
  *

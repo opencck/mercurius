@@ -18,9 +18,9 @@ use OpenCCK\Domain\Agent\DangerClass;
 use function Mercurius\I18n\t;
 
 /**
- * The participant the agent works for (a person or a neighbouring agent) lacks a tool the task needs: the agent asks the
+ * The member the agent works for (a person or a neighbouring agent) lacks a tool the task needs: the agent asks the
  * owner for it with a card that names the tool and why. The owner's "yes" gives the tool for good (it is added to the
- * participant's policy) and the run goes on with it; "no" is the answer.
+ * member's policy) and the run goes on with it; "no" is the answer.
  *
  * spec: brief/network.md#участник-просит-инструмент
  * ref: references/hermes-agent/tools/approval.py@e96221fa:L64-L111 — hermes asks the owner per action; here the owner
@@ -94,7 +94,7 @@ final class RequestToolTool implements Tool, GrantKeyed, RequestsAccess {
         $project = $this->projectOf($context);
         if ($project !== null && $this->projectRights !== null) {
             // spec: brief/network.md#участник-просит-инструмент — in a project the run reads the project's rights, not
-            //       the participant's: the tool is given to the project, under the rights of its owner
+            //       the member's: the tool is given to the project, under the rights of its owner
             if ($this->projectRights->of($project)->allowsTool($name)) {
                 return ToolResult::ok(sprintf(t('tool.request_tool.in_run'), $name));
             }

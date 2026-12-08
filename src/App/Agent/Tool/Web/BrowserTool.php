@@ -32,10 +32,10 @@ use function Mercurius\I18n\t;
  * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — navigation, reading, clicks, input, screenshots; acting for the owner only with a
  *       card; profiles keep logins
  */
-final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall, NeedsService, \OpenCCK\App\Agent\Tool\PreparesInConversation, \OpenCCK\App\Agent\Tool\DecidedByParticipant, \OpenCCK\App\Agent\Tool\LongRunning {
+final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall, NeedsService, \OpenCCK\App\Agent\Tool\PreparesInConversation, \OpenCCK\App\Agent\Tool\DecidedByMember, \OpenCCK\App\Agent\Tool\LongRunning {
     use \OpenCCK\App\Agent\Tool\WiderSecrets;
 
-    /** set by the code when the call works in the profiles of another participant (a project of theirs); a model cannot set it */
+    /** set by the code when the call works in the profiles of another member (a project of theirs); a model cannot set it */
     private const HOLDER = 'holder';
     public const NAME = 'browser';
     public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'upload', 'close', 'script', 'reset'];
@@ -59,19 +59,19 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         private readonly ?AddressGuard $guard = null,
         /** the chat a screenshot goes to is the one it was asked in; null — the owner's chat */
         private readonly ?\OpenCCK\Domain\Repository\ConversationRepository $conversations = null,
-        /** a screenshot is kept in the participant's sandbox too, to be sent on; null — not kept */
+        /** a screenshot is kept in the member's sandbox too, to be sent on; null — not kept */
         private readonly ?\OpenCCK\App\Agent\Sandbox\Sandbox $sandbox = null,
         /** the vision models: the agent looks at a screenshot itself; null — it only sends it */
         private readonly ?\OpenCCK\Infrastructure\Media\MediaModels $models = null,
-        /** the participant's choice of a vision model over the owner's list */
+        /** the member's choice of a vision model over the owner's list */
         private readonly ?\OpenCCK\App\Agent\Media\MediaPrefs $prefs = null,
-        /** @var (\Closure(int): ?int)|null the active project of a conversation; null — profiles are the participant's only */
+        /** @var (\Closure(int): ?int)|null the active project of a conversation; null — profiles are the member's only */
         private readonly ?\Closure $projectOf = null,
         /** BROWSER_CONFIRM: clicks and sending forms wait for the owner's card; off by default */
         private readonly bool $confirm = false,
         /**
          * @var (\Closure(int, \OpenCCK\Domain\Entity\Member): ?int)|null whose set of profiles a project uses for this
-         *      participant: the owner of the project for those who work in it; null — the participant's own
+         *      member: the owner of the project for those who work in it; null — the member's own
          */
         private readonly ?\Closure $holderOf = null,
         private readonly ?\OpenCCK\Domain\Repository\MemberRepository $members = null,
@@ -81,7 +81,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
 
     /**
      * Marks a call that works in the profiles of someone else — the owner of the project of this chat. There a click and
-     * a sent form are that participant's to allow, whatever the confirmations of the installation are.
+     * a sent form are that member's to allow, whatever the confirmations of the installation are.
      *
      * spec: brief/participants.md#ресурсы-проекта — what is done under someone's login is confirmed by them
      */
@@ -100,10 +100,10 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     }
 
     /**
-     * Where a profile lives: the participant's own set (`p<id>/<name>`), inside the active project of the conversation
+     * Where a profile lives: the member's own set (`p<id>/<name>`), inside the active project of the conversation
      * its own set there (`p<id>/projects/<project>/<name>`). The model names a profile, never a path of someone else's.
      *
-     * spec: brief/agent-loop.md#раскладка-каталогов — profiles of the browser are laid out by participants and projects
+     * spec: brief/agent-loop.md#раскладка-каталогов — profiles of the browser are laid out by members and projects
      */
     private function profileOf(string $name, ToolContext $context): string {
         $project = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId);
@@ -163,7 +163,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             // picking in a list fills a form, it sends nothing: a write like typing without submit
             'select' => DangerClass::Write,
             'close' => DangerClass::Write,
-            // spec: brief/internet.md#скачивание-из-браузера — a file lands in the participant's own sandbox
+            // spec: brief/internet.md#скачивание-из-браузера — a file lands in the member's own sandbox
             'download' => DangerClass::Write,
             // spec: brief/internet.md#загрузка-файла-в-браузер — a file given to a field is like a text typed into it, but a
             //       site may take it at once (no button to press after): so it waits for a card where a click would
@@ -223,7 +223,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
      *
      * spec: brief/internet.md#скрипты-браузера
      */
-    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
+    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array|string {
         if (Args::string($args, 'action') !== 'script') {
             return $args;
         }
@@ -391,7 +391,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     }
 
     /**
-     * The screenshot goes to the chat (and topic) it was asked in and is kept in the participant's sandbox, so the
+     * The screenshot goes to the chat (and topic) it was asked in and is kept in the member's sandbox, so the
      * agent can send it on to anyone (send_message with files).
      *
      * spec: brief/channels.md#личные-сообщения-участникам — not only text: files to people and agents
@@ -406,7 +406,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     }
 
     /**
-     * The agent looks at the screenshot itself with a vision model: the participant's choice or the owner's list, as for
+     * The agent looks at the screenshot itself with a vision model: the member's choice or the owner's list, as for
      * a photo. What the model says about the page is data from outside.
      *
      * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — the agent sees what is on the screen
@@ -461,7 +461,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     }
 
     /**
-     * A file the page gave goes to the participant's sandbox: the last download of the profile (after a click on
+     * A file the page gave goes to the member's sandbox: the last download of the profile (after a click on
      * «Download») or the file at an address fetched with the page's sign-in. From there it is sent on like any file.
      *
      * spec: brief/internet.md#скачивание-из-браузера
@@ -500,7 +500,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     }
 
     /**
-     * A file of the participant's sandbox goes into a field of the page: a file field by its number, the only one of
+     * A file of the member's sandbox goes into a field of the page: a file field by its number, the only one of
      * the page (hidden or not), or the window of choosing a file that a button (a number or a point) opens. The file
      * streams sandbox → a local file → the browser, never whole in memory.
      *

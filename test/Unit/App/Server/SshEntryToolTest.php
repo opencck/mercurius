@@ -14,7 +14,7 @@ use OpenCCK\App\Server\SshEntryTool;
 use OpenCCK\App\Server\SshTarget;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
@@ -67,7 +67,7 @@ final class SshEntryToolTest extends AsyncTestCase {
     }
 
     private function context(bool $approved = false): ToolContext {
-        $policy = (new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), null, true))->withMcpContext('project:2', open: true);
+        $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true))->withMcpContext('project:2', open: true);
         return new ToolContext(5, 1, $this->owner, new NullCancellation(), approved: $approved, policy: $policy);
     }
 

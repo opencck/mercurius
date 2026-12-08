@@ -25,7 +25,7 @@ final class PartialImport {
 
     /**
      * @param Closure(list<string>, array<string, string>): void $run runs pg_restore and tar
-     * @param (Closure(int): ?SandboxLimits)|null $limitsOf the sandbox limits of a participant
+     * @param (Closure(int): ?SandboxLimits)|null $limitsOf the sandbox limits of a member
      */
     public function __construct(
         private readonly Closure $run,
@@ -76,7 +76,7 @@ final class PartialImport {
         // spec: brief/participants.md#свои-роли — an archive of either version: the old role owner, or a role with the
         //       permission owner; the earliest such person is the owner whose skills come in
         $ownerRoles = ['owner'];
-        foreach ($this->table($staging, 'participant_roles') as $row) {
+        foreach ($this->table($staging, 'roles') as $row) {
             if (is_string($row['name'] ?? null) && in_array('owner', explode(',', trim($row['permissions'] ?? '', '{}')), true)) {
                 $ownerRoles[] = $row['name'];
             }

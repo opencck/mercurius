@@ -17,7 +17,7 @@ use OpenCCK\Test\Support\InMemoryPolicyRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 
 /**
- * Files that came in stay MEDIA_INBOX_DAYS: then the days' folders of inbox/ go, as each participant, in their home.
+ * Files that came in stay MEDIA_INBOX_DAYS: then the days' folders of inbox/ go, as each member, in their home.
  */
 final class InboxCleanerTest extends AsyncTestCase {
     public function testOldDaysOfTheInboxGoForEveryoneWithASandbox(): void {

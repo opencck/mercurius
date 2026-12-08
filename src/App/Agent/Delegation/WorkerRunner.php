@@ -19,7 +19,7 @@ use Mercurius\Todo\Item;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\Experience;
 use OpenCCK\Domain\Agent\ModelRole;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\StopReason;
@@ -53,10 +53,10 @@ final class WorkerRunner {
      * Tools a worker never gets: no further delegation, no changes to roles and rights; no memory, history or
      * experience — a worker has no audience of its own, and what it learns goes back in its report.
      */
-    public const FORBIDDEN = ['delegate_task', 'set_model_role', 'set_participant_policy'];
+    public const FORBIDDEN = ['delegate_task', 'set_model_role', 'set_member_policy'];
 
     /**
-     * Memory a worker gets only when the orchestrator gives it (`memory`): searching the participant's memory and
+     * Memory a worker gets only when the orchestrator gives it (`memory`): searching the member's memory and
      * history, and with `write` proposing facts too.
      *
      * spec: brief/orchestration.md#права-воркера-задаёт-оркестратор
@@ -177,7 +177,7 @@ final class WorkerRunner {
 
     /**
      * Where a worker's context comes from when the orchestrator asks for it: the same blocks the orchestrator's own
-     * prompt has (the active project, the participant's core memory where the conversation is private).
+     * prompt has (the active project, the member's core memory where the conversation is private).
      *
      * @param \Closure(ToolContext, list<string>): string $context
      */
@@ -835,7 +835,7 @@ final class WorkerRunner {
                 $this->transcript->appendUser($conversation, $run->id, $message ?? $this->brief($parent, $task));
             }
             // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a worker is in its parent's context
-            $policy = (new ParticipantPolicy($this->tools($parent, $task), $limits, $parent->policy?->sandbox, false, $readOnly || $task->mode === 'read', false))->withMcpContext($parent->policy?->mcpContext, holder: $parent->policy?->holder);
+            $policy = (new MemberPolicy($this->tools($parent, $task), $limits, $parent->policy?->sandbox, false, $readOnly || $task->mode === 'read', false))->withMcpContext($parent->policy?->mcpContext, holder: $parent->policy?->holder);
             $final = $this->loop->run($run, $policy, $parent->member, new SilentObserver(), $parent->cancellation);
         } catch (Throwable $e) {
             $this->logger->error('Worker failed to run', ['parent' => $orchestrator->id, 'task' => $index, 'error' => $e::class]);

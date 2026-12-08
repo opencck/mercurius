@@ -16,9 +16,9 @@ interface ProjectLinkRepository {
 
     public function subscribed(int $projectId, int $memberId): bool;
 
-    /** @return list<int> the projects the participant listens to */
+    /** @return list<int> the projects the member listens to */
     public function subscriptionsOf(int $memberId): array;
 
-    /** @return list<int> the participants that listen to the project */
+    /** @return list<int> the members that listen to the project */
     public function subscribers(int $projectId): array;
 }

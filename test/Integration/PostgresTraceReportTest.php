@@ -79,7 +79,7 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         self::assertEqualsWithDelta(0.0021, $named[0]['cost'], 0.0000001);
     }
 
-    public function testSpendIsSplitByTopicProjectParticipantAndDay(): void {
+    public function testSpendIsSplitByTopicProjectMemberAndDay(): void {
         $chat = '-100' . random_int(100000, 999999);
         [$owner, $general] = TestDatabase::conversation($this->db, $chat);
         $topicRow = $this->db->execute("INSERT INTO conversations (member_id, channel, chat_id, thread_id) VALUES (?, 'test', ?, '77') RETURNING id", [$owner, $chat])->fetchRow();
@@ -112,8 +112,8 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         self::assertEqualsWithDelta(0.04, $topics[0]['cost'], 0.000001);
         self::assertSame('', $topics[1]['thread'], 'the general topic apart');
 
-        $people = $reports->breakdown(new \OpenCCK\Domain\Agent\SpendQuery('participant', $from, $to, null, $here));
-        self::assertSame('Артур', $people[0]['person'], 'a call belongs to the participant of its run');
+        $people = $reports->breakdown(new \OpenCCK\Domain\Agent\SpendQuery('member', $from, $to, null, $here));
+        self::assertSame('Артур', $people[0]['person'], 'a call belongs to the member of its run');
 
         $mine = $reports->breakdown(new \OpenCCK\Domain\Agent\SpendQuery('project', $from, $to, $guest, $here));
         self::assertCount(1, $mine);

@@ -39,7 +39,7 @@ final class TestDatabase {
     }
 
     /**
-     * Creates a participant and a conversation.
+     * Creates a member and a conversation.
      *
      * @return array{int, int} [memberId, conversationId]
      */

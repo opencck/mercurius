@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Machine;
 
 /**
- * A machine a participant connected: their computer or server running mercurius-connect, known by its key.
- * Where it was connected — the participant's private context or a project — is where it works.
+ * A machine a member connected: their computer or server running mercurius-connect, known by its key.
+ * Where it was connected — the member's private context or a project — is where it works.
  *
  * spec: brief/connections.md#регистрация-машины
  */

@@ -15,14 +15,14 @@ use OpenCCK\Domain\Repository\MachineRepository;
  */
 final class EnrollCodes {
     public const TTL = 900;
-    /** live codes a participant may hold at once */
+    /** live codes a member may hold at once */
     public const MAX_LIVE = 5;
     public const TTL_CHAT = 600;
     private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
     public function __construct(private readonly MachineRepository $machines) {}
 
-    /** @throws \OverflowException the participant already holds as many live codes as allowed */
+    /** @throws \OverflowException the member already holds as many live codes as allowed */
     /**
      * @param string $role the device the code registers; a desktop code lives 10 minutes
      *        (spec: brief/connections.md#вход-клиента-без-мессенджеров)
@@ -48,7 +48,7 @@ final class EnrollCodes {
         return $this->machines->spendCode(self::hash($code), $role, $fingerprint);
     }
 
-    /** The participant a code was issued to, the code left as it is. */
+    /** The member a code was issued to, the code left as it is. */
     public function holder(string $code, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int {
         return $this->machines->peekCode(self::hash($code), $role, $fingerprint);
     }

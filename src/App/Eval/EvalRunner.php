@@ -17,7 +17,7 @@ use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Service\SystemPrompt;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -84,7 +84,7 @@ final class EvalRunner {
         $run = $runs->start($conversation, $owner->id, $model, $limits) ?? throw new \RuntimeException('run did not start');
         $transcript->appendUser($conversation, $run->id, $task->prompt);
         try {
-            $final = $loop->run($run, new ParticipantPolicy(null, $limits, null, false), $owner, new SilentObserver(), new NullCancellation());
+            $final = $loop->run($run, new MemberPolicy(null, $limits, null, false), $owner, new SilentObserver(), new NullCancellation());
             $conversations->close('eval', $chat);
         } catch (Throwable $e) {
             return ['task' => $task->id, 'category' => $task->category, 'score' => 0.0, 'checks' => 0.0, 'judge' => null, 'tokens' => 0, 'calls' => [], 'answer' => '', 'failures' => ['run crashed: ' . $e::class], 'reason' => ''];

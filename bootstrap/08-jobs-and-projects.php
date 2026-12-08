@@ -77,14 +77,14 @@ $jobWatchText = new TextExtractor();
 // spec: brief/scheduler.md#инициатива-агента — initiative messages: a daily cap of reports the owner did not ask for now
 $proactivePerDay = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'INITIATIVE_PER_DAY');
 $proactiveBudget = new \OpenCCK\App\Job\ProactiveBudget($proactivePerDay !== null && ctype_digit($proactivePerDay) ? (int) $proactivePerDay : 6, $ownerZone);
-// spec: brief/participants.md#несколько-пользователей — a participant's own time zone and quiet hours for their jobs
-$participantPrefs = new \OpenCCK\Infrastructure\Repository\PostgresParticipantPrefRepository($db);
-$participantClock = new \OpenCCK\App\Job\ParticipantClock($participantPrefs, $ownerZone, $quietHours);
+// spec: brief/participants.md#несколько-пользователей — a member's own time zone and quiet hours for their jobs
+$memberPrefs = new \OpenCCK\Infrastructure\Repository\PostgresMemberPrefRepository($db);
+$memberClock = new \OpenCCK\App\Job\MemberClock($memberPrefs, $ownerZone, $quietHours);
 // spec: brief/scheduler.md#часовой-пояс-проекта — a project keeps its own clock, the environment's by default
 $projectPrefs = new \OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository($db);
-$participantClock->useProjects($projectPrefs);
-$tools->register(new \OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool($participantPrefs, $participantClock, $contextLimitRepository));
-$jobScheduler = new JobScheduler($jobRepository, $loop, $runs, $transcript, $conversations, $members, $policies, $tools, $channel, $llmSettings->model, $ownerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $participantClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
+$memberClock->useProjects($projectPrefs);
+$tools->register(new \OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool($memberPrefs, $memberClock, $contextLimitRepository));
+$jobScheduler = new JobScheduler($jobRepository, $loop, $runs, $transcript, $conversations, $members, $policies, $tools, $channel, $llmSettings->model, $ownerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $memberClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
     $request = new \Amp\Http\Client\Request($url);
     $request->setTransferTimeout(30);
     $request->setBodySizeLimit(2_000_000);
@@ -114,10 +114,10 @@ if ($contextMemory !== null) {
     });
 }
 // spec: brief/scheduler.md#задания-проекта — a job of a project runs in the name of the project's owner and reports to them
-$participantInbox = new \OpenCCK\App\Service\ParticipantInbox($channel, $members, $homeChannel, $logger);
+$personalPlace = new \OpenCCK\App\Service\PersonalPlace($channel, $members, $homeChannel, $logger);
 $jobScheduler->useHomeChannel($homeChannel);
 $jobScheduler->useProjects($projectRepository);
-$jobScheduler->useInbox(static fn(Member $to, string $text): bool => $participantInbox->tell($to, $text));
+$jobScheduler->useInbox(static fn(Member $to, string $text): bool => $personalPlace->tell($to, $text));
 $jobText = new ContentScreen(static fn(string $text): bool => SecretMasker::mask($text) !== $text);
 $tools->register(new JobCreateTool($jobRepository, $conversations, $jobScheduler, $jobText, $runs, $projectRepository));
 $jobManage = new JobManageTool($jobRepository, $jobScheduler, $projectRepository, $jobText, $runs, static function (int $jobId) use ($approvals): void {
@@ -159,7 +159,7 @@ $tools->register($traceReview);
 $tools->register(new ProjectTool($projectRepository, $conversations, $projectContext));
 $groupRepository = new \OpenCCK\Infrastructure\Repository\PostgresGroupRepository($db);
 $forumTopics = new \OpenCCK\App\Service\ForumTopics($channel, $groupRepository, $projectRepository, $logger);
-// spec: brief/participants.md#доступ-к-проектам-и-передача — a project passes to another participant with their consent: the
+// spec: brief/participants.md#доступ-к-проектам-и-передача — a project passes to another member with their consent: the
 //       taker is told in their private place, the folder of the project follows it into the taker's sandbox
 $projectFolders = $sandbox === null ? null : new \OpenCCK\App\Service\ProjectFolders($sandbox, static function (int $id) use ($members, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
     $member = $members->find($id);
@@ -169,8 +169,8 @@ $projectTransfers = new \OpenCCK\App\Service\ProjectTransfers(
     $projectRepository,
     $members,
     $projectFolders === null ? null : $projectFolders->move(...),
-    static function (Member $to, string $text, array $buttons) use ($participantInbox): void {
-        $participantInbox->tell($to, $text, $buttons);
+    static function (Member $to, string $text, array $buttons) use ($personalPlace): void {
+        $personalPlace->tell($to, $text, $buttons);
     },
     $channel,
     $logger,
@@ -200,9 +200,9 @@ $projectPolicies = new \OpenCCK\App\Service\ProjectPolicies(
     $projectRepository,
     $members,
     $policies,
-    static fn(\OpenCCK\Domain\Agent\ParticipantPolicy $policy): array => $tools->names($policy),
+    static fn(\OpenCCK\Domain\Agent\MemberPolicy $policy): array => $tools->names($policy),
     $logger,
-    $participantInbox,
+    $personalPlace,
 );
 $projectEditTool->useRights($projectPolicies);
 $projectEditTool->usePrefs($projectPrefs, $jobScheduler->rescheduleProject(...));

@@ -15,7 +15,7 @@ use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\Trace\Tracer;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
@@ -65,7 +65,7 @@ final class TracerTest extends AsyncTestCase {
             $this->transcript->appendUser(1, $run->id, $task);
         }
         $owner = new Member(1, MemberType::Human, Role::admin(), null);
-        $final = $loop->run($run, new ParticipantPolicy(null, $run->limits, null, false), $owner, new RecordingObserver(), new NullCancellation());
+        $final = $loop->run($run, new MemberPolicy(null, $run->limits, null, false), $owner, new RecordingObserver(), new NullCancellation());
         $tracer->idle();
         return $final;
     }

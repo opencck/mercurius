@@ -17,7 +17,7 @@ use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Test\Support\InMemoryMediaPrefRepository;
 
 /**
- * A participant decides for themself how each kind of file is handled: at once, on request or not at all, which of the
+ * A member decides for themself how each kind of file is handled: at once, on request or not at all, which of the
  * owner's models they prefer and their own principles of choosing — the owner's settings are only the default.
  */
 final class MediaPrefsTest extends AsyncTestCase {
@@ -47,19 +47,19 @@ final class MediaPrefsTest extends AsyncTestCase {
         self::assertNull($this->prefs->of(5, 'image')->model);
     }
 
-    public function testAParticipantSetsTheirOwnWay(): void {
+    public function testAMemberSetsTheirOwnWay(): void {
         $result = $this->tool()->execute(['action' => 'set', 'kind' => 'image', 'mode' => 'demand', 'model' => 'openrouter:anthropic/claude-haiku-5.5', 'rules' => 'чеки и документы — только haiku'], $this->context());
 
         self::assertFalse($result->isError, $result->content);
         $pref = $this->prefs->of(5, 'image');
         self::assertSame(['demand', 'openrouter:anthropic/claude-haiku-5.5', 'чеки и документы — только haiku'], [$pref->mode, $pref->model, $pref->rules]);
-        self::assertSame('auto', $this->prefs->of(6, 'image')->mode, 'another participant keeps the default');
+        self::assertSame('auto', $this->prefs->of(6, 'image')->mode, 'another member keeps the default');
         self::assertSame(DangerClass::Write, $this->tool()->danger(['action' => 'set']));
         self::assertStringContainsString('чеки и документы', $this->tool()->execute(['action' => 'show'], $this->context())->content);
     }
 
     public function testOnlyTheOwnersModelsAndKnownKinds(): void {
-        self::assertTrue($this->tool()->execute(['action' => 'set', 'kind' => 'image', 'model' => 'openai:gpt-9-ultra'], $this->context())->isError, 'participants do not add models: the owner pays');
+        self::assertTrue($this->tool()->execute(['action' => 'set', 'kind' => 'image', 'model' => 'openai:gpt-9-ultra'], $this->context())->isError, 'members do not add models: the owner pays');
         self::assertTrue($this->tool()->execute(['action' => 'set', 'kind' => 'sticker', 'mode' => 'off'], $this->context())->isError);
         self::assertTrue($this->tool()->execute(['action' => 'set', 'kind' => 'image', 'mode' => 'always'], $this->context())->isError);
     }

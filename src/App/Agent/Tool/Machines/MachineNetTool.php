@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Available;
-use OpenCCK\App\Agent\Tool\DecidedByParticipant;
+use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\PreparesCall;
 use OpenCCK\App\Agent\Tool\ReadsOutside;
@@ -25,7 +25,7 @@ use OpenCCK\App\Machine\MachineDoor;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Machine\MachineDoorKey;
@@ -39,14 +39,14 @@ use function Mercurius\I18n\t;
 /**
  * The network of a connected machine: open and close directions (`allow`, `deny`, `list`), a route for MCP (`route`:
  * door credentials kept as a secret of the context, for `SSH_PROXY` and the like), a forward of a port into the
- * participant's folder (`forward`: a Unix socket private to them) and `close`. Opening a direction waits for the card
+ * member's folder (`forward`: a Unix socket private to them) and `close`. Opening a direction waits for the card
  * of the holder of the machine; a route and a forward reach only directions already open for the context.
  *
  * spec: brief/connections.md#сеть-через-машину
  * ref: references/chisel/share/settings/remote.go@5ee6c74 — a forward names a local end and a remote host:port; here
- *      the local end is a socket in the participant's folder and the remote end must be an open direction
+ *      the local end is a socket in the member's folder and the remote end must be an open direction
  */
-final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByParticipant, ReadsOutside, Available {
+final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, Available {
     public const NAME = 'machine_net';
     private const ACTIONS = ['allow', 'deny', 'list', 'route', 'forward', 'close'];
     private const MINUTES_DEFAULT = 60;
@@ -90,7 +90,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByP
     }
 
     /** The machine, the context and the direction fixed before the card. */
-    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
+    public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
         $action = Args::string($args, 'action') ?? '';
         if (!in_array($action, self::ACTIONS, true)) {
             return t('tool.machine_net.bad_action');

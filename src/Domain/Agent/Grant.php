@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Agent;
 
 /**
- * A saved permission: this participant's action with this key no longer asks.
+ * A saved permission: this member's action with this key no longer asks.
  *
  * spec: brief/agent-loop.md#разрешения-навсегда
  */

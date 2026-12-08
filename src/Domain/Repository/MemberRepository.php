@@ -11,7 +11,7 @@ use OpenCCK\Domain\Entity\Role;
 interface MemberRepository {
     public function find(int $id): ?Member;
 
-    /** @return list<Member> every participant, by id */
+    /** @return list<Member> every member, by id */
     public function all(): array;
 
     public function findByIdentity(string $channel, string $externalId): ?Member;
@@ -48,14 +48,14 @@ interface MemberRepository {
     /** @return array<int, int> former owners (not the owner now) => when their ownership ended, unix time */
     public function formerOwners(): array;
 
-    /** The participant's account in a channel (in Telegram, the user id), or null when they have none there. */
+    /** The member's account in a channel (in Telegram, the user id), or null when they have none there. */
     public function externalId(int $memberId, string $channel): ?string;
 
-    /** Gives the participant an identity in a channel; an identity that already exists is kept as it is. */
+    /** Gives the member an identity in a channel; an identity that already exists is kept as it is. */
     public function bindIdentity(int $memberId, string $channel, string $externalId): void;
 
     /**
-     * spec: brief/participants.md#связь-учётных-записей — the accounts of a participant, one per messenger
+     * spec: brief/participants.md#связь-учётных-записей — the accounts of a member, one per messenger
      *
      * @return array<string, string> channel => external id, by channel
      */
@@ -65,16 +65,16 @@ interface MemberRepository {
     public function seen(string $channel, string $externalId, \DateTimeImmutable $at): void;
 
     /**
-     * The channels a participant wrote from, the last one first; channels never written from are not listed.
+     * The channels a member wrote from, the last one first; channels never written from are not listed.
      *
      * @return list<string>
      */
     public function lastSeen(int $memberId): array;
 
-    /** The account passes to a participant: added when it is nobody's, taken from its holder otherwise. */
+    /** The account passes to a member: added when it is nobody's, taken from its holder otherwise. */
     public function moveIdentity(string $channel, string $externalId, int $to): void;
 
-    /** Unbinds the account of a participant in a channel; false — they have none there, or it is their last one. */
+    /** Unbinds the account of a member in a channel; false — they have none there, or it is their last one. */
     public function unbindIdentity(int $memberId, string $channel): bool;
 
     /**
@@ -84,13 +84,13 @@ interface MemberRepository {
      */
     public function ensureOwner(string $channel, string $externalId, ?string $displayName): Member;
 
-    /** Creates a pending visitor (a person) and binds the identity; returns the existing participant when the identity is taken. */
+    /** Creates a pending visitor (a person) and binds the identity; returns the existing member when the identity is taken. */
     public function createVisitor(string $channel, string $externalId, ?string $displayName): Member;
 
     /**
      * A connecting agent of the network under its name (channel "a2a"); an existing one keeps its id and gets the role.
      *
-     * spec: brief/network.md#как-сделано-связь-двух-агентов — a connected agent is a participant of kind agent
+     * spec: brief/network.md#как-сделано-связь-двух-агентов — a connected agent is a member of kind agent
      */
     public function createAgent(string $name, Role $role): Member;
 

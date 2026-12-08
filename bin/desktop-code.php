@@ -8,9 +8,9 @@ declare(strict_types=1);
  * come the address and the fingerprint of the server's device key — the client pins that key before it signs
  * anything, as the machine client does with --server-key. All three also come as one string to paste.
  *
- *   docker compose exec app php bin/desktop-code.php [participant number]
+ *   docker compose exec app php bin/desktop-code.php [member number]
  *
- * Without a number — the first owner of the agent. A number must be an owner too: codes for other participants come
+ * Without a number — the first owner of the agent. A number must be an owner too: codes for other members come
  * from the owner in a chat, with their own checks.
  *
  * spec: brief/connections.md#вход-клиента-без-мессенджеров
@@ -36,7 +36,7 @@ $env = array_merge($_ENV, getenv());
 $config = Config::fromEnv($env);
 $asked = $argv[1] ?? null;
 if ($asked !== null && preg_match('/^[1-9][0-9]{0,9}$/', $asked) !== 1) {
-    fwrite(STDERR, "usage: php bin/desktop-code.php [participant number]\n");
+    fwrite(STDERR, "usage: php bin/desktop-code.php [member number]\n");
     exit(2);
 }
 if ($config->appUrl === null) {
@@ -52,7 +52,7 @@ foreach ((new PostgresMemberRepository($db))->owners() as $candidate) {
     }
 }
 if ($owner === null) {
-    fwrite(STDERR, $asked === null ? "the agent has no owner yet\n" : "participant {$asked} is not an owner of the agent\n");
+    fwrite(STDERR, $asked === null ? "the agent has no owner yet\n" : "member {$asked} is not an owner of the agent\n");
     exit(1);
 }
 $vault = new Vault(new PostgresSecretRepository($db), VaultSettings::fromEnv($env)->key());
@@ -68,6 +68,6 @@ try {
     exit(1);
 }
 $invite = 'mdc1.' . rtrim(strtr(base64_encode(json_encode(['server' => $config->appUrl, 'key' => $serverKey, 'code' => $code], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
-echo "Desktop client sign-in for participant {$owner->id} (valid 10 minutes, once).\n"
+echo "Desktop client sign-in for member {$owner->id} (valid 10 minutes, once).\n"
     . "Paste this into the client:\n\n  {$invite}\n\n"
     . "Or enter by hand:\n  address     {$config->appUrl}\n  server key  {$serverKey}\n  code        {$code}\n";

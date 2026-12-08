@@ -54,31 +54,31 @@ final class ProjectSharingTest extends AsyncTestCase {
 
         self::assertTrue($this->view->execute(['name' => 'Поиск'], $this->as($this->user))->isError, 'not shared yet');
 
-        $shared = $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'Анна', 'access' => 'read'], $this->as($this->agent));
+        $shared = $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'read'], $this->as($this->agent));
         self::assertFalse($shared->isError, $shared->content);
         self::assertStringContainsString('работа', $this->view->execute(['name' => 'Поиск'], $this->as($this->user))->content);
         self::assertStringContainsString('Анна', $this->edit->execute(['action' => 'members', 'project' => 'Поиск'], $this->as($this->agent))->content);
 
-        self::assertTrue($this->edit->execute(['action' => 'unshare', 'project' => 'Поиск', 'participant' => '#' . $this->user->id], $this->as($this->agent))->isError === false);
+        self::assertTrue($this->edit->execute(['action' => 'unshare', 'project' => 'Поиск', 'member' => '#' . $this->user->id], $this->as($this->agent))->isError === false);
         self::assertTrue($this->view->execute(['name' => 'Поиск'], $this->as($this->user))->isError, 'taken back');
     }
 
     public function testALevelSaysHowFarAMemberGoes(): void {
         $this->edit->execute(['action' => 'create', 'project' => 'Поиск', 'text' => 'работа'], $this->as($this->agent));
-        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'Анна', 'access' => 'read'], $this->as($this->agent));
+        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'read'], $this->as($this->agent));
 
         self::assertTrue($this->edit->execute(['action' => 'card', 'project' => 'Поиск', 'text' => 'правка'], $this->as($this->user))->isError, 'read does not change');
-        self::assertTrue($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'owner', 'access' => 'read'], $this->as($this->user))->isError, 'read does not share');
+        self::assertTrue($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'owner', 'access' => 'read'], $this->as($this->user))->isError, 'read does not share');
 
-        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'Анна', 'access' => 'write'], $this->as($this->agent));
+        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'write'], $this->as($this->agent));
         self::assertFalse($this->edit->execute(['action' => 'card', 'project' => 'Поиск', 'text' => 'правка'], $this->as($this->user))->isError);
-        self::assertTrue($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'owner', 'access' => 'read'], $this->as($this->user))->isError, 'write does not share');
+        self::assertTrue($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'owner', 'access' => 'read'], $this->as($this->user))->isError, 'write does not share');
 
-        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'Анна', 'access' => 'full'], $this->as($this->agent));
+        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'full'], $this->as($this->agent));
         $this->members->createAgent('second', Role::user());
-        self::assertFalse($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'second', 'access' => 'write'], $this->as($this->user))->isError, 'full shares on');
-        self::assertTrue($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'owner', 'access' => 'read'], $this->as($this->user))->isError, 'the owner of the agent has every project already');
-        self::assertTrue($this->edit->execute(['action' => 'unshare', 'project' => 'Поиск', 'participant' => 'helper'], $this->as($this->user))->isError, 'the owner of a project is not a member to remove');
+        self::assertFalse($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'second', 'access' => 'write'], $this->as($this->user))->isError, 'full shares on');
+        self::assertTrue($this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'owner', 'access' => 'read'], $this->as($this->user))->isError, 'the owner of the agent has every project already');
+        self::assertTrue($this->edit->execute(['action' => 'unshare', 'project' => 'Поиск', 'member' => 'helper'], $this->as($this->user))->isError, 'the owner of a project is not a member to remove');
     }
 
     public function testAMemberSeesTheProjectInAChatBoundToItAndMayLeave(): void {
@@ -87,14 +87,14 @@ final class ProjectSharingTest extends AsyncTestCase {
         $this->projects->activate('telegram', '7', $project->id);
 
         self::assertSame('', (new ProjectContext($this->projects))->block($this->user, 'telegram', '7'), 'a stranger to the project gets nothing');
-        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'Анна', 'access' => 'read'], $this->as($this->agent));
+        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'read'], $this->as($this->agent));
         self::assertStringContainsString('Поиск', (new ProjectContext($this->projects))->block($this->user, 'telegram', '7'));
 
-        self::assertFalse($this->edit->execute(['action' => 'unshare', 'project' => 'Поиск', 'participant' => 'Анна'], $this->as($this->user))->isError, 'a member leaves by themselves');
+        self::assertFalse($this->edit->execute(['action' => 'unshare', 'project' => 'Поиск', 'member' => 'Анна'], $this->as($this->user))->isError, 'a member leaves by themselves');
         self::assertNull($this->projects->memberLevel($project->id, $this->user->id));
     }
 
-    public function testAParticipantBindsAndUnbindsTheirChat(): void {
+    public function testAMemberBindsAndUnbindsTheirChat(): void {
         $this->edit->execute(['action' => 'create', 'project' => 'Поиск', 'text' => 'работа'], $this->as($this->agent));
         $context = $this->as($this->agent);
 
@@ -113,11 +113,11 @@ final class ProjectSharingTest extends AsyncTestCase {
             $this->projects,
             $this->members,
             $policies,
-            static fn(\OpenCCK\Domain\Agent\ParticipantPolicy $p): array => array_values(array_filter(['read_file', 'web_read', 'ssh_run'], $p->allowsTool(...))),
+            static fn(\OpenCCK\Domain\Agent\MemberPolicy $p): array => array_values(array_filter(['read_file', 'web_read', 'ssh_run'], $p->allowsTool(...))),
             new \Psr\Log\NullLogger(),
         ));
         $this->edit->execute(['action' => 'create', 'project' => 'Поиск', 'text' => 'работа'], $this->as($this->agent));
-        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'participant' => 'Анна', 'access' => 'write'], $this->as($this->agent));
+        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'write'], $this->as($this->agent));
 
         self::assertTrue($this->edit->execute(['action' => 'revoke_tool', 'project' => 'Поиск', 'tool' => 'web_read'], $this->as($this->user))->isError, 'write does not change the rights');
         self::assertTrue($this->edit->execute(['action' => 'grant_tool', 'project' => 'Поиск', 'tool' => 'ssh_run'], $this->as($this->agent))->isError, 'not above the owner of the project');

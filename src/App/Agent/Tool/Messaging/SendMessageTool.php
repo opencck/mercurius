@@ -24,7 +24,7 @@ use OpenCCK\Domain\Repository\MemberRepository;
 use function Mercurius\I18n\t;
 
 /**
- * A personal message to a participant: to their private chat with the bot, on someone's request. The recipient sees
+ * A personal message to a member: to their private chat with the bot, on someone's request. The recipient sees
  * on whose request the agent writes. With expect_reply their next message in that chat goes back to the conversation
  * that asked, as outside data. Writing to the owner is a write; to anyone else it waits for the owner's card and can be
  * granted per person.

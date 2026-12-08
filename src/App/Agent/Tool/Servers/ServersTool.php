@@ -16,7 +16,7 @@ use OpenCCK\Domain\Repository\SshHostKeyRepository;
 use function Mercurius\I18n\t;
 
 /**
- * The servers a participant reaches from the run: the SSH entries of our MCP in the context of the run and their own,
+ * The servers a member reaches from the run: the SSH entries of our MCP in the context of the run and their own,
  * without secrets.
  *
  * spec: brief/servers.md#ssh-как-предустановленный-mcp — a server is an entry of .mcp.json

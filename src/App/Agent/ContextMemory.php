@@ -15,7 +15,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\ProjectRepository;
 
 /**
- * The MEMORY.md of a context, at the root of its folder: a private chat — the participant's own folder; a chat, topic
+ * The MEMORY.md of a context, at the root of its folder: a private chat — the member's own folder; a chat, topic
  * or task of the network of agents bound to a project — the project's folder (`projects/<n>/` in the sandbox of its
  * owner); a group, channel or topic without a project — the place's folder (`places/<key>/` in the sandbox of the
  * agent's owner). No file is the same as an empty one. A private chat bound to a project has both: the person's own
@@ -28,7 +28,7 @@ final class ContextMemory {
     public const MAX_BYTES = 400_000;
 
     /**
-     * @param Closure(int): ?SandboxLimits $limitsOf the sandbox limits of a participant; null — no sandbox
+     * @param Closure(int): ?SandboxLimits $limitsOf the sandbox limits of a member; null — no sandbox
      * @param Closure(): ?int $ownerId the agent's owner: the holder of places and of projects without one
      */
     public function __construct(

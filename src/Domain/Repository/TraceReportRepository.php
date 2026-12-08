@@ -23,7 +23,7 @@ interface TraceReportRepository {
 
     /**
      * Spend split as the query says, the costliest first. chat — the group's title (null for a private chat), chatId
-     * and thread — where, project — the project of that topic or chat, person — the participant, label — the model or
+     * and thread — where, project — the project of that topic or chat, person — the member, label — the model or
      * the day.
      *
      * @return list<array{chat: ?string, chatId: ?string, thread: string, project: ?string, person: ?string, label: string, calls: int, input: int, output: int, cost: float, remoteTokens?: int, remote?: ?float}>

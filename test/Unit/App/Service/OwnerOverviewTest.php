@@ -22,7 +22,7 @@ use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
 /**
- * The owner sees a participant and their projects in one message and changes what is there from their own chat.
+ * The owner sees a member and their projects in one message and changes what is there from their own chat.
  *
  * spec: brief/participants.md#обзор-владельца
  */

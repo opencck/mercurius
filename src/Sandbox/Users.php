@@ -12,11 +12,11 @@ use function Amp\async;
 use function Mercurius\I18n\t;
 
 /**
- * Creates the participant's Unix user and home on first use. Users do not survive a container rebuild, but the uid is
- * fixed (20000 + id), so files on the workspace volume keep their owner. Parallel first operations of a participant
+ * Creates the member's Unix user and home on first use. Users do not survive a container rebuild, but the uid is
+ * fixed (20000 + id), so files on the workspace volume keep their owner. Parallel first operations of a member
  * wait for one creation instead of racing.
  *
- * spec: brief/agent-loop.md#песочница — a Unix user per participant, home 0700
+ * spec: brief/agent-loop.md#песочница — a Unix user per member, home 0700
  */
 final class Users {
     /** groupadd/useradd exit code: the group or user already exists. */

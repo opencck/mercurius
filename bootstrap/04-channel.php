@@ -83,7 +83,7 @@ $slackSigningSecret = $slackGateway !== null && strtolower(\OpenCCK\Infrastructu
 $channel = new \Mercurius\Messenger\RoutingChannel($telegramApi !== null ? new TelegramChannel($telegramApi, logger: $logger) : new \OpenCCK\Infrastructure\Channel\OffChannel(TelegramChannel::NAME), [\Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX => $wsChannel, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackChannel::PREFIX => $slackGateway->channel])]);
 // the names of the messenger channels of the instance (not the agent network, not jobs)
 $messengerChannels = [...($telegram->enabled ? [TelegramChannel::NAME] : []), \Mercurius\Messenger\Websocket\WebsocketChannel::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackChannel::NAME])];
-// spec: brief/channels.md#домашний-канал — where a participant is reached when no chat is given
+// spec: brief/channels.md#домашний-канал — where a member is reached when no chat is given
 $homeChannel = \OpenCCK\App\Service\HomeChannel::choose($settingsService->current('HOME_CHANNEL'), $messengerChannels);
 \OpenCCK\App\Service\HomeChannel::usePrefixes([\Mercurius\Messenger\Websocket\WebsocketChannel::NAME => \Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX, \Mercurius\Messenger\Slack\SlackChannel::NAME => \Mercurius\Messenger\Slack\SlackChannel::PREFIX]);
 $ownerDirectory->useHome($homeChannel, $ownerAccounts->in($homeChannel), $messengerChannels);

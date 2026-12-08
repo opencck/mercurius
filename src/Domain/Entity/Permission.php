@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Entity;
 
 /**
- * What a role lets a participant do beyond talking. The permission owner makes its holder an owner of the agent and
+ * What a role lets a member do beyond talking. The permission owner makes its holder an owner of the agent and
  * gives every other permission.
  *
  * spec: brief/participants.md#свои-роли
@@ -25,8 +25,8 @@ enum Permission: string {
     case Secrets = 'secrets';
     /** decides on the cards of visitors */
     case Admit = 'admit';
-    /** sees the participants and changes their role and settings, but not the owner's or their own */
-    case Participants = 'participants';
+    /** sees the members and changes their role and settings, but not the owner's or their own */
+    case Members = 'members';
     /** publishes to channels on behalf of the agent */
     case Publish = 'publish';
     /** own mailboxes: reading and sending mail through them */
@@ -35,7 +35,7 @@ enum Permission: string {
     case Reports = 'reports';
     /** sees the network of agents: the neighbours, the live connections, how to reach them — not tokens, not keys */
     case Peers = 'peers';
-    /** asks the owner to give models to the participants of A2A, take them back, set aliases, limits and names; each change is the owner's card */
+    /** asks the owner to give models to the members of A2A, take them back, set aliases, limits and names; each change is the owner's card */
     case Share = 'share';
     /** connects machines of their own — computers and servers running the client — and works on them */
     case Machines = 'machines';

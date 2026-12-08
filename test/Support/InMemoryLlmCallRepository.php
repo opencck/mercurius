@@ -15,7 +15,7 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
         $this->calls[] = $call;
     }
 
-    /** @var array<int, float> what each participant spent today, set by a test */
+    /** @var array<int, float> what each member spent today, set by a test */
     public array $spentBy = [];
 
     public function spentBy(int $memberId, \DateTimeImmutable $since): float {

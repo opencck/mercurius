@@ -321,7 +321,7 @@ final class ModelListEditTest extends AsyncTestCase {
         $agent = new Member(2, MemberType::Agent, Role::admin(), 'agent');
         try {
             $this->roles->set(ModelRole::MAIN, 'author/c', 'хочу другую модель', $agent, false);
-            self::fail('another participant widened the list');
+            self::fail('another member widened the list');
         } catch (DomainException $e) {
             self::assertStringContainsString('LLM_MAIN_MODELS', $e->getMessage());
         }

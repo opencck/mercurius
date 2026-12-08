@@ -7,7 +7,7 @@ namespace OpenCCK\Sandbox;
 use OpenCCK\Domain\Agent\SandboxLimits;
 
 /**
- * File operations in the participant's home. Paths are relative to the home or absolute inside it.
+ * File operations in the member's home. Paths are relative to the home or absolute inside it.
  */
 interface FileStore {
     /**

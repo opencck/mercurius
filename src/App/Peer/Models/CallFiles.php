@@ -24,10 +24,10 @@ use function Mercurius\I18n\t;
 
 /**
  * The files of the model calls of neighbours: what a receiver sends ahead of a call, and what a call made for it. They
- * lie on the disk in a folder per participant, not in the base, and go as they come — in parts over a connection, as
+ * lie on the disk in a folder per member, not in the base, and go as they come — in parts over a connection, as
  * one stream over HTTP — so a file of gigabytes is never held in memory. The owner sets the largest file
  * (A2A_MODEL_FILES_MAX, 2 GB by default, 0 — no limit); a file the disk cannot hold with room to spare, beside the files
- * still coming, is refused before its first byte. A participant has at most OPEN_MAX files coming at once. A file not
+ * still coming, is refused before its first byte. A member has at most OPEN_MAX files coming at once. A file not
  * finished when its connection closed, or silent for OPEN_IDLE seconds, is dropped; a finished one lives an hour.
  *
  * The references have no files of a model call in parts: hermes takes a file of a message whole.
@@ -40,7 +40,7 @@ final class CallFiles {
     public const KEEP = 3600;
     /** room the disk keeps beside a file */
     public const SPARE = 100_000_000;
-    /** files of one participant coming at once */
+    /** files of one member coming at once */
     public const OPEN_MAX = 4;
     /** seconds an unfinished file waits for its next part */
     public const OPEN_IDLE = 300;
@@ -147,7 +147,7 @@ final class CallFiles {
     }
 
     /**
-     * GetFilePart: a part of a finished file of this participant from $offset.
+     * GetFilePart: a part of a finished file of this member from $offset.
      *
      * @param array<array-key, mixed> $params untrusted
      * @return array{raw: string, last: bool}
@@ -218,7 +218,7 @@ final class CallFiles {
     }
 
     /**
-     * A file a call made for the participant: it waits an hour for the receiver to take it.
+     * A file a call made for the member: it waits an hour for the receiver to take it.
      */
     public function keep(int $owner, string $name, string $mime, string $bytes): string {
         $id = 'm-' . bin2hex(random_bytes(12));
@@ -229,7 +229,7 @@ final class CallFiles {
     }
 
     /**
-     * A finished file of this participant.
+     * A finished file of this member.
      *
      * @return array{path: string, name: string, mime: string, size: int}|null null — no such file, not finished, or another's
      */

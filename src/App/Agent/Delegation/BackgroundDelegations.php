@@ -31,13 +31,13 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/orchestration.md#часть-3--фоновое-делегирование
  * ref: references/hermes-agent/tools/async_delegation.py@e96221fa:L985-L1002 — a cap on background delegations,
- *      refused rather than queued; here per participant, not per process
+ *      refused rather than queued; here per member, not per process
  * ref: references/hermes-agent/tools/async_delegation.py@e96221fa:L1199-L1277 — the result comes to the parent as a
  *      new turn, delivery is recorded; here the running workers themselves survive a restart (hermes keeps only
  *      undelivered results)
  */
 final class BackgroundDelegations {
-    /** Background delegations a participant may have running at once, over all conversations. */
+    /** Background delegations a member may have running at once, over all conversations. */
     public const MAX_RUNNING = 3;
     /** The whole delegation may take this many run time limits: parts start only before that. */
     private const DEADLINE_RUNS = 2;
@@ -242,7 +242,7 @@ final class BackgroundDelegations {
         $orchestrator = $this->runs->find($delegation->runId);
         $member = $this->members->find($delegation->memberId);
         if ($orchestrator === null || $member === null) {
-            $this->logger->error('Background delegation lost its run or participant', ['delegation' => $delegation->id]);
+            $this->logger->error('Background delegation lost its run or member', ['delegation' => $delegation->id]);
             $this->close($delegation, Delegation::STOPPED, t('delegation.background_delegations.zapusk_orkestrator_ili_uchastnik_bolshe'));
             return;
         }

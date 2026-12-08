@@ -27,7 +27,7 @@ final class EnrollCodesTest extends AsyncTestCase {
         self::assertNull($codes->spend('not a code'));
     }
 
-    public function testAParticipantHoldsAtMostFiveLiveCodes(): void {
+    public function testAMemberHoldsAtMostFiveLiveCodes(): void {
         $codes = new EnrollCodes(new InMemoryMachineRepository());
         for ($i = 0; $i < EnrollCodes::MAX_LIVE; $i++) {
             $codes->issue(3, null, 'c', null);

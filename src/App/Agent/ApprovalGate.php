@@ -15,6 +15,6 @@ use OpenCCK\Domain\Entity\Member;
  * spec: brief/agent-loop.md#подтверждения-и-запреты — a paused tool call, the owner answers through the channel
  */
 interface ApprovalGate {
-    /** @param ?Member $decider the participant who decides instead of the owner: the card goes to their private chat */
+    /** @param ?Member $decider the member who decides instead of the owner: the card goes to their private chat */
     public function request(Run $run, ValidatedCall $call, Member $member, ?Member $decider = null): void;
 }

@@ -36,7 +36,7 @@ use Mercurius\Llm\ErrorKind;
 use function Mercurius\I18n\t;
 
 /**
- * The methods of models for the participants of A2A: the list of what is given to the one who asks, a call of a
+ * The methods of models for the members of A2A: the list of what is given to the one who asks, a call of a
  * model, the state of a call, its cancellation and the account of the one who asks. A call is admitted in a fixed
  * order, and the first refusal decides: the parameters, the model among the ones given, a loop in the path, a repeat
  * by the key of the call, the rate and the calls at once, the limit with a reserve, a pause of the provider or the
@@ -71,7 +71,7 @@ final class PeerModelServer {
     /**
      * @param string $fingerprint of the main key of this instance: a path that holds it is a loop
      * @param (Closure(int, string, array<string, mixed>): void)|null $tell sends a notice to every live connection of a
-     *        participant
+     *        member
      * @param float $alive seconds between signs of life of a call with nothing to send
      */
     public function __construct(
@@ -128,7 +128,7 @@ final class PeerModelServer {
             A2a::CANCEL_MODEL_CALL => ['cancelled' => $this->calls->cancel($agent->id, self::callKey($params))],
             A2a::MODEL_USAGE => $this->usage($agent, $params),
             // spec: brief/network.md#виды-моделей-и-файлы-соседа — the files of a call, in parts over a connection
-            // the first part opens a file: a participant given nothing opens none, the next parts go to an open one
+            // the first part opens a file: a member given nothing opens none, the next parts go to an open one
             A2a::PUT_FILE_PART => ($params['n'] ?? null) !== 0 || $this->mayPut($agent)
                 ? ($this->files ?? throw self::noFiles())->part($agent->id, $params, $gone)
                 : throw new ModelCallError('bad_request', 'no_grant', null, null, t('peer.models.no_grant'), A2a::ERR_NO_GRANT),
@@ -165,7 +165,7 @@ final class PeerModelServer {
     }
 
     /**
-     * A grant, a limit, an alias or a catalog changed: the participants it touches read the list again, and — when a
+     * A grant, a limit, an alias or a catalog changed: the members it touches read the list again, and — when a
      * grant was taken ($stop) — their running calls of a model no longer given to them stop. A model under a new alias is
      * the same model: its calls go on. A new role or a model gone from a catalog stops nothing: the calls are carried
      * through.
@@ -184,7 +184,7 @@ final class PeerModelServer {
                 }
             } catch (Throwable $e) {
                 // the others are told all the same; this one reads its list at its next poll or connection
-                $this->logger->warning('A participant was not told that its models changed', ['member' => $id, 'error' => $e::class]);
+                $this->logger->warning('A member was not told that its models changed', ['member' => $id, 'error' => $e::class]);
             }
         }
         return $stopped;
@@ -214,7 +214,7 @@ final class PeerModelServer {
     }
 
     /**
-     * The files a participant sent ahead of a text request, by their references: an image or a video for the model.
+     * The files a member sent ahead of a text request, by their references: an image or a video for the model.
      * A request takes at most FILES_MAX of them and MEDIA_MAX bytes in all, a file named twice counted twice: they are
      * read into memory, before the limit and the provider.
      *
@@ -248,7 +248,7 @@ final class PeerModelServer {
     }
 
     /**
-     * Whether a participant may send files ahead of its calls: only one given some model has a use for the disk here.
+     * Whether a member may send files ahead of its calls: only one given some model has a use for the disk here.
      *
      * spec: brief/network.md#виды-моделей-и-файлы-соседа
      */
@@ -256,7 +256,7 @@ final class PeerModelServer {
         return $this->shares->availableTo($agent) !== [];
     }
 
-    /** The key, the admission or the grants of a participant were taken back: its calls stop at the provider. */
+    /** The key, the admission or the grants of a member were taken back: its calls stop at the provider. */
     public function revoked(int $memberId): int {
         return $this->calls->cancelAllOf($memberId, 'revoked');
     }
@@ -466,7 +466,7 @@ final class PeerModelServer {
 
     /**
      * A video from a description takes minutes: the call goes on here after CallModel answered, not stopped by a closed
-     * connection, and its end is told to every connection of the participant (ModelCallUpdate); GetModelCall reads it.
+     * connection, and its end is told to every connection of the member (ModelCallUpdate); GetModelCall reads it.
      *
      * spec: brief/network.md#виды-моделей-и-файлы-соседа
      * ref: references/hermes-agent/agent/video_gen_provider.py@e96221fa:L165 (_create_and_poll) — start, poll, a deadline;
@@ -505,7 +505,7 @@ final class PeerModelServer {
 
     /**
      * The arguments of a kind from an untrusted request: the known ones only, the files by references to files this
-     * participant sent ahead.
+     * member sent ahead.
      *
      * @param array<array-key, mixed> $request
      * @return array<string, mixed>
@@ -660,7 +660,7 @@ final class PeerModelServer {
     }
 
     /**
-     * The cache of the prompt of a provider that routes by a key: the key comes from the participant and its label of
+     * The cache of the prompt of a provider that routes by a key: the key comes from the member and its label of
      * the conversation, so the cache of one receiver does not cross another's or this agent's own.
      *
      * @param array<array-key, mixed> $request

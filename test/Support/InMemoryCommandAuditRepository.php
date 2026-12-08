@@ -11,7 +11,7 @@ use RuntimeException;
 final class InMemoryCommandAuditRepository implements CommandAuditRepository {
     /** @var list<array{id: int, at: string, member: ?int, run: ?int, server: string, command: string, class: string, event: string, exit: ?int, ms: ?int, error: ?string, prev: string, hash: string}> */
     public array $records = [];
-    /** @var array<int, string> participant => name, as the database joins it */
+    /** @var array<int, string> member => name, as the database joins it */
     public array $names = [];
     /** fails the next appends when set: a journal that cannot be written */
     public bool $broken = false;

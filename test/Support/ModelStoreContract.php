@@ -19,7 +19,7 @@ abstract class ModelStoreContract extends AsyncTestCase {
     protected ModelCatalogRepository $catalog;
     protected ModelRoleRepository $roles;
     protected RoutingDecisionRepository $decisions;
-    /** who set a role, as the store keeps it: a stored participant where the store checks it */
+    /** who set a role, as the store keeps it: a stored member where the store checks it */
     protected int $owner = 1;
 
     private static function model(string $id, ?int $window = 131072): ModelInfo {

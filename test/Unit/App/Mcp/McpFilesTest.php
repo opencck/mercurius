@@ -12,7 +12,7 @@ use DateTimeZone;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use Mercurius\Mcp\McpClient;
 use OpenCCK\App\Mcp\McpTool;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Mcp\McpServer;
@@ -66,7 +66,7 @@ final class McpFilesTest extends TestCase {
 
     private static function context(): ToolContext {
         $limits = new SandboxLimits(1_000_000_000, 64, 60, 0, 2);
-        return new ToolContext(1, 1, new Member(7, MemberType::Human, Role::admin(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), $limits, true));
+        return new ToolContext(1, 1, new Member(7, MemberType::Human, Role::admin(), null), new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), $limits, true));
     }
 
     public function testAFileTheServerReturnsLandsInTheInbox(): void {
@@ -86,7 +86,7 @@ final class McpFilesTest extends TestCase {
         $sandbox = new FakeSandbox();
         $tool = $this->tool($sandbox, ['type' => 'object'], ['Озвучено.', false, [['name' => 'voice.wav', 'type' => 'audio/wav', 'bytes' => 'RIFF']]]);
         $limits = new SandboxLimits(1_000_000_000, 64, 60, 0, 2);
-        $policy = (new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), $limits, true))->withMcpContext('owners', open: true);
+        $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), $limits, true))->withMcpContext('owners', open: true);
 
         $result = $tool->execute([], new ToolContext(1, 1, new Member(7, MemberType::Human, Role::admin(), null), new NullCancellation(), $policy));
 

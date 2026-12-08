@@ -20,7 +20,7 @@ final class PostgresMemberRepository implements MemberRepository {
 
     public function owner(): ?Member {
         $row = $this->db->query("SELECT id, kind, role, display_name, status FROM members
-             WHERE kind = 'human' AND status = 'active' AND role IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions))
+             WHERE kind = 'human' AND status = 'active' AND role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions))
              ORDER BY id = (SELECT to_member FROM ownership_transfers ORDER BY at DESC, id DESC LIMIT 1) DESC NULLS LAST, id LIMIT 1")->fetchRow();
         return $row === null ? null : self::hydrate($row);
     }
@@ -28,7 +28,7 @@ final class PostgresMemberRepository implements MemberRepository {
     public function owners(): array {
         $found = [];
         foreach ($this->db->query("SELECT id, kind, role, display_name, status FROM members
-             WHERE kind = 'human' AND status = 'active' AND role IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions)) ORDER BY id") as $row) {
+             WHERE kind = 'human' AND status = 'active' AND role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions)) ORDER BY id") as $row) {
             $found[] = self::hydrate($row);
         }
         return $found;
@@ -52,7 +52,7 @@ final class PostgresMemberRepository implements MemberRepository {
             return false;
         }
         $row = $this->db->execute(
-            "UPDATE members SET role = ? WHERE id = ? AND kind = 'human' AND status = 'active' AND role NOT IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions))
+            "UPDATE members SET role = ? WHERE id = ? AND kind = 'human' AND status = 'active' AND role NOT IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions))
              RETURNING id",
             [$role, $to],
         )->fetchRow();
@@ -63,7 +63,7 @@ final class PostgresMemberRepository implements MemberRepository {
         $former = [];
         foreach ($this->db->query(
             "SELECT t.from_member AS id, extract(epoch FROM max(t.at))::bigint AS until FROM ownership_transfers t
-             JOIN members p ON p.id = t.from_member WHERE p.role NOT IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions)) GROUP BY t.from_member",
+             JOIN members p ON p.id = t.from_member WHERE p.role NOT IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions)) GROUP BY t.from_member",
         ) as $row) {
             $id = $row['id'] ?? null;
             $until = $row['until'] ?? null;
@@ -149,7 +149,7 @@ final class PostgresMemberRepository implements MemberRepository {
     }
 
     public function unbindIdentity(int $memberId, string $channel): bool {
-        // the last account stays: without one the participant could not write at all
+        // the last account stays: without one the member could not write at all
         $row = $this->db->execute(
             'DELETE FROM channel_identities WHERE member_id = ? AND channel = ?
              AND (SELECT count(*) FROM channel_identities WHERE member_id = ? AND channel <> ?) > 0 RETURNING 1 AS gone',
@@ -277,9 +277,9 @@ final class PostgresMemberRepository implements MemberRepository {
             // spec: brief/participants.md#свои-роли — an agent is never an owner, and the last owner keeps the role
             $row = $tx->execute(
                 "UPDATE members SET role = ?, status = ? WHERE id = ? AND (kind = 'human' OR NOT ?::boolean)
-                   AND (?::boolean OR NOT (kind = 'human' AND status = 'active' AND role IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions)))
+                   AND (?::boolean OR NOT (kind = 'human' AND status = 'active' AND role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions)))
                         OR EXISTS (SELECT 1 FROM members o WHERE o.id <> ? AND o.kind = 'human' AND o.status = 'active'
-                                   AND o.role IN (SELECT name FROM participant_roles WHERE 'owner' = ANY(permissions))))
+                                   AND o.role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions))))
                  RETURNING id, kind, role, display_name, status",
                 [$role->value, $status->value, $id, $role->isOwner(), $keeps, $id],
             )->fetchRow();

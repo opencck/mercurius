@@ -196,7 +196,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $a = $this->agents['a'];
         $a['network']->open('b');
         $conversation = $a['stack']->conversations->openConversation($a['owner']->id, 'telegram', 'a');
-        $policy = new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 777, 900, 120), null, true);
+        $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 777, 900, 120), null, true);
         $context = new \OpenCCK\App\Agent\Tool\ToolContext(7, $conversation, $a['owner'], new \Amp\NullCancellation(), $policy);
 
         (new \OpenCCK\App\Agent\Tool\Agents\PeerCallTool($a['network'], $a['peers'], $a['stack']->conversations))->execute(['peer' => 'b', 'task' => 'Посчитай', 'wait' => 5], $context);
@@ -268,7 +268,7 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame([], $this->agents['b']['links']->all(), 'the other side sees it closed');
     }
 
-    public function testAParticipantTheOwnerGaveTheToolOpensAConnectionToo(): void {
+    public function testAMemberTheOwnerGaveTheToolOpensAConnectionToo(): void {
         $a = $this->agents['a'];
         $guest = $a['stack']->members->createAgent('rekryt', Role::user());
         $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerLinksTool($a['network']);
@@ -366,7 +366,7 @@ final class A2aLinksTest extends AsyncTestCase {
         return $value;
     }
 
-    /** The models of an agent given to a participant, on its server. */
+    /** The models of an agent given to a member, on its server. */
     private function giveModels(string $agent, int $to): void {
         $store = new \OpenCCK\Test\Support\InMemoryPeerModelShares();
         $catalog = new \OpenCCK\Test\Support\InMemoryModelStores();

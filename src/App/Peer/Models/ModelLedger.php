@@ -16,7 +16,7 @@ use OpenCCK\Domain\Repository\PeerModelShareRepository;
 use function Mercurius\I18n\t;
 
 /**
- * The limit of a participant over everything given to it: before a call the worst case is reserved in the counter of
+ * The limit of a member over everything given to it: before a call the worst case is reserved in the counter of
  * its period by one conditional update, so two calls at the edge do not both pass; after the call the reserve is
  * replaced by the fact, in the period the reserve was made in. A call that hung or outlived a restart gives its
  * reserve back to the sweeper.
@@ -32,7 +32,7 @@ final class ModelLedger {
 
     /**
      * @param Closure(): int $clock
-     * @param ?Closure(Member, int): void $told tells the owner that the limit of a participant is used up until a time;
+     * @param ?Closure(Member, int): void $told tells the owner that the limit of a member is used up until a time;
      *        once a period (spec: brief/network.md#расход-и-стоимость-моделей-соседа)
      */
     public function __construct(
@@ -97,7 +97,7 @@ final class ModelLedger {
     }
 
     /**
-     * The limit of the participant and what it used in the current period.
+     * The limit of the member and what it used in the current period.
      *
      * @return array{usd: ?float, tokens: ?int, period: string, usedUsd: float, usedTokens: int, resetsAt: ?int}
      */
@@ -126,7 +126,7 @@ final class ModelLedger {
     }
 
     /**
-     * What the participant called in the current period of $period, by the names it called them.
+     * What the member called in the current period of $period, by the names it called them.
      *
      * @return list<array{model: string, calls: int, tokens: int, usd: float}>
      */
@@ -136,7 +136,7 @@ final class ModelLedger {
     }
 
     /**
-     * What every participant called since a time.
+     * What every member called since a time.
      *
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа
      * @return list<array{member: int, model: string, calls: int, tokens: int, usd: float}>

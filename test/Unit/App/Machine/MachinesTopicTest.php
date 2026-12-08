@@ -8,7 +8,7 @@ use Amp\NullCancellation;
 use OpenCCK\App\Agent\Tool\Self\MachinesTopic;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Machine\MachineHub;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
@@ -30,7 +30,7 @@ final class MachinesTopicTest extends TestCase {
     }
 
     private function context(): ToolContext {
-        $policy = (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $this->owner->id);
+        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $this->owner->id);
         return new ToolContext(1, 1, $this->owner, new NullCancellation(), $policy);
     }
 

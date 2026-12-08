@@ -15,7 +15,7 @@ use OpenCCK\App\Mcp\McpManager;
 use OpenCCK\App\Mcp\McpSecrets;
 use OpenCCK\App\Mcp\McpTool;
 use OpenCCK\App\Vault\Vault;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
@@ -97,7 +97,7 @@ final class McpSshHooksTest extends AsyncTestCase {
         $this->manager->approve('member:1', 'base', new NullCancellation());
 
         self::assertSame(['member:1|base run'], $wrapped->getArrayCopy());
-        $policy = (new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), null, true))->withMcpContext('member:1', open: true);
+        $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true))->withMcpContext('member:1', open: true);
         self::assertNotNull($this->registry->get('mcp_base_run', $policy));
         self::assertNotNull($this->registry->inContext('member:1', 'mcp_base_run'), 'found by its context whatever the run');
         self::assertNull($this->registry->inContext('member:2', 'mcp_base_run'));

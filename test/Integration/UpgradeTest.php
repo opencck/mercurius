@@ -14,7 +14,7 @@ use Psr\Log\NullLogger;
 
 /**
  * An installation of an earlier release is updated: its base has the migrations of that release and data in it;
- * the new migrations apply over it, and the participants, conversations, memory and projects are still there and read
+ * the new migrations apply over it, and the members, conversations, memory and projects are still there and read
  * by the code of the new release.
  *
  * spec: brief/operations.md#как-сделано-поставка — an update keeps the data and the memory; migrations only add to the schema

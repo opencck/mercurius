@@ -32,7 +32,7 @@ final class PeerDelegateTool implements Tool, ReadsOutside {
         private readonly PeerNetwork $network,
         private readonly PeerRepository $peers,
         private readonly ConversationRepository $conversations,
-        /** files to attach come from the participant's sandbox; null — text only */
+        /** files to attach come from the member's sandbox; null — text only */
         private readonly ?\OpenCCK\App\Agent\Sandbox\Sandbox $sandbox = null,
     ) {}
 

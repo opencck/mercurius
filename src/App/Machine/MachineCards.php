@@ -20,7 +20,7 @@ use Psr\Log\NullLogger;
 use function Mercurius\I18n\t;
 
 /**
- * The cards and the news of machines. A participant's machine waits for the owner: a card with «Allow» and «Refuse».
+ * The cards and the news of machines. A member's machine waits for the owner: a card with «Allow» and «Refuse».
  * A machine that got in is announced in the chat it was connected from, with «Disconnect» — for the owner and for the
  * holder of the machine. Host, user and client are the machine's own words: plain text, never markup.
  *
@@ -41,7 +41,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 
-    /** A machine of a participant waits: the owner decides. */
+    /** A machine of a member waits: the owner decides. */
     public function pending(Machine $m): void {
         $text = sprintf(t('machine.card'), $this->who($m->memberId), self::about($m), $m->fingerprint);
         $sent = $this->channel->send(new OutgoingMessage(OwnerDirectory::chat($this->owner), $text, disableLinkPreview: true, buttons: [[

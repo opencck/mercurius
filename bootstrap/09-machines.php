@@ -157,7 +157,7 @@ if ($machineDoor !== null) {
         $machineHub,
         $members,
         $sandbox,
-        // a route is a secret of its context: the participant's own, or the project's for the door's host only
+        // a route is a secret of its context: the member's own, or the project's for the door's host only
         static function (string $name, string $value, \OpenCCK\Domain\Entity\Member $author, ?int $project) use ($vault, $machineDoorHost): void {
             if ($project !== null) {
                 $vault->putProject($project, $name, $machineDoorHost, $value, $author);

@@ -569,7 +569,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         $sandbox->files[$owner->id]['tables/data.csv'] = "a;b\n1;2";
         $conversation = $leader->conversations->openConversation($owner->id, 'telegram', '7');
         $tool = new PeerDelegateTool($network, new InMemoryPeerRepository(), $leader->conversations, $sandbox);
-        $policy = new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true);
+        $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true);
         $lost = $tool->execute(['task' => 'Сделай отчёт', 'files' => ['tables/data.csv']], new ToolContext(1, $conversation, $owner, new NullCancellation(), $policy));
         self::assertTrue($lost->isError, 'a task without a neighbour is an error, not the list of neighbours');
         // spec: brief/network.md#справочник-сети — who is not an owner gets the names of neighbours, not where their tokens lie

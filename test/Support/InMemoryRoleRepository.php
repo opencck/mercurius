@@ -12,7 +12,7 @@ final class InMemoryRoleRepository implements RoleRepository {
     /** @var array<string, array{name: string, title: string, position: int, permissions: list<string>, policy: array<string, mixed>}> */
     public array $roles = [];
 
-    /** @param (Closure(string): bool)|null $held whether a participant has the role */
+    /** @param (Closure(string): bool)|null $held whether a member has the role */
     public function __construct(private readonly ?Closure $held = null) {
         foreach (Role::BUILTIN as $name => [$title, $position, $permissions]) {
             $this->roles[$name] = ['name' => $name, 'title' => $title, 'position' => $position, 'permissions' => $permissions, 'policy' => []];

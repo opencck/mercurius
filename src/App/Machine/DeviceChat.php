@@ -22,8 +22,8 @@ use WeakMap;
 /**
  * A desktop client that came in over /connect/ws (role "chat") talks to the agent through the WebSocket API, the same
  * gateway a client with an `mk_` key uses: frames of the agent go to the device as the notification `chat.frame`, the
- * device sends its frames with the request `chat.send`. Same participant, same rights, same private chat. Every frame
- * of the device checks that the device is still active and its participant too.
+ * device sends its frames with the request `chat.send`. Same member, same rights, same private chat. Every frame
+ * of the device checks that the device is still active and its member too.
  *
  * spec: brief/connections.md#клиент-для-рабочего-стола
  */
@@ -74,7 +74,7 @@ final class DeviceChat {
         };
     }
 
-    /** Attaches the device to its participant's private chat; false — not served, the caller closes the session. */
+    /** Attaches the device to its member's private chat; false — not served, the caller closes the session. */
     public function open(Machine $device, Session $session): bool {
         $gateway = $this->gateway;
         $member = $this->members->find($device->memberId);

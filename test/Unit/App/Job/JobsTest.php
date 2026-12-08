@@ -277,7 +277,7 @@ description: Отчёт о диске таблицей
         self::assertSame(Job::DELIVER_PRIVATE, $this->jobs->find($job->id)?->deliver);
     }
 
-    public function testTheOwnerPicksTheJobsOfOneParticipant(): void {
+    public function testTheOwnerPicksTheJobsOfOneMember(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([]));
         $anna = $this->stack->members->decideVisitor($this->stack->members->createVisitor('telegram', '7', 'Анна')->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         self::assertNotNull($anna);
@@ -287,11 +287,11 @@ description: Отчёт о диске таблицей
         $manage->usePlaces($this->stack->conversations, $this->stack->members);
         $owner = new ToolContext(1, 1, $this->owner, new NullCancellation());
 
-        $picked = $manage->execute(['action' => 'list', 'participant' => 'Анна'], $owner)->content;
+        $picked = $manage->execute(['action' => 'list', 'member' => 'Анна'], $owner)->content;
 
         self::assertStringContainsString('Аннино', $picked);
         self::assertStringNotContainsString('Моё', $picked);
-        self::assertTrue($manage->execute(['action' => 'list', 'participant' => 'Анна'], new ToolContext(1, 1, $anna, new NullCancellation()))->isError, 'the owner of the agent only');
+        self::assertTrue($manage->execute(['action' => 'list', 'member' => 'Анна'], new ToolContext(1, 1, $anna, new NullCancellation()))->isError, 'the owner of the agent only');
     }
 
     public function testTheNextRunKnowsTheLastResultAndADoneJobStops(): void {

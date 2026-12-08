@@ -155,7 +155,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
         self::assertSame([], $this->hub->onlineMachineIds(), 'a desktop does not switch on the machine tools');
     }
 
-    public function testAParticipantsOwnDesktopWaitsForTheOwner(): void {
+    public function testAMembersOwnDesktopWaitsForTheOwner(): void {
         $key = DeviceKey::generate();
         $code = $this->codes->issue(self::MEMBER, null, 'ws:p2', null, Machine::ROLE_CHAT, $key->fingerprint(), 'miniapp');
         [$out, $admitted] = $this->connect($key, ['role' => 'chat', 'enroll' => $code]);
@@ -177,7 +177,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
         self::assertSame('role', $out['code']);
     }
 
-    public function testAParticipantsCodeWaitsForTheOwner(): void {
+    public function testAMembersCodeWaitsForTheOwner(): void {
         $code = $this->codes->issue(self::MEMBER, 10, 'chat-2', '5');
         [$out, $admitted] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);
 
@@ -250,7 +250,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
         self::assertSame('auth', $out['code'], 'a signature for another server');
     }
 
-    public function testPendingMachinesOfAParticipantAreCapped(): void {
+    public function testPendingMachinesOfAMemberAreCapped(): void {
         for ($i = 0; $i < DeviceEntrance::MAX_PENDING; $i++) {
             $this->repo->add(self::MEMBER, null, 'm' . $i, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], Machine::PENDING, 'c', null);
         }

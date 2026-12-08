@@ -7,12 +7,12 @@ namespace OpenCCK\Domain\Agent;
 use InvalidArgumentException;
 
 /**
- * What a participant may do: tools, run limits, sandbox limits, whether their runs may ask for approval.
+ * What a member may do: tools, run limits, sandbox limits, whether their runs may ask for approval.
  * No value may exceed the owner's.
  *
  * spec: brief/agent-loop.md#права-участника
  */
-final class ParticipantPolicy {
+final class MemberPolicy {
     private const RUN_KEYS = ['max_turns' => true, 'token_budget' => true, 'run_timeout' => true, 'tool_timeout' => true];
     private const SANDBOX_KEYS = ['disk_bytes' => true, 'processes' => true, 'cpu_seconds' => true, 'memory_bytes' => true, 'concurrent_commands' => true];
 
@@ -28,7 +28,7 @@ final class ParticipantPolicy {
         public readonly bool $readOnly = false,
         /** irreversible calls may run (by approval or a saved grant); a worker has not: it runs them only by a saved grant */
         public readonly bool $irreversible = true,
-        /** USD a UTC day of this participant may cost; 0 — no cap of their own (spec: brief/participants.md#несколько-пользователей) */
+        /** USD a UTC day of this member may cost; 0 — no cap of their own (spec: brief/participants.md#несколько-пользователей) */
         public readonly float $dailySpendUsd = 0.0,
         /**
          * The context whose MCP connections the run gets: owners, member:<id> or project:<id>; null — none.
@@ -117,11 +117,11 @@ final class ParticipantPolicy {
     }
 
     /**
-     * Narrowed by another participant of a group: tools, sandbox and rights as capTo. A run of the owner keeps its own
+     * Narrowed by another member of a group: tools, sandbox and rights as capTo. A run of the owner keeps its own
      * turns, tokens and time — the others cannot make the owner's work stop halfway — and the right to ask for a card:
      * the card shows the owner the exact call, and nothing runs without the owner's press.
      *
-     * spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active participant
+     * spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
      */
     public function narrowedBy(self $other, bool $ownersRun = false): self {
         $narrowed = $this->capTo($other);

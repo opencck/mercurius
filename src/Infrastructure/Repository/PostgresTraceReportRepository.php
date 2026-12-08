@@ -30,10 +30,10 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
     }
 
     /**
-     * A call belongs to its run's participant and conversation (a call without a run — memory, catalogue — to its
+     * A call belongs to its run's member and conversation (a call without a run — memory, catalogue — to its
      * conversation, if any); the conversation gives the chat and the topic, the topic or the chat its project.
      *
-     * spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods
+     * spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, members and periods
      */
     public function breakdown(\OpenCCK\Domain\Agent\SpendQuery $query): array {
         $zone = $query->from->getTimezone()->getName();
@@ -41,7 +41,7 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
             'topic' => ['c.chat_id AS chat_id, c.thread_id AS thread, max(g.title) AS chat, max(pr.name) AS project, max(cp_person.display_name) AS person, \'\' AS label', 'c.chat_id, c.thread_id'],
             'chat' => ['c.chat_id AS chat_id, \'\' AS thread, max(g.title) AS chat, NULL AS project, max(cp_person.display_name) AS person, \'\' AS label', 'c.chat_id'],
             'project' => ['NULL AS chat_id, \'\' AS thread, NULL AS chat, pr.name AS project, NULL AS person, \'\' AS label', 'pr.name'],
-            'participant' => ['NULL AS chat_id, \'\' AS thread, NULL AS chat, NULL AS project, max(coalesce(p.display_name, \'#\' || p.id::text)) AS person, \'\' AS label', 'p.id'],
+            'member' => ['NULL AS chat_id, \'\' AS thread, NULL AS chat, NULL AS project, max(coalesce(p.display_name, \'#\' || p.id::text)) AS person, \'\' AS label', 'p.id'],
             'model' => ['NULL AS chat_id, \'\' AS thread, NULL AS chat, NULL AS project, NULL AS person, l.model AS label', 'l.model'],
             default => ['NULL AS chat_id, \'\' AS thread, NULL AS chat, NULL AS project, NULL AS person, to_char(l.created_at AT TIME ZONE \'' . str_replace("'", '', $zone) . '\', \'YYYY-MM-DD\') AS label', '6'],
         };

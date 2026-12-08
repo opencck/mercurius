@@ -35,7 +35,7 @@ final class JobManageTool implements Tool {
     public function __construct(
         private readonly JobRepository $jobs,
         private readonly JobScheduler $scheduler,
-        /** the projects jobs belong to; null — jobs belong to their participants only */
+        /** the projects jobs belong to; null — jobs belong to their members only */
         private readonly ?\OpenCCK\Domain\Repository\ProjectRepository $projects = null,
         /** the check of a job's text, as on creation; null — no editing */
         private readonly ?\Mercurius\Memory\Domain\ContentScreen $screen = null,
@@ -60,7 +60,7 @@ final class JobManageTool implements Tool {
                 'schedule' => ['type' => 'string', 'minLength' => 4, 'maxLength' => 60, 'description' => t('tool.job_create.schedule_in')],
                 // spec: brief/scheduler.md#место-итога-задания
                 'deliver' => ['type' => 'string', 'enum' => ['default', 'here', 'private'], 'description' => t('tool.job_manage.deliver')],
-                'participant' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.job_manage.participant')],
+                'member' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.job_manage.member')],
             ],
             'additionalProperties' => false,
         ]);
@@ -87,7 +87,7 @@ final class JobManageTool implements Tool {
         $action = Args::string($args, 'action') ?? ($id === null ? 'list' : 'cancel');
         if ($action === 'list') {
             $list = $this->jobs->list($context->member->isOwner() ? null : $context->member->id);
-            /** @var list<int> $mine the projects the participant works with */
+            /** @var list<int> $mine the projects the member works with */
             $mine = [];
             // spec: brief/scheduler.md#задания-проекта — the jobs of a project are seen by everyone who works with it
             if (!$context->member->isOwner() && $this->projects !== null) {
@@ -99,7 +99,7 @@ final class JobManageTool implements Tool {
                     }
                 }
             }
-            // spec: brief/scheduler.md#место-итога-задания — the owner of the agent picks the jobs of a participant or a project
+            // spec: brief/scheduler.md#место-итога-задания — the owner of the agent picks the jobs of a member or a project
             $filtered = $this->only($list, $args, $context);
             if (is_string($filtered)) {
                 return ToolResult::error($filtered);
@@ -310,7 +310,7 @@ final class JobManageTool implements Tool {
     private ?\OpenCCK\Domain\Repository\ConversationRepository $conversations = null;
     private ?\OpenCCK\Domain\Repository\MemberRepository $members = null;
 
-    /** spec: brief/scheduler.md#место-итога-задания — the place of the call, and the participants the owner picks by */
+    /** spec: brief/scheduler.md#место-итога-задания — the place of the call, and the members the owner picks by */
     /** @param list<string>|null $channels the messenger channels of the instance; null — any channel with a chat */
     public function usePlaces(\OpenCCK\Domain\Repository\ConversationRepository $conversations, \OpenCCK\Domain\Repository\MemberRepository $members, ?array $channels = null): void {
         $this->conversations = $conversations;
@@ -357,22 +357,22 @@ final class JobManageTool implements Tool {
     }
 
     /**
-     * The jobs of one participant or one project, for the owner of the agent; anyone else picks by project only.
+     * The jobs of one member or one project, for the owner of the agent; anyone else picks by project only.
      *
      * @param list<Job> $list
      * @param array<string, mixed> $args
      * @return list<Job>|string
      */
     private function only(array $list, array $args, ToolContext $context): array|string {
-        $who = trim(Args::string($args, 'participant') ?? '');
+        $who = trim(Args::string($args, 'member') ?? '');
         $name = trim(Args::string($args, 'project') ?? '');
         if ($who !== '') {
             if (!$context->member->isOwner()) {
-                return t('tool.job_manage.participant_owner_only');
+                return t('tool.job_manage.member_owner_only');
             }
-            $found = $this->participant($who);
+            $found = $this->member($who);
             if ($found === null) {
-                return sprintf(t('tool.job_manage.no_participant'), $who);
+                return sprintf(t('tool.job_manage.no_member'), $who);
             }
             $list = array_values(array_filter($list, static fn(Job $j): bool => $j->memberId === $found));
         }
@@ -386,8 +386,8 @@ final class JobManageTool implements Tool {
         return $list;
     }
 
-    /** A participant by "#id", an id or a name. */
-    private function participant(string $who): ?int {
+    /** A member by "#id", an id or a name. */
+    private function member(string $who): ?int {
         $id = ltrim($who, '#');
         if (ctype_digit($id)) {
             return $this->members?->find((int) $id)?->id;

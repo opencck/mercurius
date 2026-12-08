@@ -93,7 +93,7 @@ final class ToolExecutor {
     }
 
     /**
-     * A long result goes into the participant's sandbox home; the context gets its beginning and the path.
+     * A long result goes into the member's sandbox home; the context gets its beginning and the path.
      * Null when it is short or there is nowhere to put it (no sandbox, write failed).
      *
      * spec: brief/agent-loop.md#инструменты — a large result is saved to a file, a preview and the path stay in the context

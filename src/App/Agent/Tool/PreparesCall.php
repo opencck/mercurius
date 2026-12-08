@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool;
 
 use Amp\Cancellation;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 
 /**
@@ -20,5 +20,5 @@ interface PreparesCall {
      * @param array<string, mixed> $args the validated arguments
      * @return array<string, mixed>|string the completed arguments, or why the call cannot run
      */
-    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array|string;
+    public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string;
 }

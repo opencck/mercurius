@@ -25,7 +25,7 @@ use function Amp\delay;
 use function Amp\Socket\connect;
 
 /**
- * spec: brief/connections.md#сеть-через-машину — a forward is a private Unix socket in the participant's folder that
+ * spec: brief/connections.md#сеть-через-машину — a forward is a private Unix socket in the member's folder that
  *       goes through the door to one direction of the machine
  */
 final class ForwardRelayTest extends AsyncTestCase {

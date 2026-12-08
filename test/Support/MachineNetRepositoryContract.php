@@ -15,7 +15,7 @@ use OpenCCK\Domain\Repository\MachineNetRepository;
  */
 abstract class MachineNetRepositoryContract extends AsyncTestCase {
     protected MachineNetRepository $net;
-    /** two machines and a participant that exist in the store under test */
+    /** two machines and a member that exist in the store under test */
     protected int $machine;
     protected int $other;
     protected int $member;

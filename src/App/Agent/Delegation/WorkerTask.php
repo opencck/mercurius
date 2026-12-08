@@ -14,15 +14,15 @@ use OpenCCK\App\Agent\Model\TaskProfile;
 final class WorkerTask {
     public const MODES = ['read', 'write'];
     public const MEMORY = ['none', 'read', 'write'];
-    public const CONTEXT_OF = ['project', 'participant'];
+    public const CONTEXT_OF = ['project', 'member'];
 
-    /** @var list<'project'|'participant'> */
+    /** @var list<'project'|'member'> */
     public readonly array $contextOf;
 
     /**
      * @param list<string> $tools
      * @param ''|'read'|'write' $mode '' — read-only when every tool reads, otherwise with writing
-     * @param 'none'|'read'|'write' $memory the participant's memory: none, searching it, or also proposing facts
+     * @param 'none'|'read'|'write' $memory the member's memory: none, searching it, or also proposing facts
      * @param list<string> $contextOf what of the conversation's context the worker gets; [] — isolation
      */
     public function __construct(

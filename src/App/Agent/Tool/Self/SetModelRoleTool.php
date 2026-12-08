@@ -19,7 +19,7 @@ use function Mercurius\I18n\t;
 
 /**
  * Changes which model plays a role. A write without approval; the reason is required and stays in the table.
- * Who may call it is the participant's tool policy: the owner always, others when the owner allowed it.
+ * Who may call it is the member's tool policy: the owner always, others when the owner allowed it.
  *
  * spec: brief/agent-loop.md#модели — set_model_role, who manages roles
  */

@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Agent\Tool;
 
 use LogicException;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Test\Support\FakeTool;
 use OpenCCK\Test\Support\ServiceToolStub;
@@ -14,8 +14,8 @@ use PHPUnit\Framework\TestCase;
 
 final class ToolRegistryTest extends TestCase {
     /** @param list<string>|null $tools */
-    private function policy(?array $tools): ParticipantPolicy {
-        return new ParticipantPolicy($tools, new RunLimits(30, 1000, 900, 120), null, true);
+    private function policy(?array $tools): MemberPolicy {
+        return new MemberPolicy($tools, new RunLimits(30, 1000, 900, 120), null, true);
     }
 
     public function testDefinitionsFollowPolicyInRegistrationOrder(): void {
@@ -59,7 +59,7 @@ final class ToolRegistryTest extends TestCase {
             ['b' => ['rights'], 'docs' => ['service:media-docs', 'rights']],
             $registry->unavailable($this->policy(['a'])),
         );
-        $inProject = new ParticipantPolicy(['a'], new RunLimits(30, 1000, 900, 120), null, true, mcpContext: 'project:1');
+        $inProject = new MemberPolicy(['a'], new RunLimits(30, 1000, 900, 120), null, true, mcpContext: 'project:1');
         self::assertArrayHasKey('mcp_x_read', $registry->unavailable($inProject), 'a tool of the run\'s own context');
         self::assertArrayNotHasKey('mcp_y_read', $registry->unavailable($inProject), 'never a tool of another context');
     }
@@ -70,7 +70,7 @@ final class ToolRegistryTest extends TestCase {
         $registry->register(new OfferedWithToolsStub());
 
         self::assertContains('unavailable_stub', $registry->names($this->policy(null)), 'the owner');
-        self::assertContains('unavailable_stub', $registry->names($this->policy(['a'])), 'a participant with one tool');
+        self::assertContains('unavailable_stub', $registry->names($this->policy(['a'])), 'a member with one tool');
         self::assertSame([], $registry->names($this->policy([])), 'a run that only talks gets no tool');
         self::assertArrayNotHasKey('unavailable_stub', $registry->unavailable($this->policy([])), 'nor is it listed as missing');
     }

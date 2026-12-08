@@ -14,13 +14,13 @@ use SensitiveParameter;
 use function Mercurius\I18n\t;
 
 /**
- * Keys of the WebSocket API: the owner issues one to a participant (themselves too), it is shown once and only its
- * SHA-256 is kept; a key brings the participant with the rights they have, a revoked key or a participant who is no
+ * Keys of the WebSocket API: the owner issues one to a member (themselves too), it is shown once and only its
+ * SHA-256 is kept; a key brings the member with the rights they have, a revoked key or a member who is no
  * longer active does not get in.
  *
  * spec: brief/operations.md#второй-канал-websocket-api
  * ref: references/hermes-agent/gateway/platforms/api_server.py@e96221fa:L1413-L1433 (_check_auth) — a Bearer key,
- *      refused without it; hermes has one key of the owner, here a key per participant, kept only as a hash
+ *      refused without it; hermes has one key of the owner, here a key per member, kept only as a hash
  */
 final class ApiKeys {
     public const PREFIX = 'mk_';
@@ -33,14 +33,14 @@ final class ApiKeys {
         private readonly MemberRepository $members,
     ) {}
 
-    /** A new key of the participant, to show once. */
+    /** A new key of the member, to show once. */
     public function issue(Member $member, string $name): string {
         $key = self::PREFIX . bin2hex(random_bytes(24));
         $this->keys->add($member->id, mb_substr(trim($name), 0, 60), hash('sha256', $key));
         return $key;
     }
 
-    /** The participant of an `Authorization: Bearer <key>` header; null when the key is unknown, revoked or theirs is not active. */
+    /** The member of an `Authorization: Bearer <key>` header; null when the key is unknown, revoked or theirs is not active. */
     public function authenticate(#[SensitiveParameter] string $authorization): ?Member {
         if (preg_match('~^Bearer\s+(' . self::PREFIX . '[0-9a-f]{48})$~', trim($authorization), $m) !== 1) {
             return null;
@@ -51,7 +51,7 @@ final class ApiKeys {
     }
 
     /**
-     * The participant of a key and the number of the key: a connection keeps the number, so a revoke reaches it.
+     * The member of a key and the number of the key: a connection keeps the number, so a revoke reaches it.
      *
      * @return array{Member, int}|null
      */
@@ -64,7 +64,7 @@ final class ApiKeys {
         return $id === null ? null : [$member, $id];
     }
 
-    /** Whether the key still works for this participant and the participant is still active. */
+    /** Whether the key still works for this member and the member is still active. */
     public function alive(int $keyId, int $memberId): bool {
         if ($this->keys->holder($keyId) !== $memberId) {
             return false;

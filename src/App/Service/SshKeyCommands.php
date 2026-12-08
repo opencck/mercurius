@@ -19,7 +19,7 @@ use OpenCCK\Domain\Ssh\SshKey;
 use function Mercurius\I18n\t;
 
 /**
- * `/sshkey add <name>` with a key file: the file goes straight into ~/.ssh of the participant's sandbox, past the model
+ * `/sshkey add <name>` with a key file: the file goes straight into ~/.ssh of the member's sandbox, past the model
  * and the history of the conversation. A private key gets rights 600 and its public part next to it when it has no
  * passphrase; a public key file is that public part.
  *
@@ -31,7 +31,7 @@ final class SshKeyCommands {
     private const PRIVATE = '~^-----BEGIN [A-Z ]*PRIVATE KEY-----~';
     private const PUBLIC = '~^(ssh-[a-z0-9-]+|ecdsa-sha2-[a-z0-9-]+|sk-[a-z0-9@.-]+) [A-Za-z0-9+/=]+~';
 
-    /** @param Closure(Member): ?SandboxLimits $limits the sandbox of a participant; null — none */
+    /** @param Closure(Member): ?SandboxLimits $limits the sandbox of a member; null — none */
     public function __construct(
         private readonly Channel $channel,
         private readonly Sandbox $sandbox,

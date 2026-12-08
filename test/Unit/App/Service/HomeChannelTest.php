@@ -8,7 +8,7 @@ use OpenCCK\App\Service\HomeChannel;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Where a participant is reached when no chat is given.
+ * Where a member is reached when no chat is given.
  *
  * spec: brief/channels.md#домашний-канал
  */

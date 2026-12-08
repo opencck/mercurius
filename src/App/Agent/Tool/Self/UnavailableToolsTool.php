@@ -28,11 +28,11 @@ use function Mercurius\I18n\t;
  * spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить
  * ref: references/hermes-agent/tools/registry.py@e96221fa:L1212-L1224 (check_tool_availability) — hermes lists the
  *      toolsets that are unavailable with the variables they need, for the operator only (banner, doctor); here the
- *      model hears it, per participant, because a participant has limits the owner may lift
+ *      model hears it, per member, because a member has limits the owner may lift
  */
 final class UnavailableToolsTool implements Tool, OfferedWithTools {
     public const NAME = 'unavailable_tools';
-    /** the most lines of one section: a participant who only talks may lack a hundred tools */
+    /** the most lines of one section: a member who only talks may lack a hundred tools */
     private const LINES_MAX = 120;
 
     /** @param Closure(string): list<array{name: string, status: string, note: string}> $connections the MCP connections of a context */
@@ -114,7 +114,7 @@ final class UnavailableToolsTool implements Tool, OfferedWithTools {
     }
 
     /** The first sentence of the description of a tool, as in the topic of tools of self_info. */
-    private function firstSentence(string $name, \OpenCCK\Domain\Agent\ParticipantPolicy $policy): string {
+    private function firstSentence(string $name, \OpenCCK\Domain\Agent\MemberPolicy $policy): string {
         $description = $this->registry->get($name, $policy)?->definition()->description ?? '';
         $first = preg_split('~(?<=[.!?])\s~u', $description, 2)[0] ?? $description;
         return mb_substr($first, 0, 160);

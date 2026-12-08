@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
 
 /**
  * What the messenger carries besides text and files: a location, a contact, a poll, an article (a title and formatted
- * text). To this chat and topic, or to a participant (then with the owner's card, granted per person).
+ * text). To this chat and topic, or to a member (then with the owner's card, granted per person).
  *
  * spec: brief/channels.md#личные-сообщения-участникам — not only text: everything the messenger carries
  */

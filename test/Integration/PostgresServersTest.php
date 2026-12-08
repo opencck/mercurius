@@ -55,7 +55,7 @@ final class PostgresServersTest extends AsyncTestCase {
 
         self::assertNull($audit->verify());
         self::assertSame(['df -h', 'uptime', 'uptime'], array_column($audit->recent(10), 'command'));
-        // spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — the participant in /audit
+        // spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — the member in /audit
         self::assertNotNull($audit->recent(1)[0]['who'] ?? null);
         $this->db->execute('UPDATE command_audit SET command = ? WHERE id = ?', ['rm -rf /tmp/x', $third]);
         self::assertSame($third, $audit->verify());

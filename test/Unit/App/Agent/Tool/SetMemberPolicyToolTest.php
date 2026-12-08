@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Agent\Tool;
 
 use Amp\NullCancellation;
-use OpenCCK\App\Agent\Tool\Agents\SetParticipantPolicyTool;
+use OpenCCK\App\Agent\Tool\Agents\SetMemberPolicyTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Service\PolicyService;
 use OpenCCK\Domain\Agent\RunLimits;
@@ -16,16 +16,16 @@ use OpenCCK\Test\Support\InMemoryPolicyRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use PHPUnit\Framework\TestCase;
 
-final class SetParticipantPolicyToolTest extends TestCase {
+final class SetMemberPolicyToolTest extends TestCase {
     private InMemoryPolicyRepository $policies;
-    private SetParticipantPolicyTool $tool;
+    private SetMemberPolicyTool $tool;
 
     protected function setUp(): void {
         $members = new InMemoryMemberRepository();
         $members->put(new Member(7, MemberType::Human, Role::user(), 'Гость'), 'telegram', '7');
         $members->ensureOwner('telegram', '42', 'Владелец');
         $this->policies = new InMemoryPolicyRepository();
-        $this->tool = new SetParticipantPolicyTool($members, new PolicyService($this->policies, new RunLimits(30, 400_000, 900, 120)));
+        $this->tool = new SetMemberPolicyTool($members, new PolicyService($this->policies, new RunLimits(30, 400_000, 900, 120)));
     }
 
     private static function context(Role $role): ToolContext {
@@ -34,9 +34,9 @@ final class SetParticipantPolicyToolTest extends TestCase {
 
     public function testAHolderOfThePowerChangesOthersWithinTheirOwnTools(): void {
         // spec: brief/participants.md#свои-роли
-        $steward = Role::define('steward', 'Распорядитель', 16, [\OpenCCK\Domain\Entity\Permission::Tools, \OpenCCK\Domain\Entity\Permission::Participants]);
+        $steward = Role::define('steward', 'Распорядитель', 16, [\OpenCCK\Domain\Entity\Permission::Tools, \OpenCCK\Domain\Entity\Permission::Members]);
         try {
-            $own = new \OpenCCK\Domain\Agent\ParticipantPolicy(['web_search', 'set_participant_policy'], new RunLimits(30, 400_000, 900, 120), null, false);
+            $own = new \OpenCCK\Domain\Agent\MemberPolicy(['web_search', 'set_member_policy'], new RunLimits(30, 400_000, 900, 120), null, false);
             $as = static fn(int $id): ToolContext => new ToolContext(1, 1, new Member(max(1, $id), MemberType::Human, $steward, null), new NullCancellation(), $own);
 
             self::assertFalse($this->tool->execute(['member_id' => 7, 'tools' => ['web_search']], $as(8))->isError);
@@ -53,7 +53,7 @@ final class SetParticipantPolicyToolTest extends TestCase {
         $members = new InMemoryMemberRepository();
         $members->put(new Member(7, MemberType::Human, Role::user(), 'Гость'), 'telegram', '7');
         // spec: brief/participants.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
-        $tool = new SetParticipantPolicyTool($members, new PolicyService($this->policies, new RunLimits(30, 400_000, 900, 120)), static fn(int $conversation): bool => $conversation === 1);
+        $tool = new SetMemberPolicyTool($members, new PolicyService($this->policies, new RunLimits(30, 400_000, 900, 120)), static fn(int $conversation): bool => $conversation === 1);
 
         self::assertSame(\OpenCCK\Domain\Agent\DangerClass::Irreversible, $tool->danger(['member_id' => 7]));
         $inGroup = new ToolContext(1, 2, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), approved: true);
@@ -88,13 +88,13 @@ final class SetParticipantPolicyToolTest extends TestCase {
         self::assertStringContainsString('max_turns', $result->content);
     }
 
-    public function testUnknownParticipant(): void {
+    public function testUnknownMember(): void {
         self::assertSame('Участник 99 не найден.', $this->tool->execute(['member_id' => 99], self::context(Role::admin()))->content);
     }
 
-    public function testAnAlwaysGrantCoversOnlyThisParticipant(): void {
-        // spec: brief/agent-loop.md#разрешения-навсегда — rights given for good are rights of this participant only
-        self::assertSame('participant-policy:7', $this->tool->grantKey(['member_id' => 7, 'tools' => ['web_read']]));
+    public function testAnAlwaysGrantCoversOnlyThisMember(): void {
+        // spec: brief/agent-loop.md#разрешения-навсегда — rights given for good are rights of this member only
+        self::assertSame('member-policy:7', $this->tool->grantKey(['member_id' => 7, 'tools' => ['web_read']]));
         self::assertNotSame($this->tool->grantKey(['member_id' => 7]), $this->tool->grantKey(['member_id' => 8]));
     }
 }

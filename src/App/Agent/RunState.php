@@ -6,7 +6,7 @@ namespace OpenCCK\App\Agent;
 
 use Amp\Cancellation;
 use Mercurius\Llm\Message;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Entity\Member;
 
@@ -78,7 +78,7 @@ final class RunState {
     public function __construct(
         public Run $run,
         /** a tool the owner grants during the run joins it (request_tool) */
-        public ParticipantPolicy $policy,
+        public MemberPolicy $policy,
         public readonly Member $member,
         public readonly RunObserver $observer,
         public readonly Cancellation $cancellation,

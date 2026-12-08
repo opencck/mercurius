@@ -367,7 +367,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\UnavailableToolsTool($tools, s
     $mcpServers->inContext($context),
 )));
 
-// spec: brief/operations.md#второй-канал-websocket-api — participants with a key talk to the agent over WebSocket
+// spec: brief/operations.md#второй-канал-websocket-api — members with a key talk to the agent over WebSocket
 $apiGateway = new \OpenCCK\App\Api\ApiGateway($wsChannel, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
     $dispatcher->dispatchCallback($c);
 }, (new \OpenCCK\App\Api\ApiLists($projectRepository))(...));

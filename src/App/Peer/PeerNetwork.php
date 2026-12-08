@@ -92,7 +92,7 @@ final class PeerNetwork {
         private readonly ?A2aLinks $links = null,
         /** files of an answer go into the sandbox of the one who gave the task; null — they are only sent to the chat */
         private readonly ?\OpenCCK\App\Agent\Sandbox\Sandbox $sandbox = null,
-        /** @var (Closure(int): ?\OpenCCK\Domain\Agent\SandboxLimits)|null the sandbox limits of a participant */
+        /** @var (Closure(int): ?\OpenCCK\Domain\Agent\SandboxLimits)|null the sandbox limits of a member */
         private readonly ?Closure $limitsOf = null,
     ) {
         $this->links?->onNotice($this->noticed(...));
@@ -407,7 +407,7 @@ final class PeerNetwork {
         return implode("\n", $lines);
     }
 
-    /** Lets an agent in by the fingerprint of its key; it becomes a participant with the role. */
+    /** Lets an agent in by the fingerprint of its key; it becomes a member with the role. */
     public function allow(string $name, string $fingerprint, Role $role): string {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
             throw new DomainException(t('peer.peer_network.imya_agenta_latinitsa_tsifry_defis'));

@@ -17,7 +17,7 @@ use function Amp\delay;
 use function Amp\Socket\listen;
 
 /**
- * The relay of one forward, run as the participant: a Unix socket in `.machines` of their folder, private to them
+ * The relay of one forward, run as the member: a Unix socket in `.machines` of their folder, private to them
  * (0700 folder, 0600 socket), and every connection to it taken through the machine door to one direction. It ends when
  * its time is up and removes its socket.
  *
@@ -37,7 +37,7 @@ final class ForwardRelay {
     ) {}
 
     /**
-     * Creates the private folder and the socket; refuses a folder that is a link or not the participant's own.
+     * Creates the private folder and the socket; refuses a folder that is a link or not the member's own.
      *
      * @return string the path of the socket
      */
@@ -48,7 +48,7 @@ final class ForwardRelay {
         }
         clearstatcache(true, $dir);
         if (is_link($dir) || !is_dir($dir) || fileowner($dir) !== posix_geteuid()) {
-            throw new \RuntimeException('.machines is not a folder of this participant');
+            throw new \RuntimeException('.machines is not a folder of this member');
         }
         @chmod($dir, 0700);
         $path = $dir . '/' . $name . '.sock';

@@ -10,18 +10,18 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use function Mercurius\I18n\t;
 
 /**
- * Runs a shell command as the participant: prlimit sets the per-command limits (processes of the user, CPU seconds,
- * address space), setpriv drops to the participant's uid with no supplementary groups, env -i leaves only a minimal
+ * Runs a shell command as the member: prlimit sets the per-command limits (processes of the user, CPU seconds,
+ * address space), setpriv drops to the member's uid with no supplementary groups, env -i leaves only a minimal
  * environment, setsid gives the command its own session so a timeout kills everything it started.
  *
- * spec: brief/agent-loop.md#песочница — commands as the participant, limits, clean environment, kill on timeout
+ * spec: brief/agent-loop.md#песочница — commands as the member, limits, clean environment, kill on timeout
  * ref: references/hermes-agent/tools/environments/docker.py@e96221fa:L328-L410 (_BASE_SECURITY_ARGS,
  *      _build_security_args) — least privilege; hermes isolates per container, we isolate per Unix user inside one
  */
 final class CommandRunner implements Runner {
     public const PATH = '/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin';
 
-    /** @var array<int, int> running commands per participant */
+    /** @var array<int, int> running commands per member */
     private array $running = [];
 
     public function __construct(
@@ -49,7 +49,7 @@ final class CommandRunner implements Runner {
         $this->running[$memberId] = ($this->running[$memberId] ?? 0) + 1;
         try {
             // The process starts in the home (as root, before the privilege drop); the requested directory is entered
-            // by the participant's shell, so a symlink into another home is refused by the kernel.
+            // by the member's shell, so a symlink into another home is refused by the kernel.
             // With an environment of its own the command gets it from the process, not from `env -i` arguments, which
             // other users could read in /proc.
             $result = $env === []
@@ -85,7 +85,7 @@ final class CommandRunner implements Runner {
         }
     }
 
-    /** @return array<string, string> the minimal environment every command of the participant starts with */
+    /** @return array<string, string> the minimal environment every command of the member starts with */
     public function baseEnv(int $memberId): array {
         return [
             'HOME' => $this->workspace->home($memberId),
@@ -126,9 +126,9 @@ final class CommandRunner implements Runner {
     }
 
     /**
-     * The wrapper: the participant's shell reads the command from its stdin (see input()), enters $cwd and runs it.
+     * The wrapper: the member's shell reads the command from its stdin (see input()), enters $cwd and runs it.
      *
-     * @param string $cwd directory the participant's shell enters before the command (umask 077: new files are private)
+     * @param string $cwd directory the member's shell enters before the command (umask 077: new files are private)
      * @return list<string>
      */
     public function argv(int $memberId, SandboxLimits $limits, string $cwd): array {
@@ -138,7 +138,7 @@ final class CommandRunner implements Runner {
             '--nproc=' . $limits->processes,
             '--cpu=' . $limits->cpuSeconds,
             '--as=' . ($limits->memoryBytes === 0 ? 'unlimited' : $limits->memoryBytes),
-            // No single file may outgrow the participant's disk limit while a command runs.
+            // No single file may outgrow the member's disk limit while a command runs.
             '--fsize=' . $limits->diskBytes,
             '--',
             'setpriv', '--reuid=' . $uid, '--regid=' . $uid, '--clear-groups', '--',

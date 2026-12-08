@@ -102,7 +102,7 @@ final class VisitorService implements CallbackHandler {
         return $visitor;
     }
 
-    /** @return list<string> the chats of the participants whose role may admit visitors, the owner left out */
+    /** @return list<string> the chats of the members whose role may admit visitors, the owner left out */
     private function admitters(string $channel): array {
         $chats = [];
         foreach ($this->members->all() as $p) {
@@ -116,7 +116,7 @@ final class VisitorService implements CallbackHandler {
         return $chats;
     }
 
-    /** Who pressed: the owner (null) or a participant whose role may admit visitors; false — nobody who may. */
+    /** Who pressed: the owner (null) or a member whose role may admit visitors; false — nobody who may. */
     private function presser(IncomingCallback $callback): Member|false|null {
         if (OwnerDirectory::isOwner($this->ownerChatId, $callback->userId)) {
             return null;
@@ -152,9 +152,9 @@ final class VisitorService implements CallbackHandler {
             ($match[2] ?? '') === 'a' => [Role::admin(), MemberStatus::Active, t('service.visitor.naznachen_administratorom')],
             default => [Role::reader(), MemberStatus::Rejected, t('service.visitor.otkazano')],
         };
-        // a participant who admits gives no role with a permission they lack
+        // a member who admits gives no role with a permission they lack
         if ($presser !== null && $status === MemberStatus::Active && array_diff(array_map(static fn(Permission $p): string => $p->value, $role->permissions()), array_map(static fn(Permission $p): string => $p->value, $presser->role->permissions())) !== []) {
-            $this->channel->answerCallback($callback->callbackId, t('tool.participants.above_own'), true);
+            $this->channel->answerCallback($callback->callbackId, t('tool.members.above_own'), true);
             return;
         }
         $decided = $this->members->decideVisitor((int) $match[1], $role, $status);

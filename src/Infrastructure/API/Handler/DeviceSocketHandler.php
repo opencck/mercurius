@@ -77,10 +77,10 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
         [$machine, $session] = $admitted;
         $chat = $machine->role === Machine::ROLE_CHAT ? $this->chat : null;
         try {
-            // a participant's desktop client waiting for the owner stays connected unserved; the owner's approval
+            // a member's desktop client waiting for the owner stays connected unserved; the owner's approval
             // closes it, and it comes back served
             if ($machine->role === Machine::ROLE_CHAT && $machine->status === Machine::ACTIVE && ($chat === null || !$chat->open($machine, $session))) {
-                // spec: brief/connections.md#клиент-для-рабочего-стола — not served (no gateway, the participant
+                // spec: brief/connections.md#клиент-для-рабочего-стола — not served (no gateway, the member
                 //       is no longer active): the device does not stay connected doing nothing
                 $session->close();
                 return;

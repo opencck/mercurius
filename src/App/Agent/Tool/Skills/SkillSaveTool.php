@@ -23,12 +23,12 @@ use OpenCCK\Domain\Skill\Skill;
 use function Mercurius\I18n\t;
 
 /**
- * Writes a skill as a directory into a folder of the sandbox: `mine` — the participant's skills (their private chat),
+ * Writes a skill as a directory into a folder of the sandbox: `mine` — the member's skills (their private chat),
  * `project` — the active project's skills (its chats and forum topics), only for the project's owner. A skill with
- * the name of a built-in one is the participant's or the project's own copy and wins over it. The text and the files
+ * the name of a built-in one is the member's or the project's own copy and wins over it. The text and the files
  * are checked like a skill from outside; the snapshots of the working folder keep the earlier versions.
  *
- * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files in the sandbox, built-in ones plus the participant's and the project's
+ * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files in the sandbox, built-in ones plus the member's and the project's
  * ref: references/hermes-agent/tools/skill_manager_tool.py@e96221fa:L1-L7 — the agent creates and edits its skills as
  *      SKILL.md directories; here in the folder of whoever the skill is for
  */
@@ -87,7 +87,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        // a project named without a place means the project: a skill does not silently land in the participant's own folder
+        // a project named without a place means the project: a skill does not silently land in the member's own folder
         $where = Args::string($args, 'where') ?? (trim(Args::string($args, 'project') ?? '') !== '' ? 'project' : 'mine');
         $project = ($this->projectOf)($context->conversationId, Args::string($args, 'project'), $context->member);
         $target = $this->library->target($context->member, $project, $where);

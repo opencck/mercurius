@@ -22,10 +22,10 @@ use function Mercurius\I18n\t;
 
 /**
  * Keeps projects: the agent writes the card and the tasks itself; a new project, its goal or status, and a
- * participant's relation to it wait for the owner — those calls are irreversible, so the owner gets a card.
+ * member's relation to it wait for the owner — those calls are irreversible, so the owner gets a card.
  *
  * spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the agent keeps the card, the goal and the status
- *       change with the owner's confirmation; a relation goes through the owner too and only from the participant's
+ *       change with the owner's confirmation; a relation goes through the owner too and only from the member's
  *       own words
  */
 final class ProjectEditTool implements Tool, GrantKeyed {
@@ -58,7 +58,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         private readonly ConversationRepository $conversations,
         /** in a forum a project gets a topic; null — no forum topics */
         private readonly ?\OpenCCK\App\Service\ForumTopics $forum = null,
-        /** the participants a project is shared with; null — no sharing here */
+        /** the members a project is shared with; null — no sharing here */
         private readonly ?\OpenCCK\Domain\Repository\MemberRepository $members = null,
         /** handing a project over with the taker's consent; null — not here */
         private readonly ?\OpenCCK\App\Service\ProjectTransfers $transfers = null,
@@ -121,13 +121,13 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         $now = $prefs->get($project->id);
         $value = $text === '' ? null : $text;
         if ($action === 'timezone') {
-            if ($value !== null && \OpenCCK\App\Job\ParticipantClock::parseZone($value) === null) {
+            if ($value !== null && \OpenCCK\App\Job\MemberClock::parseZone($value) === null) {
                 return ToolResult::error(sprintf(t('tool.project_edit.bad_zone'), $value));
             }
             $prefs->save($project->id, $value, $now['quiet']);
         } else {
             $quiet = $value === null ? null : (in_array(mb_strtolower($value), ['none', 'нет', '-'], true) ? '' : $value);
-            if ($quiet !== null && $quiet !== '' && \OpenCCK\App\Job\ParticipantClock::parseQuiet($quiet) === null) {
+            if ($quiet !== null && $quiet !== '' && \OpenCCK\App\Job\MemberClock::parseQuiet($quiet) === null) {
                 return ToolResult::error(sprintf(t('tool.project_edit.bad_quiet'), $text));
             }
             $prefs->save($project->id, $now['timezone'], $quiet);
@@ -275,7 +275,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
                 'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => Project::NAME_MAX],
                 'text' => ['type' => 'string', 'maxLength' => Project::CARD_MAX],
                 'status' => ['type' => 'string', 'enum' => Project::STATUSES],
-                'participant' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 100],
+                'member' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 100],
                 'access' => ['type' => 'string', 'enum' => ProjectLevel::GIVEN],
                 'tool' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 128],
                 'limit' => ['type' => 'string', 'enum' => \OpenCCK\App\Service\ProjectPolicies::LIMITS],
@@ -382,10 +382,10 @@ final class ProjectEditTool implements Tool, GrantKeyed {
             'relation' => $this->relation($project, $context, $text),
             'activate' => $this->activate($project, $context),
             'rename' => $this->rename($project, trim(Args::string($args, 'name') ?? '')),
-            'share' => $this->share($project, $context, Args::string($args, 'participant') ?? '', Args::string($args, 'access') ?? ''),
-            'unshare' => $this->unshare($project, $context, $level, Args::string($args, 'participant') ?? ''),
+            'share' => $this->share($project, $context, Args::string($args, 'member') ?? '', Args::string($args, 'access') ?? ''),
+            'unshare' => $this->unshare($project, $context, $level, Args::string($args, 'member') ?? ''),
             'members' => $this->members($project),
-            'transfer' => $this->transfer($project, Args::string($args, 'participant') ?? ''),
+            'transfer' => $this->transfer($project, Args::string($args, 'member') ?? ''),
             'rights', 'grant_tool', 'revoke_tool', 'set_limit' => $this->rights($project, $action, $args),
             'timezone', 'quiet' => $this->clock($project, $action, $text),
             'sleep' => $this->sleeps($project, $level, $text),
@@ -404,7 +404,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         }
         $meta = $this->conversations->meta($context->conversationId);
         $active = $meta === null ? null : $this->projects->active($meta->channel, $meta->chatId, $meta->threadId);
-        // spec: brief/participants.md#несколько-пользователей — a participant works with their own projects and those shared with them
+        // spec: brief/participants.md#несколько-пользователей — a member works with their own projects and those shared with them
         return $active !== null && $this->levelOf($active, $context->member) !== null ? $active : null;
     }
 
@@ -420,11 +420,11 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         return sprintf('%s (#%d)', $name ?? '—', $memberId);
     }
 
-    private function share(Project $project, ToolContext $context, string $participant, string $access): ToolResult {
-        if ($this->members === null || trim($participant) === '' || ProjectLevel::given($access) === null) {
+    private function share(Project $project, ToolContext $context, string $member, string $access): ToolResult {
+        if ($this->members === null || trim($member) === '' || ProjectLevel::given($access) === null) {
             return ToolResult::error(t('tool.project_edit.share_needs'));
         }
-        $who = \OpenCCK\App\Agent\Tool\Messaging\Recipients::participant($this->members, $participant);
+        $who = \OpenCCK\App\Agent\Tool\Messaging\Recipients::member($this->members, $member);
         if (is_string($who)) {
             return ToolResult::error($who);
         }
@@ -437,11 +437,11 @@ final class ProjectEditTool implements Tool, GrantKeyed {
     }
 
     /** Access is taken back by whoever may give it; a member leaves a project by themselves. */
-    private function unshare(Project $project, ToolContext $context, ProjectLevel $level, string $participant): ToolResult {
-        if ($this->members === null || trim($participant) === '') {
+    private function unshare(Project $project, ToolContext $context, ProjectLevel $level, string $member): ToolResult {
+        if ($this->members === null || trim($member) === '') {
             return ToolResult::error(t('tool.project_edit.share_needs'));
         }
-        $who = \OpenCCK\App\Agent\Tool\Messaging\Recipients::participant($this->members, $participant);
+        $who = \OpenCCK\App\Agent\Tool\Messaging\Recipients::member($this->members, $member);
         if (is_string($who)) {
             return ToolResult::error($who);
         }
@@ -455,14 +455,14 @@ final class ProjectEditTool implements Tool, GrantKeyed {
     }
 
     /** spec: brief/participants.md#доступ-к-проектам-и-передача — the project is offered; it passes only after the taker's yes */
-    private function transfer(Project $project, string $participant): ToolResult {
+    private function transfer(Project $project, string $member): ToolResult {
         if ($this->transfers === null || $this->members === null) {
             return ToolResult::error(t('tool.project_edit.transfer_off'));
         }
-        if (trim($participant) === '') {
+        if (trim($member) === '') {
             return ToolResult::error(t('tool.project_edit.transfer_needs'));
         }
-        $who = \OpenCCK\App\Agent\Tool\Messaging\Recipients::participant($this->members, $participant);
+        $who = \OpenCCK\App\Agent\Tool\Messaging\Recipients::member($this->members, $member);
         if (is_string($who)) {
             return ToolResult::error($who);
         }
@@ -497,7 +497,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         return ToolResult::ok(sprintf(t('tool.project_edit.members'), $project->name, $this->nameOf($project->ownerId), $members === [] ? t('tool.project_edit.members_none') : implode('; ', $members)));
     }
 
-    /** spec: brief/participants.md#доступ-к-проектам-и-передача — a participant decides whether their chat is bound to a project */
+    /** spec: brief/participants.md#доступ-к-проектам-и-передача — a member decides whether their chat is bound to a project */
     private function deactivate(ToolContext $context): ToolResult {
         $meta = $this->conversations->meta($context->conversationId);
         if ($meta === null || $this->projects->active($meta->channel, $meta->chatId, $meta->threadId) === null) {

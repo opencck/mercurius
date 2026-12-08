@@ -13,7 +13,7 @@ abstract class RunFeedbackStoreContract extends AsyncTestCase {
     protected RunFeedbackRepository $feedback;
     /** @var array{int, int} two runs */
     protected array $runs;
-    /** @var array{int, int} two participants */
+    /** @var array{int, int} two members */
     protected array $people;
 
     public function testASecondPressChangesTheVote(): void {

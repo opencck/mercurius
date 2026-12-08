@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Messaging\SendContentTool;
 use OpenCCK\App\Agent\Tool\Messaging\SendFileTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -24,7 +24,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 
 /**
  * Everything the messenger can carry: photos, audio, video, voice, animations, a location, a contact, a poll, an
- * article — to this chat or to a participant.
+ * article — to this chat or to a member.
  */
 final class SendContentToolTest extends AsyncTestCase {
     private FakeChannel $channel;
@@ -48,7 +48,7 @@ final class SendContentToolTest extends AsyncTestCase {
     }
 
     private function context(): ToolContext {
-        return new ToolContext(1, $this->topic, $this->owner, new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true), approved: true);
+        return new ToolContext(1, $this->topic, $this->owner, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true), approved: true);
     }
 
     private function files(): SendFileTool {
@@ -71,7 +71,7 @@ final class SendContentToolTest extends AsyncTestCase {
         self::assertSame(['-100500', 'deck.pptx', 'PK'], $this->channel->files[0], 'anything else is a document');
     }
 
-    public function testAFileGoesToAParticipantWithTheOwnersCard(): void {
+    public function testAFileGoesToAMemberWithTheOwnersCard(): void {
         $this->sandbox->files[$this->owner->id]['shots/qr.png'] = 'QR';
         $args = ['path' => 'shots/qr.png', 'to' => 'Konstantin'];
 

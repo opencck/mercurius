@@ -38,7 +38,7 @@ final class ProjectChannels {
     }
 
     /**
-     * The projects the participant may work with: what a list of channels is for a person.
+     * The projects the member may work with: what a list of channels is for a person.
      *
      * @return list<array{id: int, name: string, access: string, subscribed: bool, working: bool}>
      */
@@ -54,7 +54,7 @@ final class ProjectChannels {
         return $found;
     }
 
-    /** A project the participant may work with, by its name or number. */
+    /** A project the member may work with, by its name or number. */
     public function find(Member $who, string $project): ?Project {
         $project = trim($project);
         $found = ctype_digit($project) ? $this->projects->find((int) $project) : $this->projects->byName($project, Project::scopeOf($who));

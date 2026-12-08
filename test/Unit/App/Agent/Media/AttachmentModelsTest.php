@@ -15,7 +15,7 @@ use Mercurius\Messenger\IncomingMessage;
 use OpenCCK\App\Agent\Media\AttachmentIntake;
 use OpenCCK\App\Agent\Media\IntakeResult;
 use OpenCCK\App\Agent\Media\MediaPrefs;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -30,7 +30,7 @@ use OpenCCK\Test\Support\InMemoryLlmCallRepository;
 use OpenCCK\Test\Support\InMemoryMediaPrefRepository;
 
 /**
- * With the models set, what comes is understood at once: a photo is described, speech becomes text; the participant's
+ * With the models set, what comes is understood at once: a photo is described, speech becomes text; the member's
  * own voice is their words, everything else is data from outside; their way and the principles are followed.
  */
 final class AttachmentModelsTest extends AsyncTestCase {
@@ -62,7 +62,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
     }
 
     private function take(AttachmentIntake $intake, Attachment ...$files): IntakeResult {
-        $policy = new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true);
+        $policy = new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true);
         $message = new IncomingMessage('telegram', '42', '42', 'kostya', 'Костя', '', '7', null, true, new DateTimeImmutable(), 'u7', attachments: array_values($files));
         return $intake->intake(new Member(5, MemberType::Human, Role::user(), 'Костя'), $policy, $message, new NullCancellation(), 12);
     }
@@ -122,17 +122,17 @@ final class AttachmentModelsTest extends AsyncTestCase {
         self::assertCount(1, $this->sandbox->files[5] ?? [], 'not understood: kept for another try');
 
         $intake = $this->intake(['https://openrouter.ai/api/v1/chat/completions' => self::chat('Кот.')]);
-        $policy = new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true);
+        $policy = new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true);
         $message = new IncomingMessage('telegram', '42', '42', 'kostya', 'Костя', 'вот это фото', '8', null, true, new DateTimeImmutable(), 'u8', repliedAttachments: [$this->photo()]);
         $intake->intake(new Member(5, MemberType::Human, Role::user(), 'Костя'), $policy, $message, new NullCancellation(), 12);
         self::assertCount(1, $this->sandbox->files[5] ?? [], 'a photo of the message replied to is wanted again: kept');
     }
 
-    public function testTheParticipantsOwnVoiceIsTheirWords(): void {
+    public function testTheMembersOwnVoiceIsTheirWords(): void {
         $result = $this->take($this->intake(['https://openrouter.ai/api/v1/audio/transcriptions' => [200, [], '{"text":"Купи молока по дороге."}']]), $this->voice());
 
         self::assertStringContainsString('🎤 Купи молока по дороге.', $result->text);
-        self::assertStringNotContainsString('<untrusted-data', $result->text, 'the participant said it');
+        self::assertStringNotContainsString('<untrusted-data', $result->text, 'the member said it');
         self::assertFalse($result->outside);
     }
 
@@ -150,7 +150,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
         self::assertStringContainsString('media', $result->text);
     }
 
-    public function testTheParticipantsWayIsFollowed(): void {
+    public function testTheMembersWayIsFollowed(): void {
         $this->prefs->save(5, new \OpenCCK\Domain\Media\MediaPref('voice', 'off'));
         $this->prefs->save(5, new \OpenCCK\Domain\Media\MediaPref('image', null, 'openrouter:anthropic/claude-haiku-5.5', 'мемы не описывай'));
         $intake = $this->intake(['https://openrouter.ai/api/v1/chat/completions' => self::chat('Мем с котом.')]);

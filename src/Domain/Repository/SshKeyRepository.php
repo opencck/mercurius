@@ -6,7 +6,7 @@ namespace OpenCCK\Domain\Repository;
 
 use OpenCCK\Domain\Ssh\SshKey;
 
-/** spec: brief/servers.md#ключи-ssh-в-песочнице — the account of the keys in a participant's ~/.ssh */
+/** spec: brief/servers.md#ключи-ssh-в-песочнице — the account of the keys in a member's ~/.ssh */
 interface SshKeyRepository {
     /** @return list<SshKey> the keys of a holder, by name */
     public function of(int $holder): array;

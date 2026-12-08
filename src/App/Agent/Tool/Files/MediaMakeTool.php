@@ -21,7 +21,7 @@ use function Mercurius\I18n\t;
 
 /**
  * Speech from a text (`voice_generate`, the category voice) or a video from a description (`video_generate`, the
- * category film), saved as a file of the participant's sandbox. The models of these categories: of providers MCP
+ * category film), saved as a file of the member's sandbox. The models of these categories: of providers MCP
  * servers offer, of OpenRouter, for a video of Alibaba too; the first of the list makes it, the next one when it fails.
  * Offered only while the list has a model.
  *

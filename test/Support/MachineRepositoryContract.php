@@ -16,7 +16,7 @@ use OpenCCK\Domain\Repository\MachineRepository;
  */
 abstract class MachineRepositoryContract extends AsyncTestCase {
     protected MachineRepository $machines;
-    /** two participants that exist in the store under test */
+    /** two members that exist in the store under test */
     protected int $first;
     protected int $second;
     /** a project that exists in the store under test */

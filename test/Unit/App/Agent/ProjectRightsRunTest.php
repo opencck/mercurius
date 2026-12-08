@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Agent;
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\App\Agent\ProjectContext;
 use OpenCCK\App\Service\ProjectPolicies;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\AgentStack;
@@ -91,7 +91,7 @@ final class ProjectRightsRunTest extends AsyncTestCase {
     }
 
     public function testRightsOfAnEmptyPolicyStayEmpty(): void {
-        $policy = new ParticipantPolicy([], new \OpenCCK\Domain\Agent\RunLimits(1, 1, 1, 1), null, false);
+        $policy = new MemberPolicy([], new \OpenCCK\Domain\Agent\RunLimits(1, 1, 1, 1), null, false);
 
         self::assertTrue($policy->readOnlyCopy()->readOnly);
         self::assertSame([], $policy->readOnlyCopy()->tools);

@@ -10,7 +10,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Machine\ConnectRelease;
 use OpenCCK\App\Machine\EnrollCodes;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
@@ -43,7 +43,7 @@ final class MachineConnectToolTest extends TestCase {
         $this->channel = new FakeChannel();
         $this->owner = $this->members->ensureOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
-        // spec: brief/connections.md#права-и-принадлежность — a participant connects machines with the permission machines
+        // spec: brief/connections.md#права-и-принадлежность — a member connects machines with the permission machines
         $role = Role::define('maker', 'Maker', 25, [Permission::Tools, Permission::Machines]);
         $this->roman = $this->members->decideVisitor($roman->id, $role, MemberStatus::Active) ?? $roman;
     }
@@ -148,8 +148,8 @@ final class MachineConnectToolTest extends TestCase {
         self::assertSame([], $this->sends());
     }
 
-    private function policy(string $context): ParticipantPolicy {
-        return (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext($context);
+    private function policy(string $context): MemberPolicy {
+        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext($context);
     }
 
     private function codeIn(string $text): string {

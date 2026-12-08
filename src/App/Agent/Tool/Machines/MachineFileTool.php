@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Sandbox\StreamsFiles;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Available;
-use OpenCCK\App\Agent\Tool\DecidedByParticipant;
+use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\LongRunning;
 use OpenCCK\App\Agent\Tool\PreparesCall;
@@ -29,7 +29,7 @@ use OpenCCK\App\Machine\MachinePaths;
 use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\CommandPolicy\Classification;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\CommandAuditRepository;
@@ -42,7 +42,7 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * Files of a connected machine: the list of a folder, a file into the participant's sandbox folder (get) and a file of
+ * Files of a connected machine: the list of a folder, a file into the member's sandbox folder (get) and a file of
  * the sandbox onto the machine (put). A list and a get of an ordinary file of one's own machine run at once; a get from
  * a place of secrets (Б25) or from another holder's machine, and every put, wait for the card of the holder; a put into
  * a place a program starts from is on the "never" list (Б26). Each transfer is in the command journal; the file streams
@@ -52,7 +52,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/file_tools_write_guards.py@e96221fa:L33-L37 — hermes refuses writes into system
  *      folders of its own host; here a write onto a machine always asks, and system and autostart places are "never"
  */
-final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedByParticipant, ReadsOutside, Available, LongRunning {
+final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, Available, LongRunning {
     public const NAME = 'machine_file';
     /** a file of any size: the run's own time is the limit */
     private const TIMEOUT = 6 * 3600;
@@ -88,7 +88,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
     }
 
     /** The machine fixed by its number and the place in the sandbox fixed before the card: both are what is allowed. */
-    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
+    public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
         $action = Args::string($args, 'action') ?? '';
         if (!in_array($action, ['list', 'get', 'put'], true)) {
             return t('tool.machine_file.bad_action');
@@ -157,7 +157,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         return $holder === null ? null : $this->members->find($holder);
     }
 
-    /** Another participant's machine says what it wants: its files and lists are outside data (Б7). */
+    /** Another member's machine says what it wants: its files and lists are outside data (Б7). */
     public function readsOutside(array $args): bool {
         return Args::int($args, 'holder') !== Args::int($args, 'caller');
     }
@@ -298,7 +298,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         }
     }
 
-    /** A place inside the participant's folder: relative, without "." or ".." parts; null — not given. */
+    /** A place inside the member's folder: relative, without "." or ".." parts; null — not given. */
     private static function sandboxPath(?string $given): string|false|null {
         $path = trim(str_replace('\\', '/', $given ?? ''), '/ ');
         if ($path === '') {

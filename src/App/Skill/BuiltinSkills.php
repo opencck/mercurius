@@ -12,10 +12,10 @@ use Psr\Log\NullLogger;
  * Built-in skills ship with the code: each is a repository, a submodule in `skills/<name>/` with an ordinary SKILL.md
  * and its files — the same format as a skill in a sandbox folder or one imported from GitHub or an archive. They are
  * read at the start and served as they are, everywhere; nothing is copied, so updating the code brings no conflicts:
- * a changed copy lives in a folder of the participant or the project and wins over the built-in one by its name.
+ * a changed copy lives in a folder of the member or the project and wins over the built-in one by its name.
  * The repository's README, BRIEF.md, licence and CI are not part of the skill.
  *
- * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — built-in skills plus the folders of the participant and the project
+ * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — built-in skills plus the folders of the member and the project
  * ref: references/hermes-agent/optional-skills/software-development/hermes-agent-skill-authoring/SKILL.md@e96221fa:L16-L22
  *      — hermes ships skills in its repository tree; here each in a repository of its own, a submodule
  */

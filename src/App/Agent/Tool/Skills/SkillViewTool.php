@@ -17,7 +17,7 @@ use OpenCCK\Domain\Project\Project;
 use function Mercurius\I18n\t;
 
 /**
- * Loads a skill of this conversation by name: built-in, the participant's or the active project's (the nearest wins);
+ * Loads a skill of this conversation by name: built-in, the member's or the active project's (the nearest wins);
  * with file_path — one of its files.
  *
  * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are loaded on demand, the index is in the prompt
@@ -31,7 +31,7 @@ final class SkillViewTool implements Tool {
     public function __construct(
         private readonly SkillLibrary $library,
         private readonly Closure $projectOf,
-        /** @var (Closure(\OpenCCK\Domain\Entity\Member): list<Project>)|null the projects a participant works with; null — a missing skill is not looked for elsewhere */
+        /** @var (Closure(\OpenCCK\Domain\Entity\Member): list<Project>)|null the projects a member works with; null — a missing skill is not looked for elsewhere */
         private readonly ?Closure $projectsOf = null,
     ) {}
 
@@ -50,7 +50,7 @@ final class SkillViewTool implements Tool {
     }
 
     /**
-     * The project of the participant that has the skill, when this chat has not: an agent connected over the network
+     * The project of the member that has the skill, when this chat has not: an agent connected over the network
      * has no chat bound to a project, so it has to name the project.
      *
      * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — a skill missing here is pointed at its project

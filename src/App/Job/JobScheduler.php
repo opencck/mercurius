@@ -22,7 +22,7 @@ use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Service\PolicyService;
 use OpenCCK\Domain\Agent\EffortScope;
 use OpenCCK\Domain\Agent\ModelRole;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
@@ -97,19 +97,19 @@ final class JobScheduler implements JobRuns {
         private readonly ?Closure $fetch = null,
         /** the daily cap of reports the owner did not ask for right now; null — no cap */
         private readonly ?ProactiveBudget $budget = null,
-        /** a participant's own time zone and quiet hours; null — the owner's for everyone */
-        private readonly ?ParticipantClock $clock = null,
+        /** a member's own time zone and quiet hours; null — the owner's for everyone */
+        private readonly ?MemberClock $clock = null,
     ) {
         $this->now = $now ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
     }
 
-    /** The zone a participant's jobs run by: their own, else the owner's (spec: brief/participants.md#несколько-пользователей). */
+    /** The zone a member's jobs run by: their own, else the owner's (spec: brief/participants.md#несколько-пользователей). */
     public function zone(?int $memberId = null): DateTimeZone {
         return $this->clock === null || $memberId === null ? $this->zone : $this->clock->zone($memberId);
     }
 
     /**
-     * The zone a job keeps: its project's, else its participant's.
+     * The zone a job keeps: its project's, else its member's.
      *
      * spec: brief/scheduler.md#часовой-пояс-проекта
      * ref: references/hermes-agent/cron/jobs.py@e96221fa:L1815-L1816 (create_job, timezone) — a zone pinning the wall
@@ -398,7 +398,7 @@ final class JobScheduler implements JobRuns {
     }
 
     private ?\OpenCCK\Domain\Repository\ProjectRepository $projects = null;
-    /** @var (\Closure(Member, string): bool)|null tells a participant in their private place; false — not reachable now */
+    /** @var (\Closure(Member, string): bool)|null tells a member in their private place; false — not reachable now */
     private ?\Closure $inbox = null;
 
     /** spec: brief/scheduler.md#задания-проекта — a job of a project runs in the name of the project's owner, inside the project */
@@ -406,7 +406,7 @@ final class JobScheduler implements JobRuns {
         $this->projects = $projects;
     }
 
-    /** spec: brief/channels.md#домашний-канал — the messenger of a participant's private chat */
+    /** spec: brief/channels.md#домашний-канал — the messenger of a member's private chat */
     private string $home = \OpenCCK\App\Service\HomeChannel::PREFERRED;
 
     public function useHomeChannel(string $home): void {
@@ -434,7 +434,7 @@ final class JobScheduler implements JobRuns {
         $this->inbox = $inbox;
     }
 
-    /** The project of a job; null — the job belongs to its participant alone. */
+    /** The project of a job; null — the job belongs to its member alone. */
     private function projectOf(Job $job): ?\OpenCCK\Domain\Project\Project {
         if ($job->projectId === null) {
             return null;
@@ -465,7 +465,7 @@ final class JobScheduler implements JobRuns {
         $this->holders = $holders;
     }
 
-    private function policy(Member $member, Job $job, ?\OpenCCK\Domain\Project\Project $project = null): ParticipantPolicy {
+    private function policy(Member $member, Job $job, ?\OpenCCK\Domain\Project\Project $project = null): MemberPolicy {
         $owner = $project !== null && $this->projectPolicies !== null ? $this->projectPolicies->of($project) : $this->policies->forMember($member);
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a job of a project gets the project's
         //       connections, any other job its member's own
@@ -478,7 +478,7 @@ final class JobScheduler implements JobRuns {
         $limits = $owner->run->min(new RunLimits($owner->run->maxTurns, $this->tokenBudget, $owner->run->runTimeout, $owner->run->toolTimeout));
         // spec: brief/agent-loop.md#папка-контекста — the folder of the project goes with the rest of the policy: without
         //       it the job worked in the owner's own folder and did not find what the chat of the project left
-        return new ParticipantPolicy($tools, $limits, $owner->sandbox, $owner->mayRequestApproval, false, $owner->irreversible, mcpContext: $owner->mcpContext, mcpOpen: $owner->mcpOpen, holder: $owner->holder);
+        return new MemberPolicy($tools, $limits, $owner->sandbox, $owner->mayRequestApproval, false, $owner->irreversible, mcpContext: $owner->mcpContext, mcpOpen: $owner->mcpOpen, holder: $owner->holder);
     }
 
     private function execute(Job $job, int $number, ?string $event, string $source = 'webhook'): ?string {
@@ -545,7 +545,7 @@ final class JobScheduler implements JobRuns {
 
     /**
      * The chat and topic a run of a job writes to when it sends something "here": the topic of its project, else the
-     * chat the job was set in; null when there is no such chat (the report goes to a participant's inbox).
+     * chat the job was set in; null when there is no such chat (the report goes to a member's inbox).
      *
      * spec: brief/scheduler.md#задания-проекта
      *
@@ -605,8 +605,8 @@ final class JobScheduler implements JobRuns {
             if ($this->inbox !== null && ($this->inbox)($setter, $report)) {
                 return null;
             }
-            $this->logger->warning('Job report was not delivered', ['job' => $job->id, 'reason' => 'the participant is not reachable']);
-            return ['reason' => 'the participant is not reachable now', 'permanent' => false];
+            $this->logger->warning('Job report was not delivered', ['job' => $job->id, 'reason' => 'the member is not reachable']);
+            return ['reason' => 'the member is not reachable now', 'permanent' => false];
         }
         try {
             $project = $this->projectOf($job);
@@ -634,8 +634,8 @@ final class JobScheduler implements JobRuns {
             if ($this->inbox !== null && ($this->inbox)($to, $report)) {
                 return null;
             }
-            $this->logger->warning('Job report was not delivered', ['job' => $job->id, 'reason' => 'the participant is not reachable']);
-            return ['reason' => 'the participant is not reachable now', 'permanent' => false];
+            $this->logger->warning('Job report was not delivered', ['job' => $job->id, 'reason' => 'the member is not reachable']);
+            return ['reason' => 'the member is not reachable now', 'permanent' => false];
         }
         // spec: brief/channels.md#форум-темы--проекты — the report goes back into the topic the job was set in
         $result = $this->channel->send(new OutgoingMessage($chatId, SecretMasker::mask($report), threadId: $threadId));

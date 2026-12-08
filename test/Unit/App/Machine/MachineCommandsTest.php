@@ -53,7 +53,7 @@ final class MachineCommandsTest extends TestCase {
         $all = $this->commands->handle($this->owner, '');
 
         self::assertStringContainsString('laptop', $mine);
-        self::assertStringNotContainsString('desk', $mine, 'a participant sees their own machines');
+        self::assertStringNotContainsString('desk', $mine, 'a member sees their own machines');
         self::assertStringContainsString('desk', $all);
         self::assertStringContainsString('laptop', $all, 'the owner sees every machine');
     }

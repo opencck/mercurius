@@ -16,7 +16,7 @@ use OpenCCK\Domain\Repository\MemberRepository;
 use function Mercurius\I18n\t;
 
 /**
- * Where a message, a file or other content goes: this chat (and its topic), the private chat of a participant named
+ * Where a message, a file or other content goes: this chat (and its topic), the private chat of a member named
  * by "owner", an #id or a name, or a place — a group the owner approved, or the chat or topic of a project. To this
  * chat or to the owner it is an answer; to anyone else and to a place it waits for the owner's card and can be granted
  * per person or per place.
@@ -131,11 +131,11 @@ final class Recipients {
     }
 
     /**
-     * The active participant the name points to, a person or an agent: "owner", an #id or a name.
+     * The active member the name points to, a person or an agent: "owner", an #id or a name.
      *
      * spec: brief/participants.md#доступ-к-проектам-и-передача — access to a project is given to people and to agents alike
      */
-    public static function participant(MemberRepository $members, string $to): Member|string {
+    public static function member(MemberRepository $members, string $to): Member|string {
         return self::among($members, $to, true);
     }
 
@@ -145,7 +145,7 @@ final class Recipients {
             $members->all(),
             static fn(Member $p): bool => ($agents || $p->type === MemberType::Human) && $p->status === MemberStatus::Active,
         ));
-        // a participant as the agent itself shows them — «#2 · Имя» in lists, «Имя (#2)» in refusals — is that number
+        // a member as the agent itself shows them — «#2 · Имя» in lists, «Имя (#2)» in refusals — is that number
         if (preg_match('~^#(\d{1,10})(?:\D|$)~u', $to, $shown) === 1 || preg_match('~\(#(\d{1,10})\)$~u', $to, $shown) === 1) {
             $to = $shown[1];
         }

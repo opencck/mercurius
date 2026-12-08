@@ -18,9 +18,9 @@ use Psr\Log\NullLogger;
 /**
  * POST /web/telegram — the web app opened as a Telegram Mini App asks for a one-time code of a desktop client (role
  * "chat") with the initData Telegram signed. The signature is checked with the bot token (key of the HMAC —
- * "WebAppData"), the initData is fresh (5 minutes) and serves once, the person is a known active participant, and
+ * "WebAppData"), the initData is fresh (5 minutes) and serves once, the person is a known active member, and
  * the code is bound to the key of their browser and replaces their earlier Mini App code. The rest of the sign-in is
- * the usual one of a device: a participant's device waits for the owner's card, the owner's gets in at once.
+ * the usual one of a device: a member's device waits for the owner's card, the owner's gets in at once.
  *
  * spec: brief/connections.md#вход-клиента-без-мессенджеров
  * ref: docs/notes/telegram-mini-apps.md (fetched 2026-12-06) — the check of initData; own parse instead of parse_str,

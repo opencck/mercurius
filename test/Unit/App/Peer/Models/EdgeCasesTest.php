@@ -70,7 +70,7 @@ use OpenCCK\Infrastructure\Llm\PeerChatClient;
  *   Srv::testAliveWhileTheModelThinks
  * - request or file over the limit — MC::testTooLargeIsRefusedLocally, MC::testFileGoesInPartsAndBack
  * - file within the limit, not taken — Files::testNoDiskSpace, Files::testFreeSpaceCountsTheUnfinished,
- *   Files::testFewOpenFilesPerParticipant, Media::testTextCallTakesAFewFilesOnly, PeerMedia::testResultFileIsBounded
+ *   Files::testFewOpenFilesPerMember, Media::testTextCallTakesAFewFilesOnly, PeerMedia::testResultFileIsBounded
  * - file transfer broken — Files::testBrokenTransferIsDiscarded, Files::testIdleUnfinishedFileIsSwept
  * - second connection while one lives — Links::testSecondDialIsRefused, Links::testRefusalProbesTheOldLink,
  *   SL::testProbeTellsALiveConnectionFromADeadOne

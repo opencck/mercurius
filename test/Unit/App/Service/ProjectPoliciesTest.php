@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Service;
 use InvalidArgumentException;
 use OpenCCK\App\Service\PolicyService;
 use OpenCCK\App\Service\ProjectPolicies;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
@@ -42,8 +42,8 @@ final class ProjectPoliciesTest extends TestCase {
         $this->members = new InMemoryMemberRepository();
         $this->members->ensureOwner('telegram', '42', 'Owner');
         $this->policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 1_000_000, 900, 120));
-        $this->alice = $this->participant('51', 'Алиса');
-        $this->bob = $this->participant('52', 'Боб');
+        $this->alice = $this->member('51', 'Алиса');
+        $this->bob = $this->member('52', 'Боб');
         $this->policies->update($this->alice, ['tools' => ['read_file', 'web_read', 'ssh_run'], 'token_budget' => 200_000]);
         $this->policies->update($this->bob, ['tools' => ['read_file']]);
         $this->stored = new InMemoryProjectPolicyRepository();
@@ -52,20 +52,20 @@ final class ProjectPoliciesTest extends TestCase {
             $this->projects,
             $this->members,
             $this->policies,
-            static fn(ParticipantPolicy $p): array => array_values(array_filter(self::TOOLS, $p->allowsTool(...))),
+            static fn(MemberPolicy $p): array => array_values(array_filter(self::TOOLS, $p->allowsTool(...))),
             new NullLogger(),
         );
         $this->project = $this->projects->create('Новости', '', $this->alice->id);
     }
 
-    private static function memory(ParticipantPolicy $policy): ?int {
+    private static function memory(MemberPolicy $policy): ?int {
         $sandbox = $policy->sandbox;
         return $sandbox === null ? null : $sandbox->memoryBytes;
     }
 
-    private function participant(string $id, string $name): Member {
+    private function member(string $id, string $name): Member {
         $visitor = $this->members->createVisitor('telegram', $id, $name);
-        return $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? throw new \RuntimeException('no participant');
+        return $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? throw new \RuntimeException('no member');
     }
 
     public function testANewProjectHasTheRightsOfItsOwner(): void {
@@ -108,7 +108,7 @@ final class ProjectPoliciesTest extends TestCase {
             $this->projects,
             $this->members,
             $policies,
-            static fn(ParticipantPolicy $p): array => self::TOOLS,
+            static fn(MemberPolicy $p): array => self::TOOLS,
             new NullLogger(),
         );
         $project = $this->projects->create('Сайт', '', null);
@@ -141,9 +141,9 @@ final class ProjectPoliciesTest extends TestCase {
 
     public function testAMemberWorksWithTheRightsOfTheProjectAndAReaderOnlyReads(): void {
         $this->projects->share($this->project->id, $this->bob->id, 'write', $this->alice->id);
-        $carol = $this->participant('53', 'Кэрол');
+        $carol = $this->member('53', 'Кэрол');
         $this->projects->share($this->project->id, $carol->id, 'read', $this->alice->id);
-        $stranger = $this->participant('54', 'Дэйв');
+        $stranger = $this->member('54', 'Дэйв');
 
         $bob = $this->rights->forRun($this->project, $this->bob);
         $reader = $this->rights->forRun($this->project, $carol);

@@ -146,8 +146,8 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertNotNull($this->gate->route($this->message('@mrcuribot ещё вопрос', '901', true)), 'and a new exchange begins');
     }
 
-    public function testAParticipantNamesWhomTheAgentIgnoresInTheGroup(): void {
-        // spec: brief/channels.md#группа — participants name bots and visitors the agent does not hear in a group
+    public function testAMemberNamesWhomTheAgentIgnoresInTheGroup(): void {
+        // spec: brief/channels.md#группа — members name bots and visitors the agent does not hear in a group
         $this->stack(new ScriptedLlm([]));
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':f');
@@ -623,7 +623,7 @@ final class GroupGateTest extends AsyncTestCase {
         $this->stack->scheduler->awaitIdle();
 
         $prompt = array_slice($this->stack->llm->requests[0]->messages ?? [], -1)[0]->content ?? '';
-        self::assertStringContainsString('photo-9.jpg', $prompt, 'in the free mode the agent is a full participant: it sees the photo');
+        self::assertStringContainsString('photo-9.jpg', $prompt, 'in the free mode the agent is a full member: it sees the photo');
     }
 
     public function testAGroupTurnedIntoASupergroupKeepsTheOwnersDecision(): void {

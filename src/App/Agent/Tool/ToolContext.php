@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool;
 
 use Amp\Cancellation;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 
 /**
@@ -17,7 +17,7 @@ final class ToolContext {
         public readonly int $conversationId,
         public readonly Member $member,
         public readonly Cancellation $cancellation,
-        public readonly ?ParticipantPolicy $policy = null,
+        public readonly ?MemberPolicy $policy = null,
         public readonly string $callId = '',
         /** the owner allowed this very call: by the card or by a saved grant */
         public readonly bool $approved = false,

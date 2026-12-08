@@ -20,7 +20,7 @@ use OpenCCK\Domain\Ssh\SshKey;
 use function Mercurius\I18n\t;
 
 /**
- * Keys of the participant's ~/.ssh: a new ed25519 pair, the list with fingerprints, a public key, deleting, the secret
+ * Keys of the member's ~/.ssh: a new ed25519 pair, the list with fingerprints, a public key, deleting, the secret
  * with a key's passphrase. The private key is made and stays in the sandbox; only its public part and fingerprint come
  * out and are kept in the account. A key put into ~/.ssh by hand joins the account at the next list.
  *

@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Agent\Tool\ToolSearch;
 use OpenCCK\App\Agent\Tool\ToolSearchTool;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
@@ -107,8 +107,8 @@ final class ToolSearchTest extends TestCase {
         return $registry;
     }
 
-    private static function policy(): ParticipantPolicy {
-        return new ParticipantPolicy(['read_file', 'mcp_github_create_issue'], new RunLimits(30, 1000, 900, 120), null, true);
+    private static function policy(): MemberPolicy {
+        return new MemberPolicy(['read_file', 'mcp_github_create_issue'], new RunLimits(30, 1000, 900, 120), null, true);
     }
 
     public function testToolCallRunsTheToolItNames(): void {
@@ -134,14 +134,14 @@ final class ToolSearchTest extends TestCase {
             new ToolCall('c4', ToolSearch::CALL, '{"arguments":{}}'),
         ], self::policy())->calls;
 
-        self::assertNotNull($calls[0]->error, 'a tool the participant may not use');
+        self::assertNotNull($calls[0]->error, 'a tool the member may not use');
         self::assertNotNull($calls[1]->error, 'the schema of the tool');
         self::assertNotNull($calls[2]->error, 'a bridge does not call a bridge');
         self::assertNotNull($calls[3]->error, 'no name');
         self::assertSame(ToolSearch::CALL, $calls[3]->call->name);
     }
 
-    public function testSearchAndDescribeShowOnlyToolsOfTheParticipant(): void {
+    public function testSearchAndDescribeShowOnlyToolsOfTheMember(): void {
         $registry = self::registry();
         $context = new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), self::policy());
 

@@ -101,7 +101,7 @@ final class SpendingToolTest extends AsyncTestCase {
 
         $context = new ToolContext($theirs->id, 2, $user, new NullCancellation());
         self::assertStringContainsString('0 токенов', $tool->execute(['action' => 'run'], $context)->content);
-        self::assertTrue($tool->execute(['run_id' => $mine->id], $context)->isError, 'a participant sees only their own runs');
+        self::assertTrue($tool->execute(['run_id' => $mine->id], $context)->isError, 'a member sees only their own runs');
         self::assertTrue($tool->execute(['action' => 'days'], $context)->isError, 'overall spend is the owner\'s');
     }
 
@@ -143,20 +143,20 @@ final class SpendingToolTest extends AsyncTestCase {
         [$tool, $figures, $owner, $user, $topic] = self::spendTool();
         $context = new ToolContext(1, $topic, $owner, new NullCancellation());
 
-        $tool->execute(['action' => 'breakdown', 'by' => 'day', 'days' => 7, 'here' => true, 'participant' => 'артур'], $context);
+        $tool->execute(['action' => 'breakdown', 'by' => 'day', 'days' => 7, 'here' => true, 'member' => 'артур'], $context);
 
         $query = $figures->lastQuery;
         self::assertNotNull($query);
         self::assertSame(['telegram', '-100500', '119'], $query->place);
         self::assertSame($user->id, $query->memberId);
-        self::assertTrue($tool->execute(['action' => 'breakdown', 'by' => 'chat', 'participant' => 'Никто'], $context)->isError);
+        self::assertTrue($tool->execute(['action' => 'breakdown', 'by' => 'chat', 'member' => 'Никто'], $context)->isError);
         self::assertTrue($tool->execute(['action' => 'breakdown', 'by' => 'chat', 'from' => '17.11.2026'], $context)->isError, 'a date is YYYY-MM-DD');
     }
 
-    public function testAParticipantSeesOnlyTheirOwnSpend(): void {
+    public function testAMemberSeesOnlyTheirOwnSpend(): void {
         [$tool, $figures, $owner, $user, $topic] = self::spendTool();
 
-        $result = $tool->execute(['action' => 'breakdown', 'by' => 'topic', 'participant' => 'Сергей'], new ToolContext(1, $topic, $user, new NullCancellation()));
+        $result = $tool->execute(['action' => 'breakdown', 'by' => 'topic', 'member' => 'Сергей'], new ToolContext(1, $topic, $user, new NullCancellation()));
 
         self::assertFalse($result->isError);
         $query = $figures->lastQuery;

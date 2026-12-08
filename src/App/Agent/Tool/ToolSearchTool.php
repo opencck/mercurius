@@ -11,7 +11,7 @@ use function Mercurius\I18n\t;
 
 /**
  * Two of the bridge tools to MCP tools kept out of the request: `tool_search` finds them by words, `tool_describe`
- * gives their schemas. Only tools the participant may use are seen. The third, `tool_call`, is not a tool: the
+ * gives their schemas. Only tools the member may use are seen. The third, `tool_call`, is not a tool: the
  * validator turns it into a call of the tool it names.
  *
  * spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — the search of MCP tools

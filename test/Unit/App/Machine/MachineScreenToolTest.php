@@ -17,7 +17,7 @@ use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\App\Machine\MachineScreen;
 use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -103,8 +103,8 @@ final class MachineScreenToolTest extends AsyncTestCase {
         return "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', $w, $h) . "\x08\x06\x00\x00\x00" . str_repeat("\0", 100);
     }
 
-    private function policy(Member $who): ParticipantPolicy {
-        return (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $who->id);
+    private function policy(Member $who): MemberPolicy {
+        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $who->id);
     }
 
     /**

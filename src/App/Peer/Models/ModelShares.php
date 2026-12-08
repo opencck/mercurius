@@ -23,9 +23,9 @@ use OpenCCK\Domain\Entity\MemberType;
 use function Mercurius\I18n\t;
 
 /**
- * What the owner gives to the participants of A2A: a provider whole (its catalog at the moment of the question, so new
- * models come by themselves) or one model, to a participant or to a role; aliases that hide the model behind a name;
- * limits of a participant or a role for a period.
+ * What the owner gives to the members of A2A: a provider whole (its catalog at the moment of the question, so new
+ * models come by themselves) or one model, to a member or to a role; aliases that hide the model behind a name;
+ * limits of a member or a role for a period.
  *
  * spec: brief/network.md#предоставление-и-пределы
  */
@@ -46,7 +46,7 @@ final class ModelShares {
     ) {}
 
     /**
-     * Gives a provider ("claude", "peer-east") or a model ("claude:claude-opus-5") to a participant or to a role.
+     * Gives a provider ("claude", "peer-east") or a model ("claude:claude-opus-5") to a member or to a role.
      *
      * @throws DomainException not exactly one receiver, or not a provider or model name
      */
@@ -91,8 +91,8 @@ final class ModelShares {
     }
 
     /**
-     * Sets the limit of a participant or a role for a period; both null take it off. The limit of a role is the
-     * limit of each of its participants apart; the personal limit is stronger than the role's.
+     * Sets the limit of a member or a role for a period; both null take it off. The limit of a role is the
+     * limit of each of its members apart; the personal limit is stronger than the role's.
      *
      * @throws DomainException not exactly one receiver, a negative value or not a period
      */
@@ -122,7 +122,7 @@ final class ModelShares {
     }
 
     /**
-     * The models the participant may call now: its grants and its role's, the providers given whole unfolded into
+     * The models the member may call now: its grants and its role's, the providers given whole unfolded into
      * their catalogs; only providers connected now.
      *
      * @return list<SharedModel>
@@ -148,7 +148,7 @@ final class ModelShares {
         return array_values($found);
     }
 
-    /** The model the participant calls by this name; with $kind — of this kind. */
+    /** The model the member calls by this name; with $kind — of this kind. */
     public function find(Member $agent, string $name, ?string $kind = null): ?SharedModel {
         foreach ($this->availableTo($agent) as $model) {
             if ($model->name === $name && ($kind === null || $model->kind === $kind)) {
@@ -166,13 +166,13 @@ final class ModelShares {
         );
     }
 
-    /** The participant of an id, for what is given to it now. */
+    /** The member of an id, for what is given to it now. */
     public function member(int $memberId): ?Member {
         return $this->members->find($memberId);
     }
 
     /**
-     * The participants whose models may have changed after a grant to a participant or a role changed: they are told
+     * The members whose models may have changed after a grant to a member or a role changed: they are told
      * to read the list again.
      *
      * @return list<int>
@@ -183,7 +183,7 @@ final class ModelShares {
         }
         $ids = [];
         foreach ($this->members->all() as $member) {
-            // no participant and no role: what this agent holds changed, every agent may have been given it
+            // no member and no role: what this agent holds changed, every agent may have been given it
             if ($role !== null ? $member->role->value === $role : $member->type === MemberType::Agent) {
                 $ids[] = $member->id;
             }

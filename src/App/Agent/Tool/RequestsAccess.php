@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool;
 
 /**
- * A tool through which a participant asks the owner for access: it is offered to everyone but the owner, and its card
- * reaches the owner even when the participant may not ask for approvals otherwise. Once it ran (the owner agreed), the
+ * A tool through which a member asks the owner for access: it is offered to everyone but the owner, and its card
+ * reaches the owner even when the member may not ask for approvals otherwise. Once it ran (the owner agreed), the
  * granted tool joins the running run at once.
  *
  * spec: brief/network.md#участник-просит-инструмент

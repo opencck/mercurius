@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Skills move from skills/ to .mercurius/skills/ (and in a project's folder the same), the old folder kept as a backup.
  *
- * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the layout of skills: .mercurius/skills of the participant and of the project
+ * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the layout of skills: .mercurius/skills of the member and of the project
  */
 final class SkillFoldersTest extends TestCase {
     use \OpenCCK\Test\Support\TempDirs;
@@ -41,7 +41,7 @@ final class SkillFoldersTest extends TestCase {
         self::assertDirectoryExists($dir . '/skills');
     }
 
-    public function testEveryParticipantAndProjectIsMovedInItsOwnersSandbox(): void {
+    public function testEveryMemberAndProjectIsMovedInItsOwnersSandbox(): void {
         $sandbox = new FakeSandbox();
         $limits = new SandboxLimits(1_000_000_000, 64, 60, 0, 2);
         $folders = new SkillFolders($sandbox, static fn(int $id): ?SandboxLimits => $id === 9 ? null : $limits, static fn(): string => '2026-11-19');

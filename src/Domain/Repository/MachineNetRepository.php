@@ -31,7 +31,7 @@ interface MachineNetRepository {
     public function setLabel(int $id, string $label): void;
 
     /**
-     * Live credentials of a participant, of one kind; null kind — every kind.
+     * Live credentials of a member, of one kind; null kind — every kind.
      *
      * @return list<MachineDoorKey>
      */

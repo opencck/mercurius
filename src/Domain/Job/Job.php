@@ -45,7 +45,7 @@ final class Job {
         public readonly string $hookFilter = '',
         /** the model role its runs use: '' — the main model, 'cheap' — for simple checks */
         public readonly string $modelRole = '',
-        /** the project the job belongs to: it runs in the name of the project's owner; null — a job of its participant */
+        /** the project the job belongs to: it runs in the name of the project's owner; null — a job of its member */
         public readonly ?int $projectId = null,
         /** where the report goes: '' — the project's topic, else where it was set; 'private' — its setter; 'chat' — $deliverChat */
         public readonly string $deliver = '',

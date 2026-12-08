@@ -22,7 +22,7 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * Hands a project over to another participant, with the consent of the one who takes it: an offer waits, the taker
+ * Hands a project over to another member, with the consent of the one who takes it: an offer waits, the taker
  * accepts it by a button or by words, and only then the project, its folder and its jobs become theirs. The former
  * owner keeps the full access until the new one takes it back.
  *
@@ -32,9 +32,9 @@ final class ProjectTransfers implements CallbackHandler {
     public const PREFIX = 'pt';
 
     /**
-     * @param (Closure(int, int, int): void)|null $move moves the folder of a project from the sandbox of one participant
+     * @param (Closure(int, int, int): void)|null $move moves the folder of a project from the sandbox of one member
      *        to that of another: from, to, project; throws when it could not; null — no sandbox, nothing to move
-     * @param (Closure(Member, string, list<list<Button>>): void)|null $tell a message to a participant in their private
+     * @param (Closure(Member, string, list<list<Button>>): void)|null $tell a message to a member in their private
      *        place, with buttons where the place has them; null — nobody is told
      */
     public function __construct(
@@ -53,7 +53,7 @@ final class ProjectTransfers implements CallbackHandler {
         $this->policies = $policies;
     }
 
-    /** The participant an owner id stands for: null is the owner of the agent. */
+    /** The member an owner id stands for: null is the owner of the agent. */
     private function holder(?int $id): ?Member {
         return $id === null ? $this->members->owner() : $this->members->find($id);
     }
@@ -63,7 +63,7 @@ final class ProjectTransfers implements CallbackHandler {
     }
 
     /**
-     * Offers the project to a participant and tells them.
+     * Offers the project to a member and tells them.
      *
      * @throws DomainException with the reason said to whoever asked
      */
@@ -83,7 +83,7 @@ final class ProjectTransfers implements CallbackHandler {
     }
 
     /**
-     * The offers of projects that wait for this participant, with their projects.
+     * The offers of projects that wait for this member, with their projects.
      *
      * @return list<array{ProjectTransfer, Project}>
      */

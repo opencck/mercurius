@@ -204,7 +204,7 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
 // spec: brief/channels.md#права-запуска-в-группе — a run in a group gets no more rights than the weakest one who spoke there
 $scheduler->useGroupSpeakers($groupGate->speakers(...));
 // spec: brief/channels.md#группа — other bots are heard in groups (as visitors, by mention), the guard ends their loops;
-// participants name the bots and visitors not to hear
+// members name the bots and visitors not to hear
 $groupGate->useBots(new \OpenCCK\App\Service\BotLoopGuard());
 $groupIgnores = new \OpenCCK\Infrastructure\Repository\PostgresGroupIgnoreRepository($db);
 $groupGate->useIgnores($groupIgnores);
@@ -213,7 +213,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\GroupIgnoreTool($groupIgn
 // spec: brief/channels.md#группа — the owner sees the groups with the bot's rights there, asks a group again and deletes
 //       a topic on request
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\GroupsTool($groupRepository, $groupGate, $channel, $projectRepository));
-// spec: brief/channels.md#личные-сообщения-участникам — personal messages to participants, their answers come back to who asked
+// spec: brief/channels.md#личные-сообщения-участникам — personal messages to members, their answers come back to who asked
 $messageRelays = new \OpenCCK\Infrastructure\Repository\PostgresMessageRelayRepository($db);
 // spec: brief/channels.md#сообщение-в-группу-или-тему-по-просьбе — the places a message may go to: the groups the owner
 //      approved and the chats and topics of projects there
@@ -255,7 +255,7 @@ $recipients->useRecorder(static function (string $chat, ?string $thread, string 
     );
 });
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($members, $channel, $messageRelays, $homeChannel, $sandbox, $peerNetwork, $recipients));
-// spec: brief/operations.md#второй-канал-websocket-api — keys of participants for the WebSocket API
+// spec: brief/operations.md#второй-канал-websocket-api — keys of members for the WebSocket API
 $apiKeys = new \OpenCCK\App\Api\ApiKeys(new \OpenCCK\Infrastructure\Repository\PostgresApiKeyRepository($db), $members);
 /**
  * @var (\Closure(\DateTimeImmutable): list<array{peer: string, model: string, calls: int, tokens: int, usd: float}>)|null $givenUsage
@@ -296,7 +296,7 @@ $chat = new ChatService(
     new \OpenCCK\App\Service\PromptCommands($promptNotes, $evalScores),
 );
 $chat->useFeed($placeFeed);
-// spec: brief/participants.md#связь-учётных-записей — /link and /unlink; a merged participant's own memory file is carried over
+// spec: brief/participants.md#связь-учётных-записей — /link and /unlink; a merged member's own memory file is carried over
 $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $members,
     new \OpenCCK\Infrastructure\Repository\PostgresAccountLinkRepository($db),
@@ -330,7 +330,7 @@ $tracer->onRunFinished(static function (int $run) use ($projectMirror): void {
     $projectMirror->finished($run);
 });
 $jobScheduler->useMirror($projectMirror->posted(...));
-// spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods of the owner's days
+// spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, members and periods of the owner's days
 $spendingReports = new TraceReports(new PostgresTraceReportRepository($db), $traces);
 if ($givenUsage !== null) {
     $spendingReports->useGiven($givenUsage);

@@ -18,8 +18,8 @@ use OpenCCK\Test\Support\InMemoryModelStores;
 use OpenCCK\Test\Support\InMemoryPeerModelShares;
 
 /**
- * Before a call the worst case is reserved in the counter of the participant; after it the reserve is replaced by the
- * fact. The limit is one per participant over everything given to it, for a day, a week or a month of the instance.
+ * Before a call the worst case is reserved in the counter of the member; after it the reserve is replaced by the
+ * fact. The limit is one per member over everything given to it, for a day, a week or a month of the instance.
  *
  * spec: brief/network.md#предоставление-и-пределы
  */

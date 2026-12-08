@@ -10,13 +10,13 @@ namespace OpenCCK\Domain\Repository;
 interface ApiKeyRepository {
     public function add(int $memberId, string $name, string $hash): int;
 
-    /** The participant of a key that is not revoked; marks it used. Null otherwise. */
+    /** The member of a key that is not revoked; marks it used. Null otherwise. */
     public function memberOf(string $hash): ?int;
 
     /** The number of a key that is not revoked; null otherwise. */
     public function idOf(string $hash): ?int;
 
-    /** The participant of the key by its number while it is not revoked; null once it is. */
+    /** The member of the key by its number while it is not revoked; null once it is. */
     public function holder(int $id): ?int;
 
     /** @return list<array{id: int, member: int, name: string, created: int, used: ?int}> keys that are not revoked */

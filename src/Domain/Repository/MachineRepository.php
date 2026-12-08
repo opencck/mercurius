@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Repository;
 use OpenCCK\Domain\Machine\Machine;
 
 /**
- * The machines participants connected and the one-time codes that connect them.
+ * The machines members connected and the one-time codes that connect them.
  *
  * spec: brief/connections.md#регистрация-машины
  */
@@ -20,7 +20,7 @@ interface MachineRepository {
     public function byId(int $id): ?Machine;
 
     /**
-     * Machines of a context that are not revoked: the participant's own (projectId null) or a project's. Only role
+     * Machines of a context that are not revoked: the member's own (projectId null) or a project's. Only role
      * "machine": a desktop client is not something the tools work on.
      *
      * @return list<Machine>
@@ -43,7 +43,7 @@ interface MachineRepository {
      */
     public function seen(int $id, string $client, array $info, array $capabilities): void;
 
-    /** machines of a participant waiting for the owner */
+    /** machines of a member waiting for the owner */
     public function pendingOf(int $memberId): int;
 
     /**
@@ -61,12 +61,12 @@ interface MachineRepository {
      */
     public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array;
 
-    /** The participant a live code was issued to, without spending it; null — no such code for this role and key. */
+    /** The member a live code was issued to, without spending it; null — no such code for this role and key. */
     public function peekCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int;
 
-    /** Drops the codes of a participant from one source that are not spent yet: a new Mini App code replaces the old. */
+    /** Drops the codes of a member from one source that are not spent yet: a new Mini App code replaces the old. */
     public function dropCodes(int $memberId, string $role, string $source): void;
 
-    /** codes of a participant for this kind of device, neither spent nor expired */
+    /** codes of a member for this kind of device, neither spent nor expired */
     public function liveCodesOf(int $memberId, string $role = Machine::ROLE_MACHINE): int;
 }

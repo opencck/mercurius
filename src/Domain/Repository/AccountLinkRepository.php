@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 /**
- * The codes that link the accounts of one participant, the attempts to enter them, the links that wait for an owner's
+ * The codes that link the accounts of one member, the attempts to enter them, the links that wait for an owner's
  * card and the journal of links, merges and unlinks.
  *
  * spec: brief/participants.md#связь-учётных-записей
  */
 interface AccountLinkRepository {
-    /** Keeps the hash of a new code of a participant for $ttl seconds; their former code stops working. */
+    /** Keeps the hash of a new code of a member for $ttl seconds; their former code stops working. */
     public function issue(int $memberId, string $hash, int $ttl): void;
 
-    /** The participant who issued a living code, and the code is gone; null — no such code or it expired. */
+    /** The member who issued a living code, and the code is gone; null — no such code or it expired. */
     public function take(string $hash): ?int;
 
     /** How many times an account entered a code since a moment (unix time). */

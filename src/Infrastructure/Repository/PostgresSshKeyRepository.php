@@ -9,7 +9,7 @@ use OpenCCK\Domain\Repository\SshKeyRepository;
 use OpenCCK\Domain\Ssh\SshKey;
 use UnexpectedValueException;
 
-/** spec: brief/servers.md#ключи-ssh-в-песочнице — the account of the keys in a participant's ~/.ssh */
+/** spec: brief/servers.md#ключи-ssh-в-песочнице — the account of the keys in a member's ~/.ssh */
 final class PostgresSshKeyRepository implements SshKeyRepository {
     private const COLUMNS = 'holder, name, fingerprint, public_key, passphrase_secret';
 

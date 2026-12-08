@@ -7,7 +7,7 @@ namespace OpenCCK\App\Mail;
 use Amp\Cancellation;
 use Closure;
 use Mercurius\Llm\ToolDefinition;
-use OpenCCK\App\Agent\Tool\DecidedByParticipant;
+use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\PreparesInConversation;
 use OpenCCK\App\Agent\Tool\ReadsOutside;
@@ -26,7 +26,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/skills-mcp.md#ящики-участников-и-проектов
  */
-final class MailTool implements Tool, ReadsOutside, GrantKeyed, PreparesInConversation, DecidedByParticipant {
+final class MailTool implements Tool, ReadsOutside, GrantKeyed, PreparesInConversation, DecidedByMember {
     /** the mailbox the application chose: context|name; a model cannot set it */
     private const CHOSEN = 'mailbox_key';
 
@@ -87,7 +87,7 @@ final class MailTool implements Tool, ReadsOutside, GrantKeyed, PreparesInConver
 
     public function decider(array $args): ?Member {
         $tool = $this->tool($args);
-        return $tool instanceof DecidedByParticipant ? $tool->decider(self::bare($args)) : null;
+        return $tool instanceof DecidedByMember ? $tool->decider(self::bare($args)) : null;
     }
 
     public function untrusted(): bool {

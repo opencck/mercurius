@@ -7,7 +7,7 @@ namespace OpenCCK\Infrastructure\Config;
 use OpenCCK\Domain\Agent\RunLimits;
 
 /**
- * Limits of one agent run. They are the owner's limits and the ceiling for every other participant.
+ * Limits of one agent run. They are the owner's limits and the ceiling for every other member.
  *
  * spec: brief/agent-loop.md#лимиты — defaults and what each limit bounds
  */

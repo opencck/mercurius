@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Project;
 
 /**
- * How far a participant goes in a project: read it, change it, give it to others, or own it.
+ * How far a member goes in a project: read it, change it, give it to others, or own it.
  *
  * spec: brief/participants.md#доступ-к-проектам-и-передача
  */

@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace OpenCCK\App\Job;
 
 use DateTimeZone;
-use OpenCCK\Domain\Repository\ParticipantPrefRepository;
+use OpenCCK\Domain\Repository\MemberPrefRepository;
 use Throwable;
 
 /**
- * Whose clock a job keeps: the participant's own time zone and quiet hours when they set them, the owner's from .env
+ * Whose clock a job keeps: the member's own time zone and quiet hours when they set them, the owner's from .env
  * otherwise.
  *
- * spec: brief/participants.md#несколько-пользователей — each participant has their own time zone and quiet hours
+ * spec: brief/participants.md#несколько-пользователей — each member has their own time zone and quiet hours
  */
-final class ParticipantClock {
+final class MemberClock {
     /** @param array{int, int}|null $ownerQuiet */
     public function __construct(
-        private readonly ParticipantPrefRepository $prefs,
+        private readonly MemberPrefRepository $prefs,
         private readonly DateTimeZone $ownerZone,
         private readonly ?array $ownerQuiet,
     ) {}
@@ -29,7 +29,7 @@ final class ParticipantClock {
         $this->projects = $projects;
     }
 
-    /** The zone of a place: a project's own, else the environment's; without a project — the participant's. */
+    /** The zone of a place: a project's own, else the environment's; without a project — the member's. */
     public function zoneFor(?int $memberId, ?int $projectId): DateTimeZone {
         if ($projectId === null || $this->projects === null) {
             return $this->zone($memberId);

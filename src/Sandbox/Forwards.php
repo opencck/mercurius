@@ -9,9 +9,9 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use function Mercurius\I18n\t;
 
 /**
- * Forwards of machine ports: each is a relay process of the participant (their uid, the wrapper of commands) that
+ * Forwards of machine ports: each is a relay process of the member (their uid, the wrapper of commands) that
  * listens on a Unix socket in their own folder and takes every connection through the machine door. Root creates
- * nothing in the participant's folder: the relay does, as the participant (Б31). The credentials go to the relay on
+ * nothing in the member's folder: the relay does, as the member (Б31). The credentials go to the relay on
  * stdin, never into its arguments or environment. A forward lives until its time is up, it is closed, or the relay
  * ends.
  *
@@ -58,7 +58,7 @@ final class Forwards {
         $command = sprintf('exec php %s %s %s %d %d', self::RELAY, escapeshellarg($name), escapeshellarg($host), $port, $ttl);
         $secret = json_encode(['host' => $door['host'], 'port' => $door['port'], 'login' => $door['login'], 'password' => $door['password']], JSON_THROW_ON_ERROR) . "\n";
         // a relay is quiet: a little CPU over hours of carrying bytes and its own memory; the count of processes is the
-        // participant's own (it counts every process of their uid)
+        // member's own (it counts every process of their uid)
         $relayLimits = new SandboxLimits($limits->diskBytes, $limits->processes, 3600, 256 << 20, 1);
         $session = new StreamSession(
             $id,

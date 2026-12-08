@@ -16,7 +16,7 @@
 |-----|--------|------------|
 | Участники | `Entity\Member` (человек или агент), `MemberKind`, `MemberStatus`, `Role`, `Permission` | Свои роли с правами (`Permission`); владелец — роль `owner`, первый — по `TELEGRAM_ADMIN_ID`, дальше `/owner` |
 | Запуск | `Agent\Run`, `RunStatus`, `RunLimits`, `StopReason`, `Approval`, `ApprovalStatus`, `Grant`, `DangerClass`, `Delivery` | Запуск переживает перезапуск; подтверждение — приостановленный вызов; `Grant` — сохранённое «разрешать всегда» |
-| Политики и лимиты | `ParticipantPolicy`, `SandboxLimits`, `HistoryScope` | Права участника не шире прав владельца |
+| Политики и лимиты | `MemberPolicy`, `SandboxLimits`, `HistoryScope` | Права участника не шире прав владельца |
 | Модели | `ModelRef`, `ModelRole`, `ProviderProfile`, `RoutingDecision`, `PromptCache` | Провайдер — данные; роль модели и решение о выборе — в базе |
 | Делегирование | `Delegation`, `DelegationTask` | Воркер — вложенный запуск |
 | Опыт и эпизоды | `Experience`, `EpisodeMessage`, `Compaction`, `ConversationMeta` | Память фактов — пакет `mercurius-memory` |
@@ -120,7 +120,7 @@
   перезапуска), `ChannelRunObserver` (статус-сообщение), `ToolRegistry`/`ToolCallValidator`/`ToolExecutor`,
   `LoopGuard`, `PolicyService`; таблицы `runs`, `tool_calls`, `run_inbox`, `member_policies` (миграция `0003`).
 - **Первые инструменты ядра:** `http_request` (только `GET`/`HEAD`; остальные методы — с подтверждениями) и
-  `set_participant_policy` (только в запусках владельца). Файлы и команды — в песочнице, следующей части.
+  `set_member_policy` (только в запусках владельца). Файлы и команды — в песочнице, следующей части.
 - **Защита от запросов во внутреннюю сеть — в два слоя:** `AddressGuard` проверяет каждый адрес и каждый
   перенаправленный, а HTTP-клиент инструментов подключается только к проверенному IP (`GuardedConnector`), так что
   подмена DNS между проверкой и соединением не помогает.

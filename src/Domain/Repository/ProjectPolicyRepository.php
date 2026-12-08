@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 /**
- * The rights a project's owner set for it, in the form of a participant's policy overrides.
+ * The rights a project's owner set for it, in the form of a member's policy overrides.
  *
  * spec: brief/participants.md#права-проекта
  */

@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Service\PolicyService;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
@@ -25,7 +25,7 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
 use Psr\Log\NullLogger;
 
 /**
- * A participant without a tool asks the owner for it: a card, and the tool is theirs for good once the owner agrees.
+ * A member without a tool asks the owner for it: a card, and the tool is theirs for good once the owner agrees.
  */
 final class RequestToolToolTest extends AsyncTestCase {
     private ToolRegistry $registry;
@@ -60,7 +60,7 @@ final class RequestToolToolTest extends AsyncTestCase {
         self::assertSame(['peer_links', 'read_file'], $schema['properties']['tool']['enum'], 'any tool but itself');
     }
 
-    public function testTheToolIsTheParticipantsForGoodOnceApproved(): void {
+    public function testTheToolIsTheMembersForGoodOnceApproved(): void {
         self::assertFalse($this->policies->forMember($this->agent)->allowsTool('peer_links'));
 
         $result = $this->tool->execute(['tool' => 'peer_links', 'reason' => 'нужно'], $this->context());
@@ -80,7 +80,7 @@ final class RequestToolToolTest extends AsyncTestCase {
 
     /**
      * spec: brief/network.md#участник-просит-инструмент — in a project a run works with the project's rights: the tool
-     *       goes there, not to the participant's own rights the run does not read
+     *       goes there, not to the member's own rights the run does not read
      */
     public function testInAProjectTheToolGoesToTheProjectsRights(): void {
         $projects = new InMemoryProjectRepository();
@@ -88,7 +88,7 @@ final class RequestToolToolTest extends AsyncTestCase {
         $rights = new ProjectPolicies(new InMemoryProjectPolicyRepository(), $projects, new InMemoryMemberRepository(), $this->policies, $this->registry->names(...), new NullLogger());
         $rights->revoke($project, 'peer_links');
         $this->tool->useProjects($rights, $projects);
-        // the participant has the tool for themselves; the project does not
+        // the member has the tool for themselves; the project does not
         $this->policies->update($this->agent, ['tools' => ['peer_links', 'read_file']]);
         $run = $rights->of($project)->withMcpContext('project:' . $project->id);
         self::assertFalse($run->allowsTool('peer_links'));
@@ -101,10 +101,10 @@ final class RequestToolToolTest extends AsyncTestCase {
         self::assertTrue($rights->of($project)->allowsTool('peer_links'), 'the next run of the project has it too');
     }
 
-    /** A tool the participant has but this run lacks is not "available already": the answer says it is added now. */
+    /** A tool the member has but this run lacks is not "available already": the answer says it is added now. */
     public function testAToolHiddenFromTheRunIsAddedNotAvailableAlready(): void {
         $this->policies->update($this->agent, ['tools' => ['peer_links']]);
-        $run = new ParticipantPolicy([], new RunLimits(30, 1000, 900, 120), null, false);
+        $run = new MemberPolicy([], new RunLimits(30, 1000, 900, 120), null, false);
         $hidden = $this->tool->execute(['tool' => 'peer_links', 'reason' => 'x'], new ToolContext(1, 1, $this->agent, new NullCancellation(), $run, approved: true));
         $there = $this->tool->execute(['tool' => 'peer_links', 'reason' => 'x'], $this->context());
 
@@ -113,8 +113,8 @@ final class RequestToolToolTest extends AsyncTestCase {
         self::assertSame(sprintf(\Mercurius\I18n\t('tool.request_tool.already'), 'peer_links'), $there->content);
     }
 
-    public function testEveryParticipantSeesItButTheOwner(): void {
-        self::assertContains(RequestToolTool::NAME, $this->registry->names(new ParticipantPolicy([], new RunLimits(30, 1000, 900, 120), null, false)));
-        self::assertNotContains(RequestToolTool::NAME, $this->registry->names(new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), null, true)), 'the owner has every tool');
+    public function testEveryMemberSeesItButTheOwner(): void {
+        self::assertContains(RequestToolTool::NAME, $this->registry->names(new MemberPolicy([], new RunLimits(30, 1000, 900, 120), null, false)));
+        self::assertNotContains(RequestToolTool::NAME, $this->registry->names(new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true)), 'the owner has every tool');
     }
 }

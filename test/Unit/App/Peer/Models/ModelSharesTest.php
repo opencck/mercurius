@@ -18,7 +18,7 @@ use OpenCCK\Test\Support\InMemoryModelStores;
 use OpenCCK\Test\Support\InMemoryPeerModelShares;
 
 /**
- * The owner gives models of the providers to the participants of A2A and to roles; a provider given whole is its
+ * The owner gives models of the providers to the members of A2A and to roles; a provider given whole is its
  * catalog at the moment of the question.
  *
  * spec: brief/network.md#предоставление-и-пределы

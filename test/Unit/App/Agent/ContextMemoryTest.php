@@ -59,7 +59,7 @@ final class ContextMemoryTest extends TestCase {
         $this->projects->share($project->id, 12, 'read', 7);
         $reader = new Member(12, MemberType::Agent, Role::admin(), 'agent');
 
-        self::assertNotNull($this->memory->shared($reader, 'a2a', 'a2a-agent-1', '', false), 'an agent of the network is a participant like a person');
+        self::assertNotNull($this->memory->shared($reader, 'a2a', 'a2a-agent-1', '', false), 'an agent of the network is a member like a person');
         self::assertNotNull($this->memory->shared($this->owner, 'a2a', 'a2a-agent-1', '', false), 'the owner of the agent owns every project');
         self::assertNull($this->memory->shared($this->stranger, 'a2a', 'a2a-agent-1', '', false));
     }

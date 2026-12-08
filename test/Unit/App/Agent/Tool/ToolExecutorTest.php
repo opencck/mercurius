@@ -91,7 +91,7 @@ final class ToolExecutorTest extends AsyncTestCase {
             1,
             new Member(7, MemberType::Human, Role::admin(), null),
             new NullCancellation(),
-            new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), $withSandbox ? new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1) : null, true),
+            new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), $withSandbox ? new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1) : null, true),
             'call/1',
         );
     }

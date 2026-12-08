@@ -14,7 +14,7 @@ use OpenCCK\Domain\Repository\AccountLinkRepository;
  */
 abstract class AccountLinkStoreContract extends AsyncTestCase {
     protected AccountLinkRepository $links;
-    /** two participants that exist in the store under test */
+    /** two members that exist in the store under test */
     protected int $first;
     protected int $second;
     /** a value unique to the run: hashes and accounts of earlier runs do not interfere */

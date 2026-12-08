@@ -14,8 +14,8 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use function Mercurius\I18n\t;
 
 /**
- * Common part of the tools that work in the participant's sandbox home. Without sandbox limits in the policy the
- * participant has no sandbox; a sandbox refusal is a result for the model.
+ * Common part of the tools that work in the member's sandbox home. Without sandbox limits in the policy the
+ * member has no sandbox; a sandbox refusal is a result for the model.
  *
  * spec: brief/agent-loop.md#инструменты — file and command tools run in the sandbox
  */
@@ -24,7 +24,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * spec: brief/participants.md#контекст-беседы-в-личном-чате — in the shared context of the owners a call without an
      * area works in the root: the area goes into the arguments, so the card and the grant see it as asked
      */
-    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
+    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array|string {
         if (!isset($args['area']) && $policy->mcpContext === \OpenCCK\App\Service\ConversationPlace::OWNERS && $member->isOwner()) {
             $args['area'] = 'owners';
         }

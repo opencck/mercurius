@@ -148,7 +148,7 @@ final class OwnerDirectory {
     }
 
     /**
-     * Participants who owned the agent before and do not now: their personal stays theirs.
+     * Members who owned the agent before and do not now: their personal stays theirs.
      *
      * @return list<int>
      */

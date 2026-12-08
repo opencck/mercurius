@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Service;
 
 use OpenCCK\App\Service\HomeChannel;
-use OpenCCK\App\Service\ParticipantInbox;
+use OpenCCK\App\Service\PersonalPlace;
 use OpenCCK\Test\Support\FakeChannel;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use PHPUnit\Framework\TestCase;
 
 /**
- * A participant is written in the home channel: in the chat of their identity there, not at the bare identity.
+ * A member is written in the home channel: in the chat of their identity there, not at the bare identity.
  *
  * spec: brief/channels.md#домашний-канал
  */
-final class ParticipantInboxTest extends TestCase {
+final class PersonalPlaceTest extends TestCase {
     protected function tearDown(): void {
         HomeChannel::usePrefixes([]);
     }
@@ -27,7 +27,7 @@ final class ParticipantInboxTest extends TestCase {
         $members->bindIdentity($owner->id, 'ws', 'p' . $owner->id);
         $channel = new FakeChannel();
 
-        $told = (new ParticipantInbox($channel, $members, 'ws'))->tell($owner, 'итог');
+        $told = (new PersonalPlace($channel, $members, 'ws'))->tell($owner, 'итог');
 
         self::assertTrue($told);
         self::assertSame([['send', 'ws:p' . $owner->id, 'итог']], array_values(array_filter($channel->log, static fn(array $e): bool => $e[0] === 'send')));

@@ -194,7 +194,7 @@ final class ExecutorServerTest extends AsyncTestCase {
         self::assertTrue(self::json($response)['cancelled']);
     }
 
-    /** Review I6: participants' commands share the executor's network namespace and come from loopback. */
+    /** Review I6: members' commands share the executor's network namespace and come from loopback. */
     public function testLoopbackPeerIsRefused(): void {
         $client = $this->createMock(Client::class);
         $client->method('getRemoteAddress')->willReturn(new \Amp\Socket\InternetAddress('127.0.0.1', 50000));

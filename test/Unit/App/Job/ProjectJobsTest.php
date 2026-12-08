@@ -344,10 +344,10 @@ final class ProjectJobsTest extends AsyncTestCase {
         // spec: brief/scheduler.md#часовой-пояс-проекта
         $this->stack = new AgentStack(new ScriptedLlm([]));
         $this->owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
-        $people = new \OpenCCK\Test\Support\InMemoryParticipantPrefRepository();
+        $people = new \OpenCCK\Test\Support\InMemoryMemberPrefRepository();
         $people->save($this->owner->id, 'Europe/Moscow', null);
         $projectPrefs = new \OpenCCK\Test\Support\InMemoryProjectPrefRepository();
-        $clock = new \OpenCCK\App\Job\ParticipantClock($people, new DateTimeZone('UTC'), null);
+        $clock = new \OpenCCK\App\Job\MemberClock($people, new DateTimeZone('UTC'), null);
         $clock->useProjects($projectPrefs);
         $scheduler = new JobScheduler($this->jobs, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations, $this->stack->members, $this->stack->policies, $this->stack->registry, $this->stack->channel, 'test/model', new DateTimeZone('UTC'), null, new NullLogger(), fn(): DateTimeImmutable => $this->now, clock: $clock);
         $scheduler->useProjects($this->projects);

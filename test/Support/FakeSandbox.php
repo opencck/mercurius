@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\Domain\Agent\SandboxLimits;
 
 /**
- * Files in memory per participant; commands answer with $outcome. $failure makes every call fail.
+ * Files in memory per member; commands answer with $outcome. $failure makes every call fail.
  */
 final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts {
     /** @var array<string, string> the environment of the last command that had one */

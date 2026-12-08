@@ -18,7 +18,7 @@ use function Mercurius\I18n\t;
 /**
  * The agent's connections with other agents: which are open both ways, opening one to a neighbour, closing one. The
  * agent decides which connections it needs; a task to an agent goes over a live connection with it, whichever side
- * opened it. Whoever has the tool by their policy may use it: the owner, or a participant the owner gave it to
+ * opened it. Whoever has the tool by their policy may use it: the owner, or a member the owner gave it to
  * (request_tool).
  *
  * spec: brief/network.md#участник-просит-инструмент

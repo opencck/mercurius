@@ -17,7 +17,7 @@ use function Mercurius\I18n\t;
 /**
  * What the agent knows about itself, on demand: the prompt keeps one line pointing here, the details come by topic —
  * how another agent connects, the channels, the commands, the tools and modules that work now, the limits of the
- * participant, self-improvement, the version. Constant texts live in the catalog of texts (`self.*`), what changes
+ * member, self-improvement, the version. Constant texts live in the catalog of texts (`self.*`), what changes
  * comes from code at the moment of the call.
  *
  * spec: brief/agent-loop.md#знания-агента-о-себе

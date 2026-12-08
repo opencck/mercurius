@@ -24,19 +24,19 @@ use function Mercurius\I18n\t;
  *   sandbox (`.mercurius/builtin/`) for the owners to read;
  * - global: `.mercurius/skills/<name>/` in the owners' area (the root of the sandbox) — written by the owners, read
  *   everywhere;
- * - the participant's: `.mercurius/skills/<name>/` in their sandbox folder — for their private chat with the agent;
+ * - the member's: `.mercurius/skills/<name>/` in their sandbox folder — for their private chat with the agent;
  * - the project's: `projects/<number>/.mercurius/skills/<name>/` in the sandbox folder of the project's owner — for every chat
  *   and forum topic the project is active in.
- * They add up; the same name in a nearer place wins (project → participant → global → built-in), like the tiers of hermes
+ * They add up; the same name in a nearer place wins (project → member → global → built-in), like the tiers of hermes
  * (references/hermes-agent/agent/skill_utils.py@e96221fa:L400-L423, get_skill_search_roots: project > local > …). A skill moves between places as
  * a directory: a built-in one copied into a folder can be changed there; a folder's skill can become a submodule.
  *
- * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files: built-in ones plus the folders of the participant and the project
+ * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files: built-in ones plus the folders of the member and the project
  */
 final class SkillLibrary {
     /** spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the layout of skills */
     public const MINE = '.mercurius/skills';
-    /** where the participant's skills were before 2026-11-19; SkillFolders moves them */
+    /** where the member's skills were before 2026-11-19; SkillFolders moves them */
     public const LEGACY_MINE = 'skills';
     /** the holder of the owners' area: the global skills lie in its root */
     public const OWNERS = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::OWNERS_AREA;
@@ -47,7 +47,7 @@ final class SkillLibrary {
 
     /**
      * @param array<string, SkillBundle> $builtin name => skill
-     * @param Closure(int): ?SandboxLimits $limitsOf the sandbox limits of a participant; null — they have no sandbox
+     * @param Closure(int): ?SandboxLimits $limitsOf the sandbox limits of a member; null — they have no sandbox
      * @param Closure(): ?int $ownerId the agent's owner: the owner of projects without one
      */
     public function __construct(
@@ -289,7 +289,7 @@ final class SkillLibrary {
         return $outcome->exitCode === 0 ? null : trim($outcome->stderr);
     }
 
-    /** @var (Closure(Project, Member): ?string)|null the level a participant was given in a project; null — nobody but its owner */
+    /** @var (Closure(Project, Member): ?string)|null the level a member was given in a project; null — nobody but its owner */
     private ?Closure $given = null;
 
     /**
@@ -312,7 +312,7 @@ final class SkillLibrary {
 
     /**
      * The folders a conversation reads, the nearest first. In a project: the project's, then the personal ones of the
-     * project's owner — the skills of whoever writes are not given there. Elsewhere: the participant's own.
+     * project's owner — the skills of whoever writes are not given there. Elsewhere: the member's own.
      *
      * spec: brief/skills-mcp.md#скиллы-в-проекте — project → owner of the project → built-in
      * ref: references/hermes-agent/agent/skill_utils.py@e96221fa:L400-L423 (get_skill_search_roots) — roots by priority,
@@ -341,7 +341,7 @@ final class SkillLibrary {
     }
 
     /**
-     * Whether a participant may change a skill of the catalog: a project's — with the write level; a personal one —
+     * Whether a member may change a skill of the catalog: a project's — with the write level; a personal one —
      * only its holder. Members of a project read their owner's skills but do not change them.
      *
      * spec: brief/skills-mcp.md#скиллы-в-проекте
@@ -361,11 +361,11 @@ final class SkillLibrary {
         return $skill['owner'] === $who->id;
     }
 
-    /** a skill archive given to a participant at most this big */
+    /** a skill archive given to a member at most this big */
     public const EXPORT_BYTES = 20_000_000;
 
     /**
-     * Packs a skill of this conversation into an archive in the participant's own sandbox: `exports/skill-<name>.tgz`.
+     * Packs a skill of this conversation into an archive in the member's own sandbox: `exports/skill-<name>.tgz`.
      * A member of a project takes so a skill of the project or of its owner; the agent sends the file with send_file.
      *
      * spec: brief/skills-mcp.md#скиллы-в-проекте — a member may take a skill of the project's owner as an archive
@@ -525,7 +525,7 @@ final class SkillLibrary {
     }
 
     /**
-     * Why target() gave no place, for the model: no project here, the project is here but the participant may not write
+     * Why target() gave no place, for the model: no project here, the project is here but the member may not write
      * in it, no global area for them, or no sandbox. Each says what to do instead.
      *
      * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта
@@ -541,7 +541,7 @@ final class SkillLibrary {
     }
 
     /**
-     * Where a skill is written: `mine` — the participant's folder; `project` — the active project's, only for the
+     * Where a skill is written: `mine` — the member's folder; `project` — the active project's, only for the
      * project's owner. Null when there is no such place for them.
      *
      * @return array{owner: int, dir: string, limits: SandboxLimits}|null

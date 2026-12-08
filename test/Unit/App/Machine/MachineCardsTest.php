@@ -23,7 +23,7 @@ use PHPUnit\Framework\TestCase;
 use function Mercurius\I18n\t;
 
 /**
- * spec: brief/connections.md#регистрация-машины — a participant's machine waits for the owner's card; the news of a
+ * spec: brief/connections.md#регистрация-машины — a member's machine waits for the owner's card; the news of a
  *       machine carry «Disconnect»; what the machine says about itself is plain text
  */
 final class MachineCardsTest extends TestCase {
@@ -62,7 +62,7 @@ final class MachineCardsTest extends TestCase {
         return $session;
     }
 
-    public function testTheOwnerGetsACardOfAParticipantsMachineInPlainText(): void {
+    public function testTheOwnerGetsACardOfAMembersMachineInPlainText(): void {
         $m = $this->machine(Machine::PENDING);
 
         $this->cards->pending($m);

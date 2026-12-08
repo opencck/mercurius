@@ -165,7 +165,7 @@ final class MachineDoorTest extends AsyncTestCase {
         }
     }
 
-    public function testAParticipantWhoLeftTheProjectIsRefused(): void {
+    public function testAMemberWhoLeftTheProjectIsRefused(): void {
         $project = $this->machines->add($this->owner->id, 5, 'lab', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('c', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $this->net->allow($project->id, 'project:5', 'db.corp', 5432, null);
         $password = bin2hex(random_bytes(16));
@@ -192,7 +192,7 @@ final class MachineDoorTest extends AsyncTestCase {
         self::assertFalse($in($stranger->id, $project->id));
         self::assertFalse($in($member->id, $other->id));
         self::assertFalse($in($member->id, 999), 'no such project');
-        self::assertFalse($in(999, $project->id), 'no such participant');
+        self::assertFalse($in(999, $project->id), 'no such member');
     }
 
     public function testAProjectKeyOfAMemberGetsIn(): void {

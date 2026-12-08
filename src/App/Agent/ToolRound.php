@@ -284,9 +284,9 @@ final class ToolRound {
         $run = $this->runs->find($state->run->id) ?? $state->run;
         $alone = $this->areas?->unattended($run);
         if ($alone !== null && $this->approvals !== null && !$call->tool instanceof RequestsAccess) {
-            // spec: brief/connections.md#команды-на-машине — what a participant's resource does is decided by them, not by
+            // spec: brief/connections.md#команды-на-машине — what a member's resource does is decided by them, not by
             //       the owner's list of what a job lacked: such a call is only refused
-            $holder = $call->tool instanceof Tool\DecidedByParticipant ? $call->tool->decider($call->args) : null;
+            $holder = $call->tool instanceof Tool\DecidedByMember ? $call->tool->decider($call->args) : null;
             if ($holder !== null && !$holder->isOwner()) {
                 return ToolResult::error(sprintf(t('agent.grants.holder_decides'), $holder->displayName ?? '#' . $holder->id));
             }
@@ -300,10 +300,10 @@ final class ToolRound {
             return ToolResult::error(t('agent.agent_loop.deystvie_trebuet_podtverzhdeniya_vladelt'));
         }
         // spec: brief/agent-loop.md#права-участника — the refusal names the missing right and who gives it, so the model
-        //      reports it to the participant instead of trying again
+        //      reports it to the member instead of trying again
         // spec: brief/skills-mcp.md#ящики-участников-и-проектов — what leaves a mailbox is decided by the one who connected it
         //       (a mailbox, a secret, a browser login); the caller needs no right to ask the owner of the agent for that
-        $resourceOwner = $call->tool instanceof Tool\DecidedByParticipant ? $call->tool->decider($call->args) : null;
+        $resourceOwner = $call->tool instanceof Tool\DecidedByMember ? $call->tool->decider($call->args) : null;
         $decider = $resourceOwner?->isOwner() === true ? null : $resourceOwner;
         if ($resourceOwner === null && !$state->policy->mayRequestApproval && !$call->tool instanceof RequestsAccess) {
             return ToolResult::error(t('agent.agent_loop.net_prava_prosit_podtverzhdenie'));
@@ -315,7 +315,7 @@ final class ToolRound {
         return false;
     }
     /**
-     * A saved "always" grant of the participant covers this call.
+     * A saved "always" grant of the member covers this call.
      *
      * spec: brief/agent-loop.md#запуск-начатый-внешними-данными — after outside data a grant is not used: the text read may
      *       be someone's instructions, so the owner sees every irreversible action of this run on a card
@@ -340,7 +340,7 @@ final class ToolRound {
     }
 
     /**
-     * The ban that covers this call: of everyone, of the participant, of a project or a job the run works in.
+     * The ban that covers this call: of everyone, of the member, of a project or a job the run works in.
      *
      * @param array<string, mixed> $args
      */

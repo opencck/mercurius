@@ -9,12 +9,12 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\ProjectRepository;
 
 /**
- * The lists a client of the WebSocket API asks for: the projects its participant sees and the chats of that
- * participant — the private chat and the places of those projects. Only what the participant may see (Б49): the owner of
- * the agent sees every project, a participant — their own and those shared with them, as every tool does.
+ * The lists a client of the WebSocket API asks for: the projects its member sees and the chats of that
+ * member — the private chat and the places of those projects. Only what the member may see (Б49): the owner of
+ * the agent sees every project, a member — their own and those shared with them, as every tool does.
  *
  * spec: brief/operations.md#второй-канал-websocket-api
- * ref: src/App/Peer/AgentPlaces.php — the places of a project for an agent of the network; here for a participant
+ * ref: src/App/Peer/AgentPlaces.php — the places of a project for an agent of the network; here for a member
  */
 final class ApiLists {
     private const LIMIT = 200;

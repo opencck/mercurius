@@ -10,21 +10,21 @@ use OpenCCK\App\Agent\Context\ContextLimits;
 use OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool;
 use OpenCCK\App\Agent\Tool\Projects\ProjectEditTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
-use OpenCCK\App\Job\ParticipantClock;
+use OpenCCK\App\Job\MemberClock;
 use OpenCCK\Domain\Agent\ConversationMeta;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\ContextLimitRepository;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemoryContextLimitRepository;
-use OpenCCK\Test\Support\InMemoryParticipantPrefRepository;
+use OpenCCK\Test\Support\InMemoryMemberPrefRepository;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
 
 use function Mercurius\I18n\t;
 
 /**
- * The limits of a conversation in the context: the project's over the participant's over the agent's, each value on
- * its own; the owner of a project and each participant for their private chats set them through the agent.
+ * The limits of a conversation in the context: the project's over the member's over the agent's, each value on
+ * its own; the owner of a project and each member for their private chats set them through the agent.
  *
  * spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия
  */
@@ -42,7 +42,7 @@ final class ContextLimitsTest extends AsyncTestCase {
         return new ToolContext($who->id, $this->stack->conversations->openConversation($who->id, 'telegram', $chat), $who, new NullCancellation());
     }
 
-    public function testAProjectOverAParticipantOverTheAgentEachValueOnItsOwn(): void {
+    public function testAProjectOverAMemberOverTheAgentEachValueOnItsOwn(): void {
         $owner = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
         $private = $this->stack->conversations->openConversation($owner->id, 'telegram', '42');
         $this->stack->conversations->setPrivateChat($private, true);
@@ -57,10 +57,10 @@ final class ContextLimitsTest extends AsyncTestCase {
 
         self::assertSame([100_000, null], $resolver->of($private), 'the agent\'s');
         $this->limits->save(ContextLimitRepository::MEMBER, $owner->id, null, 60);
-        self::assertSame([100_000, 60], $resolver->of($private), 'the participant\'s percent, the agent\'s tokens');
+        self::assertSame([100_000, 60], $resolver->of($private), 'the member\'s percent, the agent\'s tokens');
         self::assertSame([100_000, null], $resolver->of($group), 'a group without a project is not anyone\'s private chat');
         $this->limits->save(ContextLimitRepository::PROJECT, 7, 50_000, null);
-        self::assertSame([50_000, null], $resolver->of($topic), 'the project\'s, not the participant\'s');
+        self::assertSame([50_000, null], $resolver->of($topic), 'the project\'s, not the member\'s');
     }
 
     public function testTheOwnerOfAProjectSetsItsLimitsAndAMemberOnlySeesThem(): void {
@@ -82,10 +82,10 @@ final class ContextLimitsTest extends AsyncTestCase {
         self::assertSame([null, 70], $this->limits->get(ContextLimitRepository::PROJECT, $project->id), '0 — back to the agent\'s');
     }
 
-    public function testAParticipantSetsTheLimitsOfTheirOwnPrivateChats(): void {
+    public function testAMemberSetsTheLimitsOfTheirOwnPrivateChats(): void {
         $who = $this->stack->members->ensureOwner('telegram', '42', 'Owner');
-        $prefs = new InMemoryParticipantPrefRepository();
-        $tool = new MyPreferencesTool($prefs, new ParticipantClock($prefs, new \DateTimeZone('UTC'), null), $this->limits);
+        $prefs = new InMemoryMemberPrefRepository();
+        $tool = new MyPreferencesTool($prefs, new MemberClock($prefs, new \DateTimeZone('UTC'), null), $this->limits);
 
         $set = $tool->execute(['compact_percent' => 60], $this->as($who, 'p'));
         self::assertFalse($set->isError, $set->content);

@@ -14,7 +14,7 @@ use Mercurius\Messenger\IncomingMessage;
 use OpenCCK\App\Agent\Media\AttachmentIntake;
 use OpenCCK\App\Agent\Media\IntakeResult;
 use OpenCCK\App\Agent\Sandbox\CommandOutcome;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -48,8 +48,8 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         return new AttachmentIntake($this->channel, $this->sandbox, MediaSettings::fromEnv($env), new DateTimeZone('+03:00'), static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-17 12:00:00+03:00'));
     }
 
-    private static function policy(bool $sandbox = true): ParticipantPolicy {
-        return new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), $sandbox ? new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4) : null, true);
+    private static function policy(bool $sandbox = true): MemberPolicy {
+        return new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), $sandbox ? new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4) : null, true);
     }
 
     /** @param list<Attachment> $attachments */

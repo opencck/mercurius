@@ -17,7 +17,7 @@ use OpenCCK\App\Machine\MachineFiles;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -106,8 +106,8 @@ final class MachineFileToolTest extends AsyncTestCase {
         return [];
     }
 
-    private function policy(Member $who): ParticipantPolicy {
-        return (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $who->id);
+    private function policy(Member $who): MemberPolicy {
+        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $who->id);
     }
 
     /**
@@ -163,8 +163,8 @@ final class MachineFileToolTest extends AsyncTestCase {
     /** spec: brief/connections.md#права-и-принадлежность — a machine of a project is for its members with write */
     public function testAReaderOfAProjectDoesNotReachAMachineOfAnotherHolder(): void {
         $this->machine($this->roman, 5);
-        $reader = (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true, readOnly: true))->withMcpContext('project:5');
-        $writer = (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('project:5');
+        $reader = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true, readOnly: true))->withMcpContext('project:5');
+        $writer = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('project:5');
         $args = ['action' => 'list', 'machine' => 'desk', 'path' => '/home/u'];
 
         self::assertIsString($this->tool->prepare($args, $this->owner, $reader, new NullCancellation()), 'a reader of the project');
@@ -222,7 +222,7 @@ final class MachineFileToolTest extends AsyncTestCase {
         $this->disk['/home/u/big.bin'] = str_repeat('b', 4096);
         $this->sandbox->files[$this->owner->id]['fill'] = str_repeat('f', 1000);
         $args = $this->prepare(['action' => 'get', 'machine' => 'desk', 'path' => '/home/u/big.bin']);
-        $tight = (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(2048, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $this->owner->id);
+        $tight = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(2048, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $this->owner->id);
 
         $result = $this->tool->execute($args, new ToolContext(1, 1, $this->owner, new NullCancellation(), $tight));
 

@@ -8,7 +8,7 @@ use Amp\Cancellation;
 use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Available;
-use OpenCCK\App\Agent\Tool\DecidedByParticipant;
+use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\PreparesCall;
 use OpenCCK\App\Agent\Tool\ReadsOutside;
@@ -21,7 +21,7 @@ use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\CommandPolicy\Classification;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
@@ -40,7 +40,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/approval_detection.py@e96221fa:L541-L558 — hermes asks before destructive
  *      Windows verbs on its own host; here every command not proven a read asks, on someone else's machine
  */
-final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall, DecidedByParticipant, ReadsOutside, Available {
+final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall, DecidedByMember, ReadsOutside, Available {
     public const NAME = 'machine_run';
 
     public function __construct(
@@ -76,7 +76,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
      * The machine of the run's context, by number or name, fixed before the card: its number, who holds it and who
      * calls go into the arguments the card shows and the grant is keyed by.
      */
-    public function prepare(array $args, Member $member, ParticipantPolicy $policy, Cancellation $cancellation): array|string {
+    public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
         return (new MachineTarget($this->machines, $this->hub))->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
     }
 
@@ -139,7 +139,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         return $holder === null ? null : $this->members->find($holder);
     }
 
-    /** Another participant's machine says what it wants: its output is outside data for this run (Б7). */
+    /** Another member's machine says what it wants: its output is outside data for this run (Б7). */
     public function readsOutside(array $args): bool {
         return Args::int($args, 'holder') !== Args::int($args, 'caller');
     }

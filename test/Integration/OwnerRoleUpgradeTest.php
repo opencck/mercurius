@@ -87,7 +87,7 @@ final class OwnerRoleUpgradeTest extends TestCase {
     }
 
     public function testTheVisitorRoleIsNowReader(): void {
-        $roles = $this->db->query("SELECT name, permissions::text AS p FROM participant_roles WHERE name IN ('admin', 'reader', 'visitor') ORDER BY name");
+        $roles = $this->db->query("SELECT name, permissions::text AS p FROM roles WHERE name IN ('admin', 'reader', 'visitor') ORDER BY name");
         $found = [];
         foreach ($roles as $row) {
             $found[] = (is_string($row['name']) ? $row['name'] : '') . ':' . (is_string($row['p']) ? $row['p'] : '');

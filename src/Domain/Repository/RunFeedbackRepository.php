@@ -7,12 +7,12 @@ namespace OpenCCK\Domain\Repository;
 use DateTimeImmutable;
 
 /**
- * Feedback on answers of the agent (👍/👎 under an answer): one vote of a participant per run.
+ * Feedback on answers of the agent (👍/👎 under an answer): one vote of a member per run.
  *
  * spec: brief/channels.md#slack-ответ-статус-и-стрим
  */
 interface RunFeedbackRepository {
-    /** The vote of a participant on a run; a second press changes it. */
+    /** The vote of a member on a run; a second press changes it. */
     public function record(int $runId, int $memberId, bool $up, DateTimeImmutable $at): void;
 
     /** @return array{up: int, down: int} votes since then */

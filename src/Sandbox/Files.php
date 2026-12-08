@@ -10,10 +10,10 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use function Mercurius\I18n\t;
 
 /**
- * File operations as the participant's user: the kernel enforces the home boundary (homes are 0700), so a symlink
- * to another home or a root-only file fails like it would for the participant. Only the size check runs as root.
+ * File operations as the member's user: the kernel enforces the home boundary (homes are 0700), so a symlink
+ * to another home or a root-only file fails like it would for the member. Only the size check runs as root.
  *
- * spec: brief/agent-loop.md#песочница — paths only inside the participant's home; size checked before writing
+ * spec: brief/agent-loop.md#песочница — paths only inside the member's home; size checked before writing
  */
 final class Files implements FileStore {
     private const LIST_LIMIT = 500;
@@ -36,7 +36,7 @@ final class Files implements FileStore {
         private readonly Proc $proc = new Proc(windowBytes: self::READ_WINDOW),
     ) {}
 
-    /** The runner and the file store need each other: the runner asks for usage, files run as the participant. */
+    /** The runner and the file store need each other: the runner asks for usage, files run as the member. */
     public function attach(CommandRunner $runner): void {
         $this->runner = $runner;
     }
@@ -60,7 +60,7 @@ final class Files implements FileStore {
     }
 
     /**
-     * The whole file as bytes, read as the participant: the shell gives it in base64 so binary files come whole.
+     * The whole file as bytes, read as the member: the shell gives it in base64 so binary files come whole.
      *
      * spec: brief/agent-loop.md#песочница — a file the agent made goes to the chat
      */
@@ -147,7 +147,7 @@ final class Files implements FileStore {
 
     /** @throws SandboxError */
     /**
-     * A file of the folder as a stream: its size is checked first, then `cat` runs as the participant and its stdout is
+     * A file of the folder as a stream: its size is checked first, then `cat` runs as the member and its stdout is
      * the file. Nothing is held in memory: a video of hundreds of megabytes goes through as it is read.
      *
      * spec: brief/channels.md#личные-сообщения-участникам — files of any size, the limit is the messenger's
@@ -171,7 +171,7 @@ final class Files implements FileStore {
     }
 
     /**
-     * Writes a stream of $size bytes into the folder as the participant; the quota is checked first, and a stream that
+     * Writes a stream of $size bytes into the folder as the member; the quota is checked first, and a stream that
      * brings more than it said is cut.
      *
      * @throws SandboxError
@@ -205,7 +205,7 @@ final class Files implements FileStore {
         }
     }
 
-    /** The participant's shell with the command already written to it; what follows on stdin is the command's input. */
+    /** The member's shell with the command already written to it; what follows on stdin is the command's input. */
     private function started(int $memberId, SandboxLimits $limits, string $command): \Amp\Process\Process {
         $this->users->ensure($memberId);
         if ($this->runner === null) {

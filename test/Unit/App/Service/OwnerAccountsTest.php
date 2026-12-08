@@ -25,7 +25,7 @@ final class OwnerAccountsTest extends TestCase {
         $owner = (new OwnerAccounts(['telegram' => '42', 'slack' => 'U1', 'ws' => '']))->ensure($members, new InMemoryMemberMerge($members));
 
         self::assertNotNull($owner);
-        self::assertSame(['telegram' => '42'], $members->identities($owner->id), 'the first account is the participant returned');
+        self::assertSame(['telegram' => '42'], $members->identities($owner->id), 'the first account is the member returned');
         $second = $members->findByIdentity('slack', 'U1');
         self::assertNotNull($second);
         self::assertNotSame($owner->id, $second->id, 'two accounts are two owners until /link joins them');

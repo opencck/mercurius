@@ -90,7 +90,7 @@ final class ChatService implements MessageHandler {
         $this->ownership = $ownership;
     }
 
-    /** @var (\Closure(int, \OpenCCK\Domain\Entity\Member): bool)|null whether a participant who is not the owner may see the trace of a run */
+    /** @var (\Closure(int, \OpenCCK\Domain\Entity\Member): bool)|null whether a member who is not the owner may see the trace of a run */
     private ?\Closure $runVisible = null;
 
     /** @param \Closure(int, \OpenCCK\Domain\Entity\Member): bool $visible */
@@ -237,7 +237,7 @@ final class ChatService implements MessageHandler {
      *
      * spec: brief/agent-loop.md#папка-контекста
      */
-    private function inContext(\OpenCCK\Domain\Entity\Member $who, \OpenCCK\Domain\Agent\ParticipantPolicy $policy, IncomingMessage $message): \OpenCCK\Domain\Agent\ParticipantPolicy {
+    private function inContext(\OpenCCK\Domain\Entity\Member $who, \OpenCCK\Domain\Agent\MemberPolicy $policy, IncomingMessage $message): \OpenCCK\Domain\Agent\MemberPolicy {
         if ($this->places === null) {
             return $policy;
         }
@@ -412,7 +412,7 @@ final class ChatService implements MessageHandler {
         $this->feed?->heard($message);
         $member = $this->access->resolveMessage($message);
         if ($member === null || $member->status === MemberStatus::Rejected) {
-            $this->logger->notice('Message from an unknown participant refused', ['channel' => $message->channel, 'user_id' => $message->userId]);
+            $this->logger->notice('Message from an unknown member refused', ['channel' => $message->channel, 'user_id' => $message->userId]);
             $this->reply($message, t(self::REFUSAL));
             return;
         }
@@ -427,9 +427,9 @@ final class ChatService implements MessageHandler {
         $this->proceed($member, $message);
     }
 
-    /** @param string|null $own the participant's own words in the message, when they are not its whole text (a group) */
+    /** @param string|null $own the member's own words in the message, when they are not its whole text (a group) */
     private function proceed(Member $member, IncomingMessage $message, bool $silenceAllowed = false, ?string $own = null): void {
-        // spec: brief/channels.md#как-сделано-группы — a command in a group is a command: it is read from the participant's
+        // spec: brief/channels.md#как-сделано-группы — a command in a group is a command: it is read from the member's
         //       own words, not from the message the group wraps them in; one no command knows goes to the agent wrapped
         $wrapped = null;
         if ($own !== null && str_starts_with(ltrim($own), '/')) {
@@ -442,7 +442,7 @@ final class ChatService implements MessageHandler {
             $pieces = CommandBatch::split($text);
             if (count($pieces) > 1) {
                 foreach ($pieces as $piece) {
-                    // in a group each command line is the participant's own words of its own
+                    // in a group each command line is the member's own words of its own
                     if ($wrapped === null) {
                         $this->proceed($member, self::withText($message, $piece), $silenceAllowed, $own);
                     } else {
@@ -493,7 +493,7 @@ final class ChatService implements MessageHandler {
             });
             return;
         }
-        // spec: brief/participants.md#обзор-владельца — a participant at a glance, from the owner's own chat
+        // spec: brief/participants.md#обзор-владельца — a member at a glance, from the owner's own chat
         if ($command === '/overview' && $this->overview !== null) {
             $this->reply($message, $this->overview->show($member, trim(substr($text, strlen($command)))));
             return;
@@ -868,7 +868,7 @@ final class ChatService implements MessageHandler {
         }
 
         $message = $this->withoutSecrets($member, $wrapped ?? $message);
-        // spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by what the participant wrote: not by what
+        // spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by what the member wrote: not by what
         //      their files said, not by the message they answer (the header below quotes it), not by a forwarded text
         $own = $own !== null ? SecretMasker::mask($own) : (MessageMeta::forwarded($message) ? '' : $message->text);
         if ($message->isPrivateChat) {
@@ -885,7 +885,7 @@ final class ChatService implements MessageHandler {
             $taken = $intake->intake($member, $this->inContext($member, $policies->forMember($member), $message), $original, new \Amp\TimeoutCancellation(180), $conversationId);
             $outside = $taken->outside ? 'attachments' : null;
             $message = self::withText($message, trim($message->text . "\n\n" . $taken->text));
-            // the participant's own voice is their words: it counts with the text
+            // the member's own voice is their words: it counts with the text
             $own = $taken->outside ? $own : trim($own . "\n\n" . $taken->text);
         }
         $this->scheduler->submit($member, $message, $conversationId, $silenceAllowed, $outside, $own);

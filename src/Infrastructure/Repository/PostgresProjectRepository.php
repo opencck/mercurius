@@ -203,7 +203,7 @@ final class PostgresProjectRepository implements ProjectRepository {
                 return self::project($row);
             }
         }
-        // owner_id too: without it a participant's own project looked like the owner's and was hidden from them
+        // owner_id too: without it a member's own project looked like the owner's and was hidden from them
         $row = $this->db->execute(
             'SELECT p.id, p.name, p.goal, p.status, p.card, extract(epoch FROM p.updated_at)::bigint AS updated, p.owner_id, p.skill
              FROM chat_projects c JOIN projects p ON p.id = c.project_id WHERE c.channel = ? AND c.chat_id = ? AND c.thread_id = ?',

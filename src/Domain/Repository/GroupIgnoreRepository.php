@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 /**
- * Bots and visitors the agent does not hear in a group, named by its participants: a user id or a name without @, in
+ * Bots and visitors the agent does not hear in a group, named by its members: a user id or a name without @, in
  * lower case.
  *
  * spec: brief/channels.md#группа

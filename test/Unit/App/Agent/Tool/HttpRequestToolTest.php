@@ -184,7 +184,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
         self::assertSame(['GET http://echo.example/anything?secret=agent-value-1', 'GET http://echo.example/anything?secret=owner-value-1'], $this->http->requested);
     }
 
-    public function testCookiesOfAHostAreKeptForTheParticipantWithoutShowingThem(): void {
+    public function testCookiesOfAHostAreKeptForTheMemberWithoutShowingThem(): void {
         $this->http = new FakeHttpClient([
             'http://example.com/login' => [200, ['content-type' => 'application/json', 'set-cookie' => '3x-ui=SESSIONVALUE; Path=/; HttpOnly'], '{"success":true}'],
             'http://example.com/panel/api/inbounds/list' => [200, ['content-type' => 'application/json'], '{"obj":[]}'],
@@ -201,9 +201,9 @@ final class HttpRequestToolTest extends AsyncTestCase {
         $tool->execute(['url' => 'http://other.com/x'], self::context());
         self::assertArrayNotHasKey('cookie', $this->http->headers[2], 'another host does not get it');
         $tool->execute(['url' => 'http://example.com/panel/api/inbounds/list'], new ToolContext(2, 1, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation()));
-        self::assertSame('3x-ui=SESSIONVALUE', $this->http->headers[3]['cookie'] ?? null, 'the next run of the participant keeps the session');
+        self::assertSame('3x-ui=SESSIONVALUE', $this->http->headers[3]['cookie'] ?? null, 'the next run of the member keeps the session');
         $tool->execute(['url' => 'http://example.com/panel/api/inbounds/list'], new ToolContext(3, 1, new Member(2, MemberType::Human, Role::user(), null), new NullCancellation()));
-        self::assertArrayNotHasKey('cookie', $this->http->headers[4], 'another participant does not get it');
+        self::assertArrayNotHasKey('cookie', $this->http->headers[4], 'another member does not get it');
     }
 
     public function testTheCsrfTokenOfAPageGoesWithTheNextChangeToItsHost(): void {
@@ -230,7 +230,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
         self::assertArrayNotHasKey('x-csrf-token', $this->http->headers[4], 'another host does not get it');
     }
 
-    public function testCookiesOfAProjectAreSharedByItsParticipants(): void {
+    public function testCookiesOfAProjectAreSharedByItsMembers(): void {
         $this->http = new FakeHttpClient([
             'http://example.com/login' => [200, ['set-cookie' => 'sid=PROJECTSESSION; Max-Age=3600'], 'ok'],
             'http://example.com/list' => [200, [], 'list'],
@@ -241,7 +241,7 @@ final class HttpRequestToolTest extends AsyncTestCase {
 
         $tool->execute(['url' => 'http://example.com/login', 'method' => 'POST'], new ToolContext(1, 7, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation()));
         $tool->execute(['url' => 'http://example.com/list'], new ToolContext(2, 7, new Member(2, MemberType::Human, Role::user(), null), new NullCancellation()));
-        self::assertSame('sid=PROJECTSESSION', $this->http->headers[1]['cookie'] ?? null, 'a participant of the project uses its session');
+        self::assertSame('sid=PROJECTSESSION', $this->http->headers[1]['cookie'] ?? null, 'a member of the project uses its session');
         $tool->execute(['url' => 'http://example.com/list'], new ToolContext(3, 8, new Member(2, MemberType::Human, Role::user(), null), new NullCancellation()));
         self::assertArrayNotHasKey('cookie', $this->http->headers[2], 'outside the project — not');
         self::assertSame(['sid' => 'PROJECTSESSION'], $cookies->cookies('project:3', 'example.com'));

@@ -7,8 +7,8 @@ namespace OpenCCK\Domain\Agent;
 use Mercurius\Peer\Models\PeerModel;
 
 /**
- * A model a participant of A2A may call here: the name it is called by (the alias, or the reference), the model of
- * this agent behind it and what the participant is told about it.
+ * A model a member of A2A may call here: the name it is called by (the alias, or the reference), the model of
+ * this agent behind it and what the member is told about it.
  *
  * spec: brief/network.md#предоставление-и-пределы
  */

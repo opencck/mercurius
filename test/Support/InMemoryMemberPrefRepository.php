@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Support;
 
-use OpenCCK\Domain\Repository\ParticipantPrefRepository;
+use OpenCCK\Domain\Repository\MemberPrefRepository;
 
-final class InMemoryParticipantPrefRepository implements ParticipantPrefRepository {
+final class InMemoryMemberPrefRepository implements MemberPrefRepository {
     /** @var array<int, array{timezone: ?string, quiet: ?string}> */
     private array $prefs = [];
 

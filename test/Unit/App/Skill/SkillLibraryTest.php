@@ -19,7 +19,7 @@ use OpenCCK\App\Skill\BuiltinSkills;
 use OpenCCK\App\Skill\SkillBundle;
 use OpenCCK\App\Skill\SkillImporter;
 use OpenCCK\App\Skill\SkillLibrary;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -31,9 +31,9 @@ use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemorySkillUsageRepository;
 
 /**
- * Skills are files: the built-in ones of the code, the participant's folder (skills/) and the project's folder
+ * Skills are files: the built-in ones of the code, the member's folder (skills/) and the project's folder
  * (projects/<number>/.mercurius/skills/ in the sandbox of the project's owner). In a conversation about a project its skills come
- * on top of the participant's and the built-in ones; otherwise only the participant's and the built-in ones.
+ * on top of the member's and the built-in ones; otherwise only the member's and the built-in ones.
  *
  * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта
  */
@@ -96,7 +96,7 @@ final class SkillLibraryTest extends AsyncTestCase {
     }
 
     private function context(Member $who): ToolContext {
-        return new ToolContext(1, 1, $who, new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+        return new ToolContext(1, 1, $who, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     /** @return \Closure(int, ?string, Member): ?Project */
@@ -113,7 +113,7 @@ final class SkillLibraryTest extends AsyncTestCase {
         $library = $this->library();
 
         $private = $library->catalog($this->owner, null);
-        self::assertSame('Моя выкладка', $private['deploy']['description'] ?? null, 'the participant beats the built-in');
+        self::assertSame('Моя выкладка', $private['deploy']['description'] ?? null, 'the member beats the built-in');
         self::assertArrayHasKey('notes', $private);
         self::assertArrayHasKey('skill-creator', $private, 'built-in ones are everywhere');
         self::assertArrayHasKey('memory-file', $private, 'the skill that keeps MEMORY.md within its limit');
@@ -121,17 +121,17 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertArrayNotHasKey('other-name', $private);
 
         $project = $library->catalog($this->owner, $this->projects['Сайт']);
-        self::assertSame('Выкладка сайта', $project['deploy']['description'] ?? null, 'the project beats the participant');
+        self::assertSame('Выкладка сайта', $project['deploy']['description'] ?? null, 'the project beats the member');
         self::assertArrayHasKey('seo', $project);
-        self::assertArrayHasKey('notes', $project, 'and the participant\'s are there too');
+        self::assertArrayHasKey('notes', $project, 'and the member\'s are there too');
         self::assertStringContainsString('seo', $library->index($this->owner, $this->projects['Сайт']));
 
-        self::assertArrayNotHasKey('seo', $library->catalog($this->user, $this->projects['Сайт']), 'a project the participant cannot see gives nothing');
+        self::assertArrayNotHasKey('seo', $library->catalog($this->user, $this->projects['Сайт']), 'a project the member cannot see gives nothing');
         self::assertSame('', $library->index(new Member(9, MemberType::Human, Role::reader(), 'Гость'), null));
     }
 
     public function testGlobalSkillsOfTheOwnersAreEverywhereBelowTheNearerPlaces(): void {
-        // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — project → participant → global → built-in
+        // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — project → member → global → built-in
         $this->sandbox->files[0]['.mercurius/skills/deploy/SKILL.md'] = self::skill('deploy', 'Общая выкладка');
         $this->sandbox->files[0]['.mercurius/skills/style/SKILL.md'] = self::skill('style', 'Стиль ответов агента');
         $this->sandbox->files[5]['.mercurius/skills/style/SKILL.md'] = self::skill('style', 'Мой стиль');
@@ -139,13 +139,13 @@ final class SkillLibraryTest extends AsyncTestCase {
 
         $user = $library->catalog($this->user, null);
         self::assertSame('Общая выкладка', $user['deploy']['description'] ?? null, 'a global one beats the built-in');
-        self::assertSame('Мой стиль', $user['style']['description'] ?? null, 'the participant\'s own beats a global one');
+        self::assertSame('Мой стиль', $user['style']['description'] ?? null, 'the member\'s own beats a global one');
         self::assertSame('Стиль ответов агента', $library->catalog($this->owner, $this->projects['Сайт'])['style']['description'] ?? null, 'in a project too');
         self::assertStringContainsString('Общая выкладка', $library->index($this->user, null));
         self::assertSame('Общая выкладка', $library->catalog($this->owner, null)['deploy']['description'] ?? null);
 
         self::assertNotNull($library->target($this->owner, null, 'global'), 'an owner writes the global skills');
-        self::assertNull($library->target($this->user, null, 'global'), 'a participant does not');
+        self::assertNull($library->target($this->user, null, 'global'), 'a member does not');
     }
 
     public function testAGlobalSkillIsSavedWithTheOwnersCard(): void {
@@ -286,7 +286,7 @@ final class SkillLibraryTest extends AsyncTestCase {
         $inOwnersChat = $view->execute(['name' => 'seo', 'project' => 'Сайт'], $this->context($this->owner))->content;
         $project = $this->projects['Сайт'];
         $inProjectJob = $view->execute(['name' => 'seo', 'project' => 'Сайт'], new ToolContext(1, 1, $this->owner, new NullCancellation(),
-            (new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true))
+            (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true))
                 ->withMcpContext('project:' . $project->id, holder: \OpenCCK\Sandbox\Workspace::projectHolder($project->id, $this->owner->id))))->content;
         $inStrangersChat = $view->execute(['name' => 'seo', 'project' => 'Сайт'], $this->context($this->user))->content;
 
@@ -389,7 +389,7 @@ final class SkillLibraryTest extends AsyncTestCase {
 
     public function testANamedProjectIsThePlaceAndAMissingSkillIsPointedAtItsProject(): void {
         // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — a skill with a project named goes into that project;
-        //       a skill that is not in this chat but is in a project of the participant is pointed at
+        //       a skill that is not in this chat but is in a project of the member is pointed at
         $library = $this->library();
         $projects = fn(Member $who): array => array_values($this->projects);
         $view = new SkillViewTool($library, $this->projectOf(), $projects);
@@ -397,7 +397,7 @@ final class SkillLibraryTest extends AsyncTestCase {
 
         $saved = $save->execute(['name' => 'seo', 'description' => 'SEO сайта', 'body' => 'Шаги.', 'project' => 'Сайт'], $this->context($this->owner));
         self::assertFalse($saved->isError, $saved->content);
-        self::assertArrayHasKey('projects/12/.mercurius/skills/seo/SKILL.md', $this->sandbox->files[1] ?? [], 'the project was named: the skill is the project\'s, not the participant\'s own');
+        self::assertArrayHasKey('projects/12/.mercurius/skills/seo/SKILL.md', $this->sandbox->files[1] ?? [], 'the project was named: the skill is the project\'s, not the member\'s own');
         self::assertArrayNotHasKey('.mercurius/skills/seo/SKILL.md', $this->sandbox->files[1] ?? []);
 
         $missing = $view->execute(['name' => 'seo'], $this->context($this->owner));

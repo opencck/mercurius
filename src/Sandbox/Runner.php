@@ -8,11 +8,11 @@ use Amp\Cancellation;
 use OpenCCK\Domain\Agent\SandboxLimits;
 
 /**
- * Runs a shell command as the participant's user, inside their limits.
+ * Runs a shell command as the member's user, inside their limits.
  */
 interface Runner {
     /**
-     * @param string $cwd an absolute path already resolved inside the participant's home
+     * @param string $cwd an absolute path already resolved inside the member's home
      * @param positive-int $timeoutSeconds
      * @param array<string, string> $env extra environment of this command only (a token for git): given to the process,
      *                                   never put into its arguments

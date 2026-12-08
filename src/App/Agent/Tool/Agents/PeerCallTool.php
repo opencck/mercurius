@@ -84,7 +84,7 @@ final class PeerCallTool implements Tool, ReadsOutside, LongRunning {
 
     /**
      * The context of the neighbour to answer a question of task $replyTo in: null — no answer, a new context; false —
-     * not a task of this participant to this neighbour.
+     * not a task of this member to this neighbour.
      *
      * spec: brief/network.md#вызов-и-раздача-соседям — an answer to the question of a neighbour goes into the same context
      */

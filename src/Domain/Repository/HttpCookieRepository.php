@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 /**
- * Cookies that servers gave to http_request, kept by scope (a project, else a participant) and host: a session the
- * agent logged into stays for the next requests of that project or participant, and the model never sees it.
+ * Cookies that servers gave to http_request, kept by scope (a project, else a member) and host: a session the
+ * agent logged into stays for the next requests of that project or member, and the model never sees it.
  *
  * spec: brief/servers.md#вход-по-логину-и-паролю — cookies of http_request are kept like browser profiles
  */

@@ -16,7 +16,7 @@ use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
@@ -73,7 +73,7 @@ final class AgentLoopTest extends AsyncTestCase {
 
     /** @param positive-int $maxTokens */
     private function execute(ScriptedLlm $llm, Run $run, int $maxTokens = 100, ?\Amp\Cancellation $cancellation = null, bool $readOnly = false): Run {
-        $policy = new ParticipantPolicy(null, $run->limits, null, true, $readOnly);
+        $policy = new MemberPolicy(null, $run->limits, null, true, $readOnly);
         return $this->loop($llm, $maxTokens)->run($run, $policy, $this->owner, $this->observer, $cancellation ?? new NullCancellation());
     }
 
@@ -161,7 +161,7 @@ final class AgentLoopTest extends AsyncTestCase {
                 return 10;
             }
 
-            public function prepare(array $args, Member $member, ParticipantPolicy $policy, \Amp\Cancellation $cancellation): array|string {
+            public function prepare(array $args, Member $member, MemberPolicy $policy, \Amp\Cancellation $cancellation): array|string {
                 return ($args['path'] ?? '') === 'missing.js' ? 'no such file' : $args + ['source' => 'act()'];
             }
 
@@ -280,7 +280,7 @@ final class AgentLoopTest extends AsyncTestCase {
         ]);
         $run = $this->start();
 
-        $this->loop($llm)->run($run, new ParticipantPolicy(['search'], $run->limits, null, true), $this->owner, $this->observer, new NullCancellation());
+        $this->loop($llm)->run($run, new MemberPolicy(['search'], $run->limits, null, true), $this->owner, $this->observer, new NullCancellation());
 
         self::assertSame(['c1'], $this->transcript->refused);
     }
@@ -302,7 +302,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $loop->useToolSearch(new \OpenCCK\App\Agent\Tool\ToolSearch(static fn(string $model): int => 20_000));
         $run = $this->start();
 
-        $loop->run($run, new ParticipantPolicy(null, $run->limits, null, true), $this->owner, $this->observer, new NullCancellation());
+        $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $this->owner, $this->observer, new NullCancellation());
 
         self::assertSame(['read_file', 'tool_search', 'tool_describe', 'tool_call'], array_map(static fn($d) => $d->name, $llm->requests[0]->tools));
         self::assertSame([['title' => 'Bug']], $issue->calls, 'the tool itself ran');
@@ -337,7 +337,7 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertNotContains(\Mercurius\I18n\t('agent.agent_loop.self_check'), array_map(static fn(Message $m): string => $m->content, $llm->requests[2]->messages));
     }
 
-    public function testADenialIsNotSentToSelfInfoWhenTheParticipantHasNoSuchTool(): void {
+    public function testADenialIsNotSentToSelfInfoWhenTheMemberHasNoSuchTool(): void {
         // spec: brief/agent-loop.md#знания-агента-о-себе — the reminder points only to a tool the one who asks may call
         $self = new FakeTool('self_info');
         $this->registry->register($self);
@@ -345,7 +345,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $llm = new ScriptedLlm([ScriptedLlm::text('Не могу посмотреть это фото.')]);
         $run = $this->start('что на фото?');
 
-        $this->loop($llm)->run($run, new ParticipantPolicy(['search'], $run->limits, null, true), $this->owner, $this->observer, new NullCancellation());
+        $this->loop($llm)->run($run, new MemberPolicy(['search'], $run->limits, null, true), $this->owner, $this->observer, new NullCancellation());
 
         self::assertSame('Не могу посмотреть это фото.', $this->observer->final, 'the answer goes out as it is');
         self::assertCount(1, $llm->requests, 'and the model is not asked to call a tool it does not have');
@@ -445,7 +445,7 @@ final class AgentLoopTest extends AsyncTestCase {
             ScriptedLlm::text('Создал. [Сделано в этом запуске: mcp_github_create_issue {"q":"bug"} → ok]'),
         ]);
         $run = $this->start('заведи задачу');
-        $policy = (new ParticipantPolicy(null, $run->limits, null, true))->withMcpContext('member:1', open: true);
+        $policy = (new MemberPolicy(null, $run->limits, null, true))->withMcpContext('member:1', open: true);
 
         $done = $this->loop($llm, 100)->run($run, $policy, $this->owner, $this->observer, new NullCancellation());
 
@@ -769,7 +769,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10,
             fallback: new \OpenCCK\App\Agent\Model\FallbackModels($roles, $stores, $stores, new \Psr\Log\NullLogger()));
 
-        $run = $loop->run($this->start(), new ParticipantPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
+        $run = $loop->run($this->start(), new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
 
         self::assertSame(StopReason::Answered, $run->stopReason);
         self::assertSame('Ответ основной модели.', $this->observer->final);
@@ -789,7 +789,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $llm->byModel[$main] = [ScriptedLlm::text('ответ')];
         $fallback = new \OpenCCK\App\Agent\Model\FallbackModels($roles, $stores, $stores, new \Psr\Log\NullLogger());
         $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, fallback: $fallback);
-        $first = $loop->run($this->start(), new ParticipantPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
+        $first = $loop->run($this->start(), new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
         self::assertSame($main, $this->runs->find($first->id)?->fallbackModel);
 
         // a run that resumes after a switch asks the model it switched to and does not switch twice
@@ -798,7 +798,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $again = new ScriptedLlm([]);
         $again->byModel[$main] = [new \Mercurius\Llm\LlmException(\Mercurius\Llm\ErrorKind::Server, 'down too')];
         $loop = new AgentLoop($again, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, fallback: $fallback);
-        $run = $loop->run($this->runs->find($resumed->id) ?? $resumed, new ParticipantPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
+        $run = $loop->run($this->runs->find($resumed->id) ?? $resumed, new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
 
         self::assertSame($main, $again->requests[0]->model);
         self::assertSame(StopReason::ModelFailed, $run->stopReason);
@@ -815,7 +815,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10,
             fallback: new \OpenCCK\App\Agent\Model\FallbackModels($roles, $stores, $stores, new \Psr\Log\NullLogger()));
 
-        $run = $loop->run($this->start(), new ParticipantPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
+        $run = $loop->run($this->start(), new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
 
         // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a content filter is a verdict on the request, not a broken model
         self::assertSame(StopReason::ModelFailed, $run->stopReason);
@@ -842,7 +842,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $guard = new \OpenCCK\App\Agent\SpendGuard($this->calls, 1.0, 0.0, new \Psr\Log\NullLogger());
         $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, spend: $guard);
 
-        $run = $loop->run($this->start(), new ParticipantPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
+        $run = $loop->run($this->start(), new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
 
         self::assertSame(StopReason::SpendCap, $run->stopReason);
         self::assertSame([], $llm->requests, 'no call over the cap');
@@ -850,16 +850,16 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertStringContainsString('лимит расхода', (string) $this->observer->final);
     }
 
-    public function testAParticipantsOwnDailyCapStopsOnlyTheirRuns(): void {
+    public function testAMembersOwnDailyCapStopsOnlyTheirRuns(): void {
         $this->registry->register(new FakeTool('t'));
         $llm = new ScriptedLlm([ScriptedLlm::text('ответ владельцу')]);
-        // $0.6 spent today in conversations of participant 5; their cap is $0.5, the agent has no cap.
+        // $0.6 spent today in conversations of member 5; their cap is $0.5, the agent has no cap.
         $this->calls->spentBy[5] = 0.6;
         $guard = new \OpenCCK\App\Agent\SpendGuard($this->calls, 0.0, 0.0, new \Psr\Log\NullLogger());
         $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, spend: $guard);
-        $capped = ParticipantPolicy::fromArray(['daily_spend_usd' => 0.5], new ParticipantPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true));
+        $capped = MemberPolicy::fromArray(['daily_spend_usd' => 0.5], new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true));
         self::assertSame(0.5, $capped->dailySpendUsd);
-        self::assertSame(0.5, $capped->capTo(new ParticipantPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true))->dailySpendUsd, 'the owner has no cap of their own');
+        self::assertSame(0.5, $capped->capTo(new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true))->dailySpendUsd, 'the owner has no cap of their own');
         self::assertSame(0.5, $capped->toArray()['daily_spend_usd']);
 
         $user = new \OpenCCK\Domain\Entity\Member(5, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::user(), 'Вася');
@@ -870,8 +870,8 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame(StopReason::SpendCap, $stopped->stopReason);
         self::assertSame([], $llm->requests);
 
-        $owners = $loop->run($this->start(), new ParticipantPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
-        self::assertSame(StopReason::Answered, $owners->stopReason, 'the cap of one participant does not stop others');
+        $owners = $loop->run($this->start(), new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->owner, $this->observer, new NullCancellation());
+        self::assertSame(StopReason::Answered, $owners->stopReason, 'the cap of one member does not stop others');
     }
 
     public function testTokenBudgetStopsBeforeModelCall(): void {

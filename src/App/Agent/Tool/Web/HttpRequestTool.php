@@ -27,7 +27,7 @@ use function Mercurius\I18n\t;
  * spec: brief/agent-loop.md#инструменты — http_request; GET/HEAD read, internal addresses only with the owner's permission
  * ref: references/hermes-agent/website/docs/user-guide/security.md@e96221fa:L819-L833 — redirect chains re-checked at every hop
  */
-final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, ReadsOutside, \OpenCCK\App\Agent\Tool\PreparesInConversation, \OpenCCK\App\Agent\Tool\DecidedByParticipant {
+final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, ReadsOutside, \OpenCCK\App\Agent\Tool\PreparesInConversation, \OpenCCK\App\Agent\Tool\DecidedByMember {
     /** set by the code when a secret of the project is used: who gave it and to which project; a model cannot set them */
     private const SECRET_OWNER = 'secret_owner';
     private const SECRET_PROJECT = 'secret_project';
@@ -54,9 +54,9 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         /** @var (\Closure(AddressGuard): DelegateHttpClient)|null a client that dials through the given guard; null — $http */
         private readonly ?\Closure $clientFor = null,
         ?\OpenCCK\Domain\Repository\HttpCookieRepository $cookies = null,
-        /** @var (\Closure(ToolContext): string)|null whose cookies a call uses: a project, else the participant ("p<id>") */
+        /** @var (\Closure(ToolContext): string)|null whose cookies a call uses: a project, else the member ("p<id>") */
         private readonly ?\Closure $cookieScope = null,
-        /** @var (\Closure(int, \OpenCCK\Domain\Entity\Member): ?int)|null the project of a conversation where the participant may change things; null — no secrets of projects */
+        /** @var (\Closure(int, \OpenCCK\Domain\Entity\Member): ?int)|null the project of a conversation where the member may change things; null — no secrets of projects */
         private readonly ?\Closure $projectOf = null,
         private readonly ?\OpenCCK\Domain\Repository\MemberRepository $members = null,
     ) {
@@ -97,7 +97,7 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
 
     /**
      * A secret of the project of this chat for this site: the call is marked with who stored it, so the card goes to
-     * that participant and the value is taken as the project's. A project's secret wins over a personal one of the
+     * that member and the value is taken as the project's. A project's secret wins over a personal one of the
      * same name.
      *
      * spec: brief/participants.md#секреты-проекта

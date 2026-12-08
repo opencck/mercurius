@@ -20,7 +20,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Who of those who knock at /connect/ws gets in. The handshake proves both keys; then a known key comes back as it
- * was, an unknown one needs a live connect code — the owner's code lets the machine in at once, a participant's
+ * was, an unknown one needs a live connect code — the owner's code lets the machine in at once, a member's
  * leaves it waiting for the owner's card. Nothing but the handshake is read before "ready".
  *
  * spec: brief/connections.md#регистрация-машины
@@ -28,12 +28,12 @@ use Psr\Log\LoggerInterface;
  *      here the code is long and random, the limit is on handshakes per address
  */
 final class DeviceEntrance {
-    /** machines of one participant waiting for the owner */
+    /** machines of one member waiting for the owner */
     public const MAX_PENDING = 5;
 
     /**
-     * @param Closure(int): bool $isOwner whether a participant is an owner of the agent
-     * @param Closure(Machine): void $onPending a new machine of a participant: the owner's card
+     * @param Closure(int): bool $isOwner whether a member is an owner of the agent
+     * @param Closure(Machine): void $onPending a new machine of a member: the owner's card
      * @param Closure(Machine): void $onEnrolled a new machine got in: news to the chat it was connected from
      */
     public function __construct(

@@ -10,7 +10,7 @@ use OpenCCK\Domain\Repository\ContextLimitRepository;
 use OpenCCK\Domain\Repository\ConversationRepository;
 
 /**
- * The limits a conversation goes by: its project's, else in a private chat its participant's, else the agent's; each
+ * The limits a conversation goes by: its project's, else in a private chat its member's, else the agent's; each
  * of the two values separately, so a project may set only its percent and keep the agent's tokens.
  *
  * spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия

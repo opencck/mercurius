@@ -62,8 +62,8 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         }
     }
 
-    public function testAProjectIsSharedWithAParticipantAtALevel(): void {
-        // spec: brief/participants.md#доступ-к-проектам-и-передача — the owner of a project gives another participant access to it
+    public function testAProjectIsSharedWithAMemberAtALevel(): void {
+        // spec: brief/participants.md#доступ-к-проектам-и-передача — the owner of a project gives another member access to it
         $mine = $this->projects->create('Дом', 'мой');
         $this->projects->create('Дача', 'тоже мой');
 
@@ -117,7 +117,7 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         self::assertSame([], $this->projects->offersTo(null));
     }
 
-    public function testRelationsAreKeptPerParticipant(): void {
+    public function testRelationsAreKeptPerMember(): void {
         $project = $this->projects->create('Меркурий', '');
 
         self::assertNull($this->projects->relation($project->id, $this->memberId));

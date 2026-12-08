@@ -26,10 +26,10 @@ use function Mercurius\I18n\t;
 
 /**
  * The agent brings in an ordinary skill of another agent — a GitHub directory, an archive at an address or an archive
- * sent to the chat (it lies in the sandbox, inbox/) — checks it and unpacks it into the participant's or the active
+ * sent to the chat (it lies in the sandbox, inbox/) — checks it and unpacks it into the member's or the active
  * project's folder of skills. The format is the same as of built-in skills: a directory with SKILL.md and files.
  *
- * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a skill from git or an archive, in the folder of the participant or the project
+ * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a skill from git or an archive, in the folder of the member or the project
  */
 final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \OpenCCK\App\Agent\Tool\GrantKeyed {
     public const NAME = 'skill_import';
@@ -103,7 +103,7 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        // a project named without a place means the project: a skill does not silently land in the participant's own folder
+        // a project named without a place means the project: a skill does not silently land in the member's own folder
         $where = Args::string($args, 'where') ?? (trim(Args::string($args, 'project') ?? '') !== '' ? 'project' : 'mine');
         $project = ($this->projectOf)($context->conversationId, Args::string($args, 'project'), $context->member);
         $target = $this->library->target($context->member, $project, $where);

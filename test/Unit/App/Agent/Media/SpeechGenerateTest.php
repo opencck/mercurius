@@ -10,7 +10,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Llm\ModelCatalog\ModelInfo;
 use OpenCCK\App\Agent\Tool\Files\MediaMakeTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -32,7 +32,7 @@ final class SpeechGenerateTest extends AsyncTestCase {
     private const CARD = '{"id":"heygen/heygen-voice-1-turbo","output_modalities":[{"type":"speech","supported_parameters":{"voice":{"type":"enum","values":["nadine","bram"]},"response_format":{"type":"enum","values":["pcm"]}}}]}';
 
     private static function context(): ToolContext {
-        return new ToolContext(3, 9, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+        return new ToolContext(3, 9, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     /** @param list<string> $voice */

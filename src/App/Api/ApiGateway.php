@@ -13,8 +13,8 @@ use Mercurius\Messenger\Websocket\WebsocketChannel;
 use OpenCCK\Domain\Entity\Member;
 
 /**
- * The WebSocket API between a connection and the agent: a participant who came with a key gets their own private chat
- * (`ws:p<id>`) and an identity in the channel, so the agent sees the same participant with the same rights as in
+ * The WebSocket API between a connection and the agent: a member who came with a key gets their own private chat
+ * (`ws:p<id>`) and an identity in the channel, so the agent sees the same member with the same rights as in
  * Telegram; their frames go to the same queues as messages and presses of Telegram.
  *
  * spec: brief/operations.md#второй-канал-websocket-api
@@ -54,13 +54,13 @@ final class ApiGateway {
 
     /** One frame of the client; a frame that is not a message or a press gets an error frame back. */
     public function frame(ApiSession $session, string $frame): void {
-        // spec: brief/operations.md#второй-канал-websocket-api — the key and the participant are checked on every frame:
-        //       a revoked key or a participant who is no longer active is not heard, the connection closes
+        // spec: brief/operations.md#второй-канал-websocket-api — the key and the member are checked on every frame:
+        //       a revoked key or a member who is no longer active is not heard, the connection closes
         if ($session->apiKey !== 0 && !$this->keys->alive($session->apiKey, $session->member->id)) {
             $this->end($session);
             return;
         }
-        // spec: brief/operations.md#второй-канал-websocket-api — a list of the participant's projects or chats
+        // spec: brief/operations.md#второй-канал-websocket-api — a list of the member's projects or chats
         $lists = $this->lists;
         $list = $lists === null ? null : self::listAsked($frame);
         if ($lists !== null && $list !== null) {
@@ -96,7 +96,7 @@ final class ApiGateway {
         return $type === 'projects' || $type === 'chats' ? $type : null;
     }
 
-    /** Whether a participant has a connection open now: a client or the web app that would show a card. */
+    /** Whether a member has a connection open now: a client or the web app that would show a card. */
     public function online(int $memberId): bool {
         foreach ($this->sessions as $session) {
             if ($session->member->id === $memberId) {

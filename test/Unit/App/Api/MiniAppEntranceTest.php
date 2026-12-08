@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The Mini App asks for a one-time code with the signed initData of Telegram: the signature, its age and its one use
- * are checked, and the code goes only to a known participant, bound to the key of their browser.
+ * are checked, and the code goes only to a known member, bound to the key of their browser.
  *
  * spec: brief/connections.md#вход-клиента-без-мессенджеров
  * ref: docs/notes/telegram-mini-apps.md (fetched 2026-12-06) — the check; the vector is the worked example of
@@ -42,7 +42,7 @@ final class MiniAppEntranceTest extends TestCase {
         return new MiniAppEntrance(self::TOKEN, $this->members, new EnrollCodes($this->machines), $this->machines, 'SHA256:' . str_repeat('5', 64), fn(): int => $this->now);
     }
 
-    private function participant(): Member {
+    private function member(): Member {
         $visitor = $this->members->createVisitor('telegram', '279058397', 'Vladislav');
         return $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? $visitor;
     }
@@ -68,8 +68,8 @@ final class MiniAppEntranceTest extends TestCase {
         return http_build_query($fields, '', '&', PHP_QUERY_RFC3986);
     }
 
-    public function testTheSignedSampleGivesTheParticipantACodeBoundToTheirKey(): void {
-        $person = $this->participant();
+    public function testTheSignedSampleGivesTheMemberACodeBoundToTheirKey(): void {
+        $person = $this->member();
         $key = DeviceKey::generate();
 
         [$status, $body] = (new MiniAppEntrance(self::TOKEN, $this->members, $codes = new EnrollCodes($this->machines), $this->machines, 'SHA256:' . str_repeat('5', 64), fn(): int => $this->now))
@@ -84,27 +84,27 @@ final class MiniAppEntranceTest extends TestCase {
     }
 
     public function testAForgedOrChangedSignatureIsRefused(): void {
-        $this->participant();
+        $this->member();
         self::assertSame(401, $this->ask(str_replace('auth_date=1662771648', 'auth_date=1662771649', self::SAMPLE))[0]);
         self::assertSame(401, $this->ask(str_replace('c501b71e', 'd501b71e', self::SAMPLE))[0]);
         self::assertSame(400, $this->ask('user=1&user=2&auth_date=1&hash=' . str_repeat('a', 64))[0], 'a repeated key');
     }
 
     public function testOldInitDataIsRefused(): void {
-        $this->participant();
+        $this->member();
         $this->now = self::SIGNED_AT + 301;
         self::assertSame(401, $this->ask(self::SAMPLE)[0]);
     }
 
     public function testInitDataServesOnce(): void {
-        $this->participant();
+        $this->member();
         $entrance = $this->entrance();
         $once = static fn(MiniAppEntrance $e): int => $e->handle(json_encode(['init_data' => self::SAMPLE, 'key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR), '203.0.113.1')[0];
         self::assertSame(200, $once($entrance));
         self::assertSame(401, $once($entrance), 'the same initData again');
     }
 
-    public function testOnlyAKnownActiveParticipantGetsACode(): void {
+    public function testOnlyAKnownActiveMemberGetsACode(): void {
         self::assertSame(403, $this->ask(self::SAMPLE)[0], 'a Telegram account the agent does not know');
         $this->members->createVisitor('telegram', '279058397', 'Vladislav');
         self::assertSame(403, $this->ask(self::sign(['auth_date' => (string) self::SIGNED_AT, 'user' => '{"id":279058397,"first_name":"V"}']))[0], 'a visitor who is not approved');
@@ -116,7 +116,7 @@ final class MiniAppEntranceTest extends TestCase {
     }
 
     public function testANewCodeReplacesTheEarlierOne(): void {
-        $this->participant();
+        $this->member();
         $first = $this->ask(self::sign(['auth_date' => (string) self::SIGNED_AT, 'query_id' => 'a', 'user' => '{"id":279058397,"first_name":"V"}']))[1]['code'];
         $this->ask(self::sign(['auth_date' => (string) self::SIGNED_AT, 'query_id' => 'b', 'user' => '{"id":279058397,"first_name":"V"}']));
         self::assertIsString($first);
@@ -124,7 +124,7 @@ final class MiniAppEntranceTest extends TestCase {
     }
 
     public function testRequestsAreLimitedPerAddress(): void {
-        $this->participant();
+        $this->member();
         $entrance = $this->entrance();
         $statuses = [];
         for ($i = 0; $i < 12; $i++) {
@@ -135,7 +135,7 @@ final class MiniAppEntranceTest extends TestCase {
     }
 
     public function testABrokenKeyOrBodyIsRefused(): void {
-        $this->participant();
+        $this->member();
         self::assertSame(400, $this->ask(self::SAMPLE, 'not a key')[0]);
         self::assertSame(400, $this->entrance()->handle('not json', '203.0.113.1')[0]);
     }

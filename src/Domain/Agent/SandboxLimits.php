@@ -7,15 +7,15 @@ namespace OpenCCK\Domain\Agent;
 use InvalidArgumentException;
 
 /**
- * A participant's share of the sandbox.
+ * A member's share of the sandbox.
  *
- * spec: brief/agent-loop.md#песочница — per-participant limits inside one sandbox
+ * spec: brief/agent-loop.md#песочница — per-member limits inside one sandbox
  */
 final class SandboxLimits {
-    /** @var positive-int size of the participant's directory */
+    /** @var positive-int size of the member's directory */
     public readonly int $diskBytes;
 
-    /** @var positive-int processes of the participant's user */
+    /** @var positive-int processes of the member's user */
     public readonly int $processes;
 
     /** @var positive-int CPU time per command */

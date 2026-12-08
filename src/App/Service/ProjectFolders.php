@@ -11,8 +11,8 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use RuntimeException;
 
 /**
- * Moves the folder of a project (`projects/<n>`: its skills and files) from the sandbox of one participant to that of
- * another, when the project gets a new owner. Each side is worked by its own participant: one packs the folder and cuts
+ * Moves the folder of a project (`projects/<n>`: its skills and files) from the sandbox of one member to that of
+ * another, when the project gets a new owner. Each side is worked by its own member: one packs the folder and cuts
  * the archive into pieces, the pieces go over one by one, the other puts them together and unpacks; the source is
  * removed only after the copy is in place.
  *
@@ -24,7 +24,7 @@ final class ProjectFolders {
     /** an archive of more pieces than this (about 1 GB) is not moved: the handover is refused with the reason */
     public const MAX_PIECES = 64;
 
-    /** @param Closure(int): ?SandboxLimits $limitsOf the sandbox limits of a participant; null — no sandbox for them */
+    /** @param Closure(int): ?SandboxLimits $limitsOf the sandbox limits of a member; null — no sandbox for them */
     public function __construct(
         private readonly Sandbox $sandbox,
         private readonly Closure $limitsOf,
@@ -48,7 +48,7 @@ final class ProjectFolders {
         $source = ($this->limitsOf)($from);
         $target = ($this->limitsOf)($to);
         if ($source === null || $target === null) {
-            throw new RuntimeException('no sandbox for one of the two participants');
+            throw new RuntimeException('no sandbox for one of the two members');
         }
         // the paths are made of the project's number alone
         $dir = 'projects/' . $project;

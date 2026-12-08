@@ -9,7 +9,7 @@ use OpenCCK\Sandbox\Workspace;
 use PHPUnit\Framework\TestCase;
 
 final class WorkspaceTest extends TestCase {
-    public function testParticipantNaming(): void {
+    public function testMemberNaming(): void {
         $workspace = new Workspace();
 
         self::assertSame('p7', $workspace->user(7));

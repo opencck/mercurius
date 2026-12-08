@@ -11,8 +11,8 @@ use OpenCCK\Infrastructure\Config\MediaSettings;
 use function Mercurius\I18n\t;
 
 /**
- * The way a participant's files are handled: their own choice over the owner's defaults (MEDIA_AUTO, the order of the
- * model lists, the owner's principles). The model a participant prefers is only one of the owner's for that kind.
+ * The way a member's files are handled: their own choice over the owner's defaults (MEDIA_AUTO, the order of the
+ * model lists, the owner's principles). The model a member prefers is only one of the owner's for that kind.
  *
  * spec: brief/internet.md#как-влияют-пользователи — how users influence it; the owner's settings are only the default
  */
@@ -26,7 +26,7 @@ final class MediaPrefs {
     ) {}
 
     /**
-     * The models to try for a model kind, in order: the one asked for, the participant's preferred, then the owner's
+     * The models to try for a model kind, in order: the one asked for, the member's preferred, then the owner's
      * list; only the owner's models, each once.
      *
      * @return list<string>
@@ -37,7 +37,7 @@ final class MediaPrefs {
         return array_values(array_unique([...$order, ...$list]));
     }
 
-    /** The participant's way for the kind, with the owner's default filled in. */
+    /** The member's way for the kind, with the owner's default filled in. */
     public function of(int $memberId, string $kind): MediaPref {
         $own = $this->repository->of($memberId)[$kind] ?? new MediaPref($kind);
         return new MediaPref($kind, $own->mode ?? (in_array($kind, $this->settings->auto, true) ? 'auto' : 'demand'), $own->model, $own->rules);
@@ -72,7 +72,7 @@ final class MediaPrefs {
         return null;
     }
 
-    /** The owner's models and principles and the participant's way, per kind — for the agent and for show. */
+    /** The owner's models and principles and the member's way, per kind — for the agent and for show. */
     public function describe(int $memberId): string {
         $lines = [];
         foreach (MediaPref::KINDS as $kind) {

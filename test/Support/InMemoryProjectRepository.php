@@ -101,7 +101,7 @@ final class InMemoryProjectRepository implements ProjectRepository {
         return true;
     }
 
-    /** @var array<int, array<int, string>> project => participant => access */
+    /** @var array<int, array<int, string>> project => member => access */
     private array $members = [];
 
     public function share(int $projectId, int $memberId, string $access, ?int $by): void {

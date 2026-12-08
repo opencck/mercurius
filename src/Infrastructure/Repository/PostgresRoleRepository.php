@@ -15,7 +15,7 @@ final class PostgresRoleRepository implements RoleRepository {
 
     public function all(): array {
         $roles = [];
-        foreach ($this->db->query('SELECT name, title, position, array_to_json(permissions)::text AS permissions, policy::text AS policy FROM participant_roles ORDER BY position, name') as $row) {
+        foreach ($this->db->query('SELECT name, title, position, array_to_json(permissions)::text AS permissions, policy::text AS policy FROM roles ORDER BY position, name') as $row) {
             $name = $row['name'] ?? null;
             $title = $row['title'] ?? null;
             $position = $row['position'] ?? null;
@@ -29,7 +29,7 @@ final class PostgresRoleRepository implements RoleRepository {
 
     public function save(string $name, string $title, int $position, array $permissions, array $policy): void {
         $this->db->execute(
-            'INSERT INTO participant_roles (name, title, position, permissions, policy) VALUES (?, ?, ?, ?::text[], ?::jsonb)
+            'INSERT INTO roles (name, title, position, permissions, policy) VALUES (?, ?, ?, ?::text[], ?::jsonb)
              ON CONFLICT (name) DO UPDATE SET title = excluded.title, position = excluded.position, permissions = excluded.permissions, policy = excluded.policy',
             [$name, $title, $position, '{' . implode(',', $permissions) . '}', json_encode((object) $policy, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
         );
@@ -37,7 +37,7 @@ final class PostgresRoleRepository implements RoleRepository {
 
     public function remove(string $name): bool {
         return $this->db->execute(
-            'DELETE FROM participant_roles WHERE name = ? AND NOT EXISTS (SELECT 1 FROM members WHERE role = ?)',
+            'DELETE FROM roles WHERE name = ? AND NOT EXISTS (SELECT 1 FROM members WHERE role = ?)',
             [$name, $name],
         )->getRowCount() === 1;
     }

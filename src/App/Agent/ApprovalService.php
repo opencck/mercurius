@@ -64,7 +64,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         private readonly AgentEvents $events = new NullEvents(),
     ) {}
 
-    private ?string $participantChannel = null;
+    private ?string $memberChannel = null;
     private ?\OpenCCK\Domain\Repository\RunRepository $runs = null;
 
     /** The runs, to know the conversation a grant "for this conversation" lasts for and whether the run read outside data. */
@@ -78,7 +78,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     }
 
     public function request(Run $run, ValidatedCall $call, Member $member, ?Member $decider = null): void {
-        // spec: brief/skills-mcp.md#ящики-участников-и-проектов — the card of a participant's own thing goes to that participant
+        // spec: brief/skills-mcp.md#ящики-участников-и-проектов — the card of a member's own thing goes to that member
         $chat = $decider === null ? OwnerDirectory::chat($this->ownerChatId) : $this->privateChat($decider);
         $args = $call->args ?? [];
         // spec: brief/agent-loop.md#разрешения-навсегда — every action has a key: its own, else "any call of this tool"
@@ -187,24 +187,24 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
 
     /** Sends the active grants with a revoke button each; false when there are none. */
     /**
-     * The channel where people have private chats: a card for a participant goes there.
+     * The channel where people have private chats: a card for a member goes there.
      *
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов
      */
-    public function useParticipantCards(string $channelName): void {
-        $this->participantChannel = $channelName;
+    public function useMemberCards(string $channelName): void {
+        $this->memberChannel = $channelName;
     }
 
     /** The private chat of a person; an agent and a person with no chat have none. */
     private function privateChat(Member $decider): ?string {
-        if ($this->participantChannel === null || $decider->isAgent()) {
+        if ($this->memberChannel === null || $decider->isAgent()) {
             return null;
         }
-        return \OpenCCK\App\Service\HomeChannel::chatOf($this->participantChannel, $this->members->externalId($decider->id, $this->participantChannel));
+        return \OpenCCK\App\Service\HomeChannel::chatOf($this->memberChannel, $this->members->externalId($decider->id, $this->memberChannel));
     }
 
     /**
-     * A press on a card that was sent to a participant, in the private chat it was sent to: theirs to make.
+     * A press on a card that was sent to a member, in the private chat it was sent to: theirs to make.
      *
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов — the owner of a mailbox confirms what is sent from it
      */
@@ -285,7 +285,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             return;
         }
         if ($match[2] === 'n' || $match[2] === 'm') {
-            // spec: brief/agent-loop.md#запреты — a ban of the participant who asked, as a grant from a card would be;
+            // spec: brief/agent-loop.md#запреты — a ban of the member who asked, as a grant from a card would be;
             //       it is lifted from the list, not from a card
             $key = $match[2] === 'm' ? ($decided->wideKey ?? $decided->grantKey) : $decided->grantKey;
             if ($key !== null) {

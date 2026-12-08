@@ -58,16 +58,18 @@ final class BanList implements CallbackHandler {
     /** @param list<string> $parts the words of the command: an area, then what */
     private function set(Member $who, array $parts): string {
         $kind = strtolower($parts[0] ?? '');
+        // the old word of the command, accepted for one release
+        $kind = $kind === 'participant' ? 'member' : $kind;
         $target = $parts[1] ?? '';
-        $memberId = $kind === 'participant' ? $this->participant($target) : null;
+        $memberId = $kind === 'member' ? $this->member($target) : null;
         $area = match ($kind) {
-            'all', 'participant' => '',
+            'all', 'member' => '',
             'project' => $this->project($who, $target),
             'job' => ctype_digit($target) ? 'job:' . (int) $target : null,
             default => null,
         };
         $rest = array_slice($parts, $kind === 'all' ? 1 : 2);
-        if (($kind === 'participant' && $memberId === null) || $area === null || $rest === []) {
+        if (($kind === 'member' && $memberId === null) || $area === null || $rest === []) {
             return t('agent.bans.usage');
         }
         // spec: brief/agent-loop.md#запреты — the owner of a project bans in their project only
@@ -79,7 +81,7 @@ final class BanList implements CallbackHandler {
             return t('agent.bans.usage');
         }
         $ban = $this->approvals->addBan($memberId, $area, $key, null, $who->id);
-        $this->logger->info('Ban saved by command', ['ban' => $ban->id, 'area' => $area, 'participant' => $memberId]);
+        $this->logger->info('Ban saved by command', ['ban' => $ban->id, 'area' => $area, 'member' => $memberId]);
         return sprintf(t('agent.bans.set'), $ban->id, GrantKeys::label($key), $this->scope($ban));
     }
 
@@ -133,7 +135,7 @@ final class BanList implements CallbackHandler {
         return $setter === null || !$setter->isOwner();
     }
 
-    /** Whether a participant sees a ban in their list: the owner of the agent all, the owner of a project those of it. */
+    /** Whether a member sees a ban in their list: the owner of the agent all, the owner of a project those of it. */
     private function sees(Member $who, Ban $ban): bool {
         if ($who->isOwner()) {
             return true;
@@ -176,14 +178,14 @@ final class BanList implements CallbackHandler {
 
     private function scope(Ban $ban): string {
         return match (true) {
-            $ban->memberId !== null => sprintf(t('agent.bans.scope_participant'), $this->members->find($ban->memberId)->displayName ?? ('#' . $ban->memberId)),
+            $ban->memberId !== null => sprintf(t('agent.bans.scope_member'), $this->members->find($ban->memberId)->displayName ?? ('#' . $ban->memberId)),
             str_starts_with($ban->area, 'project:') => sprintf(t('agent.bans.scope_project'), $this->projects?->find((int) substr($ban->area, 8))->name ?? $ban->area),
             str_starts_with($ban->area, 'job:') => sprintf(t('agent.bans.scope_job'), substr($ban->area, 4)),
             default => t('agent.bans.scope_all'),
         };
     }
 
-    private function participant(string $who): ?int {
+    private function member(string $who): ?int {
         $id = ltrim($who, '#');
         if (ctype_digit($id)) {
             return $this->members->find((int) $id)?->id;
@@ -196,7 +198,7 @@ final class BanList implements CallbackHandler {
         return null;
     }
 
-    /** "project:N" of a project the participant sees, by number or a one-word name; null — none. */
+    /** "project:N" of a project the member sees, by number or a one-word name; null — none. */
     private function project(Member $who, string $name): ?string {
         $project = ctype_digit($name) ? $this->projects?->find((int) $name) : $this->projects?->byName($name, Project::scopeOf($who));
         return $project === null || !$project->visibleTo($who) ? null : 'project:' . $project->id;

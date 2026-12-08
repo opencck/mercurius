@@ -17,7 +17,7 @@ use OpenCCK\CommandPolicy\CmdCommandClassifier;
 use OpenCCK\CommandPolicy\PowerShellCommandClassifier;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
@@ -78,8 +78,8 @@ final class MachineRunToolTest extends AsyncTestCase {
         return $m;
     }
 
-    private function policy(string $context): ParticipantPolicy {
-        return (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext($context);
+    private function policy(string $context): MemberPolicy {
+        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext($context);
     }
 
     /**
@@ -230,7 +230,7 @@ final class MachineRunToolTest extends AsyncTestCase {
         self::assertIsString($this->prepare(['machine' => 'sleepy', 'shell' => 'bash', 'command' => 'ls']), 'not on the line');
     }
 
-    /** spec: Б7 — the output of another participant's machine marks the run; its holder decides */
+    /** spec: Б7 — the output of another member's machine marks the run; its holder decides */
     public function testAnotherHoldersMachineIsDecidedByItsHolderAndMarksTheRun(): void {
         $m = $this->machine($this->roman, 5, 'romans-pc');
         $mine = $this->machine($this->owner, 5, 'owners-pc');

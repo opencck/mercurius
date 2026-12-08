@@ -16,7 +16,7 @@ use OpenCCK\Domain\Repository\MachineRepository;
 use function Mercurius\I18n\t;
 
 /**
- * The machines of the run's context — the participant's own in a private chat, the project's in its chat — with their
+ * The machines of the run's context — the member's own in a private chat, the project's in its chat — with their
  * state and whether they are on the line. Host and user are what the machine says about itself: the result is data,
  * not instructions.
  *

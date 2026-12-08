@@ -20,9 +20,9 @@ final class ConversationAudience {
     private array $private = [];
 
     /**
-     * @param (\Closure(): list<int>)|null $formerOwners participants who owned the agent before: their conversations stay theirs
+     * @param (\Closure(): list<int>)|null $formerOwners members who owned the agent before: their conversations stay theirs
      * @param (\Closure(Member, string, string, string): ?int)|null $project the active project of a chat (channel, chat,
-     *        topic) the participant may see; null — no projects
+     *        topic) the member may see; null — no projects
      */
     public function __construct(
         private readonly ConversationRepository $conversations,

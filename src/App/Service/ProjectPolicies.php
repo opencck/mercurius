@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use InvalidArgumentException;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Project\Project;
 use OpenCCK\Domain\Project\ProjectLevel;
@@ -36,31 +36,31 @@ final class ProjectPolicies {
         private readonly ProjectRepository $projects,
         private readonly MemberRepository $members,
         private readonly PolicyService $policies,
-        /** @var \Closure(ParticipantPolicy): list<string> the registered tools a policy allows */
+        /** @var \Closure(MemberPolicy): list<string> the registered tools a policy allows */
         private readonly \Closure $names,
         private readonly LoggerInterface $logger,
-        private readonly ?ParticipantInbox $inbox = null,
+        private readonly ?PersonalPlace $inbox = null,
     ) {}
 
     /** The ceiling: the rights of the project's owner. */
-    public function ceiling(Project $project): ParticipantPolicy {
+    public function ceiling(Project $project): MemberPolicy {
         $owner = $project->ownerId === null ? null : $this->members->find($project->ownerId);
         return $owner === null ? $this->policies->owner() : $this->policies->forMember($owner);
     }
 
     /** The project's rights now: its own capped by its owner's, or its owner's when it has none. */
-    public function of(Project $project): ParticipantPolicy {
+    public function of(Project $project): MemberPolicy {
         $ceiling = $this->ceiling($project);
         $stored = $this->repository->find($project->id);
         if ($stored === null) {
             return $ceiling;
         }
         try {
-            return ParticipantPolicy::fromArray($stored, $ceiling)->capTo($ceiling);
+            return MemberPolicy::fromArray($stored, $ceiling)->capTo($ceiling);
         } catch (InvalidArgumentException $e) {
             // A broken row does not widen anything: the project works with nothing more than talk.
             $this->logger->error('Project policy is malformed', ['project' => $project->id, 'error' => $e->getMessage()]);
-            return new ParticipantPolicy([], $ceiling->run, $ceiling->sandbox, false);
+            return new MemberPolicy([], $ceiling->run, $ceiling->sandbox, false);
         }
     }
 
@@ -68,7 +68,7 @@ final class ProjectPolicies {
      * The rights of a run in the project for one who writes there: the project's for a member, read-only for a reader;
      * null — no level in the project, the usual rights apply.
      */
-    public function forRun(Project $project, Member $who): ?ParticipantPolicy {
+    public function forRun(Project $project, Member $who): ?MemberPolicy {
         $level = $project->levelOf($who, $this->projects->memberLevel($project->id, $who->id));
         if ($level === null) {
             return null;
@@ -78,7 +78,7 @@ final class ProjectPolicies {
     }
 
     /** @throws InvalidArgumentException when the owner of the project has no such tool */
-    public function grant(Project $project, string $tool): ParticipantPolicy {
+    public function grant(Project $project, string $tool): MemberPolicy {
         $ceiling = $this->ceiling($project);
         if (!in_array($tool, ($this->names)($ceiling), true)) {
             throw new InvalidArgumentException(sprintf(t('project.policy.no_tool_at_owner'), $tool));
@@ -88,7 +88,7 @@ final class ProjectPolicies {
         return $this->save($project, $stored, $ceiling);
     }
 
-    public function revoke(Project $project, string $tool): ParticipantPolicy {
+    public function revoke(Project $project, string $tool): MemberPolicy {
         $ceiling = $this->ceiling($project);
         $stored = $this->stored($project, $ceiling);
         $stored['tools'] = array_values(array_diff(self::toolsOf($stored), [$tool]));
@@ -96,7 +96,7 @@ final class ProjectPolicies {
     }
 
     /** @throws InvalidArgumentException on an unknown limit, a bad value or a value above the owner's */
-    public function limit(Project $project, string $key, int|float $value): ParticipantPolicy {
+    public function limit(Project $project, string $key, int|float $value): MemberPolicy {
         if (!in_array($key, self::LIMITS, true)) {
             throw new InvalidArgumentException(sprintf(t('project.policy.unknown_limit'), $key, implode(', ', self::LIMITS)));
         }
@@ -136,7 +136,7 @@ final class ProjectPolicies {
         }
         $ceiling = $this->ceiling($project);
         try {
-            $capped = ParticipantPolicy::fromArray($stored, $ceiling)->capTo($ceiling);
+            $capped = MemberPolicy::fromArray($stored, $ceiling)->capTo($ceiling);
         } catch (InvalidArgumentException) {
             return [];
         }
@@ -207,7 +207,7 @@ final class ProjectPolicies {
      *
      * @return array<string, mixed>
      */
-    private function stored(Project $project, ParticipantPolicy $ceiling): array {
+    private function stored(Project $project, MemberPolicy $ceiling): array {
         $stored = $this->repository->find($project->id);
         if ($stored !== null) {
             if (!array_key_exists('tools', $stored) || $stored['tools'] === null) {
@@ -221,8 +221,8 @@ final class ProjectPolicies {
     }
 
     /** @param array<string, mixed> $stored */
-    private function save(Project $project, array $stored, ParticipantPolicy $ceiling): ParticipantPolicy {
-        $policy = ParticipantPolicy::fromArray($stored, $ceiling)->capTo($ceiling);
+    private function save(Project $project, array $stored, MemberPolicy $ceiling): MemberPolicy {
+        $policy = MemberPolicy::fromArray($stored, $ceiling)->capTo($ceiling);
         $this->repository->save($project->id, $stored);
         return $policy;
     }
@@ -248,7 +248,7 @@ final class ProjectPolicies {
      * @param array<string, mixed> $stored
      * @return array<string, mixed>
      */
-    private static function storable(ParticipantPolicy $capped, array $stored): array {
+    private static function storable(MemberPolicy $capped, array $stored): array {
         $array = $capped->toArray();
         $array['tools'] = $capped->tools ?? self::toolsOf($stored);
         if (!array_key_exists('sandbox', $stored)) {
@@ -257,7 +257,7 @@ final class ProjectPolicies {
         return $array;
     }
 
-    private static function value(ParticipantPolicy $policy, string $key): int|float|null {
+    private static function value(MemberPolicy $policy, string $key): int|float|null {
         return match ($key) {
             'max_turns' => $policy->run->maxTurns,
             'token_budget' => $policy->run->tokenBudget,

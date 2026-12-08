@@ -67,13 +67,13 @@ final class PolicyServiceTest extends TestCase {
     }
 
     public function testToolsOfAPowerStayOutOfARoleWithoutIt(): void {
-        // spec: brief/participants.md#свои-роли — publishing and managing participants are permissions of a role
-        $this->repository->save(2, ['tools' => ['channel_post', 'participants', 'web_search']]);
+        // spec: brief/participants.md#свои-роли — publishing and managing members are permissions of a role
+        $this->repository->save(2, ['tools' => ['channel_post', 'members', 'web_search']]);
 
         self::assertSame(['web_search'], $this->service->forMember($this->member(Role::user()))->tools);
-        $manager = Role::define('manager', '', 15, [Permission::Tools, Permission::Publish, Permission::Participants]);
+        $manager = Role::define('manager', '', 15, [Permission::Tools, Permission::Publish, Permission::Members]);
         try {
-            self::assertSame(['channel_post', 'participants', 'web_search'], $this->service->forMember($this->member($manager))->tools);
+            self::assertSame(['channel_post', 'members', 'web_search'], $this->service->forMember($this->member($manager))->tools);
         } finally {
             Role::reset();
         }
@@ -81,7 +81,7 @@ final class PolicyServiceTest extends TestCase {
 
     /** spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить — a tool the owner gives only with a permission */
     public function testThePermissionAToolComesWith(): void {
-        self::assertSame(Permission::Participants, PolicyService::permissionOf('set_participant_policy'));
+        self::assertSame(Permission::Members, PolicyService::permissionOf('set_member_policy'));
         self::assertSame(Permission::Mail, PolicyService::permissionOf('mcp_mail_mail_send'));
         self::assertNull(PolicyService::permissionOf('read_file'));
     }

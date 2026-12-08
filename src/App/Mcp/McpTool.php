@@ -52,7 +52,7 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
     private ?Closure $now = null;
 
     /**
-     * The sandbox of the participants: a file the server returns is kept in inbox/, a path in files goes as content.
+     * The sandbox of the members: a file the server returns is kept in inbox/, a path in files goes as content.
      *
      * spec: brief/skills-mcp.md#почта-встроенный-mcp-сервер — an attachment of a letter in the sandbox, files of a letter from it
      *
@@ -160,7 +160,7 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
     }
 
     /**
-     * Keeps the files of an answer in inbox/<day>/ of the participant, under free names; returns the lines about them.
+     * Keeps the files of an answer in inbox/<day>/ of the member, under free names; returns the lines about them.
      *
      * @param list<array{name: string, type: string, bytes: string}> $files
      */

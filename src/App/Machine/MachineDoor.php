@@ -27,7 +27,7 @@ use function Amp\Socket\listen;
 /**
  * The door of the sandbox to the network of a machine: SOCKS5, CONNECT only, login and password only (RFC 1929). The
  * login names door credentials (`d<number>`), the password is checked against their hash. On every connection the
- * credentials must be live, their participant active, the machine active, on the line and still in their context, and
+ * credentials must be live, their member active, the machine active, on the line and still in their context, and
  * the direction open for that context (a forward — exactly its own); then a stream to the machine carries the bytes and
  * the connection is in the command journal.
  *
@@ -62,7 +62,7 @@ final class MachineDoor {
         private readonly MemberRepository $members,
         private readonly CommandAuditRepository $audit,
         private readonly LoggerInterface $logger,
-        /** whether a participant still belongs to a project (owner, member or owner of the agent); null — no projects */
+        /** whether a member still belongs to a project (owner, member or owner of the agent); null — no projects */
         private readonly ?\Closure $inProject = null,
         /** the time now, seconds; null — the clock of the system */
         private readonly ?\Closure $clock = null,
@@ -70,7 +70,7 @@ final class MachineDoor {
 
     /**
      * The check of membership the door needs for keys of a project: the owner of the agent, the owner of the project or
-     * a participant it is shared with. Without it every project key is refused.
+     * a member it is shared with. Without it every project key is refused.
      *
      * spec: brief/connections.md#сеть-через-машину
      *
@@ -172,7 +172,7 @@ final class MachineDoor {
         $length = $take(1);
         $password = $length === null ? null : $take(ord($length));
         $key = $login === null || $password === null ? null : $this->key($login, $password);
-        // no lockout: a password of 256 bits cannot be guessed, and a lockout would let one participant shut the door
+        // no lockout: a password of 256 bits cannot be guessed, and a lockout would let one member shut the door
         // for all of them (they share the address of the sandbox)
         if ($key === null) {
             $this->failed(self::host((string) $client->getRemoteAddress()));
@@ -324,7 +324,7 @@ final class MachineDoor {
         if ($member === null || $member->status !== MemberStatus::Active) {
             return null;
         }
-        // a participant who left the project keeps no way into its machines
+        // a member who left the project keeps no way into its machines
         if (preg_match('~^project:(\d+)$~', $key->context, $m) === 1 && ($this->inProject === null || ($this->inProject)($key->memberId, (int) $m[1]) !== true)) {
             return null;
         }

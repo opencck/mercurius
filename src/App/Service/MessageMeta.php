@@ -54,7 +54,7 @@ final class MessageMeta {
     /**
      * Whether the message was forwarded: its text is what someone else wrote.
      *
-     * spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the participant's own words
+     * spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the member's own words
      */
     public static function forwarded(IncomingMessage $message): bool {
         return $message->forwarded;

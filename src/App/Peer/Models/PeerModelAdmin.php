@@ -33,7 +33,7 @@ final class PeerModelAdmin {
     /**
      * @param Closure(): list<string> $connected the providers of the installation that have a key or a module now
      * @param Closure(string): ?string $neighbour the fingerprint of a neighbour by its name, whether it is let in or not
-     * @param ?Closure(?int, ?string): void $changed tells the receivers of a participant or a role (both null — every
+     * @param ?Closure(?int, ?string): void $changed tells the receivers of a member or a role (both null — every
      *        agent) to read their lists again
      * @param ?Closure(Member, string, string): int $rename renames a neighbour and its provider: how many places changed
      * @param ?Closure(string, string): ?array<array-key, mixed> $usageAt the answer of a neighbour to ModelUsage
@@ -96,7 +96,7 @@ final class PeerModelAdmin {
     }
 
     /**
-     * The limit of a participant or a role from "usd=… tokens=… period=day|week|month"; "-" takes it off. The period
+     * The limit of a member or a role from "usd=… tokens=… period=day|week|month"; "-" takes it off. The period
      * is a day unless named.
      *
      * @throws DomainException
@@ -243,7 +243,7 @@ final class PeerModelAdmin {
     /**
      * A receiver: an agent let in, by name, or a role.
      *
-     * @return array{?Member, ?string, string} the participant, the role, how to name them
+     * @return array{?Member, ?string, string} the member, the role, how to name them
      * @throws DomainException
      */
     private function target(string $target): array {
@@ -297,7 +297,7 @@ final class PeerModelAdmin {
         };
     }
 
-    /** Whether a participant or a role is given a model nobody pays for: a subscription or a neighbour's free one. */
+    /** Whether a member or a role is given a model nobody pays for: a subscription or a neighbour's free one. */
     private function givesUnpriced(?int $member, ?string $role): bool {
         foreach ($this->shares->all() as $grant) {
             if ($grant['member'] === $member && $grant['role'] === $role

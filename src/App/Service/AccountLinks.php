@@ -24,8 +24,8 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * One person in several messengers is one participant: /link gives a one-time code, /link <code> in another messenger
- * gives that account to whoever issued the code; a participant who already held the account is merged in. A link that
+ * One person in several messengers is one member: /link gives a one-time code, /link <code> in another messenger
+ * gives that account to whoever issued the code; a member who already held the account is merged in. A link that
  * touches an owner waits for an owner's card: the code may have leaked, and the account would get every right of the
  * owner. Nothing here knows a messenger: an account is a channel and an id.
  *
@@ -43,8 +43,8 @@ final class AccountLinks implements CallbackHandler {
 
     /**
      * @param OwnerDirectory|string $owners where an owner's card goes
-     * @param (Closure(int): string)|null $readPersonal the personal memory file of a participant ('' — none)
-     * @param (Closure(int, string): void)|null $appendPersonal adds a text to the personal memory file of a participant
+     * @param (Closure(int): string)|null $readPersonal the personal memory file of a member ('' — none)
+     * @param (Closure(int, string): void)|null $appendPersonal adds a text to the personal memory file of a member
      */
     public function __construct(
         private readonly MemberRepository $members,
@@ -55,7 +55,7 @@ final class AccountLinks implements CallbackHandler {
         private readonly ?Closure $readPersonal = null,
         private readonly ?Closure $appendPersonal = null,
         private readonly LoggerInterface $logger = new NullLogger(),
-        /** the owner's accounts from .env: never unlinked, and their participant is never merged away */
+        /** the owner's accounts from .env: never unlinked, and their member is never merged away */
         private readonly ?OwnerAccounts $configured = null,
     ) {}
 
@@ -188,7 +188,7 @@ final class AccountLinks implements CallbackHandler {
         return sprintf(t('self.channels.identities_all'), implode('; ', $all));
     }
 
-    /** The account passes to the issuer; its former participant merges in — into an owner, never out of one. */
+    /** The account passes to the issuer; its former member merges in — into an owner, never out of one. */
     private function link(Member $issuer, string $channel, string $externalId): string {
         $holder = $this->members->findByIdentity($channel, $externalId);
         if ($holder === null) {
@@ -201,15 +201,15 @@ final class AccountLinks implements CallbackHandler {
         if ($holder->id === $issuer->id) {
             return t('link.already');
         }
-        // the participant of the accounts from .env stays: the start, the A2A key and the jobs of the owner hold its number
-        // of two such participants, the one of the first account from .env (the first owner) stays
+        // the member of the accounts from .env stays: the start, the A2A key and the jobs of the owner hold its number
+        // of two such members, the one of the first account from .env (the first owner) stays
         [$stays, $leaves] = $this->anchor($holder) < $this->anchor($issuer) ? [$holder, $issuer] : [$issuer, $holder];
         $read = $this->readPersonal;
         $memory = $read === null ? '' : self::quietly(static fn(): string => $read($leaves->id), '');
         try {
             $report = $this->merge->merge($leaves->id, $stays->id, self::higher($stays->role, $leaves->role), $stays->status === MemberStatus::Active || $leaves->status === MemberStatus::Active ? MemberStatus::Active : $stays->status);
         } catch (Throwable $e) {
-            $this->logger->warning('Participants were not merged', ['from' => $leaves->id, 'into' => $stays->id, 'error' => $e->getMessage()]);
+            $this->logger->warning('Members were not merged', ['from' => $leaves->id, 'into' => $stays->id, 'error' => $e->getMessage()]);
             return t('link.failed');
         }
         $append = $this->appendPersonal;
@@ -221,7 +221,7 @@ final class AccountLinks implements CallbackHandler {
             $this->owners->forget();
         }
         $this->links->log($stays->id, 'merge', $channel, $externalId, $leaves->id, $report);
-        $this->logger->notice('Participants were merged', ['from' => $leaves->id, 'into' => $stays->id, 'renamed' => count($report['renamed'])]);
+        $this->logger->notice('Members were merged', ['from' => $leaves->id, 'into' => $stays->id, 'renamed' => count($report['renamed'])]);
         $text = sprintf(t('link.merged'), self::messenger($channel), self::nameOf($leaves));
         $this->tellOthers($stays->id, $channel, $text);
         return $text;
@@ -251,7 +251,7 @@ final class AccountLinks implements CallbackHandler {
         }
     }
 
-    /** The place of the participant's first account in the order of .env; PHP_INT_MAX — none of theirs is there. */
+    /** The place of the member's first account in the order of .env; PHP_INT_MAX — none of theirs is there. */
     private function anchor(Member $member): int {
         if ($this->configured === null) {
             return PHP_INT_MAX;

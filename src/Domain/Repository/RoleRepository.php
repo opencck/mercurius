@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 /**
- * The owner's list of roles of participants.
+ * The owner's list of roles of members.
  *
  * spec: brief/participants.md#свои-роли
  */
@@ -21,6 +21,6 @@ interface RoleRepository {
      */
     public function save(string $name, string $title, int $position, array $permissions, array $policy): void;
 
-    /** Removes a role no participant has; false when someone has it or there is no such role. */
+    /** Removes a role no member has; false when someone has it or there is no such role. */
     public function remove(string $name): bool;
 }

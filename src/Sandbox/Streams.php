@@ -9,8 +9,8 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use function Mercurius\I18n\t;
 
 /**
- * Long-lived processes of participants behind the executor: spawn, send to stdin, receive stdout by long polling,
- * close. A session belongs to the participant who spawned it; there are at most a few per participant; one nobody
+ * Long-lived processes of members behind the executor: spawn, send to stdin, receive stdout by long polling,
+ * close. A session belongs to the member who spawned it; there are at most a few per member; one nobody
  * touched for half an hour is killed, and so is one that ended and was read.
  *
  * spec: brief/agent-loop.md#песочница — the streaming API of the executor (stdio MCP servers run on it)

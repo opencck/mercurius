@@ -9,7 +9,7 @@ use OpenCCK\Domain\Ssh\SshKey;
 use PHPUnit\Framework\TestCase;
 
 /**
- * spec: brief/servers.md#ключи-ssh-в-песочнице — the keys of a participant's ~/.ssh with their fingerprints and the
+ * spec: brief/servers.md#ключи-ssh-в-песочнице — the keys of a member's ~/.ssh with their fingerprints and the
  * secret that holds a key's passphrase
  */
 abstract class SshKeyStoreContract extends TestCase {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use InvalidArgumentException;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Role;
@@ -151,7 +151,7 @@ final class RoleCatalog {
                 /** @psalm-suppress MixedAssignment a value of the template is any of its JSON types, checked just below */
                 $policy[$field] = self::policyValue($field, $value);
                 // a bad field or value is refused here, before it is kept
-                ParticipantPolicy::fromArray($policy, new ParticipantPolicy([], new RunLimits(1, 1, 1, 1), null, false));
+                MemberPolicy::fromArray($policy, new MemberPolicy([], new RunLimits(1, 1, 1, 1), null, false));
         }
         if (in_array(Permission::Owner->value, $permissions, true) && !$role->isOwner() && $this->agents !== null && ($this->agents)($name)) {
             throw new InvalidArgumentException(t('roles.agent_owner'));

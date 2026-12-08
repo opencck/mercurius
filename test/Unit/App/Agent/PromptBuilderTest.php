@@ -21,7 +21,7 @@ final class PromptBuilderTest extends TestCase {
         self::assertStringContainsString('Диалог начат: 2026-11-16 10:00 UTC.', $prompt);
     }
 
-    public function testParticipantWithoutNameAndOtherRole(): void {
+    public function testMemberWithoutNameAndOtherRole(): void {
         $prompt = PromptBuilder::system(new Member(2, MemberType::Agent, Role::user(), null), new DateTimeImmutable('2026-11-16 10:00:00+00:00'));
 
         self::assertStringContainsString('Собеседник: другой агент без имени, пользователь.', $prompt);

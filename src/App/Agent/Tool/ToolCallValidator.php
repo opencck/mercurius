@@ -7,7 +7,7 @@ namespace OpenCCK\App\Agent\Tool;
 use JsonException;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 
 use function Mercurius\I18n\t;
 
@@ -29,7 +29,7 @@ final class ToolCallValidator {
      * @param list<ToolCall> $calls
      * @param list<string> $takenIds call ids already used earlier in the run
      */
-    public function validate(array $calls, ParticipantPolicy $policy, array $takenIds = []): ValidationOutcome {
+    public function validate(array $calls, MemberPolicy $policy, array $takenIds = []): ValidationOutcome {
         $taken = array_fill_keys($takenIds, true);
         $seen = [];
         $truncated = false;
@@ -77,7 +77,7 @@ final class ToolCallValidator {
     }
 
     /** @param array<string, string> $seen */
-    private function check(ToolCall $call, string $json, ParticipantPolicy $policy, array &$seen, bool &$truncated): ValidatedCall {
+    private function check(ToolCall $call, string $json, MemberPolicy $policy, array &$seen, bool &$truncated): ValidatedCall {
         $id = $call->id;
         $tool = $this->registry->allows($policy, $call->name) ? $this->registry->get($call->name, $policy) : null;
         if ($tool === null) {
@@ -176,14 +176,14 @@ final class ToolCallValidator {
         return new ValidatedCall($call, $tool, $args, $error, DangerClass::Read);
     }
 
-    private function unknown(string $name, ParticipantPolicy $policy): string {
+    private function unknown(string $name, MemberPolicy $policy): string {
         $names = $this->registry->names($policy);
         return sprintf(
             t('tool.tool_call_validator.neizvestnyy_instrument'),
             mb_substr($name, 0, 64),
             $names === [] ? t('tool.tool_call_validator.instrumenty_seychas_nedostupny') : t('tool.tool_call_validator.dostupny') . implode(', ', $names) . '.',
         )
-            // a participant with few tools: the way to the one that is missing is to ask the owner, not to call it again.
+            // a member with few tools: the way to the one that is missing is to ask the owner, not to call it again.
             // Whether the named tool exists is not said: that is for the owner's card
             // spec: brief/network.md#участник-просит-инструмент
             . (in_array('request_tool', $names, true) ? t('tool.tool_call_validator.ask_owner') : '');

@@ -210,7 +210,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         }
     }
     /**
-     * The working folders of all participants as tar.gz into $file, streamed: for the archive of the agent.
+     * The working folders of all members as tar.gz into $file, streamed: for the archive of the agent.
      *
      * spec: brief/operations.md#экспорт-и-импорт-агента — the working folders go into the archive through the executor
      * @throws SandboxFailure

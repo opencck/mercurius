@@ -31,20 +31,20 @@ final class SpendGuard {
     /**
      * Why no more model calls may start now; null while within the caps.
      *
-     * @param float $participantCap USD a UTC day of this participant may cost (their policy); 0 — no cap of their own
+     * @param float $memberCap USD a UTC day of this member may cost (their policy); 0 — no cap of their own
      *
-     * spec: brief/participants.md#несколько-пользователей — each participant has their own spend and cap
+     * spec: brief/participants.md#несколько-пользователей — each member has their own spend and cap
      */
-    public function exceeded(?int $memberId = null, float $participantCap = 0.0): ?string {
-        if ($this->dailyCap <= 0.0 && $this->monthlyCap <= 0.0 && ($participantCap <= 0.0 || $memberId === null)) {
+    public function exceeded(?int $memberId = null, float $memberCap = 0.0): ?string {
+        if ($this->dailyCap <= 0.0 && $this->monthlyCap <= 0.0 && ($memberCap <= 0.0 || $memberId === null)) {
             return null;
         }
         try {
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-            if ($memberId !== null && $participantCap > 0.0) {
+            if ($memberId !== null && $memberCap > 0.0) {
                 $own = $this->spend->spentBy($memberId, $now->setTime(0, 0));
-                if ($own >= $participantCap) {
-                    return sprintf(t('agent.spend_guard.participant_cap'), $participantCap, $own);
+                if ($own >= $memberCap) {
+                    return sprintf(t('agent.spend_guard.member_cap'), $memberCap, $own);
                 }
             }
             if ($this->dailyCap > 0.0) {

@@ -71,7 +71,7 @@ final class AccountLinksTest extends TestCase {
         self::assertSame('link', $this->store->journal[0][1]);
     }
 
-    public function testACodeMergesAnotherParticipant(): void {
+    public function testACodeMergesAnotherMember(): void {
         $anna = $this->person('telegram', '10', 'Анна', Role::reader());
         $other = $this->person('ws', 'w1', 'Анна в WS', Role::user());
         $this->memory[$other->id] = 'любит чай';
@@ -198,7 +198,7 @@ final class AccountLinksTest extends TestCase {
         $telegram = $this->members->ensureOwner('telegram', '1', 'Владелец');
         $slack = $this->members->ensureOwner('slack', 'U1', 'Владелец в Slack');
 
-        // the code is issued in Slack and entered in Telegram: the participant of the first account still stays
+        // the code is issued in Slack and entered in Telegram: the member of the first account still stays
         $links->redeem('telegram', '1', null, $this->codeOf($links, $slack));
         $links->handleCallback(new IncomingCallback('telegram', 'cb', 'owners', '1', null, '5', AccountLinks::PREFIX . ':1:y', 'u1'));
 

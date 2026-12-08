@@ -14,7 +14,7 @@ use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Agent\Tool\ValidatedCall;
 use OpenCCK\Domain\Agent\ApprovalStatus;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
@@ -87,7 +87,7 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
 
     private function execute(AgentLoop $loop, Run $run, bool $mayAsk = true): Run {
         $owner = new Member(1, MemberType::Human, Role::admin(), null);
-        return $loop->run($run, new ParticipantPolicy(null, $run->limits, null, $mayAsk), $owner, $this->observer, new NullCancellation());
+        return $loop->run($run, new MemberPolicy(null, $run->limits, null, $mayAsk), $owner, $this->observer, new NullCancellation());
     }
 
     public function testIrreversibleCallPausesTheRun(): void {
@@ -107,8 +107,8 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
     public function testTheOwnersRunUnderAGroupCeilingStillAsksTheOwner(): void {
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'push', '{}'))]);
         $loop = $this->loop($llm);
-        // a weaker participant wrote in the group: no right to ask, all tools still
-        $loop->useCap(static fn(int $runId): ParticipantPolicy => new ParticipantPolicy(null, new RunLimits(30, 100_000, 900, 120), null, false));
+        // a weaker member wrote in the group: no right to ask, all tools still
+        $loop->useCap(static fn(int $runId): MemberPolicy => new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, false));
 
         $run = $this->execute($loop, $this->start());
 
@@ -176,13 +176,13 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
         self::assertCount(1, $this->push->calls);
     }
 
-    public function testAParticipantWithoutTheRightToAskStillAsksForATool(): void {
+    public function testAMemberWithoutTheRightToAskStillAsksForATool(): void {
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120));
         $this->registry->register(new \OpenCCK\App\Agent\Tool\Agents\RequestToolTool($this->registry, $policies));
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'request_tool', '{"tool":"read","reason":"нужно прочитать"}')), ScriptedLlm::text('выдали')]);
         $loop = $this->loop($llm);
         $agent = new Member(7, MemberType::Agent, Role::admin(), 'rekryt');
-        $none = static fn(Run $run): ParticipantPolicy => new ParticipantPolicy([], $run->limits, null, false);
+        $none = static fn(Run $run): MemberPolicy => new MemberPolicy([], $run->limits, null, false);
 
         $first = $this->start();
         $run = $loop->run($first, $none($first), $agent, $this->observer, new NullCancellation());
@@ -329,7 +329,7 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
         self::assertStringContainsString('требует подтверждения владельца', $llm->requests[1]->messages[3]->content);
     }
 
-    public function testAParticipantWithoutTheRightToAskLearnsWhoCanGiveIt(): void {
+    public function testAMemberWithoutTheRightToAskLearnsWhoCanGiveIt(): void {
         // spec: brief/agent-loop.md#права-участника — without may_request_approval an irreversible call is refused at once;
         //      the refusal names the right and who gives it, so the model reports it instead of trying again
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'push', '{}')), ScriptedLlm::text('не смог')]);

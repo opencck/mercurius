@@ -10,7 +10,7 @@ declare(strict_types=1);
  * request here: the parts build the services, and the last step below runs them until the process is asked to stop.
  *
  *   01  environment            .env, the start checks, Telegram and the vault key, the log, the version
- *   02  database               an import the owner confirmed, the database and its migrations, participants, the vault,
+ *   02  database               an import the owner confirmed, the database and its migrations, members, the vault,
  *                              settings from the dialog over .env, the agent's language
  *   03  models                 provider clients, the catalog of models, model roles, the model of a conversation
  *   04  channel                Telegram and the WebSocket API behind one channel
@@ -43,7 +43,7 @@ const PATH_ROOT = __DIR__ . '/..';
 
 // 01 — .env, the start checks, Telegram and the vault key, the log, the version
 require __DIR__ . '/01-environment.php';
-// 02 — an import the owner confirmed, the database and its migrations, participants, the vault, settings, language
+// 02 — an import the owner confirmed, the database and its migrations, members, the vault, settings, language
 require __DIR__ . '/02-database.php';
 // 03 — provider clients, the catalog of models, model roles, the model of a conversation
 require __DIR__ . '/03-models.php';

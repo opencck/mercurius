@@ -23,7 +23,7 @@ use OpenCCK\Domain\Repository\ConversationRepository;
 use function Mercurius\I18n\t;
 
 /**
- * A file the agent made in its sandbox home goes to the chat it was asked in (the same forum topic) or to a participant,
+ * A file the agent made in its sandbox home goes to the chat it was asked in (the same forum topic) or to a member,
  * as what it is: a photo, audio, video, a voice message, an animation or a document — by `as`, or guessed by the name.
  * To this chat or to the owner it is an answer; to anyone else it waits for the owner's card, granted per person.
  *

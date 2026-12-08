@@ -14,7 +14,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ValidatedCall;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -34,7 +34,7 @@ final class CheckpointsTest extends AsyncTestCase {
     }
 
     private static function context(int $run = 3): ToolContext {
-        return new ToolContext($run, 9, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+        return new ToolContext($run, 9, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     /** @return list<string> */
@@ -138,7 +138,7 @@ final class CheckpointsTest extends AsyncTestCase {
         $tool->execute(['action' => 'restore', 'id' => 'abc1234', 'path' => 'a.txt'], self::context());
         $tool->execute(['action' => 'list'], self::context());
 
-        // spec: brief/scheduler.md#снимки-рабочего-каталога — the participant writes the folder of the snapshots too: its
+        // spec: brief/scheduler.md#снимки-рабочего-каталога — the member writes the folder of the snapshots too: its
         //       config is written anew before every command, and git takes no settings from elsewhere
         foreach ($this->commands() as $command) {
             self::assertStringContainsString('GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.pager=cat', $command);

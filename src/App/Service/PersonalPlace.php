@@ -17,13 +17,13 @@ use Psr\Log\NullLogger;
 use Throwable;
 
 /**
- * The private place of a participant, whoever they are: a person gets a message in their private chat, an agent gets
+ * The private place of a member, whoever they are: a person gets a message in their private chat, an agent gets
  * it over the network of agents. What the code itself has to tell someone — an offer of a project, the report of a
  * job — goes through here, so people and agents are told alike.
  *
  * spec: brief/participants.md#доступ-к-проектам-и-передача — the taker of a project is told wherever they are
  */
-final class ParticipantInbox {
+final class PersonalPlace {
     /** @var (Closure(Member, string): bool)|null sends a text to an agent; false — the agent is not reachable now */
     private ?Closure $toAgent = null;
 
@@ -54,7 +54,7 @@ final class ParticipantInbox {
             $chat = HomeChannel::personChat($this->members, $to->id, $this->channelName)[1] ?? null;
             return $chat !== null && $this->channel->send(new OutgoingMessage($chat, $text, buttons: $buttons))->success;
         } catch (Throwable $e) {
-            $this->logger->warning('A participant was not told', ['member' => $to->id, 'error' => $e::class]);
+            $this->logger->warning('A member was not told', ['member' => $to->id, 'error' => $e::class]);
             return false;
         }
     }

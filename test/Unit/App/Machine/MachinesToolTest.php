@@ -9,7 +9,7 @@ use OpenCCK\App\Agent\Tool\Machines\MachinesTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
@@ -35,7 +35,7 @@ final class MachinesToolTest extends TestCase {
     }
 
     private function listIn(string $context): string {
-        $policy = (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext($context);
+        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext($context);
         $result = (new MachinesTool($this->machines, new MachineHub()))->execute([], new ToolContext(1, 1, $this->owner, new NullCancellation(), $policy));
         self::assertFalse($result->isError, $result->content);
         return $result->content;

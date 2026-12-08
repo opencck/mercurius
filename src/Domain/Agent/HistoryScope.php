@@ -13,12 +13,12 @@ final class HistoryScope {
     private function __construct(
         public readonly ?string $channel,
         public readonly ?string $chatId,
-        /** @var list<int> participants whose conversations are left out of all: former owners */
+        /** @var list<int> members whose conversations are left out of all: former owners */
         public readonly array $hidden = [],
     ) {}
 
     /**
-     * @param list<int> $hidden participants whose conversations stay out: former owners keep their private chats
+     * @param list<int> $hidden members whose conversations stay out: former owners keep their private chats
      */
     public static function all(array $hidden = []): self {
         return new self(null, null, $hidden);

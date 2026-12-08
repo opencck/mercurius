@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * The relay of one forward of a machine port, started by the sandbox executor as the participant:
+ * The relay of one forward of a machine port, started by the sandbox executor as the member:
  * `forward-relay.php <name> <host> <port> <ttl>`; the door (host, port, login, password) comes as one JSON line on
  * stdin, so it is never in the arguments or the environment other processes may read.
  *

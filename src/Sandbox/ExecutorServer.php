@@ -26,7 +26,7 @@ final class ExecutorServer implements RequestHandler {
     /** folders the archive of the working folders leaves out, by name at any depth */
     /**
      * the libraries of an installed MCP (its home is p8xxxxx, installs start at 800000): PHP's vendor too, which a
-     * participant's own project keeps; the next start builds them again
+     * member's own project keeps; the next start builds them again
      *
      * spec: brief/operations.md#экспорт-и-импорт-агента
      */
@@ -56,7 +56,7 @@ final class ExecutorServer implements RequestHandler {
         if ($path === '/health') {
             return self::json(HttpStatus::OK, ['ok' => true]);
         }
-        // Participants' commands share this network namespace and connect over loopback; the core never does.
+        // Members' commands share this network namespace and connect over loopback; the core never does.
         $peer = $request->getClient()->getRemoteAddress()->toString();
         if (str_starts_with($peer, '127.') || str_starts_with($peer, '[::1]')) {
             return self::json(HttpStatus::FORBIDDEN, ['ok' => false, 'error' => t('sandbox.executor_server.net_dostupa')]);
@@ -100,11 +100,11 @@ final class ExecutorServer implements RequestHandler {
     }
 
     /**
-     * The working folders of all participants as tar.gz, a stream: for the archive of the agent. Read as root, the
+     * The working folders of all members as tar.gz, a stream: for the archive of the agent. Read as root, the
      * ownership of every file kept; dependencies and caches stay out, they are installed again.
      *
      * ref: references/hermes-agent/hermes_cli/backup.py@e96221fa:L79-L97 (_EXCLUDED_DIRS) — the same dependency and cache
-     *      folders; .git is kept here, a participant's repository may hold work not pushed anywhere
+     *      folders; .git is kept here, a member's repository may hold work not pushed anywhere
      *
      * spec: brief/operations.md#экспорт-и-импорт-агента — the working folders go into the archive through the executor
      */
@@ -194,7 +194,7 @@ final class ExecutorServer implements RequestHandler {
             'receive' => $this->streams()->receive($id, $request->string('session'), max(1, $request->int('max_bytes', Streams::RECEIVE_MAX, 1, Streams::RECEIVE_MAX)), (float) $request->int('wait', 20, 0, Streams::WAIT_MAX)),
             'close' => ['closed' => $this->streams()->close($id, $request->string('session'))],
             'close_all' => ['closed' => $this->streams()->closeAll($id)],
-            // spec: brief/connections.md#сеть-через-машину — a relay of the participant on a socket in their folder
+            // spec: brief/connections.md#сеть-через-машину — a relay of the member on a socket in their folder
             'forward_open' => $this->forwards()->open($id, $limits, $request->string('name'), $request->string('host'), $request->int('port', 0, 1, 65535), $request->int('ttl', 3600, 60, Forwards::TTL_MAX), [
                 'host' => $request->string('door_host'),
                 'port' => $request->int('door_port', 0, 1, 65535),

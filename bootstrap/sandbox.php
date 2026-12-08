@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // Sandbox executor: runs inside the sandbox container as root with a minimal set of capabilities and does every
-// participant operation as that participant's Unix user. Listens on the sandbox network only (compose).
+// member operation as that member's Unix user. Listens on the sandbox network only (compose).
 // spec: brief/agent-loop.md#песочница
 
 use Amp\Http\Server\DefaultErrorHandler;
@@ -26,11 +26,11 @@ if (!is_string($token) || strlen($token) < 16) {
     fwrite(STDERR, json_encode(['level' => 'CRITICAL', 'message' => 'SANDBOX_TOKEN must be set (at least 16 characters)'], JSON_THROW_ON_ERROR) . PHP_EOL);
     exit(78); // EX_CONFIG
 }
-// The token must not reach the participants' commands: they get a clean environment, and it leaves ours too.
+// The token must not reach the members' commands: they get a clean environment, and it leaves ours too.
 putenv('SANDBOX_TOKEN');
 
 $logger = LoggerFactory::create('info');
-// /workspace is a project directory mounted from the host: participants may pass through it, not list it.
+// /workspace is a project directory mounted from the host: members may pass through it, not list it.
 @chmod('/workspace', 0711);
 $workspace = new Workspace('/workspace');
 $users = new Users($workspace);
@@ -48,7 +48,7 @@ $forwards = new \OpenCCK\Sandbox\Forwards($runner, $users, $workspace);
     }
 }));
 
-// A few connections per address: participants cannot crowd out the core.
+// A few connections per address: members cannot crowd out the core.
 $server = SocketHttpServer::createForDirectAccess($logger, connectionLimit: 256, connectionLimitPerIp: 16);
 $server->expose(new InternetAddress('0.0.0.0', 9000));
 $server->start(new ExecutorServer($token, $workspace, $runner, $files, $logger, $streams, $forwards), new DefaultErrorHandler());

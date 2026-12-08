@@ -56,7 +56,7 @@ final class ContextCompactor {
      * @param (Closure(string): int)|null $windowOf window of a model, from the model catalog
      * @param (Closure(): string)|null $cheapModelOf the model of the cheap role as of now
      * @param (Closure(int): array{?int, ?int})|null $limitsOf the conversation's own limit of tokens and percent of
-     *        compaction (its project's, its participant's or the agent's); null in either — the default
+     *        compaction (its project's, its member's or the agent's); null in either — the default
      * @param string|null $instructions instructions of the summary from the built-in skill `context-compact`; null —
      *        the built-in text
      */

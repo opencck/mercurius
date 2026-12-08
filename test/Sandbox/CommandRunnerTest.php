@@ -15,7 +15,7 @@ use function Amp\delay;
  * @group sandbox
  */
 final class CommandRunnerTest extends SandboxTestCase {
-    public function testCommandRunsAsParticipant(): void {
+    public function testCommandRunsAsMember(): void {
         $result = $this->sh(7, 'id -u; pwd');
 
         self::assertSame(0, $result->exitCode);
@@ -73,8 +73,8 @@ final class CommandRunnerTest extends SandboxTestCase {
         $this->runner->run(7, self::limits(), "echo a\0b", $this->workspace->home(7), 10, null, new \Amp\NullCancellation());
     }
 
-    public function testAParticipantDoesNotSeeTheProcessesOfOthers(): void {
-        // spec: brief/agent-loop.md#песочница — /proc with hidepid: the executor and other participants are hidden
+    public function testAMemberDoesNotSeeTheProcessesOfOthers(): void {
+        // spec: brief/agent-loop.md#песочница — /proc with hidepid: the executor and other members are hidden
         $result = $this->sh(7, '[ -d /proc/1 ] && echo SEES || echo HIDDEN');
         self::assertSame("HIDDEN\n", $result->stdout);
     }
@@ -116,7 +116,7 @@ final class CommandRunnerTest extends SandboxTestCase {
         $first->await();
     }
 
-    /** Review C1: cwd through a symlink must not start the command inside another participant's tree. */
+    /** Review C1: cwd through a symlink must not start the command inside another member's tree. */
     public function testCwdThroughSymlinkCannotReachOtherHome(): void {
         $this->sh(8, 'mkdir -p project && echo secret > project/f && chmod 755 project && chmod 644 project/f');
         $this->sh(7, 'ln -s ' . $this->workspace->home(8) . '/project x');
@@ -144,7 +144,7 @@ final class CommandRunnerTest extends SandboxTestCase {
         self::assertSame('1024', trim($result->stdout));
     }
 
-    /** Review I1 and M1: a new participant's first operations may run in parallel. */
+    /** Review I1 and M1: a new member's first operations may run in parallel. */
     public function testParallelFirstUseCreatesTheUserOnce(): void {
         $futures = [];
         for ($i = 0; $i < 4; $i++) {

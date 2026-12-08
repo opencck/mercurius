@@ -10,7 +10,7 @@ use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\MemberRepository;
 
 /**
- * Behaviour of the participant store, run on the in-memory fake locally and on PostgreSQL on the server.
+ * Behaviour of the member store, run on the in-memory fake locally and on PostgreSQL on the server.
  */
 abstract class MemberStoreContract extends AsyncTestCase {
     protected MemberRepository $members;

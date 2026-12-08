@@ -11,7 +11,7 @@ use Mercurius\Llm\RetryingClient;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\StopReason;
@@ -61,7 +61,7 @@ final class AgentLoopOverHttpTest extends AsyncTestCase {
         self::assertNotNull($run);
         $this->transcript->appendUser($this->conversationId, $run->id, 'задача');
         $owner = new Member(1, MemberType::Human, Role::admin(), null);
-        return $loop->run($run, new ParticipantPolicy(null, $run->limits, null, true), $owner, $this->observer, new NullCancellation());
+        return $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $owner, $this->observer, new NullCancellation());
     }
 
     public function testAStreamStalledBeforeItsFirstEventIsAskedAgain(): void {

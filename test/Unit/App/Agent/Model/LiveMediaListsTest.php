@@ -9,7 +9,7 @@ use Mercurius\Search\SearchProvider;
 use Mercurius\Search\SearchResult;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Agent\Tool\Web\WebSearchTool;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use PHPUnit\Framework\TestCase;
@@ -55,7 +55,7 @@ final class LiveMediaListsTest extends TestCase {
 
         $registry = new ToolRegistry();
         $registry->register($tool);
-        $policy = new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), null, true);
+        $policy = new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true);
 
         self::assertFalse($tool->available());
         self::assertSame([], $registry->names($policy), 'no model of the search: the tool is not offered');

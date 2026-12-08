@@ -13,7 +13,7 @@ use function Amp\async;
 use function Mercurius\I18n\t;
 
 /**
- * One long-lived process of a participant: its stdin stays open for writes, its stdout goes into a bounded buffer the
+ * One long-lived process of a member: its stdin stays open for writes, its stdout goes into a bounded buffer the
  * client polls, its stderr into a window kept for the end. stdout and stderr are read at the same time, each in its
  * own fiber: a process that fills one pipe while we wait on the other would hang.
  *

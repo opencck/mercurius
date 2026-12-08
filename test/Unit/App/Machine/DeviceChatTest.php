@@ -148,7 +148,7 @@ final class DeviceChatTest extends AsyncTestCase {
         self::assertSame([], $this->messages);
     }
 
-    public function testAParticipantWhoIsNoLongerActiveIsNotLetIn(): void {
+    public function testAMemberWhoIsNoLongerActiveIsNotLetIn(): void {
         $visitor = $this->members->createVisitor('telegram', '77', 'Roman');
         $device = $this->device($visitor->id);
         [$server] = $this->link($device);

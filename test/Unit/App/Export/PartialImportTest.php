@@ -88,7 +88,7 @@ final class PartialImportTest extends AsyncTestCase {
         $texts = array_map(static fn($f): string => $f->text, $memory->active(100));
         self::assertContains('Владелец пьёт чай без сахара', $texts);
         self::assertContains("Отвечать коротко\nи по делу", $texts, 'COPY escapes are read');
-        self::assertNotContains('Чужое', $texts, 'another participant\'s memory stays out');
+        self::assertNotContains('Чужое', $texts, 'another member\'s memory stays out');
         self::assertNotContains('Старое', $texts);
         $rule = array_values(array_filter($memory->active(100), static fn($f): bool => str_starts_with($f->text, 'Отвечать')))[0];
         self::assertSame('rule', $rule->category);
@@ -117,7 +117,7 @@ final class PartialImportTest extends AsyncTestCase {
 8	human	user	\N
 \.
 ",
-            'participant_roles' => "COPY public.participant_roles (name, title, \"position\", permissions, policy) FROM stdin;
+            'roles' => "COPY public.roles (name, title, \"position\", permissions, policy) FROM stdin;
 admin		10	{owner}	{}
 user		20	{tools,skills}	{}
 \.

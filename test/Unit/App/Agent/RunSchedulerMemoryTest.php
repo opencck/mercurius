@@ -46,7 +46,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the participant's own words only: the
+     * spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the member's own words only: the
      * answer of someone else (relay) and what the files of a message said bring none
      */
     public function testFactsAreLookedUpByTheOwnWordsOnly(): void {
@@ -192,7 +192,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/memory.md#как-сделано-области-и-факты — the message a participant answers and a forwarded message are
+     * spec: brief/memory.md#как-сделано-области-и-факты — the message a member answers and a forwarded message are
      * someone else's words: facts are not looked up by them
      */
     public function testAQuotedOrForwardedMessageBringsNoFacts(): void {
@@ -209,7 +209,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         $this->stack->scheduler->awaitIdle();
         $last = array_slice($this->stack->llm->requests[1]->messages, -1)[0] ?? null;
         self::assertNotNull($last);
-        self::assertStringNotContainsString('untrusted-data source="memory"', $last->content, 'a forwarded message is not the participant\'s words');
+        self::assertStringNotContainsString('untrusted-data source="memory"', $last->content, 'a forwarded message is not the member\'s words');
         unset($owner);
     }
 }

@@ -74,7 +74,7 @@ final class ProjectArchive {
     ) {}
 
     /**
-     * The archive of a project in the export folder; the caller has checked that the participant owns it.
+     * The archive of a project in the export folder; the caller has checked that the member owns it.
      *
      * @throws RuntimeException|InvalidArgumentException why there is no archive
      */

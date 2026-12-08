@@ -18,7 +18,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use function Mercurius\I18n\t;
 
 /**
- * A shell command in the participant's sandbox home. Each command is independent: no shell state between calls,
+ * A shell command in the member's sandbox home. Each command is independent: no shell state between calls,
  * state lives in files. Commands that act outside (git push, ssh, uploads) become irreversible with approvals.
  *
  * spec: brief/agent-loop.md#инструменты — run_command

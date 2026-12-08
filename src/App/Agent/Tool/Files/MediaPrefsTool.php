@@ -16,9 +16,9 @@ use OpenCCK\Domain\Media\MediaPref;
 use function Mercurius\I18n\t;
 
 /**
- * The participant's own way with files, set when they say it in words ("do not transcribe voice messages", "receipts
+ * The member's own way with files, set when they say it in words ("do not transcribe voice messages", "receipts
  * — the strong model"): at once, on request or not at all per kind, a preferred model among the owner's, their
- * principles. Only for the participant the agent works for; no card — it changes nobody else's spend.
+ * principles. Only for the member the agent works for; no card — it changes nobody else's spend.
  *
  * spec: brief/internet.md#как-влияют-пользователи — how users influence it
  */

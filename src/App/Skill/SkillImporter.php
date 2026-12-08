@@ -14,9 +14,9 @@ use function Mercurius\I18n\t;
 /**
  * Brings an ordinary skill of another agent in — from a GitHub directory, an archive at an address or an archive the
  * agent already has (sent to the chat) — and checks it: a critical finding refuses the skill. Where it goes is the
- * caller's choice (the participant's or the project's folder); the findings that do not refuse are returned to show.
+ * caller's choice (the member's or the project's folder); the findings that do not refuse are returned to show.
  *
- * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a skill from git or an archive, in the folder of the participant or the project
+ * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a skill from git or an archive, in the folder of the member or the project
  */
 final class SkillImporter {
     /**

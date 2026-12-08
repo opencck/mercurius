@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 /**
- * The models given to the participants of A2A: grants (to a participant or a role), aliases and limits.
+ * The models given to the members of A2A: grants (to a member or a role), aliases and limits.
  *
  * spec: brief/network.md#предоставление-и-пределы
  */
@@ -24,7 +24,7 @@ interface PeerModelShareRepository {
     /** @return array<string, string> alias by the model "provider:model" */
     public function aliases(): array;
 
-    /** Sets a limit of a participant or a role; both null take it off. */
+    /** Sets a limit of a member or a role; both null take it off. */
     public function setLimit(?int $memberId, ?string $role, ?float $usd, ?int $tokens, string $period): void;
 
     /** @return list<array{member: ?int, role: ?string, usd: ?float, tokens: ?int, period: string}> */
@@ -63,16 +63,16 @@ interface PeerModelShareRepository {
     public function callUsage(int $memberId, int $since): array;
 
     /**
-     * Marks that the owner was told the limit of the participant is used up in the period.
+     * Marks that the owner was told the limit of the member is used up in the period.
      *
      * @return bool false — told already in this period
      */
     public function markTold(int $memberId, int $periodStart): bool;
 
     /**
-     * What every participant called since a time, finished calls only.
+     * What every member called since a time, finished calls only.
      *
-     * @return list<array{member: int, model: string, calls: int, tokens: int, usd: float}> by participant, then the name the model was called by
+     * @return list<array{member: int, model: string, calls: int, tokens: int, usd: float}> by member, then the name the model was called by
      */
     public function givenUsage(int $since): array;
 

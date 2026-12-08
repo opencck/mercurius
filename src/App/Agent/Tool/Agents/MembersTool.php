@@ -25,9 +25,9 @@ use function Mercurius\I18n\t;
  * Who is in the system: people and agents with their number, role, status and current rights. The owner asks "what
  * can I change for Sergey" — the agent finds him here, then changes his rights by the number.
  *
- * spec: brief/participants.md#участники-люди-и-агенты — the owner manages participants in the dialog
+ * spec: brief/participants.md#участники-люди-и-агенты — the owner manages members in the dialog
  */
-final class ParticipantsTool implements Tool, GrantKeyed {
+final class MembersTool implements Tool, GrantKeyed {
     /**
      * The roles of the owner's list by name, «talk» for the visitor and «rejected».
      *
@@ -45,12 +45,12 @@ final class ParticipantsTool implements Tool, GrantKeyed {
         return $decisions;
     }
 
-    /** The owner, or a participant whose role has the permission over participants. */
+    /** The owner, or a member whose role has the permission over members. */
     private static function manages(Member $who): bool {
-        return $who->isOwner() || $who->role->may(Permission::Participants);
+        return $who->isOwner() || $who->role->may(Permission::Members);
     }
 
-    public const NAME = 'participants';
+    public const NAME = 'members';
 
     /** @param (\Closure(): list<array{name: string, fingerprint: string, member: int, revoked: bool}>)|null $keys the keys of agents */
     public function __construct(
@@ -69,14 +69,14 @@ final class ParticipantsTool implements Tool, GrantKeyed {
     private function keysByAgent(): array {
         $found = [];
         foreach ($this->keys === null ? [] : ($this->keys)() as $key) {
-            $found[$key['member']] = $key['fingerprint'] . ($key['revoked'] ? t('tool.participants.key_revoked') : '');
+            $found[$key['member']] = $key['fingerprint'] . ($key['revoked'] ? t('tool.members.key_revoked') : '');
         }
         return $found;
     }
 
     public function definition(): ToolDefinition {
-        return new ToolDefinition(self::NAME, t('tool.participants.uchastniki_lyudi_i_agenty_kotorye')
-            . t('tool.participants.instrumenty_i_limity_query_chast') . t('tool.participants.decide_about'), [
+        return new ToolDefinition(self::NAME, t('tool.members.uchastniki_lyudi_i_agenty_kotorye')
+            . t('tool.members.instrumenty_i_limity_query_chast') . t('tool.members.decide_about'), [
             'type' => 'object',
             'properties' => [
                 'action' => ['type' => 'string', 'enum' => ['list', 'decide']],
@@ -89,7 +89,7 @@ final class ParticipantsTool implements Tool, GrantKeyed {
     }
 
     /**
-     * spec: brief/agent-loop.md#разрешения-навсегда — "always" on a role decision covers this participant and this role,
+     * spec: brief/agent-loop.md#разрешения-навсегда — "always" on a role decision covers this member and this role,
      *       not every later decision about anyone
      */
     public function grantKey(array $args): ?string {
@@ -98,12 +98,12 @@ final class ParticipantsTool implements Tool, GrantKeyed {
         }
         $id = Args::int($args, 'id');
         $who = $id !== null ? (string) $id : 'q:' . mb_strtolower(trim(Args::string($args, 'query') ?? ''));
-        return 'participant-role:' . $who . ':' . (Args::string($args, 'role') ?? '');
+        return 'member-role:' . $who . ':' . (Args::string($args, 'role') ?? '');
     }
 
     public function describe(array $args): string {
         $id = Args::int($args, 'id');
-        return sprintf(t('tool.participants.describe'), $id !== null ? '#' . $id : (Args::string($args, 'query') ?? ''), Args::string($args, 'role') ?? '');
+        return sprintf(t('tool.members.describe'), $id !== null ? '#' . $id : (Args::string($args, 'query') ?? ''), Args::string($args, 'role') ?? '');
     }
 
     public function danger(array $args): DangerClass {
@@ -121,12 +121,12 @@ final class ParticipantsTool implements Tool, GrantKeyed {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         if (!self::manages($context->member)) {
-            return ToolResult::error(t('tool.participants.spisok_uchastnikov_vidit_tolko_vladelets'));
+            return ToolResult::error(t('tool.members.spisok_uchastnikov_vidit_tolko_vladelets'));
         }
         $query = mb_strtolower(trim(Args::string($args, 'query') ?? ''));
         if (Args::string($args, 'action') === 'decide') {
             if ($this->privateChat !== null && !($this->privateChat)($context->conversationId)) {
-                return ToolResult::error(t('tool.participants.private_chat_only'));
+                return ToolResult::error(t('tool.members.private_chat_only'));
             }
             return $this->decide($context->member, Args::int($args, 'id'), $query, Args::string($args, 'role') ?? '');
         }
@@ -136,48 +136,48 @@ final class ParticipantsTool implements Tool, GrantKeyed {
             || str_contains(mb_strtolower($p->displayName ?? ''), $query)
             || str_contains(mb_strtolower($keys[$p->id] ?? ''), $query)));
         if ($found === []) {
-            return ToolResult::ok($query === '' ? t('tool.participants.uchastnikov_net') : sprintf(t('tool.participants.uchastnika_net'), $query));
+            return ToolResult::ok($query === '' ? t('tool.members.uchastnikov_net') : sprintf(t('tool.members.uchastnika_net'), $query));
         }
         return ToolResult::ok(implode("\n", array_map(fn(Member $p): string => $this->line($p, $keys), $found)));
     }
 
     /**
-     * What a participant may do, decided by the owner in the dialog — also without the card: someone seen in a group
+     * What a member may do, decided by the owner in the dialog — also without the card: someone seen in a group
      * gets rights before they write to the bot, and a lost card does not leave them waiting.
      *
      * spec: brief/participants.md#участники-люди-и-агенты — roles are the owner's decision
      */
     private function decide(Member $who, ?int $id, string $query, string $role): ToolResult {
         if (in_array($role, Role::ownerRoles(), true)) {
-            return ToolResult::error(t('tool.participants.owner_by_command'));
+            return ToolResult::error(t('tool.members.owner_by_command'));
         }
         $decision = self::decisions()[$role] ?? null;
         if ($decision === null) {
-            return ToolResult::error(t('tool.participants.bad_role'));
+            return ToolResult::error(t('tool.members.bad_role'));
         }
         $found = array_values(array_filter($this->members->all(), static fn(Member $p): bool => $id !== null
             ? $p->id === $id
             : $query !== '' && str_contains(mb_strtolower($p->displayName ?? ''), $query)));
         if (count($found) !== 1) {
-            return ToolResult::error(t('tool.participants.not_found'));
+            return ToolResult::error(t('tool.members.not_found'));
         }
         // spec: brief/participants.md#свои-роли — an owner takes another owner's role away, never their own (and never
         //       the last owner's: setRole refuses)
         if ($found[0]->isOwner() && (!$who->isOwner() || $found[0]->id === $who->id)) {
-            return ToolResult::error(t('tool.participants.owner_stays'));
+            return ToolResult::error(t('tool.members.owner_stays'));
         }
         // spec: brief/participants.md#свои-роли — a holder of the permission changes others, not themselves, and
         //       gives no role with a permission they do not have
         if (!$who->isOwner() && ($found[0]->id === $who->id || array_diff(self::names($decision[0]->permissions()), self::names($who->role->permissions())) !== [])) {
-            return ToolResult::error(t('tool.participants.above_own'));
+            return ToolResult::error(t('tool.members.above_own'));
         }
         $decided = $this->members->setRole($found[0]->id, $decision[0], $decision[1]);
         if ($decided === null) {
-            return ToolResult::error(t('tool.participants.owner_stays'));
+            return ToolResult::error(t('tool.members.owner_stays'));
         }
-        // spec: brief/participants.md#права-проекта — a new role may take rights the participant's projects use
+        // spec: brief/participants.md#права-проекта — a new role may take rights the member's projects use
         $this->policies->changed();
-        return ToolResult::ok(sprintf(t('tool.participants.decided'), $decided->id, $decided->displayName ?? '', $decided->role->value, $decided->status->value));
+        return ToolResult::ok(sprintf(t('tool.members.decided'), $decided->id, $decided->displayName ?? '', $decided->role->value, $decided->status->value));
     }
 
     /**
@@ -191,34 +191,34 @@ final class ParticipantsTool implements Tool, GrantKeyed {
     /** @param array<int, string> $keys */
     private function line(Member $p, array $keys = []): string {
         $head = sprintf(
-            t('tool.participants.rol'),
+            t('tool.members.rol'),
             $p->id,
-            $p->displayName ?? t('tool.participants.bez_imeni'),
-            $p->type === MemberType::Agent ? t('tool.participants.agent') : t('tool.participants.chelovek'),
+            $p->displayName ?? t('tool.members.bez_imeni'),
+            $p->type === MemberType::Agent ? t('tool.members.agent') : t('tool.members.chelovek'),
             $p->role->value,
             $p->status->value,
         );
         if ($p->type === MemberType::Agent && $this->keys !== null) {
-            $head .= isset($keys[$p->id]) ? sprintf(t('tool.participants.key'), $keys[$p->id]) : t('tool.participants.no_key');
+            $head .= isset($keys[$p->id]) ? sprintf(t('tool.members.key'), $keys[$p->id]) : t('tool.members.no_key');
         }
         if ($p->isOwner()) {
-            return $head . t('tool.participants.vladelets_vse_prava');
+            return $head . t('tool.members.vladelets_vse_prava');
         }
         $policy = $this->policies->forMember($p);
-        $tools = $policy->tools === null ? t('tool.participants.vse') : ($policy->tools === [] ? t('tool.participants.net') : implode(', ', $policy->tools));
+        $tools = $policy->tools === null ? t('tool.members.vse') : ($policy->tools === [] ? t('tool.members.net') : implode(', ', $policy->tools));
         if ($p->type === MemberType::Agent) {
             // spec: brief/agent-loop.md#права-участника — these serve the agent's requests; its own tools over A2A and
             //       /mcp are a fixed set, so the owner is not told the agent can now call them itself
-            $tools .= t('tool.participants.agent_tools');
+            $tools .= t('tool.members.agent_tools');
         }
         return sprintf(
-            t('tool.participants.line'),
+            t('tool.members.line'),
             $head,
             $tools,
             $policy->run->maxTurns,
             $policy->run->tokenBudget,
             $policy->run->runTimeout,
-            $policy->mayRequestApproval ? t('tool.participants.mozhet_prosit_podtverzhdeniya') : '',
+            $policy->mayRequestApproval ? t('tool.members.mozhet_prosit_podtverzhdeniya') : '',
         );
     }
 }

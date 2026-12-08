@@ -20,13 +20,13 @@ use OpenCCK\Domain\Repository\MemberRepository;
 use function Mercurius\I18n\t;
 
 /**
- * Changes another participant's tools and limits. Works only in the owner's runs: the owner asks in words,
+ * Changes another member's tools and limits. Works only in the owner's runs: the owner asks in words,
  * the agent calls the tool. Values above the owner's are cut down to them.
  *
  * spec: brief/agent-loop.md#права-участника — who changes policies
  */
-final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval, \OpenCCK\App\Agent\Tool\GrantKeyed {
-    public const NAME = 'set_participant_policy';
+final class SetMemberPolicyTool implements Tool, ChecksBeforeApproval, \OpenCCK\App\Agent\Tool\GrantKeyed {
+    public const NAME = 'set_member_policy';
 
     /**
      * @param (\Closure(int): bool)|null $privateChat whether a conversation is the owner's private chat; null — not checked
@@ -38,19 +38,19 @@ final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval, \Ope
     ) {}
 
     public function definition(): ToolDefinition {
-        return new ToolDefinition(self::NAME, t('tool.set_participant_policy.menyaet_prava_uchastnika_ne_vladeltsa')
-            . t('tool.set_participant_policy.tolko_po_prosbe_vladeltsa_znacheniya')
-            . t('tool.set_participant_policy.nomer_uchastnika_member_id_iz'), [
+        return new ToolDefinition(self::NAME, t('tool.set_member_policy.menyaet_prava_uchastnika_ne_vladeltsa')
+            . t('tool.set_member_policy.tolko_po_prosbe_vladeltsa_znacheniya')
+            . t('tool.set_member_policy.nomer_uchastnika_member_id_iz'), [
             'type' => 'object',
             'properties' => [
                 'member_id' => ['type' => 'integer', 'minimum' => 1],
-                'tools' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => t('tool.set_participant_policy.razreshennye_instrumenty')],
+                'tools' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => t('tool.set_member_policy.razreshennye_instrumenty')],
                 'max_turns' => ['type' => 'integer', 'minimum' => 1],
                 'token_budget' => ['type' => 'integer', 'minimum' => 1],
-                'run_timeout' => ['type' => 'integer', 'minimum' => 1, 'description' => t('tool.set_participant_policy.sekundy')],
-                'tool_timeout' => ['type' => 'integer', 'minimum' => 1, 'description' => t('tool.set_participant_policy.sekundy')],
-                'may_request_approval' => ['type' => 'boolean', 'description' => t('tool.set_participant_policy.may_request_approval')],
-                'daily_spend_usd' => ['type' => 'number', 'minimum' => 0, 'maximum' => 10000, 'description' => t('tool.set_participant_policy.daily_spend')],
+                'run_timeout' => ['type' => 'integer', 'minimum' => 1, 'description' => t('tool.set_member_policy.sekundy')],
+                'tool_timeout' => ['type' => 'integer', 'minimum' => 1, 'description' => t('tool.set_member_policy.sekundy')],
+                'may_request_approval' => ['type' => 'boolean', 'description' => t('tool.set_member_policy.may_request_approval')],
+                'daily_spend_usd' => ['type' => 'number', 'minimum' => 0, 'maximum' => 10000, 'description' => t('tool.set_member_policy.daily_spend')],
             ],
             'required' => ['member_id'],
             'additionalProperties' => false,
@@ -62,15 +62,15 @@ final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval, \Ope
      *       chat: it is what turns one steered call into lasting access
      */
     /**
-     * spec: brief/agent-loop.md#разрешения-навсегда — "always" on rights covers the rights of this participant only
+     * spec: brief/agent-loop.md#разрешения-навсегда — "always" on rights covers the rights of this member only
      */
     public function grantKey(array $args): ?string {
         $id = Args::int($args, 'member_id');
-        return $id === null ? null : 'participant-policy:' . $id;
+        return $id === null ? null : 'member-policy:' . $id;
     }
 
     public function describe(array $args): string {
-        return sprintf(t('tool.set_participant_policy.describe'), (string) (Args::int($args, 'member_id') ?? '?'));
+        return sprintf(t('tool.set_member_policy.describe'), (string) (Args::int($args, 'member_id') ?? '?'));
     }
 
     public function danger(array $args): DangerClass {
@@ -86,7 +86,7 @@ final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval, \Ope
     }
 
     /**
-     * The owner changes anyone's settings; a participant whose role has the permission over participants changes others',
+     * The owner changes anyone's settings; a member whose role has the permission over members changes others',
      * never the owner's or their own, and gives no tool they lack.
      *
      * spec: brief/participants.md#свои-роли
@@ -98,14 +98,14 @@ final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval, \Ope
         if ($who->isOwner()) {
             return null;
         }
-        if (!$who->role->may(Permission::Participants)) {
-            return t('tool.set_participant_policy.prava_uchastnikov_menyaet_tolko_vladelet');
+        if (!$who->role->may(Permission::Members)) {
+            return t('tool.set_member_policy.prava_uchastnikov_menyaet_tolko_vladelet');
         }
         $target = Args::int($args, 'member_id');
         $granted = Args::strings($args, 'tools');
         $foreign = array_filter($granted, static fn(string $tool): bool => !$context->policy?->allowsTool($tool));
         return $target === $who->id || $this->members->find($target ?? 0)?->isOwner() === true || $foreign !== []
-            ? t('tool.participants.above_own')
+            ? t('tool.members.above_own')
             : null;
     }
 
@@ -115,7 +115,7 @@ final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval, \Ope
             return ToolResult::error($forbidden);
         }
         if ($this->privateChat !== null && !($this->privateChat)($context->conversationId)) {
-            return ToolResult::error(t('tool.participants.private_chat_only'));
+            return ToolResult::error(t('tool.members.private_chat_only'));
         }
         return null;
     }
@@ -126,21 +126,21 @@ final class SetParticipantPolicyTool implements Tool, ChecksBeforeApproval, \Ope
             return ToolResult::error($forbidden);
         }
         if ($this->privateChat !== null && !($this->privateChat)($context->conversationId)) {
-            return ToolResult::error(t('tool.participants.private_chat_only'));
+            return ToolResult::error(t('tool.members.private_chat_only'));
         }
         $id = Args::int($args, 'member_id');
         $target = $id === null ? null : $this->members->find($id);
         if ($target === null) {
-            return ToolResult::error(sprintf(t('tool.set_participant_policy.uchastnik_ne_nayden'), $id === null ? '?' : (string) $id));
+            return ToolResult::error(sprintf(t('tool.set_member_policy.uchastnik_ne_nayden'), $id === null ? '?' : (string) $id));
         }
         $overrides = $args;
         unset($overrides['member_id']);
         try {
             $policy = $this->policies->update($target, $overrides);
         } catch (DomainException) {
-            return ToolResult::error(t('tool.set_participant_policy.prava_vladeltsa_zadayutsya_v_nastroykah'));
+            return ToolResult::error(t('tool.set_member_policy.prava_vladeltsa_zadayutsya_v_nastroykah'));
         } catch (InvalidArgumentException $e) {
-            return ToolResult::error(t('tool.set_participant_policy.nevernoe_znachenie') . $e->getMessage());
+            return ToolResult::error(t('tool.set_member_policy.nevernoe_znachenie') . $e->getMessage());
         }
         return ToolResult::ok(json_encode($policy->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }

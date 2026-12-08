@@ -42,7 +42,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
 
     /** Lines of the talk older than this do not go into a run. */
     private const RECENT_SECONDS = 86400;
-    /** who spoke within this counts as a participant of the chat for the rights of a run there */
+    /** who spoke within this counts as a member of the chat for the rights of a run there */
     public const ACTIVE_SECONDS = 86400;
     private readonly \OpenCCK\Domain\Repository\GroupTalkRepository $talk;
     /** @var array<string, true> groups left in this process */
@@ -92,7 +92,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $this->feed = $feed;
     }
 
-    /** spec: brief/channels.md#группа — bots and visitors the participants of a group asked not to hear */
+    /** spec: brief/channels.md#группа — bots and visitors the members of a group asked not to hear */
     public function useIgnores(\OpenCCK\Domain\Repository\GroupIgnoreRepository $ignores): void {
         $this->ignores = $ignores;
     }
@@ -161,7 +161,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             $this->topicOpened($message, $message->topicOpened);
             return null;
         }
-        // spec: brief/channels.md#группа — a bot or a visitor the participants named is not heard, not even in the talk
+        // spec: brief/channels.md#группа — a bot or a visitor the members named is not heard, not even in the talk
         if ($this->ignores?->ignored($message->channel, $message->chatId, $message->userId, $message->userName) === true) {
             return null;
         }
@@ -434,7 +434,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      * Who wrote in the chat or forum topic in the last day, as the channel names them: their words are in the context
      * of a run there, so the run gets no more rights than the weakest of them.
      *
-     * spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active participant
+     * spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
      * @return list<string>
      */
     public function speakers(string $channel, string $chatId, string $threadId): array {

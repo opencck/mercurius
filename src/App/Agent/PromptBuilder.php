@@ -16,7 +16,7 @@ use function Mercurius\I18n\t;
 
 /**
  * The system prompt of a conversation, built once when it opens and kept unchanged until it ends (prompt cache).
- * Tiers by how often they change: constant rules → context of the participant and the date → volatile (empty for now).
+ * Tiers by how often they change: constant rules → context of the member and the date → volatile (empty for now).
  * Anything new in the middle of a conversation goes into a user message or a tool result instead.
  *
  * spec: brief/agent-loop.md#контекст — three tiers, unchanged during the conversation

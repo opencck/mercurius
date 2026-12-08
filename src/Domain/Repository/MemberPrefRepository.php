@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 /**
- * A participant's own time zone and quiet hours. Null — the owner's defaults; quiet hours '' — none.
+ * A member's own time zone and quiet hours. Null — the owner's defaults; quiet hours '' — none.
  *
  * spec: brief/participants.md#несколько-пользователей
  */
-interface ParticipantPrefRepository {
+interface MemberPrefRepository {
     /** @return array{timezone: ?string, quiet: ?string} */
     public function get(int $memberId): array;
 

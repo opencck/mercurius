@@ -50,7 +50,7 @@ final class ImportCommands {
         private readonly ?PartialImport $partial = null,
     ) {}
 
-    /** @param int $owner who asks: the skills of a partial import go into this participant's folder */
+    /** @param int $owner who asks: the skills of a partial import go into this member's folder */
     public function start(string $chatId, #[\SensitiveParameter] string $argument, ?Attachment $file, int $owner = 0): string {
         $argument = trim($argument);
         if ($this->busy) {

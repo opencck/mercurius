@@ -12,7 +12,7 @@ use function Mercurius\I18n\t;
 
 /**
  * /machine — the machines one sees, their state and line; `- <id>` disconnects for good (the live connection closes
- * and the key is forbidden); `name <id> <name>` renames. A participant handles their own machines, the owner any.
+ * and the key is forbidden); `name <id> <name>` renames. A member handles their own machines, the owner any.
  *
  * spec: brief/connections.md#регистрация-машины — revoking closes the live connection and forbids the key
  */

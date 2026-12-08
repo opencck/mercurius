@@ -116,8 +116,8 @@ final class McpTest extends AsyncTestCase {
     }
 
     /** A run in the owner's private chat: the context of the owner's connections. */
-    private function inOwnersChat(): \OpenCCK\Domain\Agent\ParticipantPolicy {
-        return (new \OpenCCK\Domain\Agent\ParticipantPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), null, true))->withMcpContext('member:1');
+    private function inOwnersChat(): \OpenCCK\Domain\Agent\MemberPolicy {
+        return (new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), null, true))->withMcpContext('member:1');
     }
 
     private function statusOf(string $name): ?string {

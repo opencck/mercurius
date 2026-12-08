@@ -13,7 +13,7 @@ use OpenCCK\Domain\Repository\MemberMerge;
 
 /**
  * The owner's accounts from the configuration (`TELEGRAM_ADMIN_ID`, later `SLACK_ADMIN_ID`): they belong to the owner
- * at once, without a code. The first one makes the owner; the others join that participant, and whoever wrote from
+ * at once, without a code. The first one makes the owner; the others join that member, and whoever wrote from
  * such an account before is merged into the owner.
  *
  * spec: brief/participants.md#связь-учётных-записей — the accounts from .env are the owner's
@@ -50,7 +50,7 @@ final class OwnerAccounts {
     }
 
     /**
-     * Each configured account is an owner: a participant of its own until the person joins them with /link, so a card
+     * Each configured account is an owner: a member of its own until the person joins them with /link, so a card
      * reaches each in its own messenger. Whoever wrote from such an account before becomes that owner.
      *
      * spec: brief/participants.md#связь-учётных-записей — the accounts from .env are owners; /link joins them

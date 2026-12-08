@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace OpenCCK\Infrastructure\Repository;
 
 use Amp\Postgres\PostgresLink;
-use OpenCCK\Domain\Repository\ParticipantPrefRepository;
+use OpenCCK\Domain\Repository\MemberPrefRepository;
 
-final class PostgresParticipantPrefRepository implements ParticipantPrefRepository {
+final class PostgresMemberPrefRepository implements MemberPrefRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
     public function get(int $memberId): array {
-        $row = $this->db->execute('SELECT timezone, quiet_hours FROM participant_prefs WHERE member_id = ?', [$memberId])->fetchRow();
+        $row = $this->db->execute('SELECT timezone, quiet_hours FROM member_prefs WHERE member_id = ?', [$memberId])->fetchRow();
         $zone = $row['timezone'] ?? null;
         $quiet = $row['quiet_hours'] ?? null;
         return ['timezone' => is_string($zone) ? $zone : null, 'quiet' => is_string($quiet) ? $quiet : null];
@@ -19,7 +19,7 @@ final class PostgresParticipantPrefRepository implements ParticipantPrefReposito
 
     public function save(int $memberId, ?string $timezone, ?string $quiet): void {
         $this->db->execute(
-            'INSERT INTO participant_prefs (member_id, timezone, quiet_hours) VALUES (?, ?, ?)
+            'INSERT INTO member_prefs (member_id, timezone, quiet_hours) VALUES (?, ?, ?)
              ON CONFLICT (member_id) DO UPDATE SET timezone = excluded.timezone, quiet_hours = excluded.quiet_hours, updated_at = now()',
             [$memberId, $timezone, $quiet],
         );

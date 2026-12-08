@@ -27,12 +27,7 @@
         "": 3
     },
     "G-04": {
-        "": 1577,
-        "clients/connect": 1,
-        "packages/i18n": 232,
-        "packages/memory": 7,
-        "services/antigravity": 1,
-        "services/browser": 7
+        "": 3
     },
     "G-05": {
         "": 1610,

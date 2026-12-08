@@ -9,12 +9,12 @@ use DomainException;
 use OpenCCK\Domain\Project\Project;
 
 /**
- * spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — projects, their tasks, each participant's relation
+ * spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — projects, their tasks, each member's relation
  *       to a project, and the project a chat works on
  */
 interface ProjectRepository {
     /**
-     * @param int|null $ownerId null — the agent's owner; otherwise the participant
+     * @param int|null $ownerId null — the agent's owner; otherwise the member
      * @throws DomainException when this owner has a project with this name (compared case-insensitively)
      */
     public function create(string $name, string $goal, ?int $ownerId = null): Project;
@@ -22,19 +22,19 @@ interface ProjectRepository {
     public function find(int $id): ?Project;
 
     /**
-     * @param int|null $for null — the owner: every project, their own first; otherwise this participant's own first,
+     * @param int|null $for null — the owner: every project, their own first; otherwise this member's own first,
      *        then those shared with them
      */
     public function byName(string $name, ?int $for = null): ?Project;
 
     /**
-     * @param int|null $for null — the owner: every project; otherwise this participant's and those shared with them
+     * @param int|null $for null — the owner: every project; otherwise this member's and those shared with them
      * @return list<Project> active first, then by name
      */
     public function all(int $limit, ?int $for = null): array;
 
     /**
-     * Gives a participant access to a project; a second call changes the level.
+     * Gives a member access to a project; a second call changes the level.
      *
      * spec: brief/participants.md#доступ-к-проектам-и-передача
      * @param 'read'|'write'|'full' $access
@@ -45,7 +45,7 @@ interface ProjectRepository {
     /** Takes the access back; false when there was none. */
     public function unshare(int $projectId, int $memberId): bool;
 
-    /** The level a participant was given in the project; null — none. The owner of a project is not its member. */
+    /** The level a member was given in the project; null — none. The owner of a project is not its member. */
     public function memberLevel(int $projectId, int $memberId): ?string;
 
     /** @return list<array{memberId: int, access: string}> by the time the access was given */
@@ -77,7 +77,7 @@ interface ProjectRepository {
     public function delete(int $projectId): bool;
 
     /**
-     * Offers a project to a participant; an earlier offer of the same project is cancelled.
+     * Offers a project to a member; an earlier offer of the same project is cancelled.
      *
      * @param int|null $fromId null — the owner of the agent
      * @param int|null $toId null — the owner of the agent
@@ -88,7 +88,7 @@ interface ProjectRepository {
 
     /**
      * @param int|null $toId null — the owner of the agent
-     * @return list<\OpenCCK\Domain\Project\ProjectTransfer> the offers waiting for this participant, oldest first
+     * @return list<\OpenCCK\Domain\Project\ProjectTransfer> the offers waiting for this member, oldest first
      */
     public function offersTo(?int $toId): array;
 

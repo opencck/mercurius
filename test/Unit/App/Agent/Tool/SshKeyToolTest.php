@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Sandbox\SshKeyTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -23,7 +23,7 @@ use OpenCCK\Test\Support\InMemorySecretRepository;
 use OpenCCK\Test\Support\InMemorySshKeyRepository;
 
 /**
- * spec: brief/servers.md#ключи-ssh-в-песочнице — keys of the participant's ~/.ssh: create, list, show, delete, the
+ * spec: brief/servers.md#ключи-ssh-в-песочнице — keys of the member's ~/.ssh: create, list, show, delete, the
  * secret with a passphrase; the private key never leaves the sandbox
  */
 final class SshKeyToolTest extends AsyncTestCase {
@@ -46,7 +46,7 @@ final class SshKeyToolTest extends AsyncTestCase {
     }
 
     private function context(): ToolContext {
-        return new ToolContext(3, 9, $this->member, new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+        return new ToolContext(3, 9, $this->member, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     public function testANewKeyIsMadeInTheSandboxAndOnlyItsPublicPartIsKept(): void {

@@ -13,7 +13,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * Moves the skills of the old layout into the new one at start: `skills/` of a participant to `.mercurius/skills/`,
+ * Moves the skills of the old layout into the new one at start: `skills/` of a member to `.mercurius/skills/`,
  * `projects/<n>/skills/` to `projects/<n>/.mercurius/skills/`. The old folder is kept in `.mercurius/backup/`; where the
  * new place already exists nothing is touched, so a second start does nothing.
  *
@@ -21,7 +21,7 @@ use Psr\Log\NullLogger;
  */
 final class SkillFolders {
     /**
-     * @param Closure(int): ?SandboxLimits $limitsOf the sandbox limits of a participant; null — no sandbox
+     * @param Closure(int): ?SandboxLimits $limitsOf the sandbox limits of a member; null — no sandbox
      * @param (Closure(): string)|null $day the date in the name of the backup
      */
     public function __construct(
@@ -48,8 +48,8 @@ final class SkillFolders {
     }
 
     /**
-     * @param list<int> $people participants who may have skills
-     * @param list<array{int, int}> $projects project and the participant whose sandbox holds it
+     * @param list<int> $people members who may have skills
+     * @param list<array{int, int}> $projects project and the member whose sandbox holds it
      * @return int folders moved
      */
     public function migrate(array $people, array $projects): int {

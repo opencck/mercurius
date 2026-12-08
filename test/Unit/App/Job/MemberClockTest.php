@@ -11,26 +11,26 @@ use DateTimeZone;
 use OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Job\JobScheduler;
-use OpenCCK\App\Job\ParticipantClock;
+use OpenCCK\App\Job\MemberClock;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemoryJobRepository;
-use OpenCCK\Test\Support\InMemoryParticipantPrefRepository;
+use OpenCCK\Test\Support\InMemoryMemberPrefRepository;
 use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
 /**
- * Each participant has their own time zone and quiet hours: their jobs run by their clock and their reports wait for
+ * Each member has their own time zone and quiet hours: their jobs run by their clock and their reports wait for
  * the end of their own night; without settings of their own, the owner's from .env apply.
  *
  * spec: brief/participants.md#несколько-пользователей
  */
-final class ParticipantClockTest extends AsyncTestCase {
-    public function testAParticipantSetsTheirZoneAndQuietHours(): void {
-        $prefs = new InMemoryParticipantPrefRepository();
-        $clock = new ParticipantClock($prefs, new DateTimeZone('+03:00'), [23, 8]);
+final class MemberClockTest extends AsyncTestCase {
+    public function testAMemberSetsTheirZoneAndQuietHours(): void {
+        $prefs = new InMemoryMemberPrefRepository();
+        $clock = new MemberClock($prefs, new DateTimeZone('+03:00'), [23, 8]);
         $tool = new MyPreferencesTool($prefs, $clock);
         $user = new Member(5, MemberType::Human, Role::user(), 'Вася');
         $context = new ToolContext(1, 1, $user, new NullCancellation());
@@ -54,8 +54,8 @@ final class ParticipantClockTest extends AsyncTestCase {
         self::assertStringContainsString('+03:00', $tool->execute([], $context)->content);
     }
 
-    public function testAJobOfAParticipantRunsAndReportsByTheirClock(): void {
-        $prefs = new InMemoryParticipantPrefRepository();
+    public function testAJobOfAMemberRunsAndReportsByTheirClock(): void {
+        $prefs = new InMemoryMemberPrefRepository();
         $now = new DateTimeImmutable('2026-11-18 16:00:00 UTC'); // 19:00 in +03:00, 23:00 in Bangkok
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Отчёт пользователя')]));
         $owner = $stack->members->ensureOwner('telegram', '42', 'Owner');
@@ -63,7 +63,7 @@ final class ParticipantClockTest extends AsyncTestCase {
         $stack->members->decideVisitor($user->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
         $prefs->save($user->id, 'Asia/Bangkok', '22-7');
         $jobs = new InMemoryJobRepository();
-        $clock = new ParticipantClock($prefs, new DateTimeZone('+03:00'), [23, 8]);
+        $clock = new MemberClock($prefs, new DateTimeZone('+03:00'), [23, 8]);
         $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->channel, 'test/model', new DateTimeZone('+03:00'), [23, 8], new NullLogger(), static fn(): DateTimeImmutable => $now, clock: $clock);
         $jobs->create($user->id, 'telegram', '77', 'Сводка', 'Сделай сводку', 'daily:09:00', $now->modify('-1 minute'));
 

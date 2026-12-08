@@ -6,7 +6,7 @@ namespace OpenCCK\App\Agent\Tool;
 
 use LogicException;
 use Mercurius\Llm\ToolDefinition;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 
 /**
  * spec: brief/agent-loop.md#инструменты — registry entry
@@ -18,6 +18,18 @@ final class ToolRegistry {
     private array $scoped = [];
     /** @var (\Closure(string): bool)|null whether a module service is up */
     private ?\Closure $services = null;
+
+    /**
+     * Old names of renamed tools, still accepted for one release: a call in flight or a saved list may hold them.
+     *
+     * spec: brief/glossary.md#имена-хранения
+     */
+    private const RENAMED = ['participants' => 'members', 'set_participant_policy' => 'set_member_policy'];
+
+    /** The name a tool goes by now. */
+    public static function current(string $name): string {
+        return self::RENAMED[$name] ?? $name;
+    }
 
     /**
      * Tools of module services are offered only while their service is up.
@@ -119,13 +131,14 @@ final class ToolRegistry {
     }
 
     /** A common tool, else a tool of the run's context of MCP connections. */
-    public function get(string $name, ?ParticipantPolicy $policy = null): ?Tool {
+    public function get(string $name, ?MemberPolicy $policy = null): ?Tool {
+        $name = self::current($name);
         $context = $policy?->mcpContext;
         return $this->tools[$name] ?? ($context === null ? null : ($this->scoped[$context][$name] ?? null));
     }
 
-    /** @return list<string> tools the participant may use, in registration order: the common ones, then the context's */
-    public function names(ParticipantPolicy $policy): array {
+    /** @return list<string> tools the member may use, in registration order: the common ones, then the context's */
+    public function names(MemberPolicy $policy): array {
         $context = $policy->mcpContext;
         // a common tool registered after a connection took its name (the mail module came back) is offered once
         $scoped = $context === null ? [] : array_keys(array_diff_key($this->scoped[$context] ?? [], $this->tools));
@@ -134,12 +147,13 @@ final class ToolRegistry {
     }
 
     /**
-     * Whether the participant may call the tool: by the policy, and a tool that asks the owner for access to anyone
+     * Whether the member may call the tool: by the policy, and a tool that asks the owner for access to anyone
      * but the owner (the owner has every tool already).
      *
      * spec: brief/network.md#участник-просит-инструмент
      */
-    public function allows(ParticipantPolicy $policy, string $name): bool {
+    public function allows(MemberPolicy $policy, string $name): bool {
+        $name = self::current($name);
         $tool = $this->get($name, $policy);
         return $tool !== null && $this->off($tool) === [] && $this->granted($policy, $name, $tool);
     }
@@ -152,7 +166,7 @@ final class ToolRegistry {
      * spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить
      * @return array<string, list<string>>
      */
-    public function unavailable(ParticipantPolicy $policy): array {
+    public function unavailable(MemberPolicy $policy): array {
         $context = $policy->mcpContext;
         $tools = $this->tools + ($context === null ? [] : $this->scoped[$context] ?? []);
         $missing = [];
@@ -183,7 +197,7 @@ final class ToolRegistry {
     }
 
     /** Whether the rights of the run let it have the tool. */
-    private function granted(ParticipantPolicy $policy, string $name, Tool $tool): bool {
+    private function granted(MemberPolicy $policy, string $name, Tool $tool): bool {
         if ($tool instanceof OfferedWithTools) {
             // spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить — to the owner and to a run with tools
             return $policy->tools !== [];
@@ -193,7 +207,7 @@ final class ToolRegistry {
             return $policy->tools !== null && $policy->irreversible;
         }
         if ($tool instanceof ToolSearchTool) {
-            // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — the bridge shows only the tools the participant may use, so anyone may search
+            // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — the bridge shows only the tools the member may use, so anyone may search
             return true;
         }
         if (!isset($this->tools[$name]) && $policy->mcpOpen) {
@@ -211,7 +225,7 @@ final class ToolRegistry {
     }
 
     /** @return list<ToolDefinition> */
-    public function definitions(ParticipantPolicy $policy): array {
+    public function definitions(MemberPolicy $policy): array {
         return array_values(array_filter(array_map(fn(string $name): ?ToolDefinition => $this->get($name, $policy)?->definition(), $this->names($policy))));
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Machine;
 
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
@@ -27,7 +27,7 @@ final class MachineTarget {
      * @param array<string, mixed> $args the call's arguments
      * @return array<string, mixed>|string the arguments with the machine fixed, or why there is none
      */
-    public function fix(array $args, string $asked, Member $member, ParticipantPolicy $policy): array|string {
+    public function fix(array $args, string $asked, Member $member, MemberPolicy $policy): array|string {
         $place = $policy->mcpContext ?? '';
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $asked = trim($asked);

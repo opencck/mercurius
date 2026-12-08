@@ -223,7 +223,7 @@ final class PeerModelServerTest extends AsyncTestCase {
         foreach ($running as $call) {
             $call->await();
         }
-        self::assertCount(ModelCalls::CONCURRENT + 1, $this->llm->requests, 'another participant has its own count');
+        self::assertCount(ModelCalls::CONCURRENT + 1, $this->llm->requests, 'another member has its own count');
     }
 
     public function test301stInMinuteIsBusy(): void {
@@ -463,7 +463,7 @@ final class PeerModelServerTest extends AsyncTestCase {
         self::assertSame(0.0, $this->ledger->state($this->north)['usedUsd']);
     }
 
-    public function testCacheKeyOfTheParticipant(): void {
+    public function testCacheKeyOfTheMember(): void {
         $this->shares->give($this->north->id, null, 'openrouter', 1);
         $this->shares->give($this->east->id, null, 'openrouter', 1);
         $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1'));

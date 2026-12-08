@@ -34,7 +34,7 @@ interface ApprovalRepository {
     public function setCard(int $id, string $chatId, string $messageId): void;
 
     /**
-     * How many of the latest decisions on exactly this action, asked by this participant since $since, were refusals
+     * How many of the latest decisions on exactly this action, asked by this member since $since, were refusals
      * in a row (an approval ends the streak).
      */
     public function deniedInARow(int $memberId, string $summary, DateTimeImmutable $since): int;
@@ -42,7 +42,7 @@ interface ApprovalRepository {
     /** A wider key the card of the approval offers. */
     public function setWideKey(int $id, string $wideKey): void;
 
-    /** Whether the participant has this grant for good (of any kind). */
+    /** Whether the member has this grant for good (of any kind). */
     public function hasGrant(int $memberId, string $key): bool;
 
     /**
@@ -64,7 +64,7 @@ interface ApprovalRepository {
     /** A call ran by the grant. */
     public function useGrant(int $id): void;
 
-    /** @return list<Grant> active grants, oldest first; of one participant or of everyone */
+    /** @return list<Grant> active grants, oldest first; of one member or of everyone */
     public function grants(?int $memberId = null): array;
 
     public function revokeGrant(int $id): ?Grant;

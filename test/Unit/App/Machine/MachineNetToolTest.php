@@ -15,7 +15,7 @@ use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -33,7 +33,7 @@ use function Amp\async;
 
 /**
  * spec: brief/connections.md#сеть-через-машину — opening a direction waits for the holder's card; a route and a
- *       forward use only open directions; a route is a secret, a forward a socket in the participant's folder
+ *       forward use only open directions; a route is a secret, a forward a socket in the member's folder
  */
 final class MachineNetToolTest extends AsyncTestCase {
     private InMemoryMachineNetRepository $net;
@@ -74,8 +74,8 @@ final class MachineNetToolTest extends AsyncTestCase {
         return $m;
     }
 
-    private function policy(Member $who): ParticipantPolicy {
-        return (new ParticipantPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $who->id);
+    private function policy(Member $who): MemberPolicy {
+        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $who->id);
     }
 
     /**

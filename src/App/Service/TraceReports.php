@@ -108,9 +108,9 @@ final class TraceReports {
     }
 
     /**
-     * Spend split by topic, chat, project, participant, model or day for a period, with the total.
+     * Spend split by topic, chat, project, member, model or day for a period, with the total.
      *
-     * spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, participants and periods
+     * spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, members and periods
      */
     public function breakdown(\OpenCCK\Domain\Agent\SpendQuery $query, string $scope): string {
         $rows = $this->figures->breakdown($query);
@@ -146,7 +146,7 @@ final class TraceReports {
             'topic' => $shared ? $chat . ' / ' . $topic : $chat,
             'chat' => $chat,
             'project' => $row['project'] ?? t('service.trace_reports.no_project'),
-            'participant' => $row['person'] ?? t('service.trace_reports.service_calls'),
+            'member' => $row['person'] ?? t('service.trace_reports.service_calls'),
             default => $row['label'],
         };
     }

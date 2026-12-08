@@ -65,7 +65,7 @@
 | G-01 | «владелец» без уточнения | spec | `[Вв]ладел[а-яё]*(?![а-яё])(?!\s+(?:агента\|агентов\|проекта\|проектов)(?![а-яё]))` | `[Рр]ешени[а-яё]*[ -]владельца\|[Жж]дёт[ -]владельца\|[Вв]опрос[а-яё]*[ -]владельцу\|[Пп]ринят[а-яё]*[ -]владельцем` |
 | G-02 | «владелец» без уточнения | ru | `[Вв]ладел[а-яё]*(?![а-яё])(?!\s+(?:агента\|агентов\|проекта\|проектов)(?![а-яё]))` | |
 | G-03 | `principal` | code | `[Pp]rincipal` | |
-| G-04 | `participant` | code, en | `[Pp]articipant` | |
+| G-04 | `participant` | code, en | `[Pp]articipant(?!s\.md)` | |
 | G-05 | `owner` без уточнения в идентификаторах | code | `\$owners?\b\|\bisOwner\b\|\bensureOwner\b\|\bOwner(?:Directory\|Accounts\|Overview\|RoleUpgrade\|CardRepository\|sChannel\|shipTransfer)\b` | |
 | G-06 | собеседник под чужими именами | code | `\$who\b\|\b[Aa]sker\b\|\b[Ss]peaker\b` | |
 | G-07 | `stranger` | code, en | `[Ss]tranger` | |

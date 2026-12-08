@@ -145,8 +145,8 @@ final class ServerCommands {
     }
 
     /**
-     * The project a command names before a colon: a project the participant sees by that name; null — the text is a
-     * personal secret (its value may hold a colon). A project shared with the participant is named too, to be refused.
+     * The project a command names before a colon: a project the member sees by that name; null — the text is a
+     * personal secret (its value may hold a colon). A project shared with the member is named too, to be refused.
      *
      * @return array{\OpenCCK\Domain\Project\Project, string}|null the project and the rest of the command
      */

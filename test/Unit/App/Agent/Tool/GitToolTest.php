@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Sandbox\GitTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -39,7 +39,7 @@ final class GitToolTest extends AsyncTestCase {
     }
 
     private function context(?Member $who = null): ToolContext {
-        return new ToolContext(3, 9, $who ?? $this->owner, new NullCancellation(), new ParticipantPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+        return new ToolContext(3, 9, $who ?? $this->owner, new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
     }
 
     public function testATokenIsAHeaderOfTheOriginInTheEnvironmentOnly(): void {
@@ -60,8 +60,8 @@ final class GitToolTest extends AsyncTestCase {
         self::assertStringContainsString('remote: ok', $result->content);
     }
 
-    /** spec: brief/servers.md#ключи-ssh-в-песочнице — git over SSH with a key of the participant; its passphrase from the vault */
-    public function testAKeyOfTheParticipantTakesGitOverSsh(): void {
+    /** spec: brief/servers.md#ключи-ssh-в-песочнице — git over SSH with a key of the member; its passphrase from the vault */
+    public function testAKeyOfTheMemberTakesGitOverSsh(): void {
         $keys = new \OpenCCK\Test\Support\InMemorySshKeyRepository();
         $keys->save(new \OpenCCK\Domain\Ssh\SshKey(1, 'deploy', 'SHA256:x', 'ssh-ed25519 AAAA'));
         $this->tool();
@@ -146,7 +146,7 @@ final class GitToolTest extends AsyncTestCase {
         self::assertCount(2, $this->sandbox->calls);
     }
 
-    public function testAnotherParticipantDoesNotGetTheOwnersSecret(): void {
+    public function testAnotherMemberDoesNotGetTheOwnersSecret(): void {
         $tool = $this->tool();
 
         $result = $tool->execute(['args' => ['pull'], 'secret' => 'github', 'origin' => 'https://github.com'], $this->context(new Member(5, MemberType::Human, Role::user(), null)));

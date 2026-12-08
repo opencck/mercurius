@@ -17,7 +17,7 @@ final class ModelRole {
     public const ALL = [self::CHEAP, self::MAIN, self::STRONG, self::MEDIA];
 
     public const SET_BY_SEED = 'seed';
-    /** the agent itself or a participant the owner allowed to change roles */
+    /** the agent itself or a member the owner allowed to change roles */
     public const SET_BY_AGENT = 'agent';
     /** fixed by the owner: nobody else changes it */
     public const SET_BY_OWNER = 'owner';

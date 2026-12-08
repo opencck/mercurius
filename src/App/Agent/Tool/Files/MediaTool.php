@@ -25,10 +25,10 @@ use OpenCCK\Infrastructure\Media\VideoService;
 use function Mercurius\I18n\t;
 
 /**
- * Details of a file in the participant's sandbox, on request: a question to a picture, the text of speech, a question to
+ * Details of a file in the member's sandbox, on request: a question to a picture, the text of speech, a question to
  * a video — by a video model, or by its frames (vision) and its sound (speech) when no video model is set —, the text of
  * a document from an offset, the models and the principles. The model is chosen by the principles of the owner and the
- * participant; only the owner's models are called. What comes back is data from outside.
+ * member; only the owner's models are called. What comes back is data from outside.
  *
  * spec: brief/internet.md#инструмент-media — the media tool
  * ref: references/hermes-agent/tools/vision_tools.py@e96221fa:L1-L7 — hermes has vision_analyze and video_analyze; here

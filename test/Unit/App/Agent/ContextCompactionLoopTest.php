@@ -22,14 +22,14 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\Domain\Agent\ParticipantPolicy;
+use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Agent\StopReason;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
-use OpenCCK\Domain\Entity\Role as ParticipantRole;
+use OpenCCK\Domain\Entity\Role as MemberRole;
 use OpenCCK\Test\Support\FakeTool;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 use OpenCCK\Test\Support\InMemoryLlmCallRepository;
@@ -80,8 +80,8 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         $run = $this->runs->start(1, 1, 'test/model', new RunLimits(30, 1_000_000, 900, 120));
         self::assertNotNull($run);
         $this->transcript->appendUser(1, $run->id, $task);
-        $owner = new Member(1, MemberType::Human, ParticipantRole::admin(), null);
-        return $loop->run($run, new ParticipantPolicy(null, $run->limits, null, false), $owner, new RecordingObserver(), new NullCancellation());
+        $owner = new Member(1, MemberType::Human, MemberRole::admin(), null);
+        return $loop->run($run, new MemberPolicy(null, $run->limits, null, false), $owner, new RecordingObserver(), new NullCancellation());
     }
 
     /** Every tool result in the request follows the call that produced it. */

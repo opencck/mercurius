@@ -27,7 +27,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\Domain\Entity\Member $configOwner
  * @var string $homeChannel
  * @var OpenCCK\App\Service\OwnerDirectory $ownerDirectory
- * @var OpenCCK\App\Service\ParticipantInbox $participantInbox
+ * @var OpenCCK\App\Service\PersonalPlace $personalPlace
  * @var OpenCCK\App\Service\PolicyService $policies
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
@@ -176,9 +176,9 @@ if ($vault->enabled()) {
         }
     }));
 }
-// spec: brief/participants.md#доступ-к-проектам-и-передача — what the code tells a participant reaches an agent over the
+// spec: brief/participants.md#доступ-к-проектам-и-передача — what the code tells a member reaches an agent over the
 //       network of agents, as it reaches a person in their private chat
-$participantInbox->useAgents(static function (Member $agent, string $text) use ($peerNetwork, $ownerDirectory, $homeChannel): bool {
+$personalPlace->useAgents(static function (Member $agent, string $text) use ($peerNetwork, $ownerDirectory, $homeChannel): bool {
     $owner = $ownerDirectory->member();
     if ($owner === null || $agent->displayName === null || !in_array($agent->displayName, $peerNetwork->names(), true)) {
         return false;
@@ -418,7 +418,7 @@ if ($a2aServer !== null) {
         $agentIdentity->fingerprint(),
         $providerPauses,
         $llmCalls,
-        // a notice to every live connection of the participant: the list of its models changed
+        // a notice to every live connection of the member: the list of its models changed
         static function (int $member, string $method, array $params) use ($peerRepository, $a2aLinks, $agentListeners): void {
             foreach ($peerRepository->keys() as $key) {
                 if ($key['member'] === $member && !$key['revoked']) {
@@ -437,7 +437,7 @@ if ($a2aServer !== null) {
     // spec: brief/network.md#цепочки-моделей — what this agent holds changed (a neighbour or an MCP gave or took a
     //       model): the agents it gives to read their lists again
     // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a provider held here dropped out or came back, a
-    //       model left a catalog, a participant got another role: the neighbours read their lists again; running calls
+    //       model left a catalog, a member got another role: the neighbours read their lists again; running calls
     //       are carried through
     $reread = static function () use ($peerModels): void {
         $peerModels->changed(null, null, stop: false);

@@ -15,14 +15,14 @@ use Mercurius\Peer\Models\ModelCallError;
 use function Mercurius\I18n\t;
 
 /**
- * The calls of models the participants of A2A run here, in the memory of the process: a repeat of a running call
+ * The calls of models the members of A2A run here, in the memory of the process: a repeat of a running call
  * joins it, a repeat of a finished one gets its outcome while it is kept (10 minutes); at most 8 at once and 300 a
- * minute per participant. Each call has its own cancellation: CancelModelCall, a closed connection, a revoked grant or
+ * minute per member. Each call has its own cancellation: CancelModelCall, a closed connection, a revoked grant or
  * key stop it at the provider.
  *
  * spec: brief/network.md#отдающая-сторона
  * ref: references/hermes-agent/gateway/platforms/api_server.py@e96221fa:L763 (_admit_api_agent_request) — the place is taken before the first wait and given back exactly once
- * ref: references/hermes-agent/gateway/platforms/api_server.py@e96221fa:L820 (_IdempotencyCache) — a running request is shared between repeats; the area of a key here is the participant
+ * ref: references/hermes-agent/gateway/platforms/api_server.py@e96221fa:L820 (_IdempotencyCache) — a running request is shared between repeats; the area of a key here is the member
  */
 final class ModelCalls {
     public const RATE = 300;
@@ -37,7 +37,7 @@ final class ModelCalls {
     private array $running = [];
     /** @var array<string, array{at: float, outcome: array<string, mixed>|ModelCallError}> */
     private array $kept = [];
-    /** @var array<int, list<float>> when each participant started its calls of the last minute */
+    /** @var array<int, list<float>> when each member started its calls of the last minute */
     private array $started = [];
     /** @var Closure(): float */
     private readonly Closure $clock;
@@ -132,7 +132,7 @@ final class ModelCalls {
         return true;
     }
 
-    /** @return array<string, array{ref: string, kind: string}> the running calls of a participant by their keys */
+    /** @return array<string, array{ref: string, kind: string}> the running calls of a member by their keys */
     public function runningOf(int $memberId): array {
         $calls = [];
         foreach ($this->running as $key => $call) {
@@ -143,7 +143,7 @@ final class ModelCalls {
         return $calls;
     }
 
-    /** Stops every running call of a participant: its key, admission or grant was taken back. */
+    /** Stops every running call of a member: its key, admission or grant was taken back. */
     public function cancelAllOf(int $memberId, string $why = 'revoked'): int {
         $stopped = 0;
         foreach (array_keys($this->running) as $key) {

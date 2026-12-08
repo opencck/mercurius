@@ -8,13 +8,13 @@ use Amp\Cancellation;
 use OpenCCK\Domain\Agent\SandboxLimits;
 
 /**
- * How much of the participant's disk in the sandbox is used, for the agent to know what is left.
+ * How much of the member's disk in the sandbox is used, for the agent to know what is left.
  *
  * spec: brief/agent-loop.md#ресурсы-сервера-и-песочницы
  */
 interface SandboxUsage {
     /**
-     * @return non-negative-int bytes in the participant's folder
+     * @return non-negative-int bytes in the member's folder
      * @throws SandboxFailure
      */
     public function usage(int $memberId, SandboxLimits $limits, Cancellation $cancellation): int;

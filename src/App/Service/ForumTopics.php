@@ -116,7 +116,7 @@ final class ForumTopics {
      * Someone opened a topic in an approved forum: it becomes a draft project with the topic's name, and the topic is
      * told so. Null when the topic already has a project or the chat is not such a forum.
      *
-     * @param int|null $ownerId null — the agent's owner; otherwise the participant who opened it
+     * @param int|null $ownerId null — the agent's owner; otherwise the member who opened it
      */
     public function opened(string $channel, string $chatId, string $threadId, string $name, ?int $ownerId): ?Project {
         if (!$this->forum($channel, $chatId) || $this->projects->active($channel, $chatId, $threadId) !== null) {

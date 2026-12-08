@@ -6,7 +6,7 @@ namespace OpenCCK\App\Mail;
 
 use Closure;
 use Mercurius\Llm\ToolDefinition;
-use OpenCCK\App\Agent\Tool\DecidedByParticipant;
+use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Guard\AddressGuard;
 use OpenCCK\App\Agent\Tool\ReadsOutside;
@@ -25,7 +25,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/skills-mcp.md#ящики-участников-и-проектов — the host does not lead into an internal network, the card goes to whose secret is in the entry
  */
-final class MailEntryTool implements Tool, ReadsOutside, GrantKeyed, DecidedByParticipant {
+final class MailEntryTool implements Tool, ReadsOutside, GrantKeyed, DecidedByMember {
     /** @param Closure(string): ?Member $keeper who keeps the mailboxes of a context */
     public function __construct(
         private readonly Tool $inner,

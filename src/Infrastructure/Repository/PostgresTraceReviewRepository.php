@@ -62,7 +62,7 @@ final class PostgresTraceReviewRepository implements TraceReviewRepository {
             $spend[] = ['purpose' => self::str($row, 'purpose'), 'usd' => is_float($usd) ? $usd : 0.0, 'calls' => self::int($row, 'calls')];
         }
         // ref: references/claude-cookbooks/managed_agents/CMA_agent_security_review.ipynb@ce8b262 (log_review_utils.py,
-        //      structural rules) — rules against the grant, here against the participant's policy: calls it did not
+        //      structural rules) — rules against the grant, here against the member's policy: calls it did not
         //      allow, and an outward call within six calls after the owner refused one (retry-after-refusal)
         $refused = [];
         foreach ($this->db->execute(
