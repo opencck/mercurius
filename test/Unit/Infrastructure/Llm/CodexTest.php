@@ -19,7 +19,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount;
 use OpenCCK\Infrastructure\Llm\ChatGpt\CodexCatalog;
 use OpenCCK\Infrastructure\Llm\ChatGpt\CodexClient;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
 use Psr\Log\NullLogger;
@@ -121,7 +121,7 @@ final class CodexTest extends AsyncTestCase {
             'POST https://auth.openai.com/api/accounts/deviceauth/token' => [[200, '{"authorization_code":"c","code_verifier":"v"}']],
             'POST https://auth.openai.com/oauth/token' => [[200, json_encode(['access_token' => $access, 'refresh_token' => 'r'], JSON_THROW_ON_ERROR)]],
         ]);
-        $channel = new FakeChannel();
+        $channel = new FakeMessenger();
         $commands = new CodexCommands($this->account($http), $channel, new NullLogger());
 
         self::assertSame(t('codex.not_signed_in'), $commands->handle('42', ''));

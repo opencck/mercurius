@@ -24,7 +24,7 @@ use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Infrastructure\Media\DocsService;
 use OpenCCK\Infrastructure\Services\ServiceModules;
 use OpenCCK\Test\Support\FakeHttpClient;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\FakeSandbox;
 
 /**
@@ -32,13 +32,13 @@ use OpenCCK\Test\Support\FakeSandbox;
  * note that the model for this kind is not set and how to set it.
  */
 final class AttachmentIntakeTest extends AsyncTestCase {
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private FakeSandbox $sandbox;
     private Member $agentOwner;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->sandbox = new FakeSandbox();
         $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Сергей');
     }

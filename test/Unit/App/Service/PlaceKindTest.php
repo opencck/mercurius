@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\App\Service;
 
-use Mercurius\Messenger\ChatKind;
-use OpenCCK\App\Service\ConversationPlaces;
+use Mercurius\Messenger\ChatType;
+use OpenCCK\App\Service\ConversationContexts;
 use OpenCCK\App\Service\PlaceKind;
 use PHPUnit\Framework\TestCase;
 
@@ -40,13 +40,13 @@ final class PlaceKindTest extends TestCase {
     }
 
     private static function slackLike(): void {
-        PlaceKind::use(static fn(string $chatId): ChatKind => str_starts_with($chatId, 'x:C') ? ChatKind::Group : ChatKind::Private);
+        PlaceKind::use(static fn(string $chatId): ChatType => str_starts_with($chatId, 'x:C') ? ChatType::Group : ChatType::Private);
     }
 
     public function testWithoutAChannelEveryPlaceIsPrivate(): void {
         PlaceKind::use(null);
 
-        self::assertSame(ChatKind::Private, PlaceKind::kindOf('-1005'));
+        self::assertSame(ChatType::Private, PlaceKind::kindOf('-1005'));
         self::assertFalse(PlaceKind::shared('-1005'));
     }
 
@@ -63,7 +63,7 @@ final class PlaceKindTest extends TestCase {
         self::assertTrue(PlaceKind::shared('-1001', '5'));
         self::assertFalse(PlaceKind::shared('1001'));
 
-        PlaceKind::use(static fn(string $chatId): ?ChatKind => null);
+        PlaceKind::use(static fn(string $chatId): ?ChatType => null);
         self::assertTrue(PlaceKind::shared('1001', '5'), 'the channel cannot tell: a branch is shared, to be safe');
         self::assertFalse(PlaceKind::shared('1001'));
     }
@@ -71,7 +71,7 @@ final class PlaceKindTest extends TestCase {
     public function testSlackLikeGroupIdWithoutMinusIsShared(): void {
         self::slackLike();
 
-        self::assertFalse(ConversationPlaces::isPrivate('x:C1'));
-        self::assertTrue(ConversationPlaces::isPrivate('x:D1'));
+        self::assertFalse(ConversationContexts::isPrivate('x:C1'));
+        self::assertTrue(ConversationContexts::isPrivate('x:D1'));
     }
 }

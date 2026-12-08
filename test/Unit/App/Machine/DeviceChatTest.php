@@ -11,7 +11,7 @@ use Mercurius\Device\Session;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
-use Mercurius\Messenger\Websocket\WebsocketChannel;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Api\ApiGateway;
 use OpenCCK\App\Api\ApiKeys;
 use OpenCCK\App\Machine\DeviceChat;
@@ -36,7 +36,7 @@ use function Amp\delay;
 final class DeviceChatTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
     private InMemoryMachineRepository $machines;
-    private WebsocketChannel $channel;
+    private WebsocketMessenger $channel;
     private DeviceChat $chat;
     private Member $agentOwner;
     /** @var list<IncomingMessage> */
@@ -51,7 +51,7 @@ final class DeviceChatTest extends AsyncTestCase {
         $this->members = new InMemoryMemberRepository();
         $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->machines = new InMemoryMachineRepository();
-        $this->channel = new WebsocketChannel();
+        $this->channel = new WebsocketMessenger();
         $gateway = new ApiGateway(
             $this->channel,
             new ApiKeys(new InMemoryApiKeyRepository(), $this->members),

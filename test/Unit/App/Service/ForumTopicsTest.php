@@ -9,7 +9,7 @@ use OpenCCK\App\Service\ForumTopics;
 use OpenCCK\Domain\Agent\ConversationMeta;
 use OpenCCK\Domain\Group\Group;
 use OpenCCK\Domain\Project\Project;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryGroupRepository;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
 use Psr\Log\NullLogger;
@@ -20,14 +20,14 @@ use Psr\Log\NullLogger;
 final class ForumTopicsTest extends AsyncTestCase {
     private const FORUM = '-100500';
 
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private InMemoryGroupRepository $groups;
     private InMemoryProjectRepository $projects;
     private ForumTopics $topics;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->groups = new InMemoryGroupRepository();
         $this->projects = new InMemoryProjectRepository();
         $this->topics = new ForumTopics($this->channel, $this->groups, $this->projects, new NullLogger());

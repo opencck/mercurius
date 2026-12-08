@@ -8,7 +8,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Messenger\IncomingCallback;
 use OpenCCK\App\Agent\HostKeyCards;
 use OpenCCK\App\Server\SshTarget;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemorySshHostKeyRepository;
 
 /**
@@ -20,14 +20,14 @@ use OpenCCK\Test\Support\InMemorySshHostKeyRepository;
  */
 final class HostKeyCardsTest extends AsyncTestCase {
     private InMemorySshHostKeyRepository $keys;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private HostKeyCards $cards;
     private SshTarget $web;
 
     protected function setUp(): void {
         parent::setUp();
         $this->keys = new InMemorySshHostKeyRepository();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->cards = new HostKeyCards($this->keys, $this->channel, '42');
         $this->web = new SshTarget('member:1|web', 'member:1', 'web', 'web.example', 22, 'deploy');
     }

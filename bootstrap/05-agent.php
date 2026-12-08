@@ -9,7 +9,7 @@ declare(strict_types=1);
  * before it made and leaves what it makes to the parts after it.
  */
 
-use Mercurius\Messenger\Telegram\TelegramChannel;
+use Mercurius\Messenger\Telegram\TelegramMessenger;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\ApprovalService;
 use OpenCCK\App\Agent\Context\ContextCompactor;
@@ -52,7 +52,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var string $antigravityUrl
  * @var string|null $antigravityToken
  * @var OpenCCK\Infrastructure\Config\AgentSettings $agentSettings
- * @var Mercurius\Messenger\RoutingChannel $channel
+ * @var Mercurius\Messenger\RoutingMessenger $channel
  * @var array<string, Mercurius\Llm\LlmClient> $clients
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\Infrastructure\Llm\ProviderRouter $llm
@@ -98,7 +98,7 @@ $contextLimits = new \OpenCCK\App\Agent\Context\ContextLimits(
 );
 $runs = new PostgresRunRepository($db);
 $runMessages = new \OpenCCK\Infrastructure\Repository\PostgresRunMessageRepository($db);
-$deliveryRepository = new \OpenCCK\Infrastructure\Repository\PostgresDeliveryRepository($db);
+$deliveryRepository = new \OpenCCK\Infrastructure\Repository\PostgresAnswerDeliveryRepository($db);
 $transcript = new PostgresTranscriptRepository($db);
 // spec: brief/participants.md#свои-роли — the owner's list of roles: titles, order, permissions, templates
 $roleCatalog = new \OpenCCK\App\Service\RoleCatalog(new \OpenCCK\Infrastructure\Repository\PostgresRoleRepository($db));

@@ -22,7 +22,7 @@ final class EffortCommands {
     public function __construct(
         private readonly ReasoningEfforts $efforts,
         private readonly ReasoningEffortRepository $store,
-        private readonly ConversationPlaces $places,
+        private readonly ConversationContexts $places,
     ) {}
 
     public function handle(Member $sender, ConversationMeta $meta, string $argument): string {

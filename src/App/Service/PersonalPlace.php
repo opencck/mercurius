@@ -6,7 +6,7 @@ namespace OpenCCK\App\Service;
 
 use Closure;
 use Mercurius\Messenger\Button;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Entity\Member;
@@ -28,7 +28,7 @@ final class PersonalPlace {
     private ?Closure $toAgent = null;
 
     public function __construct(
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly MemberRepository $members,
         /** the channel where people have private chats */
         private readonly string $channelName,
@@ -51,7 +51,7 @@ final class PersonalPlace {
                 return $this->toAgent !== null && ($this->toAgent)($to, $text);
             }
             // spec: brief/channels.md#домашний-канал — where the person wrote from last, else at home
-            $chat = HomeChannel::personChat($this->members, $to->id, $this->channelName)[1] ?? null;
+            $chat = HomeMessenger::personChat($this->members, $to->id, $this->channelName)[1] ?? null;
             return $chat !== null && $this->channel->send(new OutgoingMessage($chat, $text, buttons: $buttons))->success;
         } catch (Throwable $e) {
             $this->logger->warning('A member was not told', ['member' => $to->id, 'error' => $e::class]);

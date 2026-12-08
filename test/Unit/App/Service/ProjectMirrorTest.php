@@ -13,7 +13,7 @@ use OpenCCK\App\Service\ProjectMirror;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Repository\GroupTalkRepository;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
 
@@ -26,7 +26,7 @@ use function Mercurius\I18n\t;
 final class ProjectMirrorTest extends AsyncTestCase {
     private InMemoryProjectRepository $projects;
     private InMemoryMemberRepository $members;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     /** @var \ArrayObject<int, array{string, string, string, string}> */
     private \ArrayObject $observed;
     private ProjectMirror $mirror;
@@ -35,7 +35,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
         parent::setUp();
         $this->projects = new InMemoryProjectRepository();
         $this->members = new InMemoryMemberRepository();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->observed = new \ArrayObject();
         $talk = new class ($this->observed) implements GroupTalkRepository {
             /** @param \ArrayObject<int, array{string, string, string, string}> $observed */
@@ -115,7 +115,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
         // a message in a thread of a channel bound to the project goes to the other places, not back into its channel
         \OpenCCK\App\Service\PlaceKind::useTopics(static fn(string $chatId): bool => !str_starts_with($chatId, 'slack:'));
         $telegram = \OpenCCK\Test\Support\TelegramIds::kinds();
-        \OpenCCK\App\Service\PlaceKind::use(static fn(string $chatId): \Mercurius\Messenger\ChatKind => str_starts_with($chatId, 'slack:C') ? \Mercurius\Messenger\ChatKind::Group : $telegram($chatId));
+        \OpenCCK\App\Service\PlaceKind::use(static fn(string $chatId): \Mercurius\Messenger\ChatType => str_starts_with($chatId, 'slack:C') ? \Mercurius\Messenger\ChatType::Group : $telegram($chatId));
         try {
             $project = $this->projects->create('Сайт', '');
             $this->projects->activate('telegram', '-100', $project->id, '6');

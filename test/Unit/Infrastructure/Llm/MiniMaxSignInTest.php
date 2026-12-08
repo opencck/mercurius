@@ -11,7 +11,7 @@ use OpenCCK\App\Service\MiniMaxCommands;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
 use Psr\Log\NullLogger;
@@ -87,7 +87,7 @@ final class MiniMaxSignInTest extends AsyncTestCase {
 
     public function testTheCommandGivesThePageAndTheCode(): void {
         $http = self::http([[200, json_encode(['status' => 'success', 'access_token' => 'a', 'refresh_token' => 'r', 'expired_in' => 3600], JSON_THROW_ON_ERROR)]]);
-        $channel = new FakeChannel();
+        $channel = new FakeMessenger();
         $commands = new MiniMaxCommands($this->account($http), $channel, new NullLogger());
         $text = $commands->handle('42', 'login');
         self::assertStringContainsString('MM-1234', $text);

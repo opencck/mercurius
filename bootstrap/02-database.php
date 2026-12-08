@@ -9,7 +9,7 @@ declare(strict_types=1);
  * before it made and leaves what it makes to the parts after it.
  */
 
-use Mercurius\Messenger\Telegram\TelegramChannel;
+use Mercurius\Messenger\Telegram\TelegramMessenger;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
@@ -67,11 +67,11 @@ $applied = (new Migrator($db, $logger))->migrate(Migrator::loadDirectories(...\O
 $logger->info('Migrations checked', ['applied' => $applied]);
 // spec: brief/participants.md#свои-роли — a running instance moves to roles with the permission owner before anything reads a role
 // spec: brief/participants.md#связь-аккаунтов — the owner's accounts from .env, one per messenger
-$agentOwnerAccounts = new \OpenCCK\App\Service\AgentOwnerAccounts([TelegramChannel::NAME => $telegram->ownerId, \Mercurius\Messenger\Slack\SlackChannel::NAME => \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SLACK_AGENT_OWNER_ID') ?? '']);
+$agentOwnerAccounts = new \OpenCCK\App\Service\AgentOwnerAccounts([TelegramMessenger::NAME => $telegram->ownerId, \Mercurius\Messenger\Slack\SlackMessenger::NAME => \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SLACK_AGENT_OWNER_ID') ?? '']);
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — with no messenger account at all the first owner has a
 //       neutral identity, and is reached in the private chat of the desktop client (`ws:p<id>`)
 $messengerless = !$telegram->enabled && $agentOwnerAccounts->first() === null;
-[$firstAgentOwnerChannel, $firstAgentOwnerId] = $agentOwnerAccounts->first() ?? ($telegram->enabled ? [TelegramChannel::NAME, $telegram->ownerId] : ['local', 'owner']);
+[$firstAgentOwnerChannel, $firstAgentOwnerId] = $agentOwnerAccounts->first() ?? ($telegram->enabled ? [TelegramMessenger::NAME, $telegram->ownerId] : ['local', 'owner']);
 $upgraded = (new \OpenCCK\App\Service\AgentOwnerRoleUpgrade($db))->run($firstAgentOwnerChannel, $firstAgentOwnerId);
 if ($upgraded > 0) {
     $logger->notice('Owner roles upgraded', ['members' => $upgraded]);
@@ -88,8 +88,8 @@ $configAgentOwner = $agentOwnerAccounts->ensure($members, new \OpenCCK\Infrastru
     ?? ($messengerless ? $members->agentOwner() : null)
     ?? $members->ensureAgentOwner($firstAgentOwnerChannel, $firstAgentOwnerId, null);
 if ($messengerless) {
-    $members->bindMessengerAccount($configAgentOwner->id, \Mercurius\Messenger\Websocket\WebsocketChannel::NAME, 'p' . $configAgentOwner->id);
-    [$firstAgentOwnerChannel, $firstAgentOwnerId] = [\Mercurius\Messenger\Websocket\WebsocketChannel::NAME, 'p' . $configAgentOwner->id];
+    $members->bindMessengerAccount($configAgentOwner->id, \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, 'p' . $configAgentOwner->id);
+    [$firstAgentOwnerChannel, $firstAgentOwnerId] = [\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, 'p' . $configAgentOwner->id];
 }
 $agentOwnerDirectory = new \OpenCCK\App\Service\AgentOwnerDirectory($members, $firstAgentOwnerChannel, $firstAgentOwnerId);
 // spec: brief/participants.md#несколько-пользователей — the owner reads every secret but a former owner's

@@ -8,7 +8,7 @@ use Amp\TimeoutCancellation;
 use Closure;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -43,13 +43,13 @@ final class MemoryRulesNotice implements CallbackHandler {
         private readonly MemoryRuleRepository $rules,
         private readonly ConversationRepository $conversations,
         private readonly ConversationAudience $audience,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly MemberRepository $members,
         private readonly AgentOwnerDirectory $agentOwner,
         private readonly Closure $enabled,
         private readonly LoggerInterface $logger,
         /** the channel of private chats, where a person's own file is told */
-        private readonly string $channelName = \OpenCCK\App\Service\HomeChannel::PREFERRED,
+        private readonly string $channelName = \OpenCCK\App\Service\HomeMessenger::PREFERRED,
     ) {}
 
     public function afterRun(Run $run, Member $member): void {
@@ -82,7 +82,7 @@ final class MemoryRulesNotice implements CallbackHandler {
             return;
         }
         $id = $this->rules->record($place->holder, $place->path, $place->kind, $place->project, $before, $now);
-        $chatId = $place->kind === MemoryPlace::PERSON ? \OpenCCK\App\Service\HomeChannel::chatOf($this->channelName, $this->members->externalId($place->holder, $this->channelName)) : AgentOwnerDirectory::chat($this->agentOwner);
+        $chatId = $place->kind === MemoryPlace::PERSON ? \OpenCCK\App\Service\HomeMessenger::chatOf($this->channelName, $this->members->externalId($place->holder, $this->channelName)) : AgentOwnerDirectory::chat($this->agentOwner);
         if ($chatId === null || $chatId === '') {
             return;
         }

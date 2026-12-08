@@ -9,7 +9,7 @@ use Amp\TimeoutCancellation;
 use Closure;
 use InvalidArgumentException;
 use Mercurius\Messenger\Attachment;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -43,7 +43,7 @@ final class ImportCommands {
         private readonly AgentImport $import,
         private readonly Closure $export,
         private readonly Closure $restart,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly LoggerInterface $logger,
         /** storage/app/import: archives the owner put there and the downloaded one */
         private readonly string $folder,
@@ -178,7 +178,7 @@ final class ImportCommands {
 
     /** spec: brief/channels.md#возможности-канала — no more than the channel of the chat gives */
     private function limit(string $chatId): int {
-        return min(self::DOWNLOAD_LIMIT, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chatId)->downloadLimitBytes);
+        return min(self::DOWNLOAD_LIMIT, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $chatId)->downloadLimitBytes);
     }
 
     private function download(?Attachment $file, int $limit): ?string {

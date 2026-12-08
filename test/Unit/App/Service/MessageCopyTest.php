@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Service;
 
 use DateTimeImmutable;
-use Mercurius\Messenger\ChatKind;
+use Mercurius\Messenger\ChatType;
 use Mercurius\Messenger\ChatMove;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\RepliedMessage;
@@ -21,7 +21,7 @@ final class MessageCopyTest extends TestCase {
     public function testCopyKeepsEveryNormalizedField(): void {
         $message = new IncomingMessage(
             'telegram', '-100', '7', 'u7', 'User', 'было', '55', '50', false, new DateTimeImmutable('@1000'), '1', '12', true,
-            ['k' => 'v'], fromBot: true, chatKind: ChatKind::Channel, chatTitle: 'Дом', isForum: true, threadIsConversation: true,
+            ['k' => 'v'], fromBot: true, chatKind: ChatType::Messenger, chatTitle: 'Дом', isForum: true, threadIsConversation: true,
             topicName: 'Тема', topicOpened: 'Новая', forwarded: true, quote: 'кусок', replied: new RepliedMessage('50', '9', 'Анна', 'текст'),
             moved: new ChatMove('-1', '-100'), contentSummary: 'photo', threadStarterId: '555',
         );
@@ -41,6 +41,6 @@ final class MessageCopyTest extends TestCase {
         $copy = MessageCopy::withText($message, 'стало', false);
 
         self::assertFalse($copy->isPrivateChat);
-        self::assertSame(ChatKind::Private, $copy->chatKind, 'the kind told by the channel stays');
+        self::assertSame(ChatType::Private, $copy->chatKind, 'the kind told by the channel stays');
     }
 }

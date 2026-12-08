@@ -13,7 +13,7 @@ use OpenCCK\App\Export\AgentImport;
 use OpenCCK\App\Export\ArchiveCrypto;
 use OpenCCK\App\Export\ImportCommands;
 use OpenCCK\App\Export\PartialImport;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use Psr\Log\NullLogger;
 
 use function Amp\delay;
@@ -26,7 +26,7 @@ final class ImportCommandsTest extends AsyncTestCase {
     private const PASSWORD = 'пароль владельца 1';
 
     private string $storage = '';
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     /** @var list<string> */
     private array $exported = [];
     private int $restarts = 0;
@@ -35,7 +35,7 @@ final class ImportCommandsTest extends AsyncTestCase {
         parent::setUp();
         $this->storage = sys_get_temp_dir() . '/import-cmd-' . bin2hex(random_bytes(4));
         mkdir($this->storage . '/import', 0700, true);
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->exported = [];
         $this->restarts = 0;
     }

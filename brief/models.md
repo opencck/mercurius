@@ -430,7 +430,7 @@ lite, а большие модели — 503 «high demand»; с `google_search`
   ([Усилие и модель воркера](orchestration.md#усилие-и-модель-воркера)).
 - **Как сделано** (2026-11-30): решает `ReasoningEfforts` (настройки читаются через `SettingsService`, держатся 5 с);
   переопределения — таблица `reasoning_efforts` (миграция 0132), область — `EffortScope`, её даёт
-  `ConversationPlaces::effortScope()`; у запуска — `runs.role`, `reasoning_effort`, `effort_scope`; команда и действие
+  `ConversationContexts::effortScope()`; у запуска — `runs.role`, `reasoning_effort`, `effort_scope`; команда и действие
   инструмента — `EffortCommands`.
 
 ### Выбор

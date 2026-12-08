@@ -52,7 +52,7 @@ final class ProjectArchiveTest extends AsyncTestCase {
         $folder = $this->tempDir('mrcp');
         [$archive, $projects, , , , , , $members] = $this->instance($folder);
         $projects->create('Новости', 'дайджест');
-        $commands = new \OpenCCK\App\Export\ProjectArchiveCommands($archive, $projects, new \OpenCCK\Test\Support\FakeChannel(), new \Psr\Log\NullLogger(), $folder);
+        $commands = new \OpenCCK\App\Export\ProjectArchiveCommands($archive, $projects, new \OpenCCK\Test\Support\FakeMessenger(), new \Psr\Log\NullLogger(), $folder);
 
         $reply = $commands->export($members->agentOwner() ?? self::fail('no owner'), '42', 'Новости long-password-123');
 

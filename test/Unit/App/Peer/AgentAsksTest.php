@@ -6,10 +6,10 @@ namespace OpenCCK\Test\Unit\App\Peer;
 
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Messenger\IncomingMessage;
-use OpenCCK\App\Peer\AgentPlaces;
-use OpenCCK\App\Peer\AgentPostRefused;
-use OpenCCK\App\Peer\AgentPosts;
-use OpenCCK\App\Peer\ProjectChannels;
+use OpenCCK\App\Peer\PeerPlaceAccesses;
+use OpenCCK\App\Peer\PeerPostRefused;
+use OpenCCK\App\Peer\PeerPosts;
+use OpenCCK\App\Peer\ProjectWatch;
 use OpenCCK\App\Peer\ProjectEvents;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
@@ -17,7 +17,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Peer\A2aTask;
 use OpenCCK\Test\Support\AgentStack;
-use OpenCCK\Test\Support\InMemoryAgentPostRepository;
+use OpenCCK\Test\Support\InMemoryPeerPostRepository;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemoryPlaceStreamRepository;
 use OpenCCK\Test\Support\InMemoryProjectLinkRepository;
@@ -36,7 +36,7 @@ final class AgentAsksTest extends AsyncTestCase {
     private InMemoryPlaceStreamRepository $streams;
     private InMemoryProjectRepository $projects;
     private InMemoryPeerRepository $peers;
-    private AgentPosts $posts;
+    private PeerPosts $posts;
     private Member $agentOwner;
     private Member $agent;
     private Member $other;
@@ -54,11 +54,11 @@ final class AgentAsksTest extends AsyncTestCase {
         $this->streams = new InMemoryPlaceStreamRepository();
         $this->projects = new InMemoryProjectRepository();
         $this->peers = new InMemoryPeerRepository();
-        $channels = new ProjectChannels($this->projects, new InMemoryProjectLinkRepository());
+        $channels = new ProjectWatch($this->projects, new InMemoryProjectLinkRepository());
         $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, static fn(): bool => true);
-        $this->posts = new AgentPosts(
-            new AgentPlaces($this->streams, $this->projects, $channels, static fn(string $channel, string $chat): bool => $channel === 'telegram' && (str_starts_with($chat, '-100') || $chat === '42')),
-            new InMemoryAgentPostRepository(),
+        $this->posts = new PeerPosts(
+            new PeerPlaceAccesses($this->streams, $this->projects, $channels, static fn(string $channel, string $chat): bool => $channel === 'telegram' && (str_starts_with($chat, '-100') || $chat === '42')),
+            new InMemoryPeerPostRepository(),
             $this->stack->channel,
             $events,
             static function (): void {},
@@ -168,30 +168,30 @@ final class AgentAsksTest extends AsyncTestCase {
     /** spec: brief/network.md#сообщения-агента-в-места — the private chat of the owner takes messages, not questions */
     public function testAskInPrivateChatOfAgentOwnerRefused(): void {
         $this->streams->grant($this->agent->id, 'telegram', '42', '', 'the owner', null);
-        $places = (new AgentPlaces($this->streams, $this->projects, new ProjectChannels($this->projects, new InMemoryProjectLinkRepository()), static fn(): bool => true))->of($this->agent);
-        self::assertEqualsCanonicalizing([['-100500/7', true], ['42', false]], array_map(static fn(\OpenCCK\App\Peer\AgentPlace $p): array => [$p->id, $p->toArray()['ask']], $places));
+        $places = (new PeerPlaceAccesses($this->streams, $this->projects, new ProjectWatch($this->projects, new InMemoryProjectLinkRepository()), static fn(): bool => true))->of($this->agent);
+        self::assertEqualsCanonicalizing([['-100500/7', true], ['42', false]], array_map(static fn(\OpenCCK\App\Peer\PeerPlaceAccess $p): array => [$p->id, $p->toArray()['ask']], $places));
 
         try {
             $this->posts->ask($this->agent, ['place' => '42', 'text' => 'Что у владельца в планах?', 'messageId' => 'q1'], [], 0, []);
             self::fail('a question was taken in the private chat of the owner');
-        } catch (AgentPostRefused $e) {
+        } catch (PeerPostRefused $e) {
             self::assertStringContainsString('post', $e->getMessage());
         }
         self::assertSame([[], []], [$this->stack->channel->log, $this->submitted]);
     }
 
     public function testSixthOpenAskRefused(): void {
-        for ($i = 1; $i <= AgentPosts::OPEN_ASKS; $i++) {
+        for ($i = 1; $i <= PeerPosts::OPEN_ASKS; $i++) {
             $this->ask('Вопрос ' . $i, 'q' . $i);
         }
 
         try {
             $this->ask('Ещё', 'q-more');
             self::fail('the sixth open question was not refused');
-        } catch (AgentPostRefused $e) {
+        } catch (PeerPostRefused $e) {
             self::assertStringContainsString('open', $e->getMessage());
         }
-        self::assertCount(AgentPosts::OPEN_ASKS, $this->submitted);
+        self::assertCount(PeerPosts::OPEN_ASKS, $this->submitted);
     }
 
     public function testProjectWithSeveralPlacesNeedsPlace(): void {
@@ -203,7 +203,7 @@ final class AgentAsksTest extends AsyncTestCase {
         try {
             $this->posts->ask($this->agent, ['project' => 'Сайт', 'text' => 'Кто тут?', 'messageId' => 'q1'], [], 0, []);
             self::fail('a project of several places took a question without a place');
-        } catch (AgentPostRefused $e) {
+        } catch (PeerPostRefused $e) {
             self::assertStringContainsString('-100600', $e->getMessage());
             self::assertStringContainsString('-100700/3', $e->getMessage());
         }

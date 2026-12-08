@@ -73,13 +73,13 @@ require __DIR__ . '/11-http.php';
  * @var OpenCCK\App\Agent\ApprovalService $approvals
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
  * @var ModelCatalogModule $modelCatalogModule
- * @var Mercurius\Messenger\RoutingChannel $channel
+ * @var Mercurius\Messenger\RoutingMessenger $channel
  * @var OpenCCK\Infrastructure\Config\Config $config
  * @var Mercurius\Memory\App\Consolidation $consolidation
  * @var Mercurius\Memory\Infrastructure\PostgresConsolidationJournal $consolidationJournal
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var Mercurius\Messenger\Deduplicator $deduplicator
- * @var OpenCCK\Infrastructure\Repository\PostgresDeliveryRepository $deliveryRepository
+ * @var OpenCCK\Infrastructure\Repository\PostgresAnswerDeliveryRepository $deliveryRepository
  * @var Mercurius\Messenger\ChatDispatcher $dispatcher
  * @var OpenCCK\App\Service\GroupGate $groupGate
  * @var OpenCCK\App\Service\HealthService $health
@@ -108,7 +108,7 @@ require __DIR__ . '/11-http.php';
 $app = (new App($logger))
     ->addHandler(fn(App $app): Server => new Server($app->getLogger(), $config->httpHost, $config->httpPort, $health, $version, $routes, $webHome))
     // Before Telegram: modules stop in reverse order, so intake stops first, then runs pause.
-    ->addHandler(fn(App $app): AgentModule => new AgentModule($scheduler, $app->getLogger(), $approvals, background: $background, deliveries: new \OpenCCK\App\Agent\DeliveryRecovery($deliveryRepository, $channel, $app->getLogger())))
+    ->addHandler(fn(App $app): AgentModule => new AgentModule($scheduler, $app->getLogger(), $approvals, background: $background, deliveries: new \OpenCCK\App\Agent\AnswerDeliveryRecovery($deliveryRepository, $channel, $app->getLogger())))
     ->addHandler(fn(App $app): ModelCatalogModule => $modelCatalogModule)
     ->addHandler(fn(App $app): TraceRetentionModule => new TraceRetentionModule($traces, $traceSettings->retentionDays, $app->getLogger()))
     ->addHandler(fn(App $app): MemoryConsolidationModule => new MemoryConsolidationModule($consolidation, $memorySettings->checkHour, $app->getLogger(), $consolidationJournal, $lossGuard, $sleeps))
@@ -147,8 +147,8 @@ if ($slackGateway !== null) {
         $app->getLogger(),
         // spec: brief/channels.md#slack-каналы-и-треды — in a channel of Slack the bot is addressed by <@its id>
         static function (string $bot) use ($groupGate): void {
-            $groupGate->knowMention(\Mercurius\Messenger\Slack\SlackChannel::NAME, '<@' . $bot . '>');
-            $groupGate->knowBot(\Mercurius\Messenger\Slack\SlackChannel::NAME, $bot);
+            $groupGate->knowMention(\Mercurius\Messenger\Slack\SlackMessenger::NAME, '<@' . $bot . '>');
+            $groupGate->knowBot(\Mercurius\Messenger\Slack\SlackMessenger::NAME, $bot);
         },
         $slackSigningSecret === null,
     ));

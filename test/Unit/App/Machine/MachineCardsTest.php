@@ -14,7 +14,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Machine\Machine;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\MemoryDeviceTransport;
@@ -31,7 +31,7 @@ final class MachineCardsTest extends TestCase {
 
     private InMemoryMachineRepository $machines;
     private InMemoryMemberRepository $members;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private MachineHub $hub;
     private MachineCards $cards;
     private Member $roman;
@@ -39,7 +39,7 @@ final class MachineCardsTest extends TestCase {
     protected function setUp(): void {
         $this->machines = new InMemoryMachineRepository();
         $this->members = new InMemoryMemberRepository();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->hub = new MachineHub();
         $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');

@@ -7,7 +7,7 @@ namespace OpenCCK\App\Mcp;
 use Closure;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Service\AgentOwnerDirectory;
@@ -29,7 +29,7 @@ final class McpEntryCards implements CallbackHandler {
 
     /** @param Closure(IncomingCallback): ?Member $presser who pressed, by their account in the channel */
     public function __construct(
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly McpFiles $files,
         private readonly McpSecrets $secrets,

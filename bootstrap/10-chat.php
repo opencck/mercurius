@@ -12,7 +12,7 @@ declare(strict_types=1);
 use Mercurius\Messenger\ChatDispatcher;
 use Mercurius\Messenger\Deduplicator;
 use Mercurius\Messenger\OutgoingMessage;
-use Mercurius\Messenger\Telegram\TelegramChannel;
+use Mercurius\Messenger\Telegram\TelegramMessenger;
 use Mercurius\Messenger\Telegram\UpdateParser;
 use OpenCCK\App\Agent\CallbackRouter;
 use OpenCCK\App\Agent\HostKeyCards;
@@ -59,8 +59,8 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\App\Agent\ApprovalService $approvals
  * @var OpenCCK\App\Agent\ConversationAudience $audience
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
- * @var Mercurius\Messenger\RoutingChannel $channel
- * @var OpenCCK\App\Service\ChannelRegistry $channelRegistry
+ * @var Mercurius\Messenger\RoutingMessenger $channel
+ * @var OpenCCK\App\Service\PublicChannelRegistry $channelRegistry
  * @var OpenCCK\App\Peer\PlaceFeed $placeFeed
  * @var OpenCCK\App\Agent\Sandbox\Checkpoints|null $checkpoints
  * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
@@ -74,7 +74,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\App\Agent\MemoryRulesNotice|null $rulesNotice
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var OpenCCK\App\Service\EffortCommands $effortCommands
- * @var OpenCCK\App\Service\ConversationPlaces $conversationPlaces
+ * @var OpenCCK\App\Service\ConversationContexts $conversationPlaces
  * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\Infrastructure\Media\DocsService $docsService
@@ -222,12 +222,12 @@ $recipients->usePlaces(static function () use ($groupRepository, $projectReposit
     $titles = [];
     // spec: brief/channels.md#slack-каналы-и-треды — the approved groups of every messenger: a channel of Slack is one
     $groups = array_values(array_filter($groupRepository->all(), static fn(\OpenCCK\Domain\Group\Group $g): bool => $g->status === \OpenCCK\Domain\Group\Group::APPROVED));
-    $supers = array_map(static fn(\OpenCCK\Domain\Group\Group $g): string => $g->title, array_filter($groups, static fn(\OpenCCK\Domain\Group\Group $g): bool => $g->channel === TelegramChannel::NAME && str_starts_with($g->chatId, '-100')));
+    $supers = array_map(static fn(\OpenCCK\Domain\Group\Group $g): string => $g->title, array_filter($groups, static fn(\OpenCCK\Domain\Group\Group $g): bool => $g->channel === TelegramMessenger::NAME && str_starts_with($g->chatId, '-100')));
     $count = array_count_values(array_map(static fn(\OpenCCK\Domain\Group\Group $g): string => mb_strtolower($g->title), $groups));
     foreach ($groups as $group) {
         // a group Telegram turned into a supergroup stays in the list under its old number: it cannot be written
         // to any more, the supergroup of the same title is the place
-        if ($group->channel === TelegramChannel::NAME && !str_starts_with($group->chatId, '-100') && in_array($group->title, $supers, true)) {
+        if ($group->channel === TelegramMessenger::NAME && !str_starts_with($group->chatId, '-100') && in_array($group->title, $supers, true)) {
             continue;
         }
         $titles[$group->chatId] = $group->title;
@@ -249,7 +249,7 @@ $recipients->usePlaces(static function () use ($groupRepository, $projectReposit
 $recipients->useRecorder(static function (string $chat, ?string $thread, string $what, \OpenCCK\Domain\Entity\Member $by) use ($conversations, $transcript): void {
     $transcript->appendUser(
         // the messenger of the place is told by its chat: slack:… is Slack's
-        $conversations->openConversation($by->id, str_starts_with($chat, \Mercurius\Messenger\Slack\SlackChannel::PREFIX) ? \Mercurius\Messenger\Slack\SlackChannel::NAME : TelegramChannel::NAME, $chat, $thread ?? ''),
+        $conversations->openConversation($by->id, str_starts_with($chat, \Mercurius\Messenger\Slack\SlackMessenger::PREFIX) ? \Mercurius\Messenger\Slack\SlackMessenger::NAME : TelegramMessenger::NAME, $chat, $thread ?? ''),
         null,
         sprintf(\Mercurius\I18n\t('tool.send_message.place_note'), $by->displayName ?? '#' . $by->id, mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($what), 0, 2000)),
     );

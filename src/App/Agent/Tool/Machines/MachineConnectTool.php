@@ -6,7 +6,7 @@ namespace OpenCCK\App\Agent\Tool\Machines;
 
 use Amp\Cancellation;
 use Mercurius\Llm\ToolDefinition;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\ParseMode;
 use OpenCCK\App\Agent\Tool\Args;
@@ -18,7 +18,7 @@ use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Machine\ConnectCommand;
 use OpenCCK\App\Machine\ConnectRelease;
 use OpenCCK\App\Machine\EnrollCodes;
-use OpenCCK\App\Service\HomeChannel;
+use OpenCCK\App\Service\HomeMessenger;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
@@ -45,7 +45,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         private readonly EnrollCodes $codes,
         private readonly ConversationRepository $conversations,
         private readonly MemberRepository $members,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly string $channelName,
         /** the address of the agent (APP_URL); null — the entrance is off */
         private readonly ?string $server,
@@ -110,7 +110,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
             return ToolResult::error(t('tool.machine_connect.no_right'));
         }
         $meta = $this->conversations->meta($context->conversationId);
-        $private = HomeChannel::personChat($this->members, $sender->id, $this->channelName);
+        $private = HomeMessenger::personChat($this->members, $sender->id, $this->channelName);
         if ($meta === null || $private === null) {
             return ToolResult::error(t('tool.machine_connect.no_chat'));
         }

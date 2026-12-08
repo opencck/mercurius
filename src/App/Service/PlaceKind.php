@@ -5,32 +5,32 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use Closure;
-use Mercurius\Messenger\ChatKind;
+use Mercurius\Messenger\ChatType;
 
 /**
  * Whether a place is read by several people, asked of the channel of the chat: a job, a mailing or a post of the agent
  * goes to a place without an incoming message, and only the adapter of a messenger knows how its ids look.
  *
- * Static, like `t()`: the kind is asked from many places, some of them static (`ConversationPlaces::isPrivate`).
+ * Static, like `t()`: the kind is asked from many places, some of them static (`ConversationContexts::isPrivate`).
  * Without a channel, or when the channel cannot tell, a place is private: a place is shared only by the channel's word.
  *
  * spec: brief/channels.md#место-и-вид-чата — the core does not infer the kind from the look of an id
  */
 final class PlaceKind {
-    /** @var (Closure(string): ?ChatKind)|null */
+    /** @var (Closure(string): ?ChatType)|null */
     private static ?Closure $kindOf = null;
 
     /**
-     * What tells kinds: `kindOf` of the routing channel of the instance (`ChatKinds`), a rule of ids in the tests.
+     * What tells kinds: `kindOf` of the routing channel of the instance (`ChatTypes`), a rule of ids in the tests.
      *
-     * @param (Closure(string): ?ChatKind)|null $kindOf
+     * @param (Closure(string): ?ChatType)|null $kindOf
      */
     public static function use(?Closure $kindOf): void {
         self::$kindOf = $kindOf;
     }
 
-    public static function kindOf(string $chatId): ChatKind {
-        return (self::$kindOf === null ? null : (self::$kindOf)($chatId)) ?? ChatKind::Private;
+    public static function kindOf(string $chatId): ChatType {
+        return (self::$kindOf === null ? null : (self::$kindOf)($chatId)) ?? ChatType::Private;
     }
 
     /** @var (Closure(string): bool)|null */
@@ -66,8 +66,8 @@ final class PlaceKind {
     public static function shared(string $chatId, string $threadId = ''): bool {
         $said = self::$kindOf === null ? null : (self::$kindOf)($chatId);
         if ($threadId !== '') {
-            return $said !== ChatKind::Private;
+            return $said !== ChatType::Private;
         }
-        return ($said ?? ChatKind::Private) !== ChatKind::Private;
+        return ($said ?? ChatType::Private) !== ChatType::Private;
     }
 }

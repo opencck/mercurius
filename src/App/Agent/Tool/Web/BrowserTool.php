@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool\Web;
 
 use Mercurius\Llm\ToolDefinition;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Guard\AddressGuard;
@@ -53,7 +53,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
 
     public function __construct(
         private readonly BrowserClient $browser,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         /** tells internal addresses apart; null — the browser service alone refuses them */
         private readonly ?AddressGuard $guard = null,

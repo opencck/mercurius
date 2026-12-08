@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool\Messaging;
 
 use Mercurius\Llm\ToolDefinition;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\FileUploads;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Sandbox\StreamsFiles;
@@ -45,7 +45,7 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
 
     public function __construct(
         Sandbox $sandbox,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly ConversationRepository $conversations,
         private readonly ?Recipients $recipients = null,
         /** @var (\Closure(int, string, string): bool)|null a file sent in a task of another agent goes with the answer */
@@ -134,7 +134,7 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
             $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'send-' . bin2hex(random_bytes(8));
             try {
                 // spec: brief/channels.md#возможности-канала — and no more than the channel of this chat takes
-                $limit = min($this->channel->uploadLimit(), \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chat)->uploadLimitBytes);
+                $limit = min($this->channel->uploadLimit(), \OpenCCK\App\Service\MessengerLimits::of($this->channel, $chat)->uploadLimitBytes);
                 try {
                     $size = $this->sandbox->fetchTo($this->holder($args, $context), $limits, $path, $limit, $local, $context->cancellation);
                 } catch (SandboxFailure $e) {

@@ -10,7 +10,7 @@ use Amp\DeferredFuture;
 use Closure;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 
@@ -41,7 +41,7 @@ final class McpElicitations implements CallbackHandler {
      * @param Closure(string): bool $isAgentOwner whether an account is an owner of the agent
      */
     public function __construct(
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly Closure $whoAnswers,
         private readonly Closure $isAgentOwner,
         private readonly float $seconds = 600.0,
@@ -115,7 +115,7 @@ final class McpElicitations implements CallbackHandler {
         }
         [$answer, $chat, $member, $fields] = $this->waiting[(int) $m[1]];
         // a member's card is pressed by them in their private chat; the owners' card — by an owner in their own chat
-        $private = \OpenCCK\App\Service\HomeChannel::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId);
+        $private = \OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId);
         $theirs = $member !== null
             ? $callback->chatId === $chat && $private
             : $private && ($this->isAgentOwner)($callback->userId);

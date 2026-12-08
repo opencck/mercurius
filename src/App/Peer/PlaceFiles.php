@@ -50,7 +50,7 @@ final class PlaceFiles {
      *
      * @return array{place: string, entries: list<array<string, mixed>>, before?: int}
      */
-    public function page(AgentPlace $place, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $before, int $limit): array {
+    public function page(PeerPlaceAccess $place, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $before, int $limit): array {
         $entries = $this->feed->page($place->channel, $place->chatId, $place->threadId, $since, $until, $before, min(self::PAGE_MAX, max(1, $limit)));
         $view = ['place' => $place->id, 'entries' => array_map($this->entry(...), $entries)];
         return $entries === [] ? $view : $view + ['before' => $entries[0]->id];
@@ -61,9 +61,9 @@ final class PlaceFiles {
      *
      * @return array<string, mixed>|string
      */
-    public function file(AgentPlace $place, int $entryId, int $fileNo): array|string {
+    public function file(PeerPlaceAccess $place, int $entryId, int $fileNo): array|string {
         $entry = $this->feed->find($entryId);
-        if ($entry === null || $entry->channel !== $place->channel || $entry->chatId !== $place->chatId || ($place->threadId !== AgentPlace::ANY_THREAD && $entry->threadId !== $place->threadId)) {
+        if ($entry === null || $entry->channel !== $place->channel || $entry->chatId !== $place->chatId || ($place->threadId !== PeerPlaceAccess::ANY_THREAD && $entry->threadId !== $place->threadId)) {
             return 'no such message in this place (place_read gives the numbers)';
         }
         $file = $entry->files[$fileNo] ?? null;

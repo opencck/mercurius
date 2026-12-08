@@ -6,7 +6,7 @@ namespace OpenCCK\App\Service;
 
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Domain\Entity\Member;
@@ -24,14 +24,14 @@ final class ContextCommands implements CallbackHandler {
     public const PREFIX = 'cx';
 
     public function __construct(
-        private readonly ConversationPlaces $places,
-        private readonly Channel $channel,
+        private readonly ConversationContexts $places,
+        private readonly Messenger $channel,
         private readonly MemberRepository $members,
     ) {}
 
     /** The answer to /context; null — the place went as a message with buttons. */
     public function command(Member $sender, string $channel, string $chatId, string $argument): ?string {
-        if (!ConversationPlaces::isPrivate($chatId)) {
+        if (!ConversationContexts::isPrivate($chatId)) {
             return t('place.private_only');
         }
         if (trim($argument) !== '') {
@@ -56,7 +56,7 @@ final class ContextCommands implements CallbackHandler {
             return;
         }
         // a private chat is the member's own: its id is theirs
-        if ($presser === null || !HomeChannel::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId)) {
+        if ($presser === null || !HomeMessenger::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId)) {
             $this->channel->answerCallback($callback->callbackId, t('place.not_yours'));
             return;
         }

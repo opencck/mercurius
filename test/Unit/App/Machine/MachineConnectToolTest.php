@@ -16,7 +16,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
@@ -32,7 +32,7 @@ final class MachineConnectToolTest extends TestCase {
     private InMemoryMachineRepository $machines;
     private InMemoryMemberRepository $members;
     private InMemoryConversationRepository $conversations;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private Member $agentOwner;
     private Member $roman;
 
@@ -40,7 +40,7 @@ final class MachineConnectToolTest extends TestCase {
         $this->machines = new InMemoryMachineRepository();
         $this->members = new InMemoryMemberRepository();
         $this->conversations = new InMemoryConversationRepository();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         // spec: brief/connections.md#права-и-принадлежность — a member connects machines with the permission machines

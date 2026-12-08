@@ -34,7 +34,7 @@ final class A2aSocketTest extends AsyncTestCase {
     private AgentIdentity $leaderKey;
     private AgentIdentity $followerKey;
     private \OpenCCK\Test\Support\FakeSandbox $sandbox;
-    private \OpenCCK\Test\Support\FakeChannel $agentOwnerChat;
+    private \OpenCCK\Test\Support\FakeMessenger $agentOwnerChat;
     private \OpenCCK\App\Peer\AgentRequests $requests;
     private AgentStack $follower;
 

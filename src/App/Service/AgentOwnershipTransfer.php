@@ -7,7 +7,7 @@ namespace OpenCCK\App\Service;
 use Closure;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Domain\Entity\Member;
@@ -36,7 +36,7 @@ final class AgentOwnershipTransfer implements CallbackHandler {
     /** @param (Closure(): int)|null $clock */
     public function __construct(
         private readonly MemberRepository $members,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory $agentOwner,
         private readonly LoggerInterface $logger,
         ?Closure $clock = null,

@@ -41,7 +41,7 @@ final class ProjectsTest extends AsyncTestCase {
     }
 
     public function testInAForumAProjectGetsItsTopicAndClosesItWhenDone(): void {
-        $channel = new \OpenCCK\Test\Support\FakeChannel();
+        $channel = new \OpenCCK\Test\Support\FakeMessenger();
         $groups = new \OpenCCK\Test\Support\InMemoryGroupRepository();
         $groups->create('telegram', '-100500', 'Дом');
         $groups->decide('telegram', '-100500', \OpenCCK\Domain\Group\Group::APPROVED, \OpenCCK\Domain\Group\Group::MENTION);

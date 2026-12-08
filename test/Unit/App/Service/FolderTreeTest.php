@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Service;
 
 use Amp\NullCancellation;
 use OpenCCK\App\Agent\Sandbox\CommandOutcome;
-use OpenCCK\App\Service\ConversationPlace;
+use OpenCCK\App\Service\ConversationContext;
 use OpenCCK\App\Service\FolderTree;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -52,9 +52,9 @@ final class FolderTreeTest extends TestCase {
         $member = new Member(2, MemberType::Human, Role::user(), 'User');
         $tree = new FolderTree($sandbox, $projects, static fn(): int => 1);
 
-        $text = $tree->show($member, ConversationPlace::project($shop), new SandboxLimits(100, 10, 5, 1000, 1), 2, new NullCancellation());
+        $text = $tree->show($member, ConversationContext::project($shop), new SandboxLimits(100, 10, 5, 1000, 1), 2, new NullCancellation());
 
-        self::assertStringContainsString(sprintf(t('ls.context'), ConversationPlace::project($shop)->title()), $text);
+        self::assertStringContainsString(sprintf(t('ls.context'), ConversationContext::project($shop)->title()), $text);
         self::assertStringContainsString(sprintf(t('ls.folder'), '/workspace/p5/projects/' . $shop->id, '8.3 МБ'), $text);
         self::assertStringContainsString(sprintf(t('ls.level'), 'write'), $text);
         self::assertStringContainsString('└─ main.py — 4 КБ', $text);
@@ -68,7 +68,7 @@ final class FolderTreeTest extends TestCase {
         $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $tree = new FolderTree($sandbox, new InMemoryProjectRepository(), static fn(): int => 1);
 
-        $text = $tree->show($agentOwner, ConversationPlace::agentOwners(), new SandboxLimits(100, 10, 5, 1000, 1), 3, new NullCancellation());
+        $text = $tree->show($agentOwner, ConversationContext::agentOwners(), new SandboxLimits(100, 10, 5, 1000, 1), 3, new NullCancellation());
 
         self::assertStringStartsWith('exec 0 ', $sandbox->calls[0]);
         self::assertStringContainsString(sprintf(t('ls.missing'), '/workspace'), $text);

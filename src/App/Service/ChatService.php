@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Service;
 
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\MessageHandler;
 use Mercurius\Messenger\OutgoingMessage;
@@ -47,7 +47,7 @@ final class ChatService implements MessageHandler {
         private readonly SenderResolver $senderResolver,
         private readonly ConversationRepository $conversations,
         private readonly RunScheduler $scheduler,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly ?ApprovalService $approvals = null,
         private readonly ?TraceReports $reports = null,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -227,7 +227,7 @@ final class ChatService implements MessageHandler {
     }
 
     private ?ContextCommands $contexts = null;
-    private ?ConversationPlaces $places = null;
+    private ?ConversationContexts $places = null;
     private ?FolderTree $tree = null;
     private ?SandboxHolders $holders = null;
 
@@ -243,7 +243,7 @@ final class ChatService implements MessageHandler {
         }
         $place = $this->places->of($sender, $message->channel, $message->chatId, MessageMeta::topicKey($message));
         $holder = match (true) {
-            $place->kind === ConversationPlace::AGENT_OWNERS && $sender->isAgentOwner() => 0,
+            $place->kind === ConversationContext::AGENT_OWNERS && $sender->isAgentOwner() => 0,
             $place->project !== null => $this->holders?->forProject($place->project),
             default => null,
         };
@@ -258,7 +258,7 @@ final class ChatService implements MessageHandler {
      *
      * @param \Closure(\OpenCCK\Domain\Entity\Member): ?\OpenCCK\Domain\Agent\SandboxLimits $sandboxLimits
      */
-    public function useContexts(ContextCommands $contexts, ConversationPlaces $places, FolderTree $tree, \Closure $sandboxLimits, ?SandboxHolders $holders = null): void {
+    public function useContexts(ContextCommands $contexts, ConversationContexts $places, FolderTree $tree, \Closure $sandboxLimits, ?SandboxHolders $holders = null): void {
         $this->holders = $holders;
         $this->contexts = $contexts;
         $this->places = $places;
@@ -465,7 +465,7 @@ final class ChatService implements MessageHandler {
         $command = $text === '' ? '' : strtolower((preg_split('~\s~u', $text, 2) ?: [''])[0]);
         if ($command === '/start') {
             // spec: brief/channels.md#особенности-мессенджера-в-промпте — Slack takes "/…" itself: commands go through /mercurius
-            $this->reply($message, t(self::GREETING) . ($message->channel === \Mercurius\Messenger\Slack\SlackChannel::NAME ? "\n\n" . t('chat.slack_commands') : ''));
+            $this->reply($message, t(self::GREETING) . ($message->channel === \Mercurius\Messenger\Slack\SlackMessenger::NAME ? "\n\n" . t('chat.slack_commands') : ''));
             return;
         }
         if ($command === '/stop') {

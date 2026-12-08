@@ -8,7 +8,7 @@ use Amp\DeferredCancellation;
 use Amp\Future;
 use Closure;
 use DateTimeImmutable;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Delegation\BackgroundDelegations;
@@ -71,7 +71,7 @@ final class RunScheduler {
     private array $active = [];
     /** @var array<int, array{texts: list<string>, own: list<string>, first: float, last: float, message: IncomingMessage, member: Member, quiet: bool, outside: list<string>, future: Future<void>}> */
     private array $pending = [];
-    /** @var array<int, ChannelRunObserver> the observer of each run that paused for the owner: its message is updated once decided */
+    /** @var array<int, MessengerRunObserver> the observer of each run that paused for the owner: its message is updated once decided */
     private array $waiting = [];
     /** seconds the recall of memory may take before a run starts without it */
     private const RECALL_SECONDS = 3.0;
@@ -109,7 +109,7 @@ final class RunScheduler {
         private readonly ConversationRepository $conversations,
         private readonly MemberRepository $members,
         private readonly PolicyService $policies,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly string $model,
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly float $debounce = 0.35,
@@ -126,7 +126,7 @@ final class RunScheduler {
         /** remembers which run wrote each message, so a reply names its run */
         private readonly ?\OpenCCK\Domain\Repository\RunMessageRepository $runMessages = null,
         /** obligations to deliver final answers */
-        private readonly ?\OpenCCK\Domain\Repository\DeliveryRepository $answers = null,
+        private readonly ?\OpenCCK\Domain\Repository\AnswerDeliveryRepository $answers = null,
     ) {}
 
     public function useApprovals(ApprovalService $approvals): void {
@@ -172,7 +172,7 @@ final class RunScheduler {
     }
 
     private ?\OpenCCK\App\Service\ProjectPolicies $projectPolicies = null;
-    private ?\OpenCCK\App\Service\ConversationPlaces $places = null;
+    private ?\OpenCCK\App\Service\ConversationContexts $places = null;
     private ?\OpenCCK\App\Service\SandboxHolders $holders = null;
 
     /** spec: brief/agent-loop.md#папка-контекста — a run of a project works in the project's folder */
@@ -183,7 +183,7 @@ final class RunScheduler {
     private array $placeNotices = [];
 
     /** spec: brief/participants.md#контекст-беседы-в-личном-чате — a private conversation works in the context it was switched to */
-    public function useConversationPlaces(\OpenCCK\App\Service\ConversationPlaces $places): void {
+    public function useConversationPlaces(\OpenCCK\App\Service\ConversationContexts $places): void {
         $this->places = $places;
     }
 
@@ -200,9 +200,9 @@ final class RunScheduler {
     }
 
     /** The place of a conversation for this member; a context they lost is taken off and its notice kept for the answer. */
-    private function placeOf(?ConversationMeta $meta, Member $member): \OpenCCK\App\Service\ConversationPlace {
+    private function placeOf(?ConversationMeta $meta, Member $member): \OpenCCK\App\Service\ConversationContext {
         if ($meta === null || $this->places === null) {
-            return \OpenCCK\App\Service\ConversationPlace::personal();
+            return \OpenCCK\App\Service\ConversationContext::personal();
         }
         [$place, $notice] = $this->places->current($meta, $member);
         if ($notice !== null) {
@@ -248,10 +248,10 @@ final class RunScheduler {
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a chat of a project gets the project's
         //       connections, a private chat the member's own; a group without a project none
         // spec: brief/participants.md#контекст-беседы-в-личном-чате — the shared context of the owners has their connections
-        $inAgentOwnersContext = $members === null && $this->placeOf($meta, $member)->kind === \OpenCCK\App\Service\ConversationPlace::AGENT_OWNERS;
+        $inAgentOwnersContext = $members === null && $this->placeOf($meta, $member)->kind === \OpenCCK\App\Service\ConversationContext::AGENT_OWNERS;
         $policy = $policy->withMcpContext(match (true) {
             $members !== null => 'project:' . $members->id,
-            $inAgentOwnersContext => \OpenCCK\App\Service\ConversationPlace::AGENT_OWNERS,
+            $inAgentOwnersContext => \OpenCCK\App\Service\ConversationContext::AGENT_OWNERS,
             $meta !== null && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) => 'member:' . $member->id,
             default => null,
         // spec: brief/agent-loop.md#папка-контекста — a project works in its own folder, by its own user
@@ -517,7 +517,7 @@ final class RunScheduler {
         $paused = $this->waiting[$run->id] ?? null;
         unset($this->waiting[$run->id]);
         $paused?->settled(\Mercurius\I18n\t('agent.run_scheduler.decided'));
-        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
+        $observer = new MessengerRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
         $observer->start();
         $this->launch($claimed, $member, $observer);
     }
@@ -1020,7 +1020,7 @@ final class RunScheduler {
         }
         try {
             $this->transcript->appendUser($conversationId, $run->id, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text)), $messageId);
-            $observer = new ChannelRunObserver($this->channel, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
+            $observer = new MessengerRunObserver($this->channel, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
             $observer->start();
         } catch (Throwable $e) {
             // The run exists but will never run: free the conversation.
@@ -1044,12 +1044,12 @@ final class RunScheduler {
             }
         }
         $this->logger->info('Resuming run after restart', ['run' => $run->id]);
-        $observer = new ChannelRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
+        $observer = new MessengerRunObserver($this->channel, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
         $observer->start(\Mercurius\I18n\t(self::RESUMED));
         $this->launch($run, $member, $observer);
     }
 
-    private function launch(Run $run, Member $member, ChannelRunObserver $observer): void {
+    private function launch(Run $run, Member $member, MessengerRunObserver $observer): void {
         $conversationId = $run->conversationId;
         $cancellation = new DeferredCancellation();
         $policy = $this->policyIn($conversationId, $member);
@@ -1089,7 +1089,7 @@ final class RunScheduler {
     }
 
     /** A run that crashed is closed as failed, so the conversation is free and the owner knows. */
-    private function fail(Run $run, ChannelRunObserver $observer): void {
+    private function fail(Run $run, MessengerRunObserver $observer): void {
         try {
             $this->approvals?->denyPending($run->id, t('agent.run_scheduler.zadacha_prervana_iz_za_vnutrenney'), t('agent.run_scheduler.zadacha_prervana_iz_za_vnutrenney'));
         } catch (Throwable $e) {

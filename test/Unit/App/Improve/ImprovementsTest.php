@@ -16,7 +16,7 @@ use OpenCCK\App\Service\PromptCommands;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryImprovementRepository;
 
 /**
@@ -28,7 +28,7 @@ use OpenCCK\Test\Support\InMemoryImprovementRepository;
  */
 final class ImprovementsTest extends AsyncTestCase {
     private InMemoryImprovementRepository $store;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private PromptNotes $notes;
     private Member $agentOwner;
     /** @var list<array{string, string}> what the gate was asked to compare: [current, candidate] */
@@ -40,7 +40,7 @@ final class ImprovementsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->store = new InMemoryImprovementRepository();
-        $this->channel = new FakeChannel(4096);
+        $this->channel = new FakeMessenger(4096);
         $this->notes = new PromptNotes($this->store);
         $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
     }

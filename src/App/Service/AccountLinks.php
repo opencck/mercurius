@@ -7,7 +7,7 @@ namespace OpenCCK\App\Service;
 use Closure;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Domain\Entity\Member;
@@ -50,7 +50,7 @@ final class AccountLinks implements CallbackHandler {
         private readonly MemberRepository $members,
         private readonly AccountLinkRepository $links,
         private readonly MemberMerge $merge,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwners,
         private readonly ?Closure $readPersonal = null,
         private readonly ?Closure $appendPersonal = null,
@@ -131,7 +131,7 @@ final class AccountLinks implements CallbackHandler {
         }
         $this->links->dropPending((int) $m[1]);
         $issuer = $this->members->find($request['member']);
-        $chat = HomeChannel::chatOf($request['channel'], $request['external']);
+        $chat = HomeMessenger::chatOf($request['channel'], $request['external']);
         if ($m[2] === 'n' || $issuer === null) {
             $this->channel->answerCallback($callback->callbackId, t('link.owner_declined'));
             if ($chat !== null) {
@@ -230,7 +230,7 @@ final class AccountLinks implements CallbackHandler {
     /** spec: brief/participants.md#связь-аккаунтов — the person learns of the link in every messenger they have */
     private function tellOthers(int $memberId, string $except, string $text): void {
         foreach ($this->members->messengerAccounts($memberId) as $channel => $id) {
-            if ($channel !== $except && ($chat = HomeChannel::chatOf($channel, $id)) !== null) {
+            if ($channel !== $except && ($chat = HomeMessenger::chatOf($channel, $id)) !== null) {
                 $this->tell($chat, $text);
             }
         }

@@ -32,7 +32,7 @@ use OpenCCK\Infrastructure\Repository\PostgresProjectRepository;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
- * @var Mercurius\Messenger\RoutingChannel $channel
+ * @var Mercurius\Messenger\RoutingMessenger $channel
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool\Messaging;
 
 use Mercurius\Llm\ToolDefinition;
-use Mercurius\Messenger\Channel;
-use Mercurius\Messenger\ForumChannel;
+use Mercurius\Messenger\Messenger;
+use Mercurius\Messenger\ForumMessenger;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Tool;
@@ -28,7 +28,7 @@ final class ForumTopicTool implements Tool, GrantKeyed {
     private const ACTIONS = ['rename', 'close', 'reopen', 'delete'];
 
     public function __construct(
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly ConversationRepository $conversations,
     ) {}
 
@@ -75,7 +75,7 @@ final class ForumTopicTool implements Tool, GrantKeyed {
         if ($meta === null || $meta->threadId === '') {
             return ToolResult::error(t('tool.forum_topic.eta_beseda_idet_ne_v'));
         }
-        if (!$this->channel instanceof ForumChannel) {
+        if (!$this->channel instanceof ForumMessenger) {
             return ToolResult::error(t('tool.forum_topic.no_topics'));
         }
         $action = Args::string($args, 'action') ?? '';

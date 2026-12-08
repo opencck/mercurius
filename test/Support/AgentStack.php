@@ -33,7 +33,7 @@ final class AgentStack {
     public readonly InMemoryMemberRepository $members;
     public readonly InMemoryLlmCallRepository $calls;
     public readonly ToolRegistry $registry;
-    public readonly FakeChannel $channel;
+    public readonly FakeMessenger $channel;
     public readonly RunScheduler $scheduler;
     public ChatService $chat;
     public readonly InMemoryApprovalRepository $approvals;
@@ -62,7 +62,7 @@ final class AgentStack {
         $this->members = new InMemoryMemberRepository();
         $this->calls = new InMemoryLlmCallRepository();
         $this->registry = new ToolRegistry();
-        $this->channel = new FakeChannel(max(1, $maxMessageLength));
+        $this->channel = new FakeMessenger(max(1, $maxMessageLength));
         $this->approvals = new InMemoryApprovalRepository();
         $this->approvalService = new ApprovalService($this->approvals, $this->members, $this->channel, '42', 1800, events: $events);
         $this->approvalService->useRuns($this->runs);

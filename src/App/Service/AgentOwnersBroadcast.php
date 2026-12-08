@@ -7,26 +7,26 @@ namespace OpenCCK\App\Service;
 use Closure;
 use Fiber;
 use Mercurius\Messenger\Capabilities;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\ChatCapabilities;
-use Mercurius\Messenger\ChatKind;
-use Mercurius\Messenger\ChatKinds;
-use Mercurius\Messenger\ContactChannel;
-use Mercurius\Messenger\EphemeralChannel;
+use Mercurius\Messenger\ChatType;
+use Mercurius\Messenger\ChatTypes;
+use Mercurius\Messenger\ContactMessenger;
+use Mercurius\Messenger\EphemeralMessenger;
 use Mercurius\Messenger\FileUploads;
-use Mercurius\Messenger\ForumChannel;
-use Mercurius\Messenger\LocationChannel;
+use Mercurius\Messenger\ForumMessenger;
+use Mercurius\Messenger\LocationMessenger;
 use Mercurius\Messenger\MediaKind;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\ParseMode;
-use Mercurius\Messenger\PollChannel;
-use Mercurius\Messenger\ReactionChannel;
-use Mercurius\Messenger\RoutingChannel;
+use Mercurius\Messenger\PollMessenger;
+use Mercurius\Messenger\ReactionMessenger;
+use Mercurius\Messenger\RoutingMessenger;
 use Mercurius\Messenger\SendErrorKind;
 use Mercurius\Messenger\SendResult;
 use Mercurius\Messenger\SessionStatus;
-use Mercurius\Messenger\SessionStatusChannel;
-use Mercurius\Messenger\StreamingChannel;
+use Mercurius\Messenger\SessionStatusMessenger;
+use Mercurius\Messenger\AnswerStreamMessenger;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use OpenCCK\Domain\Repository\AgentOwnerCardRepository;
@@ -39,25 +39,25 @@ use function Mercurius\I18n\t;
  * an owner's press. Everything else passes to the channel as it is.
  *
  * Every optional feature of the channel passes through: what the chat's own channel lacks gets the same failure as
- * from `RoutingChannel` (null, false or a failed result).
+ * from `RoutingMessenger` (null, false or a failed result).
  *
  * spec: brief/participants.md#свои-роли — cards and notices go to every owner, any presses, every copy shows the decision
  * spec: brief/channels.md#возможности-канала — the capabilities and features of the chat's own channel
  */
 final class AgentOwnersBroadcast implements
-    Channel,
-    ForumChannel,
-    PollChannel,
-    ContactChannel,
-    LocationChannel,
-    \Mercurius\Messenger\RightsChannel,
+    Messenger,
+    ForumMessenger,
+    PollMessenger,
+    ContactMessenger,
+    LocationMessenger,
+    \Mercurius\Messenger\RightsMessenger,
     FileUploads,
     ChatCapabilities,
-    ChatKinds,
-    StreamingChannel,
-    ReactionChannel,
-    EphemeralChannel,
-    SessionStatusChannel {
+    ChatTypes,
+    AnswerStreamMessenger,
+    ReactionMessenger,
+    EphemeralMessenger,
+    SessionStatusMessenger {
     /** the chat id that means "every owner"; never a chat of Telegram or of the WebSocket API */
     public const AGENT_OWNERS = 'owners';
 
@@ -67,7 +67,7 @@ final class AgentOwnersBroadcast implements
     private ?\OpenCCK\App\Peer\PlaceFeed $feed = null;
 
     public function __construct(
-        private readonly Channel $inner,
+        private readonly Messenger $inner,
         private readonly AgentOwnerDirectory $agentOwners,
         private readonly AgentOwnerCardRepository $cards,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -248,11 +248,11 @@ final class AgentOwnersBroadcast implements
         return $this->inner instanceof ChatCapabilities ? $this->inner->capabilitiesOf($chatId) : $this->inner->capabilities();
     }
 
-    public function kindOf(string $chatId): ?ChatKind {
+    public function kindOf(string $chatId): ?ChatType {
         if ($chatId === self::AGENT_OWNERS) {
-            return ChatKind::Private;
+            return ChatType::Private;
         }
-        return $this->inner instanceof ChatKinds ? $this->inner->kindOf($chatId) : null;
+        return $this->inner instanceof ChatTypes ? $this->inner->kindOf($chatId) : null;
     }
 
     public function sendMediaFrom(string $chatId, MediaKind $kind, string $fileName, string $path, ?string $caption = null, ?string $threadId = null): SendResult {
@@ -276,76 +276,76 @@ final class AgentOwnersBroadcast implements
     }
 
     public function uploadLimit(): int {
-        return $this->inner instanceof FileUploads ? $this->inner->uploadLimit() : RoutingChannel::IN_MEMORY_MAX;
+        return $this->inner instanceof FileUploads ? $this->inner->uploadLimit() : RoutingMessenger::IN_MEMORY_MAX;
     }
 
     public function startStream(string $chatId, ?string $threadId, string $text): ?string {
-        return $this->inner instanceof StreamingChannel ? $this->inner->startStream($chatId, $threadId, $text) : null;
+        return $this->inner instanceof AnswerStreamMessenger ? $this->inner->startStream($chatId, $threadId, $text) : null;
     }
 
     public function appendStream(string $chatId, string $streamId, string $delta): bool {
-        return $this->inner instanceof StreamingChannel && $this->inner->appendStream($chatId, $streamId, $delta);
+        return $this->inner instanceof AnswerStreamMessenger && $this->inner->appendStream($chatId, $streamId, $delta);
     }
 
     public function streamStep(string $chatId, string $streamId, string $stepId, string $title, \Mercurius\Messenger\StepState $state): bool {
-        return $this->inner instanceof StreamingChannel && $this->inner->streamStep($chatId, $streamId, $stepId, $title, $state);
+        return $this->inner instanceof AnswerStreamMessenger && $this->inner->streamStep($chatId, $streamId, $stepId, $title, $state);
     }
 
     public function stopStream(string $chatId, string $streamId, ?string $finalText = null, ?string $feedback = null): bool {
-        return $this->inner instanceof StreamingChannel && $this->inner->stopStream($chatId, $streamId, $finalText, $feedback);
+        return $this->inner instanceof AnswerStreamMessenger && $this->inner->stopStream($chatId, $streamId, $finalText, $feedback);
     }
 
     public function react(string $chatId, string $messageId, string $emoji): bool {
-        return $this->inner instanceof ReactionChannel && $this->inner->react($chatId, $messageId, $emoji);
+        return $this->inner instanceof ReactionMessenger && $this->inner->react($chatId, $messageId, $emoji);
     }
 
     public function unreact(string $chatId, string $messageId, string $emoji): bool {
-        return $this->inner instanceof ReactionChannel && $this->inner->unreact($chatId, $messageId, $emoji);
+        return $this->inner instanceof ReactionMessenger && $this->inner->unreact($chatId, $messageId, $emoji);
     }
 
     public function sendEphemeral(string $chatId, string $userId, string $text, ?string $threadId = null): SendResult {
-        return $this->inner instanceof EphemeralChannel
+        return $this->inner instanceof EphemeralMessenger
             ? $this->inner->sendEphemeral($chatId, $userId, $text, $threadId)
             : SendResult::failed(SendErrorKind::NotFound, 'no ephemeral messages');
     }
 
     public function setStatus(string $chatId, ?string $threadId, SessionStatus $status): bool {
-        return $this->inner instanceof SessionStatusChannel && $this->inner->setStatus($chatId, $threadId, $status);
+        return $this->inner instanceof SessionStatusMessenger && $this->inner->setStatus($chatId, $threadId, $status);
     }
 
     public function createTopic(string $chatId, string $name): ?string {
-        return $this->inner instanceof ForumChannel ? $this->inner->createTopic($chatId, $name) : null;
+        return $this->inner instanceof ForumMessenger ? $this->inner->createTopic($chatId, $name) : null;
     }
 
     public function editTopic(string $chatId, string $threadId, string $name): bool {
-        return $this->inner instanceof ForumChannel && $this->inner->editTopic($chatId, $threadId, $name);
+        return $this->inner instanceof ForumMessenger && $this->inner->editTopic($chatId, $threadId, $name);
     }
 
     public function closeTopic(string $chatId, string $threadId): bool {
-        return $this->inner instanceof ForumChannel && $this->inner->closeTopic($chatId, $threadId);
+        return $this->inner instanceof ForumMessenger && $this->inner->closeTopic($chatId, $threadId);
     }
 
     public function reopenTopic(string $chatId, string $threadId): bool {
-        return $this->inner instanceof ForumChannel && $this->inner->reopenTopic($chatId, $threadId);
+        return $this->inner instanceof ForumMessenger && $this->inner->reopenTopic($chatId, $threadId);
     }
 
     public function deleteTopic(string $chatId, string $threadId): bool {
-        return $this->inner instanceof ForumChannel && $this->inner->deleteTopic($chatId, $threadId);
+        return $this->inner instanceof ForumMessenger && $this->inner->deleteTopic($chatId, $threadId);
     }
 
     public function rights(string $chatId): ?\Mercurius\Messenger\BotRights {
-        return $this->inner instanceof \Mercurius\Messenger\RightsChannel ? $this->inner->rights($chatId) : null;
+        return $this->inner instanceof \Mercurius\Messenger\RightsMessenger ? $this->inner->rights($chatId) : null;
     }
 
     public function sendPoll(string $chatId, string $question, array $options, bool $anonymous = true, bool $multiple = false, ?string $threadId = null): SendResult {
-        return $this->inner instanceof PollChannel ? $this->inner->sendPoll($chatId, $question, $options, $anonymous, $multiple, $threadId) : SendResult::failed(SendErrorKind::NotFound, 'no polls');
+        return $this->inner instanceof PollMessenger ? $this->inner->sendPoll($chatId, $question, $options, $anonymous, $multiple, $threadId) : SendResult::failed(SendErrorKind::NotFound, 'no polls');
     }
 
     public function sendContact(string $chatId, string $phone, string $firstName, ?string $lastName = null, ?string $threadId = null): SendResult {
-        return $this->inner instanceof ContactChannel ? $this->inner->sendContact($chatId, $phone, $firstName, $lastName, $threadId) : SendResult::failed(SendErrorKind::NotFound, 'no contacts');
+        return $this->inner instanceof ContactMessenger ? $this->inner->sendContact($chatId, $phone, $firstName, $lastName, $threadId) : SendResult::failed(SendErrorKind::NotFound, 'no contacts');
     }
 
     public function sendLocation(string $chatId, float $latitude, float $longitude, ?string $threadId = null): SendResult {
-        return $this->inner instanceof LocationChannel ? $this->inner->sendLocation($chatId, $latitude, $longitude, $threadId) : SendResult::failed(SendErrorKind::NotFound, 'no locations');
+        return $this->inner instanceof LocationMessenger ? $this->inner->sendLocation($chatId, $latitude, $longitude, $threadId) : SendResult::failed(SendErrorKind::NotFound, 'no locations');
     }
 }

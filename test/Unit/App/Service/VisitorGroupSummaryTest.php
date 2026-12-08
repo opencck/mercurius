@@ -11,7 +11,7 @@ use Mercurius\Messenger\IncomingMessage;
 use OpenCCK\App\Service\VisitorService;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 
 /**
@@ -20,14 +20,14 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  */
 final class VisitorGroupSummaryTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private VisitorService $visitors;
 
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
         $this->members->ensureAgentOwner('telegram', '42', 'Owner');
-        $this->channel = new FakeChannel(4096);
+        $this->channel = new FakeMessenger(4096);
         $this->visitors = new VisitorService($this->members, $this->channel, '42', retryDelays: []);
     }
 

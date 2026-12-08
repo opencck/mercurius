@@ -10,7 +10,7 @@ declare(strict_types=1);
  */
 
 use Mercurius\Messenger\Telegram\TelegramApi;
-use Mercurius\Messenger\Telegram\TelegramChannel;
+use Mercurius\Messenger\Telegram\TelegramMessenger;
 use OpenCCK\Infrastructure\Http\HttpClients;
 
 /**
@@ -24,7 +24,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  */
 
-// Channel: Telegram — directly, through a proxy or VLESS (TELEGRAM_PROXY); the cloud Bot API or a local server.
+// Messenger: Telegram — directly, through a proxy or VLESS (TELEGRAM_PROXY); the cloud Bot API or a local server.
 // spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api
 // a local server is reached directly, the cloud through the route (its logOut too)
 $telegramHttp = HttpClients::create($telegram->apiRoute(), $logger);
@@ -62,7 +62,7 @@ if ($telegram->enabled && $telegram->apiUrl !== null && !is_file($cloudLoggedOut
 }
 $logger->info('Telegram route', ['proxy' => $telegram->route() === null ? 'direct' : (str_starts_with($telegram->route(), 'vless') ? 'vless' : 'proxy'), 'api' => $telegram->apiUrl ?? 'cloud']);
 // spec: brief/operations.md#второй-канал-websocket-api — chats ws:… go to the WebSocket API, the rest to Telegram
-$wsChannel = new \Mercurius\Messenger\Websocket\WebsocketChannel();
+$wsChannel = new \Mercurius\Messenger\Websocket\WebsocketMessenger();
 // spec: brief/channels.md#slack-подключение — Slack is on when both tokens are set; its chats are slack:…; the route is
 // SLACK_PROXY (direct — none), else the proxy of the installation
 $slackGateway = null;
@@ -80,12 +80,12 @@ $slackSigningSecret = $slackGateway !== null && strtolower(\OpenCCK\Infrastructu
     : null;
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — Telegram off: its place in the routing is a channel that
 //       refuses, so a message for a Telegram chat fails instead of going out
-$channel = new \Mercurius\Messenger\RoutingChannel($telegramApi !== null ? new TelegramChannel($telegramApi, logger: $logger) : new \OpenCCK\Infrastructure\Channel\OffChannel(TelegramChannel::NAME), [\Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX => $wsChannel, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackChannel::PREFIX => $slackGateway->channel])]);
+$channel = new \Mercurius\Messenger\RoutingMessenger($telegramApi !== null ? new TelegramMessenger($telegramApi, logger: $logger) : new \OpenCCK\Infrastructure\Messenger\OffMessenger(TelegramMessenger::NAME), [\Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX => $wsChannel, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::PREFIX => $slackGateway->channel])]);
 // the names of the messenger channels of the instance (not the agent network, not jobs)
-$messengerChannels = [...($telegram->enabled ? [TelegramChannel::NAME] : []), \Mercurius\Messenger\Websocket\WebsocketChannel::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackChannel::NAME])];
+$messengerChannels = [...($telegram->enabled ? [TelegramMessenger::NAME] : []), \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::NAME])];
 // spec: brief/channels.md#домашний-канал — where a member is reached when no chat is given
-$homeChannel = \OpenCCK\App\Service\HomeChannel::choose($settingsService->current('HOME_CHANNEL'), $messengerChannels);
-\OpenCCK\App\Service\HomeChannel::usePrefixes([\Mercurius\Messenger\Websocket\WebsocketChannel::NAME => \Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX, \Mercurius\Messenger\Slack\SlackChannel::NAME => \Mercurius\Messenger\Slack\SlackChannel::PREFIX]);
+$homeChannel = \OpenCCK\App\Service\HomeMessenger::choose($settingsService->current('HOME_CHANNEL'), $messengerChannels);
+\OpenCCK\App\Service\HomeMessenger::usePrefixes([\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME => \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX, \Mercurius\Messenger\Slack\SlackMessenger::NAME => \Mercurius\Messenger\Slack\SlackMessenger::PREFIX]);
 $agentOwnerDirectory->useHome($homeChannel, $agentOwnerAccounts->in($homeChannel), $messengerChannels);
 // spec: brief/channels.md#место-и-вид-чата — whether a place is shared is the word of its channel
 \OpenCCK\App\Service\PlaceKind::use($channel->kindOf(...));

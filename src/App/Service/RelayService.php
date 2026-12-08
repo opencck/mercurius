@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use DateTimeImmutable;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\RunScheduler;
@@ -35,7 +35,7 @@ final class RelayService {
         private readonly MemberRepository $members,
         private readonly ConversationRepository $conversations,
         private readonly RunScheduler $scheduler,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly LoggerInterface $logger = new NullLogger(),
         /** files of the answer go into the sandbox of the one who asked, as files of their own message would */
         private readonly ?\OpenCCK\App\Agent\Media\AttachmentIntake $intake = null,

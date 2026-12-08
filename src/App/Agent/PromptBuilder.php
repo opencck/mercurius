@@ -65,9 +65,9 @@ final class PromptBuilder {
      */
     private static function channel(string $channel): string {
         $key = match ($channel) {
-            \Mercurius\Messenger\Telegram\TelegramChannel::NAME => 'agent.prompt_builder.channel_telegram',
-            \Mercurius\Messenger\Slack\SlackChannel::NAME => 'agent.prompt_builder.channel_slack',
-            \Mercurius\Messenger\Websocket\WebsocketChannel::NAME => 'agent.prompt_builder.channel_ws',
+            \Mercurius\Messenger\Telegram\TelegramMessenger::NAME => 'agent.prompt_builder.channel_telegram',
+            \Mercurius\Messenger\Slack\SlackMessenger::NAME => 'agent.prompt_builder.channel_slack',
+            \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME => 'agent.prompt_builder.channel_ws',
             default => null,
         };
         return $key === null ? '' : "\n" . t($key);

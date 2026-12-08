@@ -46,7 +46,7 @@ final class AgentOwnerDirectory {
     public function useHome(string $home, ?string $configured, array $connected = []): void {
         $this->home = $home;
         $this->connected = $connected;
-        $this->homeInitial = HomeChannel::chatOf($home, $configured);
+        $this->homeInitial = HomeMessenger::chatOf($home, $configured);
     }
 
     /**
@@ -73,17 +73,17 @@ final class AgentOwnerDirectory {
         if ($reach !== null) {
             foreach ($order as $channel) {
                 if (isset($mine[$channel]) && $this->on($channel) && $reach($channel, $agentOwner->id)) {
-                    return HomeChannel::chatOf($channel, $mine[$channel]);
+                    return HomeMessenger::chatOf($channel, $mine[$channel]);
                 }
             }
         }
         foreach ($order as $channel) {
             if (isset($mine[$channel]) && $this->on($channel)) {
-                return HomeChannel::chatOf($channel, $mine[$channel]);
+                return HomeMessenger::chatOf($channel, $mine[$channel]);
             }
         }
         foreach ($mine as $channel => $id) {
-            if ($this->on($channel) && ($chat = HomeChannel::chatOf($channel, $id)) !== null && !in_array($channel, ['a2a', 'mcp'], true)) {
+            if ($this->on($channel) && ($chat = HomeMessenger::chatOf($channel, $id)) !== null && !in_array($channel, ['a2a', 'mcp'], true)) {
                 return $chat;
             }
         }
@@ -96,7 +96,7 @@ final class AgentOwnerDirectory {
 
     /** The configured address until an owner has one. */
     private function initial(): ?string {
-        return $this->homeInitial ?? ($this->initialId === '' ? null : HomeChannel::chatOf($this->channel, $this->initialId));
+        return $this->homeInitial ?? ($this->initialId === '' ? null : HomeMessenger::chatOf($this->channel, $this->initialId));
     }
 
     /** spec: brief/participants.md#свои-роли — read anew each time: a role may make or unmake an owner at any moment */

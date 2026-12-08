@@ -10,7 +10,7 @@ use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use Mercurius\Llm\Role;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\JobRuns;
@@ -86,7 +86,7 @@ final class JobScheduler implements JobRuns {
         private readonly MemberRepository $members,
         private readonly PolicyService $policies,
         private readonly ToolRegistry $registry,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly string $model,
         private readonly DateTimeZone $zone,
         private readonly ?array $quiet,
@@ -407,7 +407,7 @@ final class JobScheduler implements JobRuns {
     }
 
     /** spec: brief/channels.md#домашний-канал — the messenger of a member's private chat */
-    private string $home = \OpenCCK\App\Service\HomeChannel::PREFERRED;
+    private string $home = \OpenCCK\App\Service\HomeMessenger::PREFERRED;
 
     public function useHomeChannel(string $home): void {
         $this->home = $home;
@@ -563,7 +563,7 @@ final class JobScheduler implements JobRuns {
         }
         if ($job->deliver === Job::DELIVER_PRIVATE) {
             $setter = $this->members->find($job->memberId);
-            $private = $setter === null || $setter->isAgent() ? null : \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->members->externalId($setter->id, $this->home));
+            $private = $setter === null || $setter->isAgent() ? null : \OpenCCK\App\Service\HomeMessenger::chatOf($this->home, $this->members->externalId($setter->id, $this->home));
             return $private === null ? null : [$private, null];
         }
         try {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent;
 
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use OpenCCK\App\Service\AgentOwnerDirectory;
 
@@ -25,7 +25,7 @@ final class CallbackRouter implements CallbackHandler {
      * @param list<string> $otherAgentOwnerIds the owner's ids in other channels (`p<id>` of the WebSocket API)
      */
     public function __construct(
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         /** the owner: their account, asked at each press — ownership may pass on */
         private readonly AgentOwnerDirectory|string $agentOwnerUserId,
         private readonly array $handlers,

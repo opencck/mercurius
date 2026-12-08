@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Peer;
 
 use DateTimeImmutable;
-use OpenCCK\App\Peer\AgentPlace;
+use OpenCCK\App\Peer\PeerPlaceAccess;
 use OpenCCK\App\Peer\PlaceFiles;
 use OpenCCK\Domain\Peer\PlaceFeedEntry;
 use OpenCCK\Infrastructure\Repository\InMemoryPlaceFeedRepository;
@@ -29,8 +29,8 @@ final class PlaceFilesTest extends TestCase {
         }, str_repeat('k', 32), $base, fn(): int => $this->now);
     }
 
-    private static function place(string $chat = '-100', string $thread = '7'): AgentPlace {
-        return new AgentPlace(AgentPlace::idOf($chat, $thread), 'Youtube', 'telegram', $chat, $thread, null, AgentPlace::VIA_STREAM, false);
+    private static function place(string $chat = '-100', string $thread = '7'): PeerPlaceAccess {
+        return new PeerPlaceAccess(PeerPlaceAccess::idOf($chat, $thread), 'Youtube', 'telegram', $chat, $thread, null, PeerPlaceAccess::VIA_STREAM, false);
     }
 
     /**
@@ -144,13 +144,13 @@ final class PlaceFilesTest extends TestCase {
         }
         $file = $this->feed->put(new PlaceFeedEntry(0, 'a2a', 'a2a-9', 'ctx-2', 'task-2:file:0', PlaceFeedEntry::BOT, '', '', null, [['kind' => 'document', 'name' => 'a.txt', 'mime' => 'text/plain', 'size' => 2, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => true]], new DateTimeImmutable('2026-12-04T10:03:00Z')));
         $this->feed->keep($file, 0, 'hi');
-        $private = new AgentPlace('private', 'private', 'a2a', 'a2a-9', '*', null, 'own', false);
+        $private = new PeerPlaceAccess('private', 'private', 'a2a', 'a2a-9', '*', null, 'own', false);
 
         $page = $this->files()->page($private, null, null, null, 50);
 
         self::assertSame([['вопрос 1', 'ctx-1'], ['вопрос 2', 'ctx-2']], array_map(static fn(array $e): array => [$e['text'] ?? null, $e['context'] ?? null], array_slice($page['entries'], 0, 2)));
         self::assertIsArray($this->files()->file($private, $file, 0));
-        self::assertIsString($this->files()->file(new AgentPlace('private', 'private', 'a2a', 'a2a-8', '*', null, 'own', false), $file, 0), 'the private conversation of another agent');
+        self::assertIsString($this->files()->file(new PeerPlaceAccess('private', 'private', 'a2a', 'a2a-8', '*', null, 'own', false), $file, 0), 'the private conversation of another agent');
     }
 
     /** spec: brief/network.md#кто-пишет-в-ленте — people are told apart by a steady number, not by a name they may share */
@@ -179,7 +179,7 @@ final class PlaceFilesTest extends TestCase {
     public function testAnAgentOfTheNetworkIsNamedByItsNumber(): void {
         $this->feed->put(new PlaceFeedEntry(0, 'a2a', 'a2a-9', 'ctx-1', 'task-1:in', PlaceFeedEntry::PERSON, 'claude', 'вопрос', null, [], new DateTimeImmutable(), 'agent-9'));
 
-        $page = $this->files()->page(new AgentPlace('private', 'private', 'a2a', 'a2a-9', '*', null, 'own', false), null, null, null, 10);
+        $page = $this->files()->page(new PeerPlaceAccess('private', 'private', 'a2a', 'a2a-9', '*', null, 'own', false), null, null, null, 10);
 
         self::assertSame(['kind' => 'person', 'name' => 'claude', 'id' => 'agent-9'], $page['entries'][0]['from'] ?? null);
     }

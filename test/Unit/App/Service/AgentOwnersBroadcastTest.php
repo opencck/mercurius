@@ -14,7 +14,7 @@ use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\App\Service\AgentOwnersBroadcast;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemoryAgentOwnerCardRepository;
 
@@ -27,14 +27,14 @@ use function Mercurius\I18n\t;
  */
 final class AgentOwnersBroadcastTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
-    private FakeChannel $inner;
+    private FakeMessenger $inner;
     private AgentOwnersBroadcast $channel;
 
     protected function setUp(): void {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
         $this->members->ensureAgentOwner('telegram', '100', 'Анна');
-        $this->inner = new FakeChannel();
+        $this->inner = new FakeMessenger();
         $this->channel = new AgentOwnersBroadcast($this->inner, new AgentOwnerDirectory($this->members, 'telegram', '100'), new InMemoryAgentOwnerCardRepository());
     }
 
@@ -144,12 +144,12 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
 
     /** spec: brief/channels.md#возможности-канала — a chat of the WebSocket API gets the limits of its own channel */
     public function testCapabilitiesOfAWebsocketChatPassThrough(): void {
-        $routing = new \Mercurius\Messenger\RoutingChannel($this->inner, ['ws:' => new \Mercurius\Messenger\Websocket\WebsocketChannel()]);
+        $routing = new \Mercurius\Messenger\RoutingMessenger($this->inner, ['ws:' => new \Mercurius\Messenger\Websocket\WebsocketMessenger()]);
         $channel = new AgentOwnersBroadcast($routing, new AgentOwnerDirectory($this->members, 'telegram', '100'), new InMemoryAgentOwnerCardRepository());
 
         self::assertInstanceOf(\Mercurius\Messenger\ChatCapabilities::class, $channel);
-        self::assertSame(\Mercurius\Messenger\Websocket\WebsocketChannel::TEXT_MAX, $channel->capabilitiesOf('ws:p1')->maxMessageLength);
-        self::assertSame(\Mercurius\Messenger\ChatKind::Private, $channel->kindOf('ws:p1'));
+        self::assertSame(\Mercurius\Messenger\Websocket\WebsocketMessenger::TEXT_MAX, $channel->capabilitiesOf('ws:p1')->maxMessageLength);
+        self::assertSame(\Mercurius\Messenger\ChatType::Private, $channel->kindOf('ws:p1'));
     }
 
     public function testFilesFromTheDiskGoThroughTheInnerChannel(): void {
@@ -168,7 +168,7 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
     }
 
     public function testKindOfAgentOwnersIsPrivate(): void {
-        self::assertSame(\Mercurius\Messenger\ChatKind::Private, $this->channel->kindOf(AgentOwnersBroadcast::AGENT_OWNERS));
+        self::assertSame(\Mercurius\Messenger\ChatType::Private, $this->channel->kindOf(AgentOwnersBroadcast::AGENT_OWNERS));
     }
 
     /** A button the channel refused is a line in the log: the card is lost, and nobody would know why. */

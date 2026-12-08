@@ -12,7 +12,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 
 /**
@@ -20,7 +20,7 @@ use OpenCCK\Test\Support\InMemoryConversationRepository;
  */
 final class ForumTopicToolTest extends AsyncTestCase {
     public function testTheTopicOfTheConversationIsChangedAndDeletionIsIrreversible(): void {
-        $channel = new FakeChannel();
+        $channel = new FakeMessenger();
         $conversations = new InMemoryConversationRepository();
         $topic = $conversations->openConversation(1, 'telegram', '-100500', '77');
         $general = $conversations->openConversation(1, 'telegram', '-100500');

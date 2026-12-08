@@ -8,7 +8,7 @@ use Closure;
 use DomainException;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Project\Project;
@@ -42,7 +42,7 @@ final class ProjectTransfers implements CallbackHandler {
         private readonly MemberRepository $members,
         private readonly ?Closure $move = null,
         private readonly ?Closure $tell = null,
-        private readonly ?Channel $channel = null,
+        private readonly ?Messenger $channel = null,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 

@@ -15,7 +15,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 
@@ -24,14 +24,14 @@ use OpenCCK\Test\Support\InMemoryConversationRepository;
  */
 final class SendFileToolTest extends AsyncTestCase {
     private FakeSandbox $sandbox;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private InMemoryConversationRepository $conversations;
     private SendFileTool $tool;
 
     protected function setUp(): void {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->conversations = new InMemoryConversationRepository();
         $this->tool = new SendFileTool($this->sandbox, $this->channel, $this->conversations);
     }

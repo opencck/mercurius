@@ -7,7 +7,7 @@ namespace OpenCCK\App\Improve;
 use Closure;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -42,7 +42,7 @@ final class Improvements implements CallbackHandler {
     public function __construct(
         private readonly ImprovementRepository $store,
         private readonly PromptNotes $notes,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly Closure $gate,
         private readonly Closure $setSetting,

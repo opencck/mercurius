@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use Closure;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount;
 use Psr\Log\LoggerInterface;
@@ -27,7 +27,7 @@ final class CodexCommands {
     /** @param (Closure(): void)|null $signedIn called once the sign-in succeeds: the subscription's models load at once */
     public function __construct(
         private readonly CodexAccount $account,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly LoggerInterface $logger,
         private readonly ?Closure $signedIn = null,
     ) {}

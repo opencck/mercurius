@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\App\Service;
 
-use OpenCCK\App\Service\HomeChannel;
+use OpenCCK\App\Service\HomeMessenger;
 use OpenCCK\App\Service\AgentOwnerAccounts;
 use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class AgentOwnerAccountsTest extends TestCase {
     protected function tearDown(): void {
-        HomeChannel::usePrefixes([]);
+        HomeMessenger::usePrefixes([]);
     }
 
     public function testEachAccountIsAnAgentOwnerOfItsOwnUntilLinked(): void {
@@ -47,7 +47,7 @@ final class AgentOwnerAccountsTest extends TestCase {
     }
 
     public function testAnAgentOwnerIsWrittenToWhereTheyWroteLast(): void {
-        HomeChannel::usePrefixes(['slack' => 'slack:']);
+        HomeMessenger::usePrefixes(['slack' => 'slack:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $members->moveMessengerAccount('slack', 'U1', $agentOwner->id);
@@ -63,7 +63,7 @@ final class AgentOwnerAccountsTest extends TestCase {
     }
 
     public function testTwoAgentOwnersAreEachWrittenToInTheirOwnMessenger(): void {
-        HomeChannel::usePrefixes(['slack' => 'slack:']);
+        HomeMessenger::usePrefixes(['slack' => 'slack:']);
         $members = new InMemoryMemberRepository();
         (new AgentOwnerAccounts(['telegram' => '42', 'slack' => 'U1']))->ensure($members, new InMemoryMemberMerge($members));
 
@@ -83,7 +83,7 @@ final class AgentOwnerAccountsTest extends TestCase {
     }
 
     public function testTheHomeChatFollowsTheHomeChannel(): void {
-        HomeChannel::usePrefixes(['ws' => 'ws:']);
+        HomeMessenger::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $members->moveMessengerAccount('ws', 'p' . $agentOwner->id, $agentOwner->id);

@@ -23,7 +23,7 @@ use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Infrastructure\Media\MediaModels;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\FakeHttpClient;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryLlmCallRepository;
@@ -39,7 +39,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
         'MEDIA_SPEECH_MODELS' => 'openrouter:openai/whisper-1',
         'MEDIA_VISION_RULES' => 'чеки и документы — claude-haiku',
     ];
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private FakeHttpClient $http;
     private InMemoryMediaPrefRepository $prefs;
     private InMemoryLlmCallRepository $calls;
@@ -47,7 +47,7 @@ final class AttachmentModelsTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->prefs = new InMemoryMediaPrefRepository();
     }
 

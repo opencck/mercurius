@@ -427,15 +427,15 @@ final class AgentNetworkTest extends AsyncTestCase {
     /**
      * The follower lets the leader write and ask in a topic: the leader's tool lists it, posts there and asks there.
      *
-     * @return array{\OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool, ToolContext, PeerNetwork, InMemoryPeerRepository, \OpenCCK\App\Peer\AgentPosts}
+     * @return array{\OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool, ToolContext, PeerNetwork, InMemoryPeerRepository, \OpenCCK\App\Peer\PeerPosts}
      */
     private function placesAtTheFollower(): array {
         $streams = new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository();
         $streams->grant($this->leaderAgent()->id, 'telegram', '-100500', '7', 'the topic', null);
         $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
-        $places = new \OpenCCK\App\Peer\AgentPlaces($streams, $projects, new \OpenCCK\App\Peer\ProjectChannels($projects, new \OpenCCK\Test\Support\InMemoryProjectLinkRepository()), static fn(string $channel, string $chat): bool => $chat === '-100500');
+        $places = new \OpenCCK\App\Peer\PeerPlaceAccesses($streams, $projects, new \OpenCCK\App\Peer\ProjectWatch($projects, new \OpenCCK\Test\Support\InMemoryProjectLinkRepository()), static fn(string $channel, string $chat): bool => $chat === '-100500');
         $events = new \OpenCCK\App\Peer\ProjectEvents($this->follower->runs, $this->follower->conversations, $this->follower->transcript, $projects, $this->follower->members, static fn(): bool => true);
-        $posts = new \OpenCCK\App\Peer\AgentPosts($places, new \OpenCCK\Test\Support\InMemoryAgentPostRepository(), $this->follower->channel, $events, static function (): void {}, new NullLogger());
+        $posts = new \OpenCCK\App\Peer\PeerPosts($places, new \OpenCCK\Test\Support\InMemoryPeerPostRepository(), $this->follower->channel, $events, static function (): void {}, new NullLogger());
         $scheduler = $this->follower->scheduler;
         $posts->useAsks($this->followerPeers, $this->follower->runs, $this->follower->transcript, $this->follower->conversations, static function (Member $sender, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
             $scheduler->submit($sender, $message, $conversation, $silence, $outside);

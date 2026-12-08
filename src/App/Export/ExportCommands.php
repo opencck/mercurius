@@ -7,7 +7,7 @@ namespace OpenCCK\App\Export;
 use Amp\Cancellation;
 use Amp\TimeoutCancellation;
 use Closure;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -36,7 +36,7 @@ final class ExportCommands {
      */
     public function __construct(
         private readonly Closure $build,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly LoggerInterface $logger,
         private readonly int $sendLimit = self::SEND_LIMIT,
     ) {}
@@ -73,7 +73,7 @@ final class ExportCommands {
         $this->logger->info('Export ready', ['file' => $name, 'bytes' => $size]);
         $where = 'storage/app/exports/' . $name;
         // spec: brief/channels.md#возможности-канала — with a margin under what the channel of the chat takes
-        if ($size <= min($this->sendLimit, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chatId)->uploadLimitBytes - self::MARGIN)) {
+        if ($size <= min($this->sendLimit, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $chatId)->uploadLimitBytes - self::MARGIN)) {
             $sent = $this->channel->sendFile($chatId, $name, (string) file_get_contents($path), sprintf(t('export.ready'), $where), $threadId);
             if ($sent->success) {
                 return;

@@ -136,7 +136,7 @@ final class ProjectEvents {
      *
      * spec: brief/network.md#сообщения-агента-в-места
      */
-    public function posted(Member $author, string $text, ?AgentPlace $place, ?int $projectId): void {
+    public function posted(Member $author, string $text, ?PeerPlaceAccess $place, ?int $projectId): void {
         try {
             $project = $projectId === null ? null : $this->projects->find($projectId);
             $agents = $project === null ? [] : $this->agentsOf($project->id, $project->ownerId, $author->id);
@@ -149,7 +149,7 @@ final class ProjectEvents {
                 'place' => $place === null ? null : ['channel' => $place->channel, 'chat' => $place->chatId, 'thread' => $place->threadId],
                 'run' => null,
                 'from' => sprintf('%s (#%d)', $author->displayName ?? '—', $author->id),
-                ...$this->who($author, $place->channel ?? \OpenCCK\App\Service\HomeChannel::PREFERRED),
+                ...$this->who($author, $place->channel ?? \OpenCCK\App\Service\HomeMessenger::PREFERRED),
                 'text' => self::cut($text),
                 'status' => 'posted',
                 'at' => gmdate('Y-m-d\TH:i:s\Z'),

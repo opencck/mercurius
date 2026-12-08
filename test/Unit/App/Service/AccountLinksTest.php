@@ -6,11 +6,11 @@ namespace OpenCCK\Test\Unit\App\Service;
 
 use Mercurius\Messenger\IncomingCallback;
 use OpenCCK\App\Service\AccountLinks;
-use OpenCCK\App\Service\HomeChannel;
+use OpenCCK\App\Service\HomeMessenger;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryAccountLinkRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemoryMemberMerge;
@@ -25,17 +25,17 @@ final class AccountLinksTest extends TestCase {
     private InMemoryMemberRepository $members;
     private InMemoryAccountLinkRepository $store;
     private InMemoryMemberMerge $merge;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private AccountLinks $links;
     /** @var array<int, string> */
     private array $memory = [];
 
     protected function setUp(): void {
-        HomeChannel::usePrefixes(['ws' => 'ws:']);
+        HomeMessenger::usePrefixes(['ws' => 'ws:']);
         $this->members = new InMemoryMemberRepository();
         $this->store = new InMemoryAccountLinkRepository();
         $this->merge = new InMemoryMemberMerge($this->members);
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->links = new AccountLinks(
             $this->members, $this->store, $this->merge, $this->channel, 'owners',
             fn(int $id): string => $this->memory[$id] ?? '',
@@ -46,7 +46,7 @@ final class AccountLinksTest extends TestCase {
     }
 
     protected function tearDown(): void {
-        HomeChannel::usePrefixes([]);
+        HomeMessenger::usePrefixes([]);
     }
 
     private function person(string $channel, string $id, string $name, ?Role $role = null): Member {
@@ -193,7 +193,7 @@ final class AccountLinksTest extends TestCase {
     }
 
     public function testOfTwoConfiguredAgentOwnersTheFirstAccountStays(): void {
-        HomeChannel::usePrefixes(['ws' => 'ws:', 'slack' => 'slack:']);
+        HomeMessenger::usePrefixes(['ws' => 'ws:', 'slack' => 'slack:']);
         $links = new AccountLinks($this->members, $this->store, $this->merge, $this->channel, 'owners', configured: new \OpenCCK\App\Service\AgentOwnerAccounts(['telegram' => '1', 'slack' => 'U1']));
         $telegram = $this->members->ensureAgentOwner('telegram', '1', 'Владелец');
         $slack = $this->members->ensureAgentOwner('slack', 'U1', 'Владелец в Slack');

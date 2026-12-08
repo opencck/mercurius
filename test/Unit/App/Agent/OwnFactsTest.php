@@ -14,7 +14,7 @@ use Mercurius\Memory\App\Audience;
 use Mercurius\Memory\App\Proposals;
 use Mercurius\Memory\Domain\ContentScreen;
 use Mercurius\Memory\Domain\TextAnalyzer;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use Mercurius\Memory\Infrastructure\InMemoryMemoryStore;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 
@@ -34,7 +34,7 @@ final class OwnFactsTest extends AsyncTestCase {
         $members->decideVisitor($petya->id, Role::user(), MemberStatus::Active);
         $store = new InMemoryMemoryStore();
         $proposals = new Proposals($store, new TextAnalyzer(), new ContentScreen(), 'k');
-        $channel = new FakeChannel(4096);
+        $channel = new FakeMessenger(4096);
         $cards = new MemoryCards($proposals, $store, $channel, '42', $members);
         $router = new CallbackRouter($channel, '42', [MemoryCards::PREFIX => $cards, MemoryCards::FORGET => $cards], openPrefixes: [MemoryCards::PREFIX, MemoryCards::FORGET]);
 

@@ -6,8 +6,8 @@ namespace OpenCCK\Test\Unit\App\Service;
 
 use Mercurius\Messenger\IncomingCallback;
 use OpenCCK\App\Service\ContextCommands;
-use OpenCCK\App\Service\ConversationPlaces;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\App\Service\ConversationContexts;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
@@ -26,8 +26,8 @@ final class ContextCommandsTest extends TestCase {
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $shop = $projects->create('Shop', 'goal', $agentOwner->id);
-        $channel = new FakeChannel();
-        $commands = new ContextCommands(new ConversationPlaces($conversations, $projects), $channel, $members);
+        $channel = new FakeMessenger();
+        $commands = new ContextCommands(new ConversationContexts($conversations, $projects), $channel, $members);
 
         self::assertNull($commands->command($agentOwner, 'telegram', '42', ''));
         $sent = $channel->texts('send');
@@ -56,22 +56,22 @@ final class ContextCommandsTest extends TestCase {
     }
 
     public function testAPressInAPrivateChatOfSlackIsThePersons(): void {
-        \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
         try {
             $conversations = new InMemoryConversationRepository();
             $projects = new InMemoryProjectRepository();
             $projects->useConversations($conversations);
             $members = new InMemoryMemberRepository();
             $agentOwner = $members->ensureAgentOwner('slack', 'U1', 'Owner');
-            $channel = new FakeChannel();
-            $commands = new ContextCommands(new ConversationPlaces($conversations, $projects), $channel, $members);
+            $channel = new FakeMessenger();
+            $commands = new ContextCommands(new ConversationContexts($conversations, $projects), $channel, $members);
 
             $commands->handleCallback(new IncomingCallback('slack', 'slack:8.5', 'slack:U1', 'U1', null, '1', 'cx:g', 'u1'));
 
             self::assertNotSame(t('place.not_yours'), end($channel->answers)[1] ?? null);
             self::assertSame('owners', $conversations->meta($conversations->openConversation($agentOwner->id, 'slack', 'slack:U1'))?->context);
         } finally {
-            \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
+            \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
         }
     }
 }

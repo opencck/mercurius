@@ -8,7 +8,7 @@ use Amp\Cancellation;
 use Amp\DeferredFuture;
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\App\Export\ExportCommands;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use Psr\Log\NullLogger;
 use RuntimeException;
 
@@ -45,7 +45,7 @@ final class ExportCommandsTest extends AsyncTestCase {
     }
 
     public function testTheArchiveComesAsAFile(): void {
-        $channel = new FakeChannel();
+        $channel = new FakeMessenger();
         $commands = new ExportCommands($this->build('SEALED'), $channel, new NullLogger());
 
         $reply = $commands->start('42', null, 'длинный пароль 1');
@@ -56,7 +56,7 @@ final class ExportCommandsTest extends AsyncTestCase {
     }
 
     public function testALargeArchiveStaysOnTheServer(): void {
-        $channel = new FakeChannel();
+        $channel = new FakeMessenger();
         $commands = new ExportCommands($this->build('0123456789'), $channel, new NullLogger(), 5);
 
         $commands->start('42', null, 'длинный пароль 1');
@@ -72,7 +72,7 @@ final class ExportCommandsTest extends AsyncTestCase {
         $commands = new ExportCommands(static function (string $p, Cancellation $c) use (&$built): string {
             $built = true;
             return '';
-        }, new FakeChannel(), new NullLogger());
+        }, new FakeMessenger(), new NullLogger());
 
         self::assertSame(\Mercurius\I18n\t('export.usage'), $commands->start('42', null, '  '));
         self::assertStringContainsString('12', $commands->start('42', null, 'короткий'));
@@ -82,7 +82,7 @@ final class ExportCommandsTest extends AsyncTestCase {
 
     public function testOneExportAtATimeAndAFailureIsSaid(): void {
         $gate = new DeferredFuture();
-        $channel = new FakeChannel();
+        $channel = new FakeMessenger();
         $commands = new ExportCommands(static function (string $p, Cancellation $c) use ($gate): string {
             $gate->getFuture()->await();
             throw new RuntimeException('pg_dump: connection refused');

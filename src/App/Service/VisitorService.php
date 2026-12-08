@@ -6,7 +6,7 @@ namespace OpenCCK\App\Service;
 
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
@@ -55,7 +55,7 @@ final class VisitorService implements CallbackHandler {
 
     public function __construct(
         private readonly MemberRepository $members,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly LoggerInterface $logger = new NullLogger(),
         /** @var list<float> pauses before the next tries of a card the messenger did not take */

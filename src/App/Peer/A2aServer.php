@@ -161,10 +161,10 @@ final class A2aServer implements JobRuns {
         return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['streams' => array_map(static fn(\OpenCCK\Domain\Peer\PlaceStream $s): array => $s->toArray(), $this->streams->of($agent->id))]];
     }
 
-    private ?AgentPlaces $places = null;
+    private ?PeerPlaceAccesses $places = null;
 
     /** spec: brief/network.md#сообщения-агента-в-места */
-    public function useAgentPlaces(AgentPlaces $places): void {
+    public function useAgentPlaces(PeerPlaceAccesses $places): void {
         $this->places = $places;
     }
 
@@ -173,7 +173,7 @@ final class A2aServer implements JobRuns {
         if ($this->places === null) {
             return self::error($id, self::ERR_METHOD_NOT_FOUND, 'places are not available');
         }
-        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['places' => array_map(static fn(AgentPlace $p): array => $p->toArray(), $this->places->of($agent, true))]];
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['places' => array_map(static fn(PeerPlaceAccess $p): array => $p->toArray(), $this->places->of($agent, true))]];
     }
 
     private ?PlaceFiles $placeFiles = null;
@@ -197,7 +197,7 @@ final class A2aServer implements JobRuns {
      */
     private function readPlace(Member $agent, mixed $id, array $params): array {
         $place = $this->readable($agent, $params);
-        if (!$place instanceof AgentPlace) {
+        if (!$place instanceof PeerPlaceAccess) {
             return self::error($id, $place[0], $place[1]);
         }
         $since = self::moment($params, 'since');
@@ -218,7 +218,7 @@ final class A2aServer implements JobRuns {
      */
     private function placeFile(Member $agent, mixed $id, array $params): array {
         $place = $this->readable($agent, $params);
-        if (!$place instanceof AgentPlace) {
+        if (!$place instanceof PeerPlaceAccess) {
             return self::error($id, $place[0], $place[1]);
         }
         $entry = isset($params['entry']) && is_int($params['entry']) ? $params['entry'] : null;
@@ -238,9 +238,9 @@ final class A2aServer implements JobRuns {
      * The place the agent reads, or [code, why not].
      *
      * @param array<array-key, mixed> $params
-     * @return AgentPlace|array{int, string}
+     * @return PeerPlaceAccess|array{int, string}
      */
-    private function readable(Member $agent, array $params): AgentPlace|array {
+    private function readable(Member $agent, array $params): PeerPlaceAccess|array {
         if ($this->places === null || $this->placeFiles === null) {
             return [self::ERR_METHOD_NOT_FOUND, 'reading places is not available'];
         }
@@ -270,10 +270,10 @@ final class A2aServer implements JobRuns {
         }
     }
 
-    private ?AgentPosts $posts = null;
+    private ?PeerPosts $posts = null;
 
     /** spec: brief/network.md#сообщения-агента-в-места */
-    public function useAgentPosts(AgentPosts $posts): void {
+    public function useAgentPosts(PeerPosts $posts): void {
         $this->posts = $posts;
     }
 
@@ -291,7 +291,7 @@ final class A2aServer implements JobRuns {
         $parts = ['parts' => isset($params['files']) && is_array($params['files']) ? $params['files'] : []];
         try {
             return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $this->posts->post($agent, $params, $this->files?->ofMessage($agent->id, $parts) ?? self::files($parts))];
-        } catch (AgentPostRefused $e) {
+        } catch (PeerPostRefused $e) {
             return self::error($id, self::ERR_INVALID_PARAMS, $e->getMessage());
         }
     }
@@ -315,7 +315,7 @@ final class A2aServer implements JobRuns {
         $parts = isset($params['files']) && is_array($params['files']) ? $params['files'] : [];
         try {
             $task = $this->posts->ask($agent, $params, $this->files?->ofMessage($agent->id, ['parts' => $parts]) ?? self::files(['parts' => $parts]), $depth, [...$path, $this->chainName()]);
-        } catch (AgentPostRefused $e) {
+        } catch (PeerPostRefused $e) {
             return self::error($id, self::ERR_INVALID_PARAMS, $e->getMessage());
         }
         if ($task !== null) {
@@ -331,10 +331,10 @@ final class A2aServer implements JobRuns {
         $this->tell($task, $state);
     }
 
-    private ?ProjectChannels $channels = null;
+    private ?ProjectWatch $channels = null;
 
     /** spec: brief/network.md#проект-как-канал-для-агентов */
-    public function useProjects(ProjectChannels $channels): void {
+    public function useProjects(ProjectWatch $channels): void {
         $this->channels = $channels;
     }
 

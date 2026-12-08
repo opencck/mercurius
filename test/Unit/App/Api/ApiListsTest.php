@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Api;
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
-use Mercurius\Messenger\Websocket\WebsocketChannel;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Api\ApiGateway;
 use OpenCCK\App\Api\ApiKeys;
 use OpenCCK\App\Api\ApiLists;
@@ -38,7 +38,7 @@ final class ApiListsTest extends AsyncTestCase {
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $this->projects = new InMemoryProjectRepository();
         $keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
-        $this->gateway = new ApiGateway(new WebsocketChannel(), $keys, static fn(IncomingMessage $m) => null, static fn(IncomingCallback $c) => null, (new ApiLists($this->projects))(...));
+        $this->gateway = new ApiGateway(new WebsocketMessenger(), $keys, static fn(IncomingMessage $m) => null, static fn(IncomingCallback $c) => null, (new ApiLists($this->projects))(...));
     }
 
     /** @return array<string, mixed> the answer to one frame */

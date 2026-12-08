@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Service;
 
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\App\Agent\Model\ReasoningEfforts;
-use OpenCCK\App\Service\ConversationPlaces;
+use OpenCCK\App\Service\ConversationContexts;
 use OpenCCK\App\Service\EffortCommands;
 use OpenCCK\Domain\Agent\EffortScope;
 use OpenCCK\Domain\Entity\Member;
@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
 final class EffortCommandsTest extends AsyncTestCase {
     private InMemoryConversationRepository $conversations;
     private InMemoryProjectRepository $projects;
-    private ConversationPlaces $places;
+    private ConversationContexts $places;
     private InMemoryReasoningEffortRepository $store;
     private EffortCommands $effort;
     private Member $agentOwner;
@@ -34,7 +34,7 @@ final class EffortCommandsTest extends AsyncTestCase {
         $this->conversations = new InMemoryConversationRepository();
         $this->projects = new InMemoryProjectRepository();
         $this->projects->useConversations($this->conversations);
-        $this->places = new ConversationPlaces($this->conversations, $this->projects);
+        $this->places = new ConversationContexts($this->conversations, $this->projects);
         $this->store = new InMemoryReasoningEffortRepository();
         $settings = ['LLM_REASONING_EFFORT' => 'low', 'LLM_STRONG_REASONING_EFFORT' => 'high'];
         $this->effort = new EffortCommands(new ReasoningEfforts(static fn(string $key): ?string => $settings[$key] ?? null, $this->store), $this->store, $this->places);
@@ -83,7 +83,7 @@ final class EffortCommandsTest extends AsyncTestCase {
 
     public function testTheAgentOwnerTypesTheCommandInTheChat(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack(new \OpenCCK\Test\Support\ScriptedLlm());
-        $places = new ConversationPlaces($stack->conversations, $this->projects);
+        $places = new ConversationContexts($stack->conversations, $this->projects);
         $stack->chat->useEffort(new EffortCommands(new ReasoningEfforts(static fn(string $key): ?string => null, $this->store), $this->store, $places), $stack->conversations);
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
 

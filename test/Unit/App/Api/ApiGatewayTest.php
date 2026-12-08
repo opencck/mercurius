@@ -8,7 +8,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
-use Mercurius\Messenger\Websocket\WebsocketChannel;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Api\ApiGateway;
 use OpenCCK\App\Api\ApiKeys;
 use OpenCCK\App\Service\ApiKeyCommands;
@@ -41,7 +41,7 @@ final class ApiGatewayTest extends AsyncTestCase {
         $this->keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
     }
 
-    private function gateway(WebsocketChannel $channel): ApiGateway {
+    private function gateway(WebsocketMessenger $channel): ApiGateway {
         return new ApiGateway($channel, $this->keys, fn(IncomingMessage $m) => $this->messages[] = $m, fn(IncomingCallback $c) => $this->presses[] = $c);
     }
 
@@ -71,7 +71,7 @@ final class ApiGatewayTest extends AsyncTestCase {
     }
 
     public function testARevokedKeyClosesItsOpenConnectionsAndTheNextFrameIsNotTaken(): void {
-        $gateway = $this->gateway(new WebsocketChannel());
+        $gateway = $this->gateway(new WebsocketMessenger());
         $user = $this->members->createVisitor('telegram', '77', 'Вася');
         $this->members->decideVisitor($user->id, Role::user(), MemberStatus::Active);
         $first = $this->keys->session('Bearer ' . $this->keys->issue($user, 'laptop'));
@@ -104,7 +104,7 @@ final class ApiGatewayTest extends AsyncTestCase {
     }
 
     public function testFramesOfAClientReachTheAgentAsItsMember(): void {
-        $channel = new WebsocketChannel();
+        $channel = new WebsocketMessenger();
         $gateway = $this->gateway($channel);
         $client = new RecordingConnection();
 

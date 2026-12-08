@@ -12,7 +12,7 @@ use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 
 /**
@@ -27,7 +27,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
         $next = $members->createVisitor('telegram', '200', 'Второй');
         $members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
         $agentOwner = new AgentOwnerDirectory($members, 'telegram', '100');
-        $channel = new FakeChannel();
+        $channel = new FakeMessenger();
         $handler = new class implements CallbackHandler {
             /** @var list<string> */
             public array $pressed = [];
@@ -53,7 +53,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
 
     /** spec: brief/connections.md#вход-клиента-без-мессенджеров — a messenger switched off is not where the owner is reached */
     public function testAnAgentOwnerIsNotReachedInAMessengerThatIsOff(): void {
-        \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '100', 'Owner');
         $members->bindMessengerAccount($agentOwner->id, 'ws', 'p' . $agentOwner->id);
@@ -68,7 +68,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
 
     /** spec: brief/connections.md#клиент-для-рабочего-стола — cards follow the owner to the desktop client they wrote from last */
     public function testCardsGoToTheDesktopClientTheAgentOwnerWroteFromLast(): void {
-        \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '100', 'Owner');
         $members->bindMessengerAccount($agentOwner->id, 'ws', 'p' . $agentOwner->id);
@@ -84,7 +84,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
 
     /** spec: brief/connections.md#клиент-для-рабочего-стола — a client that is closed shows no card: it goes to the messenger */
     public function testACardSkipsAClientThatIsClosedButStaysWhenThereIsNothingElse(): void {
-        \OpenCCK\App\Service\HomeChannel::usePrefixes(['ws' => 'ws:']);
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '100', 'Owner');
         $members->bindMessengerAccount($agentOwner->id, 'ws', 'p' . $agentOwner->id);
@@ -138,7 +138,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
                 $this->pressed[] = $callback->userId;
             }
         };
-        $router = new CallbackRouter(new FakeChannel(), new AgentOwnerDirectory($members, 'telegram', '100'), ['ap' => $handler]);
+        $router = new CallbackRouter(new FakeMessenger(), new AgentOwnerDirectory($members, 'telegram', '100'), ['ap' => $handler]);
 
         $router->handleCallback(new IncomingCallback('telegram', 'cb', '200', '200', null, '1', 'ap:1:a', 'u'));
         $router->handleCallback(new IncomingCallback('telegram', 'cb', '300', '300', null, '1', 'ap:1:a', 'u'));

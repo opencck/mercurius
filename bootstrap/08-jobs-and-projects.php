@@ -9,7 +9,7 @@ declare(strict_types=1);
  * before it made and leaves what it makes to the parts after it.
  */
 
-use Mercurius\Messenger\Telegram\TelegramChannel;
+use Mercurius\Messenger\Telegram\TelegramMessenger;
 use OpenCCK\App\Agent\ProjectContext;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\Projects\JobCreateTool;
@@ -29,7 +29,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
  * @var string $homeChannel
  * @var list<string> $messengerChannels
- * @var Mercurius\Messenger\RoutingChannel $channel
+ * @var Mercurius\Messenger\RoutingMessenger $channel
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var OpenCCK\App\Agent\Model\ReasoningEfforts $reasoningEfforts
  * @var OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository $reasoningEffortStore
@@ -177,7 +177,7 @@ $projectTransfers = new \OpenCCK\App\Service\ProjectTransfers(
 );
 $projectLinks = new \OpenCCK\Infrastructure\Repository\PostgresProjectLinkRepository($db);
 // spec: brief/network.md#проект-как-канал-для-агентов — an agent of the network enters a project, listens to it, leaves it
-$projectChannels = new \OpenCCK\App\Peer\ProjectChannels($projectRepository, $projectLinks);
+$projectChannels = new \OpenCCK\App\Peer\ProjectWatch($projectRepository, $projectLinks);
 $projectEditTool = new ProjectEditTool($projectRepository, $conversations, $forumTopics, $members, $projectTransfers);
 $projectEditTool->useChannels($projectChannels);
 // spec: brief/skills-mcp.md#подстановка-секретов — the agent opens a wider layer of secrets to a project, with the owner's card
@@ -218,7 +218,7 @@ $sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $
 $scheduler->useSandboxHolders($sandboxHolders);
 $jobScheduler->useSandboxHolders($sandboxHolders);
 // spec: brief/participants.md#контекст-беседы-в-личном-чате — a private conversation works in its own, the shared or a project's context
-$conversationPlaces = new \OpenCCK\App\Service\ConversationPlaces($conversations, $projectRepository);
+$conversationPlaces = new \OpenCCK\App\Service\ConversationContexts($conversations, $projectRepository);
 $scheduler->useConversationPlaces($conversationPlaces);
 // spec: brief/models.md#усилие-мышления — a run answers in the role its conversation was opened in
 $scheduler->useRunRoles(static fn(int $conversation): ?string => $routingDecisions->openingRoles([$conversation])[$conversation] ?? null);
@@ -232,7 +232,7 @@ $roleCatalog->onChange($policies->changed(...));
 // the owner's limits come from the environment: a change there reaches the projects at the start
 $projectPolicies->reconcileAll();
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\ForumTopicTool($channel, $conversations));
-$channelRepository = new \OpenCCK\Infrastructure\Repository\PostgresChannelRepository($db);
-$channelRegistry = new \OpenCCK\App\Service\ChannelRegistry($channelRepository, $channel, $agentOwnerDirectory, $logger);
-$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\ChannelPostTool($channel, $channelRepository));
+$channelRepository = new \OpenCCK\Infrastructure\Repository\PostgresPublicChannelRepository($db);
+$channelRegistry = new \OpenCCK\App\Service\PublicChannelRegistry($channelRepository, $channel, $agentOwnerDirectory, $logger);
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\PublicChannelPostTool($channel, $channelRepository));
 $scheduler->useJobRuns($jobScheduler);

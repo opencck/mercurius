@@ -13,7 +13,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemorySshKeyRepository;
 
@@ -22,14 +22,14 @@ use OpenCCK\Test\Support\InMemorySshKeyRepository;
  */
 final class SshKeyCommandsTest extends AsyncTestCase {
     private const PRIVATE = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmU=\n-----END OPENSSH PRIVATE KEY-----\n";
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private FakeSandbox $sandbox;
     private InMemorySshKeyRepository $keys;
     private Member $member;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->sandbox = new FakeSandbox();
         $this->keys = new InMemorySshKeyRepository();
         $this->member = new Member(7, MemberType::Human, Role::admin(), 'Owner');

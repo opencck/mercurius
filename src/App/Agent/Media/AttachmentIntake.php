@@ -10,7 +10,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Mercurius\Messenger\Attachment;
 use Mercurius\Messenger\AttachmentKind;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
@@ -60,7 +60,7 @@ final class AttachmentIntake {
 
     /** @param (Closure(): DateTimeImmutable)|null $now */
     public function __construct(
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly ?Sandbox $sandbox,
         private readonly MediaSettings $settings,
         private readonly DateTimeZone $zone,
@@ -103,7 +103,7 @@ final class AttachmentIntake {
         $outside = false;
         $call = new \OpenCCK\Infrastructure\Media\MediaCall($conversationId, null, $cancellation);
         // spec: brief/channels.md#возможности-канала — no file bigger than the channel of the chat gives is asked of it
-        $maxFile = min($this->maxFile, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $message->chatId)->downloadLimitBytes);
+        $maxFile = min($this->maxFile, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $message->chatId)->downloadLimitBytes);
         foreach (array_values($files) as $i => $attachment) {
             // only the member's own voice is their words; anything else — and anything not processed — is data
             $outside = $outside || !self::ownVoice($attachment) || isset($replied[$attachment->fileId]);

@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Agent\Tool\Self;
 use Amp\NullCancellation;
 use OpenCCK\App\Agent\Tool\Self\ConversationContextTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
-use OpenCCK\App\Service\ConversationPlaces;
+use OpenCCK\App\Service\ConversationContexts;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
@@ -28,7 +28,7 @@ final class ConversationContextToolTest extends TestCase {
         $projects->useConversations($conversations);
         $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $projects->create('Shop', 'goal', 1);
-        $tool = new ConversationContextTool(new ConversationPlaces($conversations, $projects), $conversations);
+        $tool = new ConversationContextTool(new ConversationContexts($conversations, $projects), $conversations);
         $id = $conversations->openConversation(1, 'telegram', '42');
         $context = new ToolContext(1, $id, $agentOwner, new NullCancellation());
 
@@ -52,7 +52,7 @@ final class ConversationContextToolTest extends TestCase {
         $conversations = new InMemoryConversationRepository();
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($conversations);
-        $places = new ConversationPlaces($conversations, $projects);
+        $places = new ConversationContexts($conversations, $projects);
         $store = new \OpenCCK\Test\Support\InMemoryReasoningEffortRepository();
         $effort = new \OpenCCK\App\Service\EffortCommands(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static fn(string $key): ?string => null, $store), $store, $places);
         $tool = new ConversationContextTool($places, $conversations, $effort);

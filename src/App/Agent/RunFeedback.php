@@ -6,7 +6,7 @@ namespace OpenCCK\App\Agent;
 
 use DateTimeImmutable;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use OpenCCK\Domain\Repository\MemberRepository;
 use OpenCCK\Domain\Repository\RunFeedbackRepository;
@@ -30,7 +30,7 @@ final class RunFeedback implements CallbackHandler {
         private readonly RunRepository $runs,
         private readonly MemberRepository $members,
         private readonly RunFeedbackRepository $feedback,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 

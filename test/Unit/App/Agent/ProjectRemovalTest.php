@@ -16,7 +16,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Group\Group;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 use OpenCCK\Test\Support\InMemoryGroupRepository;
@@ -30,7 +30,7 @@ use Psr\Log\NullLogger;
 final class ProjectRemovalTest extends AsyncTestCase {
     private InMemoryProjectRepository $projects;
     private InMemoryConversationRepository $conversations;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private FakeSandbox $sandbox;
     private ProjectEditTool $tool;
     private Member $agentOwner;
@@ -41,7 +41,7 @@ final class ProjectRemovalTest extends AsyncTestCase {
         parent::setUp();
         $this->projects = new InMemoryProjectRepository();
         $this->conversations = new InMemoryConversationRepository();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->sandbox = new FakeSandbox();
         $groups = new InMemoryGroupRepository();
         $groups->create('telegram', '-100500', 'Дом');

@@ -11,7 +11,7 @@ use Mercurius\Peer\A2aLinks;
 use Mercurius\Peer\A2aMoved;
 use Closure;
 use DomainException;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
@@ -79,7 +79,7 @@ final class PeerNetwork {
         private readonly A2aClient $client,
         private readonly ConversationRepository $conversations,
         private readonly TranscriptRepository $transcript,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         /** the address of this instance; '' — it has none, and in a chain it is named by its key */
         private readonly string $self,
         private readonly LoggerInterface $logger,
@@ -265,7 +265,7 @@ final class PeerNetwork {
             return $this->peers->taskByRun($runId);
         }
         $parent = null;
-        foreach (AgentPosts::askedIn($this->transcript->runMessages($runId)) as $taskId) {
+        foreach (PeerPosts::askedIn($this->transcript->runMessages($runId)) as $taskId) {
             $task = $this->peers->task($taskId);
             if ($task !== null && str_starts_with($task->contextId, 'ask-') && ($parent === null || $task->depth > $parent->depth)) {
                 $parent = $task;

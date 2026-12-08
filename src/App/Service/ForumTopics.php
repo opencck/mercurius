@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use DomainException;
-use Mercurius\Messenger\Channel;
-use Mercurius\Messenger\ForumChannel;
+use Mercurius\Messenger\Messenger;
+use Mercurius\Messenger\ForumMessenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Domain\Agent\ConversationMeta;
 use OpenCCK\Domain\Group\Group;
@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  */
 final class ForumTopics {
     public function __construct(
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly GroupRepository $groups,
         private readonly ProjectRepository $projects,
         private readonly LoggerInterface $logger,
@@ -38,7 +38,7 @@ final class ForumTopics {
     /** After a project was created in a conversation; a line for the agent, '' when the chat is not a forum. */
     public function created(Project $project, ConversationMeta $meta): string {
         // spec: brief/channels.md#форум-темы--проекты — topics are an optional part of a channel
-        if (!$this->channel instanceof ForumChannel || !$this->forum($meta->channel, $meta->chatId)) {
+        if (!$this->channel instanceof ForumMessenger || !$this->forum($meta->channel, $meta->chatId)) {
             return '';
         }
         if ($meta->threadId !== '' && $this->projects->active($meta->channel, $meta->chatId, $meta->threadId) === null) {
@@ -66,7 +66,7 @@ final class ForumTopics {
      * @return array{int, int} topics renamed, topics not renamed
      */
     public function renamed(int $projectId, string $name): array {
-        if (!$this->channel instanceof ForumChannel) {
+        if (!$this->channel instanceof ForumMessenger) {
             return [0, 0];
         }
         $counts = [0, 0];
@@ -87,7 +87,7 @@ final class ForumTopics {
      * @return array{int, int} topics deleted, topics not deleted
      */
     public function removeTopics(int $projectId): array {
-        if (!$this->channel instanceof ForumChannel) {
+        if (!$this->channel instanceof ForumMessenger) {
             return [0, count($this->projects->topicsOf($projectId))];
         }
         $counts = [0, 0];
@@ -103,7 +103,7 @@ final class ForumTopics {
     public function statusChanged(Project $before, string $status): void {
         $closing = $status === Project::DONE && $before->status !== Project::DONE;
         $reopening = $before->status === Project::DONE && $status !== Project::DONE;
-        if ((!$closing && !$reopening) || !$this->channel instanceof ForumChannel) {
+        if ((!$closing && !$reopening) || !$this->channel instanceof ForumMessenger) {
             return;
         }
         foreach ($this->projects->topicsOf($before->id) as $topic) {

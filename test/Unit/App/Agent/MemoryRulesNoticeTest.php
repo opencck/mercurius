@@ -13,7 +13,7 @@ use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryConversationRepository;
 use OpenCCK\Test\Support\InMemoryMemoryRuleRepository;
@@ -29,7 +29,7 @@ use Psr\Log\NullLogger;
  */
 final class MemoryRulesNoticeTest extends AsyncTestCase {
     private FakeSandbox $sandbox;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private InMemoryMemoryRuleRepository $rules;
     private InMemoryConversationRepository $conversations;
     private InMemoryMemberRepository $members;
@@ -40,7 +40,7 @@ final class MemoryRulesNoticeTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->rules = new InMemoryMemoryRuleRepository();
         $this->conversations = new InMemoryConversationRepository();
         $this->members = new InMemoryMemberRepository();

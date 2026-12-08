@@ -84,7 +84,7 @@ final class SendMessageToolTest extends AsyncTestCase {
     }
 
     public function testAPersonIsWrittenToInTheMessengerTheyUsedLastOrTheOneAskedFor(): void {
-        \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
         try {
             $this->stack(new ScriptedLlm([]));
             $conversation = $this->stack->conversations->openConversation(1, 'telegram', '42', '');
@@ -103,7 +103,7 @@ final class SendMessageToolTest extends AsyncTestCase {
             self::assertTrue($missing->isError);
             self::assertStringContainsString('Whatsapp', $missing->content);
         } finally {
-            \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
+            \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
         }
     }
 

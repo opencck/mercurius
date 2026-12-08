@@ -64,7 +64,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         private readonly ?\OpenCCK\App\Service\ProjectTransfers $transfers = null,
     ) {}
 
-    private ?\OpenCCK\App\Peer\ProjectChannels $channels = null;
+    private ?\OpenCCK\App\Peer\ProjectWatch $channels = null;
     private ?\OpenCCK\App\Service\ProjectPolicies $rights = null;
     private ?\OpenCCK\Domain\Repository\ProjectPrefRepository $prefs = null;
     private ?\OpenCCK\Domain\Repository\ProjectSleepRepository $sleep = null;
@@ -248,7 +248,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
     }
 
     /** spec: brief/network.md#проект-как-канал-для-агентов — an agent that binds its chat to a project works there from then on */
-    public function useChannels(\OpenCCK\App\Peer\ProjectChannels $channels): void {
+    public function useChannels(\OpenCCK\App\Peer\ProjectWatch $channels): void {
         $this->channels = $channels;
     }
 

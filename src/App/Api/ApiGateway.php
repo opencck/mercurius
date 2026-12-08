@@ -9,7 +9,7 @@ use InvalidArgumentException;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\Websocket\Connection;
-use Mercurius\Messenger\Websocket\WebsocketChannel;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\Domain\Entity\Member;
 
 /**
@@ -29,7 +29,7 @@ final class ApiGateway {
     private int $next = 1;
 
     public function __construct(
-        private readonly WebsocketChannel $channel,
+        private readonly WebsocketMessenger $channel,
         public readonly ApiKeys $keys,
         private readonly Closure $messages,
         private readonly Closure $presses,
@@ -45,8 +45,8 @@ final class ApiGateway {
      */
     public function open(Member $member, Connection $connection, int $apiKey = 0, ?Closure $close = null): ApiSession {
         $userId = 'p' . $member->id;
-        $this->keys->members()->bindMessengerAccount($member->id, WebsocketChannel::NAME, $userId);
-        $chatId = WebsocketChannel::PREFIX . $userId;
+        $this->keys->members()->bindMessengerAccount($member->id, WebsocketMessenger::NAME, $userId);
+        $chatId = WebsocketMessenger::PREFIX . $userId;
         $session = new ApiSession($member, $chatId, $userId, $this->channel->attach($chatId, $connection), $connection, $apiKey, $close);
         $this->sessions[$this->next++] = $session;
         return $session;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use Amp\Future;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Llm\Role as MessageRole;
@@ -46,7 +46,7 @@ final class ProjectMirror {
     public function __construct(
         private readonly ProjectRepository $projects,
         private readonly MemberRepository $members,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly ?GroupTalkRepository $talk = null,
         private readonly ?RunRepository $runs = null,
         private readonly ?ConversationRepository $conversations = null,
@@ -191,7 +191,7 @@ final class ProjectMirror {
         foreach ($others as $place) {
             $deliveries[] = async(function () use ($place, $copy, $project, $files): void {
                 try {
-                    $max = ChannelLimits::of($this->channel, $place['chatId'])->maxMessageLength;
+                    $max = MessengerLimits::of($this->channel, $place['chatId'])->maxMessageLength;
                     $line = mb_strlen($copy) > $max ? mb_substr($copy, 0, max(1, $max - 1)) . '…' : $copy;
                     $result = $this->channel->send(new OutgoingMessage($place['chatId'], $line, threadId: $place['threadId'] === '' ? null : $place['threadId']));
                     if (!$result->success) {
@@ -200,7 +200,7 @@ final class ProjectMirror {
                     }
                     $this->talk?->add($place['channel'], $place['chatId'], $place['threadId'], $line);
                     foreach ($files as [$name, $bytes]) {
-                        if (strlen($bytes) > ChannelLimits::of($this->channel, $place['chatId'])->uploadLimitBytes) {
+                        if (strlen($bytes) > MessengerLimits::of($this->channel, $place['chatId'])->uploadLimitBytes) {
                             continue;
                         }
                         $sent = $this->channel->sendFile($place['chatId'], $name, $bytes, null, $place['threadId'] === '' ? null : $place['threadId']);
@@ -225,7 +225,7 @@ final class ProjectMirror {
      */
     private function take(string $chatId, array $attachments): array {
         $files = [];
-        $limit = min(self::FILE_MAX, ChannelLimits::of($this->channel, $chatId)->downloadLimitBytes);
+        $limit = min(self::FILE_MAX, MessengerLimits::of($this->channel, $chatId)->downloadLimitBytes);
         foreach (array_slice($attachments, 0, self::FILES_MAX) as $attachment) {
             if ($attachment->size !== null && $attachment->size > $limit) {
                 continue;

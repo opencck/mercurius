@@ -9,7 +9,7 @@ declare(strict_types=1);
  * before it made and leaves what it makes to the parts after it.
  */
 
-use Mercurius\Messenger\Telegram\TelegramChannel;
+use Mercurius\Messenger\Telegram\TelegramMessenger;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Infrastructure\Http\HttpClients;
 
@@ -38,7 +38,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Agent\Trace\Tracer $tracer
  * @var OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository $transcript
  * @var OpenCCK\App\Vault\Vault $vault
- * @var OpenCCK\App\Peer\ProjectChannels $projectChannels
+ * @var OpenCCK\App\Peer\ProjectWatch $projectChannels
  * @var OpenCCK\App\Service\ProjectPolicies $projectPolicies
  * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
@@ -308,7 +308,7 @@ $placeFeedRepository = new \OpenCCK\Infrastructure\Repository\PostgresPlaceFeedR
 $placeFeed = new \OpenCCK\App\Peer\PlaceFeed(
     $placeFeedRepository,
     $isPlace,
-    static fn(string $chatId): string => str_starts_with($chatId, \Mercurius\Messenger\Websocket\WebsocketChannel::PREFIX) ? \Mercurius\Messenger\Websocket\WebsocketChannel::NAME : $channel->name(),
+    static fn(string $chatId): string => str_starts_with($chatId, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX) ? \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME : $channel->name(),
     static fn(): DateTimeImmutable => new DateTimeImmutable(),
 );
 $channel->useFeed($placeFeed);
@@ -336,7 +336,7 @@ if ($a2aServer !== null) {
     $a2aServer->useStreams($placeStreams);
     // spec: brief/network.md#сообщения-агента-в-места — an agent writes only where the bot itself may: an approved
     //      group or the owner's private chat
-    $agentPlaces = new \OpenCCK\App\Peer\AgentPlaces($placeStreams, $projectRepository, $projectChannels, $isPlace);
+    $agentPlaces = new \OpenCCK\App\Peer\PeerPlaceAccesses($placeStreams, $projectRepository, $projectChannels, $isPlace);
     $a2aServer->useAgentPlaces($agentPlaces);
     // spec: brief/network.md#чтение-мест-агентами — the feed of a place for agents that read it: a file of a person comes
     //       from the messenger when asked
@@ -358,12 +358,12 @@ if ($a2aServer !== null) {
     $a2aServer->useFeed($placeFeed);
     // spec: brief/network.md#сообщения-агента-в-места — what an agent of the network wrote into a place is a note in the
     //      conversation of the place, as a message sent there on request is
-    $agentPosts = new \OpenCCK\App\Peer\AgentPosts(
+    $agentPosts = new \OpenCCK\App\Peer\PeerPosts(
         $agentPlaces,
-        new \OpenCCK\Infrastructure\Repository\PostgresAgentPostRepository($db),
+        new \OpenCCK\Infrastructure\Repository\PostgresPeerPostRepository($db),
         $channel,
         $projectEvents,
-        static function (\OpenCCK\App\Peer\AgentPlace $place, string $what, Member $by) use ($conversations, $transcript): void {
+        static function (\OpenCCK\App\Peer\PeerPlaceAccess $place, string $what, Member $by) use ($conversations, $transcript): void {
             $transcript->appendUser(
                 $conversations->openConversation($by->id, $place->channel, $place->chatId, $place->threadId),
                 null,

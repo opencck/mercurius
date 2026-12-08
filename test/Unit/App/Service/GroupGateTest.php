@@ -473,7 +473,7 @@ final class GroupGateTest extends AsyncTestCase {
     public function testAChannelOfSlackIsDecidedFromTheAgentOwnersChatInTelegram(): void {
         // spec: brief/channels.md#slack-каналы-и-треды — the card names the channel and its messenger; the button finds the
         //      group in its own messenger, not in the one it was pressed in
-        \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
         try {
             $this->stack(new ScriptedLlm([]));
             $this->gate->knowMention('slack', '<@UBOT>');
@@ -488,7 +488,7 @@ final class GroupGateTest extends AsyncTestCase {
             $this->press('gr:slack:C9:m');
             self::assertSame(Group::APPROVED, $this->groups->find('slack', 'slack:C9')?->status);
         } finally {
-            \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
+            \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
         }
     }
 

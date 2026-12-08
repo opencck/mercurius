@@ -31,7 +31,7 @@ final class AgentModule implements AppModuleInterface {
         private readonly float $expiryInterval = 30.0,
         private readonly ?BackgroundDelegations $background = null,
         /** sends again the final answers a failure or a restart kept from their chats */
-        private readonly ?\OpenCCK\App\Agent\DeliveryRecovery $deliveries = null,
+        private readonly ?\OpenCCK\App\Agent\AnswerDeliveryRecovery $deliveries = null,
     ) {}
 
     public function start(): void {

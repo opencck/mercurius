@@ -10,7 +10,7 @@ use Mercurius\Peer\AgentIdentity;
 use OpenCCK\App\Peer\AgentRequests;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryPeerRepository;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 
@@ -19,7 +19,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  * a user, an admin, or a refusal.
  */
 final class AgentRequestsTest extends AsyncTestCase {
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private InMemoryPeerRepository $peers;
     private InMemoryMemberRepository $members;
     private AgentRequests $requests;
@@ -29,7 +29,7 @@ final class AgentRequestsTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->peers = new InMemoryPeerRepository();
         $this->members = new InMemoryMemberRepository();
         $this->members->ensureAgentOwner('telegram', '42', 'Owner');

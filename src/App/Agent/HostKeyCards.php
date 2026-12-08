@@ -6,7 +6,7 @@ namespace OpenCCK\App\Agent;
 
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Server\SshTarget;
@@ -28,7 +28,7 @@ final class HostKeyCards implements CallbackHandler {
 
     public function __construct(
         private readonly SshHostKeyRepository $keys,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
     ) {}
 

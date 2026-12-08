@@ -64,7 +64,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresSecretInheritanceRepository $secretInheritance
  * @var non-empty-string $version
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
- * @var Mercurius\Messenger\Websocket\WebsocketChannel $wsChannel
+ * @var Mercurius\Messenger\Websocket\WebsocketMessenger $wsChannel
  * @var OpenCCK\Infrastructure\Repository\PostgresPeerRepository $peerRepository
  * @var OpenCCK\App\Peer\AgentRequests $agentRequests
  * @var OpenCCK\App\Peer\AgentListeners $agentListeners
@@ -375,7 +375,7 @@ $apiSocket = new \OpenCCK\Infrastructure\API\Handler\ApiSocketHandler($apiGatewa
 // spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients of /connect/ws ride the same gateway
 $deviceChat->useGateway($apiGateway);
 // spec: brief/connections.md#клиент-для-рабочего-стола — a card for an owner whose client is closed goes to a messenger
-$agentOwnerDirectory->useReach(static fn(string $channel, int $memberId): bool => $channel !== \Mercurius\Messenger\Websocket\WebsocketChannel::NAME || $apiGateway->online($memberId));
+$agentOwnerDirectory->useReach(static fn(string $channel, int $memberId): bool => $channel !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $apiGateway->online($memberId));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
     $http,

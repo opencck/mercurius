@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use Closure;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Infrastructure\Llm\Kilo\KiloAccount;
 use Psr\Log\LoggerInterface;
@@ -30,7 +30,7 @@ final class KiloCommands {
      */
     public function __construct(
         private readonly KiloAccount $account,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly LoggerInterface $logger,
         private readonly Closure $byKey,
         private readonly ?Closure $signedIn = null,

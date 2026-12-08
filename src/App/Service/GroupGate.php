@@ -6,13 +6,13 @@ namespace OpenCCK\App\Service;
 
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMembership;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\MembershipHandler;
 use Mercurius\Messenger\OutgoingMessage;
-use Mercurius\Messenger\RightsChannel;
+use Mercurius\Messenger\RightsMessenger;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\Domain\Entity\Member;
@@ -100,7 +100,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     public function __construct(
         private readonly GroupRepository $groups,
         private readonly MemberRepository $members,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly string $botId,
         private ?string $botUsername,
@@ -290,7 +290,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             return;
         }
         // spec: brief/channels.md#slack-каналы-и-треды — the owner presses in their own chat, the group is of its messenger
-        $channel = HomeChannel::channelOfChat($m[1]);
+        $channel = HomeMessenger::channelOfChat($m[1]);
         if ($m[2] === 'n' || $m[2][0] === 'u') {
             $this->setLimit($callback, $channel, $m[1], $m[2]);
             return;
@@ -310,7 +310,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $this->channel->answerCallback($callback->callbackId, $outcome);
         $this->groups->setCard($channel, $chatId, null);
         // spec: brief/channels.md#группа — free needs the bot to see the talk: the owner is told at once when it does not
-        if ($mode === Group::FREE && $this->channel instanceof RightsChannel && $this->channel->rights($chatId)?->seesAll() === false) {
+        if ($mode === Group::FREE && $this->channel instanceof RightsMessenger && $this->channel->rights($chatId)?->seesAll() === false) {
             $outcome .= ' ' . t('service.group_gate.free_but_hidden');
         }
         if ($callback->messageId !== null) {
@@ -472,7 +472,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
 
     /** What the bot may do in a group now; null — not known (the channel cannot say, or Telegram did not answer). */
     public function rights(string $chatId): ?\Mercurius\Messenger\BotRights {
-        return $this->channel instanceof RightsChannel ? $this->channel->rights($chatId) : null;
+        return $this->channel instanceof RightsMessenger ? $this->channel->rights($chatId) : null;
     }
 
     /**
@@ -507,7 +507,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      */
     private function rightsNote(string $channel, string $chatId): string {
         // the note speaks of the rights of an administrator of Telegram and of its topics: other messengers have neither
-        if ($channel !== \Mercurius\Messenger\Telegram\TelegramChannel::NAME) {
+        if ($channel !== \Mercurius\Messenger\Telegram\TelegramMessenger::NAME) {
             return '';
         }
         $rights = $this->rights($chatId);
@@ -523,7 +523,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
 
     private function card(string $channel, string $chatId, string $title): void {
         // a group of another messenger is named with it: the owner reads the card in their own chat
-        $named = $channel === \Mercurius\Messenger\Telegram\TelegramChannel::NAME ? $title : AccountLinks::messenger($channel) . ': ' . $title;
+        $named = $channel === \Mercurius\Messenger\Telegram\TelegramMessenger::NAME ? $title : AccountLinks::messenger($channel) . ': ' . $title;
         $result = $this->channel->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), sprintf(t('service.group_gate.menya_dobavili_v_gruppu_rabotat'), $named) . $this->rightsNote($channel, $chatId), buttons: [[
             new Button(t('service.group_gate.po_upominaniyu'), sprintf('gr:%s:m', $chatId)),
             new Button(t('service.group_gate.svobodno'), sprintf('gr:%s:f', $chatId)),

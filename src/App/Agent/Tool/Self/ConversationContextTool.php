@@ -9,7 +9,7 @@ use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Service\ConversationPlaces;
+use OpenCCK\App\Service\ConversationContexts;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Project\Project;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -26,7 +26,7 @@ final class ConversationContextTool implements Tool {
     public const NAME = 'conversation_context';
 
     public function __construct(
-        private readonly ConversationPlaces $places,
+        private readonly ConversationContexts $places,
         private readonly ConversationRepository $conversations,
         private readonly ?\OpenCCK\App\Service\EffortCommands $effort = null,
     ) {}
@@ -68,7 +68,7 @@ final class ConversationContextTool implements Tool {
                 : $this->effort->set($context->member, $meta, Args::string($args, 'role') ?? '', $effort);
             return new ToolResult($answer, $answer === t('effort.owner_only'));
         }
-        if ($meta === null || !ConversationPlaces::isPrivate($meta->chatId, $meta->threadId)) {
+        if ($meta === null || !ConversationContexts::isPrivate($meta->chatId, $meta->threadId)) {
             return ToolResult::error(t('place.private_only'));
         }
         $sender = $context->member;

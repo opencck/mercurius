@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Service;
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\App\Agent\Sandbox\CommandOutcome;
 use OpenCCK\App\Service\ContextCommands;
-use OpenCCK\App\Service\ConversationPlaces;
+use OpenCCK\App\Service\ConversationContexts;
 use OpenCCK\App\Service\FolderTree;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Test\Support\AgentStack;
@@ -26,7 +26,7 @@ final class ChatContextCommandsTest extends AsyncTestCase {
         $stack = new AgentStack(new ScriptedLlm());
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($stack->conversations);
-        $places = new ConversationPlaces($stack->conversations, $projects);
+        $places = new ConversationContexts($stack->conversations, $projects);
         $sandbox = new FakeSandbox();
         $sandbox->outcome = new CommandOutcome(0, "4096\t./a.md\n4096\t.\n" . FolderTree::DIRS . "\n", '', false, false, 1);
         $stack->chat->useContexts(new ContextCommands($places, $stack->channel, $stack->members), $places, new FolderTree($sandbox, $projects, static fn(): int => 1), static fn(\OpenCCK\Domain\Entity\Member $sender): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));

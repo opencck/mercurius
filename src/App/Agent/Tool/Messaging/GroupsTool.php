@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool\Messaging;
 
 use Mercurius\Llm\ToolDefinition;
-use Mercurius\Messenger\ForumChannel;
+use Mercurius\Messenger\ForumMessenger;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Tool;
@@ -32,7 +32,7 @@ final class GroupsTool implements Tool, GrantKeyed {
         private readonly GroupRepository $groups,
         private readonly GroupGate $gate,
         /** topics are deleted through it; null — not here */
-        private readonly ?ForumChannel $forum = null,
+        private readonly ?ForumMessenger $forum = null,
         /** a deleted topic is no longer a project's; null — not unbound */
         private readonly ?\OpenCCK\Domain\Repository\ProjectRepository $projects = null,
     ) {}
@@ -114,14 +114,14 @@ final class GroupsTool implements Tool, GrantKeyed {
             $g->mode === Group::FREE => t('tool.groups.free'),
             default => t('tool.groups.mention'),
         };
-        $messenger = $g->channel === \Mercurius\Messenger\Telegram\TelegramChannel::NAME ? '' : \OpenCCK\App\Service\AccountLinks::messenger($g->channel) . ': ';
+        $messenger = $g->channel === \Mercurius\Messenger\Telegram\TelegramMessenger::NAME ? '' : \OpenCCK\App\Service\AccountLinks::messenger($g->channel) . ': ';
         $line = sprintf('%s«%s» (%s) — %s%s', $messenger, $g->title, $g->chatId, $state, $g->forum ? t('tool.groups.forum') : '');
         if ($g->status === Group::REFUSED) {
             return $line;
         }
         // spec: brief/channels.md#slack-каналы-и-треды — the rights of an administrator are of Telegram; a bot in a channel
         //      of Slack gets every message there (message.channels, message.groups)
-        if ($g->channel !== \Mercurius\Messenger\Telegram\TelegramChannel::NAME) {
+        if ($g->channel !== \Mercurius\Messenger\Telegram\TelegramMessenger::NAME) {
             return $line . '; ' . t('tool.groups.sees_all');
         }
         $rights = $this->gate->rights($g->chatId);

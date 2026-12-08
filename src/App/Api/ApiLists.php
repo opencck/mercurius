@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Api;
 
-use Mercurius\Messenger\Websocket\WebsocketChannel;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\ProjectRepository;
 
@@ -14,7 +14,7 @@ use OpenCCK\Domain\Repository\ProjectRepository;
  * the agent sees every project, a member — their own and those shared with them, as every tool does.
  *
  * spec: brief/operations.md#второй-канал-websocket-api
- * ref: src/App/Peer/AgentPlaces.php — the places of a project for an agent of the network; here for a member
+ * ref: src/App/Peer/PeerPlaceAccesses.php — the places of a project for an agent of the network; here for a member
  */
 final class ApiLists {
     private const LIMIT = 200;
@@ -44,7 +44,7 @@ final class ApiLists {
 
     /** @return list<array<string, mixed>> */
     private function chats(Member $member): array {
-        $out = [['id' => WebsocketChannel::PREFIX . 'p' . $member->id, 'kind' => 'private', 'title' => $member->displayName ?? ('p' . $member->id)]];
+        $out = [['id' => WebsocketMessenger::PREFIX . 'p' . $member->id, 'kind' => 'private', 'title' => $member->displayName ?? ('p' . $member->id)]];
         foreach ($this->visible($member) as $p) {
             foreach ($this->projects->placesOf($p->id) as $place) {
                 $out[] = [

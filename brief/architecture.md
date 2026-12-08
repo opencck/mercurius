@@ -15,13 +15,13 @@
 | Что | Классы | Примечание |
 |-----|--------|------------|
 | Участники | `Entity\Member` (человек или агент), `MemberKind`, `MemberStatus`, `Role`, `Permission` | Свои роли с правами (`Permission`); владелец агента — роль `owner`, первый — по `TELEGRAM_AGENT_OWNER_ID`, дальше `/owner` |
-| Запуск | `Agent\Run`, `RunStatus`, `RunLimits`, `StopReason`, `Approval`, `ApprovalStatus`, `Grant`, `DangerClass`, `Delivery` | Запуск переживает перезапуск; подтверждение — приостановленный вызов; `Grant` — сохранённое «разрешать всегда» |
+| Запуск | `Agent\Run`, `RunStatus`, `RunLimits`, `StopReason`, `Approval`, `ApprovalStatus`, `Grant`, `DangerClass`, `AnswerDelivery` | Запуск переживает перезапуск; подтверждение — приостановленный вызов; `Grant` — сохранённое «разрешать всегда» |
 | Политики и лимиты | `MemberPolicy`, `SandboxLimits`, `HistoryScope` | Права участника не шире прав владельца агента |
 | Модели | `ModelRef`, `ModelRole`, `ProviderProfile`, `RoutingDecision`, `PromptCache` | Провайдер — данные; роль модели и решение о выборе — в базе |
 | Делегирование | `Delegation`, `DelegationTask` | Воркер — вложенный запуск |
 | Опыт и эпизоды | `Experience`, `EpisodeMessage`, `Compaction`, `ConversationMeta` | Память фактов — пакет `mercurius-memory` |
 | Проекты и задания | `Project\Project`, `ProjectTask`, `Job\Job`, `Schedule` | |
-| Группы и каналы | `Group\Group`, `PublicChannel`, `ChannelPost`, `Relay\MessageRelay` | |
+| Группы и каналы | `Group\Group`, `PublicChannel`, `PublicChannelPost`, `Relay\MessageRelay` | |
 | Сеть агентов | `Peer\Peer`, `A2aTask`, `OutgoingTask`, `AgentRequest` | `Peer` реализует `PeerEndpoint` пакета `mercurius-peer` |
 | Серверы | `Server\Server`, `ServerChanges`, `AuditChain` | Журнал команд — цепочка хешей |
 | Расширения | `Skill\Skill`, `Mcp\McpServer`, `Media\MediaPref` | `McpServer` реализует `McpEndpoint` пакета `mercurius-mcp-client` |
@@ -34,7 +34,7 @@
 
 - **Агент** (`src/App/Agent/`): `AgentLoop` и `ToolRound` (цикл, раунд инструментов), `RunScheduler` (очередь запусков
   по беседам), `ApprovalService` и `ApprovalGate` (карточки), `LoopGuard` и `SpendGuard`, `PromptBuilder`,
-  `ChannelRunObserver` (статус в канале), `Tool/` — инструменты по категориям и `ToolRegistry`, `Delegation/` — воркеры,
+  `MessengerRunObserver` (статус в канале), `Tool/` — инструменты по категориям и `ToolRegistry`, `Delegation/` — воркеры,
   `Model/` — `ModelRouter`, `ModelRoles`, `Context/` — сжатие контекста, `Sandbox/`, `Media/`, `Trace/`.
 - **Канал и команды** (`src/App/Service/`): `ChatService` (сообщения и команды `/…`), `GroupGate`, `VisitorService`,
   `PolicyService`, `AgentOwnerDirectory`, `RoleCatalog`, `SettingsCommands`, `CodexCommands`, `TraceReports`, `Doctor`.
@@ -117,7 +117,7 @@
 и проверке на сервере 2026-11-16.
 
 - **Код:** `AgentLoop` (цикл), `RunScheduler` (один запуск на диалог, дописки, `/stop`, продолжение после
-  перезапуска), `ChannelRunObserver` (статус-сообщение), `ToolRegistry`/`ToolCallValidator`/`ToolExecutor`,
+  перезапуска), `MessengerRunObserver` (статус-сообщение), `ToolRegistry`/`ToolCallValidator`/`ToolExecutor`,
   `LoopGuard`, `PolicyService`; таблицы `runs`, `tool_calls`, `run_inbox`, `member_policies` (миграция `0003`).
 - **Первые инструменты ядра:** `http_request` (только `GET`/`HEAD`; остальные методы — с подтверждениями) и
   `set_member_policy` (только в запусках владельца агента). Файлы и команды — в песочнице, следующей части.

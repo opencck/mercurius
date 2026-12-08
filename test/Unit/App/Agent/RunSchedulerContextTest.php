@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Agent;
 
 use Amp\PHPUnit\AsyncTestCase;
-use OpenCCK\App\Service\ConversationPlaces;
+use OpenCCK\App\Service\ConversationContexts;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
 use OpenCCK\Test\Support\ScriptedLlm;
@@ -18,7 +18,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Привет!')]));
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($stack->conversations);
-        $places = new ConversationPlaces($stack->conversations, $projects);
+        $places = new ConversationContexts($stack->conversations, $projects);
         $stack->scheduler->useConversationPlaces($places);
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         self::assertTrue($places->switchTo($agentOwner, 'telegram', '42', 'global')[0]);
@@ -71,7 +71,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($stack->conversations);
-        $places = new ConversationPlaces($stack->conversations, $projects);
+        $places = new ConversationContexts($stack->conversations, $projects);
         $stack->scheduler->useConversationPlaces($places);
         $stack->scheduler->useProjectPolicies(new \OpenCCK\App\Service\ProjectPolicies(new \OpenCCK\Test\Support\InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new \Psr\Log\NullLogger()));
         $stack->scheduler->useProjects(new \OpenCCK\App\Agent\ProjectContext($projects));
@@ -93,7 +93,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($stack->conversations);
-        $places = new ConversationPlaces($stack->conversations, $projects);
+        $places = new ConversationContexts($stack->conversations, $projects);
         $stack->scheduler->useConversationPlaces($places);
         $overrides = new \OpenCCK\Test\Support\InMemoryReasoningEffortRepository();
         /** @var array<string, string|null> $settings */
@@ -121,7 +121,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok')]));
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($stack->conversations);
-        $places = new ConversationPlaces($stack->conversations, $projects);
+        $places = new ConversationContexts($stack->conversations, $projects);
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $id = $stack->conversations->openConversation($agentOwner->id, 'telegram', '-100500');
         $meta = $stack->conversations->meta($id);
@@ -137,7 +137,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Привет!')]));
         $projects = new InMemoryProjectRepository();
         $projects->useConversations($stack->conversations);
-        $stack->scheduler->useConversationPlaces(new ConversationPlaces($stack->conversations, $projects));
+        $stack->scheduler->useConversationPlaces(new ConversationContexts($stack->conversations, $projects));
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $id = $stack->conversations->openConversation($agentOwner->id, 'telegram', '42');
         $stack->conversations->setContext($id, 'project:999');

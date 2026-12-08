@@ -6,7 +6,7 @@ namespace OpenCCK\App\Agent;
 
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -66,7 +66,7 @@ final class MemoryCards implements CallbackHandler {
     public function __construct(
         private readonly Proposals $proposals,
         private readonly MemoryStore $store,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly MemberRepository $members,
         private readonly LoggerInterface $logger = new NullLogger(),

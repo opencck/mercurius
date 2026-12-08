@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Mcp;
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Messenger\IncomingCallback;
 use OpenCCK\App\Mcp\McpElicitations;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 
 use function Amp\async;
 use function Amp\delay;
@@ -19,11 +19,11 @@ use function Amp\delay;
  * ref: references/ssh-mcp/src/guard/elicitation.ts@e04ebf2:L43-L84 — the consent of ssh-mcp: confirm: boolean, action decides
  */
 final class McpElicitationsTest extends AsyncTestCase {
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
     }
 
     /** member 7 answers in the private chat '700'; nobody in a project without a chat */
@@ -60,7 +60,7 @@ final class McpElicitationsTest extends AsyncTestCase {
     }
 
     public function testAPressInAPrivateChatOfSlackIsTheMembersAndTheAgentOwners(): void {
-        \OpenCCK\App\Service\HomeChannel::usePrefixes(['slack' => 'slack:']);
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
         try {
             $e = new McpElicitations($this->channel, static fn(string $context): ?array => match ($context) {
                 'member:7' => ['slack:U7', 7],
@@ -80,7 +80,7 @@ final class McpElicitationsTest extends AsyncTestCase {
             $e->handleCallback(new IncomingCallback('slack', 'slack:1.2', 'slack:U100', 'U100', null, '1', $data, 'u2'));
             self::assertSame(['action' => 'accept', 'content' => ['confirm' => true]], $agentOwners->await());
         } finally {
-            \OpenCCK\App\Service\HomeChannel::usePrefixes([]);
+            \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
         }
     }
 

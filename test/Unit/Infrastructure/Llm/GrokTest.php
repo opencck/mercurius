@@ -11,7 +11,7 @@ use OpenCCK\App\Service\GrokCommands;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Infrastructure\Llm\Grok\GrokAccount;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
 use Psr\Log\NullLogger;
@@ -127,7 +127,7 @@ final class GrokTest extends AsyncTestCase {
             self::DEVICE => [self::device()],
             self::TOKEN => [[200, json_encode(['access_token' => self::jwt(['exp' => time() + 99999]), 'refresh_token' => 'r'], JSON_THROW_ON_ERROR)]],
         ]);
-        $channel = new FakeChannel();
+        $channel = new FakeMessenger();
         $commands = new GrokCommands($this->account($http), $channel, new NullLogger());
         self::assertSame(t('grok.not_signed_in'), $commands->handle('42', ''));
         $text = $commands->handle('42', 'login');

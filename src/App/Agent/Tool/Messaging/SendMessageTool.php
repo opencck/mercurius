@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool\Messaging;
 
 use Mercurius\Llm\ToolDefinition;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Files\SandboxFiles;
@@ -40,7 +40,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
 
     public function __construct(
         private readonly MemberRepository $members,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly MessageRelayRepository $relays,
         private readonly string $channelName,
         /** files to attach come from the sender's sandbox home; null — text only */
@@ -115,7 +115,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
         $agent = $this->agent($args);
         if ($agent !== null && $this->network !== null) {
             try {
-                $task = $this->network->delegate($context->member, $agent, Args::string($args, 'text') ?? '', $this->channelName, \OpenCCK\App\Service\HomeChannel::chatOf($this->channelName, $this->members->externalId($context->member->id, $this->channelName)) ?? '', 0, [], $files);
+                $task = $this->network->delegate($context->member, $agent, Args::string($args, 'text') ?? '', $this->channelName, \OpenCCK\App\Service\HomeMessenger::chatOf($this->channelName, $this->members->externalId($context->member->id, $this->channelName)) ?? '', 0, [], $files);
             } catch (\DomainException $e) {
                 return ToolResult::error($e->getMessage());
             }
@@ -132,7 +132,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
         }
         // spec: brief/channels.md#домашний-канал — where the person wrote from last, unless a messenger is asked for
         $messenger = Args::string($args, 'messenger');
-        $target = \OpenCCK\App\Service\HomeChannel::personChat($this->members, $recipient->id, $this->channelName, $messenger);
+        $target = \OpenCCK\App\Service\HomeMessenger::personChat($this->members, $recipient->id, $this->channelName, $messenger);
         if ($target === null) {
             return ToolResult::error($messenger !== null && trim($messenger) !== ''
                 ? sprintf(t('tool.send_message.no_account_in'), $recipient->displayName ?? '#' . $recipient->id, \OpenCCK\App\Service\AccountLinks::messenger(strtolower(trim($messenger))))

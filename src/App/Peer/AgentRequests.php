@@ -7,7 +7,7 @@ namespace OpenCCK\App\Peer;
 use Mercurius\Peer\A2aClient;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\SendErrorKind;
@@ -41,7 +41,7 @@ final class AgentRequests implements CallbackHandler {
     public function __construct(
         private readonly PeerRepository $peers,
         private readonly MemberRepository $members,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly LoggerInterface $logger = new NullLogger(),
         /** at most this many agents wait for the owner at once; the rest are told to come later and not shown */

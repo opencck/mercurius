@@ -45,7 +45,7 @@ final class ProjectArchive {
     public const FOLDER_BYTES = 30_000_000;
 
     /** spec: brief/channels.md#домашний-канал — the messenger the jobs of an imported project report to */
-    private string $home = \OpenCCK\App\Service\HomeChannel::PREFERRED;
+    private string $home = \OpenCCK\App\Service\HomeMessenger::PREFERRED;
 
     public function useHomeChannel(string $home): self {
         $this->home = $home;
@@ -211,7 +211,7 @@ final class ProjectArchive {
         } catch (InvalidArgumentException) {
             return false;
         }
-        $chat = \OpenCCK\App\Service\HomeChannel::chatOf($this->home, $this->members->externalId($sender->id, $this->home)) ?? '';
+        $chat = \OpenCCK\App\Service\HomeMessenger::chatOf($this->home, $this->members->externalId($sender->id, $this->home)) ?? '';
         // an imported text comes from outside: its runs carry that mark until the owner trusts the job
         $job = $this->jobs->create($sender->id, $this->home, $chat, $title, $prompt, (string) $parsed, null, 'project import');
         $this->jobs->setProject($job->id, $project->id);

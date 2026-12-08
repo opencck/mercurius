@@ -8,7 +8,7 @@ use Closure;
 use DateTimeImmutable;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
@@ -57,7 +57,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     public function __construct(
         private readonly ApprovalRepository $approvals,
         private readonly MemberRepository $members,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly int $timeoutSeconds,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -200,7 +200,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         if ($this->memberChannel === null || $decider->isAgent()) {
             return null;
         }
-        return \OpenCCK\App\Service\HomeChannel::chatOf($this->memberChannel, $this->members->externalId($decider->id, $this->memberChannel));
+        return \OpenCCK\App\Service\HomeMessenger::chatOf($this->memberChannel, $this->members->externalId($decider->id, $this->memberChannel));
     }
 
     /**
@@ -209,7 +209,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов — the owner of a mailbox confirms what is sent from it
      */
     public function ownPress(IncomingCallback $callback): bool {
-        if (preg_match('/^ap:(\d+):[asgwdnm]$/', $callback->data, $match) !== 1 || !\OpenCCK\App\Service\HomeChannel::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId)) {
+        if (preg_match('/^ap:(\d+):[asgwdnm]$/', $callback->data, $match) !== 1 || !\OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->channel, $callback->chatId, $callback->userId)) {
             return false;
         }
         $approval = $this->approvals->find((int) $match[1]);

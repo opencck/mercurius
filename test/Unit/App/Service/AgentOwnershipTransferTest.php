@@ -10,7 +10,7 @@ use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\App\Service\AgentOwnershipTransfer;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeChannel;
+use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use Psr\Log\NullLogger;
 
@@ -21,7 +21,7 @@ use Psr\Log\NullLogger;
  */
 final class AgentOwnershipTransferTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
-    private FakeChannel $channel;
+    private FakeMessenger $channel;
     private AgentOwnerDirectory $agentOwner;
     private AgentOwnershipTransfer $transfer;
     private int $now = 1_000_000;
@@ -32,7 +32,7 @@ final class AgentOwnershipTransferTest extends AsyncTestCase {
         $this->members->ensureAgentOwner('telegram', '100', 'Первый');
         $next = $this->members->createVisitor('telegram', '200', 'Второй');
         $this->members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
-        $this->channel = new FakeChannel();
+        $this->channel = new FakeMessenger();
         $this->agentOwner = new AgentOwnerDirectory($this->members, 'telegram', '100');
         $this->transfer = new AgentOwnershipTransfer($this->members, $this->channel, $this->agentOwner, new NullLogger(), fn(): int => $this->now);
     }

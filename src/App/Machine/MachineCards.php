@@ -6,7 +6,7 @@ namespace OpenCCK\App\Machine;
 
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\TakesOwnPresses;
@@ -36,7 +36,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
         private readonly MemberRepository $members,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly AgentOwnerDirectory|string $agentOwner,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}

@@ -7,7 +7,7 @@ namespace OpenCCK\App\Service;
 use Amp\NullCancellation;
 use Closure;
 use Mercurius\Messenger\Attachment;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Sandbox\SshKeyTool;
@@ -33,7 +33,7 @@ final class SshKeyCommands {
 
     /** @param Closure(Member): ?SandboxLimits $limits the sandbox of a member; null — none */
     public function __construct(
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly Sandbox $sandbox,
         private readonly SshKeyRepository $keys,
         private readonly Closure $limits,

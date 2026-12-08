@@ -43,7 +43,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     private \ArrayObject $seen;
     private Vault $vault;
     private McpClient $client;
-    private \OpenCCK\Test\Support\FakeChannel $channel;
+    private \OpenCCK\Test\Support\FakeMessenger $channel;
     private ?\OpenCCK\App\Mcp\McpEntryCards $cards = null;
     /** @var list<string> */
     private array $told = [];
@@ -108,7 +108,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $manager->useFiles($this->files->keeps(...));
         $secrets = new McpSecrets($this->vault, static fn(int $project): ?int => $project === 5 ? 7 : null, new \OpenCCK\Test\Support\InMemorySecretInheritanceRepository());
         $manager->useSecrets($secrets);
-        $this->channel = new \OpenCCK\Test\Support\FakeChannel();
+        $this->channel = new \OpenCCK\Test\Support\FakeMessenger();
         $reader = new Member(9, MemberType::Human, Role::reader(), 'Reader');
         $this->cards = new \OpenCCK\App\Mcp\McpEntryCards(
             $this->channel,

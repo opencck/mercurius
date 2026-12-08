@@ -41,10 +41,10 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
  * @var OpenCCK\Infrastructure\Config\AgentSettings $agentSettings
  * @var string $homeChannel
  * @var OpenCCK\App\Agent\ApprovalService $approvals
- * @var Mercurius\Messenger\RoutingChannel $channel
+ * @var Mercurius\Messenger\RoutingMessenger $channel
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
- * @var OpenCCK\Infrastructure\Repository\PostgresDeliveryRepository $deliveryRepository
+ * @var OpenCCK\Infrastructure\Repository\PostgresAnswerDeliveryRepository $deliveryRepository
  * @var OpenCCK\Infrastructure\Llm\ProviderRouter $llm
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
  * @var Monolog\Logger $logger

@@ -7,7 +7,7 @@ namespace OpenCCK\App\Export;
 use Amp\TimeoutCancellation;
 use InvalidArgumentException;
 use Mercurius\Messenger\Attachment;
-use Mercurius\Messenger\Channel;
+use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Member;
@@ -33,7 +33,7 @@ final class ProjectArchiveCommands {
     public function __construct(
         private readonly ProjectArchive $archive,
         private readonly ProjectRepository $projects,
-        private readonly Channel $channel,
+        private readonly Messenger $channel,
         private readonly LoggerInterface $logger,
         /** storage/app/import: where a received archive waits */
         private readonly string $folder,
@@ -61,7 +61,7 @@ final class ProjectArchiveCommands {
             try {
                 $path = $this->archive->export($project, $password, new TimeoutCancellation(self::TIMEOUT));
                 $size = (int) filesize($path);
-                $sent = $size <= min($this->sendLimit, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chatId)->uploadLimitBytes - ExportCommands::MARGIN)
+                $sent = $size <= min($this->sendLimit, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $chatId)->uploadLimitBytes - ExportCommands::MARGIN)
                     ? $this->channel->sendFile($chatId, basename($path), (string) file_get_contents($path), sprintf(t('project.archive.exported'), $project->name))
                     : null;
                 if ($sent === null || !$sent->success) {
@@ -86,7 +86,7 @@ final class ProjectArchiveCommands {
         if ($file === null || $password === '') {
             return t('project.archive.import_usage');
         }
-        $limit = min(ImportCommands::DOWNLOAD_LIMIT, \OpenCCK\App\Service\ChannelLimits::of($this->channel, $chatId)->downloadLimitBytes);
+        $limit = min(ImportCommands::DOWNLOAD_LIMIT, \OpenCCK\App\Service\MessengerLimits::of($this->channel, $chatId)->downloadLimitBytes);
         if ($file->size !== null && $file->size > $limit) {
             return t('import.too_large');
         }
