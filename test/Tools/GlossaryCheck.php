@@ -12,8 +12,11 @@ namespace OpenCCK\Test\Tools;
  * spec: brief/glossary.md#как-пользоваться-словарём
  */
 final class GlossaryCheck {
-    /** files never judged: the glossary itself, the history of the schema, foreign and temporary files */
-    private const SKIPPED = '~^(?:references|docs|plans|graphify-out|\.claude)/|(?:^|/)(?:vendor|node_modules|migrations)/|^ROADMAP_|^brief/glossary\.md$~';
+    /**
+     * files never judged: the glossary itself and the tests of this check (they quote the forbidden words on purpose),
+     * the history of the schema, foreign and temporary files
+     */
+    private const SKIPPED = '~^(?:references|docs|plans|graphify-out|\.claude)/|(?:^|/)(?:vendor|node_modules|migrations)/|^ROADMAP_|^brief/glossary\.md$|^test/Unit/Tools/~';
     private const CODE = '~\.(?:php|go|ts|vue|js|py)$~';
 
     /** @return list<GlossaryRule> */

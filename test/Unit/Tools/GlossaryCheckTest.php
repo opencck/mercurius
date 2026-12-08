@@ -92,7 +92,7 @@ final class GlossaryCheckTest extends TestCase {
             'brief/glossary.md', 'migrations/0002_principals_conversations.sql', 'migrations/0001.php',
             'packages/memory/migrations/0016_memory_facts.sql', 'docs/notes/hermes-agent.md', 'references/x/a.php',
             'vendor/a/b.php', 'clients/desktop/node_modules/x/index.js', 'plans/x.md', 'ROADMAP_REFACTORING.md',
-            'graphify-out/GRAPH_REPORT.md', '.claude/skills/x/SKILL.md', 'composer.lock',
+            'graphify-out/GRAPH_REPORT.md', '.claude/skills/x/SKILL.md', 'composer.lock', 'test/Unit/Tools/GlossaryCheckTest.php',
         ] as $path) {
             self::assertNull(GlossaryCheck::scope($path), $path);
         }
