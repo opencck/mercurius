@@ -100,7 +100,7 @@ final class PostgresMemberMergeTest extends AsyncTestCase {
 
     public function testMergeSettlesBansGrantsLimitsUsageAndCodes(): void {
         foreach ([$this->from, $this->into] as $sender) {
-            $this->db->execute("INSERT INTO approval_bans (member_id, area, key) VALUES (?, 'tool', 'x')", [$sender]);
+            $this->db->execute("INSERT INTO approval_bans (member_id, scope, key) VALUES (?, 'tool', 'x')", [$sender]);
             $this->db->execute("INSERT INTO shared_model_grants (member_id, provider) VALUES (?, 'openrouter')", [$sender]);
             $this->db->execute("INSERT INTO shared_model_limits (member_id, tokens) VALUES (?, 100)", [$sender]);
             $this->db->execute("INSERT INTO shared_model_usage (member_id, period_start, tokens, usd) VALUES (?, '2026-12-01', 10, 1)", [$sender]);
