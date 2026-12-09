@@ -37,7 +37,7 @@ final class GrantListTest extends TestCase {
         $this->approvals->addGrant(1, 'http:POST a.example.com');
         $this->approvals->addGrant(1, 'model-role:cheap:a/b');
         $this->approvals->addGrant(1, 'settings:restart');
-        $this->approvals->addGrant(1, 'area:job:5', null, true);
+        $this->approvals->addGrant(1, 'scope:job:5', null, true);
         $this->approvals->addGrant(1, 'job:5|http:POST a.example.com', null, true);
     }
 
