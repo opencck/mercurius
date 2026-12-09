@@ -40,7 +40,7 @@ API.
 1. Clone the code and the package submodules (reference repositories are not needed to run it):
    ```sh
    git clone https://github.com/opencck/mercurius.git && cd mercurius
-   git submodule update --init --depth 1 packages/llm packages/connectors packages/messenger packages/messenger-slack packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/todo skills/skill-creator skills/memory-file skills/context-compact
+   git submodule update --init --depth 1 packages/llm packages/connectors packages/messenger packages/messenger-slack packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/device packages/todo skills/skill-creator skills/memory-file skills/context-compact
    ```
 2. Copy `.env.example` to `.env` (mode `600`) and fill it in: at least `TELEGRAM_BOT_TOKEN`, `TELEGRAM_AGENT_OWNER_ID` (your
    Telegram user id), one key of a model provider (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `MOONSHOT_API_KEY`, `KIMI_CODE_API_KEY` for the Kimi Code subscription, or a key of a provider of the Hermes list such as `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `ZAI_API_KEY`, `DASHSCOPE_API_KEY`, `GROQ_API_KEY` — the full list is in `.env.example`), `POSTGRES_PASSWORD`, `SANDBOX_TOKEN`
