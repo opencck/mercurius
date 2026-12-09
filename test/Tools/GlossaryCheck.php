@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Tools;
 
 /**
  * The check of the words behind bin/glossary.php: reads the rules and the entries from brief/glossary.md, tells which
- * files a rule judges, counts the matches and compares the counts with the baseline. A development tool: it lives
+ * files a rule judges and counts the matches; any match fails the check. A development tool: it lives
  * with the tests and runs by hand, not in composer check.
  *
  * spec: brief/glossary.md#как-пользоваться-словарём
@@ -18,6 +18,8 @@ final class GlossaryCheck {
      * temporary files
      */
     private const SKIPPED = '~^(?:references|docs|plans|graphify-out|\.claude)/|(?:^|/)(?:vendor|node_modules|migrations)/|^ROADMAP_|^brief/glossary\.md$|^test/Unit/Tools/|^test/Integration/UpgradeTest\.php$~';
+    /** a line that keeps an old name on purpose until the old names are removed says so with this mark */
+    public const OLD_NAME = 'glossary: old name';
     private const CODE = '~\.(?:php|go|ts|vue|js|py)$~';
 
     /** @return list<GlossaryRule> */
@@ -48,6 +50,9 @@ final class GlossaryCheck {
         }
         $found = [];
         foreach ($lines as $i => $line) {
+            if (str_contains($line, self::OLD_NAME)) {
+                continue;
+            }
             $joined = $line . "\n" . ($lines[$i + 1] ?? '');
             preg_match_all('~' . $rule->pattern . '~u', $joined, $m, PREG_OFFSET_CAPTURE);
             $n = count(array_filter($m[0], static fn(array $hit): bool => $hit[1] < strlen($line)));
@@ -128,36 +133,6 @@ final class GlossaryCheck {
             }
         }
         return $wrong;
-    }
-
-    /**
-     * The counts that grew above the baseline (the check fails) and those that fell below it (the baseline may be
-     * lowered).
-     *
-     * @param array<string, array<string, int>> $counts rule => repository ('' — the main one) => matches
-     * @param array<string, array<string, int>> $baseline
-     * @return array{list<string>, list<string>}
-     */
-    public static function compare(array $counts, array $baseline): array {
-        $grown = [];
-        $shrunk = [];
-        $rules = array_unique([...array_keys($counts), ...array_keys($baseline)]);
-        sort($rules);
-        foreach ($rules as $rule) {
-            $repos = array_unique([...array_keys($counts[$rule] ?? []), ...array_keys($baseline[$rule] ?? [])]);
-            sort($repos);
-            foreach ($repos as $repo) {
-                $now = $counts[$rule][$repo] ?? 0;
-                $was = $baseline[$rule][$repo] ?? 0;
-                $name = $repo === '' ? '(main)' : $repo;
-                if ($now > $was) {
-                    $grown[] = sprintf('%s %s: %d > %d', $rule, $name, $now, $was);
-                } elseif ($now < $was) {
-                    $shrunk[] = sprintf('%s %s: %d < %d', $rule, $name, $now, $was);
-                }
-            }
-        }
-        return [$grown, $shrunk];
     }
 
     /** The text of a "## <title>" section, up to the next heading of the same level. */

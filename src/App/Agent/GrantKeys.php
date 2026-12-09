@@ -37,8 +37,8 @@ final class GrantKeys {
      */
     private const STRICT = [
         self::SSH_HARDLINE, self::SSH_SUDO, self::FILE_WRITE_HARDLINE, self::AGENT_OWNERS_SCOPE, self::MACHINE_HARDLINE,
-        self::MACHINE_SUDO, self::HELD_MACHINE, self::MACHINE_SECRET, 'ssh-never:', 'file-write-never:', 'owners-area:',
-        'machine-never:',
+        self::MACHINE_SUDO, self::HELD_MACHINE, self::MACHINE_SECRET, 'ssh-never:', 'file-write-never:', 'owners-area:', // glossary: old name
+        'machine-never:', // glossary: old name
     ];
 
     /**
@@ -48,11 +48,11 @@ final class GrantKeys {
      * spec: brief/glossary.md#имена-хранения
      */
     private const OLD_PREFIXES = [
-        self::SCOPE => 'area:',
-        self::AGENT_OWNERS_SCOPE => 'owners-area:',
-        self::SSH_HARDLINE => 'ssh-never:',
-        self::MACHINE_HARDLINE => 'machine-never:',
-        self::FILE_WRITE_HARDLINE => 'file-write-never:',
+        self::SCOPE => 'area:', // glossary: old name
+        self::AGENT_OWNERS_SCOPE => 'owners-area:', // glossary: old name
+        self::SSH_HARDLINE => 'ssh-never:', // glossary: old name
+        self::MACHINE_HARDLINE => 'machine-never:', // glossary: old name
+        self::FILE_WRITE_HARDLINE => 'file-write-never:', // glossary: old name
     ];
     /**
      * a call on a machine of another member: its holder decides, so no grant of the tool or of a grant scope the owner

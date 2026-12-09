@@ -312,7 +312,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
     public function testABanOfARenamedToolStopsACallByItsOldName(): void {
         // spec: brief/agent-loop.md#запреты — the old name of a tool is the same tool: its ban is not passed by
         $stack = new AgentStack(new ScriptedLlm([
-            ScriptedLlm::calls(new ToolCall('c1', 'participants', '{}')),
+            ScriptedLlm::calls(new ToolCall('c1', 'participants', '{}')), // glossary: old name
             ScriptedLlm::text('Готово.'),
         ]));
         $members = new \OpenCCK\Test\Support\FakeTool('members');

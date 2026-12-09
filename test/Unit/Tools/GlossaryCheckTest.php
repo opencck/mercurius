@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The check of the words: the rules and the entries are read from the glossary, the files are judged by their scope,
- * a count above the baseline fails.
+ * any match fails, a line marked as keeping an old name is not counted.
  *
  * spec: brief/glossary.md#как-пользоваться-словарём
  */
@@ -65,6 +65,12 @@ final class GlossaryCheckTest extends TestCase {
         $text = "Владелец агента решает.\nРешение владельца 2026-12-08.\nВладелец меняет.\nвладельцы и владельцу проекта";
 
         self::assertSame([3 => 1, 4 => 1], GlossaryCheck::matches($rule, $text));
+    }
+
+    public function testALineMarkedAsAnOldNameIsNotCounted(): void {
+        $rule = GlossaryCheck::rules(self::GLOSSARY)[1];
+
+        self::assertSame([2 => 1], GlossaryCheck::matches($rule, "'principals' => 'members', // glossary: old name\n\$principal"));
     }
 
     public function testAQualifierOnTheNextLineCounts(): void {
@@ -125,21 +131,5 @@ final class GlossaryCheckTest extends TestCase {
             ['Л-6: the docblock of Member has no spec:'],
             GlossaryCheck::classLinks(['Л-6' => 'Member'], ['Member' => '/** A participant. */']),
         );
-    }
-
-    public function testACountAboveTheBaselineFailsAndBelowItIsReported(): void {
-        $counts = ['G-01' => ['' => 5, 'packages/i18n' => 2], 'G-03' => ['' => 10]];
-        $baseline = ['G-01' => ['' => 5, 'packages/i18n' => 1], 'G-03' => ['' => 12]];
-
-        [$grown, $shrunk] = GlossaryCheck::compare($counts, $baseline);
-
-        self::assertSame(['G-01 packages/i18n: 2 > 1'], $grown);
-        self::assertSame(['G-03 (main): 10 < 12'], $shrunk);
-    }
-
-    public function testARuleMissingFromTheBaselineCountsFromZero(): void {
-        [$grown] = GlossaryCheck::compare(['G-09' => ['' => 3]], []);
-
-        self::assertSame(['G-09 (main): 3 > 0'], $grown);
     }
 }

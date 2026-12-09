@@ -61,10 +61,10 @@ final class GrantKeysTest extends TestCase {
      */
     public function testAnOldFormOfAKeyStillMeetsItsBan(): void {
         self::assertSame(
-            ['ssh-never:v2:base:abc', 'job:5|machine-never:v1:x', 'area:job:5', 'owners-area:tool:read_file', 'file-write-never:db:/etc/cron:write:1', 'machine-held:machine-never:v1:3:x'],
+            ['ssh-never:v2:base:abc', 'job:5|machine-never:v1:x', 'area:job:5', 'owners-area:tool:read_file', 'file-write-never:db:/etc/cron:write:1', 'machine-held:machine-never:v1:3:x'], // glossary: old name
             GrantKeys::oldForms(['ssh-hardline:v2:base:abc', 'job:5|machine-hardline:v1:x', 'scope:job:5', 'agent-owners-scope:tool:read_file', 'file-write-hardline:db:/etc/cron:write:1', 'machine-held:machine-hardline:v1:3:x', 'tool:send', 'ssh:v2:base:abc']),
         );
-        foreach (['ssh-hardline:', 'ssh-never:', 'machine-hardline:', 'machine-never:', 'file-write-hardline:', 'file-write-never:', 'agent-owners-scope:', 'owners-area:'] as $prefix) {
+        foreach (['ssh-hardline:', 'ssh-never:', 'machine-hardline:', 'machine-never:', 'file-write-hardline:', 'file-write-never:', 'agent-owners-scope:', 'owners-area:'] as $prefix) { // glossary: old name
             self::assertTrue(GrantKeys::strict($prefix . 'x'), $prefix);
             $keys = GrantKeys::of(new FakeKeyedTool('ssh_run', $prefix . 'x'), [], 'ssh_run');
             $candidates = $keys->candidates('ssh_run', ['job:5']);

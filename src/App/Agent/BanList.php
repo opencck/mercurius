@@ -59,7 +59,7 @@ final class BanList implements CallbackHandler {
     private function set(Member $sender, array $parts): string {
         $kind = strtolower($parts[0] ?? '');
         // the old word of the command, accepted for one release
-        $kind = $kind === 'participant' ? 'member' : $kind;
+        $kind = $kind === 'participant' ? 'member' : $kind; // glossary: old name
         $target = $parts[1] ?? '';
         $memberId = $kind === 'member' ? $this->member($target) : null;
         $scope = match ($kind) {

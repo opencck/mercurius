@@ -7,11 +7,12 @@ declare(strict_types=1);
  * the main repository and in its submodules, except the reference repositories. Not part of composer check: run by
  * hand in every wave of renames, before a deployment and when a new entity appears.
  *
- *   php bin/glossary.php                — counts every rule per repository; exit code 1 when a count grew above
- *                                         bin/glossary.baseline.json
- *   php bin/glossary.php --report       — the counts per rule and repository, and what fell below the baseline
+ *   php bin/glossary.php                — counts every rule per repository; exit code 1 when any rule finds a word
+ *   php bin/glossary.php --report       — the counts per rule and repository
  *   php bin/glossary.php --where <rule> — the places a rule finds, as file:line
- *   php bin/glossary.php --baseline     — writes the counts as the new baseline
+ *
+ * A line that keeps an old name on purpose (an alias accepted until the old names are removed) carries the mark
+ * "glossary: old name" and is not counted.
  *
  * spec: brief/glossary.md#как-пользоваться-словарём
  */
@@ -22,7 +23,6 @@ use OpenCCK\Test\Tools\GlossaryRule;
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
-const BASELINE = __DIR__ . '/glossary.baseline.json';
 const LINKS = 'G-90';
 
 /** @return list<string> paths tracked by git under $dir, relative to $dir */
@@ -107,22 +107,11 @@ if ($mode === '--where' && $argument === LINKS) {
 }
 
 ksort($counts);
-$baseline = is_file(BASELINE) ? json_decode((string) file_get_contents(BASELINE), true) : [];
-/** @var array<string, array<string, int>> $baseline */
-$baseline = is_array($baseline) ? $baseline : [];
-[$grown, $shrunk] = GlossaryCheck::compare($counts, $baseline);
+$total = array_sum(array_map('array_sum', $counts));
 
 switch ($mode) {
     case '--where':
         echo $places === [] ? "nothing found for {$argument}\n" : implode("\n", $places) . "\n";
-        exit(0);
-    case '--baseline':
-        foreach ($counts as &$byRepo) {
-            ksort($byRepo);
-        }
-        unset($byRepo);
-        file_put_contents(BASELINE, json_encode((object) $counts, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
-        echo 'baseline written: ' . array_sum(array_map('array_sum', $counts)) . " matches\n";
         exit(0);
     case '--report':
         /** @var array<string, GlossaryRule> $about */
@@ -139,20 +128,12 @@ switch ($mode) {
             $scopes = isset($about[$id]) ? implode(',', $about[$id]->scopes) : 'code';
             printf("%s [%s] %d: %s\n", $id, $scopes, array_sum($byRepo), implode(', ', $parts));
         }
-        if ($shrunk !== []) {
-            echo "\nbelow the baseline (php bin/glossary.php --baseline lowers it):\n  " . implode("\n  ", $shrunk) . "\n";
-        }
-        if ($grown !== []) {
-            echo "\nabove the baseline:\n  " . implode("\n  ", $grown) . "\n";
-        }
-        exit($grown === [] ? 0 : 1);
+        echo "glossary: {$total} matches of " . count($rules) . " rules\n";
+        exit($total === 0 ? 0 : 1);
 }
 
-$total = array_sum(array_map('array_sum', $counts));
-if ($grown !== []) {
-    echo "glossary: counts grew above the baseline:\n  " . implode("\n  ", $grown) . "\n";
-    echo "(php bin/glossary.php --where <rule> shows the places)\n";
+if ($total > 0) {
+    echo "glossary: {$total} matches of " . count($rules) . " rules (php bin/glossary.php --report, --where <rule>)\n";
     exit(1);
 }
-echo "glossary: {$total} matches of " . count($rules) . ' rules, none above the baseline'
-    . ($shrunk === [] ? '' : '; ' . count($shrunk) . ' below it (--report)') . "\n";
+echo 'glossary: no matches of ' . count($rules) . " rules\n";
