@@ -88,6 +88,32 @@ final class ProjectPolicy {
         return $policy;
     }
 
+    /**
+     * The rights of a run outside a project for one who writes in some project: the tools of projects come in, so the
+     * member binds their chat, answers an offer or sets a job of their project from a private chat too. Each action
+     * checks the level in the project it names; a personal job still needs the member's own job_create.
+     *
+     * spec: brief/participants.md#политика-проекта
+     */
+    public function outside(Member $member, MemberPolicy $policy): MemberPolicy {
+        if ($member->isAgentOwner()) {
+            return $policy;
+        }
+        foreach ($this->projects->all(self::SCAN, $member->id) as $project) {
+            $level = $project->levelOf($member, $this->projects->memberLevel($project->id, $member->id));
+            if ($level !== null && $level->atLeast(ProjectLevel::Write)) {
+                foreach (self::OWN_TOOLS as $tool) {
+                    $policy = $policy->withTool($tool);
+                }
+                return $policy;
+            }
+        }
+        return $policy;
+    }
+
+    /** how many projects of a member are looked through for one they write in */
+    private const SCAN = 200;
+
     /** @throws InvalidArgumentException when the owner of the project has no such tool */
     public function grant(Project $project, string $tool): MemberPolicy {
         $ceiling = $this->ceiling($project);

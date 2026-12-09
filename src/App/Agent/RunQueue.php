@@ -244,6 +244,9 @@ final class RunQueue {
         if ($inProject !== null) {
             $policy = $inProject;
             $members = $project;
+        } elseif ($this->projectPolicy !== null) {
+            // spec: brief/participants.md#политика-проекта — who writes in a project manages it from any chat
+            $policy = $this->projectPolicy->outside($member, $policy);
         }
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a chat of a project gets the project's
         //       connections, a private chat the member's own; a group without a project none

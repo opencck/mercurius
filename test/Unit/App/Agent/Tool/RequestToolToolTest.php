@@ -127,17 +127,17 @@ final class RequestToolToolTest extends AsyncTestCase {
     public function testAWriterOfAProjectDoesNotRaiseTheRightsOfItsOwner(): void {
         $members = new InMemoryMemberRepository();
         $members->ensureAgentOwner('telegram', '42', 'Owner');
-        $owner = $members->decideVisitor($members->createVisitor('slack', 'U9', 'Борис')->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active) ?? self::fail('no member');
+        $projectOwner = $members->decideVisitor($members->createVisitor('slack', 'U9', 'Борис')->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active) ?? self::fail('no member');
         $writer = $members->decideVisitor($members->createVisitor('slack', 'U8', 'Вера')->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active) ?? self::fail('no member');
         $projects = new InMemoryProjectRepository();
-        $project = $projects->create('Сверка', '', $owner->id);
-        $projects->share($project->id, $writer->id, 'write', $owner->id);
+        $project = $projects->create('Сверка', '', $projectOwner->id);
+        $projects->share($project->id, $writer->id, 'write', $projectOwner->id);
         $rights = new ProjectPolicy(new InMemoryProjectPolicyRepository(), $projects, $members, $this->policies, $this->registry->names(...), new NullLogger());
         $this->tool->useProjects($rights, $projects);
         $context = new ToolContext(1, 1, $writer, new NullCancellation(), $rights->of($project)->withMcpContext('project:' . $project->id), approved: true);
 
         self::assertTrue($this->tool->execute(['tool' => 'peer_links', 'reason' => 'нужно'], $context)->isError);
-        self::assertFalse($this->policies->forMember($owner)->allowsTool('peer_links'));
+        self::assertFalse($this->policies->forMember($projectOwner)->allowsTool('peer_links'));
     }
 
     /** A tool the member has but this run lacks is not "available already": the answer says it is added now. */

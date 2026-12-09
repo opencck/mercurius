@@ -119,7 +119,10 @@ $scheduler->useHomeMessenger($homeMessenger);
 $scheduler->useProjects($projectRepository);
 $scheduler->useInbox(static fn(Member $to, string $text): bool => $personalPlace->tell($to, $text));
 $jobText = new ContentScreen(static fn(string $text): bool => SecretMasker::mask($text) !== $text);
-$tools->register(new JobCreateTool($jobRepository, $conversations, $scheduler, $jobText, $runs, $projectRepository));
+$jobCreate = new JobCreateTool($jobRepository, $conversations, $scheduler, $jobText, $runs, $projectRepository);
+// spec: brief/participants.md#политика-проекта — the tools of projects come by a level; a personal job needs one's own right
+$jobCreate->usePolicies($policies);
+$tools->register($jobCreate);
 $jobManage = new JobManageTool($jobRepository, $scheduler, $projectRepository, $jobText, $runs, static function (int $jobId) use ($approvals): void {
     $approvals->forgetArea('job:' . $jobId);
 });

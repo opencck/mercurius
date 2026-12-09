@@ -94,6 +94,17 @@ final class ProjectSharingTest extends AsyncTestCase {
         self::assertNull($this->projects->memberLevel($project->id, $this->user->id));
     }
 
+    public function testANewProjectNamedInNameIsTakenAsItsName(): void {
+        // models often put the name of a new project into name: the card and the call take it as project
+        $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), null, true);
+        $prepared = $this->edit->prepare(['action' => 'create', 'name' => 'Сверка', 'text' => 'цель'], $this->agent, $policy, new NullCancellation());
+
+        self::assertIsArray($prepared);
+        self::assertSame('Сверка', $prepared['project'] ?? null);
+        self::assertStringContainsString('«Сверка»', $this->edit->describe($prepared));
+        self::assertSame(['action' => 'rename', 'project' => 'А', 'name' => 'Б'], $this->edit->prepare(['action' => 'rename', 'project' => 'А', 'name' => 'Б'], $this->agent, $policy, new NullCancellation()), 'a rename keeps its new name');
+    }
+
     public function testTheProjectToolNamesTheAccessOfTheOneWhoAsks(): void {
         $this->edit->execute(['action' => 'create', 'project' => 'Поиск', 'text' => 'работа'], $this->as($this->agent));
         $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'write'], $this->as($this->agent));

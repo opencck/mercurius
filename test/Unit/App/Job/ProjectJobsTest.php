@@ -266,6 +266,18 @@ final class ProjectJobsTest extends AsyncTestCase {
         self::assertSame(DangerClass::Irreversible, $tool->danger($prepared), 'in the name of the project\'s owner: by the card');
     }
 
+    public function testAPersonalJobNeedsTheMembersOwnRightToSetJobs(): void {
+        // spec: brief/participants.md#политика-проекта — the tools of projects do not give personal jobs
+        $scheduler = $this->scheduler(new ScriptedLlm([]));
+        $tool = $this->create($scheduler);
+        $tool->usePolicies($this->stack->policies);
+        $args = ['title' => 'Отклики', 'prompt' => 'Сделай отклики', 'schedule' => 'every:60'];
+
+        self::assertIsString($tool->prepare($args, $this->agent, $this->stack->policies->forMember($this->agent)->withTool('job_create'), new NullCancellation()), 'no job_create of their own');
+        $this->stack->policies->update($this->agent, ['tools' => ['job_create']]);
+        self::assertIsArray($tool->prepare($args, $this->agent, $this->stack->policies->forMember($this->agent), new NullCancellation()));
+    }
+
     public function testAJobOfAProjectNeedsTheWriteLevel(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([]));
         $project = $this->projects->create('Поиск', 'работа');

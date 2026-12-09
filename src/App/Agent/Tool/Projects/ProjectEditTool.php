@@ -28,7 +28,7 @@ use function Mercurius\I18n\t;
  *       change with the owner's confirmation; a relation goes through the owner too and only from the member's
  *       own words
  */
-final class ProjectEditTool implements Tool, GrantKeyed {
+final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\PreparesCall {
     public const NAME = 'project_edit';
     public const ACTIONS = ['create', 'rename', 'goal', 'status', 'brief', 'relation', 'activate', 'deactivate', 'share', 'unshare', 'members', 'transfer', 'accept', 'decline', 'rights', 'grant_tool', 'revoke_tool', 'set_limit', 'timezone', 'quiet', 'sleep', 'context', 'delete', 'inherit'];
     /** the least level an action needs; share and unshare are their own project's business, so no card of the agent owner */
@@ -250,6 +250,19 @@ final class ProjectEditTool implements Tool, GrantKeyed {
     /** spec: brief/network.md#слежение-за-проектом — an agent that binds its chat to a project works there from then on */
     public function useProjectWatch(\OpenCCK\App\Peer\ProjectWatch $projectWatch): void {
         $this->projectWatch = $projectWatch;
+    }
+
+    /**
+     * A new project named in `name` (models do it often) is named in `project`: the card shows the name and the call
+     * creates it, instead of a refusal and a second card.
+     */
+    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array {
+        $name = trim(Args::string($args, 'name') ?? '');
+        if (($args['action'] ?? null) === 'create' && trim(Args::string($args, 'project') ?? '') === '' && $name !== '') {
+            $args['project'] = $name;
+            unset($args['name']);
+        }
+        return $args;
     }
 
     public function definition(): ToolDefinition {

@@ -175,6 +175,20 @@ final class ProjectPolicyTest extends TestCase {
         self::assertFalse($this->rights->of($this->project)->allowsTool('project_edit'), 'the rights of the project itself do not grow');
     }
 
+    public function testOutsideAProjectWhoWritesInOneHasItsToolsAndAReaderOrSomeoneWithoutProjectsHasNot(): void {
+        // spec: brief/participants.md#политика-проекта — a member binds their chat or answers an offer from a private chat too
+        $carol = $this->member('53', 'Кэрол');
+        $this->projects->share($this->project->id, $carol->id, 'read', $this->alice->id);
+        $dave = $this->member('54', 'Дэйв');
+
+        $alice = $this->rights->outside($this->alice, $this->policies->forMember($this->alice));
+        foreach (ProjectPolicy::OWN_TOOLS as $tool) {
+            self::assertTrue($alice->allowsTool($tool), $tool . ' of the owner of a project');
+        }
+        self::assertFalse($this->rights->outside($carol, $this->policies->forMember($carol))->allowsTool('project_edit'), 'a reader');
+        self::assertFalse($this->rights->outside($dave, $this->policies->forMember($dave))->allowsTool('project_edit'), 'no project');
+    }
+
     public function testAProjectPassedOnIsNarrowedToItsNewAgentOwner(): void {
         $this->rights->revoke($this->project, 'ssh_run');
         $this->projects->setProjectOwner($this->project->id, $this->bob->id);
