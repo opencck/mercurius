@@ -1047,7 +1047,7 @@ final class AgentLoop {
                 reasoningTokens: max(0, $usage->reasoningTokens),
                 costUsd: $usage->costUsd,
                 durationMs: max(0, (int) round((($this->clock)() - $started) * 1000.0)),
-                // spec: brief/network.md#принимающая-сторона — the spend of a neighbour's model is the neighbour's
+                // spec: brief/network.md#принимающая-сторона — the spend of a peer's model is the peer's
                 remoteUsd: $usage->remoteUsd,
                 remoteTokens: str_starts_with($model, 'peer-') ? $usage->totalTokens() : null,
             ));

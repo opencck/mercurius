@@ -22,7 +22,7 @@
 | Опыт и эпизоды | `Experience`, `EpisodeMessage`, `Compaction`, `ConversationMeta` | Память фактов — пакет `mercurius-memory` |
 | Проекты и задания | `Project\Project`, `Job\Job`, `Schedule` | |
 | Группы и каналы | `Group\Group`, `PublicChannel`, `PublicChannelPost`, `Relay\MessageRelay` | |
-| Сеть агентов | `Peer\Peer`, `A2aTask`, `OutgoingA2aTask`, `AgentRequest` | `Peer` реализует `PeerEndpoint` пакета `mercurius-peer` |
+| Сеть агентов | `Peer\OutboundPeer`, `A2aTask`, `OutgoingA2aTask`, `AgentKnock` | `OutboundPeer` реализует `PeerEndpoint` пакета `mercurius-peer` |
 | Серверы | `Server\Server`, `ServerChanges`, `AuditChain` | Журнал команд — цепочка хешей |
 | Расширения | `Skill\Skill`, `Mcp\McpServer`, `Media\MediaPref` | `McpServer` реализует `McpEndpoint` пакета `mercurius-mcp-client` |
 | Учёт | `Entity\LlmCallRecord`, `SpendQuery` | Расход по вызовам моделей |
@@ -39,7 +39,7 @@
 - **Мессенджер и команды** (`src/App/Service/`): `ChatService` (сообщения и команды `/…`), `GroupGate`, `VisitorService`,
   `PolicyService`, `AgentOwnerDirectory`, `RoleCatalog`, `SettingsCommands`, `CodexCommands`, `TraceReports`, `Doctor`.
 - **Подсистемы**: `Job/` (`Scheduler`, `HookReceiver`, `JobAreas`), `Peer/` (`PeerNetwork`, `A2aServer`, `AgentKeys`,
-  `AgentRequests`, `A2aFiles`), `Mcp/` (`McpManager`, `McpTool`, `OsvCheck`), `Skill/` (`SkillLibrary`, `SkillImporter`),
+  `AgentKnocks`, `KeyListeners`, `A2aFiles`), `Mcp/` (`McpManager`, `McpTool`, `OsvCheck`), `Skill/` (`SkillLibrary`, `SkillImporter`),
   `Server/` (`ServerConsole`), `Vault/`, `Settings/`, `Improve/` (предложения, заметки к промпту, набор задач), `Eval/`,
   `Export/` (архив и импорт), `Api/` (WebSocket API), `Web/`.
 - **Событий opencck нет:** трассировка — наблюдатель запуска (`RunObserver`, `Trace/`), а не подписка на события.

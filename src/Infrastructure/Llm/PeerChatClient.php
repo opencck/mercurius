@@ -26,21 +26,21 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * The text models of a neighbour, called as the models of any provider: the request goes as CallModel, the pieces come
- * as ModelDelta, the answer carries what the call cost the neighbour — here it costs nothing. A refusal of the neighbour
+ * The text models of a peer, called as the models of any provider: the request goes as CallModel, the pieces come
+ * as ModelDelta, the answer carries what the call cost the peer — here it costs nothing. A refusal of the peer
  * is an error of a provider with its kind, retryAfter and resetsAt, so the repeats, the pauses and the next model of a
  * category work as with any provider. Which refusal stops what:
- * - `limit` — the limit of this agent at the neighbour is used up: the whole provider waits for the next period;
- * - `paused` — the model is used up at the neighbour: that model waits until the reset, or as long as it was told;
- * - a neighbour without access to its provider (`auth`, `insufficient_credits`) — the model is off for an hour, no
+ * - `limit` — the limit of this agent at the peer is used up: the whole provider waits for the next period;
+ * - `paused` — the model is used up at the peer: that model waits until the reset, or as long as it was told;
+ * - a peer without access to its provider (`auth`, `insufficient_credits`) — the model is off for an hour, no
  *   repeat, the owner hears once;
  * - `plan`, `loop` — the model is off the choice for six hours;
- * - `no_grant`, `gone` — the list of the neighbour is read anew.
+ * - `no_grant`, `gone` — the list of the peer is read anew.
  *
  * A call served for another agent (a path in the chain) pauses nothing: the path is the word of that agent, and a
  * forged one must not take a model off the choice of this agent (spec: brief/network.md#цепочки-моделей).
  *
- * The references have no client of a neighbour's model; the pauses are those of a provider on a key
+ * The references have no client of a peer's model; the pauses are those of a provider on a key
  * (ref: src/Infrastructure/Llm/ProviderRouter.php — noted()).
  *
  * spec: brief/network.md#принимающая-сторона
@@ -48,20 +48,20 @@ use function Mercurius\I18n\t;
 final class PeerChatClient implements LlmClient {
     /** how long a model that made a loop stays off the choice */
     public const LOOP_PAUSE = 6 * 3600;
-    /** how long a model whose neighbour lost access to its provider stays off the choice */
+    /** how long a model whose peer lost access to its provider stays off the choice */
     public const ACCESS_PAUSE = 3600;
-    /** the longest wait a neighbour may name: a pause past it is a mistake or a lie */
+    /** the longest wait a peer may name: a pause past it is a mistake or a lie */
     private const WAIT_MAX = 31 * 86400;
-    /** the provider waits this long for the next period when the neighbour did not name it */
+    /** the provider waits this long for the next period when the peer did not name it */
     private const LIMIT_PAUSE = 3600;
 
     /**
      * @param Closure(string, string, array<string, mixed>, bool, ?Cancellation, list<string>): ModelCallStream $call
-     *        calls the model of the neighbour: the key of the call, the model, the request, whether to stream, the path
+     *        calls the model of the peer: the key of the call, the model, the request, whether to stream, the path
      *        of the call this one serves (spec: brief/network.md#цепочки-моделей)
-     * @param ?Closure(): void $refresh reads the list of the neighbour anew
-     * @param ?Closure(string, string, string): string $put gives a file to the neighbour ahead of the call: its path,
-     *        name and type; the number the neighbour gave it
+     * @param ?Closure(): void $refresh reads the list of the peer anew
+     * @param ?Closure(string, string, string): string $put gives a file to the peer ahead of the call: its path,
+     *        name and type; the number the peer gave it
      */
     public function __construct(
         private readonly string $provider,
@@ -78,7 +78,7 @@ final class PeerChatClient implements LlmClient {
                 $response = $event->response;
             }
         }
-        return $response ?? throw new LlmException(ErrorKind::Server, $this->provider . ': the neighbour sent no answer');
+        return $response ?? throw new LlmException(ErrorKind::Server, $this->provider . ': the peer sent no answer');
     }
 
     /** @return iterable<int, \Mercurius\Llm\StreamEvent> */
@@ -110,7 +110,7 @@ final class PeerChatClient implements LlmClient {
         $answer = ChatWire::toResponse($result, $offered);
         $response = $answer['response'];
         if ($answer['usageUnreadable']) {
-            // spec: brief/network.md#пограничные-случаи-связь-получатель-цепочка — the spend of the neighbour is not
+            // spec: brief/network.md#пограничные-случаи-связь-принимающий-цепочка — the spend of the peer is not
             //       readable: the call is counted here by the size of the request and the answer, its cost unknown
             $response = new ChatResponse($response->text, $response->toolCalls, $response->finishReason, new \Mercurius\Llm\Usage(
                 ChatWire::tokensOf($wire),
@@ -126,7 +126,7 @@ final class PeerChatClient implements LlmClient {
     }
 
     /**
-     * A refusal of the neighbour as an error of a provider, and the pause it calls for.
+     * A refusal of the peer as an error of a provider, and the pause it calls for.
      */
     private function refused(ModelCallError $e, string $model): LlmException {
         $status = match ($e->reason) {
@@ -158,7 +158,7 @@ final class PeerChatClient implements LlmClient {
     }
 
     /**
-     * The times a neighbour named, within reason: a time past WAIT_MAX or not ahead is not taken.
+     * The times a peer named, within reason: a time past WAIT_MAX or not ahead is not taken.
      *
      * @return array{?int, ?float} resetsAt, retryAfter
      */
@@ -170,7 +170,7 @@ final class PeerChatClient implements LlmClient {
     }
 
     /**
-     * The pause a refusal of a neighbour calls for, for its text models and its models of media alike.
+     * The pause a refusal of a peer calls for, for its text models and its models of media alike.
      *
      * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
      */
@@ -181,7 +181,7 @@ final class PeerChatClient implements LlmClient {
         [$until, $retryAfter] = self::waits($e);
         $wait = $retryAfter === null ? null : (int) ceil($retryAfter);
         try {
-            // a used-up limit at the neighbour is told as InsufficientCredits too: the limit decides
+            // a used-up limit at the peer is told as InsufficientCredits too: the limit decides
             if ($e->reason !== 'limit' && ($e->kind === 'auth' || $e->kind === 'insufficient_credits')) {
                 $pauses->pauseFor($ref, self::ACCESS_PAUSE, ProviderPauses::PLAN, t('peer.models.no_access_pause'));
                 return;
@@ -215,13 +215,13 @@ final class PeerChatClient implements LlmClient {
     }
 
     /**
-     * A file of a request goes to the neighbour before the call.
+     * A file of a request goes to the peer before the call.
      *
      * @return array{kind: string, mime: string, file: string}
      */
     private function media(MediaPart $part): array {
         if ($this->put === null) {
-            throw new LlmException(ErrorKind::BadRequest, sprintf('%s: a file (%s) is not sent to a model of a neighbour', $this->provider, $part->mime));
+            throw new LlmException(ErrorKind::BadRequest, sprintf('%s: a file (%s) is not sent to a model of a peer', $this->provider, $part->mime));
         }
         // spec: brief/network.md#запрос-к-текстовой-модели — files go apart from the request, as references
         $path = tempnam(sys_get_temp_dir(), 'peer-media-');
@@ -243,7 +243,7 @@ final class PeerChatClient implements LlmClient {
         return ['kind' => $kind, 'mime' => $mime, 'file' => \Mercurius\Peer\A2a::SCHEME . $id];
     }
 
-    /** The label of the conversation for the cache of the prompt at the neighbour. */
+    /** The label of the conversation for the cache of the prompt at the peer. */
     private static function session(ChatRequest $request): string {
         /** @var mixed $key */
         $key = $request->extra['prompt_cache_key'] ?? null;

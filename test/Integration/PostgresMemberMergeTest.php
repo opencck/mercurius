@@ -101,15 +101,15 @@ final class PostgresMemberMergeTest extends AsyncTestCase {
     public function testMergeSettlesBansGrantsLimitsUsageAndCodes(): void {
         foreach ([$this->from, $this->into] as $sender) {
             $this->db->execute("INSERT INTO approval_bans (member_id, area, key) VALUES (?, 'tool', 'x')", [$sender]);
-            $this->db->execute("INSERT INTO peer_model_grants (member_id, provider) VALUES (?, 'openrouter')", [$sender]);
-            $this->db->execute("INSERT INTO peer_model_limits (member_id, tokens) VALUES (?, 100)", [$sender]);
-            $this->db->execute("INSERT INTO peer_model_usage (member_id, period_start, tokens, usd) VALUES (?, '2026-12-01', 10, 1)", [$sender]);
+            $this->db->execute("INSERT INTO shared_model_grants (member_id, provider) VALUES (?, 'openrouter')", [$sender]);
+            $this->db->execute("INSERT INTO shared_model_limits (member_id, tokens) VALUES (?, 100)", [$sender]);
+            $this->db->execute("INSERT INTO shared_model_usage (member_id, period_start, tokens, usd) VALUES (?, '2026-12-01', 10, 1)", [$sender]);
             $this->db->execute("INSERT INTO link_codes (member_id, code_hash, expires_at) VALUES (?, ?, now() + interval '10 minutes')", [$sender, 'h' . $sender]);
         }
 
         $this->merge->merge($this->from, $this->into, Role::user(), MemberStatus::Active);
 
-        $usage = $this->db->execute('SELECT tokens, usd::text AS usd FROM peer_model_usage WHERE member_id = ?', [$this->into])->fetchRow();
+        $usage = $this->db->execute('SELECT tokens, usd::text AS usd FROM shared_model_usage WHERE member_id = ?', [$this->into])->fetchRow();
         self::assertSame(20, $usage['tokens'] ?? null, 'the spend of the period is counted for both');
         $bans = $this->db->execute('SELECT count(*) AS n FROM approval_bans WHERE member_id = ? AND removed_at IS NULL', [$this->into])->fetchRow();
         self::assertSame(1, $bans['n'] ?? null);

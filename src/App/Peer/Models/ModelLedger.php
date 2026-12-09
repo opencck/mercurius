@@ -37,7 +37,7 @@ final class ModelLedger {
      */
     public function __construct(
         private readonly PeerModelShareRepository $store,
-        private readonly ModelShares $shares,
+        private readonly SharedModels $shares,
         private readonly ?Closure $clock = null,
         private readonly ?Closure $told = null,
     ) {}
@@ -131,7 +131,7 @@ final class ModelLedger {
      * @return list<array{model: string, calls: int, tokens: int, usd: float}>
      */
     public function usage(Member $agent, string $period): array {
-        [$start] = self::bounds(in_array($period, ModelShares::PERIODS, true) ? $period : 'day', $this->now());
+        [$start] = self::bounds(in_array($period, SharedModels::PERIODS, true) ? $period : 'day', $this->now());
         return $this->store->callUsage($agent->id, $start);
     }
 

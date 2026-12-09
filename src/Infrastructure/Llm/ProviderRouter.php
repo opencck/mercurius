@@ -115,7 +115,7 @@ final class ProviderRouter implements LlmClient {
     }
 
     /**
-     * A provider of the registry known but unavailable says why: the run tells the owner that the model of a neighbour
+     * A provider of the registry known but unavailable says why: the run tells the owner that the model of a peer
      * or of an MCP is not reachable, and the category goes on with its next model.
      *
      * spec: brief/network.md#принимающая-сторона

@@ -266,7 +266,7 @@ final class ModelRoles {
         $kind = OutputCategory::OUTPUT[$category] ?? null;
         if ($kind === null || $category === 'film' || preg_match('~^([a-z][a-z0-9_-]*):(.+)$~', $named, $parts) !== 1
             || \OpenCCK\Domain\Agent\ProviderProfile::of($parts[1]) === null) {
-            return; // vision and video read through any provider; an MCP, a neighbour, an own endpoint
+            return; // vision and video read through any provider; an MCP, a peer, an own endpoint
         }
         [, $provider, $id] = $parts;
         if (!\Mercurius\Llm\Provider\MediaApis::supports($provider, $kind)) {

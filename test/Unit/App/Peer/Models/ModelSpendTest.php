@@ -23,13 +23,13 @@ use Psr\Log\NullLogger;
 use function Mercurius\I18n\t;
 
 /**
- * What a model of a neighbour costs: nothing here, what it cost the neighbour shown beside; what this agent gave to
- * its neighbours, in its own reports.
+ * What a model of a peer costs: nothing here, what it cost the peer shown beside; what this agent gave to
+ * its peers, in its own reports.
  *
  * spec: brief/network.md#расход-и-стоимость-моделей-соседа
  */
 final class ModelSpendTest extends AsyncTestCase {
-    public function testNeighbourCallIsFreeInCaps(): void {
+    public function testPeerCallIsFreeInCaps(): void {
         $calls = new InMemoryLlmCallRepository();
         $calls->record(new LlmCallRecord(null, 'agent', 'peer-bob:glm', 'stop', null, 1000, 200, 0, 0, 0, 0.0, 10, remoteUsd: 5.0, remoteTokens: 1200));
 
@@ -76,7 +76,7 @@ final class ModelSpendTest extends AsyncTestCase {
         self::assertStringContainsString(sprintf(t('service.trace_reports.remote_step'), '$0.2500'), $text);
     }
 
-    public function testQuotaListsNeighbourLimit(): void {
+    public function testQuotaListsPeerLimit(): void {
         $limited = PeerModelProviders::quotaLines(['period' => 'day', 'models' => [], 'limit' => ['usd' => 2.0, 'tokens' => 50000, 'period' => 'day', 'usedUsd' => 0.5, 'usedTokens' => 1200, 'resetsAt' => 1_796_256_000]]);
         $free = PeerModelProviders::quotaLines(['period' => 'day', 'models' => [], 'limit' => ['usd' => null, 'tokens' => null, 'period' => 'day', 'usedUsd' => 0.0, 'usedTokens' => 300, 'resetsAt' => null]]);
 
@@ -89,21 +89,21 @@ final class ModelSpendTest extends AsyncTestCase {
         self::assertSame([t('quota.peer_down')], PeerModelProviders::quotaLines(null));
     }
 
-    public function testQuotasAskTheNeighboursConnectedNow(): void {
-        $neighbours = ['peer-bob' => static fn(Cancellation $c): array => ['предел']];
+    public function testQuotasAskThePeersConnectedNow(): void {
+        $peers = ['peer-bob' => static fn(Cancellation $c): array => ['предел']];
         $quotas = new AccountQuotas(['openrouter' => static fn(Cancellation $c): array => ['баланс']]);
-        $quotas->useMore(static function () use (&$neighbours): array {
-            return $neighbours;
+        $quotas->useMore(static function () use (&$peers): array {
+            return $peers;
         });
 
         self::assertSame(['openrouter', 'peer-bob'], $quotas->providers());
         self::assertSame(['предел'], $quotas->of('peer-bob')?->lines);
-        $neighbours = [];
+        $peers = [];
         self::assertSame(['openrouter'], $quotas->providers());
         self::assertNull($quotas->of('peer-bob'));
     }
 
-    public function testGivenToNeighboursSection(): void {
+    public function testGivenToPeersSection(): void {
         $reports = new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository());
         $since = null;
         $reports->useGiven(static function (DateTimeImmutable $from) use (&$since): array {
@@ -135,10 +135,10 @@ final class ModelSpendTest extends AsyncTestCase {
 
         $text = (new \OpenCCK\App\Service\MetricsText($figures, given: $given))->render();
 
-        self::assertStringContainsString('mercurius_given_model_calls_total{state="completed",error=""} 3', $text);
-        self::assertStringContainsString('mercurius_given_model_calls_total{state="failed",error="rate_limited"} 1', $text);
-        self::assertStringContainsString('mercurius_given_model_tokens_total 4200', $text);
-        self::assertStringContainsString('mercurius_given_model_refusals_total{reason="limit"} 2', $text);
+        self::assertStringContainsString('mercurius_shared_model_calls_total{state="completed",error=""} 3', $text);
+        self::assertStringContainsString('mercurius_shared_model_calls_total{state="failed",error="rate_limited"} 1', $text);
+        self::assertStringContainsString('mercurius_shared_model_tokens_total 4200', $text);
+        self::assertStringContainsString('mercurius_shared_model_refusals_total{reason="limit"} 2', $text);
         self::assertStringNotContainsString('mercurius_given_model', (new \OpenCCK\App\Service\MetricsText($figures))->render(), 'nothing given, no metrics');
     }
 

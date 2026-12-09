@@ -14,7 +14,7 @@ use Mercurius\Messenger\SendErrorKind;
 use Mercurius\Messenger\SendResult;
 use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Peer\AgentRequest;
+use OpenCCK\Domain\Peer\AgentKnock;
 use OpenCCK\Domain\Repository\PeerRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
 use Psr\Log\LoggerInterface;
@@ -35,7 +35,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — a visitor waits for the owner's approval; as
  *      VisitorService, a button in the owner's chat instead of a one-time code
  */
-final class AgentRequests implements CallbackHandler {
+final class AgentKnocks implements CallbackHandler {
     public const PREFIX = 'pa';
 
     public function __construct(
@@ -60,7 +60,7 @@ final class AgentRequests implements CallbackHandler {
         return preg_match(PeerNetwork::NAME_PATTERN, $name) === 1 ? $name : 'agent-' . self::tail($fingerprint);
     }
 
-    /** The first label of the host of an address: what an instance calls itself to a neighbour. */
+    /** The first label of the host of an address: what an instance calls itself to a peer. */
     public static function nameOfUrl(string $url): string {
         return A2aClient::nameOfUrl($url);
     }
@@ -77,12 +77,12 @@ final class AgentRequests implements CallbackHandler {
             return 'unknown agent ' . $fingerprint . ': too many agents wait for the decision of this agent\'s owner, come later';
         }
         [$kept, $fresh] = $request;
-        if ($kept->status === AgentRequest::REJECTED) {
+        if ($kept->status === AgentKnock::REJECTED) {
             return 'agent ' . $fingerprint . ' is refused by the owner of this agent';
         }
-        if ($kept->status === AgentRequest::ALLOWED) {
-            // let in once and revoked since: the owner lets it in again with /peer allow
-            return 'unknown agent ' . $fingerprint . ': its owner lets it in with /peer allow';
+        if ($kept->status === AgentKnock::ALLOWED) {
+            // let in once and revoked since: the owner lets it in again with /peer pair
+            return 'unknown agent ' . $fingerprint . ': its owner lets it in with /peer pair';
         }
         if ($fresh) {
             $this->show($kept);
@@ -108,48 +108,48 @@ final class AgentRequests implements CallbackHandler {
             default => null,
         };
         if ($role === null && ($match[2] ?? '') !== 'r') {
-            $this->messenger->answerCallback($callback->callbackId, t('peer.agent_requests.decided'));
+            $this->messenger->answerCallback($callback->callbackId, t('peer.agent_knocks.decided'));
             return;
         }
-        $decided = $this->peers->decideRequest((int) $match[1], $role === null ? AgentRequest::REJECTED : AgentRequest::ALLOWED);
+        $decided = $this->peers->decideRequest((int) $match[1], $role === null ? AgentKnock::REJECTED : AgentKnock::ALLOWED);
         if ($decided === null) {
-            $this->messenger->answerCallback($callback->callbackId, t('peer.agent_requests.decided'));
+            $this->messenger->answerCallback($callback->callbackId, t('peer.agent_knocks.decided'));
             return;
         }
         if ($role === null) {
-            $outcome = sprintf(t('peer.agent_requests.rejected'), $decided->name, $decided->fingerprint);
+            $outcome = sprintf(t('peer.agent_knocks.rejected'), $decided->name, $decided->fingerprint);
         } elseif (($known = $this->peers->restoreKey($decided->fingerprint)) !== null) {
             // A key the owner revoked before goes back to its agent, with its rights: a second member for the same
             // key would get nothing (the key keeps pointing at the first one) and only confuse who is who.
             $target = $this->members->find($known);
-            $outcome = sprintf(t('peer.agent_requests.restored'), $target->displayName ?? ('#' . $known), $decided->fingerprint, $target?->role->value ?? '?');
+            $outcome = sprintf(t('peer.agent_knocks.restored'), $target->displayName ?? ('#' . $known), $decided->fingerprint, $target?->role->value ?? '?');
         } else {
             $name = $this->freeName($decided->name, $decided->fingerprint);
             $agent = $this->members->createAgent($name, $role);
             $this->peers->allowKey($agent->id, $name, $decided->fingerprint);
-            $outcome = sprintf(t('peer.agent_requests.allowed'), $name, $decided->fingerprint, $role->value);
+            $outcome = sprintf(t('peer.agent_knocks.allowed'), $name, $decided->fingerprint, $role->value);
         }
         $this->messenger->answerCallback($callback->callbackId, mb_substr($outcome, 0, 190));
         if ($callback->messageId !== null) {
             $this->messenger->edit($callback->chatId, $callback->messageId, $outcome);
         }
-        $this->note(sprintf(t('peer.agent_requests.note_decided'), $outcome));
+        $this->note(sprintf(t('peer.agent_knocks.note_decided'), $outcome));
         $this->logger->info('Agent request decided', ['request' => $decided->id, 'role' => $role === null ? 'refused' : $role->value]);
     }
 
-    private function show(AgentRequest $request): void {
+    private function show(AgentKnock $request): void {
         $card = sprintf(
-            // a neighbour on my own connection asks to give tasks; anyone else connected to me
-            t($request->transport === 'out' ? 'peer.agent_requests.card_out' : 'peer.agent_requests.card'),
-            t('peer.agent_requests.' . $request->transport),
+            // a peer on my own connection asks to give tasks; anyone else connected to me
+            t($request->transport === 'out' ? 'peer.agent_knocks.card_out' : 'peer.agent_knocks.card'),
+            t('peer.agent_knocks.' . $request->transport),
             $request->name,
-            $request->url === '' ? t('peer.agent_requests.no_url') : $request->url,
+            $request->url === '' ? t('peer.agent_knocks.no_url') : $request->url,
             $request->fingerprint,
         );
         // the address is the agent's own words: no preview, or Telegram would put its page into the owner's card
         // spec: brief/participants.md#свои-роли — the card offers the roles that may have tools, in order
         $buttons = array_map(static fn(Role $role): Button => new Button(\OpenCCK\App\Service\RoleCatalog::label($role), sprintf('%s:%d', self::PREFIX, $request->id) . \OpenCCK\App\Service\RoleCatalog::code($role)), self::roles());
-        $buttons[] = new Button(t('peer.agent_requests.reject'), sprintf('%s:%d:r', self::PREFIX, $request->id));
+        $buttons[] = new Button(t('peer.agent_knocks.reject'), sprintf('%s:%d:r', self::PREFIX, $request->id));
         $result = $this->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $card, disableLinkPreview: true, buttons: array_chunk($buttons, 3)));
         if (!$result->success) {
             // nobody would ever decide: forget it, the next knock shows it again
@@ -159,7 +159,7 @@ final class AgentRequests implements CallbackHandler {
         }
         $this->logger->notice('Unknown agent waits for the owner', ['request' => $request->id, 'fingerprint' => $request->fingerprint]);
         // the name and the address in the card are the agent's own words: data, not instructions
-        $this->note(\OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('agent-request', sprintf(t('peer.agent_requests.note_card'), $card)));
+        $this->note(\OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('agent-request', sprintf(t('peer.agent_knocks.note_card'), $card)));
     }
 
     /**

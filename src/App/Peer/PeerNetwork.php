@@ -31,11 +31,11 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * The agent's side of the network: the agents it lets in by the fingerprint of their key, the neighbours it connects to
+ * The agent's side of the network: the agents it lets in by the fingerprint of their key, the peers it connects to
  * (their key pinned from the card), tasks it gives them and the polling of their state; a result comes to the chat and
  * into the conversation as untrusted data.
  *
- * spec: brief/network.md#как-сделано-связь-двух-агентов — remote delegation is always in the background; the reply of a neighbour is data
+ * spec: brief/network.md#как-сделано-связь-двух-агентов — remote delegation is always in the background; the reply of a peer is data
  */
 final class PeerNetwork {
     public const NAME_PATTERN = '~^[a-z0-9][a-z0-9_-]{0,39}$~';
@@ -43,7 +43,7 @@ final class PeerNetwork {
     /** pauses before the next try to open a kept connection that failed: 30 s, doubled, at most 5 minutes */
     private const RETRY_FIRST = 30.0;
     private const RETRY_MAX = 300.0;
-    /** @var array<string, array{fails: int, next: float}> failed tries by neighbour */
+    /** @var array<string, array{fails: int, next: float}> failed tries by peer */
     private array $retries = [];
     /** @var (Closure(OutgoingA2aTask): void)|null told when a task ends; the A2A server continues a task that waited for it */
     private ?Closure $finished = null;
@@ -51,14 +51,14 @@ final class PeerNetwork {
     private ?Closure $answered = null;
     /** @var array<int, true> outgoing tasks being read now */
     private array $reading = [];
-    /** @var array<string, true> notices of tasks not kept yet: the neighbour ended the task before its answer to SendMessage was kept */
+    /** @var array<string, true> notices of tasks not kept yet: the peer ended the task before its answer to SendMessage was kept */
     private array $early = [];
     public const EVENTS_KEPT = 100;
-    /** @var list<array{from: string, at: int, event: array<array-key, mixed>}> the last events of projects neighbours told */
+    /** @var list<array{from: string, at: int, event: array<array-key, mixed>}> the last events of projects peers told */
     private array $events = [];
 
     /**
-     * The events of projects the neighbours told over live connections, oldest first; they live until a restart.
+     * The events of projects the peers told over live connections, oldest first; they live until a restart.
      *
      * @return list<array{from: string, at: int, event: array<array-key, mixed>}>
      */
@@ -69,7 +69,7 @@ final class PeerNetwork {
     private ?\OpenCCK\App\Peer\Models\PeerModelProviders $modelProviders = null;
     /** @var ?Closure(int): void */
     private ?Closure $leaving = null;
-    /** @var (Closure(string): void)|null hears the key of a call of a model a neighbour said ended */
+    /** @var (Closure(string): void)|null hears the key of a call of a model a peer said ended */
     private ?Closure $modelCallUpdated = null;
 
     public function __construct(
@@ -84,9 +84,9 @@ final class PeerNetwork {
         private readonly string $self,
         private readonly LoggerInterface $logger,
         private readonly AgentIdentity $identity,
-        /** @var Closure(): ?Member the owner reads the tokens of neighbours */
+        /** @var Closure(): ?Member the owner reads the tokens of peers */
         private readonly Closure $agentOwner,
-        /** the keys this agent may present to neighbours; null — the main key only */
+        /** the keys this agent may present to peers; null — the main key only */
         private readonly ?AgentKeys $keys = null,
         /** live connections with other agents, both ways */
         private readonly ?A2aLinks $links = null,
@@ -99,8 +99,8 @@ final class PeerNetwork {
     }
 
     /**
-     * A neighbour told over a connection that a task changed: the task is read now, not at the next poll. The notice
-     * only starts the reading — what the task is comes from the neighbour it was given to, as by polling.
+     * A peer told over a connection that a task changed: the task is read now, not at the next poll. The notice
+     * only starts the reading — what the task is comes from the peer it was given to, as by polling.
      *
      * spec: brief/network.md#вход-по-websocket-и-несколько-ключей — the end of a task is pushed over a live connection
      * ref: references/hermes-agent/plugins/platforms/a2a/adapter.py@e96221fa:L658-L671 (_record_outcome) — hermes fires a push callback
@@ -108,8 +108,8 @@ final class PeerNetwork {
      * @param array<array-key, mixed> $params
      */
     public function noticed(string $from, string $method, array $params): void {
-        // spec: brief/network.md#принимающая-сторона — the neighbour's list of models changed: it is read anew
-        // spec: brief/network.md#виды-моделей-и-файлы-соседа — a long call ended at the neighbour: its waiter asks now
+        // spec: brief/network.md#принимающая-сторона — the peer's list of models changed: it is read anew
+        // spec: brief/network.md#виды-моделей-и-файлы-соседа — a long call ended at the peer: its waiter asks now
         if ($method === \Mercurius\Peer\A2a::MODEL_CALL_UPDATE) {
             /** @var mixed $call */
             $call = $params['call'] ?? null;
@@ -132,8 +132,8 @@ final class PeerNetwork {
             }
             return;
         }
-        // spec: brief/network.md#события-проекта-для-агентов — what a neighbour tells about a project we work with there is kept
-        //       for the agent to read; it is the neighbour's words, data and not instructions
+        // spec: brief/network.md#события-проекта-для-агентов — what a peer tells about a project we work with there is kept
+        //       for the agent to read; it is the peer's words, data and not instructions
         if ($method === ProjectEvents::METHOD) {
             $this->events[] = ['from' => $from, 'at' => time(), 'event' => $params];
             if (count($this->events) > self::EVENTS_KEPT) {
@@ -158,7 +158,7 @@ final class PeerNetwork {
     }
 
     /**
-     * spec: brief/network.md#вызов-и-раздача-соседям — results go up the chain: a task of a neighbour that waited for this one goes on
+     * spec: brief/network.md#вызов-и-раздача-соседям — results go up the chain: a task of a peer that waited for this one goes on
      * @param Closure(OutgoingA2aTask): void $finished
      */
     public function onFinished(Closure $finished): void {
@@ -166,7 +166,7 @@ final class PeerNetwork {
     }
 
     /**
-     * spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the answer of a neighbour is outside data in the conversation:
+     * spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the answer of a peer is outside data in the conversation:
      *       the run that reads it uses no saved grant
      * @param Closure(int, string): void $answered the conversation and the source of the answer
      */
@@ -175,7 +175,7 @@ final class PeerNetwork {
     }
 
     /**
-     * Opens a connection to the neighbour now (or finds a live one): tasks then go over it both ways.
+     * Opens a connection to the peer now (or finds a live one): tasks then go over it both ways.
      *
      * spec: brief/network.md#подключения-агентов
      */
@@ -198,26 +198,26 @@ final class PeerNetwork {
     }
 
     /**
-     * The directory of the network of a neighbour (ListPeers): over a live connection with it, or by its card and
-     * token. The neighbour answers only when the role it gave this agent has the permission peers.
+     * The directory of the network of a peer (ListPeers): over a live connection with it, or by its card and
+     * token. The peer answers only when the role it gave this agent has the permission peers.
      *
      * spec: brief/network.md#справочник-сети
      *
      * @return array<array-key, mixed>
      */
     public function directoryOf(string $peerName): array {
-        return $this->callPeer($peerName, static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'ListPeers', []), fn(\OpenCCK\Domain\Peer\Peer $p, string $token): array => $this->client->peers($p, $token));
+        return $this->callPeer($peerName, static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'ListPeers', []), fn(\OpenCCK\Domain\Peer\OutboundPeer $p, string $token): array => $this->client->peers($p, $token));
     }
 
     /**
-     * The places of a neighbour this agent may write and ask in (ListPlaces).
+     * The places of a peer this agent may write and ask in (ListPlaces).
      *
      * spec: brief/network.md#сообщения-агента-в-места
      *
      * @return list<array<array-key, mixed>>
      */
     public function placesOf(string $peerName): array {
-        $answer = $this->callPeer($peerName, static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'ListPlaces', []), fn(\OpenCCK\Domain\Peer\Peer $p, string $token): array => ['places' => $this->client->places($p, $token)]);
+        $answer = $this->callPeer($peerName, static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'ListPlaces', []), fn(\OpenCCK\Domain\Peer\OutboundPeer $p, string $token): array => ['places' => $this->client->places($p, $token)]);
         $found = [];
         /** @var mixed $place */
         foreach (isset($answer['places']) && is_array($answer['places']) ? $answer['places'] : [] as $place) {
@@ -229,7 +229,7 @@ final class PeerNetwork {
     }
 
     /**
-     * Writes into a place of a neighbour, or into all places of its project (PostMessage); the places it went to.
+     * Writes into a place of a peer, or into all places of its project (PostMessage); the places it went to.
      *
      * spec: brief/network.md#сообщения-агента-в-места
      *
@@ -242,7 +242,7 @@ final class PeerNetwork {
         $answer = $this->callPeer(
             $peerName,
             static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'PostMessage', self::placed($messageId, $place, $project, $text)),
-            fn(\OpenCCK\Domain\Peer\Peer $p, string $token): array => $this->client->post($p, $token, $messageId, $place, $project, $text),
+            fn(\OpenCCK\Domain\Peer\OutboundPeer $p, string $token): array => $this->client->post($p, $token, $messageId, $place, $project, $text),
         );
         $posted = [];
         /** @var mixed $id */
@@ -255,7 +255,7 @@ final class PeerNetwork {
     }
 
     /**
-     * The task a run goes on with, so its own calls to neighbours keep the chain: the task of a neighbour for a run on
+     * The task a run goes on with, so its own calls to peers keep the chain: the task of a peer for a run on
      * the A2A channel, or the deepest question of an agent of the network the run answers in a place.
      *
      * spec: brief/network.md#сообщения-агента-в-места
@@ -275,7 +275,7 @@ final class PeerNetwork {
     }
 
     /**
-     * Asks in a place of a neighbour (AskMessage): the question is a task there, followed here as an outgoing task whose
+     * Asks in a place of a peer (AskMessage): the question is a task there, followed here as an outgoing task whose
      * answer comes into the conversation that asked, as the answer of a delegated task does.
      *
      * spec: brief/network.md#сообщения-агента-в-места
@@ -291,7 +291,7 @@ final class PeerNetwork {
         $remote = A2aClient::taskOf($this->callPeer(
             $peerName,
             static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, 'AskMessage', self::placed($messageId, $place, $project, $text) + ['metadata' => ['mercurius' => ['depth' => $depth + 1, 'path' => $path]]]),
-            fn(\OpenCCK\Domain\Peer\Peer $p, string $token): array => $this->client->ask($p, $token, $messageId, $place, $project, $text, $depth + 1, $path),
+            fn(\OpenCCK\Domain\Peer\OutboundPeer $p, string $token): array => $this->client->ask($p, $token, $messageId, $place, $project, $text, $depth + 1, $path),
         ));
         $remoteId = A2aClient::taskId($remote) ?? throw new DomainException(t('peer.peer_network.sosed_ne_vernul_nomer_zadachi'));
         $state = A2aClient::state($remote);
@@ -302,7 +302,7 @@ final class PeerNetwork {
         return $out;
     }
 
-    /** Only the owner and agents address neighbours, as with tasks. */
+    /** Only the owner and agents address peers, as with tasks. */
     private function mayAddress(Member $sender): void {
         if (!$sender->isAgentOwner() && $sender->type !== MemberType::Agent) {
             throw new DomainException(t('peer.peer_network.otdavat_zadachi_sosedyam_mozhet_vladelet'));
@@ -315,10 +315,10 @@ final class PeerNetwork {
     }
 
     /**
-     * Calls a neighbour over a live connection with it, or by its card with its token from the vault.
+     * Calls a peer over a live connection with it, or by its card with its token from the vault.
      *
      * @param Closure(\Mercurius\Peer\A2aSocket): array<array-key, mixed> $over
-     * @param Closure(\OpenCCK\Domain\Peer\Peer, string): array<array-key, mixed> $direct
+     * @param Closure(\OpenCCK\Domain\Peer\OutboundPeer, string): array<array-key, mixed> $direct
      * @return array<array-key, mixed>
      */
     private function callPeer(string $peerName, Closure $over, Closure $direct): array {
@@ -335,7 +335,7 @@ final class PeerNetwork {
             $agentOwner = ($this->agentOwner)() ?? throw new DomainException(t('peer.peer_network.vladelets_ne_nayden'));
             $token = $this->vault->reveal($peer->secret, $agentOwner) ?? throw new DomainException(sprintf(t('peer.peer_network.net_tokena_soseda_sekret'), $peer->secret));
             /** @var array<array-key, mixed> */
-            return $this->followed($peer, static fn(\OpenCCK\Domain\Peer\Peer $p): array => $direct($p, $token));
+            return $this->followed($peer, static fn(\OpenCCK\Domain\Peer\OutboundPeer $p): array => $direct($p, $token));
         } catch (\RuntimeException $e) {
             throw new DomainException($e->getMessage());
         }
@@ -353,7 +353,7 @@ final class PeerNetwork {
     }
 
     /**
-     * Opens again the kept connections that dropped (the neighbour restarted, the network blinked, this agent was
+     * Opens again the kept connections that dropped (the peer restarted, the network blinked, this agent was
      * deployed). A failed try waits 30 s, then twice as long, up to 5 minutes. A live connection is kept alive by
      * WebSocket pings on both sides.
      *
@@ -425,8 +425,8 @@ final class PeerNetwork {
     }
 
     /**
-     * The key this agent presents to the neighbour from now on ('' — the main one); a new key is made. The neighbour's
-     * owner lets the new fingerprint in with /peer allow.
+     * The key this agent presents to the peer from now on ('' — the main one); a new key is made. The peer's
+     * owner lets the new fingerprint in with /peer pair.
      *
      * spec: brief/network.md#вход-по-websocket-и-несколько-ключей
      */
@@ -467,7 +467,7 @@ final class PeerNetwork {
         // spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — a revoked key does not stay on a connection already open
         foreach ($fingerprints as $fingerprint) {
             $this->links?->closeKey($fingerprint);
-            // spec: brief/network.md#принимающая-сторона — a revoked neighbour takes its provider of models with it
+            // spec: brief/network.md#принимающая-сторона — a revoked peer takes its provider of models with it
             $this->modelProviders?->removed($fingerprint);
             foreach ($this->revoked as $revoked) {
                 $revoked($fingerprint);
@@ -489,7 +489,7 @@ final class PeerNetwork {
         $this->revoked[] = $revoked;
     }
 
-    /** Removes a neighbour; the provider of its models goes with it. */
+    /** Removes a peer; the provider of its models goes with it. */
     public function removePeer(string $name): bool {
         $peer = $this->peers->peer($name);
         $fingerprint = $peer === null ? null : AgentIdentity::fingerprintOf($peer->publicKey);
@@ -505,7 +505,7 @@ final class PeerNetwork {
     }
 
     /**
-     * Who stops what a neighbour runs here when it leaves: its calls of the models given to it.
+     * Who stops what a peer runs here when it leaves: its calls of the models given to it.
      *
      * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
      * @param Closure(int): void $leaving
@@ -525,7 +525,7 @@ final class PeerNetwork {
         }
     }
 
-    /** The providers of the neighbours' models: a notice that a list changed reaches them. */
+    /** The providers of the peers' models: a notice that a list changed reaches them. */
     public function useModelProviders(\OpenCCK\App\Peer\Models\PeerModelProviders $providers): void {
         $this->modelProviders = $providers;
     }
@@ -535,14 +535,14 @@ final class PeerNetwork {
     }
 
     /**
-     * How the neighbour of a fingerprint is reached for its models: over a live connection, whichever side opened it,
+     * How the peer of a fingerprint is reached for its models: over a live connection, whichever side opened it,
      * or at its address with the token of its entrance. Over a connection it is always asked — an agent known only by
-     * its connection has no card here, a neighbour's card may be older than its models — and one that does not serve
+     * its connection has no card here, a peer's card may be older than its models — and one that does not serve
      * models answers with an error; at its address only a card that declares models is.
      *
      * spec: brief/network.md#принимающая-сторона
      * @return array{to: \Mercurius\Peer\PeerEndpoint|A2aSocket, token: string, name: string, declares: bool, http: bool}|null
-     *         null — not a neighbour, or one that cannot be reached now
+     *         null — not a peer, or one that cannot be reached now
      */
     public function reach(string $fingerprint): ?array {
         $peer = null;
@@ -555,7 +555,7 @@ final class PeerNetwork {
         $links = $this->links;
         $link = $links?->to($fingerprint);
         if ($links !== null && $link !== null) {
-            // spec: brief/network.md#методы-моделей-в-протоколе — the card kept here is the one read when the neighbour
+            // spec: brief/network.md#методы-моделей-в-протоколе — the card kept here is the one read when the peer
             //       was added and may predate its models; over a connection that proved the key it is asked all the same,
             //       and one that serves no models answers with an error
             $name = $peer?->name;
@@ -576,11 +576,11 @@ final class PeerNetwork {
     }
 
     /**
-     * The neighbours over HTTP that declare models: they send no notices, so their lists are read by the clock.
+     * The peers over HTTP that declare models: they send no notices, so their lists are read by the clock.
      *
      * @return list<string> their fingerprints
      */
-    public function modelNeighbours(): array {
+    public function modelPeers(): array {
         $list = [];
         foreach ($this->peers->peers() as $peer) {
             $fingerprint = AgentIdentity::fingerprintOf($peer->publicKey);
@@ -591,14 +591,14 @@ final class PeerNetwork {
         return $list;
     }
 
-    /** The models the neighbour gives this agent (ListModels). */
+    /** The models the peer gives this agent (ListModels). */
     public function modelList(string $fingerprint): \Mercurius\Peer\Models\PeerModelList {
         $reach = $this->reach($fingerprint) ?? throw new \Mercurius\Peer\Models\ModelCallError('network', null, null, null, t('peer.models.no_link'));
         return $this->client->models($reach['to'], $reach['token']);
     }
 
     /**
-     * Calls a model of the neighbour (CallModel).
+     * Calls a model of the peer (CallModel).
      *
      * @param array<string, mixed> $request
      * @param list<string> $path
@@ -610,7 +610,7 @@ final class PeerNetwork {
     }
 
     /**
-     * What this agent spent at the neighbour in a period (ModelUsage).
+     * What this agent spent at the peer in a period (ModelUsage).
      *
      * @return array<array-key, mixed>
      */
@@ -625,7 +625,7 @@ final class PeerNetwork {
     }
 
     /**
-     * The state of a long call of a model of the neighbour (GetModelCall).
+     * The state of a long call of a model of the peer (GetModelCall).
      *
      * @return array<array-key, mixed>
      * @throws \Mercurius\Peer\Models\ModelCallError
@@ -636,10 +636,10 @@ final class PeerNetwork {
     }
 
     /**
-     * Gives a file of a call to the neighbour ahead of the call (PutFilePart over a connection, a stream over HTTP).
+     * Gives a file of a call to the peer ahead of the call (PutFilePart over a connection, a stream over HTTP).
      *
      * spec: brief/network.md#виды-моделей-и-файлы-соседа
-     * @return string the number the neighbour gave the file
+     * @return string the number the peer gave the file
      * @throws \Mercurius\Peer\Models\ModelCallError
      */
     public function putFile(string $fingerprint, string $path, string $name, string $mime, ?int $max, ?\Amp\Cancellation $cancellation = null): string {
@@ -648,7 +648,7 @@ final class PeerNetwork {
     }
 
     /**
-     * Takes a file a call of the neighbour made, written to $toPath as it comes.
+     * Takes a file a call of the peer made, written to $toPath as it comes.
      *
      * spec: brief/network.md#виды-моделей-и-файлы-соседа
      * @throws \Mercurius\Peer\Models\ModelCallError
@@ -658,7 +658,7 @@ final class PeerNetwork {
         $this->client->getFile($reach['to'], $reach['token'], $id, $toPath, $max, $cancellation);
     }
 
-    /** A neighbour: its card is fetched, its public key pinned; the token of its entrance is a vault secret by name. */
+    /** A peer: its card is fetched, its public key pinned; the token of its entrance is a vault secret by name. */
     public function add(Member $agentOwner, string $name, string $url, string $secret, string $key = ''): string {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
             throw new DomainException(t('peer.peer_network.imya_soseda_latinitsa_tsifry_defis'));
@@ -693,7 +693,7 @@ final class PeerNetwork {
 
     /**
      * Waits up to $seconds for the end of a task given with $wait: its state and answer, or null when it did not end
-     * in time; then the answer comes to the chat as for any task. Asks the neighbour every few seconds meanwhile.
+     * in time; then the answer comes to the chat as for any task. Asks the peer every few seconds meanwhile.
      *
      * spec: brief/network.md#вызов-и-раздача-соседям — peer_call and peer_orchestrate wait for the answer
      * ref: references/hermes-agent/plugins/platforms/a2a/tools.py@e96221fa:L95-L128, L172-L196 (a2a_call) — one call
@@ -730,7 +730,7 @@ final class PeerNetwork {
     }
 
     /**
-     * Gives a task to a neighbour and returns at once; the result comes later — or, with $wait, to outcome().
+     * Gives a task to a peer and returns at once; the result comes later — or, with $wait, to outcome().
      *
      * @param list<string> $path the chain the current run came by (empty — from a person)
      * @param list<array{name: string, bytes: string}> $files
@@ -754,7 +754,7 @@ final class PeerNetwork {
             throw new DomainException(t('peer.peer_network.otdavat_zadachi_sosedyam_mozhet_vladelet'));
         }
         $messageId = 'msg-' . bin2hex(random_bytes(8));
-        // the path of a task from a neighbour already ends with this instance: it is in the chain once
+        // the path of a task from a peer already ends with this instance: it is in the chain once
         // spec: brief/network.md#одно-соединение-и-агент-без-адреса — without an address, the fingerprint of the main key
         $me = $this->self !== '' ? $this->self : 'key:' . $this->identity->fingerprint();
         $path = end($path) === $me ? $path : [...$path, $me];
@@ -770,7 +770,7 @@ final class PeerNetwork {
         } else {
             $agentOwner = ($this->agentOwner)() ?? throw new DomainException(t('peer.peer_network.vladelets_ne_nayden'));
             $token = $this->vault->reveal($peer->secret, $agentOwner) ?? throw new DomainException(sprintf(t('peer.peer_network.net_tokena_soseda_sekret'), $peer->secret));
-            $remote = $this->followed($peer, fn(\OpenCCK\Domain\Peer\Peer $p): array => $this->client->send($p, $token, $messageId, SecretMasker::forAgents($task), $depth + 1, $path, null, $files, $contextId, $lead));
+            $remote = $this->followed($peer, fn(\OpenCCK\Domain\Peer\OutboundPeer $p): array => $this->client->send($p, $token, $messageId, SecretMasker::forAgents($task), $depth + 1, $path, null, $files, $contextId, $lead));
         }
         $remoteId = A2aClient::taskId($remote) ?? throw new DomainException(t('peer.peer_network.sosed_ne_vernul_nomer_zadachi'));
         $state = A2aClient::state($remote);
@@ -791,12 +791,12 @@ final class PeerNetwork {
     }
 
     /** One pass over open outgoing tasks. */
-    /** A task the neighbour has not ended in this long is closed as failed: two hours. */
+    /** A task the peer has not ended in this long is closed as failed: two hours. */
     public const DEADLINE = 7200;
 
     /**
      * One pass over open outgoing tasks: those past the deadline end as failed, the longest unread are read, all at
-     * once, so a neighbour that does not answer holds nobody else.
+     * once, so a peer that does not answer holds nobody else.
      *
      * spec: brief/network.md#вызов-и-раздача-соседям — the deadline of a task and the reading by when it was read last
      * ref: references/hermes-agent/plugins/platforms/a2a/adapter.py@e96221fa:L66-L71, L379-L396 — a reply deadline and a
@@ -822,7 +822,7 @@ final class PeerNetwork {
     }
 
     /**
-     * The leader stops a task it gave: CancelTask to the neighbour, the task ends as canceled here. Null when done,
+     * The leader stops a task it gave: CancelTask to the peer, the task ends as canceled here. Null when done,
      * else why not.
      *
      * spec: brief/network.md#вызов-и-раздача-соседям — the leader cancels a task (CancelTask)
@@ -844,11 +844,11 @@ final class PeerNetwork {
                 $agentOwner = ($this->agentOwner)();
                 $token = $agentOwner === null ? null : $this->vault->reveal($peer->secret, $agentOwner);
                 if ($token !== null) {
-                    $this->followed($peer, fn(\OpenCCK\Domain\Peer\Peer $p): array => $this->client->cancel($p, $token, $out->remoteId));
+                    $this->followed($peer, fn(\OpenCCK\Domain\Peer\OutboundPeer $p): array => $this->client->cancel($p, $token, $out->remoteId));
                 }
             }
         } catch (Throwable $e) {
-            // the neighbour may be gone or the task ended there: here it ends anyway
+            // the peer may be gone or the task ended there: here it ends anyway
             $this->logger->notice('A2A cancel not delivered', ['task' => $id, 'error' => $e->getMessage()]);
         }
         $this->finish($out, A2aTask::CANCELED, t('peer.peer_network.canceled_by_leader'));
@@ -892,7 +892,7 @@ final class PeerNetwork {
             return;
         }
         try {
-            $task = $this->followed($peer, fn(\OpenCCK\Domain\Peer\Peer $p): array => $this->client->get($p, $token, $out->remoteId));
+            $task = $this->followed($peer, fn(\OpenCCK\Domain\Peer\OutboundPeer $p): array => $this->client->get($p, $token, $out->remoteId));
         } catch (Throwable $e) {
             $this->logger->notice('A2A poll failed', ['task' => $out->id, 'error' => $e->getMessage()]);
             return;
@@ -905,8 +905,8 @@ final class PeerNetwork {
     }
 
     /**
-     * What the neighbour said it spent on the task (`metadata.mercurius` of the task: its run, tokens, USD): kept with
-     * the task, so the leader's trace shows it in the same unit. A neighbour that says nothing spent unknown.
+     * What the peer said it spent on the task (`metadata.mercurius` of the task: its run, tokens, USD): kept with
+     * the task, so the leader's trace shows it in the same unit. A peer that says nothing spent unknown.
      *
      * spec: brief/network.md#как-сделано-связь-двух-агентов — the spend of the follower in the leader's trace
      * @param array<array-key, mixed> $task
@@ -922,15 +922,15 @@ final class PeerNetwork {
     }
 
     /**
-     * The files of the neighbour's answer: taken from it over the connection (GetFile) or by GET /a2a/files, or as bytes
+     * The files of the peer's answer: taken from it over the connection (GetFile) or by GET /a2a/files, or as bytes
      * in the answer. A file that does not come is skipped and logged.
      *
-     * spec: brief/internet.md#между-агентами — the answer of a neighbour with files
+     * spec: brief/internet.md#между-агентами — the answer of a peer with files
      *
      * @param array<array-key, mixed> $task
      * @return list<array{name: string, bytes: string}>
      */
-    private function answerFiles(OutgoingA2aTask $out, array $task, ?A2aSocket $link, ?\OpenCCK\Domain\Peer\Peer $peer, #[\SensitiveParameter] ?string $token): array {
+    private function answerFiles(OutgoingA2aTask $out, array $task, ?A2aSocket $link, ?\OpenCCK\Domain\Peer\OutboundPeer $peer, #[\SensitiveParameter] ?string $token): array {
         $files = [];
         foreach (A2aClient::answerFiles($task) as $file) {
             try {
@@ -956,14 +956,14 @@ final class PeerNetwork {
     }
 
     /**
-     * A call to the neighbour; when it has moved to another transport, its card is read again and the call repeated
-     * once. The card is taken only with the key pinned for the neighbour: a card with another key is someone else.
+     * A call to the peer; when it has moved to another transport, its card is read again and the call repeated
+     * once. The card is taken only with the key pinned for the peer: a card with another key is someone else.
      *
      * @template T
-     * @param Closure(\OpenCCK\Domain\Peer\Peer): T $call
+     * @param Closure(\OpenCCK\Domain\Peer\OutboundPeer): T $call
      * @return T
      */
-    private function followed(\OpenCCK\Domain\Peer\Peer $peer, Closure $call): mixed {
+    private function followed(\OpenCCK\Domain\Peer\OutboundPeer $peer, Closure $call): mixed {
         try {
             return $call($peer);
         } catch (A2aMoved) {
@@ -972,7 +972,7 @@ final class PeerNetwork {
                 throw new DomainException(t('peer.a2a_client.otvet_podpisan_ne_klyuchom_etogo'));
             }
             $this->peers->addPeer($peer->name, $peer->url, $peer->secret, $peer->publicKey, $card, $peer->identity);
-            $this->logger->info('Neighbour card read again', ['peer' => $peer->name, 'transport' => A2aClient::transport($this->peers->peer($peer->name) ?? $peer)]);
+            $this->logger->info('Peer card read again', ['peer' => $peer->name, 'transport' => A2aClient::transport($this->peers->peer($peer->name) ?? $peer)]);
             return $call($this->peers->peer($peer->name) ?? $peer);
         }
     }
@@ -998,7 +998,7 @@ final class PeerNetwork {
             return;
         }
         if ($out->messenger !== A2aServer::MESSENGER) {
-            // A task given from a task of a neighbour has no chat: its result stays in that conversation.
+            // A task given from a task of a peer has no chat: its result stays in that conversation.
             $this->messenger->send(new OutgoingMessage($out->chatId, SecretMasker::mask(mb_substr($text, 0, 3800))));
             // spec: brief/internet.md#между-агентами — the files of the answer come to the chat as files of their kind
             foreach ($files as $file) {
@@ -1054,7 +1054,7 @@ final class PeerNetwork {
             $lines[] = sprintf('• %s — %s%s%s', $k['name'], $k['fingerprint'], $k['revoked'] ? t('peer.peer_network.otozvan') : '', isset($hidden[$k['name']]) ? t('peer.peer_network.hidden') : '');
         }
         if ($keys === []) {
-            $lines[] = t('peer.peer_network.net_peer_allow_imya_otpechatok');
+            $lines[] = t('peer.peer_network.net_peer_pair_imya_otpechatok');
         }
         return implode("\n", $lines);
     }
@@ -1071,8 +1071,8 @@ final class PeerNetwork {
     }
 
     /**
-     * The folder for the files of an answer: inbox/<neighbour>-<our number of the task>. Our own number, not the one
-     * the neighbour gave: what the neighbour says is never made a path here.
+     * The folder for the files of an answer: inbox/<peer>-<our number of the task>. Our own number, not the one
+     * the peer gave: what the peer says is never made a path here.
      *
      * spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — files of an answer stay in the inbox of their task
      */
@@ -1081,7 +1081,7 @@ final class PeerNetwork {
     }
 
     /**
-     * Keeps the files of an answer in inbox/<neighbour>-<task>/ of the sandbox of the one who gave the task; returns the lines for
+     * Keeps the files of an answer in inbox/<peer>-<task>/ of the sandbox of the one who gave the task; returns the lines for
      * the conversation ('' — no files).
      *
      * @param list<array{name: string, bytes: string}> $files

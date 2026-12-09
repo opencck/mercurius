@@ -44,7 +44,7 @@ final class MetricsText {
         private readonly ?\Closure $mcp = null,
         /**
          * @var (\Closure(): array{calls: list<array{state: string, error: ?string, calls: int, tokens: int}>, refusals: array<string, int>})|null
-         *      the calls of the models given to neighbours and the refusals by reason
+         *      the calls of the models given to peers and the refusals by reason
          */
         private readonly ?\Closure $given = null,
         /** @var (\Closure(): array{status: array<string, int>, online: int})|null machines kept by state and those on the line */
@@ -151,7 +151,7 @@ final class MetricsText {
     }
 
     /**
-     * The models given to neighbours: calls by state and failure, their tokens, refusals by reason.
+     * The models given to peers: calls by state and failure, their tokens, refusals by reason.
      *
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа
      * @param list<string> $out
@@ -165,17 +165,20 @@ final class MetricsText {
         if ($given === null || ($given['calls'] === [] && $given['refusals'] === [])) {
             return;
         }
-        self::head($out, 'mercurius_given_model_calls_total', 'counter', 'Calls of the models given to neighbours by state and failure');
-        $tokens = 0;
-        foreach ($given['calls'] as $row) {
-            $out[] = self::line('mercurius_given_model_calls_total', ['state' => $row['state'], 'error' => $row['error'] ?? ''], $row['calls']);
-            $tokens += $row['tokens'];
-        }
-        self::head($out, 'mercurius_given_model_tokens_total', 'counter', 'Tokens of the calls of the models given to neighbours');
-        $out[] = self::line('mercurius_given_model_tokens_total', [], $tokens);
-        self::head($out, 'mercurius_given_model_refusals_total', 'counter', 'Calls of neighbours refused before a model was called, by reason, since the start');
-        foreach ($given['refusals'] as $reason => $count) {
-            $out[] = self::line('mercurius_given_model_refusals_total', ['reason' => $reason], $count);
+        $tokens = array_sum(array_column($given['calls'], 'tokens'));
+        // the old names are served next to the new ones for one release
+        foreach (['mercurius_shared_model', 'mercurius_given_model'] as $prefix) {
+            $old = $prefix === 'mercurius_given_model' ? 'Deprecated name: ' : '';
+            self::head($out, $prefix . '_calls_total', 'counter', $old . 'Calls of the models shared with peers by state and failure');
+            foreach ($given['calls'] as $row) {
+                $out[] = self::line($prefix . '_calls_total', ['state' => $row['state'], 'error' => $row['error'] ?? ''], $row['calls']);
+            }
+            self::head($out, $prefix . '_tokens_total', 'counter', $old . 'Tokens of the calls of the models shared with peers');
+            $out[] = self::line($prefix . '_tokens_total', [], $tokens);
+            self::head($out, $prefix . '_refusals_total', 'counter', $old . 'Calls of peers refused before a model was called, by reason, since the start');
+            foreach ($given['refusals'] as $reason => $count) {
+                $out[] = self::line($prefix . '_refusals_total', ['reason' => $reason], $count);
+            }
         }
     }
 

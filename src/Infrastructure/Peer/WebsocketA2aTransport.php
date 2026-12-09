@@ -18,7 +18,7 @@ use Throwable;
 final class WebsocketA2aTransport implements A2aTransport {
     public const FRAME_MAX = 262_144;
 
-    /** bytes in a message after the handshake: files as bytes (base64 and JSON of 20 MB) or a call of a model of a neighbour */
+    /** bytes in a message after the handshake: files as bytes (base64 and JSON of 20 MB) or a call of a model of a peer */
     public const FILES_MAX = 28_000_000;
     /** the handshake takes two frames each way: until then a frame is small whoever the other side is */
     private const HANDSHAKE_FRAMES = 2;

@@ -6,17 +6,17 @@ namespace OpenCCK\Test\Unit\App\Peer;
 
 use Mercurius\Peer\A2aLinks;
 use Mercurius\Peer\Mcp\EventBuffer;
-use OpenCCK\App\Peer\AgentListeners;
+use OpenCCK\App\Peer\KeyListeners;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The sessions of the entrance /mcp hear the notifications of their key, as a live connection of a neighbour does.
+ * The sessions of the entrance /mcp hear the notifications of their key, as a live connection of a peer does.
  *
  * spec: brief/network.md#как-устроен-вход-mcp
  */
-final class AgentListenersTest extends TestCase {
+final class KeyListenersTest extends TestCase {
     public function testANoticeOfAKeyReachesEachOfItsSessionsAndNoOther(): void {
-        $listeners = new AgentListeners();
+        $listeners = new KeyListeners();
         $one = new EventBuffer();
         $two = new EventBuffer();
         $other = new EventBuffer();
@@ -33,7 +33,7 @@ final class AgentListenersTest extends TestCase {
     }
 
     public function testOnlyTheNoticesAClientReadsAreKept(): void {
-        $listeners = new AgentListeners();
+        $listeners = new KeyListeners();
         $buffer = new EventBuffer();
         $listeners->listen('SHA256:aa', $buffer);
 
@@ -45,7 +45,7 @@ final class AgentListenersTest extends TestCase {
     }
 
     public function testAForgottenSessionHearsNothing(): void {
-        $listeners = new AgentListeners();
+        $listeners = new KeyListeners();
         $buffer = new EventBuffer();
         $id = $listeners->listen('SHA256:aa', $buffer);
         $listeners->forget($id);
@@ -55,7 +55,7 @@ final class AgentListenersTest extends TestCase {
     }
 
     public function testDeliverReachesTheSessionsEvenWithoutALiveConnection(): void {
-        $listeners = new AgentListeners();
+        $listeners = new KeyListeners();
         $buffer = new EventBuffer();
         $listeners->listen('SHA256:aa', $buffer);
 

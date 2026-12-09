@@ -15,7 +15,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use function Mercurius\I18n\t;
 
 /**
- * Stops a task this agent gave a neighbour: the neighbour gets CancelTask, the task ends as canceled here.
+ * Stops a task this agent gave a peer: the peer gets CancelTask, the task ends as canceled here.
  *
  * spec: brief/network.md#вызов-и-раздача-соседям — the leader cancels a task
  * ref: references/hermes-agent/plugins/platforms/a2a/adapter.py@e96221fa:L802-L812 (CancelTask) — the side that does the

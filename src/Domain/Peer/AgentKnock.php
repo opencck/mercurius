@@ -10,7 +10,7 @@ namespace OpenCCK\Domain\Peer;
  *
  * spec: brief/network.md#незнакомый-агент-стучится
  */
-final class AgentRequest {
+final class AgentKnock {
     public const PENDING = 'pending';
     public const ALLOWED = 'allowed';
     public const REJECTED = 'rejected';

@@ -137,7 +137,7 @@ final class A2aFiles {
     }
 
     /**
-     * A multipart/form-data body of files, for an upload to a neighbour.
+     * A multipart/form-data body of files, for an upload to a peer.
      *
      * @param list<array{name: string, bytes: string, mediaType?: string}> $files
      * @return array{string, string} [content type, body]

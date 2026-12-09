@@ -8,7 +8,7 @@ use Mercurius\Peer\Mcp\EventBuffer;
 use Mercurius\Peer\Mcp\NetworkTools;
 use OpenCCK\App\Mcp\Http\LocalLink;
 use OpenCCK\App\Mcp\Http\McpSessions;
-use OpenCCK\App\Peer\AgentListeners;
+use OpenCCK\App\Peer\KeyListeners;
 use OpenCCK\Test\Support\Json;
 use PHPUnit\Framework\TestCase;
 
@@ -20,11 +20,11 @@ use PHPUnit\Framework\TestCase;
  */
 final class McpSessionsTest extends TestCase {
     private int $now = 1_000;
-    private AgentListeners $listeners;
+    private KeyListeners $listeners;
     private McpSessions $sessions;
 
     protected function setUp(): void {
-        $this->listeners = new AgentListeners();
+        $this->listeners = new KeyListeners();
         $this->sessions = new McpSessions(
             static fn(int $member, string $fingerprint, EventBuffer $events): NetworkTools => new NetworkTools(
                 new LocalLink(static fn(array $r): array => [200, ['jsonrpc' => '2.0', 'id' => 1, 'result' => []]], static fn(string $id): ?array => null, static fn(): array => []),

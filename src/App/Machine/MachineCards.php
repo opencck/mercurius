@@ -26,7 +26,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/connections.md#регистрация-машины
  * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — a newcomer waits for the owner's approval; as
- *      AgentRequests, a button in the owner's chat instead of a code typed back
+ *      AgentKnocks, a button in the owner's chat instead of a code typed back
  */
 final class MachineCards implements CallbackHandler, TakesOwnPresses {
     public const PREFIX = 'ma';

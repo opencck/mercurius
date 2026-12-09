@@ -10,8 +10,8 @@ use Mercurius\Peer\Models\PeerModelList;
 use OpenCCK\Domain\Repository\PeerModelRepository;
 
 /**
- * spec: brief/network.md#принимающая-сторона — the lists of the neighbours' models, kept for a restart. A row is read
- * back through the parser of the protocol: what the base holds came from a neighbour.
+ * spec: brief/network.md#принимающая-сторона — the lists of the peers' models, kept for a restart. A row is read
+ * back through the parser of the protocol: what the base holds came from a peer.
  */
 final class PostgresPeerModelRepository implements PeerModelRepository {
     public function __construct(private readonly PostgresLink $db) {}

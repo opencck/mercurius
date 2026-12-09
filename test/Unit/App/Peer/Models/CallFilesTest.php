@@ -262,7 +262,7 @@ final class CallFilesTest extends AsyncTestCase {
         self::assertNull($files->file(1, $id));
     }
 
-    public function testFileNameFromNeighbourIsNotAPath(): void {
+    public function testFileNameFromPeerIsNotAPath(): void {
         $files = $this->files();
         $id = self::id($files->part(1, self::part(null, 0, true, 'x', 1, '../../etc/passwd')));
         $file = $files->file(1, $id);

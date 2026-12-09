@@ -21,7 +21,7 @@ use RuntimeException;
 use function Mercurius\I18n\t;
 
 /**
- * Gives a task to a neighbouring agent over A2A and returns at once; the answer comes to this chat later, as data.
+ * Gives a task to a peer over A2A and returns at once; the answer comes to this chat later, as data.
  *
  * spec: brief/network.md#как-сделано-связь-двух-агентов — a remote agent as a subagent; remote delegation is always in the background
  */
@@ -73,7 +73,7 @@ final class PeerDelegateTool implements Tool, ReadsOutside {
         $peer = Args::string($args, 'peer');
         $task = trim(Args::string($args, 'task') ?? '');
         if ($peer === null) {
-            // a task without a neighbour is a mistake, not a question who is there: said so, or the model calls again
+            // a task without a peer is a mistake, not a question who is there: said so, or the model calls again
             // spec: brief/network.md#справочник-сети — the owner sees all, as in /peers; others the names, not where tokens lie
             $names = implode(', ', $this->network->names());
             $listing = $context->member->isAgentOwner() ? $this->network->text() : sprintf(t('tool.peer_delegate.names'), $names === '' ? '—' : $names);
@@ -83,7 +83,7 @@ final class PeerDelegateTool implements Tool, ReadsOutside {
             return ToolResult::error(t('tool.peer_delegate.nuzhna_zadacha_task'));
         }
         $meta = $this->conversations->meta($context->conversationId) ?? throw new DomainException(t('tool.peer_delegate.beseda_ne_naydena'));
-        // A run that is itself a task from a neighbour carries its chain on.
+        // A run that is itself a task from a peer carries its chain on.
         $parent = $this->network->parentTask($context->runId, $meta->messenger);
         $contextId = PeerCallTool::replyContext($this->peers, $context, $peer, Args::int($args, 'reply_to'));
         if ($contextId === false) {

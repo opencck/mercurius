@@ -137,7 +137,7 @@ final class ProjectEventsTest extends AsyncTestCase {
         self::assertStringNotContainsString('hunter2secret', json_encode($this->pushed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
-    public function testANeighbourSubscribedToATopicHearsItAndNothingOfOtherPlaces(): void {
+    public function testAPeerSubscribedToATopicHearsItAndNothingOfOtherPlaces(): void {
         // spec: brief/network.md#потоки-мест-для-агентов
         $streams = new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository();
         $this->events->useStreams($streams);
@@ -166,7 +166,7 @@ final class ProjectEventsTest extends AsyncTestCase {
         self::assertCount(1, $this->pushed(), 'taken back: the subscription ended at once');
     }
 
-    public function testTheAgentOwnerGivesANeighbourTheStreamOfThePrivateChat(): void {
+    public function testTheAgentOwnerGivesAPeerTheStreamOfThePrivateChat(): void {
         // spec: brief/network.md#потоки-мест-для-агентов
         $streams = new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository();
         $this->events->useStreams($streams);

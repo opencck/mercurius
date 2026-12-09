@@ -39,7 +39,7 @@ use function Amp\async;
 use function Mercurius\I18n\t;
 
 /**
- * The side that takes tasks from neighbouring agents over A2A v1.0 (JSON-RPC). The entrance needs the token of this
+ * The side that takes tasks from peers over A2A v1.0 (JSON-RPC). The entrance needs the token of this
  * instance (A2A_TOKEN); who speaks is known by the ECDSA key that signs each request (method, path, time, a one-time
  * number, the hash of the body), and the owner lets an agent in by the fingerprint of its key. A known agent is a
  * member of kind agent with its own policy; its task runs under that policy, approvals go to this agent's owner,
@@ -78,7 +78,7 @@ final class A2aServer implements ChatlessRuns {
         'GetTask' => ['get', true], 'tasks/get' => ['get', false],
         'CancelTask' => ['cancel', true], 'tasks/cancel' => ['cancel', false],
         'GetExtendedAgentCard' => ['extended', true], 'agent/getAuthenticatedExtendedCard' => ['extended', false],
-        // spec: brief/internet.md#между-агентами — a file of an answer over a connection, when the neighbour has no address
+        // spec: brief/internet.md#между-агентами — a file of an answer over a connection, when the peer has no address
         'GetFile' => ['file', true],
         // spec: brief/network.md#слежение-за-проектом — the projects an agent may work with, as channels
         'ListProjects' => ['projects', true],
@@ -103,7 +103,7 @@ final class A2aServer implements ChatlessRuns {
     private ?\OpenCCK\App\Peer\Models\PeerModelServer $models = null;
 
     /**
-     * The models this agent gives to neighbours. Their calls have their own limits (calls a minute, at once, money):
+     * The models this agent gives to peers. Their calls have their own limits (calls a minute, at once, money):
      * the limit of tasks does not count them.
      *
      * spec: brief/network.md#отдающая-сторона
@@ -405,7 +405,7 @@ final class A2aServer implements ChatlessRuns {
     private array $hits = [];
     /** @var array<string, DeferredCancellation> */
     private array $cancels = [];
-    /** @var array<int, true> runs whose neighbours answered while the run still worked: they sum up when it ends */
+    /** @var array<int, true> runs whose peers answered while the run still worked: they sum up when it ends */
     private array $answered = [];
     /** @var Closure(): DateTimeImmutable */
     private readonly Closure $now;
@@ -428,14 +428,14 @@ final class A2aServer implements ChatlessRuns {
         private readonly AgentIdentity $identity,
         #[SensitiveParameter] private readonly string $token,
         ?Closure $now = null,
-        /** ws — neighbours connect by WebSocket (/a2a/ws) and prove their keys once; http — POST /a2a, every request signed */
+        /** ws — peers connect by WebSocket (/a2a/ws) and prove their keys once; http — POST /a2a, every request signed */
         public readonly string $transport = 'http',
         /** the live connections: an incoming one is listed here once the agent proved its key */
         private readonly ?A2aLinks $links = null,
-        /** files a neighbour sends go into the sandbox home of its agent; null — they are not kept */
+        /** files a peer sends go into the sandbox home of its agent; null — they are not kept */
         private readonly ?\OpenCCK\App\Agent\Sandbox\Sandbox $sandbox = null,
-        /** an unknown agent that proved its key is shown to the owner; null — it is only told to ask for /peer allow */
-        private readonly ?AgentRequests $requests = null,
+        /** an unknown agent that proved its key is shown to the owner; null — it is only told to ask for /peer pair */
+        private readonly ?AgentKnocks $requests = null,
         /** files between agents: uploads, references, answers; null — only bytes in parts, up to 5 MB */
         private readonly ?A2aFiles $files = null,
         /** @var (Closure(int): ?float)|null the cost of a run in USD, for the leader's trace; null — not reported */
@@ -447,7 +447,7 @@ final class A2aServer implements ChatlessRuns {
     }
 
     /**
-     * Whether neighbours may connect here: an address and an entrance token. Without them the agent still serves
+     * Whether peers may connect here: an address and an entrance token. Without them the agent still serves
      * whatever comes over the connections it opened.
      *
      * spec: brief/network.md#одно-соединение-и-агент-без-адреса
@@ -467,11 +467,11 @@ final class A2aServer implements ChatlessRuns {
     }
 
     /**
-     * Who answers requests a neighbour sends back on a connection this agent opened. Checked on every request: the
-     * agent of that key, if this agent's owner let it in; otherwise the neighbour knocks (the owner gets a card) and is
+     * Who answers requests a peer sends back on a connection this agent opened. Checked on every request: the
+     * agent of that key, if this agent's owner let it in; otherwise the peer knocks (the owner gets a card) and is
      * refused — once the owner lets it in, the same connection carries its tasks, no reconnecting.
      *
-     * spec: brief/network.md#незнакомый-агент-стучится — a neighbour on my connection knocks too
+     * spec: brief/network.md#незнакомый-агент-стучится — a peer on my connection knocks too
      * ref: references/hermes-agent/plugins/platforms/a2a/security.py@e96221fa:L121-L129 — hermes keeps whom it calls and
      *      whom it serves apart (trusted_peers); here too, and the owner adds to the second list with a card
      *
@@ -555,7 +555,7 @@ final class A2aServer implements ChatlessRuns {
     }
 
     /**
-     * One WebSocket connection of a neighbour (its entrance token was checked before the upgrade): the handshake proves
+     * One WebSocket connection of a peer (its entrance token was checked before the upgrade): the handshake proves
      * whose key it is, then each frame is a JSON-RPC request answered on the same connection. A connection that does
      * not prove a known key in $timeout seconds is closed.
      *
@@ -651,7 +651,7 @@ final class A2aServer implements ChatlessRuns {
      */
     private function unknown(string $fingerprint, string $name, string $url, string $transport): string {
         return $this->requests?->knock($fingerprint, mb_substr($name, 0, 100), mb_substr($url, 0, 300), $transport)
-            ?? 'unknown agent ' . $fingerprint . ': its owner lets it in with /peer allow';
+            ?? 'unknown agent ' . $fingerprint . ': its owner lets it in with /peer pair';
     }
 
     private function deny(A2aTransport $transport, string $why, ?int $code = null): void {
@@ -762,7 +762,7 @@ final class A2aServer implements ChatlessRuns {
     }
 
     /**
-     * Whether a card declares the models of the agent: a neighbour without the declaration is not asked for them.
+     * Whether a card declares the models of the agent: a peer without the declaration is not asked for them.
      *
      * spec: brief/network.md#методы-моделей-в-протоколе
      * @param array<array-key, mixed>|null $card untrusted
@@ -820,7 +820,7 @@ final class A2aServer implements ChatlessRuns {
         };
     }
 
-    /** Tasks that hang longer than an hour fail: the neighbour stops waiting. */
+    /** Tasks that hang longer than an hour fail: the peer stops waiting. */
     public function sweep(): int {
         $stale = $this->peers->stale(($this->now)()->modify(sprintf('-%d seconds', self::STALE_SECONDS)));
         foreach ($stale as $task) {
@@ -920,7 +920,7 @@ final class A2aServer implements ChatlessRuns {
             return;
         }
         // spec: brief/network.md#незнакомый-агент-стучится — who gave the task and how it came: the agent
-        //      must not take the neighbour for someone it should connect to
+        //      must not take the peer for someone it should connect to
         $this->transcript->appendUser($conversation, $run->id, sprintf(
             t('peer.a2a_server.zadacha_ot_agenta_po_seti'),
             $agent->displayName ?? t('peer.a2a_server.bez_imeni'),
@@ -973,7 +973,7 @@ final class A2aServer implements ChatlessRuns {
     }
 
     /**
-     * A neighbour answered a task that a task of this server gave it. When every task of that run has ended, a new run
+     * A peer answered a task that a task of this server gave it. When every task of that run has ended, a new run
      * in the same conversation reads the answers (they are already there as data) and its answer completes the task of
      * the leader. While the run still works, it sums up when it ends.
      *
@@ -1037,14 +1037,14 @@ final class A2aServer implements ChatlessRuns {
         }
     }
 
-    private ?AgentListeners $listeners = null;
+    private ?KeyListeners $listeners = null;
 
     /** spec: brief/network.md#как-устроен-вход-mcp — the sessions of /mcp hear the end of a task as a live connection does */
-    public function useListeners(AgentListeners $listeners): void {
+    public function useListeners(KeyListeners $listeners): void {
         $this->listeners = $listeners;
     }
 
-    /** Whether a run still waits for tasks it gave to neighbours. */
+    /** Whether a run still waits for tasks it gave to peers. */
     private function waiting(int $runId): bool {
         foreach ($this->peers->outgoingOfRun($runId) as $out) {
             if (!in_array($out['state'], A2aTask::TERMINAL, true)) {
@@ -1054,7 +1054,7 @@ final class A2aServer implements ChatlessRuns {
         return false;
     }
 
-    /** A new run that reads the answers of the neighbours and gives the result of the task; false when it did not start. */
+    /** A new run that reads the answers of the peers and gives the result of the task; false when it did not start. */
     private function sumUp(A2aTask $task, Member $agent, int $runId): bool {
         $previous = $this->runs->find($runId);
         if ($previous === null) {
@@ -1142,7 +1142,7 @@ final class A2aServer implements ChatlessRuns {
     }
 
     /**
-     * A file of an answer as bytes, for a neighbour that reads answers over a connection.
+     * A file of an answer as bytes, for a peer that reads answers over a connection.
      *
      * @param array<array-key, mixed> $params
      * @return array<string, mixed>
@@ -1157,7 +1157,7 @@ final class A2aServer implements ChatlessRuns {
     }
 
     /**
-     * Files the agent sends with send_file into the conversation of a task go with its answer to the neighbour who
+     * Files the agent sends with send_file into the conversation of a task go with its answer to the peer who
      * gave the task.
      *
      * spec: brief/internet.md#между-агентами — send_file without `to` in a conversation of an A2A task is the answer

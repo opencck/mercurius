@@ -13,7 +13,7 @@ use DateTimeImmutable;
  */
 interface TraceReportRepository {
     /**
-     * remoteTokens and remote — for a model of a neighbour: what the neighbour counted and what the calls cost it there
+     * remoteTokens and remote — for a model of a peer: what the peer counted and what the calls cost it there
      * (null — the price of a call was not told); this agent pays nothing for them.
      *
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа

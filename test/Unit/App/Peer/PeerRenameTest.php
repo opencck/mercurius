@@ -18,7 +18,7 @@ use OpenCCK\Test\Support\InMemorySecretRepository;
 use OpenCCK\Test\Support\InMemorySettingRepository;
 
 /**
- * The provider of a neighbour is named by the neighbour; renaming the neighbour renames the provider and every list
+ * The provider of a peer is named by the peer; renaming the peer renames the provider and every list
  * that names its models; the history keeps the old name.
  *
  * spec: brief/network.md#имена-моделей-соседа-и-псевдонимы
@@ -55,7 +55,7 @@ final class PeerRenameTest extends AsyncTestCase {
         self::assertNull($this->rename->providerOf(AgentIdentity::generate()->fingerprint()), 'an agent this one does not know');
     }
 
-    public function testTwoNeighboursWithOneNameAreToldApart(): void {
+    public function testTwoPeersWithOneNameAreToldApart(): void {
         $other = AgentIdentity::generate();
         $this->peers->allowKey(9, 'north', $other->fingerprint());
         $name = $this->rename->providerOf($other->fingerprint());
@@ -86,7 +86,7 @@ final class PeerRenameTest extends AsyncTestCase {
         self::assertSame('peer-south', $this->rename->providerOf($this->north->fingerprint()));
     }
 
-    /** spec: brief/network.md#принимающая-сторона — the provider of the neighbour's models follows the rename */
+    /** spec: brief/network.md#принимающая-сторона — the provider of the peer's models follows the rename */
     public function testRenameTellsTheProviders(): void {
         $told = [];
         $rename = new PeerRename($this->peers, $this->settings, $this->pauses, static function (string $fingerprint) use (&$told): void {
@@ -114,7 +114,7 @@ final class PeerRenameTest extends AsyncTestCase {
         self::assertNotNull($this->pauses->of('peer-south'));
         self::assertNull($this->pauses->of('peer-north'));
         self::assertNull($this->pauses->of('peer-north:opus'));
-        self::assertNotNull($this->pauses->of('peer-northern'), 'another neighbour keeps its pause');
+        self::assertNotNull($this->pauses->of('peer-northern'), 'another peer keeps its pause');
     }
 
     public function testTakenNameIsRefused(): void {

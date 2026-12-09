@@ -157,7 +157,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertSame(401, $this->authenticate($call, token: 'wrong')[1], 'the entrance needs the token from .env');
         [, $status, $why] = $this->authenticate($call, AgentIdentity::generate());
         self::assertSame(403, $status, 'a visitor key is not let in');
-        self::assertStringContainsString('/peer allow', $why);
+        self::assertStringContainsString('/peer pair', $why);
         self::assertSame(401, $this->authenticate($call, at: time() - A2aServer::CLOCK_SKEW - 5)[1], 'an old signature');
         $this->authenticate($call, nonce: 'nonce-used-once-000');
         self::assertSame(401, $this->authenticate($call, nonce: 'nonce-used-once-000')[1], 'a replay');
@@ -175,15 +175,15 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertSame(403, $this->authenticate($call)[1], 'a revoked agent no longer connects');
     }
 
-    public function testTheNumberOfATaskANeighbourGivesIsANumberNotAPath(): void {
+    public function testTheNumberOfATaskAPeerGivesIsANumberNotAPath(): void {
         // spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — files of an answer stay in the inbox of their task
         self::assertSame('task-8cb1b5099f171751', A2aClient::taskId(['id' => 'task-8cb1b5099f171751']));
         foreach (['../scripts', 'a/b', '..', '', str_repeat('x', 101), "a\nb"] as $id) {
             self::assertNull(A2aClient::taskId(['id' => $id]), $id);
         }
         self::assertNull(A2aClient::taskId(['id' => 42]));
-        $out = new \OpenCCK\Domain\Peer\OutgoingA2aTask(7, 'neighbour', '../x', 1, 'telegram', '1', 't', A2aTask::WORKING, null);
-        self::assertSame('inbox/neighbour-7', PeerNetwork::inboxOf($out), 'the path comes from our own number of the task');
+        $out = new \OpenCCK\Domain\Peer\OutgoingA2aTask(7, 'peer', '../x', 1, 'telegram', '1', 't', A2aTask::WORKING, null);
+        self::assertSame('inbox/peer-7', PeerNetwork::inboxOf($out), 'the path comes from our own number of the task');
     }
 
     public function testARequestSignedForAnotherInstanceIsRefused(): void {
@@ -197,7 +197,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertNotNull($agent, 'the same address in another spelling is the same instance');
     }
 
-    public function testANeighbourIsAddedOnlyWhenItsCardProvesTheKey(): void {
+    public function testAPeerIsAddedOnlyWhenItsCardProvesTheKey(): void {
         $this->follower(new ScriptedLlm([]));
         $leader = new AgentStack(new ScriptedLlm([]));
         $agentOwner = $leader->members->ensureAgentOwner('telegram', '7', 'Owner of leader');
@@ -224,7 +224,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         }
     }
 
-    public function testATaskOfANeighbourRunsUnderItsOwnAgentAndAnswersWithoutSecrets(): void {
+    public function testATaskOfAPeerRunsUnderItsOwnAgentAndAnswersWithoutSecrets(): void {
         $this->follower(new ScriptedLlm([ScriptedLlm::text('Готово. Ключ sk-or-v1-0123456789abcdef0123456789abcdef использовать нельзя.')]));
 
         $answer = $this->send('m1', 'Проверь, сколько будет 2+2');
@@ -248,7 +248,7 @@ final class AgentNetworkTest extends AsyncTestCase {
     /** spec: brief/network.md#как-устроен-вход-mcp — the end of a task reaches the sessions of /mcp of the key too */
     public function testTheEndOfATaskReachesTheSessionsOfMcpOfTheKey(): void {
         $this->follower(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
-        $listeners = new \OpenCCK\App\Peer\AgentListeners();
+        $listeners = new \OpenCCK\App\Peer\KeyListeners();
         $events = new \Mercurius\Peer\Mcp\EventBuffer();
         $listeners->listen($this->leaderKey->fingerprint(), $events);
         $this->server->useListeners($listeners);
@@ -312,7 +312,7 @@ final class AgentNetworkTest extends AsyncTestCase {
 
         $added = $network->add($agentOwner, 'follower', self::FOLLOWER, 'follower-entrance');
         self::assertStringContainsString($this->followerKey->fingerprint(), $added, 'the owner sees the key to compare');
-        self::assertStringContainsString('/peer allow <имя для меня> ' . $this->leaderKey->fingerprint(), $added);
+        self::assertStringContainsString('/peer pair <имя для меня> ' . $this->leaderKey->fingerprint(), $added);
 
         $leader->say('привет', '7');
         $conversation = $leader->conversations->openConversation($agentOwner->id, 'telegram', '7');
@@ -329,7 +329,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertStringContainsString('Париж', $sent);
         self::assertSame(A2aTask::COMPLETED, $leaderPeers->outgoing[1]->state ?? null);
         self::assertCount(1, $ended, 'the server of the leader learns the task ended');
-        // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the answer of a neighbour marks the next run of the conversation
+        // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the answer of a peer marks the next run of the conversation
         self::assertSame([[$conversation, 'agent:follower']], $tainted);
         self::assertSame(1, $ended[0]->leaderRun);
         $first = array_key_first($this->followerPeers->tasks);
@@ -455,7 +455,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         return [$tool, new ToolContext(41, $conversation, $agentOwner, new NullCancellation()), $network, $leaderPeers, $posts];
     }
 
-    /** spec: brief/network.md#сообщения-агента-в-места — the places of a neighbour, a message and a question there */
+    /** spec: brief/network.md#сообщения-агента-в-места — the places of a peer, a message and a question there */
     public function testTheLeaderListsPostsAndAsksInAPlaceOfTheFollower(): void {
         $this->follower(new ScriptedLlm([ScriptedLlm::text('Всё идёт по плану.')]));
         [$tool, $context, $network, $leaderPeers, $posts] = $this->placesAtTheFollower();
@@ -474,7 +474,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         $run = $this->follower->runs->find(1);
         self::assertNotNull($run, 'the question started the agent of the place');
         // spec: brief/network.md#сообщения-агента-в-места — the run in the place goes on with the chain of the question:
-        //      its own calls to neighbours cannot start a loop again from zero
+        //      its own calls to peers cannot start a loop again from zero
         $parent = $this->network($this->followerPeers, $this->follower, $this->followerKey, self::FOLLOWER, null)->parentTask($run->id, 'telegram');
         self::assertNotNull($parent, 'a run that answers a question carries its chain');
         self::assertStringStartsWith('ask-', $parent->contextId);
@@ -488,7 +488,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertStringContainsString('Всё идёт по плану.', (string) json_encode($this->follower->messenger->log, JSON_UNESCAPED_UNICODE), 'the answer is said in the place');
     }
 
-    /** spec: brief/network.md#сообщения-агента-в-места — a place the neighbour did not give is refused with why */
+    /** spec: brief/network.md#сообщения-агента-в-места — a place the peer did not give is refused with why */
     public function testAPlaceNotGivenIsRefused(): void {
         $this->follower(new ScriptedLlm([]));
         [$tool, $context] = $this->placesAtTheFollower();
@@ -498,12 +498,12 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertTrue($refused->isError);
         self::assertStringContainsString('ListPlaces', $refused->content);
         self::assertSame([], $this->follower->messenger->texts('send'));
-        self::assertTrue($tool->execute(['action' => 'post', 'peer' => 'nobody', 'place' => '-100500/7', 'text' => 'Привет'], $context)->isError, 'an unknown neighbour');
+        self::assertTrue($tool->execute(['action' => 'post', 'peer' => 'nobody', 'place' => '-100500/7', 'text' => 'Привет'], $context)->isError, 'an unknown peer');
         self::assertTrue($tool->execute(['action' => 'post', 'peer' => 'follower', 'text' => 'Привет'], $context)->isError, 'no place and no project');
     }
 
-    /** spec: brief/network.md#справочник-сети — the directory of a neighbour, asked by ListPeers: with the permission of its role only */
-    public function testTheDirectoryOfANeighbourIsAskedWithThePermissionOnly(): void {
+    /** spec: brief/network.md#справочник-сети — the directory of a peer, asked by ListPeers: with the permission of its role only */
+    public function testTheDirectoryOfAPeerIsAskedWithThePermissionOnly(): void {
         $this->follower(new ScriptedLlm([]));
         $this->server->useDirectory(new \OpenCCK\App\Peer\PeerDirectory(
             $this->followerPeers,
@@ -520,7 +520,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         $refused = $tool->execute(['peer' => 'follower'], $context);
-        self::assertTrue($refused->isError, 'the role the neighbour gave has no permission peers');
+        self::assertTrue($refused->isError, 'the role the peer gave has no permission peers');
         self::assertStringContainsString('peers', $refused->content);
 
         Role::define('scout', 'Разведчик', 50, [\OpenCCK\Domain\Entity\Permission::Tools, \OpenCCK\Domain\Entity\Permission::Peers]);
@@ -571,8 +571,8 @@ final class AgentNetworkTest extends AsyncTestCase {
         $tool = new PeerDelegateTool($network, new InMemoryPeerRepository(), $leader->conversations, $sandbox);
         $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true);
         $lost = $tool->execute(['task' => 'Сделай отчёт', 'files' => ['tables/data.csv']], new ToolContext(1, $conversation, $agentOwner, new NullCancellation(), $policy));
-        self::assertTrue($lost->isError, 'a task without a neighbour is an error, not the list of neighbours');
-        // spec: brief/network.md#справочник-сети — who is not an owner gets the names of neighbours, not where their tokens lie
+        self::assertTrue($lost->isError, 'a task without a peer is an error, not the list of peers');
+        // spec: brief/network.md#справочник-сети — who is not an owner gets the names of peers, not where their tokens lie
         $helper = $leader->members->createAgent('helper', \OpenCCK\Domain\Entity\Role::user());
         $named = $tool->execute([], new ToolContext(1, $conversation, $helper, new NullCancellation(), $policy));
         self::assertStringContainsString('follower', $named->content);

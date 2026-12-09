@@ -6,7 +6,7 @@ namespace OpenCCK\App\Agent\Model;
 
 /**
  * A module of this host that serves a model is a provider of it in the registry: seen in the list of providers, called
- * by `<module>:<model>`, given to neighbours like a model of any provider. While the module is down the provider stays
+ * by `<module>:<model>`, given to peers like a model of any provider. While the module is down the provider stays
  * known and is not called.
  *
  * spec: brief/internet.md#модуль-whisper-без-настройки

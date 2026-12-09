@@ -81,7 +81,7 @@ final class MediaModels {
     /**
      * A model of a provider with a key whose media go by the API of OpenAI: [provider, model, base, key]; a string —
      * why it cannot be called (the provider gives no such kind, or has no key); null — not such a model (OpenRouter,
-     * an own endpoint, an MCP, a neighbour, a bare author/slug).
+     * an own endpoint, an MCP, a peer, a bare author/slug).
      *
      * spec: brief/models.md#медиа-у-провайдеров-по-ключу
      *
@@ -149,7 +149,7 @@ final class MediaModels {
 
     /**
      * The models of the providers of the registry stand in the categories of media too: of MCP servers
-     * (`mcp-<entry>:<model>`) and of neighbours (`peer-<name>:<model>`).
+     * (`mcp-<entry>:<model>`) and of peers (`peer-<name>:<model>`).
      *
      * spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
      * spec: brief/network.md#виды-моделей-и-файлы-соседа
@@ -168,7 +168,7 @@ final class MediaModels {
         return null;
     }
 
-    /** Whether a model is of a provider of the registry (MCP or a neighbour), by the prefix of its name. */
+    /** Whether a model is of a provider of the registry (MCP or a peer), by the prefix of its name. */
     private static function ofRegistry(string $ref): bool {
         return McpMedia::ownsRef($ref) || str_starts_with($ref, \OpenCCK\App\Agent\Model\ProviderRegistry::PEER . '-');
     }
@@ -193,7 +193,7 @@ final class MediaModels {
             $this->logger->notice('A model of an MCP did not answer', ['model' => $ref, 'error' => mb_substr($e->getMessage(), 0, 200)]);
             return [null, [], $e->getMessage()];
         }
-        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what a neighbour paid is kept apart from the cost here
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what a peer paid is kept apart from the cost here
         $this->record($ref, $purpose, ['usage' => ['cost' => $answer['cost'], 'remote' => $answer['remote'] ?? null, 'prompt_tokens' => $answer['input'] ?? 0, 'completion_tokens' => $answer['output'] ?? 0]], null, $call, (int) round((microtime(true) - $started) * 1000.0));
         return [$answer['text'], $answer['files'], null];
     }

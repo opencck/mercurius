@@ -18,7 +18,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use function Mercurius\I18n\t;
 
 /**
- * The member the agent works for (a person or a neighbouring agent) lacks a tool the task needs: the agent asks the
+ * The member the agent works for (a person or a peer) lacks a tool the task needs: the agent asks the
  * owner for it with a card that names the tool and why. The owner's "yes" gives the tool for good (it is added to the
  * member's policy) and the run goes on with it; "no" is the answer.
  *

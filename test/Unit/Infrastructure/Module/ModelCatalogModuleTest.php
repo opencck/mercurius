@@ -44,7 +44,7 @@ final class ModelCatalogModuleTest extends AsyncTestCase {
 
     public function testChangedSetOfModelsIsTold(): void {
         // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a model left the catalog of a provider given
-        //       whole: the neighbours read their lists again; the same set tells nobody
+        //       whole: the peers read their lists again; the same set tells nobody
         $told = new \ArrayObject();
         $same = static fn(): array => [new ModelInfo('a/model', 'model', 1000, null, null)];
         $module = new ModelCatalogModule(['openrouter' => $same, 'other' => $this->fetch(...)], $this->stores, new NullLogger());

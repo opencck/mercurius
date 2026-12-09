@@ -96,7 +96,7 @@ final class Tracer implements AgentEvents {
                 costUsd: $cost,
                 costStatus: $costStatus,
                 error: $error,
-                // spec: brief/network.md#расход-и-стоимость-моделей-соседа — a model of a neighbour: what the call cost there, beside the 0 here
+                // spec: brief/network.md#расход-и-стоимость-моделей-соседа — a model of a peer: what the call cost there, beside the 0 here
                 attrs: ['purpose' => $purpose, 'finish' => $response?->finishReason->value, 'tool_calls' => $response === null ? 0 : count($response->toolCalls)]
                     + ($usage->remoteUsd === null ? [] : ['remote_usd' => $usage->remoteUsd]),
             ));

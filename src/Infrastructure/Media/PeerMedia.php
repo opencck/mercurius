@@ -22,15 +22,15 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * The models of media of neighbours, called by the tools of this agent as the models of any provider of the registry:
- * the files of a request go to the neighbour ahead of the call, the files of the result are taken from the neighbour
+ * The models of media of peers, called by the tools of this agent as the models of any provider of the registry:
+ * the files of a request go to the peer ahead of the call, the files of the result are taken from the peer
  * itself by their references — an address in an answer is never read. A video from a description is a long call: the
- * neighbour answers at once and is asked about it every 15 seconds, or sooner when it says the call ended, up to 15
- * minutes. The call costs nothing here; what it cost the neighbour is told apart.
+ * peer answers at once and is asked about it every 15 seconds, or sooner when it says the call ended, up to 15
+ * minutes. The call costs nothing here; what it cost the peer is told apart.
  *
  * spec: brief/network.md#виды-моделей-и-файлы-соседа
  * ref: references/hermes-agent/agent/video_gen_provider.py@e96221fa:L165 (_create_and_poll) — start, poll, a deadline;
- *      here the neighbour polls its provider and this side waits for its outcome
+ *      here the peer polls its provider and this side waits for its outcome
  */
 final class PeerMedia implements RegistryMedia {
     public const RESULT_MAX = 100_000_000;
@@ -38,7 +38,7 @@ final class PeerMedia implements RegistryMedia {
     private array $waiters = [];
 
     /**
-     * @param Closure(string): ?string $fingerprintOf the fingerprint of the neighbour of a provider; null — not a neighbour
+     * @param Closure(string): ?string $fingerprintOf the fingerprint of the peer of a provider; null — not a peer
      * @param Closure(string, string, string, string, array<string, mixed>, Cancellation, list<string>): array<array-key, mixed> $call
      *        CallModel: the fingerprint, the key of the call, the model, the kind, the request, the path of the call this
      *        one serves; its result
@@ -64,7 +64,7 @@ final class PeerMedia implements RegistryMedia {
         return str_starts_with($ref, PeerModelProviders::PREFIX);
     }
 
-    /** The neighbour said a call ended (ModelCallUpdate): its waiter asks now. */
+    /** The peer said a call ended (ModelCallUpdate): its waiter asks now. */
     public function updated(string $callKey): void {
         $waiter = $this->waiters[$callKey] ?? null;
         unset($this->waiters[$callKey]);
@@ -95,7 +95,7 @@ final class PeerMedia implements RegistryMedia {
             throw $e;
         } catch (ModelCallError $e) {
             $this->refused($e, $provider, $ref);
-            // the words of a neighbour are untrusted: they reach the owner cleaned
+            // the words of a peer are untrusted: they reach the owner cleaned
             throw new DomainException($provider . ': ' . \OpenCCK\App\Peer\Models\ChatWire::clean(mb_substr($e->getMessage(), 0, 300)));
         } catch (DomainException $e) {
             throw $e;
@@ -107,7 +107,7 @@ final class PeerMedia implements RegistryMedia {
         /** @var mixed $usd */
         $usd = $result['usd'] ?? null;
         $remote = (is_int($usd) || is_float($usd)) && is_finite((float) $usd) && $usd >= 0 ? (float) $usd : null;
-        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens the neighbour counted, kept here and passed on
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens the peer counted, kept here and passed on
         /** @var mixed $usage */
         $usage = $result['usage'] ?? null;
         $count = static function (string $name) use ($usage): int {
@@ -163,7 +163,7 @@ final class PeerMedia implements RegistryMedia {
     }
 
     /**
-     * Waits for a long call: a notice of the neighbour or the clock asks it again, until the deadline.
+     * Waits for a long call: a notice of the peer or the clock asks it again, until the deadline.
      *
      * @return array<array-key, mixed>
      */
@@ -195,7 +195,7 @@ final class PeerMedia implements RegistryMedia {
     }
 
     /**
-     * The files of the result, taken from the neighbour by their references; anything else is dropped.
+     * The files of the result, taken from the peer by their references; anything else is dropped.
      *
      * @param array<array-key, mixed> $result
      * @return list<array{name: string, type: string, bytes: string}>
@@ -237,7 +237,7 @@ final class PeerMedia implements RegistryMedia {
         return $files;
     }
 
-    /** A refusal of the neighbour stops what it names, as for its text models. */
+    /** A refusal of the peer stops what it names, as for its text models. */
     private function refused(ModelCallError $e, string $provider, string $ref): void {
         PeerChatClient::pauseOn($e, $this->pauses, $provider, $ref);
     }

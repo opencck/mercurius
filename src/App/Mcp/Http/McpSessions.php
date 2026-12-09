@@ -7,7 +7,7 @@ namespace OpenCCK\App\Mcp\Http;
 use Closure;
 use Mercurius\Peer\Mcp\EventBuffer;
 use Mercurius\Peer\Mcp\NetworkTools;
-use OpenCCK\App\Peer\AgentListeners;
+use OpenCCK\App\Peer\KeyListeners;
 
 /**
  * The sessions of the entrance /mcp: the tools of the network of one agent and one key, with the buffer that hears
@@ -28,7 +28,7 @@ final class McpSessions {
      */
     public function __construct(
         private readonly Closure $toolsOf,
-        private readonly AgentListeners $listeners,
+        private readonly KeyListeners $listeners,
         private readonly Closure $now,
     ) {}
 

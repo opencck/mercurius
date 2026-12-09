@@ -21,7 +21,7 @@ use function Amp\Future\await;
 use function Mercurius\I18n\t;
 
 /**
- * Gives parts of a task to several neighbouring agents at once and brings their answers together, in the order of the
+ * Gives parts of a task to several peers at once and brings their answers together, in the order of the
  * parts; a part not answered within `wait` seconds is named, and its answer comes to the chat later.
  *
  * spec: brief/network.md#вызов-и-раздача-соседям — peer_orchestrate next to peer_delegate

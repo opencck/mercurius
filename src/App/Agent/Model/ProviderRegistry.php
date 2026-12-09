@@ -12,7 +12,7 @@ use function Mercurius\I18n\t;
 
 /**
  * The providers of models that come and go while the application runs — the ones MCP servers offer and the ones
- * neighbour agents give. The providers built into the installation (by a key, a subscription, a module) stay where they
+ * peer agents give. The providers built into the installation (by a key, a subscription, a module) stay where they
  * are made at start; their names are reserved here, so nothing that comes later takes one.
  *
  * A provider is available, or known but unavailable with a reason (its MCP is off, did not start, waits for approval).
@@ -74,7 +74,7 @@ final class ProviderRegistry {
     }
 
     /**
-     * Puts a provider in known but unavailable: its models are seen, not called. A neighbour after a restart is known
+     * Puts a provider in known but unavailable: its models are seen, not called. A peer after a restart is known
      * by the list kept in the base until its connection is back.
      *
      * spec: brief/network.md#принимающая-сторона

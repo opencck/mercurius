@@ -11,7 +11,7 @@ use PHPUnit\Framework\Assert;
 
 /**
  * spec: brief/network.md#подключения-агентов — a task goes to an agent that connected here too,
- * though it is not a neighbour in peers
+ * though it is not a peer in peers
  *
  * @group integration
  */

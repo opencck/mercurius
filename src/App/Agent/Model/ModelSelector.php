@@ -228,8 +228,8 @@ final class ModelSelector {
      * zero, not above the strong role's; tools, images, audio, window.
      */
     private function eligible(ModelInfo $model, bool $needsTools, PartProfile $profile, int $window, ?float $ceiling, string $provider = ''): bool {
-        // a variant of a model (`:free`, `:nitro`) is not chosen by itself; the name of a neighbour's model always has a
-        // colon — the provider at the neighbour (spec: brief/network.md#принимающая-сторона)
+        // a variant of a model (`:free`, `:nitro`) is not chosen by itself; the name of a peer's model always has a
+        // colon — the provider at the peer (spec: brief/network.md#принимающая-сторона)
         $variant = str_contains($model->id, ':') && !str_starts_with($provider, \OpenCCK\App\Peer\Models\PeerModelProviders::PREFIX);
         // spec: brief/models.md#медиа-у-провайдеров-по-ключу — the catalogs keep models of speech and pictures too
         if (!$model->writesText()) {

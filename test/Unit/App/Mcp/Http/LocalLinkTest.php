@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 /**
- * The link of the entrance /mcp: each call goes to the server of A2A of this instance, as a neighbour's would.
+ * The link of the entrance /mcp: each call goes to the server of A2A of this instance, as a peer's would.
  *
  * spec: brief/network.md#как-устроен-вход-mcp
  */

@@ -25,8 +25,8 @@ use Psr\Log\NullLogger;
 use function Amp\async;
 
 /**
- * An agent may present itself to each neighbour by a key of its own choice; it makes the keys itself. The transport
- * is the one the neighbour's card names.
+ * An agent may present itself to each peer by a key of its own choice; it makes the keys itself. The transport
+ * is the one the peer's card names.
  */
 final class AgentKeysTest extends AsyncTestCase {
     private const ENTRANCE = 'entrance';
@@ -80,7 +80,7 @@ final class AgentKeysTest extends AsyncTestCase {
         $keys->get('Bad Name');
     }
 
-    public function testANeighbourKnowsTheAgentByTheKeyChosenForIt(): void {
+    public function testAPeerKnowsTheAgentByTheKeyChosenForIt(): void {
         $server = $this->server('http');
         [$network, $keys] = $this->leader($server);
         $network->add($this->agentOwner, 'follower', 'https://follower.example', 'follower-entrance', 'work');
@@ -104,12 +104,12 @@ final class AgentKeysTest extends AsyncTestCase {
         $network->add($this->agentOwner, 'follower', 'https://follower.example', 'follower-entrance');
 
         $card = $server->card();
-        self::assertSame('wss://follower.example/a2a/ws', A2aClient::socketUrl(new \OpenCCK\Domain\Peer\Peer('x', '', '', '', $card)));
+        self::assertSame('wss://follower.example/a2a/ws', A2aClient::socketUrl(new \OpenCCK\Domain\Peer\OutboundPeer('x', '', '', '', $card)));
         self::assertStringContainsString('отдана соседу', $this->delegate($network), 'the task went over the socket');
         self::assertSame('ws', A2aClient::transport($peers->peer('follower') ?? throw new \LogicException()));
     }
 
-    public function testANeighbourThatMovedToWebsocketIsFollowedByItsCard(): void {
+    public function testAPeerThatMovedToWebsocketIsFollowedByItsCard(): void {
         $server = $this->server('ws');
         [$network, , $peers] = $this->leader($server);
         $this->followerNetwork->allow('leader', $this->main->fingerprint(), Role::user());

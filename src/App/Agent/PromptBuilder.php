@@ -26,7 +26,7 @@ final class PromptBuilder {
      * @param string $core memory layer 1, given only to the owner in a private chat
      * @param string $messenger the channel of the conversation: the agent is told the ways of its messenger
      * @param string $instance what the agent knows about its own installation (the network of agents: its address and
-     *                         how a neighbour connects), the same for every conversation
+     *                         how a peer connects), the same for every conversation
      * @param string $notes rules the owner accepted from the agent's proposals (the active version of prompt notes):
      *                      they come right after the constant rules (spec: brief/self-improvement.md#самоулучшение)
      * @param string $rules the section «Правила» of the MEMORY.md of this conversation, with its heading: instructions of

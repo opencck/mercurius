@@ -19,7 +19,7 @@ use OpenCCK\App\Peer\Models\CallFiles;
 use OpenCCK\App\Peer\Models\MediaRunner;
 use OpenCCK\App\Peer\Models\ModelCalls;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelServer;
 use OpenCCK\App\Peer\PeerNetwork;
 use OpenCCK\App\Vault\Vault;
@@ -41,9 +41,9 @@ use function Amp\async;
 use function Amp\delay;
 
 /**
- * A model of media of a neighbour called as a model of the registry: the files of the request go ahead, the files of
- * the result are taken from the neighbour itself, a video is waited for, the call costs nothing here and what it cost
- * the neighbour is told apart.
+ * A model of media of a peer called as a model of the registry: the files of the request go ahead, the files of
+ * the result are taken from the peer itself, a video is waited for, the call costs nothing here and what it cost
+ * the peer is told apart.
  *
  * spec: brief/network.md#виды-моделей-и-файлы-соседа
  */
@@ -81,7 +81,7 @@ final class PeerMediaTest extends AsyncTestCase {
             new ModelInfo('g/veo', 'Veo', null, 0.000001, 0.0, ['text'], ['video']),
             new ModelInfo('g/eye', 'Eye', 100000, 0.000001, 0.000002, ['text', 'image'], ['text']),
         ]);
-        $shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
+        $shares = new SharedModels($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
         $models = new PeerModelServer($shares, new ModelLedger($store, $shares), new ModelCalls(), new ProviderRouter(['openrouter' => new GatedLlm()]), $store, $followerKey->fingerprint());
         $models->useFiles(new CallFiles($this->root, static fn(): int => 10_000_000));
         $test = $this;
@@ -141,12 +141,12 @@ final class PeerMediaTest extends AsyncTestCase {
         );
     }
 
-    public function testImageThroughNeighbour(): void {
+    public function testImageThroughPeer(): void {
         $answer = $this->media()->call('peer-north:openrouter:g/imagen', 'image', ['prompt' => 'a cat'], new NullCancellation());
 
-        self::assertSame([['name' => 'image-1.png', 'type' => 'image/png', 'bytes' => 'PNG']], $answer['files'], 'the file is taken from the neighbour');
+        self::assertSame([['name' => 'image-1.png', 'type' => 'image/png', 'bytes' => 'PNG']], $answer['files'], 'the file is taken from the peer');
         self::assertSame(0.0, $answer['cost'], 'the receiver pays nothing');
-        self::assertSame(0.04, $answer['remote'], 'what the neighbour paid is told apart');
+        self::assertSame(0.04, $answer['remote'], 'what the peer paid is told apart');
         self::assertSame(['prompt' => 'a cat'], $this->runs[0][2]);
     }
 
@@ -155,7 +155,7 @@ final class PeerMediaTest extends AsyncTestCase {
         $answer = $this->media()->call('peer-north:openrouter:g/eye', 'vision', ['question' => 'what', 'files' => [$file]], new NullCancellation());
         self::assertSame('seen IMG image/png', $answer['text']);
         self::assertSame([], $answer['files']);
-        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens the neighbour counted come with the answer
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the tokens the peer counted come with the answer
         self::assertSame(70, $answer['input']);
         self::assertSame(5, $answer['output']);
     }
@@ -258,7 +258,7 @@ final class PeerMediaTest extends AsyncTestCase {
         }
     }
 
-    public function testUnknownNeighbour(): void {
+    public function testUnknownPeer(): void {
         $this->expectException(\DomainException::class);
         $this->media()->call('peer-south:x', 'image', ['prompt' => 'a cat'], new NullCancellation());
     }

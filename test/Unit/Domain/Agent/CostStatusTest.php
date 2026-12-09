@@ -21,8 +21,8 @@ final class CostStatusTest extends TestCase {
         self::assertSame(TraceSpan::COST_UNKNOWN, TraceSpan::costStatusOf('openai:gpt-5.5', null));
     }
 
-    /** spec: brief/network.md#принимающая-сторона — a neighbour's model costs nothing here: its cost is the neighbour's */
-    public function testAModelOfANeighbourHasItsOwnStatus(): void {
+    /** spec: brief/network.md#принимающая-сторона — a peer's model costs nothing here: its cost is the peer's */
+    public function testAModelOfAPeerHasItsOwnStatus(): void {
         self::assertSame(TraceSpan::COST_PEER, TraceSpan::costStatusOf('peer-north:openrouter:a/opus', 0.0));
         self::assertSame(TraceSpan::COST_PEER, TraceSpan::costStatusOf('peer-north:opus', null));
     }

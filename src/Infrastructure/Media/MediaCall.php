@@ -9,7 +9,7 @@ use Closure;
 
 /**
  * Where a media model call is counted: the conversation and the run (null — before a run), and its cancellation.
- * $spent hears what the call cost when it is recorded (null — unknown) and its tokens: a call made for a neighbour
+ * $spent hears what the call cost when it is recorded (null — unknown) and its tokens: a call made for a peer
  * tells it its price and counts its tokens against its limit.
  */
 final class MediaCall {

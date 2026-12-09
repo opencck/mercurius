@@ -31,9 +31,9 @@ final class LlmCallRecord {
         public readonly ?float $costUsd,
         public readonly int $durationMs,
         public readonly ?int $runId = null,
-        /** what the call cost the neighbour that served it; null — not a model of a neighbour */
+        /** what the call cost the peer that served it; null — not a model of a peer */
         public readonly ?float $remoteUsd = null,
-        /** the tokens the neighbour counted for the call; null — not a model of a neighbour */
+        /** the tokens the peer counted for the call; null — not a model of a peer */
         public readonly ?int $remoteTokens = null,
     ) {}
 }

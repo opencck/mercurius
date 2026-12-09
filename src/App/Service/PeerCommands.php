@@ -15,26 +15,33 @@ use function Mercurius\I18n\t;
 /**
  * The owner's commands for the network of agents.
  *
- * spec: brief/network.md#опознание-агентов-ключи-ecdsa — the owner lets agents in by the fingerprint of their key and adds neighbours
+ * spec: brief/network.md#опознание-агентов-ключи-ecdsa — the owner lets agents in by the fingerprint of their key and adds peers
  */
 final class PeerCommands {
     public function __construct(
         private readonly PeerNetwork $network,
         private readonly PeerRepository $peers,
-        /** the models given to neighbours and received from them; null — this agent gives none */
+        /** the models given to peers and received from them; null — this agent gives none */
         private readonly ?\OpenCCK\App\Peer\Models\PeerModelAdmin $models = null,
     ) {}
 
+    /**
+     * Old subcommands, still understood for one release: pairing was "allow", sharing a model was "give".
+     *
+     * spec: brief/glossary.md#имена-хранения
+     */
+    private const RENAMED = ['allow' => 'pair', 'give' => 'share'];
+
     public function handle(Member $agentOwner, string $argument): string {
         $parts = preg_split('~\s+~', trim($argument)) ?: [];
-        $action = $parts[0] ?? '';
+        $action = self::RENAMED[$parts[0] ?? ''] ?? ($parts[0] ?? '');
         try {
             return match ($action) {
                 '' => $this->network->text(),
-                'allow' => $this->allow($parts),
+                'pair' => $this->pair($parts),
                 'revoke' => $this->network->revoke($parts[1] ?? '') ? sprintf(t('service.peer_commands.agent_bolshe_ne_podklyuchitsya'), $parts[1] ?? '') : t('service.peer_commands.takogo_dopuschennogo_agenta_net'),
                 'add' => $this->network->add($agentOwner, $parts[1] ?? '', $parts[2] ?? '', $parts[3] ?? '', $parts[4] ?? ''),
-                // spec: brief/network.md#вход-по-websocket-и-несколько-ключей — which key a neighbour sees
+                // spec: brief/network.md#вход-по-websocket-и-несколько-ключей — which key a peer sees
                 // spec: brief/network.md#подключения-агентов
                 'open' => $this->network->open($parts[1] ?? ''),
                 'close' => $this->network->closeLink((int) ltrim($parts[1] ?? '0', '#')) ? t('tool.peer_links.closed') : t('tool.peer_links.no_link'),
@@ -43,8 +50,8 @@ final class PeerCommands {
                 // spec: brief/network.md#справочник-сети — an agent hidden from the directory is counted, not shown
                 'hide' => $this->visibility($parts[1] ?? '', true),
                 'show' => $this->visibility($parts[1] ?? '', false),
-                // spec: brief/network.md#предоставление-и-пределы — the models given to neighbours and received from them
-                'models', 'give', 'take', 'alias', 'limit', 'rename', 'usage' => $this->models($agentOwner, $action, $parts),
+                // spec: brief/network.md#предоставление-и-пределы — the models given to peers and received from them
+                'models', 'share', 'take', 'alias', 'limit', 'rename', 'usage' => $this->models($agentOwner, $action, $parts),
                 default => t('service.peer_commands.peers_spisok_i_moy_klyuch')
                     . t('service.peer_commands.peer_add_imya_https_adres')
                     . ($this->models === null ? '' : t('peer.models_admin.help')),
@@ -61,7 +68,7 @@ final class PeerCommands {
      * spec: brief/network.md#предоставление-и-пределы
      * @param list<string> $parts
      */
-    private function allow(array $parts): string {
+    private function pair(array $parts): string {
         $roles = \OpenCCK\App\Peer\Models\PeerModelAdmin::roles();
         $name = $parts[1] ?? '';
         $fingerprint = $parts[2] ?? '';
@@ -82,7 +89,7 @@ final class PeerCommands {
         $two = $parts[2] ?? '';
         return match ($action) {
             'models' => $one === '' ? $this->models->given(null) . "\n\n" . $this->models->received() : $this->models->given($one),
-            'give' => $this->models->give($agentOwner, $one, $two),
+            'share' => $this->models->give($agentOwner, $one, $two),
             'take' => $this->models->take($one, $two),
             'alias' => $this->models->alias($one, $two),
             'limit' => $this->models->limit($one, implode(' ', array_slice($parts, 2))),

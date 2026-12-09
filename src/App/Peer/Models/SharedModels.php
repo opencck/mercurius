@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/network.md#предоставление-и-пределы
  */
-final class ModelShares {
+final class SharedModels {
     public const PERIODS = ['day', 'week', 'month'];
     private const PROVIDER = '~^[a-z0-9][a-z0-9_.-]{0,63}$~D';
     private const TITLE_MAX = 200;
@@ -71,15 +71,15 @@ final class ModelShares {
     public function alias(string $ref, ?string $alias): void {
         [$provider, $model] = self::split($ref);
         if ($model === null) {
-            throw new DomainException(sprintf(t('peer.model_shares.bad_model'), $ref));
+            throw new DomainException(sprintf(t('peer.shared_models.bad_model'), $ref));
         }
         if ($alias !== null) {
             if (!ModelId::alias($alias)) {
-                throw new DomainException(sprintf(t('peer.model_shares.bad_alias'), $alias));
+                throw new DomainException(sprintf(t('peer.shared_models.bad_alias'), $alias));
             }
             $taken = array_search($alias, $this->store->aliases(), true);
             if ($taken !== false && $taken !== $ref) {
-                throw new DomainException(sprintf(t('peer.model_shares.alias_taken'), $alias, $taken));
+                throw new DomainException(sprintf(t('peer.shared_models.alias_taken'), $alias, $taken));
             }
         }
         $this->store->setAlias($provider . ':' . $model, $alias);
@@ -99,10 +99,10 @@ final class ModelShares {
     public function limit(?int $memberId, ?string $role, ?float $usd, ?int $tokens, string $period = 'day'): void {
         self::receiver($memberId, $role);
         if (!in_array($period, self::PERIODS, true)) {
-            throw new DomainException(sprintf(t('peer.model_shares.bad_period'), $period, implode(', ', self::PERIODS)));
+            throw new DomainException(sprintf(t('peer.shared_models.bad_period'), $period, implode(', ', self::PERIODS)));
         }
         if (($usd !== null && ($usd < 0.0 || !is_finite($usd))) || ($tokens !== null && $tokens < 0)) {
-            throw new DomainException(t('peer.model_shares.bad_limit'));
+            throw new DomainException(t('peer.shared_models.bad_limit'));
         }
         $this->store->setLimit($memberId, $role, $usd, $tokens, $period);
     }
@@ -204,20 +204,20 @@ final class ModelShares {
         $provider = $colon === false ? $what : substr($what, 0, $colon);
         $model = $colon === false ? null : substr($what, $colon + 1);
         if (preg_match(self::PROVIDER, $provider) !== 1 || ($model !== null && !ModelId::valid($model))) {
-            throw new DomainException(sprintf(t('peer.model_shares.bad_model'), $what));
+            throw new DomainException(sprintf(t('peer.shared_models.bad_model'), $what));
         }
         return [$provider, $model];
     }
 
     private static function receiver(?int $memberId, ?string $role): void {
         if (($memberId === null) === ($role === null || $role === '')) {
-            throw new DomainException(t('peer.model_shares.one_receiver'));
+            throw new DomainException(t('peer.shared_models.one_receiver'));
         }
     }
 
     /**
      * The models of a provider connected now, each with the kinds it serves: a provider of the installation by its
-     * catalog, a provider of the registry (MCP, a neighbour) by its list.
+     * catalog, a provider of the registry (MCP, a peer) by its list.
      *
      * @return list<array{string, string, PeerModel}> model, kind, what is told about it
      */
@@ -303,7 +303,7 @@ final class ModelShares {
         );
     }
 
-    /** A model of a neighbour given on keeps what the neighbour said: who pays and the price. */
+    /** A model of a peer given on keeps what the peer said: who pays and the price. */
     private static function fromOffered(OfferedModel $model): PeerModel {
         $price = array_intersect_key($model->price, array_flip(PeerModel::PRICE_UNITS));
         $paid = in_array($model->paid, PeerModel::PAID, true) ? $model->paid : (array_sum($price) > 0.0 ? 'key' : 'none');

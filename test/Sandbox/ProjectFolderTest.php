@@ -41,7 +41,7 @@ final class ProjectFolderTest extends SandboxTestCase {
         $other = $this->sh(Workspace::projectHolder(13, 7), 'cat ../12/notes.md; echo rc=$?');
 
         self::assertStringNotContainsString('twelve', $member->stdout);
-        self::assertStringNotContainsString('twelve', $other->stdout, 'a project of the same owner does not see its neighbour');
+        self::assertStringNotContainsString('twelve', $other->stdout, 'a project of the same owner does not see its peer');
     }
 
     public function testAHandedProjectWorksInItsNewAgentOwnersFolder(): void {

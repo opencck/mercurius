@@ -168,7 +168,7 @@ final class ProjectEvents {
         foreach ($agents as $agent) {
             ($this->push)($agent->id, self::METHOD, $params);
         }
-        // for a subscribed agent the stream is outside data, as the words of a neighbour are
+        // for a subscribed agent the stream is outside data, as the words of a peer are
         foreach ($listeners as $memberId => $streamId) {
             ($this->push)($memberId, self::PLACE_METHOD, ['stream' => $streamId] + $params);
         }

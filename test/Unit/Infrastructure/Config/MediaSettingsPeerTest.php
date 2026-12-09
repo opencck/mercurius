@@ -9,7 +9,7 @@ use OpenCCK\Infrastructure\Config\MediaSettings;
 use PHPUnit\Framework\TestCase;
 
 /**
- * A model of a neighbour stands in a category of media by the shape of its name: the neighbour may be offline at start.
+ * A model of a peer stands in a category of media by the shape of its name: the peer may be offline at start.
  *
  * spec: brief/network.md#имена-моделей-соседа-и-псевдонимы
  */

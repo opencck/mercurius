@@ -6,12 +6,12 @@ namespace OpenCCK\Domain\Repository;
 
 use DateTimeImmutable;
 use OpenCCK\Domain\Peer\A2aTask;
-use OpenCCK\Domain\Peer\AgentRequest;
+use OpenCCK\Domain\Peer\AgentKnock;
 use OpenCCK\Domain\Peer\OutgoingA2aTask;
-use OpenCCK\Domain\Peer\Peer;
+use OpenCCK\Domain\Peer\OutboundPeer;
 
 /**
- * spec: brief/network.md#подключения-агентов — tokens of connecting agents (hashes only), incoming tasks, neighbours, outgoing tasks
+ * spec: brief/network.md#подключения-агентов — tokens of connecting agents (hashes only), incoming tasks, peers, outgoing tasks
  */
 interface PeerRepository {
     /** An agent the owner lets in, known by the fingerprint of its key; a new fingerprint replaces the old one. */
@@ -32,12 +32,12 @@ interface PeerRepository {
      * The request of an agent that proved an unknown key: the one kept for this key, or a new pending one (true);
      * null — $maxPending requests wait already.
      *
-     * @return array{AgentRequest, bool}|null
+     * @return array{AgentKnock, bool}|null
      */
     public function requestAccess(string $fingerprint, string $name, string $url, string $transport, int $maxPending): ?array;
 
     /** The owner's decision, taken once: allowed or rejected; null — no such pending request. */
-    public function decideRequest(int $id, string $status): ?AgentRequest;
+    public function decideRequest(int $id, string $status): ?AgentKnock;
 
     /** Forgets a pending request whose card did not reach the owner: the next knock shows it again. */
     public function dropRequest(int $id): void;
@@ -69,26 +69,26 @@ interface PeerRepository {
     /** @param array<array-key, mixed>|null $card */
     public function addPeer(string $name, string $url, string $secret, string $publicKey, ?array $card, string $identity = ''): void;
 
-    /** The key this agent presents to the neighbour; false — no such neighbour. */
+    /** The key this agent presents to the peer; false — no such peer. */
     public function setIdentity(string $name, string $identity): bool;
 
-    /** Whether the connection to the neighbour is kept; false — no such neighbour. */
+    /** Whether the connection to the peer is kept; false — no such peer. */
     public function setKeep(string $name, bool $keep): bool;
 
-    public function peer(string $name): ?Peer;
+    public function peer(string $name): ?OutboundPeer;
 
-    /** @return list<Peer> */
+    /** @return list<OutboundPeer> */
     public function peers(): array;
 
     public function removePeer(string $name): bool;
 
     /**
-     * Renames a neighbour, its hidden mark and its outgoing tasks; with $admission — the admission of an agent that is
+     * Renames a peer, its hidden mark and its outgoing tasks; with $admission — the admission of an agent that is
      * only admitted. One transaction.
      *
      * @return int how many rows changed
      */
-    public function renameNeighbour(string $old, string $new, bool $admission): int;
+    public function renamePeer(string $old, string $new, bool $admission): int;
 
     /**
      * Names the provider $from as $to where the current choice of models is kept: roles, conversations, media
@@ -125,7 +125,7 @@ interface PeerRepository {
      */
     public function staleOutgoing(int $seconds, int $limit): array;
 
-    /** What the neighbour reported it spent on the task: its run, tokens and cost in USD. */
+    /** What the peer reported it spent on the task: its run, tokens and cost in USD. */
     public function recordRemoteSpend(int $id, ?int $remoteRun, int $tokens, ?float $usd): void;
 
     /** @return list<array{peer: string, remote: string, state: string, run: ?int, tokens: int, usd: ?float}> the tasks a run gave */

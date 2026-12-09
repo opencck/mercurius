@@ -8,14 +8,14 @@ use Amp\Postgres\PostgresLink;
 use OpenCCK\Domain\Repository\PeerModelShareRepository;
 
 /**
- * spec: brief/network.md#предоставление-и-пределы — grants, aliases and limits of the models given to neighbours
+ * spec: brief/network.md#предоставление-и-пределы — grants, aliases and limits of the models given to peers
  */
-final class PostgresPeerModelShareRepository implements PeerModelShareRepository {
+final class PostgresSharedModelRepository implements PeerModelShareRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
     public function grant(?int $memberId, ?string $role, string $provider, ?string $model, int $by): bool {
         return $this->db->execute(
-            'INSERT INTO peer_model_grants (member_id, role, provider, model, created_by) VALUES (?, ?, ?, ?, ?)
+            'INSERT INTO shared_model_grants (member_id, role, provider, model, created_by) VALUES (?, ?, ?, ?, ?)
              ON CONFLICT DO NOTHING RETURNING id',
             [$memberId, $role, $provider, $model, $by > 0 ? $by : null],
         )->fetchRow() !== null;
@@ -23,14 +23,14 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
 
     public function revoke(?int $memberId, ?string $role, string $provider, ?string $model): bool {
         return $this->db->execute(
-            "DELETE FROM peer_model_grants WHERE coalesce(member_id, 0) = ? AND coalesce(role, '') = ? AND provider = ? AND coalesce(model, '') = ? RETURNING id",
+            "DELETE FROM shared_model_grants WHERE coalesce(member_id, 0) = ? AND coalesce(role, '') = ? AND provider = ? AND coalesce(model, '') = ? RETURNING id",
             [$memberId ?? 0, $role ?? '', $provider, $model ?? ''],
         )->fetchRow() !== null;
     }
 
     public function grants(): array {
         $grants = [];
-        foreach ($this->db->query('SELECT member_id, role, provider, model FROM peer_model_grants ORDER BY id') as $row) {
+        foreach ($this->db->query('SELECT member_id, role, provider, model FROM shared_model_grants ORDER BY id') as $row) {
             $grants[] = [
                 'member' => self::intOrNull($row['member_id'] ?? null),
                 'role' => self::stringOrNull($row['role'] ?? null),
@@ -64,9 +64,9 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
     public function setLimit(?int $memberId, ?string $role, ?float $usd, ?int $tokens, string $period): void {
         $tx = $this->db->beginTransaction();
         try {
-            $tx->execute("DELETE FROM peer_model_limits WHERE coalesce(member_id, 0) = ? AND coalesce(role, '') = ?", [$memberId ?? 0, $role ?? '']);
+            $tx->execute("DELETE FROM shared_model_limits WHERE coalesce(member_id, 0) = ? AND coalesce(role, '') = ?", [$memberId ?? 0, $role ?? '']);
             if ($usd !== null || $tokens !== null) {
-                $tx->execute('INSERT INTO peer_model_limits (member_id, role, usd, tokens, period) VALUES (?, ?, ?, ?, ?)', [$memberId, $role, $usd, $tokens, $period]);
+                $tx->execute('INSERT INTO shared_model_limits (member_id, role, usd, tokens, period) VALUES (?, ?, ?, ?, ?)', [$memberId, $role, $usd, $tokens, $period]);
             }
             $tx->commit();
         } finally {
@@ -78,7 +78,7 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
 
     public function limits(): array {
         $limits = [];
-        foreach ($this->db->query('SELECT member_id, role, usd, tokens, period FROM peer_model_limits ORDER BY id') as $row) {
+        foreach ($this->db->query('SELECT member_id, role, usd, tokens, period FROM shared_model_limits ORDER BY id') as $row) {
             $usd = $row['usd'] ?? null;
             $limits[] = [
                 'member' => self::intOrNull($row['member_id'] ?? null),
@@ -95,7 +95,7 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
         $tx = $this->db->beginTransaction();
         try {
             $call = $tx->execute(
-                'INSERT INTO peer_model_calls (member_id, call_key, ref, served_as, kind, state, paid, period_start, reserved_tokens, reserved_usd)
+                'INSERT INTO shared_model_calls (member_id, call_key, ref, served_as, kind, state, paid, period_start, reserved_tokens, reserved_usd)
                  VALUES (?, ?, ?, ?, ?, \'working\', ?, to_timestamp(?), ?, ?) ON CONFLICT (member_id, call_key) DO NOTHING RETURNING id',
                 [$memberId, $callKey, $ref, $servedAs, $kind, $paid, $periodStart, $tokens, $usd],
             )->fetchRow();
@@ -105,7 +105,7 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
             }
             // one conditional update: two calls at the edge of the limit do not both pass
             $reserved = $tx->execute(
-                'INSERT INTO peer_model_usage AS u (member_id, period_start, reserved_tokens, reserved_usd) VALUES (?, to_timestamp(?), ?, ?)
+                'INSERT INTO shared_model_usage AS u (member_id, period_start, reserved_tokens, reserved_usd) VALUES (?, to_timestamp(?), ?, ?)
                  ON CONFLICT (member_id, period_start) DO UPDATE SET reserved_tokens = u.reserved_tokens + excluded.reserved_tokens, reserved_usd = u.reserved_usd + excluded.reserved_usd
                  WHERE (?::bigint IS NULL OR u.tokens + u.reserved_tokens + excluded.reserved_tokens <= ?::bigint)
                    AND (?::numeric IS NULL OR u.usd + u.reserved_usd + excluded.reserved_usd <= ?::numeric)
@@ -132,7 +132,7 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
         $tx = $this->db->beginTransaction();
         try {
             $call = $tx->execute(
-                'UPDATE peer_model_calls SET state = ?, input_tokens = ?, output_tokens = ?, usd = ?, paid = ?, error_kind = ?, finished_at = now()
+                'UPDATE shared_model_calls SET state = ?, input_tokens = ?, output_tokens = ?, usd = ?, paid = ?, error_kind = ?, finished_at = now()
                  WHERE member_id = ? AND call_key = ? AND finished_at IS NULL
                  RETURNING period_start, reserved_tokens, reserved_usd',
                 [$state, $inputTokens, $outputTokens, $usd, $paid, $errorKind, $memberId, $callKey],
@@ -142,7 +142,7 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
                 return false;
             }
             $tx->execute(
-                'UPDATE peer_model_usage SET tokens = tokens + ?, usd = usd + ?, reserved_tokens = greatest(0, reserved_tokens - ?), reserved_usd = greatest(0, reserved_usd - ?)
+                'UPDATE shared_model_usage SET tokens = tokens + ?, usd = usd + ?, reserved_tokens = greatest(0, reserved_tokens - ?), reserved_usd = greatest(0, reserved_usd - ?)
                  WHERE member_id = ? AND period_start = ?',
                 [$inputTokens + $outputTokens, $usd, $call['reserved_tokens'] ?? 0, $call['reserved_usd'] ?? 0, $memberId, $call['period_start'] ?? null],
             );
@@ -157,7 +157,7 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
 
     public function usageOf(int $memberId, int $periodStart): array {
         $row = $this->db->execute(
-            'SELECT tokens, usd, reserved_tokens, reserved_usd FROM peer_model_usage WHERE member_id = ? AND period_start = to_timestamp(?)',
+            'SELECT tokens, usd, reserved_tokens, reserved_usd FROM shared_model_usage WHERE member_id = ? AND period_start = to_timestamp(?)',
             [$memberId, $periodStart],
         )->fetchRow() ?? [];
         return [
@@ -173,12 +173,12 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
         try {
             $closed = 0;
             foreach ($tx->execute(
-                "UPDATE peer_model_calls SET state = 'lost', finished_at = now() WHERE finished_at IS NULL AND started_at < to_timestamp(?)
+                "UPDATE shared_model_calls SET state = 'lost', finished_at = now() WHERE finished_at IS NULL AND started_at < to_timestamp(?)
                  RETURNING member_id, period_start, reserved_tokens, reserved_usd",
                 [$before],
             ) as $call) {
                 $tx->execute(
-                    'UPDATE peer_model_usage SET reserved_tokens = greatest(0, reserved_tokens - ?), reserved_usd = greatest(0, reserved_usd - ?) WHERE member_id = ? AND period_start = ?',
+                    'UPDATE shared_model_usage SET reserved_tokens = greatest(0, reserved_tokens - ?), reserved_usd = greatest(0, reserved_usd - ?) WHERE member_id = ? AND period_start = ?',
                     [$call['reserved_tokens'] ?? 0, $call['reserved_usd'] ?? 0, $call['member_id'] ?? 0, $call['period_start'] ?? null],
                 );
                 $closed++;
@@ -193,14 +193,14 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
     }
 
     public function callOf(int $memberId, string $callKey): ?string {
-        $state = $this->db->execute('SELECT state FROM peer_model_calls WHERE member_id = ? AND call_key = ?', [$memberId, $callKey])->fetchRow()['state'] ?? null;
+        $state = $this->db->execute('SELECT state FROM shared_model_calls WHERE member_id = ? AND call_key = ?', [$memberId, $callKey])->fetchRow()['state'] ?? null;
         return is_string($state) ? $state : null;
     }
 
     public function callUsage(int $memberId, int $since): array {
         $rows = [];
         foreach ($this->db->execute(
-            'SELECT served_as, count(*) AS calls, sum(input_tokens + output_tokens) AS tokens, sum(usd) AS usd FROM peer_model_calls
+            'SELECT served_as, count(*) AS calls, sum(input_tokens + output_tokens) AS tokens, sum(usd) AS usd FROM shared_model_calls
              WHERE member_id = ? AND started_at >= to_timestamp(?) AND finished_at IS NOT NULL GROUP BY served_as ORDER BY served_as',
             [$memberId, $since],
         ) as $row) {
@@ -214,7 +214,7 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
 
     public function markTold(int $memberId, int $periodStart): bool {
         return $this->db->execute(
-            'INSERT INTO peer_model_usage AS u (member_id, period_start, limit_told) VALUES (?, to_timestamp(?), true)
+            'INSERT INTO shared_model_usage AS u (member_id, period_start, limit_told) VALUES (?, to_timestamp(?), true)
              ON CONFLICT (member_id, period_start) DO UPDATE SET limit_told = true WHERE NOT u.limit_told RETURNING 1 AS told',
             [$memberId, $periodStart],
         )->fetchRow() !== null;
@@ -223,7 +223,7 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
     public function givenUsage(int $since): array {
         $rows = [];
         foreach ($this->db->execute(
-            'SELECT member_id, served_as, count(*) AS calls, sum(input_tokens + output_tokens) AS tokens, sum(usd) AS usd FROM peer_model_calls
+            'SELECT member_id, served_as, count(*) AS calls, sum(input_tokens + output_tokens) AS tokens, sum(usd) AS usd FROM shared_model_calls
              WHERE started_at >= to_timestamp(?) AND finished_at IS NOT NULL GROUP BY member_id, served_as ORDER BY member_id, served_as',
             [$since],
         ) as $row) {
@@ -239,7 +239,7 @@ final class PostgresPeerModelShareRepository implements PeerModelShareRepository
     public function callCounts(): array {
         $rows = [];
         foreach ($this->db->execute(
-            'SELECT state, error_kind, count(*) AS calls, sum(input_tokens + output_tokens) AS tokens FROM peer_model_calls
+            'SELECT state, error_kind, count(*) AS calls, sum(input_tokens + output_tokens) AS tokens FROM shared_model_calls
              WHERE finished_at IS NOT NULL GROUP BY state, error_kind ORDER BY state, error_kind',
         ) as $row) {
             $state = $row['state'] ?? null;

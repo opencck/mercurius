@@ -15,7 +15,7 @@ use Mercurius\Peer\Mcp\NetworkTools;
 use OpenCCK\App\Mcp\Http\LocalLink;
 use OpenCCK\App\Mcp\Http\McpOAuth;
 use OpenCCK\App\Mcp\Http\McpSessions;
-use OpenCCK\App\Peer\AgentListeners;
+use OpenCCK\App\Peer\KeyListeners;
 use OpenCCK\Infrastructure\API\Handler\McpHttpHandler;
 use OpenCCK\Infrastructure\API\Handler\McpWellKnownHandler;
 use OpenCCK\Test\Support\Json;
@@ -36,7 +36,7 @@ final class McpHttpHandlerTest extends AsyncTestCase {
 
     private MemoryMcpOAuthRepository $store;
     private McpOAuth $oauth;
-    private AgentListeners $listeners;
+    private KeyListeners $listeners;
     private McpHttpHandler $handler;
     private McpSessions $sessions;
     /** @var array<string, int> */
@@ -54,7 +54,7 @@ final class McpHttpHandlerTest extends AsyncTestCase {
             fn(): int => $this->store->now,
         );
         $this->store->addToken(hash('sha256', self::TOKEN), 'access', ['clientId' => 'mcp-1', 'member' => 5, 'fingerprint' => 'SHA256:aa', 'resource' => self::BASE . '/mcp', 'expiresAt' => $this->store->now + 3600]);
-        $this->listeners = new AgentListeners();
+        $this->listeners = new KeyListeners();
         $this->sessions = $sessions = new McpSessions(
             static fn(int $member, string $fingerprint, EventBuffer $events): NetworkTools => new NetworkTools(
                 new LocalLink(static fn(array $r): array => [200, ['jsonrpc' => '2.0', 'id' => $r['id'] ?? null, 'result' => ['places' => []]]], static fn(string $id): ?array => null, static fn(): array => ['name' => 'Mercurius']),

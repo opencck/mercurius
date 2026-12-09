@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Model;
 
 /**
- * A model a provider of the registry offers, whatever brought it — an MCP server or a neighbour agent: its name, kind,
+ * A model a provider of the registry offers, whatever brought it — an MCP server or a peer agent: its name, kind,
  * what it reads, its window and price. How it is called is the business of its source.
  *
  * spec: brief/models.md#реестр-провайдеров

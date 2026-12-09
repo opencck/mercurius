@@ -75,7 +75,7 @@ final class PeerModelServer {
      * @param float $alive seconds between signs of life of a call with nothing to send
      */
     public function __construct(
-        private readonly ModelShares $shares,
+        private readonly SharedModels $shares,
         private readonly ModelLedger $ledger,
         private readonly ModelCalls $calls,
         private readonly LlmClient $models,
@@ -92,7 +92,7 @@ final class PeerModelServer {
     private ?MediaRunner $mediaRunner = null;
 
     /**
-     * The models of media of this agent: without them only text models are called for neighbours.
+     * The models of media of this agent: without them only text models are called for peers.
      *
      * spec: brief/network.md#виды-моделей-и-файлы-соседа
      */
@@ -326,7 +326,7 @@ final class PeerModelServer {
             if ($pause !== null) {
                 throw new ModelCallError('rate_limited', 'paused', null, $pause['until'], t('peer.models.paused'));
             }
-            // spec: brief/network.md#цепочки-моделей — a model of a neighbour called for this call takes its path further
+            // spec: brief/network.md#цепочки-моделей — a model of a peer called for this call takes its path further
             $result = ModelChain::within($path, fn(): array => $this->run($agent, $model, $chat, $callKey, ($params['stream'] ?? false) === true ? $notify : null, $notify, $gone, $input));
             $this->calls->finish($agent->id, $callKey, $result);
             return $result;
@@ -337,7 +337,7 @@ final class PeerModelServer {
             $this->calls->finish($agent->id, $callKey, $e);
             throw $e;
         } catch (Throwable $e) {
-            $this->logger->warning('A call of a model for a neighbour failed', ['error' => $e::class]);
+            $this->logger->warning('A call of a model for a peer failed', ['error' => $e::class]);
             $error = new ModelCallError('server', null, null, null, t('peer.models.error.server'));
             if ($reserved) {
                 $this->ledger->settle($agent, $callKey, 0, 0, 0.0, $model->about->paid, 'failed', 'server');
@@ -420,8 +420,8 @@ final class PeerModelServer {
         try {
             $this->ledger->settle($agent, $callKey, $inputTokens, $output, ModelLedger::costOf($model, $inputTokens, $output), $model->about->paid, 'failed', $why);
         } catch (Throwable $e) {
-            // the refusal of the provider goes to the neighbour as it was; the reserve is released by the sweep
-            $this->logger->warning('A broken-off call of a neighbour was not charged', ['error' => $e::class]);
+            // the refusal of the provider goes to the peer as it was; the reserve is released by the sweep
+            $this->logger->warning('A broken-off call of a peer was not charged', ['error' => $e::class]);
         }
     }
 
@@ -446,7 +446,7 @@ final class PeerModelServer {
             throw new ModelCallError($why === null ? 'timeout' : 'unknown', $why, null, null, t($why === 'revoked' ? 'peer.models.revoked' : 'peer.models.cancelled'));
         } catch (\DomainException $e) {
             // the words of the provider do not go on the wire: they may name a model hidden by an alias
-            $this->logger->notice('A model of media for a neighbour did not answer', ['model' => $model->ref, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            $this->logger->notice('A model of media for a peer did not answer', ['model' => $model->ref, 'error' => mb_substr($e->getMessage(), 0, 200)]);
             throw new ModelCallError('server', null, null, null, t('peer.models.error.server'));
         }
         $usd = $model->about->paid === 'none' ? 0.0 : ($made['usd'] ?? 0.0);
@@ -482,7 +482,7 @@ final class PeerModelServer {
                 $this->tellCall($agent, ['call' => $callKey, 'state' => 'done']);
             } catch (Throwable $e) {
                 if (!$e instanceof ModelCallError) {
-                    $this->logger->warning('A video for a neighbour failed', ['error' => $e::class]);
+                    $this->logger->warning('A video for a peer failed', ['error' => $e::class]);
                     $e = new ModelCallError('server', null, null, null, t('peer.models.error.server'));
                 }
                 $this->ledger->settle($agent, $callKey, 0, 0, 0.0, $model->about->paid, 'failed', $e->kind);
@@ -576,13 +576,13 @@ final class PeerModelServer {
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа
      */
     private static function cost(SharedModel $model, ChatResponse $response): float {
-        // a model of a neighbour costs 0 here: what the chain above paid is its cost
+        // a model of a peer costs 0 here: what the chain above paid is its cost
         $usd = $model->about->paid === 'none' ? 0.0 : ($response->usage->costUsd ?? 0.0) + ($response->usage->remoteUsd ?? 0.0);
         return is_finite($usd) && $usd > 0.0 ? $usd : 0.0;
     }
 
     /**
-     * A failure of the provider as a refusal for the neighbour: its kind and times, not its words — they may name a
+     * A failure of the provider as a refusal for the peer: its kind and times, not its words — they may name a
      * model hidden by an alias or a link above in a chain. A loop found above stays a loop; a window used up above is a
      * pause of the model below until the same time. A pause this agent put on the provider or the model by its own
      * rules (a lost sign-in, a window without a named time) goes as `paused` of its kind until it ends.
@@ -608,7 +608,7 @@ final class PeerModelServer {
     }
 
     /**
-     * What this agent paid for a call of a neighbour goes into its own spend, as its own calls do.
+     * What this agent paid for a call of a peer goes into its own spend, as its own calls do.
      *
      * spec: brief/network.md#отдающая-сторона
      */
@@ -627,7 +627,7 @@ final class PeerModelServer {
             max(0, $usage->reasoningTokens ?? 0),
             $usage?->costUsd,
             max(0, (int) round((microtime(true) - $started) * 1000.0)),
-            // a model of a neighbour further up a chain: what the call cost there is kept beside, as for a call of this agent
+            // a model of a peer further up a chain: what the call cost there is kept beside, as for a call of this agent
             remoteUsd: $usage?->remoteUsd,
             remoteTokens: $usage !== null && str_starts_with($model->ref, PeerModelProviders::PREFIX) ? $usage->totalTokens() : null,
         ));
@@ -655,7 +655,7 @@ final class PeerModelServer {
      * @return array<string, mixed>
      */
     private function usage(Member $agent, array $params): array {
-        $period = isset($params['period']) && is_string($params['period']) && in_array($params['period'], ModelShares::PERIODS, true) ? $params['period'] : 'day';
+        $period = isset($params['period']) && is_string($params['period']) && in_array($params['period'], SharedModels::PERIODS, true) ? $params['period'] : 'day';
         return ['period' => $period, 'models' => $this->ledger->usage($agent, $period), 'limit' => $this->ledger->state($agent)];
     }
 

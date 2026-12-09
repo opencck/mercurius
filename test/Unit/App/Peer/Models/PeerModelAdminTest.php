@@ -10,7 +10,7 @@ use Mercurius\Llm\ModelCatalog\ModelInfo;
 use OpenCCK\App\Agent\Model\OfferedModel;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelAdmin;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\Role;
@@ -21,7 +21,7 @@ use OpenCCK\Test\Support\InMemoryPeerModelShares;
 use function Mercurius\I18n\t;
 
 /**
- * What the owner and the agent do with the models given to neighbours: give, take, alias, limit, rename, and see
+ * What the owner and the agent do with the models given to peers: give, take, alias, limit, rename, and see
  * what is given, what is received and what was spent. The commands and the tool say the same through it.
  *
  * spec: brief/network.md#предоставление-и-пределы
@@ -53,7 +53,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
         $this->members->createAgent('east', Role::user());
         $this->registry = new ProviderRegistry();
         $this->registry->add('peer-south', ProviderRegistry::PEER, 'peer:SHA256:s', 'south', [new OfferedModel('glm', 'chat', 'GLM', ['text'], 128000, [], paid: 'none')]);
-        $shares = new ModelShares($this->store, $catalog, static fn(): array => ['claude', 'openrouter'], $this->registry, $this->members);
+        $shares = new SharedModels($this->store, $catalog, static fn(): array => ['claude', 'openrouter'], $this->registry, $this->members);
         $ledger = new ModelLedger($this->store, $shares, static fn(): int => 1_796_212_800);
         $this->admin = new PeerModelAdmin(
             $shares,
@@ -91,7 +91,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
     }
 
     public function testCardSaysWhoPays(): void {
-        self::assertStringContainsString(sprintf(t('peer.models_admin.pays_neighbour'), 'peer-south'), $this->admin->give($this->agentOwner, 'north', 'peer-south'));
+        self::assertStringContainsString(sprintf(t('peer.models_admin.pays_peer'), 'peer-south'), $this->admin->give($this->agentOwner, 'north', 'peer-south'));
     }
 
     /** spec: brief/internet.md#модуль-whisper-без-настройки — a module of this host costs nobody anything */
@@ -109,12 +109,12 @@ final class PeerModelAdminTest extends AsyncTestCase {
         $this->admin->give($this->agentOwner, 'north', 'gemini:pro');
     }
 
-    public function testGiveToUnadmittedNeighbourAsksRole(): void {
+    public function testGiveToUnadmittedPeerAsksRole(): void {
         try {
             $this->admin->give($this->agentOwner, 'west', 'claude');
             self::fail('an agent that is not let in gets nothing');
         } catch (DomainException $e) {
-            self::assertStringContainsString('/peer allow west SHA256:' . str_repeat('a', 64), $e->getMessage());
+            self::assertStringContainsString('/peer pair west SHA256:' . str_repeat('a', 64), $e->getMessage());
             self::assertStringContainsString('user', $e->getMessage());
         }
         self::assertSame([], $this->store->grants());
@@ -129,7 +129,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
         $this->admin->give($this->agentOwner, 'north', 'claude');
 
         self::assertSame(sprintf(t('peer.models_admin.taken'), 'north', 'claude'), $this->admin->take('north', 'claude'));
-        self::assertSame(t('peer.models_admin.not_given'), $this->admin->take('north', 'claude'));
+        self::assertSame(t('peer.models_admin.not_shared'), $this->admin->take('north', 'claude'));
         self::assertSame([[$this->north->id, null], [$this->north->id, null]], $this->changed, 'a take that took nothing tells nobody');
     }
 
@@ -191,14 +191,14 @@ final class PeerModelAdminTest extends AsyncTestCase {
         self::assertStringNotContainsString('east', $this->admin->given('north'), 'one receiver');
     }
 
-    public function testReceivedListsNeighbourProviders(): void {
+    public function testReceivedListsPeerProviders(): void {
         $text = $this->admin->received();
 
         self::assertStringContainsString('peer-south', $text);
         self::assertStringContainsString('glm', $text);
     }
 
-    public function testUsageWhenNeighbourIsDown(): void {
+    public function testUsageWhenPeerIsDown(): void {
         $text = $this->admin->usage('south', 'day');
 
         self::assertStringContainsString(sprintf(t('peer.models_admin.usage_down'), 'peer-south'), $text);
@@ -214,7 +214,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
         self::assertStringContainsString(sprintf(t('peer.models_admin.usage_own'), 4, '900', '$0.0200'), $text);
     }
 
-    public function testSelfInfoTellsAboutModelsForNeighbours(): void {
+    public function testSelfInfoTellsAboutModelsForPeers(): void {
         // spec: brief/agent-loop.md#знания-агента-о-себе — asked "how", the agent reads the topics network and models
         foreach (['peer_models', 'role:', '/peer models', 'share', 'usage', 'peer-<'] as $word) {
             self::assertStringContainsString($word, t('self.peer_models'));
@@ -223,7 +223,7 @@ final class PeerModelAdminTest extends AsyncTestCase {
     }
 
     public function testUsageOfUnknownProvider(): void {
-        $this->expectExceptionMessage(sprintf(t('peer.models_admin.no_such_neighbour'), 'peer-nowhere'));
+        $this->expectExceptionMessage(sprintf(t('peer.models_admin.no_such_peer'), 'peer-nowhere'));
         $this->admin->usage('nowhere', 'day');
     }
 }

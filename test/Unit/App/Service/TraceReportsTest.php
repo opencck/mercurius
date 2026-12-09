@@ -241,8 +241,8 @@ final class TraceReportsTest extends AsyncTestCase {
         self::assertNotNull((new TraceReports($this->figures, $this->traces))->trace(43), 'shown without the rule');
     }
 
-    public function testTheTraceOfATaskFromANeighbourNamesTheLeader(): void {
-        // spec: brief/network.md#вызов-и-раздача-соседям — the leader's run and the task it works on, on the neighbour's side
+    public function testTheTraceOfATaskFromAPeerNamesTheLeader(): void {
+        // spec: brief/network.md#вызов-и-раздача-соседям — the leader's run and the task it works on, on the peer's side
         $this->traces->openRun(44, 'openrouter:x/model');
         $this->traces->closeRun(44, TraceSpan::OK, 100, null);
         $peers = new \OpenCCK\Test\Support\InMemoryPeerRepository();

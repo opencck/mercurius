@@ -14,7 +14,7 @@ use Mercurius\Peer\Mcp\EventBuffer;
  * spec: brief/network.md#как-устроен-вход-mcp
  * ref: mcp/a2a/src/Connection.php@4745e72:L30-L31 — the same notifications the bridge keeps for its client
  */
-final class AgentListeners {
+final class KeyListeners {
     /** the notifications a client of MCP reads with the tool events */
     public const KEPT = ['ProjectEvent', 'PlaceEvent', 'TaskStatusUpdate', 'ModelsChanged'];
 

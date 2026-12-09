@@ -9,7 +9,7 @@ use Mercurius\Peer\Models\ModelCallError;
 use Mercurius\Peer\Models\PeerModel;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\Domain\Agent\SharedModel;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\Role;
@@ -25,7 +25,7 @@ use OpenCCK\Test\Support\InMemoryPeerModelShares;
  */
 final class ModelLedgerTest extends AsyncTestCase {
     private InMemoryPeerModelShares $store;
-    private ModelShares $shares;
+    private SharedModels $shares;
     private ModelLedger $ledger;
     private Member $north;
     /** 2026-12-02 12:00 UTC, a Wednesday */
@@ -38,7 +38,7 @@ final class ModelLedgerTest extends AsyncTestCase {
         $members = new InMemoryMemberRepository();
         $members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->north = $members->createAgent('north', Role::of('guests'));
-        $this->shares = new ModelShares($this->store, new InMemoryModelStores(), static fn(): array => [], new ProviderRegistry(), $members);
+        $this->shares = new SharedModels($this->store, new InMemoryModelStores(), static fn(): array => [], new ProviderRegistry(), $members);
         $this->ledger = new ModelLedger($this->store, $this->shares, fn(): int => $this->now);
     }
 

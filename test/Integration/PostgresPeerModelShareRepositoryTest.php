@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Integration;
 
 use Amp\Future;
 use Amp\PHPUnit\AsyncTestCase;
-use OpenCCK\Infrastructure\Repository\PostgresPeerModelShareRepository;
+use OpenCCK\Infrastructure\Repository\PostgresSharedModelRepository;
 use OpenCCK\Test\Support\TestDatabase;
 
 use function Amp\async;
@@ -17,7 +17,7 @@ use function Amp\async;
 final class PostgresPeerModelShareRepositoryTest extends AsyncTestCase {
     public function testGrantsAliasesAndLimits(): void {
         $db = TestDatabase::connect();
-        $shares = new PostgresPeerModelShareRepository($db);
+        $shares = new PostgresSharedModelRepository($db);
         $role = 'guests-' . bin2hex(random_bytes(3));
         $provider = 'p' . bin2hex(random_bytes(3));
 
@@ -54,8 +54,8 @@ final class PostgresPeerModelShareRepositoryTest extends AsyncTestCase {
         $other = TestDatabase::connect();
         $member = self::agent($db);
         $start = 1_796_169_600;
-        $a = new PostgresPeerModelShareRepository($db);
-        $b = new PostgresPeerModelShareRepository($other);
+        $a = new PostgresSharedModelRepository($db);
+        $b = new PostgresSharedModelRepository($other);
 
         self::assertTrue($a->reserve($member, $start, 'first', 'claude:opus', 'opus', 'chat', 'key', 600, 0.0, 1000, null));
         $both = Future\await([
@@ -84,7 +84,7 @@ final class PostgresPeerModelShareRepositoryTest extends AsyncTestCase {
         $db = TestDatabase::connect();
         $member = self::agent($db);
         $start = 1_796_169_600;
-        $store = new PostgresPeerModelShareRepository($db);
+        $store = new PostgresSharedModelRepository($db);
 
         self::assertTrue($store->markTold($member, $start), 'the first time in a period');
         self::assertFalse($store->markTold($member, $start));

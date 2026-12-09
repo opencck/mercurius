@@ -7,9 +7,9 @@ namespace OpenCCK\Infrastructure\Repository;
 use Amp\Postgres\PostgresLink;
 use DateTimeImmutable;
 use OpenCCK\Domain\Peer\A2aTask;
-use OpenCCK\Domain\Peer\AgentRequest;
+use OpenCCK\Domain\Peer\AgentKnock;
 use OpenCCK\Domain\Peer\OutgoingA2aTask;
-use OpenCCK\Domain\Peer\Peer;
+use OpenCCK\Domain\Peer\OutboundPeer;
 use OpenCCK\Domain\Repository\PeerRepository;
 use UnexpectedValueException;
 
@@ -23,29 +23,29 @@ final class PostgresPeerRepository implements PeerRepository {
 
     public function allowKey(int $memberId, string $name, string $fingerprint): void {
         $this->db->execute(
-            'INSERT INTO agent_keys (member_id, name, fingerprint) VALUES (?, ?, ?)
+            'INSERT INTO paired_peer_keys (member_id, name, fingerprint) VALUES (?, ?, ?)
              ON CONFLICT (member_id) DO UPDATE SET fingerprint = excluded.fingerprint, created_at = now(), revoked_at = NULL',
             [$memberId, $name, $fingerprint],
         );
     }
 
     public function revokeKey(string $name): bool {
-        return $this->db->execute('UPDATE agent_keys SET revoked_at = now() WHERE name = ? AND revoked_at IS NULL RETURNING name', [$name])->fetchRow() !== null;
+        return $this->db->execute('UPDATE paired_peer_keys SET revoked_at = now() WHERE name = ? AND revoked_at IS NULL RETURNING name', [$name])->fetchRow() !== null;
     }
 
     public function restoreKey(string $fingerprint): ?int {
-        $row = $this->db->execute('UPDATE agent_keys SET revoked_at = NULL WHERE fingerprint = ? RETURNING member_id', [$fingerprint])->fetchRow();
+        $row = $this->db->execute('UPDATE paired_peer_keys SET revoked_at = NULL WHERE fingerprint = ? RETURNING member_id', [$fingerprint])->fetchRow();
         return isset($row['member_id']) && is_int($row['member_id']) ? $row['member_id'] : null;
     }
 
     public function memberByFingerprint(string $fingerprint): ?int {
-        $row = $this->db->execute('SELECT member_id FROM agent_keys WHERE fingerprint = ? AND revoked_at IS NULL', [$fingerprint])->fetchRow();
+        $row = $this->db->execute('SELECT member_id FROM paired_peer_keys WHERE fingerprint = ? AND revoked_at IS NULL', [$fingerprint])->fetchRow();
         return isset($row['member_id']) && is_int($row['member_id']) ? $row['member_id'] : null;
     }
 
     public function keys(): array {
         $found = [];
-        foreach ($this->db->query('SELECT name, fingerprint, member_id, revoked_at IS NOT NULL AS revoked FROM agent_keys ORDER BY name') as $row) {
+        foreach ($this->db->query('SELECT name, fingerprint, member_id, revoked_at IS NOT NULL AS revoked FROM paired_peer_keys ORDER BY name') as $row) {
             if (isset($row['name'], $row['fingerprint'], $row['member_id']) && is_string($row['name']) && is_string($row['fingerprint']) && is_int($row['member_id'])) {
                 $found[] = ['name' => $row['name'], 'fingerprint' => $row['fingerprint'], 'member' => $row['member_id'], 'revoked' => ($row['revoked'] ?? false) === true];
             }
@@ -54,37 +54,37 @@ final class PostgresPeerRepository implements PeerRepository {
     }
 
     public function requestAccess(string $fingerprint, string $name, string $url, string $transport, int $maxPending): ?array {
-        $kept = $this->request('SELECT ' . self::REQUEST . ' FROM agent_requests WHERE fingerprint = ?', [$fingerprint]);
+        $kept = $this->request('SELECT ' . self::REQUEST . ' FROM agent_knocks WHERE fingerprint = ?', [$fingerprint]);
         if ($kept !== null) {
             return [$kept, false];
         }
         // the cap is checked in the insert itself: two knocks at once cannot both pass it
         $made = $this->request(
-            "INSERT INTO agent_requests (fingerprint, name, url, transport)
-             SELECT ?, ?, ?, ? WHERE (SELECT count(*) FROM agent_requests WHERE status = 'pending') < ?
+            "INSERT INTO agent_knocks (fingerprint, name, url, transport)
+             SELECT ?, ?, ?, ? WHERE (SELECT count(*) FROM agent_knocks WHERE status = 'pending') < ?
              ON CONFLICT (fingerprint) DO NOTHING RETURNING " . self::REQUEST,
             [$fingerprint, $name, $url, $transport, $maxPending],
         );
         if ($made !== null) {
             return [$made, true];
         }
-        $kept = $this->request('SELECT ' . self::REQUEST . ' FROM agent_requests WHERE fingerprint = ?', [$fingerprint]);
+        $kept = $this->request('SELECT ' . self::REQUEST . ' FROM agent_knocks WHERE fingerprint = ?', [$fingerprint]);
         return $kept === null ? null : [$kept, false];
     }
 
-    public function decideRequest(int $id, string $status): ?AgentRequest {
+    public function decideRequest(int $id, string $status): ?AgentKnock {
         return $this->request(
-            "UPDATE agent_requests SET status = ?, decided_at = now() WHERE id = ? AND status = 'pending' RETURNING " . self::REQUEST,
+            "UPDATE agent_knocks SET status = ?, decided_at = now() WHERE id = ? AND status = 'pending' RETURNING " . self::REQUEST,
             [$status, $id],
         );
     }
 
     public function dropRequest(int $id): void {
-        $this->db->execute("DELETE FROM agent_requests WHERE id = ? AND status = 'pending'", [$id]);
+        $this->db->execute("DELETE FROM agent_knocks WHERE id = ? AND status = 'pending'", [$id]);
     }
 
     /** @param list<int|string> $params */
-    private function request(string $sql, array $params): ?AgentRequest {
+    private function request(string $sql, array $params): ?AgentKnock {
         $row = $this->db->execute($sql, $params)->fetchRow() ?? [];
         $id = $row['id'] ?? null;
         $fingerprint = $row['fingerprint'] ?? null;
@@ -95,7 +95,7 @@ final class PostgresPeerRepository implements PeerRepository {
         if (!is_int($id) || !is_string($fingerprint) || !is_string($name) || !is_string($url) || !is_string($transport) || !is_string($status)) {
             return null;
         }
-        return new AgentRequest($id, $fingerprint, $name, $url, $transport, $status);
+        return new AgentKnock($id, $fingerprint, $name, $url, $transport, $status);
     }
 
     public function useNonce(string $nonce): bool {
@@ -148,43 +148,43 @@ final class PostgresPeerRepository implements PeerRepository {
     /** @param array<array-key, mixed>|null $card */
     public function addPeer(string $name, string $url, string $secret, string $publicKey, ?array $card, string $identity = ''): void {
         $this->db->execute(
-            'INSERT INTO peers (name, url, secret, public_key, card, identity) VALUES (?, ?, ?, ?, ?::jsonb, ?)
+            'INSERT INTO outbound_peers (name, url, secret, public_key, card, identity) VALUES (?, ?, ?, ?, ?::jsonb, ?)
              ON CONFLICT (name) DO UPDATE SET url = excluded.url, secret = excluded.secret, public_key = excluded.public_key, card = excluded.card, identity = excluded.identity',
             [$name, $url, $secret, $publicKey, $card === null ? null : json_encode($card, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $identity],
         );
     }
 
     public function setIdentity(string $name, string $identity): bool {
-        return $this->db->execute('UPDATE peers SET identity = ? WHERE name = ? RETURNING name', [$identity, $name])->fetchRow() !== null;
+        return $this->db->execute('UPDATE outbound_peers SET identity = ? WHERE name = ? RETURNING name', [$identity, $name])->fetchRow() !== null;
     }
 
     public function setKeep(string $name, bool $keep): bool {
-        return $this->db->execute('UPDATE peers SET keep = ? WHERE name = ? RETURNING name', [$keep, $name])->fetchRow() !== null;
+        return $this->db->execute('UPDATE outbound_peers SET keep = ? WHERE name = ? RETURNING name', [$keep, $name])->fetchRow() !== null;
     }
 
-    public function peer(string $name): ?Peer {
-        $row = $this->db->execute('SELECT name, url, secret, public_key, card::text AS card, identity, keep FROM peers WHERE name = ?', [$name])->fetchRow();
+    public function peer(string $name): ?OutboundPeer {
+        $row = $this->db->execute('SELECT name, url, secret, public_key, card::text AS card, identity, keep FROM outbound_peers WHERE name = ?', [$name])->fetchRow();
         return $row === null ? null : self::peerRow($row);
     }
 
     public function peers(): array {
         $found = [];
-        foreach ($this->db->query('SELECT name, url, secret, public_key, card::text AS card, identity, keep FROM peers ORDER BY name') as $row) {
+        foreach ($this->db->query('SELECT name, url, secret, public_key, card::text AS card, identity, keep FROM outbound_peers ORDER BY name') as $row) {
             $found[] = self::peerRow($row);
         }
         return $found;
     }
 
     public function removePeer(string $name): bool {
-        return $this->db->execute('DELETE FROM peers WHERE name = ? RETURNING name', [$name])->fetchRow() !== null;
+        return $this->db->execute('DELETE FROM outbound_peers WHERE name = ? RETURNING name', [$name])->fetchRow() !== null;
     }
 
-    public function renameNeighbour(string $old, string $new, bool $admission): int {
+    public function renamePeer(string $old, string $new, bool $admission): int {
         $tx = $this->db->beginTransaction();
         try {
             $rows = $admission
-                ? $tx->execute('UPDATE agent_keys SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0
-                : $tx->execute('UPDATE peers SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0;
+                ? $tx->execute('UPDATE paired_peer_keys SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0
+                : $tx->execute('UPDATE outbound_peers SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0;
             $rows += $tx->execute('UPDATE peer_hidden SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0;
             $rows += $tx->execute('UPDATE a2a_outgoing_tasks SET peer = ? WHERE peer = ?', [$new, $old])->getRowCount() ?? 0;
             $tx->commit();
@@ -332,14 +332,14 @@ final class PostgresPeerRepository implements PeerRepository {
     }
 
     /** @param array<string, mixed> $row */
-    private static function peerRow(array $row): Peer {
+    private static function peerRow(array $row): OutboundPeer {
         $card = null;
         if (isset($row['card']) && is_string($row['card'])) {
             /** @var mixed $decoded */
             $decoded = json_decode($row['card'], true, 32, JSON_THROW_ON_ERROR);
             $card = is_array($decoded) ? $decoded : null;
         }
-        return new Peer(self::str($row, 'name'), self::str($row, 'url'), self::str($row, 'secret'), self::str($row, 'public_key'), $card, self::str($row, 'identity'), ($row['keep'] ?? false) === true);
+        return new OutboundPeer(self::str($row, 'name'), self::str($row, 'url'), self::str($row, 'secret'), self::str($row, 'public_key'), $card, self::str($row, 'identity'), ($row['keep'] ?? false) === true);
     }
 
     /** @param array<string, mixed> $row */

@@ -10,7 +10,7 @@ use OpenCCK\App\Agent\Tool\CanonicalJson;
  * Stops a run that repeats itself: the same call with the same result several times in a row, the same cycle of 2–4
  * calls, or the same call with the same result again and again in any order (the model asks what it already knows, the
  * calls shuffled each turn). Warn from the 3rd repeat, halt at the 5th. A tool that watches the outside world (a
- * command, a page, a neighbour) may see no change many times while it waits: it is counted only in a row and in
+ * command, a page, a peer) may see no change many times while it waits: it is counted only in a row and in
  * cycles. Its history is kept on the run: a run resumed after an approval or a restart goes on counting.
  *
  * spec: brief/agent-loop.md#запуск-и-цикл — loop guard

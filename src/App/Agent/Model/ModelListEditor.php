@@ -63,9 +63,9 @@ final class ModelListEditor {
             if ($local !== null) {
                 $line .= ' ' . sprintf(t('model.lists.local_speech'), $local);
             }
-            $given = $models === [] ? $this->ofNeighbours(self::KIND_OF[$category] ?? '') : [];
+            $given = $models === [] ? $this->ofPeers(self::KIND_OF[$category] ?? '') : [];
             if ($given !== []) {
-                $line .= ' ' . sprintf(t('model.lists.from_neighbours'), implode(', ', $given));
+                $line .= ' ' . sprintf(t('model.lists.from_peers'), implode(', ', $given));
             }
             $lines[] = $line;
         }
@@ -80,17 +80,17 @@ final class ModelListEditor {
         $this->localSpeech = $localSpeech;
     }
 
-    /** how many models of neighbours an empty category names: enough to choose, short enough to read */
+    /** how many models of peers an empty category names: enough to choose, short enough to read */
     private const HINTED = 5;
 
     /**
-     * The models of a kind the neighbours reachable now gave this agent: an empty category names them, so the agent
+     * The models of a kind the peers reachable now gave this agent: an empty category names them, so the agent
      * asked for speech or a picture learns where to take a model instead of refusing.
      *
      * spec: brief/network.md#принимающая-сторона
      * @return list<string>
      */
-    private function ofNeighbours(string $kind): array {
+    private function ofPeers(string $kind): array {
         $registry = $this->roles->registry();
         $found = [];
         foreach ($registry === null || $kind === '' ? [] : $registry->all() as $provider => $about) {
@@ -214,13 +214,13 @@ final class ModelListEditor {
 " . t('model.catalog.chat_risk') : $said;
     }
 
-    /** A model of a provider of the registry: of an MCP server or of a neighbour, by the prefix of its name. */
+    /** A model of a provider of the registry: of an MCP server or of a peer, by the prefix of its name. */
     public static function ofRegistry(string $name): bool {
         return str_starts_with($name, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || str_starts_with($name, ProviderRegistry::PEER . '-');
     }
 
     /**
-     * A model of a provider of the registry (an MCP, a neighbour) stands only in a category its kind fits, and only
+     * A model of a provider of the registry (an MCP, a peer) stands only in a category its kind fits, and only
      * while its provider is known. A text model of either sees the whole conversation.
      *
      * spec: brief/network.md#принимающая-сторона

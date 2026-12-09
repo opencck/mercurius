@@ -66,8 +66,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var Mercurius\Messenger\Websocket\WebsocketMessenger $wsMessenger
  * @var OpenCCK\Infrastructure\Repository\PostgresPeerRepository $peerRepository
- * @var OpenCCK\App\Peer\AgentRequests $agentRequests
- * @var OpenCCK\App\Peer\AgentListeners $agentListeners
+ * @var OpenCCK\App\Peer\AgentKnocks $agentKnocks
+ * @var OpenCCK\App\Peer\KeyListeners $keyListeners
  * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
  * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
  * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
@@ -162,7 +162,7 @@ if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpO
         $mcpStore,
         $mcpBase,
         static fn(string $fingerprint): ?int => $mcpAgentOf($fingerprint)?->id,
-        static fn(string $fingerprint, string $name): string => $agentRequests->knock($fingerprint, $name, '', 'http'),
+        static fn(string $fingerprint, string $name): string => $agentKnocks->knock($fingerprint, $name, '', 'http'),
         static fn(string $token): bool => $a2aServer->entrance('Bearer ' . $token),
         static fn(): int => time(),
     );
@@ -194,7 +194,7 @@ if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpO
                 keepsFiles: false,
             );
         },
-        $agentListeners,
+        $keyListeners,
         static fn(): int => time(),
     );
     \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(300, static function () use ($mcpSessions, $mcpStore): void {

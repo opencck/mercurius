@@ -18,7 +18,7 @@ use Throwable;
 use function Amp\async;
 
 /**
- * POST /a2a — JSON-RPC of A2A v1.0 for neighbouring agents, signed both ways; GET /.well-known/agent-card.json — the
+ * POST /a2a — JSON-RPC of A2A v1.0 for peers, signed both ways; GET /.well-known/agent-card.json — the
  * agent card with its public key.
  *
  * spec: brief/network.md#протокол-a2a-v10
@@ -84,7 +84,7 @@ final class A2aHandler implements RequestHandler {
 
     /**
      * A call of a model with a stream over HTTP: `delta` events as the model writes, a comment as a sign of life, then
-     * the whole JSON-RPC answer as `result` and its signature by this agent's key as `signature` — the neighbour
+     * the whole JSON-RPC answer as `result` and its signature by this agent's key as `signature` — the peer
      * checks it as it checks the header of a plain answer. A client that leaves stops the call at the provider.
      *
      * spec: brief/network.md#запрос-к-текстовой-модели

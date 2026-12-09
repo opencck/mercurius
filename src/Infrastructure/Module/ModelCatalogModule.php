@@ -73,7 +73,7 @@ final class ModelCatalogModule implements AppModuleInterface {
     }
 
     /**
-     * Who hears that the set of models of a provider changed after a load: the neighbours given the provider whole.
+     * Who hears that the set of models of a provider changed after a load: the peers given the provider whole.
      *
      * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
      * @param Closure(string): void $listener

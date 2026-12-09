@@ -65,7 +65,7 @@ final class PromptBuilderTest extends TestCase {
         }
     }
 
-    public function testTheAgentKnowsHowANeighbourConnectsToIt(): void {
+    public function testTheAgentKnowsHowAPeerConnectsToIt(): void {
         $agentOwner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Owner');
         $about = sprintf(\Mercurius\I18n\t('agent.prompt_builder.instance_a2a'), 'https://agent.example', 'wss://agent.example/a2a/ws');
 

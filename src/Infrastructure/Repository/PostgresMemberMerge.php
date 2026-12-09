@@ -27,13 +27,13 @@ final class PostgresMemberMerge implements MemberMerge {
     private const YIELD = [
         'member_policies' => [],
         'member_prefs' => [],
-        'agent_keys' => [],
+        'paired_peer_keys' => [],
         'media_prefs' => ['kind'],
         'project_relations' => ['project_id'],
         'project_watches' => ['project_id'],
         'place_streams' => ['messenger', 'chat_id', 'thread_id'],
-        'peer_model_usage' => ['period_start'],
-        'peer_model_calls' => ['call_key'],
+        'shared_model_usage' => ['period_start'],
+        'shared_model_calls' => ['call_key'],
         'peer_posts' => ['message_id'],
         'a2a_tasks' => ['message_id'],
     ];
@@ -105,8 +105,8 @@ final class PostgresMemberMerge implements MemberMerge {
         $tx->execute('DELETE FROM project_members WHERE member_id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)', [$from, $into]);
         // the spend of a period counts for both: a merge does not reset a limit
         $tx->execute(
-            'UPDATE peer_model_usage t SET tokens = t.tokens + f.tokens, usd = t.usd + f.usd, reserved_tokens = t.reserved_tokens + f.reserved_tokens,
-             reserved_usd = t.reserved_usd + f.reserved_usd FROM peer_model_usage f WHERE t.member_id = ? AND f.member_id = ? AND t.period_start = f.period_start',
+            'UPDATE shared_model_usage t SET tokens = t.tokens + f.tokens, usd = t.usd + f.usd, reserved_tokens = t.reserved_tokens + f.reserved_tokens,
+             reserved_usd = t.reserved_usd + f.reserved_usd FROM shared_model_usage f WHERE t.member_id = ? AND f.member_id = ? AND t.period_start = f.period_start',
             [$into, $from],
         );
         // a ban both had stays once; a grant or a limit of models both had — the staying one's
@@ -116,11 +116,11 @@ final class PostgresMemberMerge implements MemberMerge {
             [$from, $into],
         );
         $tx->execute(
-            "DELETE FROM peer_model_grants f USING peer_model_grants t WHERE f.member_id = ? AND t.member_id = ?
+            "DELETE FROM shared_model_grants f USING shared_model_grants t WHERE f.member_id = ? AND t.member_id = ?
              AND coalesce(f.role, '') = coalesce(t.role, '') AND f.provider = t.provider AND coalesce(f.model, '') = coalesce(t.model, '')",
             [$from, $into],
         );
-        $tx->execute('DELETE FROM peer_model_limits f USING peer_model_limits t WHERE f.member_id = ? AND t.member_id = ?', [$from, $into]);
+        $tx->execute('DELETE FROM shared_model_limits f USING shared_model_limits t WHERE f.member_id = ? AND t.member_id = ?', [$from, $into]);
         // the code of the one who leaves is spent: one code per member
         $tx->execute('DELETE FROM link_codes WHERE member_id = ?', [$from]);
         foreach (self::YIELD as $table => $keys) {

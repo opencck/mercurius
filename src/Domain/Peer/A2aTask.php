@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Peer;
 
 /**
- * A task a neighbouring agent gave this agent.
+ * A task a peer gave this agent.
  *
  * spec: brief/network.md#как-сделано-связь-двух-агентов
  */
@@ -32,7 +32,7 @@ final class A2aTask {
         public readonly array $path = [],
         /** the run of the leader that gave the task, as it said */
         public readonly ?int $leaderRun = null,
-        /** the task of the leader's own neighbour its run works on, in a chain */
+        /** the task of the leader's own peer its run works on, in a chain */
         public readonly ?string $parentTask = null,
     ) {}
 

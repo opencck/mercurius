@@ -35,7 +35,7 @@ final class A2aSocketTest extends AsyncTestCase {
     private AgentIdentity $followerKey;
     private \OpenCCK\Test\Support\FakeSandbox $sandbox;
     private \OpenCCK\Test\Support\FakeMessenger $agentOwnerChat;
-    private \OpenCCK\App\Peer\AgentRequests $requests;
+    private \OpenCCK\App\Peer\AgentKnocks $requests;
     private AgentStack $follower;
 
     protected function setUp(): void {
@@ -46,11 +46,11 @@ final class A2aSocketTest extends AsyncTestCase {
         $follower->members->ensureAgentOwner('telegram', '42', 'Owner');
         $peers = new InMemoryPeerRepository();
         $this->sandbox = new \OpenCCK\Test\Support\FakeSandbox();
-        // agents of this follower get a sandbox: files from a neighbour are kept there
+        // agents of this follower get a sandbox: files from a peer are kept there
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4));
         $this->agentOwnerChat = $follower->messenger;
         $this->follower = $follower;
-        $this->requests = new \OpenCCK\App\Peer\AgentRequests($peers, $follower->members, $follower->messenger, '42', retryDelays: []);
+        $this->requests = new \OpenCCK\App\Peer\AgentKnocks($peers, $follower->members, $follower->messenger, '42', retryDelays: []);
         $this->server = new A2aServer($peers, $follower->members, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', 'https://follower.example', 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance', sandbox: $this->sandbox, requests: $this->requests);
         $follower->scheduler->useChatlessRuns($this->server);
         $network = new PeerNetwork($peers, $follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->messenger, 'https://follower.example', new NullLogger(), $this->followerKey, static fn(): ?Member => null);
@@ -100,7 +100,7 @@ final class A2aSocketTest extends AsyncTestCase {
         $socket->close();
     }
 
-    public function testFilesOfANeighbourAreKeptInItsAgentsSandbox(): void {
+    public function testFilesOfAPeerAreKeptInItsAgentsSandbox(): void {
         [$end] = $this->connection();
         $socket = A2aSocket::open($end, $this->leaderKey, $this->followerKey->publicKey, audience: self::FOLLOWER);
 
@@ -243,7 +243,7 @@ final class A2aSocketTest extends AsyncTestCase {
         self::assertSame('denied', self::field(self::decoded($second->receive()), 'type'), 'the follower\'s number is new on every connection');
     }
 
-    public function testSomeoneElseAtTheNeighboursAddressIsNotTrusted(): void {
+    public function testSomeoneElseAtThePeersAddressIsNotTrusted(): void {
         [$end] = $this->connection();
 
         $this->expectException(RuntimeException::class);

@@ -8,7 +8,7 @@ use Amp\Cancellation;
 use DomainException;
 
 /**
- * Media models of the providers of the registry — of an MCP server or of a neighbour: a picture, speech, a video from a
+ * Media models of the providers of the registry — of an MCP server or of a peer: a picture, speech, a video from a
  * description; reading a picture, a video or a sound. The categories of media hold them like any other model; the
  * source calls them its own way. Files of a request come as the MCP contract passes them: name, type, bytes in base64.
  *
@@ -20,7 +20,7 @@ interface RegistryMedia {
 
     /**
      * Calls a model of a kind and gives its answer: text, files, and the price of the call (null — unknown); a model of
-     * a neighbour also tells what the call cost the neighbour (remote).
+     * a peer also tells what the call cost the peer (remote).
      *
      * @param array<string, mixed> $args the arguments of the kind
      * @return array{text: string, files: list<array{name: string, type: string, bytes: string}>, cost: ?float, remote?: ?float, input?: int, output?: int}

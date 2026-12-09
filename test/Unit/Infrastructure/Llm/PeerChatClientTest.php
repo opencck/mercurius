@@ -24,7 +24,7 @@ use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Peer\A2aServer;
 use OpenCCK\App\Peer\Models\ModelCalls;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelServer;
 use OpenCCK\App\Peer\PeerNetwork;
 use OpenCCK\App\Vault\Vault;
@@ -47,8 +47,8 @@ use function Amp\async;
 use function Amp\delay;
 
 /**
- * A model of a neighbour called as a model of any provider: the answer with what it cost the neighbour, the pieces of a
- * stream, and the refusals of the neighbour as errors of a provider with their pauses.
+ * A model of a peer called as a model of any provider: the answer with what it cost the peer, the pieces of a
+ * stream, and the refusals of the peer as errors of a provider with their pauses.
  *
  * spec: brief/network.md#принимающая-сторона
  */
@@ -56,7 +56,7 @@ final class PeerChatClientTest extends AsyncTestCase {
     private const FOLLOWER = 'https://follower.example';
     private AgentIdentity $leaderKey;
     private AgentIdentity $followerKey;
-    private ModelShares $shares;
+    private SharedModels $shares;
     private GatedLlm $llm;
     private int $leaderId;
     private A2aSocket $socket;
@@ -79,7 +79,7 @@ final class PeerChatClientTest extends AsyncTestCase {
         $store = new InMemoryPeerModelShares();
         $catalog = new InMemoryModelStores();
         $catalog->replace('openrouter', [new ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
-        $this->shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
+        $this->shares = new SharedModels($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
         $this->llm = new GatedLlm();
         $server->useModels(new PeerModelServer($this->shares, new ModelLedger($store, $this->shares), new ModelCalls(), new ProviderRouter(['openrouter' => $this->llm]), $store, $this->followerKey->fingerprint()));
         $this->shares->give($this->leaderId, null, 'openrouter', 1);
@@ -91,7 +91,7 @@ final class PeerChatClientTest extends AsyncTestCase {
     }
 
     /**
-     * The client over the connection with the neighbour.
+     * The client over the connection with the peer.
      *
      * @param (\Closure(): void)|null $refresh
      */
@@ -105,7 +105,7 @@ final class PeerChatClientTest extends AsyncTestCase {
     }
 
     /**
-     * A client whose neighbour refuses every call with this error.
+     * A client whose peer refuses every call with this error.
      *
      * @param (\Closure(): void)|null $refresh
      */
@@ -125,14 +125,14 @@ final class PeerChatClientTest extends AsyncTestCase {
         return new ChatRequest('openrouter:a/opus', [Message::user('hi')], [new ToolDefinition('look', 'Looks')]);
     }
 
-    public function testAnswerThroughNeighbour(): void {
+    public function testAnswerThroughPeer(): void {
         $response = $this->peer()->complete(self::request());
 
         self::assertSame('Hello', $response->text);
         self::assertSame(0.0, $response->usage->costUsd, 'the receiver pays nothing');
-        self::assertSame(0.002, $response->usage->remoteUsd, 'what the neighbour paid is told apart');
+        self::assertSame(0.002, $response->usage->remoteUsd, 'what the peer paid is told apart');
         self::assertSame(10, $response->usage->inputTokens);
-        self::assertSame('a/opus', $this->llm->requests[0]->model ?? null, 'the neighbour calls the model it gave');
+        self::assertSame('a/opus', $this->llm->requests[0]->model ?? null, 'the peer calls the model it gave');
     }
 
     public function testImageGoesAheadAsAReference(): void {
@@ -157,7 +157,7 @@ final class PeerChatClientTest extends AsyncTestCase {
             // only what was sent matters here
         }
 
-        self::assertSame([['PNG', 'image/png']], $given, 'the bytes go to the neighbour apart from the request');
+        self::assertSame([['PNG', 'image/png']], $given, 'the bytes go to the peer apart from the request');
         $json = json_encode($sent, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         self::assertStringContainsString('a2a-file:m-' . str_repeat('a', 24), $json);
         self::assertStringNotContainsString(base64_encode('PNG'), $json, 'no bytes in the request itself');
@@ -187,7 +187,7 @@ final class PeerChatClientTest extends AsyncTestCase {
             self::assertSame($this->now + 3600, $e->resetsAt);
         }
         self::assertTrue($pauses->paused('peer-north'));
-        self::assertNotNull($pauses->blocking(ModelRef::parse('peer-north:other:model')), 'every model of the neighbour waits');
+        self::assertNotNull($pauses->blocking(ModelRef::parse('peer-north:other:model')), 'every model of the peer waits');
     }
 
     public function testPausedPausesOneModel(): void {
@@ -217,8 +217,8 @@ final class PeerChatClientTest extends AsyncTestCase {
         self::assertSame($this->now + 6 * 3600, $pause['until']);
     }
 
-    public function testNoAccessAtTheNeighbourBenchesTheModel(): void {
-        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — the neighbour lost its sign-in, its key or its
+    public function testNoAccessAtThePeerBenchesTheModel(): void {
+        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — the peer lost its sign-in, its key or its
         //       money: no repeat, the model is off with the reason, the owner hears once
         foreach (['auth' => 'paused', 'insufficient_credits' => null] as $kind => $reason) {
             $pauses = $this->pauses();
@@ -248,7 +248,7 @@ final class PeerChatClientTest extends AsyncTestCase {
         self::assertSame($this->now + 120, $pause['until']);
     }
 
-    public function testModelOutsidePlanAtTheNeighbourIsBenched(): void {
+    public function testModelOutsidePlanAtThePeerIsBenched(): void {
         $pauses = $this->pauses();
         try {
             self::refusing(new ModelCallError('bad_request', 'plan', null, null, 'x'), $pauses)->complete(self::request());
@@ -299,7 +299,7 @@ final class PeerChatClientTest extends AsyncTestCase {
     }
 
     public function testUnreadableUsageIsCountedHere(): void {
-        // spec: brief/network.md#пограничные-случаи-связь-получатель-цепочка — the spend of the neighbour did not come or
+        // spec: brief/network.md#пограничные-случаи-связь-принимающий-цепочка — the spend of the peer did not come or
         //       is not readable: the call counts by this agent's own count, its cost unknown ("?"), the answer unchanged
         $client = new PeerChatClient('peer-north', static function (): ModelCallStream {
             $stream = new ModelCallStream();
@@ -329,7 +329,7 @@ final class PeerChatClientTest extends AsyncTestCase {
             }
         }
         delay(0.01);
-        self::assertSame(2, $refreshed, 'the list of the neighbour is read anew');
+        self::assertSame(2, $refreshed, 'the list of the peer is read anew');
     }
 
     public function testLinkDownIsNetworkError(): void {
@@ -347,7 +347,7 @@ final class PeerChatClientTest extends AsyncTestCase {
         }
     }
 
-    public function testCancellationReachesNeighbour(): void {
+    public function testCancellationReachesPeer(): void {
         $this->llm->hold();
         $cancel = new DeferredCancellation();
         try {
@@ -360,7 +360,7 @@ final class PeerChatClientTest extends AsyncTestCase {
         } catch (\Amp\CancelledException) {
         }
         delay(0.1);
-        self::assertSame(1, $this->llm->cancelled, 'the neighbour stopped the call at its provider');
+        self::assertSame(1, $this->llm->cancelled, 'the peer stopped the call at its provider');
     }
 
     public function testRouterDoesNotEstimateCost(): void {
@@ -379,13 +379,13 @@ final class PeerChatClientTest extends AsyncTestCase {
 
     public function testConversationOnDownPeerSaysWhy(): void {
         $registry = new ProviderRegistry();
-        $registry->known('peer-north', ProviderRegistry::PEER, 'peer:fp', 'north', [], 'no connection with the neighbour');
+        $registry->known('peer-north', ProviderRegistry::PEER, 'peer:fp', 'north', [], 'no connection with the peer');
         $router = new ProviderRouter([], null, null, $registry);
         try {
             $router->complete(self::request()->withModel('peer-north:openrouter:a/opus'));
-            self::fail('a model of a neighbour that is not reachable fails at once');
+            self::fail('a model of a peer that is not reachable fails at once');
         } catch (LlmException $e) {
-            self::assertStringContainsString('no connection with the neighbour', $e->getMessage(), 'the run says why');
+            self::assertStringContainsString('no connection with the peer', $e->getMessage(), 'the run says why');
             self::assertFalse($e->retryable(), 'the next model of the category is taken, not the same one again');
         }
     }

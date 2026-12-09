@@ -143,7 +143,7 @@ final class TelegramSettings {
     }
 
     /**
-     * The route of the Bot API calls: a local server is a neighbour in the network of the installation and is reached
+     * The route of the Bot API calls: a local server is a peer in the network of the installation and is reached
      * directly (it goes to Telegram by itself); the cloud Bot API goes through the route.
      *
      * spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api

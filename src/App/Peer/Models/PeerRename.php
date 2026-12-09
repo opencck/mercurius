@@ -16,23 +16,23 @@ use OpenCCK\Domain\Repository\PeerRepository;
 use function Mercurius\I18n\t;
 
 /**
- * The provider of a neighbour is named by the neighbour: "peer-" and the name given by `/peer add`, or, for an agent
+ * The provider of a peer is named by the peer: "peer-" and the name given by `/peer add`, or, for an agent
  * that is only admitted, its admission name. Two agents with one name are told apart by the start of the fingerprint.
- * Renaming the neighbour renames the provider in the lists of models, the roles, the conversations and the pauses;
+ * Renaming the peer renames the provider in the lists of models, the roles, the conversations and the pauses;
  * the history (calls, runs) keeps the name it had.
  *
  * spec: brief/network.md#имена-моделей-соседа-и-псевдонимы
  */
 final class PeerRename {
     public const PREFIX = 'peer-';
-    /** the name part of a provider is at most 40 characters, as a neighbour name */
+    /** the name part of a provider is at most 40 characters, as a peer name */
     private const NAME_MAX = 40;
 
     public function __construct(
         private readonly PeerRepository $peers,
         private readonly SettingsService $settings,
         private readonly ProviderPauses $pauses,
-        /** @var ?\Closure(string): void the provider of the neighbour's models takes the new name: by fingerprint */
+        /** @var ?\Closure(string): void the provider of the peer's models takes the new name: by fingerprint */
         private readonly ?\Closure $renamed = null,
     ) {}
 
@@ -43,7 +43,7 @@ final class PeerRename {
     }
 
     /**
-     * Renames a neighbour (or an agent that is only admitted) and every list that names its models.
+     * Renames a peer (or an agent that is only admitted) and every list that names its models.
      *
      * @return int how many places were rewritten
      * @throws DomainException the old name is not known or the new one is taken or not a name
@@ -75,7 +75,7 @@ final class PeerRename {
         }
         $from = $fingerprint === null ? self::PREFIX . $old : ($this->providerOf($fingerprint) ?? self::PREFIX . $old);
 
-        $rows = $this->peers->renameNeighbour($old, $new, $admission);
+        $rows = $this->peers->renamePeer($old, $new, $admission);
         $to = $fingerprint === null ? self::PREFIX . $new : ($this->providerOf($fingerprint) ?? self::PREFIX . $new);
         if ($to !== $from) {
             $rows += $this->peers->renameProvider($from, $to);
@@ -128,7 +128,7 @@ final class PeerRename {
 
     /**
      * The name itself, or, while another agent holds it, the name with a longer and longer start of the fingerprint:
-     * a neighbour may be named so that it holds the suffixed name too. The last one (32 characters of the hash) is
+     * a peer may be named so that it holds the suffixed name too. The last one (32 characters of the hash) is
      * taken whatever $free says.
      *
      * @param \Closure(string): bool $free
@@ -147,7 +147,7 @@ final class PeerRename {
         return substr($name, 0, self::NAME_MAX - 33) . '-' . substr($hex, 0, 32);
     }
 
-    /** The name is used by another agent: a neighbour or an admission. */
+    /** The name is used by another agent: a peer or an admission. */
     private function taken(string $name, ?string $fingerprint): bool {
         foreach ($this->peers->peers() as $peer) {
             if ($peer->name === $name && ($fingerprint === null || AgentIdentity::fingerprintOf($peer->publicKey) !== $fingerprint)) {

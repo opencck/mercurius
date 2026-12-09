@@ -11,9 +11,9 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\PeerRepository;
 
 /**
- * The directory of the network of agents: this agent, the neighbours it connects to, the live connections both ways
+ * The directory of the network of agents: this agent, the peers it connects to, the live connections both ways
  * and, for people, the agents it lets in — with addresses, transports and public keys, so another agent can reach
- * them. Never a token or the name of its secret, never a private key or which of our keys a neighbour sees. An agent
+ * them. Never a token or the name of its secret, never a private key or which of our keys a peer sees. An agent
  * the owner hid is counted but shown only to an owner of the agent, marked.
  *
  * spec: brief/network.md#справочник-сети
@@ -62,7 +62,7 @@ final class PeerDirectory {
             return $isAgentOwner ? $row + ['hidden' => $isHidden] : $row;
         };
 
-        $neighbours = [];
+        $peers = [];
         foreach ($this->peers->peers() as $peer) {
             $row = $show($peer->name, [
                 'name' => $peer->name,
@@ -74,7 +74,7 @@ final class PeerDirectory {
                 'connected' => isset($live[$peer->name]),
             ]);
             if ($row !== null) {
-                $neighbours[] = $row;
+                $peers[] = $row;
             }
         }
         $connected = [];
@@ -89,7 +89,7 @@ final class PeerDirectory {
                 $connected[] = $row;
             }
         }
-        $directory = ['self' => ($this->self)(), 'neighbours' => $neighbours, 'connected' => $connected];
+        $directory = ['self' => ($this->self)(), 'neighbours' => $peers, 'connected' => $connected];
         // whom the agent lets in is told to people only; to an agent such an agent is only counted
         if ($sender->isAgent()) {
             foreach ($keys as $key) {

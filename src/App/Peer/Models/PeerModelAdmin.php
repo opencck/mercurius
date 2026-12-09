@@ -17,14 +17,14 @@ use OpenCCK\Domain\Repository\MemberRepository;
 use function Mercurius\I18n\t;
 
 /**
- * What the owner and the agent do with the models given to neighbours: give, take, alias, limit, rename; what is
- * given, what is received from neighbours and what was spent at a neighbour. The commands /peer and the tool
- * peer_models answer the same through it. A receiver is an agent let in by name or a role ("role:<role>"); a neighbour
+ * What the owner and the agent do with the models given to peers: give, take, alias, limit, rename; what is
+ * given, what is received from peers and what was spent at a peer. The commands /peer and the tool
+ * peer_models answer the same through it. A receiver is an agent let in by name or a role ("role:<role>"); a peer
  * that is not let in gets nothing until the owner picks it a role. Every change tells the receivers it touches to read
  * their lists again.
  *
  * spec: brief/network.md#предоставление-и-пределы
- * The references have no models given to neighbours: an A2A neighbour of hermes only takes tasks.
+ * The references have no models given to peers: an A2A peer of hermes only takes tasks.
  */
 final class PeerModelAdmin {
     private const ROLE = 'role:';
@@ -32,21 +32,21 @@ final class PeerModelAdmin {
 
     /**
      * @param Closure(): list<string> $connected the providers of the installation that have a key or a module now
-     * @param Closure(string): ?string $neighbour the fingerprint of a neighbour by its name, whether it is let in or not
+     * @param Closure(string): ?string $peer the fingerprint of a peer by its name, whether it is let in or not
      * @param ?Closure(?int, ?string): void $changed tells the receivers of a member or a role (both null — every
      *        agent) to read their lists again
-     * @param ?Closure(Member, string, string): int $rename renames a neighbour and its provider: how many places changed
-     * @param ?Closure(string, string): ?array<array-key, mixed> $usageAt the answer of a neighbour to ModelUsage
+     * @param ?Closure(Member, string, string): int $rename renames a peer and its provider: how many places changed
+     * @param ?Closure(string, string): ?array<array-key, mixed> $usageAt the answer of a peer to ModelUsage
      * @param ?Closure(string, int): array{calls: int, tokens: int, usd: ?float} $own this agent's count of the calls of a
-     *        provider of a neighbour since a time: tokens and what the neighbour said they cost
+     *        provider of a peer since a time: tokens and what the peer said they cost
      */
     public function __construct(
-        private readonly ModelShares $shares,
+        private readonly SharedModels $shares,
         private readonly ModelLedger $ledger,
         private readonly MemberRepository $members,
         private readonly ProviderRegistry $registry,
         private readonly Closure $connected,
-        private readonly Closure $neighbour,
+        private readonly Closure $peer,
         private readonly ?Closure $changed = null,
         private readonly ?Closure $rename = null,
         private readonly ?Closure $usageAt = null,
@@ -64,7 +64,7 @@ final class PeerModelAdmin {
         $provider = $this->provider($what);
         $this->shares->give($member?->id, $role, $what, $by->id);
         $this->changed($member?->id, $role);
-        $text = sprintf(t('peer.models_admin.given'), $sender, trim($what)) . ' ' . $this->pays($provider);
+        $text = sprintf(t('peer.models_admin.shared'), $sender, trim($what)) . ' ' . $this->pays($provider);
         if ($role !== null) {
             $text .= sprintf(t('peer.models_admin.role_count'), $role, count(array_filter($this->members->all(), static fn(Member $m): bool => $m->type === MemberType::Agent && $m->role->value === $role)));
         }
@@ -75,7 +75,7 @@ final class PeerModelAdmin {
     public function take(string $target, string $what): string {
         [$member, $role, $sender] = $this->target($target);
         if (!$this->shares->take($member?->id, $role, $what)) {
-            return t('peer.models_admin.not_given');
+            return t('peer.models_admin.not_shared');
         }
         $this->changed($member?->id, $role);
         return sprintf(t('peer.models_admin.taken'), $sender, trim($what));
@@ -138,7 +138,7 @@ final class PeerModelAdmin {
     }
 
     /**
-     * Renames a neighbour; its provider here takes the new name.
+     * Renames a peer; its provider here takes the new name.
      *
      * spec: brief/network.md#имена-моделей-соседа-и-псевдонимы
      * @throws DomainException
@@ -165,9 +165,9 @@ final class PeerModelAdmin {
             $lines[] = sprintf(t('peer.models_admin.grant_row'), $this->who($grant['member'], $grant['role']), $grant['what']);
         }
         if ($lines === []) {
-            return t('peer.models_admin.given_none');
+            return t('peer.models_admin.shared_none');
         }
-        $lines = [t('peer.models_admin.given_head'), ...$lines];
+        $lines = [t('peer.models_admin.shared_head'), ...$lines];
         foreach ($this->shares->aliases() as $ref => $alias) {
             $lines[] = sprintf(t('peer.models_admin.alias_row'), $ref, $alias);
         }
@@ -186,7 +186,7 @@ final class PeerModelAdmin {
         return implode("\n", $lines);
     }
 
-    /** The neighbours that give this agent models: whether each can be called now and its models. */
+    /** The peers that give this agent models: whether each can be called now and its models. */
     public function received(): string {
         $lines = [];
         foreach ($this->registry->all() as $provider => $about) {
@@ -200,7 +200,7 @@ final class PeerModelAdmin {
     }
 
     /**
-     * What the neighbour counts for this agent in a period, beside this agent's own count; a neighbour that does not
+     * What the peer counts for this agent in a period, beside this agent's own count; a peer that does not
      * answer is named, and the own count is shown all the same.
      *
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа — the counts are compared
@@ -209,9 +209,9 @@ final class PeerModelAdmin {
     public function usage(string $peer, string $period): string {
         $provider = str_starts_with($peer, PeerModelProviders::PREFIX) ? trim($peer) : PeerModelProviders::PREFIX . trim($peer);
         if ($this->registry->source($provider) !== ProviderRegistry::PEER) {
-            throw new DomainException(sprintf(t('peer.models_admin.no_such_neighbour'), $provider));
+            throw new DomainException(sprintf(t('peer.models_admin.no_such_peer'), $provider));
         }
-        $period = in_array($period, ModelShares::PERIODS, true) ? $period : 'day';
+        $period = in_array($period, SharedModels::PERIODS, true) ? $period : 'day';
         $answer = $this->usageAt === null ? null : ($this->usageAt)($provider, $period);
         $lines = [];
         if ($answer === null) {
@@ -260,9 +260,9 @@ final class PeerModelAdmin {
                 return [$member, null, $target];
             }
         }
-        $fingerprint = $target === '' ? null : ($this->neighbour)($target);
+        $fingerprint = $target === '' ? null : ($this->peer)($target);
         if ($fingerprint !== null) {
-            // spec: brief/network.md#предоставление-и-пределы — the owner picks the role of a neighbour before it gets anything
+            // spec: brief/network.md#предоставление-и-пределы — the owner picks the role of a peer before it gets anything
             throw new DomainException(sprintf(t('peer.models_admin.admit_first'), $target, $target, $fingerprint, implode(', ', self::roles())));
         }
         throw new DomainException(sprintf(t('peer.models_admin.unknown_target'), $target));
@@ -289,7 +289,7 @@ final class PeerModelAdmin {
 
     private function pays(string $provider): string {
         return match (true) {
-            $this->registry->source($provider) === ProviderRegistry::PEER => sprintf(t('peer.models_admin.pays_neighbour'), $provider),
+            $this->registry->source($provider) === ProviderRegistry::PEER => sprintf(t('peer.models_admin.pays_peer'), $provider),
             // spec: brief/internet.md#модуль-whisper-без-настройки — a module of this host costs no money
             $this->registry->source($provider) === ProviderRegistry::MODULE => sprintf(t('peer.models_admin.pays_module'), $provider),
             in_array($provider, ModelRef::SUBSCRIPTIONS, true) => sprintf(t('peer.models_admin.pays_subscription'), $provider),
@@ -297,7 +297,7 @@ final class PeerModelAdmin {
         };
     }
 
-    /** Whether a member or a role is given a model nobody pays for: a subscription or a neighbour's free one. */
+    /** Whether a member or a role is given a model nobody pays for: a subscription or a peer's free one. */
     private function givesUnpriced(?int $member, ?string $role): bool {
         foreach ($this->shares->all() as $grant) {
             if ($grant['member'] === $member && $grant['role'] === $role

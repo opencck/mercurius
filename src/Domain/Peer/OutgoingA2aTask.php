@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Peer;
 
 /**
- * A task this agent gave a neighbour: polled until it ends, the result goes to the chat it came from.
+ * A task this agent gave a peer: polled until it ends, the result goes to the chat it came from.
  *
  * spec: brief/network.md#как-сделано-связь-двух-агентов
  */
@@ -20,9 +20,9 @@ final class OutgoingA2aTask {
         public readonly string $task,
         public readonly string $state,
         public readonly ?string $result,
-        /** the run that gave the task; a task of a neighbour's task waits for it */
+        /** the run that gave the task; a task of a peer's task waits for it */
         public readonly ?int $leaderRun = null,
-        /** the context of the task at the neighbour: an answer to its question goes there */
+        /** the context of the task at the peer: an answer to its question goes there */
         public readonly string $contextId = '',
     ) {}
 }

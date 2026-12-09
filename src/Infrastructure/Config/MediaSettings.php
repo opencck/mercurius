@@ -209,7 +209,7 @@ final class MediaSettings {
     }
 
     /**
-     * A model of a neighbour: `peer-<name>:<its model>`. It is taken by the shape of its name — the neighbour may be
+     * A model of a peer: `peer-<name>:<its model>`. It is taken by the shape of its name — the peer may be
      * offline at start; its kind is checked when it is put in a list.
      *
      * spec: brief/network.md#имена-моделей-соседа-и-псевдонимы
@@ -219,7 +219,7 @@ final class MediaSettings {
     }
 
     /**
-     * Whether a model of the voice category can be called: of an MCP, of a neighbour, of OpenRouter, or of a provider
+     * Whether a model of the voice category can be called: of an MCP, of a peer, of OpenRouter, or of a provider
      * with a key that gives the speech API of OpenAI.
      *
      * spec: brief/models.md#медиа-у-провайдеров-по-ключу
@@ -233,7 +233,7 @@ final class MediaSettings {
      * Whether this agent can call a model of a provider in a category: pictures, speech and video go only through the
      * providers whose API is known here; text, vision and video understanding go through any client.
      *
-     * spec: brief/models.md#медиа-у-провайдеров-по-ключу — a neighbour is given only what is called here
+     * spec: brief/models.md#медиа-у-провайдеров-по-ключу — a peer is given only what is called here
      */
     public static function serves(string $kind, string $ref): bool {
         return match ($kind) {

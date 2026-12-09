@@ -49,12 +49,12 @@ final class RequestToolToolTest extends AsyncTestCase {
     }
 
     public function testItAsksTheAgentOwnerWithACardAndTheReason(): void {
-        $args = ['tool' => 'peer_links', 'reason' => 'открыть подключение к neighbour'];
+        $args = ['tool' => 'peer_links', 'reason' => 'открыть подключение к peer'];
 
         self::assertSame(DangerClass::Irreversible, $this->tool->danger($args));
         self::assertSame('tool-grant:peer_links', $this->tool->grantKey($args), 'the grant is for this tool, not for asking for any');
         self::assertStringContainsString('peer_links', $this->tool->describe($args));
-        self::assertStringContainsString('открыть подключение к neighbour', $this->tool->describe($args));
+        self::assertStringContainsString('открыть подключение к peer', $this->tool->describe($args));
         /** @var array{properties: array{tool: array{enum: list<string>}}} $schema */
         $schema = $this->tool->definition()->parameters;
         self::assertSame(['peer_links', 'read_file'], $schema['properties']['tool']['enum'], 'any tool but itself');

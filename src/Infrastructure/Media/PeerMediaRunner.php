@@ -12,8 +12,8 @@ use OpenCCK\App\Peer\Models\MediaRunner;
 use function Mercurius\I18n\t;
 
 /**
- * The models of media of this agent called for a neighbour by the same methods its own tools call: the call is kept in
- * the spend of this agent as its own, and its price comes back for the account of the neighbour.
+ * The models of media of this agent called for a peer by the same methods its own tools call: the call is kept in
+ * the spend of this agent as its own, and its price comes back for the account of the peer.
  *
  * spec: brief/network.md#виды-моделей-и-файлы-соседа
  */

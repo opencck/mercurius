@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Peer;
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Peer\AgentIdentity;
-use OpenCCK\App\Peer\AgentRequests;
+use OpenCCK\App\Peer\AgentKnocks;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeMessenger;
@@ -18,11 +18,11 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  * An agent the owner has not let in knocks like a visitor writing to the bot: the owner gets one card and decides —
  * a user, an admin, or a refusal.
  */
-final class AgentRequestsTest extends AsyncTestCase {
+final class AgentKnocksTest extends AsyncTestCase {
     private FakeMessenger $messenger;
     private InMemoryPeerRepository $peers;
     private InMemoryMemberRepository $members;
-    private AgentRequests $requests;
+    private AgentKnocks $requests;
     private string $fingerprint;
     private \OpenCCK\Test\Support\InMemoryConversationRepository $conversations;
     private \OpenCCK\Test\Support\InMemoryTranscriptRepository $transcript;
@@ -35,7 +35,7 @@ final class AgentRequestsTest extends AsyncTestCase {
         $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $this->transcript = new \OpenCCK\Test\Support\InMemoryTranscriptRepository();
-        $this->requests = new AgentRequests($this->peers, $this->members, $this->messenger, '42', maxPending: 2, retryDelays: [], conversations: $this->conversations, transcript: $this->transcript);
+        $this->requests = new AgentKnocks($this->peers, $this->members, $this->messenger, '42', maxPending: 2, retryDelays: [], conversations: $this->conversations, transcript: $this->transcript);
         $this->fingerprint = AgentIdentity::generate()->fingerprint();
     }
 
@@ -92,16 +92,16 @@ final class AgentRequestsTest extends AsyncTestCase {
     }
 
     public function testATakenNameGetsATailOfTheKey(): void {
-        $neighbour = $this->members->createAgent('neighbour', Role::user());
-        $this->peers->allowKey($neighbour->id, 'neighbour', 'SHA256:' . str_repeat('0', 64));
+        $peer = $this->members->createAgent('peer', Role::user());
+        $this->peers->allowKey($peer->id, 'peer', 'SHA256:' . str_repeat('0', 64));
 
-        $this->requests->knock($this->fingerprint, 'neighbour', '', 'ws');
+        $this->requests->knock($this->fingerprint, 'peer', '', 'ws');
         $this->press('pa:1:u');
 
         $id = $this->peers->memberByFingerprint($this->fingerprint);
-        self::assertNotSame($neighbour->id, $id, 'a claimed name never takes over a known agent');
-        self::assertSame('neighbour-' . substr($this->fingerprint, 7, 8), $this->members->find((int) $id)?->displayName);
-        self::assertSame($neighbour->id, $this->peers->memberByFingerprint('SHA256:' . str_repeat('0', 64)));
+        self::assertNotSame($peer->id, $id, 'a claimed name never takes over a known agent');
+        self::assertSame('peer-' . substr($this->fingerprint, 7, 8), $this->members->find((int) $id)?->displayName);
+        self::assertSame($peer->id, $this->peers->memberByFingerprint('SHA256:' . str_repeat('0', 64)));
     }
 
     public function testARefusedAgentIsNotShownAgain(): void {
@@ -155,9 +155,9 @@ final class AgentRequestsTest extends AsyncTestCase {
     }
 
     public function testAClaimedNameAndAddressAreCleaned(): void {
-        self::assertSame('evil-bot', AgentRequests::nameFrom('../Evil Bot!', $this->fingerprint));
-        self::assertSame('agent-' . substr($this->fingerprint, 7, 8), AgentRequests::nameFrom('Агент', $this->fingerprint));
-        self::assertSame('mercurius-neighbour', AgentRequests::nameFrom(AgentRequests::nameOfUrl('https://mercurius-neighbour.srv.example.com/'), $this->fingerprint));
+        self::assertSame('evil-bot', AgentKnocks::nameFrom('../Evil Bot!', $this->fingerprint));
+        self::assertSame('agent-' . substr($this->fingerprint, 7, 8), AgentKnocks::nameFrom('Агент', $this->fingerprint));
+        self::assertSame('mercurius-peer', AgentKnocks::nameFrom(AgentKnocks::nameOfUrl('https://mercurius-peer.srv.example.com/'), $this->fingerprint));
 
         $this->requests->knock($this->fingerprint, 'x', "javascript:alert(1)\n", 'ws');
         self::assertStringNotContainsString('javascript', $this->messenger->texts('send')[0] ?? '');

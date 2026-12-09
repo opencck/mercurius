@@ -23,7 +23,7 @@ use function Amp\File\write;
 use function Mercurius\I18n\t;
 
 /**
- * The files of the model calls of neighbours: what a receiver sends ahead of a call, and what a call made for it. They
+ * The files of the model calls of peers: what a receiver sends ahead of a call, and what a call made for it. They
  * lie on the disk in a folder per member, not in the base, and go as they come — in parts over a connection, as
  * one stream over HTTP — so a file of gigabytes is never held in memory. The owner sets the largest file
  * (A2A_MODEL_FILES_MAX, 2 GB by default, 0 — no limit); a file the disk cannot hold with room to spare, beside the files
@@ -394,7 +394,7 @@ final class CallFiles {
     }
 
     /**
-     * The name a neighbour gave a file: its last part only, without controls — a name, never a path.
+     * The name a peer gave a file: its last part only, without controls — a name, never a path.
      *
      * @param array<array-key, mixed> $params
      */

@@ -14,7 +14,7 @@ use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Peer\A2aServer;
 use OpenCCK\App\Peer\Models\ModelCalls;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelProviders;
 use OpenCCK\App\Peer\Models\PeerModelServer;
 use OpenCCK\App\Peer\PeerNetwork;
@@ -37,8 +37,8 @@ use function Amp\async;
 use function Mercurius\I18n\t;
 
 /**
- * The provider of a neighbour at the receiving side: it appears when the connection opens, is known after a restart,
- * goes unavailable with the connection, and its list is read anew when the neighbour says it changed.
+ * The provider of a peer at the receiving side: it appears when the connection opens, is known after a restart,
+ * goes unavailable with the connection, and its list is read anew when the peer says it changed.
  *
  * spec: brief/network.md#принимающая-сторона
  */
@@ -46,7 +46,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
     private const FOLLOWER = 'https://follower.example';
     private AgentIdentity $leaderKey;
     private AgentIdentity $followerKey;
-    private ModelShares $shares;
+    private SharedModels $shares;
     private InMemoryModelStores $followerCatalog;
     private int $leaderId;
     private ?A2aSocket $socket = null;
@@ -54,8 +54,8 @@ final class PeerModelProvidersTest extends AsyncTestCase {
     private InMemoryModelStores $catalog;
     private InMemoryPeerModels $store;
     /** @var array<string, array{name: string, declares: bool}> */
-    private array $neighbours = [];
-    /** @var array<string, PeerModelList> lists given without a neighbour: by fingerprint */
+    private array $peers = [];
+    /** @var array<string, PeerModelList> lists given without a peer: by fingerprint */
     private array $scripted = [];
     private int $asked = 0;
     /** @var list<string> */
@@ -77,7 +77,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         $store = new InMemoryPeerModelShares();
         $this->followerCatalog = new InMemoryModelStores();
         $this->followerCatalog->replace('openrouter', [new ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
-        $this->shares = new ModelShares($store, $this->followerCatalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
+        $this->shares = new SharedModels($store, $this->followerCatalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
         $server->useModels(new PeerModelServer($this->shares, new ModelLedger($store, $this->shares), new ModelCalls(), new ProviderRouter(['openrouter' => new GatedLlm()]), $store, $this->followerKey->fingerprint()));
 
         [$leaderEnd, $followerEnd] = InProcessA2aTransport::pair();
@@ -87,7 +87,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         $this->registry = new ProviderRegistry();
         $this->catalog = new InMemoryModelStores();
         $this->store = new InMemoryPeerModels();
-        $this->neighbours = [$this->followerKey->fingerprint() => ['name' => 'north', 'declares' => true]];
+        $this->peers = [$this->followerKey->fingerprint() => ['name' => 'north', 'declares' => true]];
     }
 
     private function providers(?ProviderRegistry $registry = null): PeerModelProviders {
@@ -96,7 +96,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
             $registry ?? $this->registry,
             $this->catalog,
             $this->store,
-            fn(string $fingerprint): ?array => $this->neighbours[$fingerprint] ?? null,
+            fn(string $fingerprint): ?array => $this->peers[$fingerprint] ?? null,
             function (string $fingerprint) use ($client): PeerModelList {
                 ++$this->asked;
                 return $this->scripted[$fingerprint] ?? $client->models($this->socket ?? throw new \RuntimeException('no connection'));
@@ -119,7 +119,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         $info = $this->catalog->find(ModelRef::parse('peer-north:openrouter:a/opus'));
         self::assertNotNull($info);
         self::assertSame(200000, $info->contextLength);
-        self::assertSame(0.000003, round($info->inputPricePerToken ?? 0.0, 9), 'the price for the choice is the one of the neighbour');
+        self::assertSame(0.000003, round($info->inputPricePerToken ?? 0.0, 9), 'the price for the choice is the one of the peer');
         self::assertTrue($info->supportsTools());
         self::assertCount(1, $this->store->all()[$this->follower()]['models'] ?? []);
     }
@@ -162,7 +162,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
 
     /**
      * spec: brief/network.md#цепочки-моделей — reading an empty list again is no change: a change here tells the
-     * neighbours, and two agents that tell each other must not answer each other without end
+     * peers, and two agents that tell each other must not answer each other without end
      */
     public function testEmptyListReadAgainIsNoChange(): void {
         $this->shares->give($this->leaderId, null, 'openrouter', 1);
@@ -178,7 +178,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         $providers->changed($this->follower());
         self::assertCount(1, $changes, 'the models went: one change');
         self::assertFalse($this->registry->isAvailable('peer-north'));
-        self::assertSame(t('peer.models.none_given'), $this->registry->reason('peer-north'));
+        self::assertSame(t('peer.models.none_shared'), $this->registry->reason('peer-north'));
 
         $providers->changed($this->follower());
         $providers->changed($this->follower());
@@ -193,7 +193,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
 
         $providers->changed($this->follower());
 
-        self::assertNull($this->registry->model('peer-north', 'openrouter:a/opus'), 'what the neighbour no longer gives is not found');
+        self::assertNull($this->registry->model('peer-north', 'openrouter:a/opus'), 'what the peer no longer gives is not found');
         self::assertNotNull($this->registry->model('peer-north', 'openrouter:a/sonnet'));
     }
 
@@ -212,7 +212,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
 
     public function testTwoPeersWithOneName(): void {
         $other = AgentIdentity::generate()->fingerprint();
-        $this->neighbours[$other] = ['name' => 'north', 'declares' => true];
+        $this->peers[$other] = ['name' => 'north', 'declares' => true];
         $this->scripted[$other] = PeerModelList::parse(['models' => [['id' => 'x', 'kind' => 'chat']]]);
         $this->shares->give($this->leaderId, null, 'openrouter', 1);
         $providers = $this->providers();
@@ -226,13 +226,13 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         self::assertSame($this->follower(), $providers->fingerprintOf('peer-north'));
     }
 
-    /** spec: brief/network.md#имена-моделей-соседа-и-псевдонимы — a suffixed name another neighbour holds gets a longer one */
+    /** spec: brief/network.md#имена-моделей-соседа-и-псевдонимы — a suffixed name another peer holds gets a longer one */
     public function testSuffixedNameTakenByAnotherGetsALongerOne(): void {
         $other = AgentIdentity::generate()->fingerprint();
         $hex = str_replace('SHA256:', '', $other);
         $literal = AgentIdentity::generate()->fingerprint();
-        $this->neighbours[$literal] = ['name' => 'north-' . substr($hex, 0, 8), 'declares' => true];
-        $this->neighbours[$other] = ['name' => 'north', 'declares' => true];
+        $this->peers[$literal] = ['name' => 'north-' . substr($hex, 0, 8), 'declares' => true];
+        $this->peers[$other] = ['name' => 'north', 'declares' => true];
         $this->scripted[$literal] = PeerModelList::parse(['models' => [['id' => 'y', 'kind' => 'chat']]]);
         $this->scripted[$other] = PeerModelList::parse(['models' => [['id' => 'x', 'kind' => 'chat']]]);
         $this->shares->give($this->leaderId, null, 'openrouter', 1);
@@ -245,7 +245,7 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         self::assertSame($other, $providers->fingerprintOf('peer-north-' . substr($hex, 0, 16)));
     }
 
-    public function testHttpNeighbourIsPolled(): void {
+    public function testHttpPeerIsPolled(): void {
         $this->scripted[$this->follower()] = PeerModelList::parse(['models' => [['id' => 'x', 'kind' => 'chat']]]);
         $this->http = [$this->follower()];
         $providers = $this->providers();
@@ -261,31 +261,31 @@ final class PeerModelProvidersTest extends AsyncTestCase {
         self::assertSame(2, $this->asked);
     }
 
-    /** spec: brief/network.md#имена-моделей-соседа-и-псевдонимы — the provider follows the new name of the neighbour */
-    public function testRenamedNeighbourKeepsItsModelsUnderTheNewName(): void {
+    /** spec: brief/network.md#имена-моделей-соседа-и-псевдонимы — the provider follows the new name of the peer */
+    public function testRenamedPeerKeepsItsModelsUnderTheNewName(): void {
         $this->shares->give($this->leaderId, null, 'openrouter', 1);
         $providers = $this->providers();
         $providers->linked($this->follower());
-        $this->neighbours[$this->follower()] = ['name' => 'south', 'declares' => true];
+        $this->peers[$this->follower()] = ['name' => 'south', 'declares' => true];
         $this->socket = null;
 
         $providers->renamed($this->follower());
 
         self::assertNull($this->registry->source('peer-north'));
-        self::assertNotNull($this->registry->model('peer-south', 'openrouter:a/opus'), 'known from the kept list while the neighbour is not asked');
+        self::assertNotNull($this->registry->model('peer-south', 'openrouter:a/opus'), 'known from the kept list while the peer is not asked');
         self::assertSame($this->follower(), $providers->fingerprintOf('peer-south'));
         self::assertSame('peer-south', $this->store->all()[$this->follower()]['provider'] ?? null);
     }
 
-    public function testNeighbourWithoutDeclarationIsNotAsked(): void {
-        $this->neighbours[$this->follower()] = ['name' => 'north', 'declares' => false];
+    public function testPeerWithoutDeclarationIsNotAsked(): void {
+        $this->peers[$this->follower()] = ['name' => 'north', 'declares' => false];
         $this->providers()->linked($this->follower());
 
         self::assertSame(0, $this->asked);
         self::assertNull($this->registry->source('peer-north'));
     }
 
-    public function testNeighbourThatGivesNothingIsKnownWithWhy(): void {
+    public function testPeerThatGivesNothingIsKnownWithWhy(): void {
         $providers = $this->providers();
         $providers->linked($this->follower());
         self::assertNull($this->registry->source('peer-north'), 'an agent that never gave models is not a provider');
@@ -297,6 +297,6 @@ final class PeerModelProvidersTest extends AsyncTestCase {
 
         self::assertSame(ProviderRegistry::PEER, $this->registry->source('peer-north'), 'the models it gave are taken back: known, with why');
         self::assertFalse($this->registry->isAvailable('peer-north'));
-        self::assertSame(t('peer.models.none_given'), $this->registry->reason('peer-north'));
+        self::assertSame(t('peer.models.none_shared'), $this->registry->reason('peer-north'));
     }
 }

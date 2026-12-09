@@ -92,9 +92,9 @@ final class ChatWire {
     }
 
     /**
-     * The request of this agent for the model of a neighbour.
+     * The request of this agent for the model of a peer.
      *
-     * @param Closure(MediaPart): array{kind: string, mime: string, file: string} $media gives a file to the neighbour
+     * @param Closure(MediaPart): array{kind: string, mime: string, file: string} $media gives a file to the peer
      *        before the call and names it
      * @return array<string, mixed>
      */
@@ -146,7 +146,7 @@ final class ChatWire {
     }
 
     /**
-     * The answer of a neighbour, read as untrusted: calls only of the tools offered, with an object of arguments, at
+     * The answer of a peer, read as untrusted: calls only of the tools offered, with an object of arguments, at
      * most 16; the text without invisible characters; a count of spend that is negative or past reason is not read
      * and the call says so.
      *
@@ -201,7 +201,7 @@ final class ChatWire {
             self::clean(self::string($result, 'text')),
             $calls,
             $finish,
-            // the receiver does not pay: the cost of the neighbour is told apart
+            // the receiver does not pay: the cost of the peer is told apart
             new Usage($counts['input'], $counts['output'], $counts['cacheRead'], $counts['cacheWrite'], $counts['reasoning'], 0.0, $usd === null ? null : (float) $usd),
             mb_substr(self::clean(self::string($result, 'model')), 0, 200),
             '',

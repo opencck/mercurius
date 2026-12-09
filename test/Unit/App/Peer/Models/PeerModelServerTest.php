@@ -16,7 +16,7 @@ use OpenCCK\App\Agent\Model\ProviderPauses;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Peer\Models\ModelCalls;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelServer;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\Role;
@@ -31,7 +31,7 @@ use function Amp\async;
 use function Amp\delay;
 
 /**
- * The giving side of the models of neighbours: the list, a call of a text model and its admission, repeats, limits,
+ * The giving side of the models of peers: the list, a call of a text model and its admission, repeats, limits,
  * pauses, cancellation and the account.
  *
  * spec: brief/network.md#отдающая-сторона
@@ -40,7 +40,7 @@ final class PeerModelServerTest extends AsyncTestCase {
     private const ME = 'SHA256:' . 'aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00';
     private InMemoryPeerModelShares $store;
     private InMemoryModelStores $catalog;
-    private ModelShares $shares;
+    private SharedModels $shares;
     private ModelLedger $ledger;
     private GatedLlm $llm;
     private ProviderPauses $pauses;
@@ -62,7 +62,7 @@ final class PeerModelServerTest extends AsyncTestCase {
         $this->east = $members->createAgent('east', Role::of('guests'));
         $this->catalog->replace('openrouter', [new ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
         $this->catalog->replace('claude', [new ModelInfo('claude-opus-5', 'Claude Opus', 200000, null, null, ['text'], ['text'], ['tools'])]);
-        $this->shares = new ModelShares($this->store, $this->catalog, static fn(): array => ['openrouter', 'claude'], new ProviderRegistry(), $members);
+        $this->shares = new SharedModels($this->store, $this->catalog, static fn(): array => ['openrouter', 'claude'], new ProviderRegistry(), $members);
         $this->ledger = new ModelLedger($this->store, $this->shares);
         $this->llm = new GatedLlm();
         $this->pauses = new ProviderPauses();
@@ -270,7 +270,7 @@ final class PeerModelServerTest extends AsyncTestCase {
 
     public function testLostSignInIsPausedOfItsKind(): void {
         // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — the giver pauses its subscription by its own
-        //       rules; the neighbour hears a pause of the kind Auth, not a throttle to repeat
+        //       rules; the peer hears a pause of the kind Auth, not a throttle to repeat
         $this->shares->give($this->north->id, null, 'claude', 1);
         $this->llm->error = new LlmException(ErrorKind::Auth, 'token expired', 401);
         $e = $this->refused('paused', fn() => $this->server->handle($this->north, A2a::CALL_MODEL, self::call('k1', 'claude:claude-opus-5')));

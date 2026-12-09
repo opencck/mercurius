@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Agent\Tool\Agents\PeerModelsTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelAdmin;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
@@ -26,7 +26,7 @@ use OpenCCK\Test\Support\InMemoryPeerModelShares;
 use function Mercurius\I18n\t;
 
 /**
- * The agent gives models to neighbours with the tool peer_models: reading needs the permission peers, a change needs
+ * The agent gives models to peers with the tool peer_models: reading needs the permission peers, a change needs
  * share and the owner's confirmation; a grant for good is per action.
  *
  * spec: brief/network.md#предоставление-и-пределы
@@ -48,7 +48,7 @@ final class PeerModelsToolTest extends AsyncTestCase {
         $members->createAgent('north', Role::user());
         $this->store = new InMemoryPeerModelShares();
         $registry = new ProviderRegistry();
-        $shares = new ModelShares($this->store, $catalog, static fn(): array => ['claude'], $registry, $members);
+        $shares = new SharedModels($this->store, $catalog, static fn(): array => ['claude'], $registry, $members);
         $admin = new PeerModelAdmin($shares, new ModelLedger($this->store, $shares), $members, $registry, static fn(): array => ['claude'], static fn(string $n): ?string => null, changed: function (?int $p, ?string $r): void {
             $this->changed[] = [$p, $r];
         });
@@ -64,7 +64,7 @@ final class PeerModelsToolTest extends AsyncTestCase {
         self::assertTrue($this->tool->execute(['action' => 'given'], self::context(Role::user()))->isError);
         $read = $this->tool->execute(['action' => 'given'], self::context(Role::of('viewer')));
         self::assertFalse($read->isError, $read->content);
-        self::assertSame(t('peer.models_admin.given_none'), $read->content);
+        self::assertSame(t('peer.models_admin.shared_none'), $read->content);
     }
 
     public function testChangeNeedsShare(): void {

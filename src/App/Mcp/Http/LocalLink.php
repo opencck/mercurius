@@ -13,7 +13,7 @@ use RuntimeException;
 
 /**
  * The link of the entrance /mcp: the tools of the network call the server of A2A of this very instance, in the name
- * of the agent the token belongs to — the same rights, limits and masking a neighbour gets.
+ * of the agent the token belongs to — the same rights, limits and masking a peer gets.
  *
  * spec: brief/network.md#как-устроен-вход-mcp
  * ref: mcp/a2a/src/Connection.php@4745e72:L47-L100 — the same methods the bridge sends over A2A; here they go to

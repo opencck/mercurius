@@ -321,7 +321,7 @@ final class RunQueue {
      * @param \Closure(int): void $onDelivered gets the run the text started
      */
     /**
-     * Outside data came to a conversation outside a run (the answer of a neighbour): the run now going, or the next
+     * Outside data came to a conversation outside a run (the answer of a peer): the run now going, or the next
      * one, is marked — no saved grant applies in it.
      *
      * spec: brief/agent-loop.md#запуск-начатый-внешними-данными
@@ -644,7 +644,7 @@ final class RunQueue {
 
     /** The active project of a chat goes into the prompt of its new conversations. */
     /** spec: brief/self-improvement.md#самоулучшение — the active notes the owner accepted come into new prompts */
-    /** spec: brief/network.md#подключения-агентов — the agent knows its own address and how a neighbour connects to it */
+    /** spec: brief/network.md#подключения-агентов — the agent knows its own address and how a peer connects to it */
     /** @var (Closure(string): bool)|null whether a model is in one of the owner's text lists */
     private ?Closure $listed = null;
 
@@ -964,7 +964,7 @@ final class RunQueue {
         $model = $meta->model ?? $this->model;
         // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — the conversation was opened with a provider whose key
         // is gone: its runs go to the default model instead of failing every time
-        // the providers are read at every run: a provider of an MCP or a neighbour comes and goes while the application
+        // the providers are read at every run: a provider of an MCP or a peer comes and goes while the application
         // runs; one known but unavailable keeps the conversation, its run goes along the category and says why
         // (spec: brief/network.md#принимающая-сторона)
         $providers = $this->providers instanceof \Closure ? ($this->providers)() : $this->providers;

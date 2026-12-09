@@ -14,7 +14,7 @@ use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Peer\A2aServer;
 use OpenCCK\App\Peer\Models\ModelCalls;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelServer;
 use OpenCCK\App\Peer\PeerNetwork;
 use OpenCCK\App\Vault\Vault;
@@ -35,7 +35,7 @@ use function Amp\async;
 use function Amp\delay;
 
 /**
- * The models of this agent, asked by a neighbour over its connection: the list, a call with its pieces, a refusal
+ * The models of this agent, asked by a peer over its connection: the list, a call with its pieces, a refusal
  * with its kind, and a closed connection stopping the call.
  *
  * spec: brief/network.md#отдающая-сторона
@@ -46,7 +46,7 @@ final class A2aModelsTest extends AsyncTestCase {
     private AgentIdentity $leaderKey;
     private AgentIdentity $followerKey;
     private GatedLlm $llm;
-    private ModelShares $shares;
+    private SharedModels $shares;
     private Member $leader;
     private string $root;
     private \OpenCCK\App\Peer\Models\CallFiles $files;
@@ -84,7 +84,7 @@ final class A2aModelsTest extends AsyncTestCase {
         $store = new InMemoryPeerModelShares();
         $catalog = new InMemoryModelStores();
         $catalog->replace('openrouter', [new ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
-        $this->shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
+        $this->shares = new SharedModels($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $follower->members);
         $this->llm = new GatedLlm();
         $models = new PeerModelServer($this->shares, new ModelLedger($store, $this->shares), new ModelCalls(), new ProviderRouter(['openrouter' => $this->llm]), $store, $this->followerKey->fingerprint());
         $this->root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'a2a-models-' . bin2hex(random_bytes(6));
@@ -129,7 +129,7 @@ final class A2aModelsTest extends AsyncTestCase {
         return json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params], JSON_THROW_ON_ERROR);
     }
 
-    /** spec: brief/network.md#методы-моделей-в-протоколе — a neighbour without the declaration is not asked for models */
+    /** spec: brief/network.md#методы-моделей-в-протоколе — a peer without the declaration is not asked for models */
     public function testTheCardDeclaresTheModels(): void {
         $meta = $this->server->card()['mercurius'] ?? null;
         self::assertIsArray($meta);

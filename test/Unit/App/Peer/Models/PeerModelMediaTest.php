@@ -16,7 +16,7 @@ use OpenCCK\App\Peer\Models\CallFiles;
 use OpenCCK\App\Peer\Models\MediaRunner;
 use OpenCCK\App\Peer\Models\ModelCalls;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelServer;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\Role;
@@ -30,13 +30,13 @@ use function Amp\delay;
 
 /**
  * The giving side of the models of media: a picture, speech, a video, reading a picture, a video or a sound for a
- * neighbour. The files go by references both ways; a video from a description is a long call.
+ * peer. The files go by references both ways; a video from a description is a long call.
  *
  * spec: brief/network.md#виды-моделей-и-файлы-соседа
  */
 final class PeerModelMediaTest extends AsyncTestCase {
     private const ME = 'SHA256:' . 'aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00aa00';
-    private ModelShares $shares;
+    private SharedModels $shares;
     private PeerModelServer $server;
     private CallFiles $files;
     private string $root;
@@ -68,7 +68,7 @@ final class PeerModelMediaTest extends AsyncTestCase {
             new ModelInfo('g/whisper', 'Whisper', null, 0.000001, 0.0, ['audio'], ['transcription']),
             new ModelInfo('g/eye', 'Eye', 100000, 0.000001, 0.000002, ['text', 'image', 'video'], ['text']),
         ]);
-        $this->shares = new ModelShares($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $members);
+        $this->shares = new SharedModels($store, $catalog, static fn(): array => ['openrouter'], new ProviderRegistry(), $members);
         $ledger = new ModelLedger($store, $this->shares);
         $this->server = new PeerModelServer($this->shares, $ledger, new ModelCalls(), new ProviderRouter(['openrouter' => new GatedLlm()]), $store, self::ME,
             tell: function (int $member, string $method, array $params): void {

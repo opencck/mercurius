@@ -12,7 +12,7 @@ use Revolt\EventLoop;
 use Throwable;
 
 /**
- * Every half a minute: the state of tasks given to neighbours, and stale tasks taken from them fail.
+ * Every half a minute: the state of tasks given to peers, and stale tasks taken from them fail.
  *
  * spec: brief/network.md#как-сделано-связь-двух-агентов
  */

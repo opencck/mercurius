@@ -22,7 +22,7 @@ use OpenCCK\App\Agent\Model\ProviderPauses;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Peer\Models\ModelCalls;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelProviders;
 use OpenCCK\App\Peer\Models\PeerModelServer;
 use OpenCCK\Domain\Agent\ModelRef;
@@ -48,7 +48,7 @@ use function Amp\delay;
  * spec: brief/network.md#цепочки-моделей
  */
 final class ModelChainTest extends AsyncTestCase {
-    /** @var array<string, array{name: string, fp: string, members: InMemoryMemberRepository, registry: ProviderRegistry, shares: ModelShares, server: PeerModelServer, router: ProviderRouter, pauses: ProviderPauses, llm: ?GatedLlm, providers: PeerModelProviders, up: array<string, array{node: string, member: Member}>}> */
+    /** @var array<string, array{name: string, fp: string, members: InMemoryMemberRepository, registry: ProviderRegistry, shares: SharedModels, server: PeerModelServer, router: ProviderRouter, pauses: ProviderPauses, llm: ?GatedLlm, providers: PeerModelProviders, up: array<string, array{node: string, member: Member}>}> */
     private array $nodes = [];
 
     protected function setUp(): void {
@@ -71,7 +71,7 @@ final class ModelChainTest extends AsyncTestCase {
             $llm = new GatedLlm(usage: new Usage(10, 5, 0, 0, 0, $subscription ? 0.0 : 0.02));
             $clients['openrouter'] = $llm;
         }
-        $shares = new ModelShares($store, $catalog, static fn(): array => array_keys($clients), $registry, $members);
+        $shares = new SharedModels($store, $catalog, static fn(): array => array_keys($clients), $registry, $members);
         $router = new ProviderRouter($clients, null, $pauses, $registry);
         $fp = AgentIdentity::generate()->fingerprint();
         $server = new PeerModelServer($shares, new ModelLedger($store, $shares), new ModelCalls(), $router, $store, $fp, $pauses, null,
@@ -98,7 +98,7 @@ final class ModelChainTest extends AsyncTestCase {
         $this->nodes[$name] = ['name' => $name, 'fp' => $fp, 'members' => $members, 'registry' => $registry, 'shares' => $shares, 'server' => $server, 'router' => $router, 'pauses' => $pauses, 'llm' => $llm, 'providers' => $providers, 'up' => []];
     }
 
-    /** $down is given $what by $up (a provider of $up, maybe a neighbour of $up). */
+    /** $down is given $what by $up (a provider of $up, maybe a peer of $up). */
     private function give(string $up, string $down, string $what): void {
         $member = $this->nodes[$down]['up'][$up]['member'] ?? $this->nodes[$up]['members']->createAgent($down, Role::of('guests'));
         $node = $this->nodes[$down];

@@ -30,7 +30,7 @@ final class TraceSpan {
     public const COST_ACTUAL = 'actual';
     public const COST_ESTIMATED = 'estimated';
     public const COST_UNKNOWN = 'unknown';
-    /** a model of a neighbour: this agent pays nothing, what the call cost the neighbour is kept apart */
+    /** a model of a peer: this agent pays nothing, what the call cost the peer is kept apart */
     public const COST_PEER = 'peer';
 
     /** @param array<string, scalar|null> $attrs */

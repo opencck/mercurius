@@ -23,18 +23,18 @@ use OpenCCK\Infrastructure\Llm\PeerChatClient;
  * says where the others are. A row is changed in the spec and here together.
  *
  * spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий
- * spec: brief/network.md#пограничные-случаи-связь-получатель-цепочка
+ * spec: brief/network.md#пограничные-случаи-связь-принимающий-цепочка
  *
  * Provider and giver (short names: Srv PeerModelServerTest, PCC PeerChatClientTest, Led ModelLedgerTest, Chain
- * ModelChainTest, Prov PeerModelProvidersTest, Shr ModelSharesTest, Files CallFilesTest, Media PeerModelMediaTest,
+ * ModelChainTest, Prov PeerModelProvidersTest, Shr SharedModelsTest, Files CallFilesTest, Media PeerModelMediaTest,
  * Catalog ModelCatalogModuleTest, Links A2aLinksTest, Pauses ProviderPausesTest):
  * - window used up, reset known — Srv::testProviderErrorKeepsKindNotWords, PCC::testPausedPausesOneModel,
  *   Chain::testFailureAtTheHeadKeepsKindAndReset
  * - window used up, time unknown — PCC::testPausedWithoutResetWaitsWhatItWasTold, Srv::testLostSignInIsPausedOfItsKind
  * - sign-in lost, key revoked, no money — Srv::testLostSignInIsPausedOfItsKind,
- *   PCC::testNoAccessAtTheNeighbourBenchesTheModel
+ *   PCC::testNoAccessAtThePeerBenchesTheModel
  * - 429 and overload — Srv::testThrottleIsNotAPause, PCC::testThrottleIsRepeatedAsUsual
- * - model removed or outside the plan — PCC::testModelOutsidePlanAtTheNeighbourIsBenched, PCC::testNoGrantRefreshes,
+ * - model removed or outside the plan — PCC::testModelOutsidePlanAtThePeerIsBenched, PCC::testNoGrantRefreshes,
  *   Catalog::testChangedSetOfModelsIsTold
  * - refusal by content — here: testRefusalByContentPassesThrough
  * - request larger than the window — Srv::testTooLongRequestKeepsItsKind, PCC::testTooLongRequestIsContextLength
@@ -45,7 +45,7 @@ use OpenCCK\Infrastructure\Llm\PeerChatClient;
  *   Prov::testUnlinkSuspendsAndRelinkRestores
  * - pause of a provider or a model at the giver — Srv::testPausedProviderIsNotCalled
  * - grant, admission or key revoked mid-call — Srv::testTakenGrantStopsItsCallsOnly,
- *   Srv::testRevokedMidStreamChargesWhatWasCounted, Links::testLeavingNeighbourStopsItsCalls
+ *   Srv::testRevokedMidStreamChargesWhatWasCounted, Links::testLeavingPeerStopsItsCalls
  * - limit used up before the call — Led::testTokensLimitRefusesWithNextPeriod, PCC::testLimitPausesWholeProvider
  * - limit used up mid-stream — Srv::testLimitMidStreamIsFinished
  * - two calls at the edge of a limit — PostgresPeerModelShareRepositoryTest::testTwoReservesAtTheEdge
@@ -62,10 +62,10 @@ use OpenCCK\Infrastructure\Llm\PeerChatClient;
  * Keys AgentKeysTest, Wire ChatWireTest, Spend ModelSpendTest, Adm PeerModelAdminTest, PeerMedia PeerMediaTest):
  * - WebSocket broken — Srv::testClosedLinkStopsProvider, A2aM::testAClosedConnectionStopsTheCall,
  *   PCC::testLinkDownIsNetworkError
- * - reconnection — Prov::testUnlinkSuspendsAndRelinkRestores, Links::testModelsOfANeighbourOverTheConnectionItOpened
+ * - reconnection — Prov::testUnlinkSuspendsAndRelinkRestores, Links::testModelsOfAPeerOverTheConnectionItOpened
  * - repeat with the same key — Srv::testRepeatJoinsRunningCall, Srv::testRepeatGetsKeptResult,
  *   Media::testFilmRepeatDoesNotStartSecond
- * - neighbour changed its transport — Keys::testANeighbourThatMovedToWebsocketIsFollowedByItsCard
+ * - peer changed its transport — Keys::testAPeerThatMovedToWebsocketIsFollowedByItsCard
  * - HTTP or proxy timeout mid-stream — MC::testSilenceEndsTheCall, MC::testAliveProlongs,
  *   Srv::testAliveWhileTheModelThinks
  * - request or file over the limit — MC::testTooLargeIsRefusedLocally, MC::testFileGoesInPartsAndBack
@@ -76,13 +76,13 @@ use OpenCCK\Infrastructure\Llm\PeerChatClient;
  *   SL::testProbeTellsALiveConnectionFromADeadOne
  * - result file not taken — Files::testUnclaimedResultLivesAnHour
  * - cancel at the receiver — Chain::testCancelClimbsTheChain, MC::testCancellationSendsCancel,
- *   PCC::testCancellationReachesNeighbour
+ *   PCC::testCancellationReachesPeer
  * - receiver restarted mid-video — Media::testFilmOutlivesTheConnection
- * - neighbour removed or renamed — Prov::testRemovedPeerDropsProvider, Links::testRemovedNeighbourTakesItsProvider,
+ * - peer removed or renamed — Prov::testRemovedPeerDropsProvider, Links::testRemovedPeerTakesItsProvider,
  *   PeerRenameTest::testRenameRewritesLists
- * - neighbour came with another key — Keys::testACardWithAnotherKeyIsNotTakenOnRefresh, Srv::testNoGrant
- * - catalog of a neighbour changed — Prov::testChangedRereadsList, Prov::testHttpNeighbourIsPolled
- * - spend of a neighbour missing or unreadable — PCC::testUnreadableUsageIsCountedHere,
+ * - peer came with another key — Keys::testACardWithAnotherKeyIsNotTakenOnRefresh, Srv::testNoGrant
+ * - catalog of a peer changed — Prov::testChangedRereadsList, Prov::testHttpPeerIsPolled
+ * - spend of a peer missing or unreadable — PCC::testUnreadableUsageIsCountedHere,
  *   Spend::testUnreadableRemoteUsageIsMarked
  * - failure, pause, revoke, limit anywhere in a chain — Chain::testFailureAtTheHeadKeepsKindAndReset,
  *   Chain::testMiddleLimitAppliesToItsReceiver, Chain::testRevokeInTheMiddle
@@ -90,8 +90,8 @@ use OpenCCK\Infrastructure\Llm\PeerChatClient;
  *   PCC::testServedCallPausesNothing (a forged path)
  * - middle link restarted — PCC::testLinkDownIsNetworkError (below), A2aM::testAClientThatLeavesStopsTheCall (above)
  * - spend after a failure in a chain — Chain::testCostOfTheFirstReachesTheEnd, Adm::testUsageComparesBothCounts
- * - account of a neighbour asked while it is down — Adm::testUsageWhenNeighbourIsDown,
- *   Spend::testQuotaListsNeighbourLimit
+ * - account of a peer asked while it is down — Adm::testUsageWhenPeerIsDown,
+ *   Spend::testQuotaListsPeerLimit
  */
 final class EdgeCasesTest extends AsyncTestCase {
     private int $now = 1_000_000;
@@ -120,7 +120,7 @@ final class EdgeCasesTest extends AsyncTestCase {
             $client->complete(new ChatRequest('peer-north:glm', [Message::user('hi')]));
             self::fail('a used-up limit is an error');
         } catch (\Mercurius\Llm\LlmException) {
-            // the provider of the neighbour waits
+            // the provider of the peer waits
         }
         self::assertNotNull($pauses->blocking(ModelRef::parse('peer-north:glm')));
 

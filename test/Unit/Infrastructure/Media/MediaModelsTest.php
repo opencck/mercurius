@@ -182,7 +182,7 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame('media-voice', $this->calls->calls[0]->purpose);
     }
 
-    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — a priced speech of a provider costs its characters, for the limits of neighbours */
+    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — a priced speech of a provider costs its characters, for the limits of peers */
     public function testSpeechOfAProviderCostsItsCharactersByTheCatalog(): void {
         $wav = 'RIFF' . pack('V', 40) . 'WAVE' . 'fmt ' . pack('VvvVVvv', 16, 1, 1, 24000, 48000, 2, 16) . 'data' . pack('V', 4) . 'ABCD';
         $models = $this->withProviders(['https://api.groq.com/openai/v1/audio/speech' => [200, ['content-type' => 'audio/wav'], $wav]]);
@@ -282,8 +282,8 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame('media-video', $this->calls->calls[0]->purpose);
     }
 
-    /** spec: brief/network.md#расход-и-стоимость-моделей-соседа — a picture by a model of a neighbour costs 0 here, its price there is kept apart */
-    public function testNeighbourMediaKeepsTheRemotePrice(): void {
+    /** spec: brief/network.md#расход-и-стоимость-моделей-соседа — a picture by a model of a peer costs 0 here, its price there is kept apart */
+    public function testPeerMediaKeepsTheRemotePrice(): void {
         $models = $this->models();
         $models->useMedia(new class implements \OpenCCK\Infrastructure\Media\RegistryMedia {
             public function owns(string $ref): bool {

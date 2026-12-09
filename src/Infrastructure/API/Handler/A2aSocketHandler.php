@@ -14,7 +14,7 @@ use OpenCCK\App\Peer\A2aServer;
 use OpenCCK\Infrastructure\Peer\WebsocketA2aTransport;
 
 /**
- * GET /a2a/ws — neighbouring agents by WebSocket. The entrance token is checked before the upgrade (401 otherwise);
+ * GET /a2a/ws — peers by WebSocket. The entrance token is checked before the upgrade (401 otherwise);
  * on the connection the agent proves its key and then sends JSON-RPC of A2A.
  *
  * spec: brief/network.md#вход-по-websocket-и-несколько-ключей

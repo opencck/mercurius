@@ -18,7 +18,7 @@ use OpenCCK\Domain\Entity\Permission;
 use function Mercurius\I18n\t;
 
 /**
- * The directory of the network for a role with the permission peers: this agent, its neighbours with addresses and
+ * The directory of the network for a role with the permission peers: this agent, its peers with addresses and
  * keys, the live connections, and how many agents there are and how many of them are shown.
  *
  * spec: brief/network.md#справочник-сети
@@ -30,7 +30,7 @@ final class PeerDirectoryTool implements Tool {
 
     public function __construct(
         private readonly PeerDirectory $directory,
-        /** asks a neighbour for its directory; null — only this agent's own */
+        /** asks a peer for its directory; null — only this agent's own */
         private readonly ?PeerNetwork $network = null,
     ) {}
 
@@ -49,7 +49,7 @@ final class PeerDirectoryTool implements Tool {
     }
 
     public function untrusted(): bool {
-        // names and addresses of neighbours come from their cards
+        // names and addresses of peers come from their cards
         return true;
     }
 
@@ -63,7 +63,7 @@ final class PeerDirectoryTool implements Tool {
         }
         $peer = trim(Args::string($args, 'peer') ?? '');
         if ($peer !== '' && $this->network !== null) {
-            // spec: brief/network.md#справочник-сети — the directory of a neighbour, by its method ListPeers
+            // spec: brief/network.md#справочник-сети — the directory of a peer, by its method ListPeers
             try {
                 $directory = $this->network->directoryOf($peer);
             } catch (DomainException $e) {

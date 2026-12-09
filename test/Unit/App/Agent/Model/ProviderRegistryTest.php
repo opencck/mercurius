@@ -63,7 +63,7 @@ final class ProviderRegistryTest extends TestCase {
         self::assertNull($registry->source('openrouter'), 'a provider of the installation is not in the registry');
     }
 
-    /** spec: brief/network.md#принимающая-сторона — after a restart a neighbour is known by its list kept in the base */
+    /** spec: brief/network.md#принимающая-сторона — after a restart a peer is known by its list kept in the base */
     public function testKnownIsNotCalled(): void {
         $registry = new ProviderRegistry();
         $registry->known('peer-north', ProviderRegistry::PEER, 'peer|SHA256:aa', 'north', [self::model('opus', 'chat')], 'no connection');

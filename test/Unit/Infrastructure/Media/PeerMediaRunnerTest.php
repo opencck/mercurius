@@ -16,7 +16,7 @@ use OpenCCK\Test\Support\FakeHttpClient;
 use OpenCCK\Test\Support\InMemoryLlmCallRepository;
 
 /**
- * The models of media of this agent called for a neighbour: each kind by the method its own tool calls, the price of
+ * The models of media of this agent called for a peer: each kind by the method its own tool calls, the price of
  * the call taken from what the call recorded.
  *
  * spec: brief/network.md#виды-моделей-и-файлы-соседа

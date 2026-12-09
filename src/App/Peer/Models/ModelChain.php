@@ -8,8 +8,8 @@ use Closure;
 use Revolt\EventLoop\FiberLocal;
 
 /**
- * The path of the call of a model a neighbour made here: the fingerprints of the agents it went through. A model of
- * another neighbour called for it takes the path further, so a link that sees itself in it refuses the loop; the path
+ * The path of the call of a model a peer made here: the fingerprints of the agents it went through. A model of
+ * another peer called for it takes the path further, so a link that sees itself in it refuses the loop; the path
  * goes only up, to the givers. It lives with the fiber that serves the call, as the call goes through the router of
  * models and the clients of the providers.
  *

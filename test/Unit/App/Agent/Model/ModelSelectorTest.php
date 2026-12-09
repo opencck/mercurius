@@ -216,10 +216,10 @@ final class ModelSelectorTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/network.md#принимающая-сторона — a model of a neighbour takes part in the choice; its name always has a
-     *       colon, its price is the one of the neighbour's catalog
+     * spec: brief/network.md#принимающая-сторона — a model of a peer takes part in the choice; its name always has a
+     *       colon, its price is the one of the peer's catalog
      */
-    public function testModelOfANeighbourMayBeChosen(): void {
+    public function testModelOfAPeerMayBeChosen(): void {
         $this->catalog(self::model('a/pricey', 3.0, 15.0, [30.0, 76.0, 52.0]));
         $this->stores->replace('peer-north', [self::model('openrouter:a/cheap', 0.1, 0.2, [30.0, 76.0, 52.0])]);
         $registry = new ProviderRegistry();

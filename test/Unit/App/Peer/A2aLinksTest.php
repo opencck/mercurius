@@ -31,7 +31,7 @@ use function Amp\delay;
  * task over its own connection, and a live connection is used instead of opening another.
  */
 final class A2aLinksTest extends AsyncTestCase {
-    /** @var array<string, array{stack: AgentStack, server: A2aServer, network: PeerNetwork, links: A2aLinks, key: AgentIdentity, owner: Member, peers: InMemoryPeerRepository, requests: \OpenCCK\App\Peer\AgentRequests}> */
+    /** @var array<string, array{stack: AgentStack, server: A2aServer, network: PeerNetwork, links: A2aLinks, key: AgentIdentity, owner: Member, peers: InMemoryPeerRepository, requests: \OpenCCK\App\Peer\AgentKnocks}> */
     private array $agents = [];
     public int $connects = 0;
 
@@ -48,7 +48,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $peers = new InMemoryPeerRepository();
         $links = new A2aLinks();
         $url = $addressless ? '' : 'https://' . $name . '.example';
-        $requests = new \OpenCCK\App\Peer\AgentRequests($peers, $stack->members, $stack->messenger, $name, retryDelays: []);
+        $requests = new \OpenCCK\App\Peer\AgentKnocks($peers, $stack->members, $stack->messenger, $name, retryDelays: []);
         $server = new A2aServer($peers, $stack->members, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->policies, 'test/model', $url, $name, 'test', new NullLogger(), $key, $addressless ? '' : 'entrance', transport: 'ws', links: $links, requests: $requests, probe: $probe);
         $stack->scheduler->useChatlessRuns($server);
         $test = $this;
@@ -80,7 +80,7 @@ final class A2aLinksTest extends AsyncTestCase {
     }
 
     private function connectAgents(): void {
-        // each owner lets the other agent in; only a knows b as a neighbour to connect to
+        // each owner lets the other agent in; only a knows b as a peer to connect to
         $this->agents['b']['network']->allow('agent-a', $this->agents['a']['key']->fingerprint(), Role::user());
         $this->agents['a']['network']->allow('agent-b', $this->agents['b']['key']->fingerprint(), Role::user());
         $cardOfB = $this->agents['b']['server']->card();
@@ -112,7 +112,7 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame(1, $this->connects);
     }
 
-    public function testTheNeighbourTellsOverTheConnectionThatTheTaskEnded(): void {
+    public function testThePeerTellsOverTheConnectionThatTheTaskEnded(): void {
         $a = $this->agents['a'];
         $a['network']->open('b');
 
@@ -146,8 +146,8 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertStringContainsString('2.', $merged->content);
     }
 
-    public function testAQuestionOfTheNeighbourIsAnsweredInTheSameContext(): void {
-        // spec: brief/network.md#вызов-и-раздача-соседям — the leader answers the question of the neighbour in its context
+    public function testAQuestionOfThePeerIsAnsweredInTheSameContext(): void {
+        // spec: brief/network.md#вызов-и-раздача-соседям — the leader answers the question of the peer in its context
         $this->agent('b', '', ['[INPUT_REQUIRED] Какой город?', 'Погода в Москве: ясно.']);
         $this->connectAgents();
         $a = $this->agents['a'];
@@ -160,12 +160,12 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertStringContainsString('Какой город?', $question->content);
         $asked = array_key_last($a['peers']->outgoing);
         self::assertNotNull($asked);
-        self::assertNotSame('', $a['peers']->outgoing[$asked]->contextId, 'the context of the neighbour is kept');
+        self::assertNotSame('', $a['peers']->outgoing[$asked]->contextId, 'the context of the peer is kept');
 
         $answer = $call->execute(['peer' => 'b', 'task' => 'Москва', 'reply_to' => $asked, 'wait' => 5], $context);
         self::assertStringContainsString('Погода в Москве', $answer->content);
         $second = $this->agents['b']['stack']->llm->requests[1]->messages ?? [];
-        self::assertStringContainsString('Какой город?', implode("\n", array_map(static fn($m): string => $m->content, $second)), 'the neighbour sees its question: the same context');
+        self::assertStringContainsString('Какой город?', implode("\n", array_map(static fn($m): string => $m->content, $second)), 'the peer sees its question: the same context');
     }
 
     public function testTheLeaderCancelsATaskAndAnOldTaskEndsByItsDeadline(): void {
@@ -191,7 +191,7 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame(A2aTask::COMPLETED, $a['peers']->outgoing[$fresh->id]->state ?? null, 'the others are still read');
     }
 
-    public function testTheNeighbourKeepsTheLeadersRunAndTakesItsTokenCap(): void {
+    public function testThePeerKeepsTheLeadersRunAndTakesItsTokenCap(): void {
         // spec: brief/network.md#вызов-и-раздача-соседям — the leader's run and its token cap go in metadata.mercurius
         $a = $this->agents['a'];
         $a['network']->open('b');
@@ -208,7 +208,7 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertNotNull($task->runId);
         $run = $b['stack']->runs->find($task->runId);
         self::assertNotNull($run);
-        self::assertLessThanOrEqual(777, $run->limits->tokenBudget, 'the neighbour takes the smaller budget');
+        self::assertLessThanOrEqual(777, $run->limits->tokenBudget, 'the peer takes the smaller budget');
     }
 
     public function testANoticeOfATaskThisAgentDidNotGiveChangesNothing(): void {
@@ -313,7 +313,7 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame(1, $this->connects);
     }
 
-    public function testAnUnreachableNeighbourIsTriedAgainLater(): void {
+    public function testAnUnreachablePeerIsTriedAgainLater(): void {
         $a = $this->agents['a'];
         $a['peers']->addPeer('c', 'https://c.example', 'entrance', $this->agents['b']['key']->publicKey, ['mercurius' => ['transport' => 'ws', 'ws' => 'wss://c.example/a2a/ws']]);
         $a['peers']->setKeep('c', true);
@@ -325,7 +325,7 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertTrue($a['peers']->peer('c')?->keep, 'still kept: it may come back');
     }
 
-    public function testANeighbourNotLetInKnocksOverMyConnectionAndIsLetInWithoutReconnecting(): void {
+    public function testAPeerNotLetInKnocksOverMyConnectionAndIsLetInWithoutReconnecting(): void {
         $a = $this->agents['a'];
         $b = $this->agents['b'];
         // a connects to b, but a's owner never let b give tasks
@@ -349,7 +349,7 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame(1, $this->connects());
     }
 
-    /** @return array{stack: AgentStack, server: A2aServer, network: PeerNetwork, links: A2aLinks, key: AgentIdentity, owner: Member, peers: InMemoryPeerRepository, requests: \OpenCCK\App\Peer\AgentRequests} */
+    /** @return array{stack: AgentStack, server: A2aServer, network: PeerNetwork, links: A2aLinks, key: AgentIdentity, owner: Member, peers: InMemoryPeerRepository, requests: \OpenCCK\App\Peer\AgentKnocks} */
     private function of(string $name): array {
         return $this->agents[$name] ?? throw new \LogicException('no agent ' . $name);
     }
@@ -371,7 +371,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $store = new \OpenCCK\Test\Support\InMemoryPeerModelShares();
         $catalog = new \OpenCCK\Test\Support\InMemoryModelStores();
         $catalog->replace('openrouter', [new \Mercurius\Llm\ModelCatalog\ModelInfo('a/opus', 'Opus', 200000, 0.000003, 0.000015, ['text'], ['text'], ['tools'], 4000)]);
-        $shares = new \OpenCCK\App\Peer\Models\ModelShares($store, $catalog, static fn(): array => ['openrouter'], new \OpenCCK\App\Agent\Model\ProviderRegistry(), $this->agents[$agent]['stack']->members);
+        $shares = new \OpenCCK\App\Peer\Models\SharedModels($store, $catalog, static fn(): array => ['openrouter'], new \OpenCCK\App\Agent\Model\ProviderRegistry(), $this->agents[$agent]['stack']->members);
         $shares->give($to, null, 'openrouter', 1);
         $this->agents[$agent]['server']->useModels(new \OpenCCK\App\Peer\Models\PeerModelServer($shares, new \OpenCCK\App\Peer\Models\ModelLedger($store, $shares), new \OpenCCK\App\Peer\Models\ModelCalls(),
             new \OpenCCK\Infrastructure\Llm\ProviderRouter(['openrouter' => new \OpenCCK\Test\Support\GatedLlm()]), $store, $this->agents[$agent]['key']->fingerprint()));
@@ -412,10 +412,10 @@ final class A2aLinksTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/network.md#методы-моделей-в-протоколе — a neighbour added before it served models keeps its old card
+     * spec: brief/network.md#методы-моделей-в-протоколе — a peer added before it served models keeps its old card
      *       here; over a live connection it is asked all the same, as an agent known only by its connection is
      */
-    public function testNeighbourAddedByAnOldCardIsAskedOverItsConnection(): void {
+    public function testPeerAddedByAnOldCardIsAskedOverItsConnection(): void {
         $a = $this->of('a');
         $b = $this->of('b');
         $old = $b['server']->card();
@@ -435,10 +435,10 @@ final class A2aLinksTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/network.md#принимающая-сторона — the receiver reaches the neighbour that gives it models over the live
+     * spec: brief/network.md#принимающая-сторона — the receiver reaches the peer that gives it models over the live
      *       connection, whichever side opened it, and calls a model as one of its own providers
      */
-    public function testModelsOfANeighbourOverTheConnectionItOpened(): void {
+    public function testModelsOfAPeerOverTheConnectionItOpened(): void {
         $this->addressless();
         $n = $this->of('n');
         $b = $this->of('b');
@@ -453,7 +453,7 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame('agent-n', $reach['name']);
         self::assertInstanceOf(\Mercurius\Peer\A2aSocket::class, $reach['to']);
         self::assertTrue($reach['declares'], 'an agent known only by its connection is asked');
-        self::assertSame([], $b['network']->modelNeighbours(), 'nothing to poll: the neighbour tells over its connection');
+        self::assertSame([], $b['network']->modelPeers(), 'nothing to poll: the peer tells over its connection');
         self::assertNull($b['network']->reach(AgentIdentity::generate()->fingerprint()));
 
         $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();
@@ -464,7 +464,7 @@ final class A2aLinksTest extends AsyncTestCase {
             new \OpenCCK\Test\Support\InMemoryPeerModels(),
             static fn(string $fp): ?array => ($r = $network->reach($fp)) === null ? null : ['name' => $r['name'], 'declares' => $r['declares']],
             $network->modelList(...),
-            $network->modelNeighbours(...),
+            $network->modelPeers(...),
             static fn(string $provider, string $fingerprint): \OpenCCK\Infrastructure\Llm\PeerChatClient => new \OpenCCK\Infrastructure\Llm\PeerChatClient(
                 $provider,
                 static fn(string $call, string $model, array $request, bool $stream, ?\Amp\Cancellation $c): \Mercurius\Peer\Models\ModelCallStream => $network->callModel($fingerprint, $call, $model, 'chat', $request, [], $stream, $c),
@@ -477,14 +477,14 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame('Hello', $answer->text);
         self::assertSame(0.0, $answer->usage->costUsd);
 
-        // the neighbour took its models back and said so: the list is read anew
+        // the peer took its models back and said so: the list is read anew
         $network->useModelProviders($providers);
         $this->giveModels('n', 0);
         $network->noticed('agent-n', \Mercurius\Peer\A2a::MODELS_CHANGED, []);
         delay(0.05);
         self::assertNull($registry->model('peer-agent-n', 'openrouter:a/opus'));
 
-        // a revoked neighbour takes its provider with it
+        // a revoked peer takes its provider with it
         self::assertTrue($network->revoke('agent-n'));
         self::assertNull($registry->source('peer-agent-n'));
     }
@@ -501,8 +501,8 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertSame(['f1'], $heard);
     }
 
-    public function testLeavingNeighbourStopsItsCalls(): void {
-        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a revoked key or a removed neighbour stops
+    public function testLeavingPeerStopsItsCalls(): void {
+        // spec: brief/network.md#пограничные-случаи-провайдер-и-отдающий — a revoked key or a removed peer stops
         //       the calls of models it runs here
         $a = $this->of('a');
         $b = $this->of('b');
@@ -521,10 +521,10 @@ final class A2aLinksTest extends AsyncTestCase {
         self::assertTrue($b['network']->revoke('agent-a'));
         self::assertSame([$aAtB], $left->getArrayCopy(), 'a revoked key');
         self::assertTrue($a['network']->removePeer('b'));
-        self::assertSame([$aAtB, $bAtA], $left->getArrayCopy(), 'a removed neighbour');
+        self::assertSame([$aAtB, $bAtA], $left->getArrayCopy(), 'a removed peer');
     }
 
-    public function testRemovedNeighbourTakesItsProvider(): void {
+    public function testRemovedPeerTakesItsProvider(): void {
         $b = $this->of('b');
         $a = $this->of('a');
         self::assertNotNull($a['peers']->peer('b'));

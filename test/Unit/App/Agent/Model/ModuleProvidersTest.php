@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * A module of this host that serves a model is a provider of it: the whisper module — its model of speech, called while
- * the module answers and given to neighbours like any model.
+ * the module answers and given to peers like any model.
  *
  * spec: brief/internet.md#модуль-whisper-без-настройки
  */

@@ -11,7 +11,7 @@ use Mercurius\Peer\A2aClient;
 use Mercurius\Peer\AgentIdentity;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
 use OpenCCK\App\Peer\Models\ModelLedger;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\App\Peer\Models\PeerModelAdmin;
 use OpenCCK\App\Peer\PeerNetwork;
 use OpenCCK\App\Vault\Vault;
@@ -30,7 +30,7 @@ use Psr\Log\NullLogger;
 use function Mercurius\I18n\t;
 
 /**
- * The owner's commands for the models given to neighbours: /peer models, give, take, alias, limit, rename, usage.
+ * The owner's commands for the models given to peers: /peer models, give, take, alias, limit, rename, usage.
  *
  * spec: brief/network.md#предоставление-и-пределы
  */
@@ -50,7 +50,7 @@ final class PeerCommandsModelsTest extends AsyncTestCase {
         $catalog->replace('claude', [new ModelInfo('claude-opus-5', 'Opus', 200000, 0.0, 0.0, ['text'], ['text'], ['tools'])]);
         $this->store = new InMemoryPeerModelShares();
         $registry = new ProviderRegistry();
-        $shares = new ModelShares($this->store, $catalog, static fn(): array => ['claude'], $registry, $this->stack->members);
+        $shares = new SharedModels($this->store, $catalog, static fn(): array => ['claude'], $registry, $this->stack->members);
         $admin = new PeerModelAdmin($shares, new ModelLedger($this->store, $shares), $this->stack->members, $registry, static fn(): array => ['claude'], static fn(string $name): ?string => null);
         $peers = new InMemoryPeerRepository();
         $this->commands = new PeerCommands($this->network($peers), $peers, $admin);
@@ -62,7 +62,7 @@ final class PeerCommandsModelsTest extends AsyncTestCase {
     }
 
     public function testCommandsReachTheModels(): void {
-        self::assertStringContainsString(sprintf(t('peer.models_admin.given'), 'north', 'claude'), $this->commands->handle($this->agentOwner, 'give north claude'));
+        self::assertStringContainsString(sprintf(t('peer.models_admin.shared'), 'north', 'claude'), $this->commands->handle($this->agentOwner, 'give north claude'));
         self::assertStringContainsString(sprintf(t('peer.models_admin.alias_set'), 'claude:claude-opus-5', 'opus'), $this->commands->handle($this->agentOwner, 'alias claude:claude-opus-5 opus'));
         $this->commands->handle($this->agentOwner, 'limit north usd=1 period=week');
         self::assertSame('week', $this->store->limits()[0]['period'] ?? null);

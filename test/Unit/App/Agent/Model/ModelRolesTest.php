@@ -101,7 +101,7 @@ final class ModelRolesTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/network.md#принимающая-сторона — a conversation on a model of a neighbour that is not reachable keeps
+     * spec: brief/network.md#принимающая-сторона — a conversation on a model of a peer that is not reachable keeps
      *       it: the provider is known, so the run goes along the category and says why
      */
     public function testKnownProvidersHoldTheUnavailableOnes(): void {

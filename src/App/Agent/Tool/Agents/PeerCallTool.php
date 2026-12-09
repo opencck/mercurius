@@ -21,7 +21,7 @@ use RuntimeException;
 use function Mercurius\I18n\t;
 
 /**
- * Gives a task to one neighbouring agent and waits for its answer, up to `wait` seconds; an answer later than that
+ * Gives a task to one peer and waits for its answer, up to `wait` seconds; an answer later than that
  * comes to the chat, as for peer_delegate.
  *
  * spec: brief/network.md#вызов-и-раздача-соседям — peer_call next to peer_delegate
@@ -83,10 +83,10 @@ final class PeerCallTool implements Tool, ReadsOutside, LongRunning {
     }
 
     /**
-     * The context of the neighbour to answer a question of task $replyTo in: null — no answer, a new context; false —
-     * not a task of this member to this neighbour.
+     * The context of the peer to answer a question of task $replyTo in: null — no answer, a new context; false —
+     * not a task of this member to this peer.
      *
-     * spec: brief/network.md#вызов-и-раздача-соседям — an answer to the question of a neighbour goes into the same context
+     * spec: brief/network.md#вызов-и-раздача-соседям — an answer to the question of a peer goes into the same context
      */
     public static function replyContext(PeerRepository $peers, ToolContext $context, string $peer, ?int $replyTo): string|false|null {
         if ($replyTo === null) {
@@ -112,7 +112,7 @@ final class PeerCallTool implements Tool, ReadsOutside, LongRunning {
         if ($meta === null) {
             return t('tool.peer_delegate.beseda_ne_naydena');
         }
-        // a run that is itself a task from a neighbour carries its chain on
+        // a run that is itself a task from a peer carries its chain on
         $parent = $network->parentTask($context->runId, $meta->messenger);
         try {
             $out = $network->delegate($context->member, $peer, $task, $meta->messenger, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, [], $context->runId, true, $contextId, $context->policy?->run->tokenBudget, $parent?->id);

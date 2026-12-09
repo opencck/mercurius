@@ -28,7 +28,7 @@ final class TelegramRouteTest extends TestCase {
     }
 
     /**
-     * spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api — a local server is a neighbour in the network
+     * spec: brief/channels.md#telegram-прокси-и-локальный-сервер-bot-api — a local server is a peer in the network
      *       of the installation: the app reaches it directly; the proxy is for the cloud only (found on F: through VLESS
      *       the name telegram-api was out of reach, and the bot stopped answering)
      */

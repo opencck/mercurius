@@ -201,7 +201,7 @@ $webSearchTool->follow(static function () use ($modelLists, $modelHttp, $searchK
 });
 $tools->register($webSearchTool);
 // spec: brief/participants.md#выдача-прав-и-владение — rights are given only in the owner's private chat: the owner's own
-//      chat in a messenger or over the WebSocket API, not a group, a channel, a job or a neighbour's task
+//      chat in a messenger or over the WebSocket API, not a group, a channel, a job or a peer's task
 $agentOwnerPrivateChat = static function (int $conversationId) use ($conversations, $connectedMessengers): bool {
     $meta = $conversations->meta($conversationId);
     return $meta !== null && in_array($meta->messenger, $connectedMessengers, true) && !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId);
@@ -215,7 +215,7 @@ $mediaSettings = \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv($_ENV);
 $mediaSettings->useLocal(static fn(): bool => $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER));
 $modelListEditor->useLocalSpeech($mediaSettings->localSpeech(...));
 // spec: brief/internet.md#модуль-whisper-без-настройки — the module is a provider of its model while it answers: seen in
-//       the list of providers and given to neighbours like any model
+//       the list of providers and given to peers like any model
 $syncModuleProviders = static function () use ($providerRegistry, $mediaSettings, $serviceModules): void {
     \OpenCCK\App\Agent\Model\ModuleProviders::sync($providerRegistry, \OpenCCK\Infrastructure\Config\MediaSettings::WHISPER, $mediaSettings->localModel(), $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER), \Mercurius\I18n\t('model.registry.whisper_about'));
 };
@@ -247,7 +247,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\ModelListTool($modelListEditor
 // Sandbox: commands and files of the agent; off without SANDBOX_TOKEN.
 $sandboxToken = $sandboxSettings->token();
 $sandbox = $sandboxToken === null ? null : new HttpSandboxClient(HttpClients::create(), $sandboxSettings->url, $sandboxToken);
-/** @var \OpenCCK\App\Peer\A2aServer|null $a2aServer set below: the client asks it who answers a neighbour, send_file answers a task */
+/** @var \OpenCCK\App\Peer\A2aServer|null $a2aServer set below: the client asks it who answers a peer, send_file answers a task */
 $a2aServer = null;
 $checkpoints = $sandbox === null ? null : new \OpenCCK\App\Agent\Sandbox\Checkpoints($sandbox, $logger);
 $recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($members, $homeMessenger);

@@ -18,7 +18,7 @@ use OpenCCK\Domain\Entity\Permission;
 use function Mercurius\I18n\t;
 
 /**
- * The models given to neighbours and received from them, for the agent: reading by the permission peers; a change
+ * The models given to peers and received from them, for the agent: reading by the permission peers; a change
  * (give, take, alias, limit, rename) by the permission share and with the owner's confirmation. A grant for good is per
  * action, so allowing to give does not allow to change a limit.
  *
@@ -64,7 +64,7 @@ final class PeerModelsTool implements Tool, GrantKeyed {
     }
 
     public function untrusted(): bool {
-        // the list of a neighbour and its count are its own words
+        // the list of a peer and its count are its own words
         return true;
     }
 

@@ -57,8 +57,8 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $models = array_column($reports->usageByModel($since), null, 'model');
         self::assertArrayHasKey('openrouter:report/model', $models);
         self::assertSame(1200, $models['openrouter:report/model']['input']);
-        self::assertArrayNotHasKey('remoteTokens', $models['openrouter:report/model'], 'a model of this agent has no spend at a neighbour');
-        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the spend at a neighbour, "?" once a price was not told
+        self::assertArrayNotHasKey('remoteTokens', $models['openrouter:report/model'], 'a model of this agent has no spend at a peer');
+        // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the spend at a peer, "?" once a price was not told
         $calls = new PostgresLlmCallRepository($this->db);
         $peer = 'peer-report' . bin2hex(random_bytes(3)) . ':glm';
         $calls->record(new LlmCallRecord($conversationId, 'agent', $peer, 'stop', null, 100, 20, 0, 0, 0, 0.0, 10, $run->id, 0.0, 120));

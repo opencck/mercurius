@@ -9,7 +9,7 @@ use DomainException;
 use Mercurius\Llm\ModelCatalog\ModelInfo;
 use OpenCCK\App\Agent\Model\OfferedModel;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
-use OpenCCK\App\Peer\Models\ModelShares;
+use OpenCCK\App\Peer\Models\SharedModels;
 use OpenCCK\Domain\Agent\SharedModel;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\Role;
@@ -23,13 +23,13 @@ use OpenCCK\Test\Support\InMemoryPeerModelShares;
  *
  * spec: brief/network.md#предоставление-и-пределы
  */
-final class ModelSharesTest extends AsyncTestCase {
+final class SharedModelsTest extends AsyncTestCase {
     private InMemoryModelStores $catalog;
     private InMemoryMemberRepository $members;
     private ProviderRegistry $registry;
     /** @var list<string> */
     private array $connected = ['claude', 'openrouter'];
-    private ModelShares $shares;
+    private SharedModels $shares;
     private Member $north;
 
     protected function setUp(): void {
@@ -41,7 +41,7 @@ final class ModelSharesTest extends AsyncTestCase {
         $this->north = $this->members->createAgent('north', Role::of('guests'));
         $this->catalog->replace('claude', [self::info('claude-opus-5', 0.0, 0.0)]);
         $this->catalog->replace('openrouter', [self::info('a/b', 0.000003, 0.000015), self::info('a/b:free', 0.0, 0.0)]);
-        $this->shares = new ModelShares(new InMemoryPeerModelShares(), $this->catalog, fn(): array => $this->connected, $this->registry, $this->members);
+        $this->shares = new SharedModels(new InMemoryPeerModelShares(), $this->catalog, fn(): array => $this->connected, $this->registry, $this->members);
     }
 
     public function testProviderGrantFollowsItsCatalog(): void {
@@ -177,7 +177,7 @@ final class ModelSharesTest extends AsyncTestCase {
         self::assertTrue($eye->about->tools);
     }
 
-    public function testReSharedKeepsNeighboursPaid(): void {
+    public function testReSharedKeepsPeersPaid(): void {
         $this->registry->add('peer-east', ProviderRegistry::PEER, 'peer:east', 'east', [
             new OfferedModel('opus', 'chat', 'Opus', ['text'], 200000, ['mtok_in' => 15.0, 'mtok_out' => 75.0], paid: 'key'),
             new OfferedModel('haiku', 'chat', 'Haiku', ['text'], 200000, [], paid: 'none'),
@@ -196,7 +196,7 @@ final class ModelSharesTest extends AsyncTestCase {
         ], $models);
 
         $this->registry->suspend('peer:east', 'no link');
-        self::assertSame([], $this->shares->availableTo($this->north), 'an unavailable neighbour gives nothing on');
+        self::assertSame([], $this->shares->availableTo($this->north), 'an unavailable peer gives nothing on');
     }
 
     public function testAllListsGrants(): void {
@@ -210,7 +210,7 @@ final class ModelSharesTest extends AsyncTestCase {
         self::assertSame([$this->north->id], $this->shares->affected($this->north->id, null));
     }
 
-    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — a neighbour is given what this agent can call */
+    /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — a peer is given what this agent can call */
     public function testOnlyTheModelsThisAgentCanCallAreGiven(): void {
         $this->connected = ['groq', 'alibaba', 'xai'];
         $this->catalog->replace('groq', [new ModelInfo('whisper-large-v3', 'w', null, null, null, ['audio'], ['transcription'])]);

@@ -6,9 +6,9 @@ namespace OpenCCK\Test\Support;
 
 use DateTimeImmutable;
 use OpenCCK\Domain\Peer\A2aTask;
-use OpenCCK\Domain\Peer\AgentRequest;
+use OpenCCK\Domain\Peer\AgentKnock;
 use OpenCCK\Domain\Peer\OutgoingA2aTask;
-use OpenCCK\Domain\Peer\Peer;
+use OpenCCK\Domain\Peer\OutboundPeer;
 use OpenCCK\Domain\Repository\PeerRepository;
 
 final class InMemoryPeerRepository implements PeerRepository {
@@ -20,11 +20,11 @@ final class InMemoryPeerRepository implements PeerRepository {
     public array $tasks = [];
     /** @var array<string, DateTimeImmutable> */
     public array $touched = [];
-    /** @var array<string, Peer> */
+    /** @var array<string, OutboundPeer> */
     public array $peers = [];
     /** @var array<int, OutgoingA2aTask> */
     public array $outgoing = [];
-    /** @var array<int, AgentRequest> */
+    /** @var array<int, AgentKnock> */
     public array $requests = [];
     private int $nextRequest = 1;
 
@@ -34,24 +34,24 @@ final class InMemoryPeerRepository implements PeerRepository {
                 return [$request, false];
             }
         }
-        if (count(array_filter($this->requests, static fn(AgentRequest $r): bool => $r->status === AgentRequest::PENDING)) >= $maxPending) {
+        if (count(array_filter($this->requests, static fn(AgentKnock $r): bool => $r->status === AgentKnock::PENDING)) >= $maxPending) {
             return null;
         }
-        $request = new AgentRequest($this->nextRequest++, $fingerprint, $name, $url, $transport, AgentRequest::PENDING);
+        $request = new AgentKnock($this->nextRequest++, $fingerprint, $name, $url, $transport, AgentKnock::PENDING);
         $this->requests[$request->id] = $request;
         return [$request, true];
     }
 
-    public function decideRequest(int $id, string $status): ?AgentRequest {
+    public function decideRequest(int $id, string $status): ?AgentKnock {
         $request = $this->requests[$id] ?? null;
-        if ($request === null || $request->status !== AgentRequest::PENDING) {
+        if ($request === null || $request->status !== AgentKnock::PENDING) {
             return null;
         }
-        return $this->requests[$id] = new AgentRequest($id, $request->fingerprint, $request->name, $request->url, $request->transport, $status);
+        return $this->requests[$id] = new AgentKnock($id, $request->fingerprint, $request->name, $request->url, $request->transport, $status);
     }
 
     public function dropRequest(int $id): void {
-        if (($this->requests[$id] ?? null)?->status === AgentRequest::PENDING) {
+        if (($this->requests[$id] ?? null)?->status === AgentKnock::PENDING) {
             unset($this->requests[$id]);
         }
     }
@@ -157,7 +157,7 @@ final class InMemoryPeerRepository implements PeerRepository {
 
     /** @param array<array-key, mixed>|null $card */
     public function addPeer(string $name, string $url, string $secret, string $publicKey, ?array $card, string $identity = ''): void {
-        $this->peers[$name] = new Peer($name, $url, $secret, $publicKey, $card, $identity, $this->peers[$name]->keep ?? false);
+        $this->peers[$name] = new OutboundPeer($name, $url, $secret, $publicKey, $card, $identity, $this->peers[$name]->keep ?? false);
     }
 
     public function setKeep(string $name, bool $keep): bool {
@@ -165,7 +165,7 @@ final class InMemoryPeerRepository implements PeerRepository {
         if ($p === null) {
             return false;
         }
-        $this->peers[$name] = new Peer($p->name, $p->url, $p->secret, $p->publicKey, $p->card, $p->identity, $keep);
+        $this->peers[$name] = new OutboundPeer($p->name, $p->url, $p->secret, $p->publicKey, $p->card, $p->identity, $keep);
         return true;
     }
 
@@ -174,11 +174,11 @@ final class InMemoryPeerRepository implements PeerRepository {
         if ($p === null) {
             return false;
         }
-        $this->peers[$name] = new Peer($p->name, $p->url, $p->secret, $p->publicKey, $p->card, $identity, $p->keep);
+        $this->peers[$name] = new OutboundPeer($p->name, $p->url, $p->secret, $p->publicKey, $p->card, $identity, $p->keep);
         return true;
     }
 
-    public function peer(string $name): ?Peer {
+    public function peer(string $name): ?OutboundPeer {
         return $this->peers[$name] ?? null;
     }
 
@@ -193,7 +193,7 @@ final class InMemoryPeerRepository implements PeerRepository {
         return $found;
     }
 
-    public function renameNeighbour(string $old, string $new, bool $admission): int {
+    public function renamePeer(string $old, string $new, bool $admission): int {
         $rows = 0;
         if ($admission) {
             foreach ($this->keys as $id => $k) {
@@ -205,7 +205,7 @@ final class InMemoryPeerRepository implements PeerRepository {
         } elseif (isset($this->peers[$old])) {
             $p = $this->peers[$old];
             unset($this->peers[$old]);
-            $this->peers[$new] = new Peer($new, $p->url, $p->secret, $p->publicKey, $p->card, $p->identity, $p->keep);
+            $this->peers[$new] = new OutboundPeer($new, $p->url, $p->secret, $p->publicKey, $p->card, $p->identity, $p->keep);
             $rows++;
         }
         if (isset($this->hiddenNames[$old])) {

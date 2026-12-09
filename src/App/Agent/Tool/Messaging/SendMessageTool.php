@@ -45,7 +45,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
         private readonly string $messengerName,
         /** files to attach come from the sender's sandbox home; null — text only */
         private readonly ?\OpenCCK\App\Agent\Sandbox\Sandbox $sandbox = null,
-        /** another agent — a neighbour or one connected here — is written to over A2A; null — people only */
+        /** another agent — a peer or one connected here — is written to over A2A; null — people only */
         private readonly ?\OpenCCK\App\Peer\PeerNetwork $network = null,
         /** knows the places besides people: approved groups, chats and topics of projects; null — people only */
         private readonly ?Recipients $places = null,
@@ -195,7 +195,7 @@ final class SendMessageTool implements Tool, GrantKeyed {
     }
 
     /**
-     * The agent the call names, when it is not a person here: a neighbour or an agent connected to this one.
+     * The agent the call names, when it is not a person here: a peer or an agent connected to this one.
      *
      * @param array<string, mixed> $args
      */

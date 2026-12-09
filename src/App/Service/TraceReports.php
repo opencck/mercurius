@@ -23,7 +23,7 @@ final class TraceReports {
     public function __construct(
         private readonly TraceReportRepository $figures,
         private readonly TraceRepository $traces,
-        /** tasks a run gave to neighbours and what they spent; null — no network of agents */
+        /** tasks a run gave to peers and what they spent; null — no network of agents */
         private readonly ?\OpenCCK\Domain\Repository\PeerRepository $peers = null,
         /** @var (\Closure(int): bool)|null runs whose trace is not shown: those of former owners */
         private readonly ?\Closure $hiddenRun = null,
@@ -33,7 +33,7 @@ final class TraceReports {
     private ?\Closure $given = null;
 
     /**
-     * What this agent gave to its neighbours since a time: by the neighbour and the name it called the model by.
+     * What this agent gave to its peers since a time: by the peer and the name it called the model by.
      *
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа
      * @param \Closure(DateTimeImmutable): list<array{peer: string, model: string, calls: int, tokens: int, usd: float}> $given
@@ -304,12 +304,12 @@ final class TraceReports {
             }
             $lines[] = $number . '. ' . self::step($span);
         }
-        // spec: brief/network.md#как-сделано-связь-двух-агентов — the spend of the neighbours in the same unit as the own steps
+        // spec: brief/network.md#как-сделано-связь-двух-агентов — the spend of the peers in the same unit as the own steps
         foreach ($this->peers?->outgoingOfRun($runId) ?? [] as $remote) {
             $cost += $remote['usd'] ?? 0.0;
             $lines[] = sprintf(t('service.trace_reports.remote'), $remote['peer'], $remote['remote'], $remote['run'] === null ? '?' : '#' . $remote['run'], $remote['state'], $remote['tokens'], $remote['usd'] === null ? '?' : self::usd($remote['usd']));
         }
-        // spec: brief/network.md#вызов-и-раздача-соседям — a task from a neighbour names the leader's run and the task it works on
+        // spec: brief/network.md#вызов-и-раздача-соседям — a task from a peer names the leader's run and the task it works on
         $given = $this->peers?->taskByRun($runId);
         if ($given !== null && ($given->leaderRun !== null || $given->parentTask !== null)) {
             $lines[] = sprintf(t('service.trace_reports.from_leader'), $given->id, $given->leaderRun === null ? '?' : '#' . $given->leaderRun, $given->parentTask ?? '—');
@@ -354,7 +354,7 @@ final class TraceReports {
             $line .= ', ' . self::usd($span->costUsd) . ($span->costStatus === TraceSpan::COST_ESTIMATED ? t('service.trace_reports.otsenka') : '');
         }
         if ($span->costStatus === TraceSpan::COST_PEER) {
-            // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what the call cost the neighbour, beside the 0 it cost here
+            // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what the call cost the peer, beside the 0 it cost here
             $remote = $span->attrs['remote_usd'] ?? null;
             $line .= sprintf(t('service.trace_reports.remote_step'), is_float($remote) || is_int($remote) ? self::usd((float) $remote) : '?');
         }
@@ -369,7 +369,7 @@ final class TraceReports {
     }
 
     /**
-     * What the calls of a model of a neighbour cost there: shown even when 0, "?" when a price was not told.
+     * What the calls of a model of a peer cost there: shown even when 0, "?" when a price was not told.
      *
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа
      * @param ?int $tokens null — a model of this agent

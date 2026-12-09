@@ -65,7 +65,7 @@ final class PeerDirectoryTest extends AsyncTestCase {
         );
     }
 
-    public function testAnAgentWithThePermissionSeesTheVisibleNeighboursAndHowManyThereAre(): void {
+    public function testAnAgentWithThePermissionSeesTheVisiblePeersAndHowManyThereAre(): void {
         $seen = $this->directory()->of($this->scout);
         $json = (string) json_encode($seen);
 

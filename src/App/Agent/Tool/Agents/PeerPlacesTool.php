@@ -18,7 +18,7 @@ use RuntimeException;
 use function Mercurius\I18n\t;
 
 /**
- * The places of a neighbour: the chats and topics it lets this agent write and ask in, a message there that people
+ * The places of a peer: the chats and topics it lets this agent write and ask in, a message there that people
  * read under this agent's name, and a question there whose answer comes back into the conversation that asked.
  *
  * spec: brief/network.md#сообщения-агента-в-места
@@ -52,7 +52,7 @@ final class PeerPlacesTool implements Tool {
     }
 
     /**
-     * spec: brief/agent-loop.md#подтверждения-и-запреты — the places and answers of a neighbour are outside text
+     * spec: brief/agent-loop.md#подтверждения-и-запреты — the places and answers of a peer are outside text
      *
      * @param array<string, mixed> $args
      */
@@ -61,7 +61,7 @@ final class PeerPlacesTool implements Tool {
     }
 
     public function untrusted(): bool {
-        // titles of places come from the neighbour
+        // titles of places come from the peer
         return true;
     }
 
@@ -93,7 +93,7 @@ final class PeerPlacesTool implements Tool {
                 return ToolResult::error(t('tool.peer_places.need_target'));
             }
             $meta = $this->conversations->meta($context->conversationId) ?? throw new DomainException(t('tool.peer_delegate.beseda_ne_naydena'));
-            // a run that is itself a task from a neighbour carries its chain on
+            // a run that is itself a task from a peer carries its chain on
             $parent = $this->network->parentTask($context->runId, $meta->messenger);
             $out = $this->network->askIn($context->member, $peer, $place === '' ? null : $place, $project === '' ? null : $project, $text, $meta->messenger, $meta->chatId, $parent === null ? 0 : $parent->depth, $parent === null ? [] : $parent->path, $context->runId);
             return ToolResult::ok(sprintf(t('tool.peer_places.asked'), $out->id, $peer));

@@ -50,7 +50,7 @@ final class AccountQuotas {
     private ?Closure $more = null;
 
     /**
-     * Providers that come and go: the neighbours that give models, asked for their list at every question.
+     * Providers that come and go: the peers that give models, asked for their list at every question.
      *
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа
      * @param Closure(): array<string, Closure(Cancellation): list<string>> $more
