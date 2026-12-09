@@ -338,11 +338,11 @@ final class A2aServer implements ChatlessRuns {
         $this->projectWatch = $projectWatch;
     }
 
-    private ?\OpenCCK\App\Service\ProjectPolicies $projectRights = null;
+    private ?\OpenCCK\App\Service\ProjectPolicy $projectRights = null;
     private ?\OpenCCK\Domain\Repository\ProjectRepository $projectsOfChats = null;
 
-    /** spec: brief/participants.md#права-проекта — a task of an agent in a project runs with the project's rights */
-    public function useProjectPolicies(\OpenCCK\App\Service\ProjectPolicies $rights, \OpenCCK\Domain\Repository\ProjectRepository $projects, ?\OpenCCK\App\Service\SandboxHolders $holders = null): void {
+    /** spec: brief/participants.md#политика-проекта — a task of an agent in a project runs with the project's rights */
+    public function useProjectPolicy(\OpenCCK\App\Service\ProjectPolicy $rights, \OpenCCK\Domain\Repository\ProjectRepository $projects, ?\OpenCCK\App\Service\SandboxHolders $holders = null): void {
         $this->projectRights = $rights;
         $this->projectsOfChats = $projects;
         $this->holders = $holders;
@@ -355,7 +355,7 @@ final class A2aServer implements ChatlessRuns {
      * The rights of the agent's run in this conversation: in a project — the project's, as for a person who writes in
      * the project's chat (a reader only reads); elsewhere, or without access to the project, — the agent's own.
      *
-     * spec: brief/participants.md#права-проекта
+     * spec: brief/participants.md#политика-проекта
      */
     private function policyIn(Member $agent, int $conversationId): \OpenCCK\Domain\Agent\MemberPolicy {
         $rights = $this->projectRights;

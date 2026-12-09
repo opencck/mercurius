@@ -61,11 +61,11 @@ final class ToolRound {
         $this->planner = new BatchPlanner();
     }
 
-    private ?RunAreas $areas = null;
+    private ?RunScopes $scopes = null;
 
-    /** spec: brief/agent-loop.md#разрешения-навсегда — grants of an area (a job, a project) and runs with nobody to ask */
-    public function useAreas(RunAreas $areas): void {
-        $this->areas = $areas;
+    /** spec: brief/agent-loop.md#разрешения-навсегда — grants of a scope (a job, a project) and runs with nobody to ask */
+    public function useScopes(RunScopes $scopes): void {
+        $this->scopes = $scopes;
     }
 
     /**
@@ -245,7 +245,7 @@ final class ToolRound {
         if ($state->policy->readOnly && $call->executable() && $call->danger !== DangerClass::Read) {
             return ToolResult::error(t('agent.agent_loop.zdes_dostupno_tolko_chtenie_etot'));
         }
-        // spec: brief/agent-loop.md#запреты — a ban of any area is stronger than a grant of any area: it is checked first,
+        // spec: brief/agent-loop.md#запреты — a ban of any scope is stronger than a grant of any scope: it is checked first,
         //       and the refusal says not to ask again
         $ban = $call->executable() && $call->tool !== null && $call->args !== null ? $this->banFor($state, $call->tool, $call->args, $call->call->name) : null;
         if ($ban !== null) {
@@ -282,7 +282,7 @@ final class ToolRound {
         // spec: brief/scheduler.md#разрешения-задания — a run nobody watches does not wait for a card: the call is refused
         //       and the grant it lacked joins one list the owner gets after the run
         $run = $this->runs->find($state->run->id) ?? $state->run;
-        $alone = $this->areas?->unattended($run);
+        $alone = $this->scopes?->unattended($run);
         if ($alone !== null && $this->approvals !== null && !$call->tool instanceof RequestsAccess) {
             // spec: brief/connections.md#команды-на-машине — what a member's resource does is decided by them, not by
             //       the owner's list of what a job lacked: such a call is only refused
@@ -299,7 +299,7 @@ final class ToolRound {
         if ($this->gate === null || $this->approvals === null) {
             return ToolResult::error(t('agent.agent_loop.deystvie_trebuet_podtverzhdeniya_vladelt'));
         }
-        // spec: brief/agent-loop.md#права-участника — the refusal names the missing right and who gives it, so the model
+        // spec: brief/agent-loop.md#политика-участника — the refusal names the missing right and who gives it, so the model
         //      reports it to the member instead of trying again
         // spec: brief/skills-mcp.md#ящики-участников-и-проектов — what leaves a mailbox is decided by the one who connected it
         //       (a mailbox, a secret, a browser login); the caller needs no right to ask the owner of the agent for that
@@ -327,9 +327,9 @@ final class ToolRound {
             return false;
         }
         $run = $this->runs->find($state->run->id) ?? $state->run;
-        // spec: brief/agent-loop.md#разрешения-навсегда — the call's own key, a wider key of the tool, the grant of an area
+        // spec: brief/agent-loop.md#разрешения-навсегда — the call's own key, a wider key of the tool, the grant of a scope
         //       the run works in; after outside data only a grant the owner gave for that
-        $keys = GrantKeys::of($tool, $args, $name)->candidates($name, $this->areas?->of($run) ?? []);
+        $keys = GrantKeys::of($tool, $args, $name)->candidates($name, $this->scopes?->of($run) ?? []);
         $grant = $this->approvals->grantFor($state->member->id, $keys, $run->conversationId, $run->outside !== null);
         if ($grant === null) {
             return false;
@@ -354,9 +354,11 @@ final class ToolRound {
         }
         $keys = GrantKeys::of($tool, $args, $name);
         $own = array_values(array_unique(array_filter([$keys->exact, $keys->wide[0] ?? null, GrantKeys::any($name)], static fn(?string $k): bool => $k !== null)));
-        $areas = $this->areas?->of($this->runs->find($state->run->id) ?? $state->run) ?? [];
+        // a ban saved in the old form of a key and not moved by the migration still holds
+        $own = array_values(array_unique([...$own, ...GrantKeys::oldForms($own)]));
+        $scopes = $this->scopes?->of($this->runs->find($state->run->id) ?? $state->run) ?? [];
         foreach ($bans as $ban) {
-            if ($ban->reaches($state->member->id, $areas) && $ban->covers($own)) {
+            if ($ban->reaches($state->member->id, $scopes) && $ban->covers($own)) {
                 $this->logger->info('Call refused by a ban', ['run' => $state->run->id, 'tool' => $name, 'ban' => $ban->id]);
                 return $ban;
             }

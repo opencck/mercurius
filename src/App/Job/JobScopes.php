@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Job;
 
-use OpenCCK\App\Agent\RunAreas;
+use OpenCCK\App\Agent\RunScopes;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\ProjectRepository;
 
 /**
- * The areas of a run by its conversation: the job it is a run of, the project its chat works on.
+ * The scopes of a run by its conversation: the job it is a run of, the project its chat works on.
  *
  * spec: brief/scheduler.md#разрешения-задания
  */
-final class JobAreas implements RunAreas {
+final class JobScopes implements RunScopes {
     public function __construct(
         private readonly ConversationRepository $conversations,
         private readonly ?ProjectRepository $projects = null,
@@ -25,16 +25,16 @@ final class JobAreas implements RunAreas {
         if ($meta === null) {
             return [];
         }
-        $areas = [];
+        $scopes = [];
         $job = self::job($meta->messenger, $meta->chatId);
         if ($job !== null) {
-            $areas[] = 'job:' . $job;
+            $scopes[] = 'job:' . $job;
         }
         $project = $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId);
         if ($project !== null) {
-            $areas[] = 'project:' . $project->id;
+            $scopes[] = 'project:' . $project->id;
         }
-        return $areas;
+        return $scopes;
     }
 
     public function unattended(Run $run): ?string {

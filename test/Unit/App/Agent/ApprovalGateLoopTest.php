@@ -330,7 +330,7 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
     }
 
     public function testAMemberWithoutTheRightToAskLearnsWhoCanGiveIt(): void {
-        // spec: brief/agent-loop.md#права-участника — without may_request_approval an irreversible call is refused at once;
+        // spec: brief/agent-loop.md#политика-участника — without may_request_approval an irreversible call is refused at once;
         //      the refusal names the right and who gives it, so the model reports it instead of trying again
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'push', '{}')), ScriptedLlm::text('не смог')]);
 

@@ -13,7 +13,7 @@ final class GrantRequest {
     /** @param list<array{key: string, label: string}> $items */
     public function __construct(
         public readonly int $id,
-        public readonly string $area,
+        public readonly string $scope,
         public readonly int $memberId,
         public readonly array $items,
         public readonly string $status,

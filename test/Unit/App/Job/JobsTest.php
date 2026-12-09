@@ -380,7 +380,7 @@ description: Отчёт о диске таблицей
         ]));
         $deploy = new FakeTool('deploy', \OpenCCK\Domain\Agent\DangerClass::Irreversible);
         $this->stack->registry->register($deploy);
-        $this->stack->loop->useAreas(new \OpenCCK\App\Job\JobAreas($this->stack->conversations));
+        $this->stack->loop->useScopes(new \OpenCCK\App\Job\JobScopes($this->stack->conversations));
         $scheduler->useNeeds(function (Job $job): void {
             $this->stack->approvalService->afterRun($job->status === Job::DONE, 'job:' . $job->id, '#' . $job->id);
         });
@@ -416,7 +416,7 @@ description: Отчёт о диске таблицей
             ScriptedLlm::text('Не выкатил: нет разрешения.'),
         ]));
         $this->stack->registry->register(new FakeTool('deploy', \OpenCCK\Domain\Agent\DangerClass::Irreversible));
-        $this->stack->loop->useAreas(new \OpenCCK\App\Job\JobAreas($this->stack->conversations));
+        $this->stack->loop->useScopes(new \OpenCCK\App\Job\JobScopes($this->stack->conversations));
         $scheduler->useNeeds(function (Job $job): void {
             $this->stack->approvalService->afterRun($job->status === Job::DONE, 'job:' . $job->id, '#' . $job->id);
         });

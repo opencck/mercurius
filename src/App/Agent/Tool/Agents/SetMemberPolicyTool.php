@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
  * Changes another member's tools and limits. Works only in the owner's runs: the owner asks in words,
  * the agent calls the tool. Values above the owner's are cut down to them.
  *
- * spec: brief/agent-loop.md#права-участника — who changes policies
+ * spec: brief/agent-loop.md#политика-участника — who changes policies
  */
 final class SetMemberPolicyTool implements Tool, ChecksBeforeApproval, \OpenCCK\App\Agent\Tool\GrantKeyed {
     public const NAME = 'set_member_policy';

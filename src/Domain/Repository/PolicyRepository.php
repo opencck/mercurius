@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Repository;
 /**
  * Stored overrides of member policies.
  *
- * spec: brief/agent-loop.md#права-участника
+ * spec: brief/agent-loop.md#политика-участника
  */
 interface PolicyRepository {
     /** @return array<string, mixed>|null overrides, or null when the member has none */

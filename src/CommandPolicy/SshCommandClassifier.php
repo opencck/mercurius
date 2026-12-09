@@ -204,17 +204,17 @@ final class SshCommandClassifier {
     /** @param list<string> $off rules the owner took off */
     public function __construct(private readonly array $off = []) {}
 
-    public function classify(string $command): Classification {
+    public function classify(string $command): CommandClass {
         $command = trim($command);
         if ($command === '') {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.pustaya_komanda'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.pustaya_komanda'));
         }
         if (mb_strlen($command) > self::MAX_LENGTH || str_contains($command, "\0")) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
         }
         $never = $this->never($command);
         if ($never !== null) {
-            return new Classification(Classification::NEVER, $never);
+            return new CommandClass(CommandClass::HARDLINE, $never);
         }
         $segments = self::segments($command);
         foreach ($segments as $words) {
@@ -224,32 +224,32 @@ final class SshCommandClassifier {
             $inner = self::shellProgram($words);
             if ($inner !== null) {
                 $nested = $this->classify($inner);
-                if ($nested->class === Classification::NEVER || $nested->class === Classification::PRIVILEGED) {
+                if ($nested->class === CommandClass::HARDLINE || $nested->class === CommandClass::PRIVILEGED) {
                     return $nested;
                 }
             }
             $name = self::commandName($words);
             if ($name !== null && in_array($name, self::ELEVATE, true)) {
-                return new Classification(Classification::PRIVILEGED, sprintf(t('commandpolicy.command_classifier.povyshenie_prav'), $name));
+                return new CommandClass(CommandClass::PRIVILEGED, sprintf(t('commandpolicy.command_classifier.povyshenie_prav'), $name));
             }
             if ($name === 'docker' && (in_array('--privileged', $words, true) || self::hasRootUser($words))) {
-                return new Classification(Classification::PRIVILEGED, t('commandpolicy.command_classifier.docker_s_pravami_root'));
+                return new CommandClass(CommandClass::PRIVILEGED, t('commandpolicy.command_classifier.docker_s_pravami_root'));
             }
         }
         if (preg_match('~[;&|<>`$(){}\n\r\\\\]~', $command) === 1) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.sintaksis_obolochki_prochitat_komandu_ne'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.sintaksis_obolochki_prochitat_komandu_ne'));
         }
         if (preg_match('~[*?\[]~', $command) === 1) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.shablon_imen_obolochka_razvernet_ego'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.shablon_imen_obolochka_razvernet_ego'));
         }
         if (count($segments) !== 1 || $segments[0] === null) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.komandu_ne_udalos_razobrat'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.komandu_ne_udalos_razobrat'));
         }
         return $this->reader($segments[0]);
     }
 
     /** @param list<string> $words */
-    private function reader(array $words): Classification {
+    private function reader(array $words): CommandClass {
         $name = $words[0] ?? '';
         $args = array_slice($words, 1);
         $pair = $name . ' ' . ($args[0] ?? '');
@@ -262,22 +262,22 @@ final class SshCommandClassifier {
             $rest = $args;
             $label = $name;
         } elseif (in_array($name, self::TOOLS, true)) {
-            return new Classification(Classification::CHANGE, sprintf(t('commandpolicy.command_classifier.ne_v_spiske_chitayuschih'), $name, $args[0] ?? ''));
+            return new CommandClass(CommandClass::CHANGE, sprintf(t('commandpolicy.command_classifier.ne_v_spiske_chitayuschih'), $name, $args[0] ?? ''));
         } else {
-            return new Classification(Classification::CHANGE, sprintf(t('commandpolicy.command_classifier.ne_v_spiske_chitayuschih_komand'), $name));
+            return new CommandClass(CommandClass::CHANGE, sprintf(t('commandpolicy.command_classifier.ne_v_spiske_chitayuschih_komand'), $name));
         }
         $refused = ReaderGrammar::refused($rest, $grammar);
         if ($refused !== null) {
-            return new Classification(Classification::CHANGE, sprintf(t('commandpolicy.command_classifier.not_in_grammar'), $refused, $label));
+            return new CommandClass(CommandClass::CHANGE, sprintf(t('commandpolicy.command_classifier.not_in_grammar'), $refused, $label));
         }
-        return new Classification(Classification::READ, sprintf(t('commandpolicy.command_classifier.tolko_chitaet'), $label));
+        return new CommandClass(CommandClass::READ, sprintf(t('commandpolicy.command_classifier.tolko_chitaet'), $label));
     }
 
     /**
      * What is never done without the owner, read as operations; null when nothing of it is there. A rule the owner took
      * off (by its name) does not hold. The reason ends with the name of the rule in brackets.
      *
-     * spec: brief/servers.md#правила-никогда-без-владельца-агента — the rules of hermes are the start; the owner may take off any
+     * spec: brief/servers.md#недопустимые-команды — the rules of hermes are the start; the owner may take off any
      * ref: references/hermes-agent/tools/approval_detection.py@e96221fa:L184-L230 (HARDLINE_PATTERNS) — the same floor:
      *      root, home and system deletes, mkfs, dd and redirects to a disk, fork bomb, kill -1, shutdown, init and
      *      telinit 0/6, systemctl power; ours adds a script piped from the network, persistence and the firewall

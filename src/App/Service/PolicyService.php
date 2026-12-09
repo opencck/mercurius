@@ -16,7 +16,7 @@ use OpenCCK\Domain\Repository\PolicyRepository;
 /**
  * Policy of a member: defaults of the role, then the member's overrides, capped by the owner.
  *
- * spec: brief/agent-loop.md#права-участника
+ * spec: brief/agent-loop.md#политика-участника
  */
 final class PolicyService {
     public function __construct(
@@ -31,7 +31,7 @@ final class PolicyService {
     private array $listeners = [];
 
     /**
-     * spec: brief/participants.md#права-проекта — whoever depends on a member's rights hears of a change
+     * spec: brief/participants.md#политика-проекта — whoever depends on a member's rights hears of a change
      *
      * @param \Closure(): void $listener
      */

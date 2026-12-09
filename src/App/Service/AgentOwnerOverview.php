@@ -37,7 +37,7 @@ final class AgentOwnerOverview {
         /** @var (\Closure(string): list<string>)|null the names of the mailboxes of a context */
         private readonly ?\Closure $mailboxes = null,
         private readonly ?PlaceStreamRepository $streams = null,
-        private readonly ?ProjectPolicies $rights = null,
+        private readonly ?ProjectPolicy $rights = null,
     ) {}
 
     public function show(Member $agentOwner, string $argument): string {
@@ -74,7 +74,7 @@ final class AgentOwnerOverview {
             $mail = $this->mailboxes === null ? [] : ($this->mailboxes)(\OpenCCK\Domain\Agent\WorkContext::project($project->id));
             $parts[] = sprintf(t('overview.project'), $project->name, $project->id, $this->rights === null ? '—' : $this->rights->describe($project))
                 . "\n  " . t('overview.jobs') . ($projectJobs === [] ? ' —' : "\n" . implode("\n", array_map(fn(Job $j): string => '    ' . \OpenCCK\App\Agent\Tool\Projects\JobManageTool::line($j, $this->scheduler), $projectJobs)))
-                . "\n  " . sprintf(t('overview.project_rest'), $secrets === [] ? '—' : implode(', ', $secrets), $mail === [] ? '—' : implode(', ', $mail), count(array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->area === 'project:' . $project->id)));
+                . "\n  " . sprintf(t('overview.project_rest'), $secrets === [] ? '—' : implode(', ', $secrets), $mail === [] ? '—' : implode(', ', $mail), count(array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->scope === 'project:' . $project->id)));
         }
         $grants = $this->approvals->grants($sender->id);
         $bans = array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->memberId === $sender->id);

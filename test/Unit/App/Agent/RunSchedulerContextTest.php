@@ -73,7 +73,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $projects->useConversations($stack->conversations);
         $places = new ConversationContexts($stack->conversations, $projects);
         $stack->scheduler->useConversationPlaces($places);
-        $stack->scheduler->useProjectPolicies(new \OpenCCK\App\Service\ProjectPolicies(new \OpenCCK\Test\Support\InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new \Psr\Log\NullLogger()));
+        $stack->scheduler->useProjectPolicy(new \OpenCCK\App\Service\ProjectPolicy(new \OpenCCK\Test\Support\InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new \Psr\Log\NullLogger()));
         $stack->scheduler->useProjects(new \OpenCCK\App\Agent\ProjectContext($projects));
         $stack->scheduler->useSandboxHolders(new \OpenCCK\App\Service\SandboxHolders(static fn(): int => 1));
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');

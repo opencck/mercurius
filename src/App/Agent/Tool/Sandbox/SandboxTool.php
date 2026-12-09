@@ -96,7 +96,7 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
      * @param array<string, mixed> $args
      */
     protected static function areaGrant(array $args, ?string $key, string $tool): ?string {
-        return self::inAgentOwnersArea($args) ? \OpenCCK\App\Agent\GrantKeys::AGENT_OWNERS_AREA . ($key ?? 'tool:' . $tool) : $key;
+        return self::inAgentOwnersArea($args) ? \OpenCCK\App\Agent\GrantKeys::AGENT_OWNERS_SCOPE . ($key ?? 'tool:' . $tool) : $key;
     }
 
     /**

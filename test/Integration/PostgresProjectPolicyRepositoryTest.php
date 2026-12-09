@@ -12,7 +12,7 @@ use OpenCCK\Test\Support\TestDatabase;
 /**
  * The rights of a project are kept as they were written and go with the project.
  *
- * spec: brief/participants.md#права-проекта
+ * spec: brief/participants.md#политика-проекта
  *
  * @group integration
  */

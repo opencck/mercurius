@@ -143,26 +143,26 @@ final class PostgresApprovalRepository implements ApprovalRepository {
         return $grants;
     }
 
-    public function addBan(?int $memberId, string $area, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban {
+    public function addBan(?int $memberId, string $scope, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban {
         $row = $this->db->execute(
-            "INSERT INTO approval_bans (member_id, area, key, label, created_by) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (COALESCE(member_id, 0), area, key) WHERE removed_at IS NULL DO UPDATE SET label = COALESCE(approval_bans.label, EXCLUDED.label)
-             RETURNING id, member_id, area, key, label, created_by",
-            [$memberId, $area, $key, $label === null ? null : mb_substr($label, 0, 300), $createdBy],
+            "INSERT INTO approval_bans (member_id, scope, key, label, created_by) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (COALESCE(member_id, 0), scope, key) WHERE removed_at IS NULL DO UPDATE SET label = COALESCE(approval_bans.label, EXCLUDED.label)
+             RETURNING id, member_id, scope, key, label, created_by",
+            [$memberId, $scope, $key, $label === null ? null : mb_substr($label, 0, 300), $createdBy],
         )->fetchRow();
         return self::ban($row ?? []);
     }
 
     public function bans(): array {
         $bans = [];
-        foreach ($this->db->execute('SELECT id, member_id, area, key, label, created_by FROM approval_bans WHERE removed_at IS NULL ORDER BY id') as $row) {
+        foreach ($this->db->execute('SELECT id, member_id, scope, key, label, created_by FROM approval_bans WHERE removed_at IS NULL ORDER BY id') as $row) {
             $bans[] = self::ban($row);
         }
         return $bans;
     }
 
     public function removeBan(int $id): ?\OpenCCK\Domain\Agent\Ban {
-        $row = $this->db->execute('UPDATE approval_bans SET removed_at = now() WHERE id = ? AND removed_at IS NULL RETURNING id, member_id, area, key, label, created_by', [$id])->fetchRow();
+        $row = $this->db->execute('UPDATE approval_bans SET removed_at = now() WHERE id = ? AND removed_at IS NULL RETURNING id, member_id, scope, key, label, created_by', [$id])->fetchRow();
         return $row === null ? null : self::ban($row);
     }
 
@@ -170,7 +170,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
     private static function ban(array $row): \OpenCCK\Domain\Agent\Ban {
         $int = static fn(string $k): ?int => isset($row[$k]) && is_int($row[$k]) ? $row[$k] : null;
         $str = static fn(string $k): string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : '';
-        return new \OpenCCK\Domain\Agent\Ban($int('id') ?? 0, $int('member_id'), $str('area'), $str('key'), isset($row['label']) && is_string($row['label']) ? $row['label'] : null, $int('created_by'));
+        return new \OpenCCK\Domain\Agent\Ban($int('id') ?? 0, $int('member_id'), $str('scope'), $str('key'), isset($row['label']) && is_string($row['label']) ? $row['label'] : null, $int('created_by'));
     }
 
     public function revokeGrant(int $id): ?Grant {
@@ -192,23 +192,23 @@ final class PostgresApprovalRepository implements ApprovalRepository {
         return $count;
     }
 
-    public function noteNeed(string $area, int $memberId, string $key, string $label): void {
+    public function noteNeed(string $scope, int $memberId, string $key, string $label): void {
         $item = json_encode([['key' => $key, 'label' => $label]], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         $this->db->execute(
-            "INSERT INTO grant_requests (area, member_id, items) VALUES (?, ?, ?::jsonb)
-             ON CONFLICT (area) WHERE status = 'pending' DO UPDATE SET items = grant_requests.items || EXCLUDED.items
+            "INSERT INTO grant_requests (scope, member_id, items) VALUES (?, ?, ?::jsonb)
+             ON CONFLICT (scope) WHERE status = 'pending' DO UPDATE SET items = grant_requests.items || EXCLUDED.items
              WHERE NOT grant_requests.items @> jsonb_build_array(jsonb_build_object('key', ?::text))",
-            [$area, $memberId, $item, $key],
+            [$scope, $memberId, $item, $key],
         );
     }
 
-    public function needs(string $area): ?GrantRequest {
-        $row = $this->db->execute("SELECT id, area, member_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE area = ? AND status = 'pending'", [$area])->fetchRow();
+    public function needs(string $scope): ?GrantRequest {
+        $row = $this->db->execute("SELECT id, scope, member_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE scope = ? AND status = 'pending'", [$scope])->fetchRow();
         return $row === null ? null : self::request($row);
     }
 
     public function findNeeds(int $id): ?GrantRequest {
-        $row = $this->db->execute('SELECT id, area, member_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE id = ?', [$id])->fetchRow();
+        $row = $this->db->execute('SELECT id, scope, member_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE id = ?', [$id])->fetchRow();
         return $row === null ? null : self::request($row);
     }
 
@@ -218,7 +218,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
 
     public function closeNeeds(int $id, string $status): ?GrantRequest {
         $row = $this->db->execute(
-            "UPDATE grant_requests SET status = ? WHERE id = ? AND status = 'pending' RETURNING id, area, member_id, items::text AS items, status, card_chat_id, card_message_id",
+            "UPDATE grant_requests SET status = ? WHERE id = ? AND status = 'pending' RETURNING id, scope, member_id, items::text AS items, status, card_chat_id, card_message_id",
             [$status, $id],
         )->fetchRow();
         return $row === null ? null : self::request($row);
@@ -235,7 +235,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
                 $items[] = ['key' => $item['key'], 'label' => $item['label']];
             }
         }
-        return new GrantRequest(self::int($row, 'id'), self::string($row, 'area'), self::int($row, 'member_id'), $items, self::string($row, 'status'), self::nullable($row, 'card_chat_id'), self::nullable($row, 'card_message_id'));
+        return new GrantRequest(self::int($row, 'id'), self::string($row, 'scope'), self::int($row, 'member_id'), $items, self::string($row, 'status'), self::nullable($row, 'card_chat_id'), self::nullable($row, 'card_message_id'));
     }
 
     /** @param array<string, mixed> $row */

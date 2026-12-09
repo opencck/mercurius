@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Agent\Tool\WideGrant;
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Agent\DangerClass;
 
@@ -57,7 +57,7 @@ final class SshEntryTool implements Tool, GrantKeyed, WideGrant {
         $key = $this->target->key;
         if ($this->remote === 'write_file') {
             $path = Args::string($args, 'path') ?? '';
-            return $path === '' ? null : sprintf('%s:%s:%s:write:%s', $this->never($args) === null ? 'file-write' : 'file-write-never', $key, $path, substr(hash('sha256', Args::string($args, 'content') ?? ''), 0, 16));
+            return $path === '' ? null : sprintf('%s:%s:%s:write:%s', $this->never($args) === null ? 'file-write' : rtrim(\OpenCCK\App\Agent\GrantKeys::FILE_WRITE_HARDLINE, ':'), $key, $path, substr(hash('sha256', Args::string($args, 'content') ?? ''), 0, 16));
         }
         if ($this->remote !== 'run') {
             return $this->danger($args) === DangerClass::Read ? null : sprintf('ssh-read:%s:%s', $key, hash('sha256', (string) json_encode($args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)));
@@ -67,9 +67,9 @@ final class SshEntryTool implements Tool, GrantKeyed, WideGrant {
             return null;
         }
         $prefix = match ($this->console->classify($command, $key)->class) {
-            Classification::CHANGE => 'ssh',
-            Classification::NEVER => 'ssh-never',
-            Classification::PRIVILEGED => 'ssh-sudo',
+            CommandClass::CHANGE => 'ssh',
+            CommandClass::HARDLINE => rtrim(\OpenCCK\App\Agent\GrantKeys::SSH_HARDLINE, ':'),
+            CommandClass::PRIVILEGED => rtrim(\OpenCCK\App\Agent\GrantKeys::SSH_SUDO, ':'),
             default => null,
         };
         return $prefix === null ? null : sprintf('%s:v%d:%s:%s', $prefix, SshCommandClassifier::VERSION, $key, hash('sha256', $command));
@@ -78,7 +78,7 @@ final class SshEntryTool implements Tool, GrantKeyed, WideGrant {
     /** Every changing command on this connection; «never» and raised rights stay apart. */
     public function wideGrant(array $args): ?array {
         $command = trim(Args::string($args, 'command') ?? '');
-        if ($this->remote !== 'run' || $command === '' || $this->console->classify($command, $this->target->key)->class !== Classification::CHANGE) {
+        if ($this->remote !== 'run' || $command === '' || $this->console->classify($command, $this->target->key)->class !== CommandClass::CHANGE) {
             return null;
         }
         return ['ssh-any:' . $this->target->key, sprintf(t('agent.grants.wide_ssh'), $this->target->name)];
@@ -95,14 +95,14 @@ final class SshEntryTool implements Tool, GrantKeyed, WideGrant {
 
     private function describeCommand(string $command): string {
         $class = $this->console->classify($command, $this->target->key);
-        $danger = $class->class === Classification::NEVER ? sprintf(t('tool.ssh_run.never_warning'), $class->reason) . "\n" : '';
+        $danger = $class->class === CommandClass::HARDLINE ? sprintf(t('tool.ssh_run.never_warning'), $class->reason) . "\n" : '';
         return $danger . sprintf(t('tool.ssh_run.komanda_na_servere'), $this->target->name, mb_substr($command, 0, 300));
     }
 
     /** @param array<string, mixed> $args why the place is on the "never" list; null — it is not */
     private function never(array $args): ?string {
         $class = $this->classifier->classify('cat > ' . SshEntries::quote(Args::string($args, 'path') ?? ''));
-        return $class->class === Classification::NEVER ? $class->reason : null;
+        return $class->class === CommandClass::HARDLINE ? $class->reason : null;
     }
 
     public function untrusted(): bool {
@@ -121,7 +121,7 @@ final class SshEntryTool implements Tool, GrantKeyed, WideGrant {
         }
         [$ok, $text] = match ($this->remote) {
             'run' => $this->console->run($context->member, $context->runId, $this->target->key, Args::string($args, 'command') ?? '', Args::int($args, 'timeout') ?? 60, $context->cancellation, $context->approved, $this->target->context, Args::string($args, 'stdin')),
-            'read_file' => $run('read_file ' . $path, Classification::READ, sprintf('head -c %d -- %s', self::FILE_MAX, SshEntries::quote($path)), null),
+            'read_file' => $run('read_file ' . $path, CommandClass::READ, sprintf('head -c %d -- %s', self::FILE_MAX, SshEntries::quote($path)), null),
             'write_file' => $this->write($path, Args::string($args, 'content') ?? '', $context, $run),
             'tcp_probe' => $this->probe(Args::string($args, 'host') ?? '', Args::int($args, 'port') ?? 0, $run),
             default => [false, t('mcp.mcp_tool.instrument_mcp_soobschil_ob_oshibke')],
@@ -141,7 +141,7 @@ final class SshEntryTool implements Tool, GrantKeyed, WideGrant {
         if ($never !== null && !$context->approved) {
             return [false, sprintf(t('tool.file_write.syuda_pisat_nelzya_nikogda'), $never)];
         }
-        return $run(sprintf(t('tool.file_write.file_bayt'), 'write', $path, strlen($content)), Classification::CHANGE, 'cat > ' . SshEntries::quote($path), $content);
+        return $run(sprintf(t('tool.file_write.file_bayt'), 'write', $path, strlen($content)), CommandClass::CHANGE, 'cat > ' . SshEntries::quote($path), $content);
     }
 
     /**
@@ -155,6 +155,6 @@ final class SshEntryTool implements Tool, GrantKeyed, WideGrant {
             return [false, t('tool.tcp_probe.bad_target')];
         }
         $command = sprintf('timeout 5 bash -c %s && echo open || { echo closed; exit 1; }', SshEntries::quote(sprintf('exec 3<>/dev/tcp/%s/%d', $host, $port)));
-        return $run(sprintf('tcp_probe %s:%d', $host, $port), Classification::READ, $command, null);
+        return $run(sprintf('tcp_probe %s:%d', $host, $port), CommandClass::READ, $command, null);
     }
 }

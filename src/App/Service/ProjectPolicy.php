@@ -18,13 +18,13 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * The rights of a project: the tools and limits its owner set, never above the owner's own. A run in the project's
+ * The project policy: the tools and limits of runs in a project, as its owner set them, never above the owner's own. A run in the project's
  * chat, topic or job works with them, whoever writes.
  *
- * spec: brief/participants.md#права-проекта
+ * spec: brief/participants.md#политика-проекта
  * В референсах прав проекта нет: у hermes один пользователь и нет проектов.
  */
-final class ProjectPolicies {
+final class ProjectPolicy {
     /** limits a project's owner may set: run limits, the daily spend and the sandbox */
     public const LIMITS = [
         'max_turns', 'token_budget', 'run_timeout', 'tool_timeout', 'daily_spend_usd',

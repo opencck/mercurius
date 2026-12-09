@@ -171,7 +171,7 @@ final class RunQueue {
         return false;
     }
 
-    private ?\OpenCCK\App\Service\ProjectPolicies $projectPolicies = null;
+    private ?\OpenCCK\App\Service\ProjectPolicy $projectPolicy = null;
     private ?\OpenCCK\App\Service\ConversationContexts $places = null;
     private ?\OpenCCK\App\Service\SandboxHolders $holders = null;
 
@@ -219,9 +219,9 @@ final class RunQueue {
         return trim($notice . "\n" . $mark);
     }
 
-    /** spec: brief/participants.md#права-проекта — a run in a project's chat, topic or job works with the project's rights */
-    public function useProjectPolicies(\OpenCCK\App\Service\ProjectPolicies $policies): void {
-        $this->projectPolicies = $policies;
+    /** spec: brief/participants.md#политика-проекта — a run in a project's chat, topic or job works with the project's rights */
+    public function useProjectPolicy(\OpenCCK\App\Service\ProjectPolicy $policies): void {
+        $this->projectPolicy = $policies;
     }
 
     /** The policy a member's run in a conversation gets now: for a background delegation after a restart. */
@@ -231,15 +231,15 @@ final class RunQueue {
 
     /** The project of the conversation's chat or topic, when project rights apply here. */
     private function projectAt(?ConversationMeta $meta): ?\OpenCCK\Domain\Project\Project {
-        return $meta === null || $this->projectPolicies === null ? null : $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId);
+        return $meta === null || $this->projectPolicy === null ? null : $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId);
     }
 
     private function policyIn(int $conversationId, Member $member): MemberPolicy {
         $policy = $this->policies->forMember($member);
         $meta = $this->conversations->meta($conversationId);
-        // spec: brief/participants.md#права-проекта — in a project the project's rights, whoever of its members writes
+        // spec: brief/participants.md#политика-проекта — in a project the project's rights, whoever of its members writes
         $project = $this->projectAt($meta);
-        $inProject = $project === null ? null : $this->projectPolicies?->forRun($project, $member);
+        $inProject = $project === null ? null : $this->projectPolicy?->forRun($project, $member);
         $members = null;
         if ($inProject !== null) {
             $policy = $inProject;
@@ -272,7 +272,7 @@ final class RunQueue {
                 continue;
             }
             // a member of the project does not narrow its rights: the owner of the project set them; anyone else does
-            if ($members !== null && $sender !== null && $sender->status === \OpenCCK\Domain\Entity\MemberStatus::Active && $this->projectPolicies?->forRun($members, $sender) !== null) {
+            if ($members !== null && $sender !== null && $sender->status === \OpenCCK\Domain\Entity\MemberStatus::Active && $this->projectPolicy?->forRun($members, $sender) !== null) {
                 continue;
             }
             if ($sender === null || $sender->status !== \OpenCCK\Domain\Entity\MemberStatus::Active) {
@@ -288,7 +288,7 @@ final class RunQueue {
     /** What someone who joins a run brings: the project's rights for its member, their own otherwise. */
     private function joinerCap(int $conversationId, Member $member): MemberPolicy {
         $project = $this->projectAt($this->conversations->meta($conversationId));
-        $inProject = $project === null ? null : $this->projectPolicies?->forRun($project, $member);
+        $inProject = $project === null ? null : $this->projectPolicy?->forRun($project, $member);
         return $inProject ?? $this->policies->forMember($member);
     }
 

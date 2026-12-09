@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Service;
 
 use InvalidArgumentException;
 use OpenCCK\App\Service\PolicyService;
-use OpenCCK\App\Service\ProjectPolicies;
+use OpenCCK\App\Service\ProjectPolicy;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -23,16 +23,16 @@ use Psr\Log\NullLogger;
 /**
  * The rights of a project: never above its owner's, changed only within them, narrowed when the owner loses a right.
  *
- * spec: brief/participants.md#права-проекта
+ * spec: brief/participants.md#политика-проекта
  */
-final class ProjectPoliciesTest extends TestCase {
+final class ProjectPolicyTest extends TestCase {
     private const TOOLS = ['read_file', 'web_read', 'ssh_run', 'http_request'];
 
     private InMemoryProjectRepository $projects;
     private InMemoryMemberRepository $members;
     private InMemoryProjectPolicyRepository $stored;
     private PolicyService $policies;
-    private ProjectPolicies $rights;
+    private ProjectPolicy $rights;
     private Member $alice;
     private Member $bob;
     private Project $project;
@@ -47,7 +47,7 @@ final class ProjectPoliciesTest extends TestCase {
         $this->policies->update($this->alice, ['tools' => ['read_file', 'web_read', 'ssh_run'], 'token_budget' => 200_000]);
         $this->policies->update($this->bob, ['tools' => ['read_file']]);
         $this->stored = new InMemoryProjectPolicyRepository();
-        $this->rights = new ProjectPolicies(
+        $this->rights = new ProjectPolicy(
             $this->stored,
             $this->projects,
             $this->members,
@@ -103,7 +103,7 @@ final class ProjectPoliciesTest extends TestCase {
         // the sandbox of the agent's owner has memory_bytes 0 — no limit of the address space; the first change of the
         // project's rights starts from them and must not fail on that 0
         $policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 1_000_000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(1_000_000_000, 64, 600, 0, 4));
-        $rights = new ProjectPolicies(
+        $rights = new ProjectPolicy(
             new InMemoryProjectPolicyRepository(),
             $this->projects,
             $this->members,

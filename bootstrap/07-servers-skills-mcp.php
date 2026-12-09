@@ -68,7 +68,7 @@ $sshEntries = new \OpenCCK\App\Server\SshEntries(
     static fn(string $install): ?string => $mcpInstalls->find($install)?->source,
     $sshHostKeys,
 );
-// spec: brief/servers.md#правила-никогда-без-владельца-агента — the owner may take off any rule of what is never done
+// spec: brief/servers.md#недопустимые-команды — the owner may take off any rule of what is never done
 $sshNeverOff = array_values(array_filter(array_map('trim', explode(',', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SSH_NEVER_OFF') ?? '')), static fn(string $r): bool => $r !== ''));
 /** @var McpManager|null $mcpManager made below: a command goes through the process of its entry */
 $mcpManager = null;

@@ -9,7 +9,7 @@ use Amp\CancelledException;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\SessionClosed;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\CommandPolicy\CmdCommandClassifier;
 use OpenCCK\CommandPolicy\PowerShellCommandClassifier;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
@@ -58,24 +58,24 @@ final class MachineConsole {
      *
      * @param array<string, string> $env
      */
-    public function classify(string $shell, string $command, array $env = [], ?string $stdin = null, ?string $cwd = null): Classification {
+    public function classify(string $shell, string $command, array $env = [], ?string $stdin = null, ?string $cwd = null): CommandClass {
         $class = match ($shell) {
             'cmd' => $this->cmd->classify($command),
             'powershell' => $this->powershell->classify($command),
             default => $this->bash->classify($command),
         };
         if ($class->isRead() && ($env !== [] || $stdin !== null)) {
-            return new Classification(Classification::CHANGE, t('machine.console.env_or_stdin'));
+            return new CommandClass(CommandClass::CHANGE, t('machine.console.env_or_stdin'));
         }
         // a folder on another machine: even a read there sends the user's credentials
         if ($class->isRead() && $cwd !== null && \OpenCCK\CommandPolicy\WindowsRules::remote($cwd)) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.windows.remote_path'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.windows.remote_path'));
         }
         // spec: brief/connections.md#файлы-машины — a command on a secrets place brings the same bytes as machine_file
         //       get: it waits for a card of its own every time, as there (the "never" key is never granted for good),
         //       whatever class its shell gave it — a broad grant of changes does not cover it
-        if ($class->class !== Classification::NEVER && ($secret = self::secretOperand($command)) !== null) {
-            return new Classification(Classification::NEVER, sprintf(t('machine.console.secret_read'), $secret));
+        if ($class->class !== CommandClass::HARDLINE && ($secret = self::secretOperand($command)) !== null) {
+            return new CommandClass(CommandClass::HARDLINE, sprintf(t('machine.console.secret_read'), $secret));
         }
         return $class;
     }
@@ -112,7 +112,7 @@ final class MachineConsole {
     public function run(Member $member, ?int $runId, Machine $machine, array $request, Cancellation $cancellation, bool $approved = false): array {
         $class = $this->classify($request['shell'], $request['command'], $request['env'], $request['stdin'], $request['cwd']);
         $record = ['member' => $member->id, 'run' => $runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask($request['shell'] . ': ' . $request['command']), 'class' => $class->class, 'exit' => null, 'ms' => null, 'error' => null];
-        if ($class->class === Classification::NEVER && !$approved) {
+        if ($class->class === CommandClass::HARDLINE && !$approved) {
             $this->journal(['event' => 'refused', 'error' => $class->reason] + $record);
             return [false, sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), $class->reason)];
         }

@@ -132,14 +132,14 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertSame(1, $stack->approvals->grants(1)[0]->uses);
     }
 
-    public function testTheAgentOwnerAllowsAnAreaByCommand(): void {
-        $this->stack->say('/permissions allow job 5 outside');
-        $this->stack->say('/permissions allow server Base');
-        $this->stack->say('/permissions allow nonsense');
+    public function testTheAgentOwnerAllowsAScopeByCommand(): void {
+        $this->stack->say('/grants allow job 5 outside');
+        $this->stack->say('/grants allow server Base');
+        $this->stack->say('/grants allow nonsense');
 
         $keys = array_map(static fn($g): string => $g->key . ($g->outside ? '!' : ''), $this->stack->approvals->grants(1));
-        self::assertSame(['area:job:5!', 'ssh-any:base'], $keys);
-        self::assertStringContainsString('Формат: /permissions allow', implode("\n", $this->stack->messenger->texts('send')));
+        self::assertSame(['scope:job:5!', 'ssh-any:base'], $keys);
+        self::assertStringContainsString('Формат: /grants allow', implode("\n", $this->stack->messenger->texts('send')));
     }
 
     public function testAfterOutsideDataTheCardSaysWhyAGrantWasNotUsed(): void {
@@ -323,6 +323,36 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         self::assertSame([], $members->calls, 'banned under the new name, called by the old one');
+    }
+
+    public function testABanInTheOldFormOfAHardlineKeyStillStopsTheCall(): void {
+        // spec: brief/agent-loop.md#запреты — a ban saved as "ssh-n*" before the prefix became ssh-hardline: is not
+        //       passed by the call that has the new key
+        $stack = new AgentStack(new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 'ssh_run', '{"server":"base","command":"x"}')),
+            ScriptedLlm::text('Готово.'),
+        ]));
+        $tool = new \OpenCCK\Test\Support\FakeKeyedTool('ssh_run', 'ssh-hardline:v2:base:abc');
+        $stack->registry->register($tool);
+        $stack->approvals->addGrant(1, 'ssh-hardline:v2:base:abc');
+        $stack->approvals->addBan(null, '', 'ssh-n*', null, 1);
+
+        $stack->say('выполни на base');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame(0, $tool->runs, 'banned in the old form, called with the new key');
+
+        // without the ban the same grant lets the same call run: the ban is what stopped it
+        $free = new AgentStack(new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 'ssh_run', '{"server":"base","command":"x"}')),
+            ScriptedLlm::text('Готово.'),
+        ]));
+        $other = new \OpenCCK\Test\Support\FakeKeyedTool('ssh_run', 'ssh-hardline:v2:base:abc');
+        $free->registry->register($other);
+        $free->approvals->addGrant(1, 'ssh-hardline:v2:base:abc');
+        $free->say('выполни на base');
+        $free->scheduler->awaitIdle();
+        self::assertSame(1, $other->runs);
     }
 
     public function testABanOfAnotherMemberOrAreaDoesNotReachThisRunButAPatternDoes(): void {

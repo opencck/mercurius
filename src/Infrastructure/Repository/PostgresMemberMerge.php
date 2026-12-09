@@ -112,7 +112,7 @@ final class PostgresMemberMerge implements MemberMerge {
         // a ban both had stays once; a grant or a limit of models both had — the staying one's
         $tx->execute(
             'UPDATE approval_bans f SET removed_at = now() FROM approval_bans t WHERE f.member_id = ? AND t.member_id = ?
-             AND f.removed_at IS NULL AND t.removed_at IS NULL AND f.area = t.area AND f.key = t.key',
+             AND f.removed_at IS NULL AND t.removed_at IS NULL AND f.scope = t.scope AND f.key = t.key',
             [$from, $into],
         );
         $tx->execute(

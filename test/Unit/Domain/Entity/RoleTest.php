@@ -22,7 +22,7 @@ final class RoleTest extends TestCase {
     public function testOneObjectPerNameAndTheStartingSet(): void {
         self::assertSame(Role::of('admin'), Role::admin());
         self::assertTrue(Role::user()->may(Permission::Skills));
-        self::assertFalse(Role::user()->may(Permission::Admit));
+        self::assertFalse(Role::user()->may(Permission::Pair));
         self::assertFalse(Role::reader()->may(Permission::Tools));
         self::assertSame(['admin', 'user', 'reader'], array_map(static fn(Role $r): string => $r->value, Role::assignable()));
     }

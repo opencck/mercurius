@@ -106,7 +106,7 @@ final class VisitorService implements CallbackHandler {
     private function admitters(string $messenger): array {
         $chats = [];
         foreach ($this->members->all() as $p) {
-            if (!$p->isAgentOwner() && $p->status === MemberStatus::Active && $p->role->may(Permission::Admit)) {
+            if (!$p->isAgentOwner() && $p->status === MemberStatus::Active && $p->role->may(Permission::Pair)) {
                 $chat = $this->members->externalId($p->id, $messenger);
                 if ($chat !== null) {
                     $chats[] = $chat;
@@ -122,7 +122,7 @@ final class VisitorService implements CallbackHandler {
             return null;
         }
         $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
-        return $presser !== null && $presser->status === MemberStatus::Active && ($presser->isAgentOwner() || $presser->role->may(Permission::Admit)) ? ($presser->isAgentOwner() ? null : $presser) : false;
+        return $presser !== null && $presser->status === MemberStatus::Active && ($presser->isAgentOwner() || $presser->role->may(Permission::Pair)) ? ($presser->isAgentOwner() ? null : $presser) : false;
     }
 
     public function handleCallback(IncomingCallback $callback): void {

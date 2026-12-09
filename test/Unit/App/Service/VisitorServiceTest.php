@@ -126,7 +126,7 @@ final class VisitorServiceTest extends AsyncTestCase {
 
     public function testAHolderOfTheAdmitPowerGetsTheCardAndDecidesWithinTheirPowers(): void {
         // spec: brief/participants.md#свои-роли
-        Role::define('gate', 'Привратник', 15, [\OpenCCK\Domain\Entity\Permission::Admit, \OpenCCK\Domain\Entity\Permission::Tools]);
+        Role::define('gate', 'Привратник', 15, [\OpenCCK\Domain\Entity\Permission::Pair, \OpenCCK\Domain\Entity\Permission::Tools]);
         try {
             $this->stack->members->put(new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, Role::of('gate'), 'Привратник', MemberStatus::Active), 'telegram', '77');
             $this->stack->members->put(new \OpenCCK\Domain\Entity\Member(6, \OpenCCK\Domain\Entity\MemberType::Human, Role::user(), 'Пользователь', MemberStatus::Active), 'telegram', '66');

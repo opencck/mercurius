@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Agent;
 
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\App\Agent\ProjectContext;
-use OpenCCK\App\Service\ProjectPolicies;
+use OpenCCK\App\Service\ProjectPolicy;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
@@ -20,7 +20,7 @@ use Psr\Log\NullLogger;
 /**
  * A run in a project's chat works with the project's rights, whoever of its members writes.
  *
- * spec: brief/participants.md#права-проекта
+ * spec: brief/participants.md#политика-проекта
  */
 final class ProjectRightsRunTest extends AsyncTestCase {
     /** @return list<string> */
@@ -44,10 +44,10 @@ final class ProjectRightsRunTest extends AsyncTestCase {
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Новости', '', $alice->id);
         $projects->share($project->id, $bob->id, 'write', $alice->id);
-        $rights = new ProjectPolicies(new InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new NullLogger());
+        $rights = new ProjectPolicy(new InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new NullLogger());
         $rights->revoke($project, 'ssh_run');
         $stack->scheduler->useProjects(new ProjectContext($projects));
-        $stack->scheduler->useProjectPolicies($rights);
+        $stack->scheduler->useProjectPolicy($rights);
         $projects->activate('telegram', '52', $project->id);
 
         $stack->say('собери новости', '52');
@@ -71,9 +71,9 @@ final class ProjectRightsRunTest extends AsyncTestCase {
         $stack->policies->update($alice, ['tools' => ['read_file']]);
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Новости', '', $alice->id);
-        $rights = new ProjectPolicies(new InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new NullLogger());
+        $rights = new ProjectPolicy(new InMemoryProjectPolicyRepository(), $projects, $stack->members, $stack->policies, $stack->registry->names(...), new NullLogger());
         $stack->scheduler->useProjects(new ProjectContext($projects));
-        $stack->scheduler->useProjectPolicies($rights);
+        $stack->scheduler->useProjectPolicy($rights);
         $stack->registry->registerIn('project:' . $project->id, new FakeTool('mcp_docs_search'));
         $stack->registry->registerIn('member:' . $alice->id, new FakeTool('mcp_mine_search'));
 

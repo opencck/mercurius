@@ -69,7 +69,7 @@ final class ProjectArchiveTest extends AsyncTestCase {
         $policies->save($project->id, ['tools' => ['web_read'], 'max_turns' => 10]);
         $prefs->save($project->id, 'Asia/Bangkok', '22-8');
         $approvals->addBan(null, 'project:' . $project->id, 'tool:ssh_run', 'команды', 1);
-        $approvals->addGrant(1, 'area:project:' . $project->id);
+        $approvals->addGrant(1, 'scope:project:' . $project->id);
         $approvals->addGrant(1, 'project:' . $project->id . '|http-any:hh.ru');
         $job = $jobs->create(1, 'telegram', '42', 'Утро', 'Собери новости', 'daily:10:00', null);
         $jobs->setProject($job->id, $project->id);
@@ -99,9 +99,9 @@ final class ProjectArchiveTest extends AsyncTestCase {
         self::assertSame(['дайджест', 'Карточка'], [$moved->goal, $moved->brief]);
         self::assertSame(['tools' => ['web_read'], 'max_turns' => 10], $policiesB->find($moved->id));
         self::assertSame(['timezone' => 'Asia/Bangkok', 'quiet' => '22-8'], $prefsB->get($moved->id));
-        self::assertSame(['tool:ssh_run'], array_map(static fn(\OpenCCK\Domain\Agent\Ban $b): string => $b->key, array_values(array_filter($approvalsB->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->area === 'project:' . $moved->id))));
-        self::assertTrue($approvalsB->hasGrant($agentOwner->id, 'area:project:' . $moved->id));
-        self::assertTrue($approvalsB->hasGrant($agentOwner->id, 'project:' . $moved->id . '|http-any:hh.ru'), 'the grants of the area come under the new number');
+        self::assertSame(['tool:ssh_run'], array_map(static fn(\OpenCCK\Domain\Agent\Ban $b): string => $b->key, array_values(array_filter($approvalsB->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->scope === 'project:' . $moved->id))));
+        self::assertTrue($approvalsB->hasGrant($agentOwner->id, 'scope:project:' . $moved->id));
+        self::assertTrue($approvalsB->hasGrant($agentOwner->id, 'project:' . $moved->id . '|http-any:hh.ru'), 'the grants of the scope come under the new number');
         $movedJobs = $jobsB->ofProjects([$moved->id]);
         self::assertCount(1, $movedJobs);
         self::assertSame(['Утро', 'daily:10:00', Job::ACTIVE, 'project import'], [$movedJobs[0]->title, $movedJobs[0]->schedule, $movedJobs[0]->status, $movedJobs[0]->origin]);

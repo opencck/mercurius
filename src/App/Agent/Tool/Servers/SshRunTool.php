@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Server\ServerConsole;
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Agent\DangerClass;
 
@@ -47,7 +47,7 @@ final class SshRunTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wide
     public function danger(array $args): DangerClass {
         $class = $this->console->classify(Args::string($args, 'command') ?? '', Args::string($args, 'server'));
         return match ($class->class) {
-            Classification::READ => DangerClass::Read,
+            CommandClass::READ => DangerClass::Read,
             default => DangerClass::Irreversible,
         };
     }
@@ -63,7 +63,7 @@ final class SshRunTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wide
     public function wideGrant(array $args): ?array {
         $command = trim(Args::string($args, 'command') ?? '');
         $server = mb_strtolower(trim(Args::string($args, 'server') ?? ''));
-        if ($command === '' || $server === '' || $this->console->classify($command, $server)->class !== Classification::CHANGE) {
+        if ($command === '' || $server === '' || $this->console->classify($command, $server)->class !== CommandClass::CHANGE) {
             return null;
         }
         return ['ssh-any:' . $server, sprintf(t('agent.grants.wide_ssh'), $server)];
@@ -78,10 +78,10 @@ final class SshRunTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wide
         // spec: brief/agent-loop.md#подтверждения-и-запреты — the owner may allow even a command of the "never" list for good; its
         //      key is apart, so the list of grants shows it
         $prefix = match ($this->console->classify($command, $server)->class) {
-            Classification::CHANGE => 'ssh',
-            Classification::NEVER => 'ssh-never',
+            CommandClass::CHANGE => 'ssh',
+            CommandClass::HARDLINE => rtrim(\OpenCCK\App\Agent\GrantKeys::SSH_HARDLINE, ':'),
             // spec: brief/agent-loop.md#разрешения-навсегда — everything the owner is asked may be allowed for good
-            Classification::PRIVILEGED => 'ssh-sudo',
+            CommandClass::PRIVILEGED => rtrim(\OpenCCK\App\Agent\GrantKeys::SSH_SUDO, ':'),
             default => null,
         };
         return $prefix === null ? null : sprintf('%s:v%d:%s:%s', $prefix, SshCommandClassifier::VERSION, $server, hash('sha256', $command));
@@ -89,7 +89,7 @@ final class SshRunTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wide
 
     public function describe(array $args): string {
         $class = $this->console->classify(Args::string($args, 'command') ?? '', Args::string($args, 'server'));
-        $danger = $class->class === Classification::NEVER ? sprintf(t('tool.ssh_run.never_warning'), $class->reason) . "
+        $danger = $class->class === CommandClass::HARDLINE ? sprintf(t('tool.ssh_run.never_warning'), $class->reason) . "
 " : '';
         return $danger . sprintf(t('tool.ssh_run.komanda_na_servere'), Args::string($args, 'server') ?? '', \OpenCCK\CommandPolicy\CardText::command(Args::string($args, 'command') ?? ''));
     }

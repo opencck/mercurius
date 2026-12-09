@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\CommandPolicy;
 
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use PHPUnit\Framework\TestCase;
 
@@ -41,7 +41,7 @@ final class CorpusTest extends TestCase {
         self::assertGreaterThan(5000, count($corpus));
         self::assertLessThan(count($corpus) / 4, $reads, 'reads are the exception');
         foreach (self::ELEVATE as $prefix) {
-            self::assertSame(Classification::PRIVILEGED, $classifier->classify($prefix . ' ls')->class, $prefix);
+            self::assertSame(CommandClass::PRIVILEGED, $classifier->classify($prefix . ' ls')->class, $prefix);
         }
     }
 }

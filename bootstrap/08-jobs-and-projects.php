@@ -127,7 +127,7 @@ $jobManage = new JobManageTool($jobRepository, $scheduler, $projectRepository, $
 $jobManage->usePlaces($conversations, $members, $connectedMessengers);
 $tools->register($jobManage);
 // spec: brief/scheduler.md#разрешения-задания — a job run is not asked by a card: what it lacked is one list after the run
-$loop->useAreas(new \OpenCCK\App\Job\JobAreas($conversations, $projectRepository));
+$loop->useScopes(new \OpenCCK\App\Job\JobScopes($conversations, $projectRepository));
 $scheduler->useNeeds(static function (\OpenCCK\Domain\Job\Job $job) use ($approvals): void {
     $approvals->afterRun($job->status === \OpenCCK\Domain\Job\Job::DONE, 'job:' . $job->id, sprintf('#%d «%s»', $job->id, $job->title));
 });
@@ -193,9 +193,9 @@ $projectEditTool->useRemoval(
     },
 );
 $tools->register($projectEditTool);
-// spec: brief/participants.md#права-проекта — a run in a project works with the project's rights, never above its owner's
+// spec: brief/participants.md#политика-проекта — a run in a project works with the project's rights, never above its owner's
 $projectPolicyStore = new \OpenCCK\Infrastructure\Repository\PostgresProjectPolicyRepository($db);
-$projectPolicies = new \OpenCCK\App\Service\ProjectPolicies(
+$projectPolicy = new \OpenCCK\App\Service\ProjectPolicy(
     $projectPolicyStore,
     $projectRepository,
     $members,
@@ -204,15 +204,15 @@ $projectPolicies = new \OpenCCK\App\Service\ProjectPolicies(
     $logger,
     $personalPlace,
 );
-$projectEditTool->useRights($projectPolicies);
+$projectEditTool->useRights($projectPolicy);
 $projectEditTool->usePrefs($projectPrefs, $scheduler->rescheduleProject(...));
 // spec: brief/memory.md#сон-проекта — the owner of a project turns its sleep on and off
 $projectEditTool->useSleep($projectSleep);
 // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the owner of a project sets the limits of its context
 $projectEditTool->useLimits($contextLimitRepository);
-$runQueue->useProjectPolicies($projectPolicies);
+$runQueue->useProjectPolicy($projectPolicy);
 // spec: brief/network.md#участник-просит-инструмент — a tool asked for in a project goes to the project's rights
-$requestTool->useProjects($projectPolicies, $projectRepository);
+$requestTool->useProjects($projectPolicy, $projectRepository);
 // spec: brief/agent-loop.md#папка-контекста — a project works in its folder by its own user
 $sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $agentOwnerDirectory->member()?->id);
 $runQueue->useSandboxHolders($sandboxHolders);
@@ -225,12 +225,12 @@ $runQueue->useRunRoles(static fn(int $conversation): ?string => $routingDecision
 // spec: brief/models.md#усилие-мышления — /effort, the effort action of conversation_context and self_info
 $effortCommands = new \OpenCCK\App\Service\EffortCommands($reasoningEfforts, $reasoningEffortStore, $conversationPlaces);
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\ConversationContextTool($conversationPlaces, $conversations, $effortCommands));
-$scheduler->useProjectPolicies($projectPolicies);
-$projectTransfers->usePolicies($projectPolicies);
-$policies->onChange($projectPolicies->reconcileAll(...));
+$scheduler->useProjectPolicy($projectPolicy);
+$projectTransfers->usePolicies($projectPolicy);
+$policies->onChange($projectPolicy->reconcileAll(...));
 $roleCatalog->onChange($policies->changed(...));
 // the owner's limits come from the environment: a change there reaches the projects at the start
-$projectPolicies->reconcileAll();
+$projectPolicy->reconcileAll();
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\ForumTopicTool($messenger, $conversations));
 $publicChannelRepository = new \OpenCCK\Infrastructure\Repository\PostgresPublicChannelRepository($db);
 $publicChannelRegistry = new \OpenCCK\App\Service\PublicChannelRegistry($publicChannelRepository, $messenger, $agentOwnerDirectory, $logger);

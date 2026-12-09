@@ -20,7 +20,7 @@ use Psr\Log\LoggerInterface;
 use function Mercurius\I18n\t;
 
 /**
- * Bans by command: "/deny" shows them, "/deny <area> <what>" sets one, "/deny remove <number>" lifts one. The owner of
+ * Bans by command: "/deny" shows them, "/deny <scope> <what>" sets one, "/deny remove <number>" lifts one. The owner of
  * the agent sets and lifts any; the owner of a project — those of their project, but not one the owner of the agent set.
  *
  * spec: brief/agent-loop.md#запреты
@@ -55,33 +55,33 @@ final class BanList implements CallbackHandler {
         $this->messenger->send(new OutgoingMessage($chatId, $this->set($sender, $parts), $replyTo, disableLinkPreview: true));
     }
 
-    /** @param list<string> $parts the words of the command: an area, then what */
+    /** @param list<string> $parts the words of the command: an scope, then what */
     private function set(Member $sender, array $parts): string {
         $kind = strtolower($parts[0] ?? '');
         // the old word of the command, accepted for one release
         $kind = $kind === 'participant' ? 'member' : $kind;
         $target = $parts[1] ?? '';
         $memberId = $kind === 'member' ? $this->member($target) : null;
-        $area = match ($kind) {
+        $scope = match ($kind) {
             'all', 'member' => '',
             'project' => $this->project($sender, $target),
             'job' => ctype_digit($target) ? 'job:' . (int) $target : null,
             default => null,
         };
         $rest = array_slice($parts, $kind === 'all' ? 1 : 2);
-        if (($kind === 'member' && $memberId === null) || $area === null || $rest === []) {
+        if (($kind === 'member' && $memberId === null) || $scope === null || $rest === []) {
             return t('agent.bans.usage');
         }
         // spec: brief/agent-loop.md#запреты — the owner of a project bans in their project only
-        if (!$sender->isAgentOwner() && ($kind !== 'project' || $area === '')) {
+        if (!$sender->isAgentOwner() && ($kind !== 'project' || $scope === '')) {
             return t('agent.bans.project_only');
         }
         $key = self::key($rest);
         if ($key === null) {
             return t('agent.bans.usage');
         }
-        $ban = $this->approvals->addBan($memberId, $area, $key, null, $sender->id);
-        $this->logger->info('Ban saved by command', ['ban' => $ban->id, 'area' => $area, 'member' => $memberId]);
+        $ban = $this->approvals->addBan($memberId, $scope, $key, null, $sender->id);
+        $this->logger->info('Ban saved by command', ['ban' => $ban->id, 'scope' => $scope, 'member' => $memberId]);
         return sprintf(t('agent.bans.set'), $ban->id, GrantKeys::label($key), $this->scope($ban));
     }
 
@@ -124,10 +124,10 @@ final class BanList implements CallbackHandler {
         if ($sender->isAgentOwner()) {
             return true;
         }
-        if (!str_starts_with($ban->area, 'project:')) {
+        if (!str_starts_with($ban->scope, 'project:')) {
             return false;
         }
-        $project = $this->projects?->find((int) substr($ban->area, 8));
+        $project = $this->projects?->find((int) substr($ban->scope, 8));
         if ($project === null || $project->ownerId !== $sender->id) {
             return false;
         }
@@ -140,7 +140,7 @@ final class BanList implements CallbackHandler {
         if ($sender->isAgentOwner()) {
             return true;
         }
-        $project = str_starts_with($ban->area, 'project:') ? $this->projects?->find((int) substr($ban->area, 8)) : null;
+        $project = str_starts_with($ban->scope, 'project:') ? $this->projects?->find((int) substr($ban->scope, 8)) : null;
         return $project !== null && $project->ownerId === $sender->id;
     }
 
@@ -179,8 +179,8 @@ final class BanList implements CallbackHandler {
     private function scope(Ban $ban): string {
         return match (true) {
             $ban->memberId !== null => sprintf(t('agent.bans.scope_member'), $this->members->find($ban->memberId)->displayName ?? ('#' . $ban->memberId)),
-            str_starts_with($ban->area, 'project:') => sprintf(t('agent.bans.scope_project'), $this->projects?->find((int) substr($ban->area, 8))->name ?? $ban->area),
-            str_starts_with($ban->area, 'job:') => sprintf(t('agent.bans.scope_job'), substr($ban->area, 4)),
+            str_starts_with($ban->scope, 'project:') => sprintf(t('agent.bans.scope_project'), $this->projects?->find((int) substr($ban->scope, 8))->name ?? $ban->scope),
+            str_starts_with($ban->scope, 'job:') => sprintf(t('agent.bans.scope_job'), substr($ban->scope, 4)),
             default => t('agent.bans.scope_all'),
         };
     }

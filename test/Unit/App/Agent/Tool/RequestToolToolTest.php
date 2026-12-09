@@ -17,7 +17,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\FakeTool;
-use OpenCCK\App\Service\ProjectPolicies;
+use OpenCCK\App\Service\ProjectPolicy;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemoryPolicyRepository;
 use OpenCCK\Test\Support\InMemoryProjectPolicyRepository;
@@ -85,7 +85,7 @@ final class RequestToolToolTest extends AsyncTestCase {
     public function testInAProjectTheToolGoesToTheProjectsRights(): void {
         $projects = new InMemoryProjectRepository();
         $project = $projects->create('Сайты', '');
-        $rights = new ProjectPolicies(new InMemoryProjectPolicyRepository(), $projects, new InMemoryMemberRepository(), $this->policies, $this->registry->names(...), new NullLogger());
+        $rights = new ProjectPolicy(new InMemoryProjectPolicyRepository(), $projects, new InMemoryMemberRepository(), $this->policies, $this->registry->names(...), new NullLogger());
         $rights->revoke($project, 'peer_links');
         $this->tool->useProjects($rights, $projects);
         // the member has the tool for themselves; the project does not

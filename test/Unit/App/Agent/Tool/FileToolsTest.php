@@ -110,10 +110,10 @@ final class FileToolsTest extends TestCase {
         foreach ([[$run, 'run_command', ['command' => 'rm -rf build', 'area' => 'owners']], [$write, 'write_file', ['path' => 'a.md', 'content' => 'x', 'area' => 'owners']], [new \OpenCCK\App\Agent\Tool\Sandbox\GitTool($this->sandbox, $this->sandbox, new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32)), 120), 'git', ['args' => ['commit', '-m', 'x'], 'area' => 'owners']]] as [$tool, $name, $args]) {
             self::assertSame(\OpenCCK\Domain\Agent\DangerClass::Irreversible, $tool->danger($args), $name . ' changes the owners\' area: a card');
             $keys = \OpenCCK\App\Agent\GrantKeys::of($tool, $args, $name);
-            self::assertStringStartsWith('owners-area:', $keys->exact, $name);
+            self::assertStringStartsWith('agent-owners-scope:', $keys->exact, $name);
             $candidates = $keys->candidates($name, ['job:5']);
             self::assertNotContains('tool:' . $name, $candidates, $name . ': not a grant of any call');
-            self::assertNotContains('area:job:5', $candidates, $name . ': not a grant of the whole job');
+            self::assertNotContains('scope:job:5', $candidates, $name . ': not a grant of the whole job');
         }
 
         $member = new ToolContext(3, 1, new Member(8, MemberType::Human, Role::user(), null), new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true), 'c2');

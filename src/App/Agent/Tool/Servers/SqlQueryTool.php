@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Server\ServerConsole;
 use OpenCCK\App\Vault\Vault;
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\Domain\Agent\DangerClass;
 
 use function Mercurius\I18n\t;
@@ -177,7 +177,7 @@ final class SqlQueryTool implements Tool, GrantKeyed {
             $context->runId,
             Args::string($args, 'server') ?? '',
             sprintf('sql %s %s@%s/%s%s: %s', $engine, $user, $host, $database, $write ? t('tool.sql_query.zapis') : '', mb_substr($query, 0, 2000)),
-            $write ? Classification::CHANGE : Classification::READ,
+            $write ? CommandClass::CHANGE : CommandClass::READ,
             $command,
             $stdin,
             120,

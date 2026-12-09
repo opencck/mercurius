@@ -27,7 +27,7 @@ use OpenCCK\App\Machine\MachineFiles;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\App\Machine\MachinePaths;
 use OpenCCK\App\Machine\MachineTarget;
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
@@ -124,7 +124,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         }
         $action = Args::string($args, 'action') ?? '';
         $prefix = match (true) {
-            $action === 'put' && $this->never($args) !== null => 'machine-never:file-put',
+            $action === 'put' && $this->never($args) !== null => GrantKeys::MACHINE_HARDLINE . 'file-put',
             $action === 'get' && $this->secret($args) => GrantKeys::MACHINE_SECRET . 'get',
             default => 'machine-file:' . $action,
         };
@@ -180,9 +180,9 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         $place = Args::string($args, 'sandbox_path') ?? '';
         $never = $action === 'put' ? $this->never($args) : null;
         $class = match (true) {
-            $never !== null => Classification::NEVER,
-            $this->danger($args) === DangerClass::Read => Classification::READ,
-            default => Classification::CHANGE,
+            $never !== null => CommandClass::HARDLINE,
+            $this->danger($args) === DangerClass::Read => CommandClass::READ,
+            default => CommandClass::CHANGE,
         };
         $record = ['member' => $context->member->id, 'run' => $context->runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask(sprintf('file %s %s%s', $action, $path, $action === 'list' ? '' : ' <> sandbox:' . $place)), 'class' => $class, 'exit' => null, 'ms' => null, 'error' => null];
         if ($never !== null && !$context->approved) {

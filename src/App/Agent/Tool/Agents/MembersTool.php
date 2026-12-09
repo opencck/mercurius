@@ -175,7 +175,7 @@ final class MembersTool implements Tool, GrantKeyed {
         if ($decided === null) {
             return ToolResult::error(t('tool.members.owner_stays'));
         }
-        // spec: brief/participants.md#права-проекта — a new role may take rights the member's projects use
+        // spec: brief/participants.md#политика-проекта — a new role may take rights the member's projects use
         $this->policies->changed();
         return ToolResult::ok(sprintf(t('tool.members.decided'), $decided->id, $decided->displayName ?? '', $decided->role->value, $decided->status->value));
     }
@@ -207,7 +207,7 @@ final class MembersTool implements Tool, GrantKeyed {
         $policy = $this->policies->forMember($p);
         $tools = $policy->tools === null ? t('tool.members.vse') : ($policy->tools === [] ? t('tool.members.net') : implode(', ', $policy->tools));
         if ($p->type === MemberType::Agent) {
-            // spec: brief/agent-loop.md#права-участника — these serve the agent's requests; its own tools over A2A and
+            // spec: brief/agent-loop.md#политика-участника — these serve the agent's requests; its own tools over A2A and
             //       /mcp are a fixed set, so the owner is not told the agent can now call them itself
             $tools .= t('tool.members.agent_tools');
         }

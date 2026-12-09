@@ -33,10 +33,10 @@ final class GrantList {
     private const WIDEN_FROM = 3;
     /** the longest selector put into the data of a button as it is */
     private const KEY_MAX = 24;
-    private const GROUPS = ['servers', 'secrets', 'http', 'models', 'settings', 'messages', 'areas', 'other'];
+    private const GROUPS = ['servers', 'secrets', 'http', 'models', 'settings', 'messages', 'scopes', 'other'];
     private const ALIASES = [
         'серверы' => 'servers', 'секреты' => 'secrets', 'запросы' => 'http', 'модели' => 'models', 'настройки' => 'settings',
-        'сообщения' => 'messages', 'области' => 'areas', 'остальное' => 'other', 'unused' => 'unused', 'неиспользуемые' => 'unused',
+        'сообщения' => 'messages', 'области' => 'scopes', 'охваты' => 'scopes', 'areas' => 'scopes', 'остальное' => 'other', 'unused' => 'unused', 'неиспользуемые' => 'unused',
     ];
 
     /** @var Closure(): DateTimeImmutable */
@@ -54,8 +54,8 @@ final class GrantList {
     /** The group a grant is listed in, by its key. */
     public static function group(string $key): string {
         return match (true) {
-            str_starts_with($key, 'area:') || preg_match('~^(job|project):\d+\|~', $key) === 1 => 'areas',
-            preg_match('~^(ssh|ssh-any|ssh-never|ssh-sudo|server-add|server-edit|server-remove|file-write|file-write-never):~', $key) === 1 => 'servers',
+            str_starts_with($key, GrantKeys::SCOPE) || preg_match('~^(job|project):\d+\|~', $key) === 1 => 'scopes',
+            preg_match('~^(ssh|ssh-any|ssh-hardline|ssh-sudo|server-add|server-edit|server-remove|file-write|file-write-hardline):~', $key) === 1 => 'servers',
             preg_match('~^(http-secret|git-secret|sql-read|sql-write):~', $key) === 1 => 'secrets',
             preg_match('~^(http|http-any|addr|git-push|exec-outward|cmd):~', $key) === 1 => 'http',
             str_starts_with($key, 'model-role') => 'models',
@@ -67,7 +67,7 @@ final class GrantList {
 
     /** The server a grant belongs to; null — not a grant of a server. */
     public static function server(string $key): ?string {
-        foreach (['~^(?:ssh|ssh-never|ssh-sudo):v\d+:([^:]+):~', '~^(?:ssh-any|server-add|server-edit|server-remove):(.+)$~', '~^file-write(?:-never)?:([^:]+):~'] as $pattern) {
+        foreach (['~^(?:ssh|ssh-hardline|ssh-sudo):v\d+:([^:]+):~', '~^(?:ssh-any|server-add|server-edit|server-remove):(.+)$~', '~^file-write(?:-hardline)?:([^:]+):~'] as $pattern) {
             if (preg_match($pattern, $key, $m) === 1) {
                 return $m[1];
             }
@@ -78,7 +78,7 @@ final class GrantList {
     /**
      * The selector a command argument names; "" — the summary; null — not understood.
      *
-     * "/permissions servers", "/permissions server base", "/permissions job 5", "/permissions project 8".
+     * "/grants servers", "/grants server base", "/grants job 5", "/grants project 8".
      */
     public static function selectorOf(string $argument): ?string {
         $parts = preg_split('~\s+~', trim($argument)) ?: [];
@@ -300,10 +300,10 @@ final class GrantList {
         return array_values(array_filter($all, fn(Grant $g): bool => match (true) {
             $selector === '' => true,
             $selector === 'u' => $g->uses === 0 && $this->days($g) >= self::UNUSED_DAYS,
-            str_starts_with($selector, 'g.') => self::group($g->key) === $value,
+            str_starts_with($selector, 'g.') => self::group($g->key) === (self::ALIASES[$value] ?? $value),
             str_starts_with($selector, 's.') => self::server($g->key) === $value,
-            str_starts_with($selector, 'j.') => $g->key === 'area:job:' . $value || str_starts_with($g->key, 'job:' . $value . '|'),
-            str_starts_with($selector, 'p.') => $g->key === 'area:project:' . $value || str_starts_with($g->key, 'project:' . $value . '|'),
+            str_starts_with($selector, 'j.') => $g->key === GrantKeys::SCOPE . 'job:' . $value || str_starts_with($g->key, 'job:' . $value . '|'),
+            str_starts_with($selector, 'p.') => $g->key === GrantKeys::SCOPE . 'project:' . $value || str_starts_with($g->key, 'project:' . $value . '|'),
             default => false,
         }));
     }
@@ -375,7 +375,7 @@ final class GrantList {
         return match (true) {
             $selector === '' => t('agent.grants.t_all'),
             $selector === 'u' => t('agent.grants.g_unused'),
-            str_starts_with($selector, 'g.') => t('agent.grants.g_' . (in_array($value, self::GROUPS, true) ? $value : 'other')),
+            str_starts_with($selector, 'g.') => t('agent.grants.g_' . (in_array(self::ALIASES[$value] ?? $value, self::GROUPS, true) ? (self::ALIASES[$value] ?? $value) : 'other')),
             str_starts_with($selector, 's.') => sprintf(t('agent.grants.t_server'), $value),
             str_starts_with($selector, 'j.') => sprintf(t('agent.grants.t_job'), $value),
             str_starts_with($selector, 'p.') => sprintf(t('agent.grants.t_project'), $value),

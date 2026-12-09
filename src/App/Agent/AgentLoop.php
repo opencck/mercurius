@@ -130,9 +130,9 @@ final class AgentLoop {
         $this->compactor?->usePlan($plan);
     }
 
-    /** spec: brief/agent-loop.md#разрешения-навсегда — grants of an area and runs with nobody to ask */
-    public function useAreas(RunAreas $areas): void {
-        $this->round->useAreas($areas);
+    /** spec: brief/agent-loop.md#разрешения-навсегда — grants of a scope and runs with nobody to ask */
+    public function useScopes(RunScopes $scopes): void {
+        $this->round->useScopes($scopes);
     }
 
     /** spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — many MCP tools go to the model through the bridge tool_search */

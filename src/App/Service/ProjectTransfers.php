@@ -46,10 +46,10 @@ final class ProjectTransfers implements CallbackHandler {
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
 
-    private ?ProjectPolicies $policies = null;
+    private ?ProjectPolicy $policies = null;
 
-    /** spec: brief/participants.md#права-проекта — a project passed on keeps no more rights than its new owner has */
-    public function usePolicies(ProjectPolicies $policies): void {
+    /** spec: brief/participants.md#политика-проекта — a project passed on keeps no more rights than its new owner has */
+    public function usePolicies(ProjectPolicy $policies): void {
         $this->policies = $policies;
     }
 

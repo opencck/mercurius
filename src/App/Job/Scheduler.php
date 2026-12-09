@@ -450,11 +450,11 @@ final class Scheduler implements ChatlessRuns {
         return $this->members->find($job->memberId) ?? throw new \RuntimeException('member is gone');
     }
 
-    private ?\OpenCCK\App\Service\ProjectPolicies $projectPolicies = null;
+    private ?\OpenCCK\App\Service\ProjectPolicy $projectPolicy = null;
 
-    /** spec: brief/participants.md#права-проекта — a job of a project runs with the project's rights */
-    public function useProjectPolicies(\OpenCCK\App\Service\ProjectPolicies $policies): void {
-        $this->projectPolicies = $policies;
+    /** spec: brief/participants.md#политика-проекта — a job of a project runs with the project's rights */
+    public function useProjectPolicy(\OpenCCK\App\Service\ProjectPolicy $policies): void {
+        $this->projectPolicy = $policies;
     }
 
     /** A job cannot set jobs; irreversible steps ask the owner by a card or go by a saved grant. */
@@ -466,7 +466,7 @@ final class Scheduler implements ChatlessRuns {
     }
 
     private function policy(Member $member, Job $job, ?\OpenCCK\Domain\Project\Project $project = null): MemberPolicy {
-        $basePolicy = $project !== null && $this->projectPolicies !== null ? $this->projectPolicies->of($project) : $this->policies->forMember($member);
+        $basePolicy = $project !== null && $this->projectPolicy !== null ? $this->projectPolicy->of($project) : $this->policies->forMember($member);
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a job of a project gets the project's
         //       connections, any other job its member's own
         // spec: brief/self-improvement.md#самоулучшение — the self-review has its white list and no connections

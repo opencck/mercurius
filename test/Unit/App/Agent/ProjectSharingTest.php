@@ -105,10 +105,10 @@ final class ProjectSharingTest extends AsyncTestCase {
     }
 
     public function testOnlyTheAgentOwnerOfAProjectChangesItsRightsAndMembersSeeThem(): void {
-        // spec: brief/participants.md#права-проекта
+        // spec: brief/participants.md#политика-проекта
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 1_000_000, 900, 120));
         $policies->update($this->agent, ['tools' => ['read_file', 'web_read']]);
-        $this->edit->useRights(new \OpenCCK\App\Service\ProjectPolicies(
+        $this->edit->useRights(new \OpenCCK\App\Service\ProjectPolicy(
             new \OpenCCK\Test\Support\InMemoryProjectPolicyRepository(),
             $this->projects,
             $this->members,

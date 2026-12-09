@@ -159,7 +159,7 @@ final class MachineRunToolTest extends AsyncTestCase {
             $args = $this->prepare(['machine' => 'desk', 'shell' => $shell, 'command' => $command]);
             self::assertIsArray($args);
             self::assertSame(DangerClass::Irreversible, $this->tool->danger($args), $command);
-            self::assertStringStartsWith('machine-never:', (string) $this->tool->grantKey($args), $command);
+            self::assertStringStartsWith('machine-hardline:', (string) $this->tool->grantKey($args), $command);
         }
         $plain = $this->prepare(['machine' => 'desk', 'shell' => 'bash', 'command' => 'cat ~/notes/todo.txt']);
         self::assertIsArray($plain);
@@ -170,7 +170,7 @@ final class MachineRunToolTest extends AsyncTestCase {
         $this->machine($this->agentOwner);
         $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'format D: /q']);
         self::assertIsArray($args);
-        self::assertStringStartsWith('machine-never:', (string) $this->tool->grantKey($args));
+        self::assertStringStartsWith('machine-hardline:', (string) $this->tool->grantKey($args));
 
         $result = $this->call($args);
 

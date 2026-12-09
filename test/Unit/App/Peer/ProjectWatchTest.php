@@ -229,13 +229,13 @@ final class ProjectWatchTest extends AsyncTestCase {
     }
 
     public function testATaskOfAnAgentInAProjectRunsWithTheRightsOfTheProject(): void {
-        // spec: brief/participants.md#права-проекта — a member works with the project's rights, an agent's task as a
+        // spec: brief/participants.md#политика-проекта — a member works with the project's rights, an agent's task as a
         // person's message in the project's chat; outside the project the agent has its own
         $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('http_request'));
         $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('read_file'));
         $this->stack->policies->update($this->agent, ['tools' => []]);
         $this->projects->share($this->project->id, $this->agent->id, 'write', null);
-        $rights = new \OpenCCK\App\Service\ProjectPolicies(
+        $rights = new \OpenCCK\App\Service\ProjectPolicy(
             new \OpenCCK\Test\Support\InMemoryProjectPolicyRepository(),
             $this->projects,
             $this->stack->members,
@@ -244,7 +244,7 @@ final class ProjectWatchTest extends AsyncTestCase {
             new NullLogger(),
         );
         $server = $this->server();
-        $server->useProjectPolicies($rights, $this->projects);
+        $server->useProjectPolicy($rights, $this->projects);
         $llm = $this->stack->llm;
         $send = fn(string $id, array $metadata = []): array => $this->call($server, $this->agent, 'SendMessage', ['message' => ['messageId' => $id, 'contextId' => 'ctx-' . $id, 'parts' => [['kind' => 'text', 'text' => 'Запрос']]] + ($metadata === [] ? [] : ['metadata' => $metadata])]);
         $tools = static fn(int $i): array => array_map(static fn($d): string => $d->name, $llm->requests[$i]->tools ?? []);

@@ -95,39 +95,39 @@ final class PowerShellCommandClassifier {
         $this->rules = new WindowsRules($off);
     }
 
-    public function classify(string $command): Classification {
+    public function classify(string $command): CommandClass {
         $command = trim($command);
         if ($command === '') {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.pustaya_komanda'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.pustaya_komanda'));
         }
         if (strlen($command) > self::MAX_LENGTH * 4 || mb_strlen($command) > self::MAX_LENGTH || str_contains($command, "\0")) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
         }
         $never = $this->rules->never($command);
         if ($never !== null) {
-            return new Classification(Classification::NEVER, $never);
+            return new CommandClass(CommandClass::HARDLINE, $never);
         }
         $raised = $this->rules->raises($command);
         if ($raised !== null) {
-            return new Classification(Classification::PRIVILEGED, $raised);
+            return new CommandClass(CommandClass::PRIVILEGED, $raised);
         }
         if (WindowsRules::remote($command)) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.windows.remote_path'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.windows.remote_path'));
         }
         $words = self::words($command);
         if ($words === null) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.sintaksis_obolochki_prochitat_komandu_ne'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.sintaksis_obolochki_prochitat_komandu_ne'));
         }
         [$first, $quoted] = $words[0] ?? ['', true];
         $name = strtolower($first);
         if ($quoted || !isset(self::READERS[$name])) {
-            return new Classification(Classification::CHANGE, sprintf(t('commandpolicy.command_classifier.ne_v_spiske_chitayuschih_komand'), $first));
+            return new CommandClass(CommandClass::CHANGE, sprintf(t('commandpolicy.command_classifier.ne_v_spiske_chitayuschih_komand'), $first));
         }
         $refused = self::refused(array_slice($words, 1), self::READERS[$name]);
         if ($refused !== null) {
-            return new Classification(Classification::CHANGE, sprintf(t('commandpolicy.command_classifier.not_in_grammar'), $refused, $first));
+            return new CommandClass(CommandClass::CHANGE, sprintf(t('commandpolicy.command_classifier.not_in_grammar'), $refused, $first));
         }
-        return new Classification(Classification::READ, sprintf(t('commandpolicy.command_classifier.tolko_chitaet'), $first));
+        return new CommandClass(CommandClass::READ, sprintf(t('commandpolicy.command_classifier.tolko_chitaet'), $first));
     }
 
     /**

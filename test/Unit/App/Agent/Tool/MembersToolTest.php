@@ -105,7 +105,7 @@ final class MembersToolTest extends AsyncTestCase {
     }
 
     public function testAnAgentsToolsAreSaidToServeItsRequestsNotToBeItsOwn(): void {
-        // spec: brief/agent-loop.md#права-участника — an agent's tools are what this agent uses on its requests; the
+        // spec: brief/agent-loop.md#политика-участника — an agent's tools are what this agent uses on its requests; the
         //       agent itself gets the fixed set of A2A and /mcp, so the owner is not told it can now call send_message
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');

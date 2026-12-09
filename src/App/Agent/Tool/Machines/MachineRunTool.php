@@ -19,7 +19,7 @@ use OpenCCK\App\Agent\Tool\WideGrant;
 use OpenCCK\App\Machine\MachineConsole;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\App\Machine\MachineTarget;
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
@@ -90,9 +90,9 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
      */
     public function grantKey(array $args): ?string {
         $prefix = match ($this->classify($args)->class) {
-            Classification::CHANGE => 'machine',
-            Classification::PRIVILEGED => 'machine-sudo',
-            Classification::NEVER => 'machine-never',
+            CommandClass::CHANGE => 'machine',
+            CommandClass::PRIVILEGED => rtrim(\OpenCCK\App\Agent\GrantKeys::MACHINE_SUDO, ':'),
+            CommandClass::HARDLINE => rtrim(\OpenCCK\App\Agent\GrantKeys::MACHINE_HARDLINE, ':'),
             default => null,
         };
         if ($prefix === null) {
@@ -109,7 +109,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     /** Every changing command on this machine; raised rights and the "never" list stay apart. */
     public function wideGrant(array $args): ?array {
-        if ($this->classify($args)->class !== Classification::CHANGE || $this->readsOutside($args)) {
+        if ($this->classify($args)->class !== CommandClass::CHANGE || $this->readsOutside($args)) {
             return null;
         }
         return ['machine-any:' . (Args::int($args, 'machine_id') ?? 0), sprintf(t('agent.grants.wide_machine'), Args::string($args, 'machine_name') ?? '', Args::int($args, 'machine_id') ?? 0)];
@@ -117,7 +117,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     public function describe(array $args): string {
         $class = $this->classify($args);
-        $danger = $class->class === Classification::NEVER ? sprintf(t('tool.ssh_run.never_warning'), $class->reason) . "\n" : '';
+        $danger = $class->class === CommandClass::HARDLINE ? sprintf(t('tool.ssh_run.never_warning'), $class->reason) . "\n" : '';
         $env = array_keys(self::env($args));
         $stdin = Args::string($args, 'stdin');
         $cwd = Args::string($args, 'cwd');
@@ -169,7 +169,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
     }
 
     /** @param array<string, mixed> $args */
-    private function classify(array $args): Classification {
+    private function classify(array $args): CommandClass {
         return $this->console->classify(Args::string($args, 'shell') ?? 'bash', Args::string($args, 'command') ?? '', self::env($args), Args::string($args, 'stdin'), Args::string($args, 'cwd'));
     }
 

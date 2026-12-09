@@ -8,7 +8,7 @@ use Amp\Cancellation;
 use Closure;
 use DomainException;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\CommandAuditRepository;
@@ -66,12 +66,12 @@ final class ServerConsole {
      * The class that decides how the command is let through: a read on a server of a confirmed group is a change. A
      * name may be kept by several (a member's entry and a project's): a read waits if any of them is in such a group.
      */
-    public function classify(string $command, ?string $serverName = null): Classification {
+    public function classify(string $command, ?string $serverName = null): CommandClass {
         $class = $this->classifier->classify($command);
         if ($class->isRead() && $serverName !== null) {
             foreach ($this->entries->named($serverName) as $target) {
                 if (in_array($target->group, $this->confirmGroups, true)) {
-                    return new Classification(Classification::CHANGE, sprintf(t('server.server_console.gruppa_kazhdaya_komanda_s_podtverzhdenie'), $target->group));
+                    return new CommandClass(CommandClass::CHANGE, sprintf(t('server.server_console.gruppa_kazhdaya_komanda_s_podtverzhdenie'), $target->group));
                 }
             }
         }
@@ -97,7 +97,7 @@ final class ServerConsole {
         }
         $class = $this->classify($command, $target->key);
         $record = self::record($member, $runId, $target, SecretMasker::mask($command), $class->class);
-        if ($class->class === Classification::NEVER && !$approved) {
+        if ($class->class === CommandClass::HARDLINE && !$approved) {
             $this->journal(['event' => 'refused', 'error' => $class->reason] + $record);
             return [false, sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), $class->reason)];
         }

@@ -12,16 +12,50 @@ use function Mercurius\I18n\t;
 
 /**
  * The keys of the grants that let a call run. Every call has one: its own (the action and its target), else "any
- * call of this tool". Next to it may stand a wider key of the tool and the keys of the areas the run works in
+ * call of this tool". Next to it may stand a wider key of the tool and the keys of the grant scopes the run works in
  * (a job, a project): a grant for any of them is enough.
  *
  * spec: brief/agent-loop.md#разрешения-навсегда — everything the owner is asked may be allowed for good
  */
 final class GrantKeys {
-    /** Keys of what stays apart: a wider grant or a grant of an area never covers them. */
-    private const STRICT = ['ssh-never:', 'ssh-sudo:', 'file-write-never:', self::AGENT_OWNERS_AREA, 'machine-never:', 'machine-sudo:', self::HELD_MACHINE, self::MACHINE_SECRET];
+    /** a grant of a whole grant scope — a job or a project: "scope:job:5" */
+    public const SCOPE = 'scope:';
+    /** a command of the hardline list on a server */
+    public const SSH_HARDLINE = 'ssh-hardline:';
+    /** a command with raised rights on a server */
+    public const SSH_SUDO = 'ssh-sudo:';
+    /** a command of the hardline list on a machine */
+    public const MACHINE_HARDLINE = 'machine-hardline:';
+    /** a command with raised rights on a machine */
+    public const MACHINE_SUDO = 'machine-sudo:';
+    /** a write into a place of the hardline list */
+    public const FILE_WRITE_HARDLINE = 'file-write-hardline:';
+
     /**
-     * a call on a machine of another member: its holder decides, so no grant of the tool or of an area the owner
+     * Keys of what stays apart: a wider grant or a grant of a scope never covers them. The old prefixes stay here
+     * until the old forms of the keys are removed, so a key in an old form never becomes a wide one.
+     */
+    private const STRICT = [
+        self::SSH_HARDLINE, self::SSH_SUDO, self::FILE_WRITE_HARDLINE, self::AGENT_OWNERS_SCOPE, self::MACHINE_HARDLINE,
+        self::MACHINE_SUDO, self::HELD_MACHINE, self::MACHINE_SECRET, 'ssh-never:', 'file-write-never:', 'owners-area:',
+        'machine-never:',
+    ];
+
+    /**
+     * The prefixes the keys had before, by the prefix they have now. A ban saved with an old form whose pattern cuts
+     * the prefix ("ssh-n*") is not moved by the migration: such a ban is still checked against the old form of a key.
+     *
+     * spec: brief/glossary.md#имена-хранения
+     */
+    private const OLD_PREFIXES = [
+        self::SCOPE => 'area:',
+        self::AGENT_OWNERS_SCOPE => 'owners-area:',
+        self::SSH_HARDLINE => 'ssh-never:',
+        self::MACHINE_HARDLINE => 'machine-never:',
+        self::FILE_WRITE_HARDLINE => 'file-write-never:',
+    ];
+    /**
+     * a call on a machine of another member: its holder decides, so no grant of the tool or of a grant scope the owner
      * of the agent gave covers it
      *
      * spec: brief/connections.md#команды-на-машине
@@ -33,8 +67,11 @@ final class GrantKeys {
      * spec: brief/connections.md#файлы-машины
      */
     public const MACHINE_SECRET = 'machine-secret:';
-    /** a call in the owners' area of the sandbox: it reaches every member's folder, only its own grant lets it run */
-    public const AGENT_OWNERS_AREA = 'owners-area:';
+    /**
+     * a call in the scope of the owners of the agent — the root of the sandbox: it reaches every member's folder,
+     * only its own grant lets it run
+     */
+    public const AGENT_OWNERS_SCOPE = 'agent-owners-scope:';
 
     /**
      * @param string $exact the key of this call
@@ -65,6 +102,29 @@ final class GrantKeys {
         return 'tool:' . \OpenCCK\App\Agent\Tool\ToolRegistry::current($tool);
     }
 
+    /**
+     * The keys of a call in the form they had before the prefixes were renamed: a ban saved in that form and not
+     * moved still covers the call; a key of another holder's machine carries the prefix after machine-held:. Keys whose
+     * prefix did not change give nothing.
+     *
+     * spec: brief/agent-loop.md#запреты
+     * @param list<string> $keys
+     * @return list<string>
+     */
+    public static function oldForms(array $keys): array {
+        $old = [];
+        foreach ($keys as $key) {
+            $renamed = $key;
+            foreach (self::OLD_PREFIXES as $now => $before) {
+                $renamed = (string) preg_replace('~(^|\||' . preg_quote(self::HELD_MACHINE, '~') . ')' . preg_quote($now, '~') . '~', '${1}' . $before, $renamed);
+            }
+            if ($renamed !== $key) {
+                $old[] = $renamed;
+            }
+        }
+        return $old;
+    }
+
     public static function strict(string $key): bool {
         foreach (self::STRICT as $prefix) {
             if (str_starts_with($key, $prefix)) {
@@ -77,14 +137,14 @@ final class GrantKeys {
     /**
      * Every key a saved grant may have to let the call run.
      *
-     * @param list<string> $areas the areas the run works in: "job:5", "project:8"
+     * @param list<string> $scopes the grant scopes the run works in: "job:5", "project:8"
      * @return list<string>
      */
-    public function candidates(string $tool, array $areas): array {
+    public function candidates(string $tool, array $scopes): array {
         $keys = [$this->exact];
         if ($this->strict) {
-            foreach ($areas as $area) {
-                $keys[] = $area . '|' . $this->exact;
+            foreach ($scopes as $scope) {
+                $keys[] = $scope . '|' . $this->exact;
             }
             return $keys;
         }
@@ -92,11 +152,11 @@ final class GrantKeys {
             $keys[] = $this->wide[0];
         }
         $keys[] = self::any($tool);
-        foreach ($areas as $area) {
-            $keys[] = 'area:' . $area;
-            $keys[] = $area . '|' . $this->exact;
+        foreach ($scopes as $scope) {
+            $keys[] = self::SCOPE . $scope;
+            $keys[] = $scope . '|' . $this->exact;
             if ($this->wide !== null) {
-                $keys[] = $area . '|' . $this->wide[0];
+                $keys[] = $scope . '|' . $this->wide[0];
             }
         }
         return array_values(array_unique($keys));
@@ -104,22 +164,22 @@ final class GrantKeys {
 
     /** What a key allows, in words, for a button and the list of grants. */
     public static function label(string $key): string {
-        if (str_starts_with($key, self::AGENT_OWNERS_AREA)) {
-            return sprintf(t('agent.grants.in_owners_area'), self::label(substr($key, strlen(self::AGENT_OWNERS_AREA))));
+        if (str_starts_with($key, self::AGENT_OWNERS_SCOPE)) {
+            return sprintf(t('agent.grants.in_owners_area'), self::label(substr($key, strlen(self::AGENT_OWNERS_SCOPE))));
         }
         if (str_starts_with($key, 'tool:')) {
             return sprintf(t('agent.grants.any_call'), substr($key, 5));
         }
-        if (str_starts_with($key, 'area:')) {
-            return sprintf(t('agent.grants.area'), substr($key, 5));
+        if (str_starts_with($key, self::SCOPE)) {
+            return sprintf(t('agent.grants.scope'), substr($key, strlen(self::SCOPE)));
         }
-        // a grant of one action inside an area: "job:5|<key>"
+        // a grant of one action inside a grant scope: "job:5|<key>"
         if (preg_match('~^((?:job|project):\d+)\|(.+)$~s', $key, $m) === 1) {
             return sprintf(t('agent.grants.l_in_area'), $m[1], self::label($m[2]));
         }
         return match (true) {
             preg_match('~^ssh-any:(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.wide_ssh'), $m[1]),
-            preg_match('~^ssh(?:-never|-sudo)?:v\d+:([^:]+):~', $key, $m) === 1 => sprintf(t('agent.grants.l_ssh'), $m[1]),
+            preg_match('~^ssh(?:-hardline|-sudo)?:v\d+:([^:]+):~', $key, $m) === 1 => sprintf(t('agent.grants.l_ssh'), $m[1]),
             preg_match('~^model-role-any:(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.wide_model'), $m[1]),
             preg_match('~^model-role:([^:]+):(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.l_model'), $m[1], $m[2]),
             $key === 'settings-any' => t('agent.grants.wide_settings'),

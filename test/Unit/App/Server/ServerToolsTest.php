@@ -188,7 +188,7 @@ final class ServerToolsTest extends AsyncTestCase {
         $tool = new FileWriteTool($this->console, new SshCommandClassifier());
         $args = ['server' => 'db', 'path' => '/root/.ssh/authorized_keys', 'content' => 'k', 'append' => true];
 
-        self::assertStringStartsWith('file-write-never:db:', (string) $tool->grantKey($args));
+        self::assertStringStartsWith('file-write-hardline:db:', (string) $tool->grantKey($args));
         // spec: brief/agent-loop.md#разрешения-навсегда — a grant for good is for this content at this place
         $write = ['server' => 'DB', 'path' => '/etc/app.conf', 'content' => 'a=1'];
         self::assertSame('file-write:db:/etc/app.conf:write:' . substr(hash('sha256', 'a=1'), 0, 16), $tool->grantKey($write));

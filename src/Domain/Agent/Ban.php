@@ -6,7 +6,7 @@ namespace OpenCCK\Domain\Agent;
 
 /**
  * Something that never runs, whatever grant there is: a key of a grant (exact or wide) or a pattern with "*", in an
- * area — everyone, one member, a project or a job.
+ * scope — everyone, one member, a project or a job.
  *
  * spec: brief/agent-loop.md#запреты
  */
@@ -15,8 +15,8 @@ final class Ban {
         public readonly int $id,
         /** null — everyone */
         public readonly ?int $memberId,
-        /** '' — everywhere; "project:N", "job:N" — runs of that area */
-        public readonly string $area,
+        /** '' — everywhere; "project:N", "job:N" — runs of that scope */
+        public readonly string $scope,
         public readonly string $key,
         public readonly ?string $label = null,
         /** who set it; null — unknown */
@@ -24,13 +24,13 @@ final class Ban {
     ) {}
 
     /**
-     * Whether it reaches a run of this member in these areas.
+     * Whether it reaches a run of this member in these scopes.
      *
-     * @param list<string> $areas
+     * @param list<string> $scopes
      */
-    public function reaches(int $memberId, array $areas): bool {
+    public function reaches(int $memberId, array $scopes): bool {
         return ($this->memberId === null || $this->memberId === $memberId)
-            && ($this->area === '' || in_array($this->area, $areas, true));
+            && ($this->scope === '' || in_array($this->scope, $scopes, true));
     }
 
     /**

@@ -157,14 +157,14 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
     /** @var array<int, \OpenCCK\Domain\Agent\Ban> */
     public array $bans = [];
 
-    public function addBan(?int $memberId, string $area, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban {
+    public function addBan(?int $memberId, string $scope, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban {
         foreach ($this->bans as $ban) {
-            if ($ban->memberId === $memberId && $ban->area === $area && $ban->key === $key) {
+            if ($ban->memberId === $memberId && $ban->scope === $scope && $ban->key === $key) {
                 return $ban;
             }
         }
         $id = count($this->bans) === 0 ? 1 : max(array_keys($this->bans)) + 1;
-        return $this->bans[$id] = new \OpenCCK\Domain\Agent\Ban($id, $memberId, $area, $key, $label, $createdBy);
+        return $this->bans[$id] = new \OpenCCK\Domain\Agent\Ban($id, $memberId, $scope, $key, $label, $createdBy);
     }
 
     public function bans(): array {
@@ -197,21 +197,21 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
     /** @var array<int, \OpenCCK\Domain\Agent\GrantRequest> */
     private array $requests = [];
 
-    public function noteNeed(string $area, int $memberId, string $key, string $label): void {
-        $pending = $this->needs($area);
+    public function noteNeed(string $scope, int $memberId, string $key, string $label): void {
+        $pending = $this->needs($scope);
         if ($pending === null) {
             $id = count($this->requests) + 1;
-            $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($id, $area, $memberId, [['key' => $key, 'label' => $label]], 'pending');
+            $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($id, $scope, $memberId, [['key' => $key, 'label' => $label]], 'pending');
             return;
         }
         if (!in_array($key, array_column($pending->items, 'key'), true)) {
-            $this->requests[$pending->id] = new \OpenCCK\Domain\Agent\GrantRequest($pending->id, $area, $pending->memberId, [...$pending->items, ['key' => $key, 'label' => $label]], 'pending', $pending->cardChatId, $pending->cardMessageId);
+            $this->requests[$pending->id] = new \OpenCCK\Domain\Agent\GrantRequest($pending->id, $scope, $pending->memberId, [...$pending->items, ['key' => $key, 'label' => $label]], 'pending', $pending->cardChatId, $pending->cardMessageId);
         }
     }
 
-    public function needs(string $area): ?\OpenCCK\Domain\Agent\GrantRequest {
+    public function needs(string $scope): ?\OpenCCK\Domain\Agent\GrantRequest {
         foreach ($this->requests as $request) {
-            if ($request->area === $area && $request->status === 'pending') {
+            if ($request->scope === $scope && $request->status === 'pending') {
                 return $request;
             }
         }
@@ -224,7 +224,7 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
 
     public function setNeedsCard(int $id, string $chatId, string $messageId): void {
         $r = $this->requests[$id];
-        $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($r->id, $r->area, $r->memberId, $r->items, $r->status, $chatId, $messageId);
+        $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($r->id, $r->scope, $r->memberId, $r->items, $r->status, $chatId, $messageId);
     }
 
     public function closeNeeds(int $id, string $status): ?\OpenCCK\Domain\Agent\GrantRequest {
@@ -232,6 +232,6 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
         if ($r === null || $r->status !== 'pending') {
             return null;
         }
-        return $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($r->id, $r->area, $r->memberId, $r->items, $status, $r->cardChatId, $r->cardMessageId);
+        return $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($r->id, $r->scope, $r->memberId, $r->items, $status, $r->cardChatId, $r->cardMessageId);
     }
 }

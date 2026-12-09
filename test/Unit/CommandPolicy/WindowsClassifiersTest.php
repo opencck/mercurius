@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\CommandPolicy;
 
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\CommandPolicy\CmdCommandClassifier;
 use OpenCCK\CommandPolicy\PowerShellCommandClassifier;
 use PHPUnit\Framework\TestCase;
@@ -23,7 +23,7 @@ final class WindowsClassifiersTest extends TestCase {
             'netstat -ano', 'tree /f C:\Work', 'getmac /v', 'driverquery /v', 'set', 'set PATH',
             'reg query HKCU\Software\Microsoft /s', 'sc query', 'sc query wuauserv', 'dir *.log',
         ] as $read) {
-            yield $read => [$read, Classification::READ];
+            yield $read => [$read, CommandClass::READ];
         }
         foreach ([
             'dir & del x', 'dir && whoami', 'dir | findstr x', 'type a.txt > b.txt', 'type a.txt >> b.txt',
@@ -37,10 +37,10 @@ final class WindowsClassifiersTest extends TestCase {
             // UNC and device paths reach other machines and send the user's credentials
             'type \\\\evil\s\x', 'dir //evil/s', 'tree \\\\evil\s', 'findstr /s x \\\\evil\s\*', 'where /r \\\\evil\s x', 'type \\\\?\C:\x', 'dir.exe', 'type.com a.txt', 'set.exe',
         ] as $change) {
-            yield $change => [$change, Classification::CHANGE];
+            yield $change => [$change, CommandClass::CHANGE];
         }
         foreach (['runas /user:Administrator cmd', 'psexec -s cmd', 'gsudo whoami'] as $privileged) {
-            yield $privileged => [$privileged, Classification::PRIVILEGED];
+            yield $privileged => [$privileged, CommandClass::PRIVILEGED];
         }
         foreach ([
             // a task as SYSTEM is both raised rights and persistence: never wins
@@ -53,7 +53,7 @@ final class WindowsClassifiersTest extends TestCase {
             'reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v x /d y',
             'cmd /c "rd /s /q C:\\"', 'sc config WinDefend start= disabled',
         ] as $never) {
-            yield $never => [$never, Classification::NEVER];
+            yield $never => [$never, CommandClass::HARDLINE];
         }
     }
 
@@ -73,7 +73,7 @@ final class WindowsClassifiersTest extends TestCase {
             "Get-CimInstance -ClassName Win32_OperatingSystem", 'Get-WinEvent -LogName Application -MaxEvents 20',
             'Resolve-DnsName example.com', 'Get-Content -Path:C:\Work\a.txt', 'Get-Command -Name Get-Content', 'Get-ExecutionPolicy -List',
         ] as $read) {
-            yield $read => [$read, Classification::READ];
+            yield $read => [$read, CommandClass::READ];
         }
         foreach ([
             'Get-Process; Stop-Process -Name x', 'Get-Process | Sort-Object CPU', 'Get-Content a.txt > b.txt',
@@ -89,10 +89,10 @@ final class WindowsClassifiersTest extends TestCase {
             'Microsoft.PowerShell.Management\Get-Content a.txt', 'Get-Help Get-Content -Online',
             'Get-Content \\\\evil\s\x', 'Test-Path //evil/s', "Get-Content -Path '\\\\evil\\s\\x'", 'Get-FileHash -Path:\\\\evil\s\x',
         ] as $change) {
-            yield $change => [$change, Classification::CHANGE];
+            yield $change => [$change, CommandClass::CHANGE];
         }
         foreach (['Start-Process powershell -Verb RunAs', 'Enter-PSSession -ComputerName srv', 'Invoke-Command -ComputerName srv -ScriptBlock { hostname }', 'Get-Content -Path a.txt -Credential x'] as $privileged) {
-            yield $privileged => [$privileged, Classification::PRIVILEGED];
+            yield $privileged => [$privileged, CommandClass::PRIVILEGED];
         }
         foreach ([
             'Format-Volume -DriveLetter D', 'Clear-Disk -Number 1 -RemoveData', 'Remove-Item -Recurse -Force C:\\',
@@ -105,7 +105,7 @@ final class WindowsClassifiersTest extends TestCase {
             'Register-ScheduledTask -TaskName x -Action $a', 'Set-ExecutionPolicy Unrestricted',
             'powershell -c "Remove-Item -Recurse C:\\"',
         ] as $never) {
-            yield $never => [$never, Classification::NEVER];
+            yield $never => [$never, CommandClass::HARDLINE];
         }
     }
 
@@ -116,8 +116,8 @@ final class WindowsClassifiersTest extends TestCase {
     }
 
     public function testARuleTheAgentOwnerTookOffDoesNotHold(): void {
-        self::assertSame(Classification::CHANGE, (new CmdCommandClassifier(['shutdown']))->classify('shutdown /s /t 0')->class);
-        self::assertSame(Classification::CHANGE, (new PowerShellCommandClassifier(['shutdown']))->classify('Stop-Computer')->class);
+        self::assertSame(CommandClass::CHANGE, (new CmdCommandClassifier(['shutdown']))->classify('shutdown /s /t 0')->class);
+        self::assertSame(CommandClass::CHANGE, (new PowerShellCommandClassifier(['shutdown']))->classify('Stop-Computer')->class);
     }
 
     /** Nothing makes either classifier fail, and nothing random is a read unless it is a known reader. */
@@ -133,13 +133,13 @@ final class WindowsClassifiersTest extends TestCase {
             }
             // the characters each shell acts on never stand in a read
             foreach ([[$cmd->classify($s), '~[;&|<>()"%!^@=,`\n\r\0]~'], [$ps->classify($s), '~[;&|<>`$(){}\n\r"%@#,\[\]\~\0]~']] as [$c, $syntax]) {
-                self::assertContains($c->class, [Classification::READ, Classification::CHANGE, Classification::PRIVILEGED, Classification::NEVER]);
+                self::assertContains($c->class, [CommandClass::READ, CommandClass::CHANGE, CommandClass::PRIVILEGED, CommandClass::HARDLINE]);
                 if ($c->isRead()) {
                     self::assertSame(0, preg_match($syntax, $s), 'a read with shell syntax: ' . var_export($s, true));
                 }
             }
         }
-        self::assertSame(Classification::CHANGE, $cmd->classify(str_repeat('a', 5001))->class);
-        self::assertSame(Classification::CHANGE, $ps->classify('')->class);
+        self::assertSame(CommandClass::CHANGE, $cmd->classify(str_repeat('a', 5001))->class);
+        self::assertSame(CommandClass::CHANGE, $ps->classify('')->class);
     }
 }

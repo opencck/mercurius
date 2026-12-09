@@ -10,7 +10,7 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Job\Scheduler;
-use OpenCCK\App\Service\ProjectPolicies;
+use OpenCCK\App\Service\ProjectPolicy;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
@@ -31,7 +31,7 @@ use function Mercurius\I18n\t;
 
 /**
  * A project packed to move to another instance: its brief, folder (skills, files, MEMORY.md), jobs, rights, bans,
- * grants of its area, clock, subscriptions, the names of its mailboxes and secrets — never their values, the browser
+ * grants of its scope, clock, subscriptions, the names of its mailboxes and secrets — never their values, the browser
  * profiles or the chats it is bound to. Sealed by a password like the archive of an agent.
  *
  * spec: brief/participants.md#экспорт-и-импорт-проекта
@@ -69,7 +69,7 @@ final class ProjectArchive {
         private readonly ?Closure $mailboxes = null,
         private readonly ?Vault $vault = null,
         private readonly ?ProjectLinkRepository $links = null,
-        private readonly ?ProjectPolicies $rights = null,
+        private readonly ?ProjectPolicy $rights = null,
         private readonly ?Scheduler $scheduler = null,
     ) {}
 
@@ -79,7 +79,7 @@ final class ProjectArchive {
      * @throws RuntimeException|InvalidArgumentException why there is no archive
      */
     public function export(Project $project, #[\SensitiveParameter] string $password, Cancellation $cancellation): string {
-        $area = 'project:' . $project->id;
+        $scope = 'project:' . $project->id;
         $manifest = [
             'name' => $project->name,
             'goal' => $project->goal,
@@ -89,7 +89,7 @@ final class ProjectArchive {
             'prefs' => $this->prefs->get($project->id),
             'bans' => array_values(array_map(
                 static fn(\OpenCCK\Domain\Agent\Ban $b): array => ['key' => $b->key, 'label' => $b->label],
-                array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->area === $area),
+                array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->scope === $scope),
             )),
             'grants' => array_values(array_unique(array_map(
                 static fn(\OpenCCK\Domain\Agent\Grant $g): string => self::arealess($g->key, $project->id),
@@ -150,7 +150,7 @@ final class ProjectArchive {
         $project = $this->projects->create(mb_substr($name, 0, Project::NAME_MAX), mb_substr(self::text($m, 'goal'), 0, Project::GOAL_MAX), $scope);
         $status = self::text($m, 'status');
         $this->projects->update($project->id, null, in_array($status, Project::STATUSES, true) ? $status : null, mb_substr(self::text($m, 'brief'), 0, Project::BRIEF_MAX));
-        $area = 'project:' . $project->id;
+        $scope = 'project:' . $project->id;
         if (is_array($m['policy'] ?? null)) {
             /** @var array<string, mixed> $policy */
             $policy = $m['policy'];
@@ -164,11 +164,11 @@ final class ProjectArchive {
         foreach (self::rows($m, 'bans') as $ban) {
             $key = self::text($ban, 'key');
             if ($key !== '') {
-                $this->approvals->addBan(null, $area, $key, self::maybe($ban, 'label'), $sender->id);
+                $this->approvals->addBan(null, $scope, $key, self::maybe($ban, 'label'), $sender->id);
             }
         }
         foreach (self::strings($m, 'grants') as $key) {
-            $this->approvals->addGrant($sender->id, str_replace('{area}', $area, $key));
+            $this->approvals->addGrant($sender->id, str_replace('{scope}', $scope, $key));
         }
         $jobs = 0;
         foreach (self::rows($m, 'jobs') as $row) {
@@ -274,14 +274,14 @@ final class ProjectArchive {
         }
     }
 
-    /** Whether a grant key belongs to the area of the project. */
+    /** Whether a grant key belongs to the scope of the project. */
     private static function inArea(string $key, int $projectId): bool {
-        return $key === 'area:project:' . $projectId || str_starts_with($key, 'project:' . $projectId . '|');
+        return $key === \OpenCCK\App\Agent\GrantKeys::SCOPE . 'project:' . $projectId || str_starts_with($key, 'project:' . $projectId . '|');
     }
 
     /** A grant key with the project's number taken out, to be put back for the new project. */
     private static function arealess(string $key, int $projectId): string {
-        return $key === 'area:project:' . $projectId ? 'area:{area}' : '{area}' . substr($key, strlen('project:' . $projectId));
+        return $key === \OpenCCK\App\Agent\GrantKeys::SCOPE . 'project:' . $projectId ? \OpenCCK\App\Agent\GrantKeys::SCOPE . '{scope}' : '{scope}' . substr($key, strlen('project:' . $projectId));
     }
 
     /** @param array<array-key, mixed> $data */

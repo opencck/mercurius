@@ -70,9 +70,9 @@ interface ApprovalRepository {
     public function revokeGrant(int $id): ?Grant;
 
     /**
-     * spec: brief/agent-loop.md#запреты — a ban in an area; setting the same again keeps one
+     * spec: brief/agent-loop.md#запреты — a ban in a scope; setting the same again keeps one
      */
-    public function addBan(?int $memberId, string $area, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban;
+    public function addBan(?int $memberId, string $scope, string $key, ?string $label, ?int $createdBy): \OpenCCK\Domain\Agent\Ban;
 
     /** @return list<\OpenCCK\Domain\Agent\Ban> active bans, oldest first */
     public function bans(): array;
@@ -83,14 +83,14 @@ interface ApprovalRepository {
     public function revokeGrants(string $prefix): int;
 
     /**
-     * A run with nobody to ask lacked a grant: it joins the pending list of its area (one list per area).
+     * A run with nobody to ask lacked a grant: it joins the pending list of its scope (one list per scope).
      *
      * spec: brief/scheduler.md#разрешения-задания
      */
-    public function noteNeed(string $area, int $memberId, string $key, string $label): void;
+    public function noteNeed(string $scope, int $memberId, string $key, string $label): void;
 
-    /** The pending list of an area; null — nothing is lacking. */
-    public function needs(string $area): ?GrantRequest;
+    /** The pending list of a scope; null — nothing is lacking. */
+    public function needs(string $scope): ?GrantRequest;
 
     public function findNeeds(int $id): ?GrantRequest;
 

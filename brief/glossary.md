@@ -28,7 +28,7 @@
 | В3 | Проекты, контексты и прочее | пройдена 2026-12-09 |
 | В4 | Работа: запуски, задания, делегирование | пройдена 2026-12-09 |
 | В5 | Агенты и сеть агентов | пройдена 2026-12-09 |
-| В6 | Что разрешено | не начата |
+| В6 | Что разрешено | пройдена 2026-12-09 |
 | В7 | Секреты и ключи | не начата |
 | В8 | Где исполняются команды | не начата |
 | В9 | Расширения | не начата |
@@ -79,6 +79,8 @@
 | G-15 | старые имена кода проектов и контекстов | code | `\bGlobalContext\b\|\bApi(?:Gateway\|Session\|Lists\|SocketHandler)\b\|\bCARD_MAX\b\|project->card\b` | |
 | G-16 | старые имена кода работы и делегирования | code | `\b(?:WorkerRunner\|WorkerTask\|WorkerReports?\|DelegationTask\|JobScheduler\|RunScheduler\|JobRuns\|OutgoingTask\|TaskProfile\|ConversationPlan)\b\|\brun_inbox\b\|\bdelegation_tasks\b` | |
 | G-17 | «агент сети», `neighbour` и старые имена кода сети агентов | spec, ru, en, code | `[Nn]eighbou?r\|[Аа]гент[а-яё]* сети(?![а-яё])\|\b(?:AgentRequests?\|AgentListeners\|ModelShares\|PostgresPeerModelShareRepository)\b` | `'neighbours'\|neighbours:\|from_neighbours` |
+| G-18 | старые префиксы ключей и имена кода разрешений | code | `\b(?:Permission::Admit\|ProjectPolicies\|RunAreas\|JobAreas)\b\|CommandPolicy\\Classification\|['"](?:area\|owners-area\|ssh-never\|machine-never\|file-write-never):` | |
+| G-19 | «правила команд», `/permissions` | spec, ru, en | `[Пп]равил[а-яё]* команд\|/permissions\b` | |
 
 Правило G-90 — связь словаря с кодом: для строки сущности, чья волна пройдена, класс из колонки «Английское имя»
 (первое имя в обратных кавычках) существует в коде, а его докблок содержит `spec:`.
@@ -211,29 +213,29 @@
 
 | № | Русское имя | Английское имя | Что это | Где описано | Сейчас в коде |
 |---|---|---|---|---|---|
-| П-1 | политика участника | member policy (`MemberPolicy`) | Инструменты и лимиты участника: роль плюс личные поправки | [Права участника](agent-loop.md#права-участника) | `ParticipantPolicy`, `principal_policies`, rights |
-| П-2 | политика проекта | `ProjectPolicy` | Инструменты и лимиты запусков в проекте | [Права проекта](participants.md#права-проекта) | `ProjectPolicies`, `project_policies` |
+| П-1 | политика участника | member policy (`MemberPolicy`) | Инструменты и лимиты участника: роль плюс личные поправки | [Права участника](agent-loop.md#политика-участника) | `ParticipantPolicy`, `principal_policies`, rights |
+| П-2 | политика проекта | `ProjectPolicy` | Инструменты и лимиты запусков в проекте | [Права проекта](participants.md#политика-проекта) | `ProjectPolicies`, `project_policies` |
 | П-3 | политика роли | role policy | Политика, которую роль даёт по умолчанию |  | нет |
 | П-4 | подтверждение | approval | Вызов инструмента, остановленный до решения человека | [Подтверждения и запреты](agent-loop.md#подтверждения-и-запреты) | `Approval`, `approvals`, `waiting_approval` |
 | П-5 | разрешение | grant | Запомненное «можно» для ключа действия: на раз, на беседу, навсегда, на область | [Разрешения навсегда](agent-loop.md#разрешения-навсегда) | `Grant`, `approval_grants`, `/permissions` |
 | П-6 | ключ действия | action key | Вид действия и его цель, по которым ищется разрешение |  | `key`, `GrantKeys` |
 | П-7 | запрос разрешений | `GrantRequest` | Одна карточка на все разрешения, которых не хватает заданию | [Разрешения задания](scheduler.md#разрешения-задания) | `GrantRequest`, `grant_requests` |
 | П-8 | запрет | ban | Запомненное «нельзя»; сильнее разрешения | [Запреты](agent-loop.md#запреты) | `Ban`, `approval_bans`, `/deny` |
-| П-9 | одобрение | `EntryApproval` (MCP); `ProposalDecision` (память) | Решение человека о состоянии объекта, а не о вызове |  | `approved_at`, approve, accept |
+| П-9 | одобрение | approval: entry approval (MCP, `McpEntry::$approvedAt`), proposal decision (память) | Решение человека о состоянии объекта, а не о вызове |  | `approved_at`, approve, accept |
 | П-10 | сопряжение | pairing (`pair…`; сейчас `admit…`) | Решение пустить незнакомца, машину или агента |  | `admit`, `Permission::Admit` |
-| П-11 | карточка решения | `DecisionCard` | Сообщение с кнопками, по которому человек принимает решение |  | `*Cards`, `card_chat_id`, `owner_cards` |
+| П-11 | карточка решения | decision card (классы `…Cards`: `McpEntryCards`, `MemoryCards`, `HostKeyCards`) | Сообщение с кнопками, по которому человек принимает решение |  | `*Cards`, `card_chat_id`, `owner_cards` |
 | П-12 | описание проекта | project brief | Текст о проекте, который идёт в контекст |  | `projects.card`, `Project::$card` |
 | П-13 | уровень доступа к проекту | `ProjectLevel` | Что участнику проекта можно: читать, писать, всё | [Доступ к проектам и передача](participants.md#доступ-к-проектам-и-передача) | `ProjectLevel`, `project_members.access` |
 | П-14 | класс опасности | `DangerClass` | Чтение, запись или необратимое действие |  | `DangerClass`, `Guard\Classification` |
 | П-15 | класс команды | `CommandClass` | Оценка команды оболочки классификатором |  | `CommandPolicy\Classification` (read / change / privileged / never) |
-| П-16 | политика команд | command policy (`CommandPolicy`) | Правила оценки команд SSH, CMD, PowerShell | brief/servers.md | `CommandPolicy`, `*CommandClassifier` |
+| П-16 | политика команд | command policy (пространство `OpenCCK\CommandPolicy`) | Правила оценки команд SSH, CMD, PowerShell | brief/servers.md | `CommandPolicy`, `*CommandClassifier` |
 | П-17 | действие наружу | outward action | Действие, результат которого видят другие люди |  | `OutwardActionClassifier` |
 | П-18 | лимит | limit | Заданная граница: ходы, токены, время, диск |  | `RunLimits`, `SandboxLimits`, `ContextLimits`, `ChannelLimits` |
 | П-19 | потолок (политики); потолок расхода | ceiling; spend cap | Граница, выше которой политику не поднять; предел расхода денег |  | `ceiling`, `SpendGuard`, cap |
-| П-20 | журнал команд | `CommandAudit` | Неизменяемая запись выполненных команд | brief/servers.md | `command_audit`, `CommandAuditRepository`, `AuditChain` |
+| П-20 | журнал команд | command audit (`CommandAuditRepository`, `AuditChain`) | Неизменяемая запись выполненных команд | brief/servers.md | `command_audit`, `CommandAuditRepository`, `AuditChain` |
 | П-21 | внешние данные | outside data | Отметка запуска: в него попали данные извне |  | `runs.outside`, `ReadsOutside` |
 | П-22 | недоверенные данные; рамка недоверенных данных | untrusted data; untrusted wrapper (`UntrustedWrapper` — без изменений) | Рамка, в которой модель получает чужой текст |  | `UntrustedWrapper` |
-| П-23 | охват разрешения | grant scope (`GrantScope`; в Hermes `scope` — охват правил чата, у нас это слово ещё у области памяти, поэтому только с уточнением) | На что распространяется разрешение или запрет: задание, проект |  | `area`, `JobAreas`, `RunAreas` |
+| П-23 | охват разрешения | grant scope (`GrantKeys::SCOPE`, `RunScopes`; в Hermes `scope` — охват правил чата, у нас это слово ещё у области памяти, поэтому только с уточнением) | На что распространяется разрешение или запрет: задание, проект |  | `area`, `JobAreas`, `RunAreas` |
 | П-24 | недопустимая команда | hardline command (как в Hermes) | Команда, которую классификатор не пропускает совсем |  | `never`, `ssh-never:` |
 
 ### Секреты и ключи (В7)

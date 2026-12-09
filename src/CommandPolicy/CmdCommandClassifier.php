@@ -60,40 +60,40 @@ final class CmdCommandClassifier {
         $this->rules = new WindowsRules($off);
     }
 
-    public function classify(string $command): Classification {
+    public function classify(string $command): CommandClass {
         $command = trim($command);
         if ($command === '') {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.pustaya_komanda'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.pustaya_komanda'));
         }
         if (mb_strlen($command) > self::MAX_LENGTH || str_contains($command, "\0")) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
         }
         $never = $this->rules->never($command);
         if ($never !== null) {
-            return new Classification(Classification::NEVER, $never);
+            return new CommandClass(CommandClass::HARDLINE, $never);
         }
         $raised = $this->rules->raises($command);
         if ($raised !== null) {
-            return new Classification(Classification::PRIVILEGED, $raised);
+            return new CommandClass(CommandClass::PRIVILEGED, $raised);
         }
         if (WindowsRules::remote($command)) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.windows.remote_path'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.windows.remote_path'));
         }
         if (preg_match('~[&|<>()^%!"@=;,`\r\n\x00-\x08\x0b\x0c\x0e-\x1f]~', $command) === 1) {
-            return new Classification(Classification::CHANGE, t('commandpolicy.command_classifier.sintaksis_obolochki_prochitat_komandu_ne'));
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.sintaksis_obolochki_prochitat_komandu_ne'));
         }
         $words = preg_split('~[ \t]+~', $command) ?: [];
         $spelled = strtolower($words[0] ?? '');
         $name = (string) preg_replace('~\.(exe|com)$~', '', $spelled);
         // a command of CMD itself spelled as a file runs whatever file of that name PATH holds
         if (!isset(self::READERS[$name]) || ($spelled !== $name && in_array($name, self::INTERNAL, true))) {
-            return new Classification(Classification::CHANGE, sprintf(t('commandpolicy.command_classifier.ne_v_spiske_chitayuschih_komand'), $words[0] ?? ''));
+            return new CommandClass(CommandClass::CHANGE, sprintf(t('commandpolicy.command_classifier.ne_v_spiske_chitayuschih_komand'), $words[0] ?? ''));
         }
         $refused = self::refused(array_slice($words, 1), self::READERS[$name]);
         if ($refused !== null) {
-            return new Classification(Classification::CHANGE, sprintf(t('commandpolicy.command_classifier.not_in_grammar'), $refused, $name));
+            return new CommandClass(CommandClass::CHANGE, sprintf(t('commandpolicy.command_classifier.not_in_grammar'), $refused, $name));
         }
-        return new Classification(Classification::READ, sprintf(t('commandpolicy.command_classifier.tolko_chitaet'), $name));
+        return new CommandClass(CommandClass::READ, sprintf(t('commandpolicy.command_classifier.tolko_chitaet'), $name));
     }
 
     /**

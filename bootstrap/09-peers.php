@@ -39,7 +39,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository $transcript
  * @var OpenCCK\App\Vault\Vault $vault
  * @var OpenCCK\App\Peer\ProjectWatch $projectWatch
- * @var OpenCCK\App\Service\ProjectPolicies $projectPolicies
+ * @var OpenCCK\App\Service\ProjectPolicy $projectPolicy
  * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\Infrastructure\Repository\PostgresGroupRepository $groupRepository
@@ -331,8 +331,8 @@ if ($a2aServer !== null) {
     $peerNetwork->onFinished($a2aServer->chainAnswered(...));
     // spec: brief/network.md#опознание-агентов-ключи-ecdsa — the extended card names the tools of the asking agent's own policy
     $a2aServer->useProjects($projectWatch);
-    // spec: brief/participants.md#права-проекта — a task of an agent in a project runs with the project's rights
-    $a2aServer->useProjectPolicies($projectPolicies, $projectRepository, $sandboxHolders);
+    // spec: brief/participants.md#политика-проекта — a task of an agent in a project runs with the project's rights
+    $a2aServer->useProjectPolicy($projectPolicy, $projectRepository, $sandboxHolders);
     $a2aServer->useStreams($placeStreams);
     // spec: brief/network.md#сообщения-агента-в-места — an agent writes only where the bot itself may: an approved
     //      group or the owner's private chat

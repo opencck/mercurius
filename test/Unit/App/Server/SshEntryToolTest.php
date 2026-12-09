@@ -93,7 +93,7 @@ final class SshEntryToolTest extends AsyncTestCase {
 
         self::assertTrue($result->isError);
         self::assertSame([], $this->ssh->calls);
-        self::assertStringStartsWith('ssh-never:', (string) $this->tool('run')->grantKey(['command' => 'rm -rf /']));
+        self::assertStringStartsWith('ssh-hardline:', (string) $this->tool('run')->grantKey(['command' => 'rm -rf /']));
     }
 
     public function testAFileIsReadAndWrittenThroughTheCommandOfTheProcess(): void {
@@ -115,7 +115,7 @@ final class SshEntryToolTest extends AsyncTestCase {
 
         self::assertTrue($result->isError);
         self::assertSame([], $this->ssh->calls);
-        self::assertStringStartsWith('file-write-never:project:2|web:', (string) $tool->grantKey(['path' => '/root/.ssh/authorized_keys', 'content' => 'k']));
+        self::assertStringStartsWith('file-write-hardline:project:2|web:', (string) $tool->grantKey(['path' => '/root/.ssh/authorized_keys', 'content' => 'k']));
     }
 
     public function testAProbeTakesOnlyAHostAndAPort(): void {

@@ -35,7 +35,7 @@ final class RoleCatalog {
     public function __construct(private readonly RoleRepository $roles) {}
 
     /**
-     * spec: brief/participants.md#права-проекта — a change of a role's permissions or template changes the rights of its holders
+     * spec: brief/participants.md#политика-проекта — a change of a role's permissions or template changes the rights of its holders
      *
      * @param \Closure(): void $listener
      */
@@ -144,7 +144,8 @@ final class RoleCatalog {
             case 'powers':
                 $permissions = [];
                 foreach (array_filter(array_map('trim', explode(',', $value))) as $permission) {
-                    $permissions[] = (Permission::tryFrom($permission) ?? throw new InvalidArgumentException(sprintf(t('roles.bad_power'), $permission, implode(', ', array_map(static fn(Permission $p): string => $p->value, Permission::cases())))))->value;
+                    // spec: brief/glossary.md#имена-хранения — the old word of pairing is still understood for one release
+                    $permissions[] = (Permission::tryFrom($permission === 'admit' ? Permission::Pair->value : $permission) ?? throw new InvalidArgumentException(sprintf(t('roles.bad_power'), $permission, implode(', ', array_map(static fn(Permission $p): string => $p->value, Permission::cases())))))->value;
                 }
                 break;
             default:

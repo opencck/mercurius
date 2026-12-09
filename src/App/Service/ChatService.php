@@ -36,6 +36,12 @@ final class ChatService implements MessageHandler {
     public const NOTHING_TO_STOP = 'chat.nothing_to_stop';
     public const NO_GRANTS = 'chat.no_grants';
     public const AGENT_OWNER_ONLY = 'chat.owner_only';
+    /**
+     * Old commands, still understood for one release: the list of grants was /permissions.
+     *
+     * spec: brief/glossary.md#имена-хранения
+     */
+    private const RENAMED_COMMANDS = ['/permissions' => '/grants'];
     public const PRIVATE_ONLY = 'chat.private_only';
     public const MEMORY_PRIVATE = 'chat.memory_private';
     public const SECRET_PRIVATE = 'chat.secret_private';
@@ -463,6 +469,11 @@ final class ChatService implements MessageHandler {
         $original = $message;
         // a command ends at any white space: "/claude\tcode" is the command /claude
         $command = $text === '' ? '' : strtolower((preg_split('~\s~u', $text, 2) ?: [''])[0]);
+        $renamed = self::RENAMED_COMMANDS[$command] ?? null;
+        if ($renamed !== null) {
+            $text = $renamed . substr($text, strlen($command));
+            $command = $renamed;
+        }
         if ($command === '/start') {
             // spec: brief/channels.md#особенности-мессенджера-в-промпте — Slack takes "/…" itself: commands go through /mercurius
             $this->reply($message, t(self::GREETING) . ($message->messenger === \Mercurius\Messenger\Slack\SlackMessenger::NAME ? "\n\n" . t('chat.slack_commands') : ''));
@@ -508,7 +519,7 @@ final class ChatService implements MessageHandler {
             $this->bans->command($member, trim(substr($text, strlen($command))), $message->chatId, $message->messageId);
             return;
         }
-        if ($command === '/permissions') {
+        if ($command === '/grants') {
             $argument = trim(substr($text, strlen($command)));
             if (!$member->isAgentOwner()) {
                 $this->reply($message, t(self::AGENT_OWNER_ONLY));

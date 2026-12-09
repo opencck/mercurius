@@ -87,7 +87,7 @@ final class ServerConsoleTest extends AsyncTestCase {
         $args = ['server' => 'web', 'command' => 'rm -rf /'];
 
         self::assertSame(DangerClass::Irreversible, $tool->danger($args));
-        self::assertStringStartsWith('ssh-never:v' . SshCommandClassifier::VERSION . ':web:', (string) $tool->grantKey($args));
+        self::assertStringStartsWith('ssh-hardline:v' . SshCommandClassifier::VERSION . ':web:', (string) $tool->grantKey($args));
         self::assertNotSame($tool->grantKey($args), $tool->grantKey(['server' => 'web', 'command' => 'rm -rf /home']));
         self::assertStringContainsString('ОПАСНО', $tool->describe($args));
     }

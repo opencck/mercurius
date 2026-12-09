@@ -23,8 +23,8 @@ enum Permission: string {
     case Projects = 'projects';
     /** own secrets in the vault */
     case Secrets = 'secrets';
-    /** decides on the cards of visitors */
-    case Admit = 'admit';
+    /** pairs: decides on the cards of visitors, whether they are let in */
+    case Pair = 'pair';
     /** sees the members and changes their role and settings, but not the owner's or their own */
     case Members = 'members';
     /** publishes to channels on behalf of the agent */

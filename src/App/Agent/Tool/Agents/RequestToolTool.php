@@ -34,11 +34,11 @@ final class RequestToolTool implements Tool, GrantKeyed, RequestsAccess {
         private readonly PolicyService $policies,
     ) {}
 
-    private ?\OpenCCK\App\Service\ProjectPolicies $projectRights = null;
+    private ?\OpenCCK\App\Service\ProjectPolicy $projectRights = null;
     private ?\OpenCCK\Domain\Repository\ProjectRepository $projects = null;
 
     /** spec: brief/network.md#участник-просит-инструмент — a run in a project works with the project's rights */
-    public function useProjects(\OpenCCK\App\Service\ProjectPolicies $rights, \OpenCCK\Domain\Repository\ProjectRepository $projects): void {
+    public function useProjects(\OpenCCK\App\Service\ProjectPolicy $rights, \OpenCCK\Domain\Repository\ProjectRepository $projects): void {
         $this->projectRights = $rights;
         $this->projects = $projects;
     }
@@ -115,8 +115,8 @@ final class RequestToolTool implements Tool, GrantKeyed, RequestsAccess {
 
     /** The project the run works in: its rights carry the context "project:<id>". */
     private function projectOf(ToolContext $context): ?\OpenCCK\Domain\Project\Project {
-        $area = $context->policy?->mcpContext;
-        if ($this->projects === null || $area === null || preg_match('/^project:(\d+)$/', $area, $m) !== 1) {
+        $scope = $context->policy?->mcpContext;
+        if ($this->projects === null || $scope === null || preg_match('/^project:(\d+)$/', $scope, $m) !== 1) {
             return null;
         }
         return $this->projects->find((int) $m[1]);

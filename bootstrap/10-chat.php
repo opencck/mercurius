@@ -93,7 +93,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\Infrastructure\Repository\PostgresPlaceStreamRepository $placeStreams
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectPolicyRepository $projectPolicyStore
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository $projectPrefs
- * @var OpenCCK\App\Service\ProjectPolicies $projectPolicies
+ * @var OpenCCK\App\Service\ProjectPolicy $projectPolicy
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectLinkRepository $projectLinks
  * @var OpenCCK\Infrastructure\Llm\ProviderRouter $llm
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
@@ -556,7 +556,7 @@ if ($sandbox !== null) {
 // spec: brief/models.md#усилие-мышления — /effort
 $chat->useEffort($effortCommands, $conversations);
 // spec: brief/participants.md#обзор-владельца-агента
-$chat->useOverview(new \OpenCCK\App\Service\AgentOwnerOverview($members, $projectRepository, $jobRepository, $policies, $approvalStore, $scheduler, $vault, $mailboxNames, $placeStreams, $projectPolicies));
+$chat->useOverview(new \OpenCCK\App\Service\AgentOwnerOverview($members, $projectRepository, $jobRepository, $policies, $approvalStore, $scheduler, $vault, $mailboxNames, $placeStreams, $projectPolicy));
 $chat->useStreams(new \OpenCCK\App\Peer\StreamCommands($placeStreams, $members, $logger, $projectRepository));
 // spec: brief/participants.md#экспорт-и-импорт-проекта — a project moves to another instance as a sealed file
 // spec: brief/connections.md#регистрация-машины — /machine
@@ -582,7 +582,7 @@ $chat->useProjectArchives(new \OpenCCK\App\Export\ProjectArchiveCommands(
         $mailboxNames,
         $vault,
         $projectLinks,
-        $projectPolicies,
+        $projectPolicy,
         $scheduler,
     ))->useHomeMessenger($homeMessenger),
     $projectRepository,

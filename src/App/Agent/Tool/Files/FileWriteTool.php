@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Server\ServerConsole;
-use OpenCCK\CommandPolicy\Classification;
+use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Agent\DangerClass;
 
@@ -63,7 +63,7 @@ final class FileWriteTool implements Tool, GrantKeyed {
         //       a saved grant does not let a page steer another content into the same file
         return sprintf(
             '%s:%s:%s:%s:%s',
-            $this->never($args) === null ? 'file-write' : 'file-write-never',
+            $this->never($args) === null ? 'file-write' : rtrim(\OpenCCK\App\Agent\GrantKeys::FILE_WRITE_HARDLINE, ':'),
             $server,
             $path,
             ($args['append'] ?? false) === true ? 'append' : 'write',
@@ -81,7 +81,7 @@ final class FileWriteTool implements Tool, GrantKeyed {
     /** @param array<string, mixed> $args why the place is on the "never" list; null — it is not */
     private function never(array $args): ?string {
         $class = $this->classifier->classify(self::command(Args::string($args, 'path') ?? '', ($args['append'] ?? false) === true));
-        return $class->class === Classification::NEVER ? $class->reason : null;
+        return $class->class === CommandClass::HARDLINE ? $class->reason : null;
     }
 
     private static function command(string $path, bool $append): string {
@@ -108,7 +108,7 @@ final class FileWriteTool implements Tool, GrantKeyed {
         $append = ($args['append'] ?? false) === true;
         $command = self::command($path, $append);
         $class = $this->classifier->classify($command);
-        if ($class->class === Classification::NEVER && !$context->approved) {
+        if ($class->class === CommandClass::HARDLINE && !$context->approved) {
             return ToolResult::error(sprintf(t('tool.file_write.syuda_pisat_nelzya_nikogda'), $class->reason));
         }
         [$ok, $text] = $this->console->runPrepared(
@@ -116,7 +116,7 @@ final class FileWriteTool implements Tool, GrantKeyed {
             $context->runId,
             Args::string($args, 'server') ?? '',
             sprintf(t('tool.file_write.file_bayt'), $append ? 'append' : 'write', $path, strlen($content)),
-            Classification::CHANGE,
+            CommandClass::CHANGE,
             $command,
             $content,
             60,

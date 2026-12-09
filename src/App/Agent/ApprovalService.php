@@ -30,7 +30,7 @@ use Revolt\EventLoop;
 use function Mercurius\I18n\t;
 
 /**
- * Approvals in the owner's private chat (presses "ap:<id>:a|g|d") and the list of saved grants (/permissions,
+ * Approvals in the owner's private chat (presses "ap:<id>:a|g|d") and the list of saved grants (/grants,
  * presses "pg:<id>:x" revoke one).
  *
  * Approvals in the owner's private chat: a card with the action shown in full (secrets masked), three buttons,
@@ -375,13 +375,13 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     }
 
     /**
-     * The grants a run with nobody to ask lacked, as one card: allow these to the area, allow the area everything, or
+     * The grants a run with nobody to ask lacked, as one card: allow these to the scope, allow the scope everything, or
      * refuse. Sent once per list.
      *
      * spec: brief/scheduler.md#разрешения-задания
      */
-    public function askNeeds(string $area, string $title): void {
-        $needs = $this->approvals->needs($area);
+    public function askNeeds(string $scope, string $title): void {
+        $needs = $this->approvals->needs($scope);
         $chat = AgentOwnerDirectory::chat($this->agentOwnerChatId);
         if ($needs === null || $needs->cardMessageId !== null) {
             return;
@@ -408,28 +408,28 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $this->messenger->answerCallback($callback->callbackId, t('agent.approval_service.uzhe_resheno'));
             return;
         }
-        // the grants of an area are given for that area and apply after outside data too: a job reads outside data by its nature
+        // the grants of a scope are given for that scope and apply after outside data too: a job reads outside data by its nature
         if ($choice === 'a') {
-            $this->approvals->addGrant($decided->memberId, 'area:' . $decided->area, null, true);
+            $this->approvals->addGrant($decided->memberId, GrantKeys::SCOPE . $decided->scope, null, true);
         } elseif ($choice === 'j') {
             foreach ($decided->items as $item) {
-                $this->approvals->addGrant($decided->memberId, $decided->area . '|' . $item['key'], null, true, sprintf('%s: %s', $decided->area, $item['label']));
+                $this->approvals->addGrant($decided->memberId, $decided->scope . '|' . $item['key'], null, true, sprintf('%s: %s', $decided->scope, $item['label']));
             }
         }
         $outcome = match ($choice) {
-            'a' => sprintf(t('agent.grants.needs_all_done'), $decided->area),
-            'j' => sprintf(t('agent.grants.needs_these_done'), count($decided->items), $decided->area),
+            'a' => sprintf(t('agent.grants.needs_all_done'), $decided->scope),
+            'j' => sprintf(t('agent.grants.needs_these_done'), count($decided->items), $decided->scope),
             default => t('agent.approval_service.otkazano_vladeltsem'),
         };
         $this->messenger->answerCallback($callback->callbackId, $choice === 'd' ? t('agent.approval_service.otkazano') : t('agent.approval_service.razresheno_i_zapomneno'));
         if ($decided->cardChatId !== null && $decided->cardMessageId !== null) {
             $this->messenger->edit($decided->cardChatId, $decided->cardMessageId, $outcome, buttons: []);
         }
-        $this->logger->info('Lacking grants decided', ['area' => $decided->area, 'choice' => $choice, 'items' => count($decided->items)]);
+        $this->logger->info('Lacking grants decided', ['scope' => $decided->scope, 'choice' => $choice, 'items' => count($decided->items)]);
     }
 
     /**
-     * "/permissions allow <job N | project N | server имя | tool имя> [outside]" — a grant for an area as a whole, by the
+     * "/grants allow <job N | project N | server имя | tool имя> [outside]" — a grant for a scope as a whole, by the
      * owner's own command; "outside" — it applies after outside data too.
      *
      * spec: brief/agent-loop.md#разрешения-навсегда
@@ -444,7 +444,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $name = trim(implode(' ', array_slice($parts, 1)));
         $key = match (true) {
             $name === '' => null,
-            in_array($kind, ['job', 'project'], true) && ctype_digit($name) => sprintf('area:%s:%d', $kind, (int) $name),
+            in_array($kind, ['job', 'project'], true) && ctype_digit($name) => GrantKeys::SCOPE . sprintf('%s:%d', $kind, (int) $name),
             $kind === 'server' => 'ssh-any:' . mb_strtolower($name),
             $kind === 'tool' && preg_match('~^[a-z0-9_]+$~', $name) === 1 => GrantKeys::any($name),
             default => null,
@@ -458,26 +458,26 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     }
 
     /**
-     * After a run of an area with nobody to ask: an area that goes on gets the card of what it lacked; an area that
+     * After a run of a scope with nobody to ask: a scope that goes on gets the card of what it lacked; a scope that
      * ended (a one-off job that ran) loses its grants and its list — there is nothing left to allow it.
      *
      * spec: brief/scheduler.md#разрешения-задания
      */
-    public function afterRun(bool $ended, string $area, string $title): void {
+    public function afterRun(bool $ended, string $scope, string $title): void {
         if (!$ended) {
-            $this->askNeeds($area, $title);
+            $this->askNeeds($scope, $title);
             return;
         }
-        $needs = $this->approvals->needs($area);
+        $needs = $this->approvals->needs($scope);
         if ($needs !== null) {
             $this->approvals->closeNeeds($needs->id, 'denied');
         }
-        $this->forgetArea($area);
+        $this->forgetArea($scope);
     }
 
     /** The grants of a job end with the job. */
-    public function forgetArea(string $area): int {
-        return $this->approvals->revokeGrants($area . '|') + $this->approvals->revokeGrants('area:' . $area);
+    public function forgetArea(string $scope): int {
+        return $this->approvals->revokeGrants($scope . '|') + $this->approvals->revokeGrants(GrantKeys::SCOPE . $scope);
     }
 
     private function continue(Approval $approval): void {

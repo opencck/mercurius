@@ -36,7 +36,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         'rename' => ProjectLevel::Write, 'goal' => ProjectLevel::Write, 'status' => ProjectLevel::Write, 'brief' => ProjectLevel::Write,
         'relation' => ProjectLevel::Read, 'activate' => ProjectLevel::Read, 'members' => ProjectLevel::Read,
         'share' => ProjectLevel::Full, 'unshare' => ProjectLevel::Read, 'transfer' => ProjectLevel::Owner,
-        // spec: brief/participants.md#права-проекта — members see the rights, only the owner of the project changes them
+        // spec: brief/participants.md#политика-проекта — members see the rights, only the owner of the project changes them
         'rights' => ProjectLevel::Read, 'grant_tool' => ProjectLevel::Owner, 'revoke_tool' => ProjectLevel::Owner, 'set_limit' => ProjectLevel::Owner,
         // spec: brief/scheduler.md#часовой-пояс-проекта — the clock of the project is its owner's to set
         'timezone' => ProjectLevel::Owner, 'quiet' => ProjectLevel::Owner,
@@ -65,7 +65,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
     ) {}
 
     private ?\OpenCCK\App\Peer\ProjectWatch $projectWatch = null;
-    private ?\OpenCCK\App\Service\ProjectPolicies $rights = null;
+    private ?\OpenCCK\App\Service\ProjectPolicy $rights = null;
     private ?\OpenCCK\Domain\Repository\ProjectPrefRepository $prefs = null;
     private ?\OpenCCK\Domain\Repository\ProjectSleepRepository $sleep = null;
     private ?\OpenCCK\Domain\Repository\ContextLimitRepository $limits = null;
@@ -211,8 +211,8 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         return ToolResult::ok(sprintf(t($turn === 'on' ? 'tool.project_edit.sleep_set_on' : 'tool.project_edit.sleep_set_off'), $project->name));
     }
 
-    /** spec: brief/participants.md#права-проекта */
-    public function useRights(\OpenCCK\App\Service\ProjectPolicies $rights): void {
+    /** spec: brief/participants.md#политика-проекта */
+    public function useRights(\OpenCCK\App\Service\ProjectPolicy $rights): void {
         $this->rights = $rights;
     }
 
@@ -278,7 +278,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
                 'member' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 100],
                 'access' => ['type' => 'string', 'enum' => ProjectLevel::GIVEN],
                 'tool' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 128],
-                'limit' => ['type' => 'string', 'enum' => \OpenCCK\App\Service\ProjectPolicies::LIMITS],
+                'limit' => ['type' => 'string', 'enum' => \OpenCCK\App\Service\ProjectPolicy::LIMITS],
                 'value' => ['type' => 'number', 'minimum' => 0],
                 'tokens' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10_000_000],
                 'percent' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 95],
