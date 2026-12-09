@@ -74,7 +74,7 @@ final class AgentImportTest extends AsyncTestCase {
 
     public function testAnArchiveIsPreparedThenAppliedAtTheStart(): void {
         $import = $this->import();
-        $archive = $this->archive("db.dump=DUMP|app.tar.gz=APP|workspace.tar.gz=WS|env=SECRETS_KEY=a2V5\nOTHER=1\n|commit=abc123\n");
+        $archive = $this->archive("db.dump=DUMP|app.tar.gz=APP|workspace.tar.gz=WS|env=SECRETS_MASTER_KEY=a2V5\nOTHER=1\n|commit=abc123\n");
 
         self::assertSame(['commit' => 'abc123', 'bytes' => 4], $import->prepare($archive, 'пароль владельца 1'));
         self::assertTrue($import->prepared());

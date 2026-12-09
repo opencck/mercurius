@@ -256,7 +256,7 @@ $recipients->useRecorder(static function (string $chat, ?string $thread, string 
 });
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($members, $messenger, $messageRelays, $homeMessenger, $sandbox, $peerNetwork, $recipients));
 // spec: brief/operations.md#второй-мессенджер-websocket-api — keys of members for the WebSocket API
-$apiKeys = new \OpenCCK\App\Api\ApiKeys(new \OpenCCK\Infrastructure\Repository\PostgresApiKeyRepository($db), $members);
+$wsApiKeys = new \OpenCCK\App\Api\WsApiKeys(new \OpenCCK\Infrastructure\Repository\PostgresApiKeyRepository($db), $members);
 /**
  * @var (\Closure(\DateTimeImmutable): list<array{peer: string, model: string, calls: int, tokens: int, usd: float}>)|null $givenUsage
  * @var \OpenCCK\App\Peer\Models\PeerModelProviders|null $peerModelProviders
@@ -292,7 +292,7 @@ $chat = new ChatService(
     new \OpenCCK\App\Service\RelayService($messageRelays, $members, $conversations, $runQueue, $messenger, $logger, $attachmentIntake = new \OpenCCK\App\Agent\Media\AttachmentIntake($messenger, $sandbox, $mediaSettings, $agentOwnerZone, logger: $logger, maxFile: $telegram->fileLimit, models: $mediaModels, prefs: $mediaPrefs, docs: $docsService), $policies),
     $attachmentIntake,
     $policies,
-    new \OpenCCK\App\Service\ApiKeyCommands($apiKeys, $members),
+    new \OpenCCK\App\Service\ApiKeyCommands($wsApiKeys, $members),
     new \OpenCCK\App\Service\PromptCommands($promptNotes, $evalScores),
 );
 $chat->useFeed($placeFeed);

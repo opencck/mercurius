@@ -37,7 +37,7 @@ use function Mercurius\I18n\t;
  *       the statement and the connection
  */
 final class SqlQueryTool implements Tool, GrantKeyed {
-    use \OpenCCK\App\Agent\Tool\WiderSecrets;
+    use \OpenCCK\App\Agent\Tool\SecretInheritance;
 
     public const NAME = 'sql_query';
     private const QUERY_MAX = 20_000;

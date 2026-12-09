@@ -10,7 +10,7 @@ namespace OpenCCK\App\Agent\Tool;
  *
  * spec: brief/skills-mcp.md#подстановка-секретов
  */
-trait WiderSecrets {
+trait SecretInheritance {
     /** @var (\Closure(string, ToolContext): ?string)|null */
     private ?\Closure $wider = null;
 

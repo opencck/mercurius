@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Infrastructure\Repository;
 
 use Amp\Postgres\PostgresLink;
-use OpenCCK\Domain\Machine\MachineDoorKey;
+use OpenCCK\Domain\Machine\DoorCredentials;
 use OpenCCK\Domain\Repository\MachineNetRepository;
 
 /**
@@ -53,7 +53,7 @@ final class PostgresMachineNetRepository implements MachineNetRepository {
         return is_int($id) ? $id : throw new \RuntimeException('door key not stored');
     }
 
-    public function key(int $id): ?MachineDoorKey {
+    public function key(int $id): ?DoorCredentials {
         return self::door($this->db->execute('SELECT ' . self::KEY . ' FROM machine_doors WHERE id = ?', [$id])->fetchRow() ?? []);
     }
 
@@ -77,7 +77,7 @@ final class PostgresMachineNetRepository implements MachineNetRepository {
 
     /**
      * @param iterable<array<string, mixed>> $rows
-     * @return list<MachineDoorKey>
+     * @return list<DoorCredentials>
      */
     private static function list(iterable $rows): array {
         $out = [];
@@ -91,7 +91,7 @@ final class PostgresMachineNetRepository implements MachineNetRepository {
     }
 
     /** @param array<string, mixed> $row */
-    private static function door(array $row): ?MachineDoorKey {
+    private static function door(array $row): ?DoorCredentials {
         [$id, $hash, $member, $context, $machine, $kind] = [$row['id'] ?? null, $row['hash'] ?? null, $row['member_id'] ?? null, $row['context'] ?? null, $row['machine_id'] ?? null, $row['kind'] ?? null];
         /** @var mixed $host */
         $host = $row['host'] ?? null;
@@ -104,7 +104,7 @@ final class PostgresMachineNetRepository implements MachineNetRepository {
         if (!is_int($id) || !is_string($hash) || !is_int($member) || !is_string($context) || !is_int($machine) || !is_string($kind)) {
             return null;
         }
-        return new MachineDoorKey(
+        return new DoorCredentials(
             $id,
             $hash,
             $member,

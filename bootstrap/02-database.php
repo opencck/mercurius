@@ -53,11 +53,11 @@ try {
 }
 // the vault key an import brought: the secrets of its dump are sealed by it
 $importedKey = \OpenCCK\App\Export\AgentImport::secretsKey(PATH_ROOT . '/storage');
-if ($importedKey !== null && $importedKey !== ($_ENV['SECRETS_KEY'] ?? null)) {
+if ($importedKey !== null && $importedKey !== ($_ENV['SECRETS_MASTER_KEY'] ?? null)) {
     SecretMasker::remember($importedKey);
     try {
-        $vaultSettings = VaultSettings::fromEnv(['SECRETS_KEY' => $importedKey] + $_ENV);
-        $logger->notice('The vault key of an imported archive is used instead of SECRETS_KEY');
+        $vaultSettings = VaultSettings::fromEnv(['SECRETS_MASTER_KEY' => $importedKey] + $_ENV);
+        $logger->notice('The vault key of an imported archive is used instead of SECRETS_MASTER_KEY');
     } catch (ConfigException $e) {
         $logger->error('The vault key of an imported archive is not valid', ['error' => $e->getMessage()]);
     }

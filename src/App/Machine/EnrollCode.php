@@ -13,7 +13,7 @@ use OpenCCK\Domain\Repository\MachineRepository;
  *
  * spec: brief/connections.md#регистрация-машины
  */
-final class EnrollCodes {
+final class EnrollCode {
     public const TTL = 900;
     /** live codes a member may hold at once */
     public const MAX_LIVE = 5;

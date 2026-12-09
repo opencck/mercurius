@@ -58,7 +58,7 @@ final class AgentExportTest extends AsyncTestCase {
             self::fake(...),
             ['host' => 'postgres', 'port' => 5432, 'user' => 'mercurius', 'password' => 'секрет базы', 'name' => 'mercurius'],
             $storage,
-            "SECRETS_KEY=abc\n",
+            "SECRETS_MASTER_KEY=abc\n",
             'deadbeef',
             static function (string $to, Cancellation $c): void {
                 file_put_contents($to, 'WORKSPACES');
@@ -70,7 +70,7 @@ final class AgentExportTest extends AsyncTestCase {
         self::assertStringStartsWith($storage . '/exports/mercurius-', $path);
         self::assertStringEndsWith(AgentExport::EXTENSION, $path);
         ArchiveCrypto::decrypt($path, $storage . '/opened', 'пароль владельца 1');
-        self::assertSame("DUMP|APPDATA|WORKSPACES|SECRETS_KEY=abc\n|deadbeef\n", file_get_contents($storage . '/opened'));
+        self::assertSame("DUMP|APPDATA|WORKSPACES|SECRETS_MASTER_KEY=abc\n|deadbeef\n", file_get_contents($storage . '/opened'));
         foreach (self::commands() as $command) {
             self::assertNotContains('секрет базы', $command, 'no password in a command line');
         }

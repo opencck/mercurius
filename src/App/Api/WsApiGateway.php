@@ -30,7 +30,7 @@ final class WsApiGateway {
 
     public function __construct(
         private readonly WebsocketMessenger $messenger,
-        public readonly ApiKeys $keys,
+        public readonly WsApiKeys $keys,
         private readonly Closure $messages,
         private readonly Closure $presses,
         /** @var (Closure(Member, string): ?list<array<string, mixed>>)|null the lists a client may ask for (projects, chats) */

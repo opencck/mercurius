@@ -25,7 +25,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/skills-mcp.md#ящики-участников-и-проектов — the host does not lead into an internal network, the card goes to whose secret is in the entry
  */
-final class MailEntryTool implements Tool, ReadsOutside, GrantKeyed, DecidedByMember {
+final class MailboxTool implements Tool, ReadsOutside, GrantKeyed, DecidedByMember {
     /** @param Closure(string): ?Member $keeper who keeps the mailboxes of a context */
     public function __construct(
         private readonly Tool $inner,

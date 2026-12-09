@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\App\Mail;
 
-use OpenCCK\App\Mail\MailEntries;
+use OpenCCK\App\Mail\Mailboxes;
 use OpenCCK\Domain\Mcp\McpServer;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
 use PHPUnit\Framework\TestCase;
@@ -15,12 +15,12 @@ use PHPUnit\Framework\TestCase;
  */
 final class MailEntriesTest extends TestCase {
     private InMemoryMcpServerRepository $servers;
-    private MailEntries $entries;
+    private Mailboxes $entries;
 
     protected function setUp(): void {
         $this->servers = new InMemoryMcpServerRepository();
         $sources = ['mail' => 'https://github.com/opencck/mercurius-mail-mcp', 'other' => 'https://example.com/mail.git'];
-        $this->entries = new MailEntries($this->servers, static fn(string $install): ?string => $sources[$install] ?? null);
+        $this->entries = new Mailboxes($this->servers, static fn(string $install): ?string => $sources[$install] ?? null);
     }
 
     /** @param list<string> $args */

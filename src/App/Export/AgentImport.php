@@ -114,7 +114,7 @@ final class AgentImport {
             // spec: brief/operations.md#экспорт-и-импорт-агента — the archive has no dependencies of the installed MCPs:
             //       the next start builds them again
             touch($this->storage . '/' . self::RESTORED_FLAG);
-            $key = self::variable((string) file_get_contents($pending . '/env'), 'SECRETS_KEY');
+            $key = self::variable((string) file_get_contents($pending . '/env'), 'SECRETS_MASTER_KEY');
             if ($key !== null && $key !== '') {
                 file_put_contents($this->storage . '/' . self::KEY_FILE, $key);
                 chmod($this->storage . '/' . self::KEY_FILE, 0600);
@@ -132,7 +132,7 @@ final class AgentImport {
         return ['dir' => $applied, 'commit' => $commit];
     }
 
-    /** The vault key an import brought: it wins over SECRETS_KEY of .env, the secrets of the dump are sealed by it. */
+    /** The vault key an import brought: it wins over SECRETS_MASTER_KEY of .env, the secrets of the dump are sealed by it. */
     public static function secretsKey(string $storage): ?string {
         $key = @file_get_contents($storage . '/' . self::KEY_FILE);
         return is_string($key) && trim($key) !== '' ? trim($key) : null;

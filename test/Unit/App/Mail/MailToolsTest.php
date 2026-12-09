@@ -11,8 +11,8 @@ use OpenCCK\App\Agent\Tool\Guard\AddressGuard;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Mail\MailEntries;
-use OpenCCK\App\Mail\MailEntryTool;
+use OpenCCK\App\Mail\Mailboxes;
+use OpenCCK\App\Mail\MailboxTool;
 use OpenCCK\App\Mail\MailTool;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
@@ -27,7 +27,7 @@ use OpenCCK\Test\Support\InMemoryMcpServerRepository;
  */
 final class MailToolsTest extends AsyncTestCase {
     private InMemoryMcpServerRepository $servers;
-    private MailEntries $entries;
+    private Mailboxes $entries;
     private Member $agentOwner;
     private Member $guest;
     /** @var list<array{string, array<string, mixed>}> tool and arguments of each call that reached a mailbox */
@@ -36,7 +36,7 @@ final class MailToolsTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->servers = new InMemoryMcpServerRepository();
-        $this->entries = new MailEntries($this->servers, static fn(string $install): ?string => $install === 'mail' ? 'https://github.com/opencck/mercurius-mail-mcp' : null);
+        $this->entries = new Mailboxes($this->servers, static fn(string $install): ?string => $install === 'mail' ? 'https://github.com/opencck/mercurius-mail-mcp' : null);
         $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $this->guest = new Member(5, MemberType::Human, Role::user(), 'Guest');
         foreach ([['member:5', 'work', 'mail.example.com'], ['member:5', 'lan', 'lan.local']] as [$context, $name, $host]) {
@@ -78,11 +78,11 @@ final class MailToolsTest extends AsyncTestCase {
         $this->called[] = [$tool, $args];
     }
 
-    private function entryTool(string $box, string $remote = 'mail_send'): MailEntryTool {
+    private function entryTool(string $box, string $remote = 'mail_send'): MailboxTool {
         $target = $this->entries->pick(5, null, $box);
         self::assertInstanceOf(\OpenCCK\App\Mail\MailTarget::class, $target);
         $guard = new AddressGuard(static fn(string $host): array => $host === 'lan.local' ? ['192.168.1.10'] : ['93.184.216.34']);
-        return new MailEntryTool($this->inner('mcp_' . $box . '_' . $remote, DangerClass::Irreversible), $remote, $target, $guard, fn(string $context): ?Member => $context === 'member:5' ? $this->guest : null);
+        return new MailboxTool($this->inner('mcp_' . $box . '_' . $remote, DangerClass::Irreversible), $remote, $target, $guard, fn(string $context): ?Member => $context === 'member:5' ? $this->guest : null);
     }
 
     public function testASendWaitsForTheKeeperOfTheMailbox(): void {

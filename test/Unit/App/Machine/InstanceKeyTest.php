@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Machine;
 
 use Amp\PHPUnit\AsyncTestCase;
-use OpenCCK\App\Machine\ServerKey;
+use OpenCCK\App\Machine\InstanceKey;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Test\Support\AgentStack;
 use OpenCCK\Test\Support\InMemorySecretRepository;
@@ -19,12 +19,12 @@ final class ServerKeyTest extends AsyncTestCase {
         $agentOwner = (new AgentStack(new ScriptedLlm([])))->members->ensureAgentOwner('telegram', '7', 'Owner');
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
 
-        $first = ServerKey::load($vault, $agentOwner);
-        $again = ServerKey::load($vault, $agentOwner);
+        $first = InstanceKey::load($vault, $agentOwner);
+        $again = InstanceKey::load($vault, $agentOwner);
 
         self::assertSame($first->fingerprint(), $again->fingerprint());
-        self::assertNotNull($vault->reveal(ServerKey::VAULT_NAME, $agentOwner));
-        self::assertSame('device-server-key', ServerKey::VAULT_NAME);
+        self::assertNotNull($vault->reveal(InstanceKey::VAULT_NAME, $agentOwner));
+        self::assertSame('device-server-key', InstanceKey::VAULT_NAME);
         self::assertNull($vault->reveal('a2a-identity-key', $agentOwner), 'the key of the network is not touched');
     }
 }

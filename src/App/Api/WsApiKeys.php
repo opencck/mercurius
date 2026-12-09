@@ -22,7 +22,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/gateway/platforms/api_server.py@e96221fa:L1413-L1433 (_check_auth) — a Bearer key,
  *      refused without it; hermes has one key of the owner, here a key per member, kept only as a hash
  */
-final class ApiKeys {
+final class WsApiKeys {
     public const PREFIX = 'mk_';
 
     /** @var list<Closure(int): void> */

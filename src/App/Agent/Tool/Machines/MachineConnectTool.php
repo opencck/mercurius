@@ -17,7 +17,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Machine\ConnectCommand;
 use OpenCCK\App\Machine\ConnectRelease;
-use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\App\Machine\EnrollCode;
 use OpenCCK\App\Service\HomeMessenger;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\MemberPolicy;
@@ -42,7 +42,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
     public const NAME = 'machine_connect';
 
     public function __construct(
-        private readonly EnrollCodes $codes,
+        private readonly EnrollCode $codes,
         private readonly ConversationRepository $conversations,
         private readonly MemberRepository $members,
         private readonly Messenger $messenger,
@@ -50,7 +50,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         /** the address of the agent (APP_URL); null — the entrance is off */
         private readonly ?string $server,
         /** the fingerprint of the server's key; null — no vault to keep the key in, the entrance is off */
-        private readonly ?string $serverKey,
+        private readonly ?string $instanceKey,
         private readonly ConnectRelease $release,
     ) {}
 
@@ -102,7 +102,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         if ($this->server === null) {
             return ToolResult::error(t('tool.machine_connect.no_url'));
         }
-        if ($this->serverKey === null) {
+        if ($this->instanceKey === null) {
             return ToolResult::error(t('tool.machine_connect.no_vault'));
         }
         $sender = $context->member;
@@ -119,14 +119,14 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         $os = Args::string($args, 'os') ?? 'linux';
         try {
             $code = $this->codes->issue($sender->id, $projectId, $meta->chatId, $meta->threadId === '' ? null : $meta->threadId);
-            $command = ConnectCommand::for($os, Args::string($args, 'arch') ?? 'amd64', $this->server, $this->serverKey, $code, $this->release);
+            $command = ConnectCommand::for($os, Args::string($args, 'arch') ?? 'amd64', $this->server, $this->instanceKey, $code, $this->release);
         } catch (\OverflowException) {
-            return ToolResult::error(sprintf(t('tool.machine_connect.too_many'), EnrollCodes::MAX_LIVE));
+            return ToolResult::error(sprintf(t('tool.machine_connect.too_many'), EnrollCode::MAX_LIVE));
         } catch (\InvalidArgumentException) {
             return ToolResult::error(t('tool.machine_connect.bad_server'));
         }
-        $until = gmdate('H:i', time() + EnrollCodes::TTL) . ' UTC';
-        $text = sprintf(t('tool.machine_connect.command'), $this->server, $this->serverKey, $until, $command, t('tool.machine_connect.shell_' . $os));
+        $until = gmdate('H:i', time() + EnrollCode::TTL) . ' UTC';
+        $text = sprintf(t('tool.machine_connect.command'), $this->server, $this->instanceKey, $until, $command, t('tool.machine_connect.shell_' . $os));
         $sent = $this->messenger->send(new OutgoingMessage($private[1], $text, parseMode: ParseMode::Markdown, disableLinkPreview: true));
         if (!$sent->success) {
             return ToolResult::error(t('tool.machine_connect.not_sent'));

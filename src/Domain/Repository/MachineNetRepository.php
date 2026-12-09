@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Domain\Repository;
 
-use OpenCCK\Domain\Machine\MachineDoorKey;
+use OpenCCK\Domain\Machine\DoorCredentials;
 
 /**
  * Directions a holder opened on a machine for a context, and the credentials of the machine door.
@@ -24,7 +24,7 @@ interface MachineNetRepository {
     /** @return int the number of the credentials */
     public function addKey(string $hash, int $memberId, string $context, int $machineId, string $kind, ?string $host, ?int $port, string $label, ?int $ttlSeconds): int;
 
-    public function key(int $id): ?MachineDoorKey;
+    public function key(int $id): ?DoorCredentials;
 
     public function revokeKey(int $id): bool;
 
@@ -33,10 +33,10 @@ interface MachineNetRepository {
     /**
      * Live credentials of a member, of one kind; null kind — every kind.
      *
-     * @return list<MachineDoorKey>
+     * @return list<DoorCredentials>
      */
     public function keysOf(int $memberId, ?string $kind = null): array;
 
-    /** @return list<MachineDoorKey> live credentials leading to a machine */
+    /** @return list<DoorCredentials> live credentials leading to a machine */
     public function keysTo(int $machineId): array;
 }

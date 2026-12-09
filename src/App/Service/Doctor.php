@@ -180,10 +180,10 @@ final class Doctor {
         $raw = fn(string $name): ?string => Env::raw($this->env, $name);
         $out = [];
         // spec: brief/connections.md#вход-клиента-без-мессенджеров — without a bot token and an owner id Telegram is off;
-        //       then the desktop entrance (APP_URL and SECRETS_KEY) or Slack has to reach the agent
+        //       then the desktop entrance (APP_URL and SECRETS_MASTER_KEY) or Slack has to reach the agent
         $telegramOff = $raw('TELEGRAM_BOT_TOKEN') === null && $raw('TELEGRAM_AGENT_OWNER_ID') === null;
         if ($telegramOff) {
-            $reachable = ($raw('APP_URL') !== null && $raw('SECRETS_KEY') !== null) || ($raw('SLACK_BOT_TOKEN') !== null && $raw('SLACK_APP_TOKEN') !== null);
+            $reachable = ($raw('APP_URL') !== null && $raw('SECRETS_MASTER_KEY') !== null) || ($raw('SLACK_BOT_TOKEN') !== null && $raw('SLACK_APP_TOKEN') !== null);
             $out[] = $reachable ? [self::OK, 'Telegram', t('service.doctor.telegram_off')] : [self::FAIL, 'Telegram', t('service.doctor.no_channel')];
         } else {
             $out[] = $raw('TELEGRAM_BOT_TOKEN') !== null && preg_match('~^\d+:[\w-]{30,}$~', (string) $raw('TELEGRAM_BOT_TOKEN')) === 1
@@ -225,7 +225,7 @@ final class Doctor {
                 $out[] = [self::FAIL, 'Vertex', $e->getMessage()];
             }
         }
-        $key = $raw('SECRETS_KEY');
+        $key = $raw('SECRETS_MASTER_KEY');
         $out[] = match (true) {
             $key === null => [self::WARN, t('service.doctor.hranilische_sekretov'), t('service.doctor.secrets_key_pust_sekrety_ssh')],
             strlen((string) base64_decode($key, true)) === 32 => [self::OK, t('service.doctor.hranilische_sekretov'), t('service.doctor.klyuch_32_bayta')],

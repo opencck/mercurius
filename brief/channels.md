@@ -375,7 +375,7 @@ polling переживает любую ошибку: пишет её в жур�
   или прокси `http(s)://`, `socks5://`, `socks5h://` (с логином и паролем). Приложение подключается само (пакет
   `connectors`), и с облачным Bot API, и с локальным сервером.
 - **Как приходят обновления** — `TELEGRAM_MODE`: `webhook` (по умолчанию, если задан `APP_URL`) или `polling`.
-  `APP_URL` при этом остаётся — он нужен сети агентов (карточка, вход `/a2a/ws`).
+  `APP_URL` при этом остаётся — он нужен сети агентов (карточка, точка входа `/a2a/ws`).
 - **Локальный сервер Bot API** — по желанию, по умолчанию выключен: профиль compose `telegram-api`
   (`COMPOSE_PROFILES=telegram-api`) и `TELEGRAM_API_URL=http://telegram-api:8081`; `TELEGRAM_API_ID` и
   `TELEGRAM_API_HASH` — с my.telegram.org. Образ собирается из официальных исходников `tdlib/telegram-bot-api` на

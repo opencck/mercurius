@@ -17,7 +17,7 @@ use function Mercurius\I18n\t;
  * author and the owner, and only by code that needs it at the moment of a call — the model never gets the value.
  *
  * spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — a secret is its own kind of record, kept encrypted, rights of its author and the
- *       owner; the master key is SECRETS_KEY in .env
+ *       owner; the master key is SECRETS_MASTER_KEY in .env
  */
 final class Vault {
     public const KINDS = ['password', 'private_key', 'token'];
@@ -37,7 +37,7 @@ final class Vault {
         private readonly ?\Closure $hidden = null,
     ) {
         if ($key !== null && strlen($key) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
-            throw new DomainException('SECRETS_KEY must be 32 bytes');
+            throw new DomainException('SECRETS_MASTER_KEY must be 32 bytes');
         }
         $this->key = $key;
     }

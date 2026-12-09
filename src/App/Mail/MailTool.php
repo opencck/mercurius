@@ -37,7 +37,7 @@ final class MailTool implements Tool, ReadsOutside, GrantKeyed, PreparesInConver
     public function __construct(
         private readonly string $remote,
         private readonly ToolDefinition $sample,
-        private readonly MailEntries $entries,
+        private readonly Mailboxes $entries,
         private readonly Closure $contextOf,
         private readonly Closure $toolOf,
     ) {}
@@ -82,7 +82,7 @@ final class MailTool implements Tool, ReadsOutside, GrantKeyed, PreparesInConver
 
     public function describe(array $args): string {
         $tool = $this->tool($args);
-        return $tool instanceof MailEntryTool ? $tool->describe(self::bare($args)) : $this->remote;
+        return $tool instanceof MailboxTool ? $tool->describe(self::bare($args)) : $this->remote;
     }
 
     public function decider(array $args): ?Member {

@@ -8,7 +8,7 @@ use Amp\NullCancellation;
 use OpenCCK\App\Agent\Tool\Machines\MachineConnectTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Machine\ConnectRelease;
-use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\App\Machine\EnrollCode;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
@@ -53,7 +53,7 @@ final class MachineConnectToolTest extends TestCase {
     }
 
     private function tool(?string $server = 'https://agent.example', ?string $key = self::KEY): MachineConnectTool {
-        return new MachineConnectTool(new EnrollCodes($this->machines), $this->conversations, $this->members, $this->messenger, 'telegram', $server, $key, new ConnectRelease('84e5892', null, []));
+        return new MachineConnectTool(new EnrollCode($this->machines), $this->conversations, $this->members, $this->messenger, 'telegram', $server, $key, new ConnectRelease('84e5892', null, []));
     }
 
     private function context(Member $sender, int $conversation): ToolContext {
@@ -99,7 +99,7 @@ final class MachineConnectToolTest extends TestCase {
         self::assertStringNotContainsString('--code', $sends[1][2], 'the group gets only a notice');
         // the code is bound to the project and to the chat where it was asked
         $code = $this->codeIn($sends[0][2]);
-        self::assertSame(['memberId' => $this->roman->id, 'projectId' => 5, 'chatId' => '-100', 'threadId' => '7'], (new EnrollCodes($this->machines))->spend($code));
+        self::assertSame(['memberId' => $this->roman->id, 'projectId' => 5, 'chatId' => '-100', 'threadId' => '7'], (new EnrollCode($this->machines))->spend($code));
     }
 
     public function testGivingACodeIsIrreversibleAndGrantedPerContext(): void {
@@ -120,21 +120,21 @@ final class MachineConnectToolTest extends TestCase {
         self::assertTrue($noUrl->isError);
         self::assertStringContainsString('APP_URL', $noUrl->content);
         self::assertTrue($noVault->isError);
-        self::assertStringContainsString('SECRETS_KEY', $noVault->content);
+        self::assertStringContainsString('SECRETS_MASTER_KEY', $noVault->content);
         self::assertSame([], $this->sends());
     }
 
     public function testASixthLiveCodeIsRefused(): void {
         $conversation = $this->conversations->openConversation($this->agentOwner->id, 'telegram', '42');
         $tool = $this->tool();
-        for ($i = 0; $i < EnrollCodes::MAX_LIVE; $i++) {
+        for ($i = 0; $i < EnrollCode::MAX_LIVE; $i++) {
             self::assertFalse($tool->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->agentOwner, $conversation))->isError);
         }
 
         $sixth = $tool->execute(['os' => 'linux', 'arch' => 'amd64', 'context' => 'member:1'], $this->context($this->agentOwner, $conversation));
 
         self::assertTrue($sixth->isError);
-        self::assertCount(EnrollCodes::MAX_LIVE, $this->sends());
+        self::assertCount(EnrollCode::MAX_LIVE, $this->sends());
     }
 
     public function testWithoutThePermissionTheCodeIsNotGiven(): void {

@@ -18,10 +18,10 @@ use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Api\WsApiGateway;
-use OpenCCK\App\Api\ApiKeys;
+use OpenCCK\App\Api\WsApiKeys;
 use OpenCCK\App\Machine\DeviceChat;
-use OpenCCK\App\Machine\DeviceEntrance;
-use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\App\Machine\DeviceEndpoint;
+use OpenCCK\App\Machine\EnrollCode;
 use OpenCCK\App\Machine\HandshakeLimiter;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Domain\Machine\Machine;
@@ -55,16 +55,16 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $machines = new InMemoryMachineRepository();
-        $codes = new EnrollCodes($machines);
+        $codes = new EnrollCode($machines);
         $this->hub = new MachineHub();
-        $serverKey = DeviceKey::generate();
+        $instanceKey = DeviceKey::generate();
         $chat = new DeviceChat($members, $machines, new NullLogger());
         $wsMessenger = new WebsocketMessenger();
         // something waits in the private chat before the device connects, as the news of its sign-in does
         $wsMessenger->send(new \Mercurius\Messenger\OutgoingMessage('ws:p' . $agentOwner->id, 'waiting'));
         $chat->useGateway(new WsApiGateway(
             $wsMessenger,
-            new ApiKeys(new InMemoryApiKeyRepository(), $members),
+            new WsApiKeys(new InMemoryApiKeyRepository(), $members),
             function (IncomingMessage $m): void {
                 $this->messages[] = $m;
             },
@@ -95,13 +95,13 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
         $address = $this->http->getServers()[0]->getAddress();
         self::assertInstanceOf(InternetAddress::class, $address);
         $base = 'http://127.0.0.1:' . $address->getPort();
-        $entrance = new DeviceEntrance($machines, $codes, $this->hub, $serverKey, Handshake::audience($base), new Policy(),
+        $entrance = new DeviceEndpoint($machines, $codes, $this->hub, $instanceKey, Handshake::audience($base), new Policy(),
             static fn(int $id): bool => $id === $agentOwner->id, static fn(Machine $m) => null, static fn(Machine $m) => null, new NullLogger(), chat: $chat);
         $acceptor->inner = $client->inner = new DeviceSocketHandler($entrance, $this->hub, new HandshakeLimiter(), new Policy(), new NullLogger(), chat: $chat);
 
         $ws = connect((new WebsocketHandshake('ws://127.0.0.1:' . $address->getPort() . '/connect/ws'))->withHeader('Sec-WebSocket-Protocol', Handshake::SUBPROTOCOL));
         $device = DeviceKey::generate();
-        $ready = $this->signIn($ws, $device, $serverKey, Handshake::audience($base), $codes->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::ROLE_CHAT));
+        $ready = $this->signIn($ws, $device, $instanceKey, Handshake::audience($base), $codes->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::ROLE_CHAT));
         self::assertSame('ready', $ready['type'] ?? null);
         self::assertIsString($ready['device'] ?? null);
         $id = (int) $ready['device'];

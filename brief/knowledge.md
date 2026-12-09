@@ -89,7 +89,7 @@
 | Как подключить модели Google по ключу | [hermes-agent](../docs/notes/hermes-agent.md) (дополнение о провайдерах `gemini` и `vertex`), [gemini-api-cli](../docs/notes/gemini-api-cli.md) (запросы, ошибки, повторы) |
 | Как подключить подписку Google | [hermes-antigravity-agy](../docs/notes/hermes-antigravity-agy.md) (конструкция «процесс на вызов»), [hermes-antigravity-subscription](../docs/notes/hermes-antigravity-subscription.md) (факты о свежем `agy`), [hermes-claude-subscription-directsdk](../docs/notes/hermes-claude-subscription-directsdk.md) (исходный образец схемы) |
 | Инструменты медиа Gemini | [gemini-api-cli](../docs/notes/gemini-api-cli.md) |
-| Как подключить Kimi по ключу API | [kimi-api](../docs/notes/kimi-api.md) (адреса, мышление, ошибки), [hermes-agent](../docs/notes/hermes-agent.md) (дополнение о Kimi и Moonshot), [kimi-code](../docs/notes/kimi-code.md) (разбор `/models`, схемы) |
+| Как подключить Kimi по ключу провайдера | [kimi-api](../docs/notes/kimi-api.md) (адреса, мышление, ошибки), [hermes-agent](../docs/notes/hermes-agent.md) (дополнение о Kimi и Moonshot), [kimi-code](../docs/notes/kimi-code.md) (разбор `/models`, схемы) |
 | Как подключить подписку Kimi Code | [kimi-api](../docs/notes/kimi-api.md) (условия подписки, ошибки квоты), [kimi-code](../docs/notes/kimi-code.md) (квота `/usages`, регионы, чего не берём) |
 | Как устроить скиллы, MCP и самоулучшение | [hermes-agent-memory-skills](../docs/notes/hermes-agent-memory-skills.md), [claude-cookbooks](../docs/notes/claude-cookbooks.md) |
 | Как версионировать промпты и ограничивать расходы | [claude-cookbooks](../docs/notes/claude-cookbooks.md) (`CMA_prompt_versioning_and_rollback`, `CMA_cap_session_spend`) |

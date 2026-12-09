@@ -18,7 +18,7 @@ final class DoctorTest extends AsyncTestCase {
             'TELEGRAM_BOT_TOKEN' => '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
             'TELEGRAM_AGENT_OWNER_ID' => '42',
             'OPENROUTER_API_KEY' => 'sk-or-v1-secretvalue',
-            'SECRETS_KEY' => base64_encode(str_repeat('k', 32)),
+            'SECRETS_MASTER_KEY' => base64_encode(str_repeat('k', 32)),
             'APP_URL' => 'https://bot.example',
             'TELEGRAM_WEBHOOK_SECRET' => 'hook-secret',
             'AGENT_OWNER_TIMEZONE' => 'Europe/Moscow',
@@ -82,7 +82,7 @@ final class DoctorTest extends AsyncTestCase {
         $text = self::results([
             'TELEGRAM_BOT_TOKEN' => 'not-a-token',
             'TELEGRAM_AGENT_OWNER_ID' => '@owner',
-            'SECRETS_KEY' => 'short',
+            'SECRETS_MASTER_KEY' => 'short',
             'APP_URL' => 'https://bot.example',
             'AGENT_OWNER_TIMEZONE' => 'Mars/Olympus',
             'QUIET_HOURS' => 'ночью',
@@ -90,7 +90,7 @@ final class DoctorTest extends AsyncTestCase {
 
         foreach ([
             '❌ Токен бота', '❌ Владелец', '❌ Модели: нужен OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_BEARER_TOKEN_BEDROCK, GEMINI_API_KEY или VERTEX_CREDENTIALS',
-            '❌ Хранилище секретов: SECRETS_KEY — 32 байта', '❌ Telegram: APP_URL задан, а TELEGRAM_WEBHOOK_SECRET пуст',
+            '❌ Хранилище секретов: SECRETS_MASTER_KEY — 32 байта', '❌ Telegram: APP_URL задан, а TELEGRAM_WEBHOOK_SECRET пуст',
             '❌ Часовой пояс: AGENT_OWNER_TIMEZONE не распознан', '⚠️ Тихие часы',
         ] as $line) {
             self::assertStringContainsString($line, $text);
@@ -100,7 +100,7 @@ final class DoctorTest extends AsyncTestCase {
 
     /** spec: brief/connections.md#вход-клиента-без-мессенджеров */
     public function testWithoutTelegramTheDesktopEntranceMustWork(): void {
-        $off = self::results(['OPENROUTER_API_KEY' => 'k', 'SECRETS_KEY' => base64_encode(str_repeat('k', 32)), 'APP_URL' => 'https://bot.example']);
+        $off = self::results(['OPENROUTER_API_KEY' => 'k', 'SECRETS_MASTER_KEY' => base64_encode(str_repeat('k', 32)), 'APP_URL' => 'https://bot.example']);
         self::assertStringContainsString('✅ Telegram: ' . \Mercurius\I18n\t('service.doctor.telegram_off'), $off);
         self::assertStringNotContainsString('❌ Токен бота', $off);
         self::assertStringNotContainsString('❌ Владелец', $off);

@@ -9,7 +9,7 @@ use Amp\Http\Server\Request;
 use Amp\Http\Server\RequestHandler;
 use Amp\Http\Server\Response;
 use Amp\Socket\InternetAddress;
-use OpenCCK\App\Api\MiniAppEntrance;
+use OpenCCK\App\Api\MiniAppEndpoint;
 
 /**
  * POST /web/telegram — the Mini App asks for a code with its initData. The body is small and read with a cap; the
@@ -21,7 +21,7 @@ use OpenCCK\App\Api\MiniAppEntrance;
 final class MiniAppHandler implements RequestHandler {
     private const MAX_BODY = 8192;
 
-    public function __construct(private readonly MiniAppEntrance $entrance) {}
+    public function __construct(private readonly MiniAppEndpoint $entrance) {}
 
     public function handleRequest(Request $request): Response {
         $request->getBody()->increaseSizeLimit(self::MAX_BODY);

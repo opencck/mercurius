@@ -28,7 +28,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
-use OpenCCK\Domain\Machine\MachineDoorKey;
+use OpenCCK\Domain\Machine\DoorCredentials;
 use OpenCCK\Domain\Repository\MachineNetRepository;
 use OpenCCK\Domain\Repository\MachineRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -200,7 +200,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
         $out = $lines === [] ? sprintf(t('tool.machine_net.no_directions'), $machine->name) : sprintf(t('tool.machine_net.directions'), $machine->name) . "\n" . implode("\n", $lines);
         foreach ($this->net->keysOf($sender->id) as $key) {
             if ($key->machineId === $machine->id && $key->context === $ctx) {
-                $out .= "\n" . ($key->kind === MachineDoorKey::ROUTE
+                $out .= "\n" . ($key->kind === DoorCredentials::ROUTE
                     ? sprintf(t('tool.machine_net.route_line'), $key->label)
                     : sprintf(t('tool.machine_net.forward_line'), self::forwardName($key->label), $key->host ?? '', $key->port ?? 0, date('H:i', $key->expiresAt ?? time())));
             }
@@ -213,12 +213,12 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
         $name = 'MACHINE_' . $machine->id . '_ROUTE';
         // one route per machine and context: the secret is shared there, so every older one goes, whoever made it
         foreach ($this->net->keysTo($machine->id) as $old) {
-            if ($old->kind === MachineDoorKey::ROUTE && $old->context === $ctx) {
+            if ($old->kind === DoorCredentials::ROUTE && $old->context === $ctx) {
                 $this->net->revokeKey($old->id);
             }
         }
         $password = bin2hex(random_bytes(32));
-        $id = $this->net->addKey(hash('sha256', $password), $sender->id, $ctx, $machine->id, MachineDoorKey::ROUTE, null, null, $name, null);
+        $id = $this->net->addKey(hash('sha256', $password), $sender->id, $ctx, $machine->id, DoorCredentials::ROUTE, null, null, $name, null);
         try {
             ($this->storeSecret)($name, sprintf('socks5h://%s%d:%s@%s:%d', MachineDoor::LOGIN_PREFIX, $id, $password, $this->doorHost, $this->doorPort), $sender, $project);
         } catch (Throwable $e) {
@@ -238,13 +238,13 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
         }
         $minutes = max(1, min(self::MINUTES_MAX, $minutes));
         $name = substr((string) preg_replace('~[^a-z0-9._-]+~', '-', strtolower($machine->name)), 0, 40) . '-' . $port;
-        foreach ($this->net->keysOf($context->member->id, MachineDoorKey::FORWARD) as $old) {
+        foreach ($this->net->keysOf($context->member->id, DoorCredentials::FORWARD) as $old) {
             if (self::forwardName($old->label) === $name) {
                 return ToolResult::error(sprintf(t('tool.machine_net.forward_exists'), $name));
             }
         }
         $password = bin2hex(random_bytes(32));
-        $id = $this->net->addKey(hash('sha256', $password), $context->member->id, $ctx, $machine->id, MachineDoorKey::FORWARD, $host, $port, $name, $minutes * 60);
+        $id = $this->net->addKey(hash('sha256', $password), $context->member->id, $ctx, $machine->id, DoorCredentials::FORWARD, $host, $port, $name, $minutes * 60);
         try {
             $opened = $this->sandbox->forwardOpen(SandboxTool::holderOf($context), $limits, $name, $host, $port, $minutes * 60, ['host' => $this->doorHost, 'port' => $this->doorPort, 'login' => MachineDoor::LOGIN_PREFIX . $id, 'password' => $password], $context->cancellation);
         } catch (SandboxFailure $e) {
@@ -261,7 +261,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
             if ($key->machineId !== $machine->id) {
                 continue;
             }
-            if ($key->kind === MachineDoorKey::FORWARD && self::forwardName($key->label) === $name) {
+            if ($key->kind === DoorCredentials::FORWARD && self::forwardName($key->label) === $name) {
                 $this->net->revokeKey($key->id);
                 $relay = substr($key->label, strlen($name) + 1);
                 $limits = $context->policy?->sandbox;
@@ -270,7 +270,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
                 }
                 return ToolResult::ok(sprintf(t('tool.machine_net.closed'), $name));
             }
-            if ($key->kind === MachineDoorKey::ROUTE && $key->label === $name) {
+            if ($key->kind === DoorCredentials::ROUTE && $key->label === $name) {
                 $this->net->revokeKey($key->id);
                 ($this->removeSecret)($name, $context->member, $project);
                 return ToolResult::ok(sprintf(t('tool.machine_net.closed'), $name));

@@ -33,7 +33,7 @@ use function Mercurius\I18n\t;
  *       card; profiles keep logins
  */
 final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall, NeedsService, \OpenCCK\App\Agent\Tool\PreparesInConversation, \OpenCCK\App\Agent\Tool\DecidedByMember, \OpenCCK\App\Agent\Tool\LongRunning {
-    use \OpenCCK\App\Agent\Tool\WiderSecrets;
+    use \OpenCCK\App\Agent\Tool\SecretInheritance;
 
     /** set by the code when the call works in the profiles of another member (a project of theirs); a model cannot set it */
     private const HOLDER = 'holder';

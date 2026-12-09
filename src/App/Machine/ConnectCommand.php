@@ -16,14 +16,14 @@ final class ConnectCommand {
     private const REPO = 'github.com/opencck/mercurius-connect';
 
     /** @throws \InvalidArgumentException a value that is not what it should be: nothing unexpected reaches a shell */
-    public static function for(string $os, string $arch, string $server, string $serverKey, string $code, ConnectRelease $release): string {
+    public static function for(string $os, string $arch, string $server, string $instanceKey, string $code, ConnectRelease $release): string {
         if (!in_array($os, ['linux', 'macos', 'windows'], true) || !in_array($arch, ['amd64', 'arm64'], true)
             || preg_match('#^https?://[A-Za-z0-9.\-:\[\]]+(/[A-Za-z0-9._~/\-]*)?$#', $server) !== 1
-            || preg_match('/^SHA256:[0-9a-f]{64}$/', $serverKey) !== 1
+            || preg_match('/^SHA256:[0-9a-f]{64}$/', $instanceKey) !== 1
             || preg_match('/^[A-Z2-7]{32}$/', $code) !== 1) {
             throw new \InvalidArgumentException('connect command: unexpected value');
         }
-        $join = sprintf("join --server '%s' --server-key '%s' --code '%s'", $server, $serverKey, $code);
+        $join = sprintf("join --server '%s' --server-key '%s' --code '%s'", $server, $instanceKey, $code);
         $target = ($os === 'macos' ? 'darwin' : $os) . '-' . $arch;
         $sum = $release->sha256[$target] ?? null;
         if ($release->version === null || $sum === null) {

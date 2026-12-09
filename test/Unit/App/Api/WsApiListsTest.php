@@ -9,7 +9,7 @@ use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Api\WsApiGateway;
-use OpenCCK\App\Api\ApiKeys;
+use OpenCCK\App\Api\WsApiKeys;
 use OpenCCK\App\Api\WsApiLists;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
@@ -37,7 +37,7 @@ final class WsApiListsTest extends AsyncTestCase {
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $this->projects = new InMemoryProjectRepository();
-        $keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
+        $keys = new WsApiKeys(new InMemoryApiKeyRepository(), $this->members);
         $this->gateway = new WsApiGateway(new WebsocketMessenger(), $keys, static fn(IncomingMessage $m) => null, static fn(IncomingCallback $c) => null, (new WsApiLists($this->projects))(...));
     }
 

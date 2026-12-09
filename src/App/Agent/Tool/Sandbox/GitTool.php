@@ -38,7 +38,7 @@ use function Mercurius\I18n\t;
  * spec: brief/agent-loop.md#секреты-маскирование-и-вызовы-с-секретом — a call with a secret is always a card with the pair secret + address
  */
 final class GitTool extends SandboxTool implements GrantKeyed {
-    use \OpenCCK\App\Agent\Tool\WiderSecrets;
+    use \OpenCCK\App\Agent\Tool\SecretInheritance;
 
     public const NAME = 'git';
     /** reads of the repository: no card; ls-remote talks to a server and is not one */

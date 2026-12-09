@@ -22,7 +22,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Machine\Machine;
-use OpenCCK\Domain\Machine\MachineDoorKey;
+use OpenCCK\Domain\Machine\DoorCredentials;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryMachineNetRepository;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
@@ -127,11 +127,11 @@ final class MachineNetToolTest extends AsyncTestCase {
         self::assertStringContainsString($name, $result->content);
         self::assertMatchesRegularExpression('~^socks5h://d\d+:[0-9a-f]{64}@app:1081$~', $this->secrets[$name] ?? '');
         self::assertStringNotContainsString(substr($this->secrets[$name], 10, 40), $result->content, 'the password stays out of the answer');
-        self::assertCount(1, $this->net->keysOf($this->agentOwner->id, MachineDoorKey::ROUTE));
+        self::assertCount(1, $this->net->keysOf($this->agentOwner->id, DoorCredentials::ROUTE));
 
         // a new route replaces the old credentials
         $this->call($args);
-        self::assertCount(1, $this->net->keysOf($this->agentOwner->id, MachineDoorKey::ROUTE));
+        self::assertCount(1, $this->net->keysOf($this->agentOwner->id, DoorCredentials::ROUTE));
     }
 
     public function testAForwardNeedsAnOpenDirection(): void {
@@ -155,14 +155,14 @@ final class MachineNetToolTest extends AsyncTestCase {
         self::assertStringContainsString('.machines/desk-5432.sock', $result->content);
         $forward = array_values($this->sandbox->forwards)[0];
         self::assertSame(['desk-5432', 'db.corp', 5432, 1800, 'app', 1081], [$forward['name'], $forward['host'], $forward['port'], $forward['ttl'], $forward['door']['host'], $forward['door']['port']]);
-        self::assertCount(1, $this->net->keysOf($this->agentOwner->id, MachineDoorKey::FORWARD));
+        self::assertCount(1, $this->net->keysOf($this->agentOwner->id, DoorCredentials::FORWARD));
 
         $close = $this->prepare(['action' => 'close', 'machine' => 'desk', 'name' => 'desk-5432']);
         self::assertIsArray($close);
         $closed = $this->call($close);
         self::assertFalse($closed->isError, $closed->content);
         self::assertSame([], $this->sandbox->forwards);
-        self::assertSame([], $this->net->keysOf($this->agentOwner->id, MachineDoorKey::FORWARD));
+        self::assertSame([], $this->net->keysOf($this->agentOwner->id, DoorCredentials::FORWARD));
     }
 
     public function testABadHostIsRefusedBeforeTheCard(): void {

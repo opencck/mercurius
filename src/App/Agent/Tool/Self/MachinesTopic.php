@@ -21,7 +21,7 @@ final class MachinesTopic {
     public function __construct(
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
-        /** the setting the entrance lacks (APP_URL, SECRETS_KEY); null — it is on */
+        /** the setting the entrance lacks (APP_URL, SECRETS_MASTER_KEY); null — it is on */
         private readonly ?string $off,
     ) {}
 

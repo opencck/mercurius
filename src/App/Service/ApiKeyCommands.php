@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Service;
 
-use OpenCCK\App\Api\ApiKeys;
+use OpenCCK\App\Api\WsApiKeys;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Repository\MemberRepository;
 
@@ -18,7 +18,7 @@ use function Mercurius\I18n\t;
  */
 final class ApiKeyCommands {
     public function __construct(
-        private readonly ApiKeys $keys,
+        private readonly WsApiKeys $keys,
         private readonly MemberRepository $members,
     ) {}
 

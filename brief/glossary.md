@@ -29,7 +29,7 @@
 | В4 | Работа: запуски, задания, делегирование | пройдена 2026-12-09 |
 | В5 | Агенты и сеть агентов | пройдена 2026-12-09 |
 | В6 | Что разрешено | пройдена 2026-12-09 |
-| В7 | Секреты и ключи | не начата |
+| В7 | Секреты и ключи | пройдена 2026-12-09 |
 | В8 | Где исполняются команды | не начата |
 | В9 | Расширения | не начата |
 | В10 | Модели и провайдеры | не начата |
@@ -81,6 +81,7 @@
 | G-17 | «агент сети», `neighbour` и старые имена кода сети агентов | spec, ru, en, code | `[Nn]eighbou?r\|[Аа]гент[а-яё]* сети(?![а-яё])\|\b(?:AgentRequests?\|AgentListeners\|ModelShares\|PostgresPeerModelShareRepository)\b` | `'neighbours'\|neighbours:\|from_neighbours` |
 | G-18 | старые префиксы ключей и имена кода разрешений | code | `\b(?:Permission::Admit\|ProjectPolicies\|RunAreas\|JobAreas)\b\|CommandPolicy\\Classification\|['"](?:area\|owners-area\|ssh-never\|machine-never\|file-write-never):` | |
 | G-19 | «правила команд», `/permissions` | spec, ru, en | `[Пп]равил[а-яё]* команд\|/permissions\b` | |
+| G-20 | старые имена секретов, ключей и точек входа | spec, ru, en, code | `\b(?:MailEntries\|MailEntryTool\|ServerKey\|ApiKeys\|EnrollCodes\|MachineDoorKey\|WiderSecrets\|DeviceEntrance\|MiniAppEntrance\|SECRETS_KEY)\b` | |
 
 Правило G-90 — связь словаря с кодом: для строки сущности, чья волна пройдена, класс из колонки «Английское имя»
 (первое имя в обратных кавычках) существует в коде, а его докблок содержит `spec:`.
@@ -251,7 +252,7 @@
 | К-7 | ключ хоста SSH | `SshHostKey` | Запомненный ключ сервера SSH |  | `SshHostKey`, `ssh_host_keys` |
 | К-8 | ключ экземпляра | `InstanceKey` | Ключ, которым экземпляр подтверждает себя устройствам |  | `ServerKey` |
 | К-9 | ключ устройства | `DeviceKey` | Ключ машины или клиента для рабочего стола | [Протокол](connections.md#протокол) | `DeviceKey` |
-| К-10 | ключ WebSocket API | `WsApiKey` | Ключ клиента WebSocket API |  | `ApiKeys`, `api_keys`, `/apikey` |
+| К-10 | ключ WebSocket API | `WsApiKeys` | Ключ клиента WebSocket API |  | `ApiKeys`, `api_keys`, `/apikey` |
 | К-11 | ключ провайдера | provider key | Ключ провайдера моделей |  | `*_API_KEY` |
 | К-12 | код подключения | `EnrollCode` | Одноразовый код подключения устройства | [Регистрация машины](connections.md#регистрация-машины) | `EnrollCodes`, `machine_codes` |
 | К-13 | учётные данные двери | `DoorCredentials` | Логин и пароль двери машины |  | `MachineDoorKey`, `machine_doors` |

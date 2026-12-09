@@ -10,7 +10,7 @@ use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Api\WsApiGateway;
-use OpenCCK\App\Api\ApiKeys;
+use OpenCCK\App\Api\WsApiKeys;
 use OpenCCK\App\Service\ApiKeyCommands;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
@@ -27,7 +27,7 @@ use OpenCCK\Test\Support\RecordingConnection;
  */
 final class WsApiGatewayTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
-    private ApiKeys $keys;
+    private WsApiKeys $keys;
     private Member $agentOwner;
     /** @var list<IncomingMessage> */
     private array $messages = [];
@@ -38,7 +38,7 @@ final class WsApiGatewayTest extends AsyncTestCase {
         parent::setUp();
         $this->members = new InMemoryMemberRepository();
         $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
-        $this->keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
+        $this->keys = new WsApiKeys(new InMemoryApiKeyRepository(), $this->members);
     }
 
     private function gateway(WebsocketMessenger $messenger): WsApiGateway {

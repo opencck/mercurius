@@ -27,7 +27,7 @@ use Psr\Log\LoggerInterface;
  * ref: references/hermes-agent/gateway/pairing.py@e96221f:L29-L37 — short-lived pairing codes with attempt limits;
  *      here the code is long and random, the limit is on handshakes per address
  */
-final class DeviceEntrance {
+final class DeviceEndpoint {
     /** machines of one member waiting for the owner */
     public const MAX_PENDING = 5;
 
@@ -38,9 +38,9 @@ final class DeviceEntrance {
      */
     public function __construct(
         private readonly MachineRepository $machines,
-        private readonly EnrollCodes $codes,
+        private readonly EnrollCode $codes,
         private readonly MachineHub $hub,
-        private readonly DeviceKey $serverKey,
+        private readonly DeviceKey $instanceKey,
         private readonly string $audience,
         private readonly Policy $policy,
         private readonly Closure $isAgentOwner,
@@ -68,7 +68,7 @@ final class DeviceEntrance {
                 return null;
             }
             try {
-                $pending = Handshake::challenge($hello, $this->serverKey, $this->audience, $this->policy);
+                $pending = Handshake::challenge($hello, $this->instanceKey, $this->audience, $this->policy);
             } catch (ProtocolError $e) {
                 if ($e->reason === 'version') {
                     return $this->deny($transport, 'version', 'protocol version not supported', Session::CLOSE_VERSION, $address);
@@ -82,7 +82,7 @@ final class DeviceEntrance {
             if ($auth === null) {
                 return null;
             }
-            if (!Handshake::verifyAuth($auth, $pending, $this->serverKey->fingerprint(), $this->audience)) {
+            if (!Handshake::verifyAuth($auth, $pending, $this->instanceKey->fingerprint(), $this->audience)) {
                 return $this->deny($transport, 'auth', 'the signature of the device does not verify', Session::CLOSE_DENIED, $address);
             }
             $hello = $pending->hello;

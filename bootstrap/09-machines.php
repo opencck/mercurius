@@ -10,13 +10,13 @@ declare(strict_types=1);
  */
 
 use OpenCCK\App\Machine\ConnectRelease;
-use OpenCCK\App\Machine\DeviceEntrance;
-use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\App\Machine\DeviceEndpoint;
+use OpenCCK\App\Machine\EnrollCode;
 use OpenCCK\App\Machine\HandshakeLimiter;
 use OpenCCK\App\Machine\MachineCards;
 use OpenCCK\App\Machine\MachineCommands;
 use OpenCCK\App\Machine\MachineHub;
-use OpenCCK\App\Machine\ServerKey;
+use OpenCCK\App\Machine\InstanceKey;
 use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
 
 /**
@@ -45,7 +45,7 @@ $machineRepository = new PostgresMachineRepository($db);
 $machineHub = new MachineHub();
 $machineCards = new MachineCards($machineRepository, $machineHub, $members, $messenger, $agentOwnerDirectory, $logger);
 $machineCommands = new MachineCommands($machineRepository, $machineHub);
-$enrollCodes = new EnrollCodes($machineRepository);
+$enrollCode = new EnrollCode($machineRepository);
 $devicePolicy = new \Mercurius\Device\Policy();
 
 // spec: brief/connections.md#регистрация-машины — the entrance is there only with the agent's address (the audience of
@@ -54,14 +54,14 @@ $machineServerKey = null;
 /** @var string|null $machinesOff why machines cannot connect; null — they can */
 $machinesOff = match (true) {
     $config->appUrl === null || $config->appUrl === '' => 'APP_URL',
-    !$vault->enabled() => 'SECRETS_KEY',
+    !$vault->enabled() => 'SECRETS_MASTER_KEY',
     default => null,
 };
 if ($machinesOff === null) {
     try {
-        $machineServerKey = ServerKey::load($vault, $agentOwnerDirectory->member() ?? $configAgentOwner);
+        $machineServerKey = InstanceKey::load($vault, $agentOwnerDirectory->member() ?? $configAgentOwner);
     } catch (\Throwable $e) {
-        $machinesOff = 'SECRETS_KEY';
+        $machinesOff = 'SECRETS_MASTER_KEY';
         $logger->warning('The key of the machine entrance is not available', ['error' => $e::class]);
     }
 }
@@ -77,9 +77,9 @@ $deviceHandler = null;
 // spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients (role "chat"); the gateway comes in 11-http
 $deviceChat = new \OpenCCK\App\Machine\DeviceChat($members, $machineRepository, $logger);
 if ($machineServerKey !== null && $config->appUrl !== null) {
-    $deviceEntrance = new DeviceEntrance(
+    $deviceEndpoint = new DeviceEndpoint(
         $machineRepository,
-        $enrollCodes,
+        $enrollCode,
         $machineHub,
         $machineServerKey,
         \Mercurius\Device\Handshake::audience($config->appUrl),
@@ -91,7 +91,7 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         release: $connectRelease,
         chat: $deviceChat,
     );
-    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEntrance, $machineHub, new HandshakeLimiter(), $devicePolicy, $logger, chat: $deviceChat);
+    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEndpoint, $machineHub, new HandshakeLimiter(), $devicePolicy, $logger, chat: $deviceChat);
 }
 
 // spec: brief/connections.md#сеть-через-машину — the SOCKS5 door of the sandbox to the network of machines, with
@@ -112,7 +112,7 @@ if ($deviceHandler !== null) {
 
 if ($connectRelease !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineConnectTool(
-        $enrollCodes,
+        $enrollCode,
         $conversations,
         $members,
         $messenger,

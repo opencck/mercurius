@@ -17,7 +17,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/skills-mcp.md#ящики-участников-и-проектов
  */
-final class MailEntries {
+final class Mailboxes {
     public const SOURCE = '~^https://github\.com/opencck/mercurius-mail-mcp(?:\.git)?/?$~i';
     private const CODE = '~^/workspace/mcp/([a-z0-9][a-z0-9_]{0,23})/~';
 

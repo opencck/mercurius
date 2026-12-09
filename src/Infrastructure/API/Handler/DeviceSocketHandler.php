@@ -16,7 +16,7 @@ use Mercurius\Device\Handshake;
 use Mercurius\Device\Policy;
 use Mercurius\Device\ProtocolError;
 use OpenCCK\App\Machine\DeviceChat;
-use OpenCCK\App\Machine\DeviceEntrance;
+use OpenCCK\App\Machine\DeviceEndpoint;
 use OpenCCK\App\Machine\HandshakeLimiter;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Domain\Machine\Machine;
@@ -32,7 +32,7 @@ use Psr\Log\LoggerInterface;
  */
 final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHandler {
     public function __construct(
-        private readonly DeviceEntrance $entrance,
+        private readonly DeviceEndpoint $entrance,
         private readonly MachineHub $hub,
         private readonly HandshakeLimiter $limiter,
         private readonly Policy $policy,

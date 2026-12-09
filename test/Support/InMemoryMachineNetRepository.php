@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Support;
 
-use OpenCCK\Domain\Machine\MachineDoorKey;
+use OpenCCK\Domain\Machine\DoorCredentials;
 use OpenCCK\Domain\Repository\MachineNetRepository;
 
 final class InMemoryMachineNetRepository implements MachineNetRepository {
     /** @var array<string, array{machine: int, context: string, host: string, port: int}> */
     public array $directions = [];
-    /** @var array<int, MachineDoorKey> */
+    /** @var array<int, DoorCredentials> */
     public array $keys = [];
     /** what time it is for the keys; null — now */
     public ?int $now = null;
@@ -42,11 +42,11 @@ final class InMemoryMachineNetRepository implements MachineNetRepository {
 
     public function addKey(string $hash, int $memberId, string $context, int $machineId, string $kind, ?string $host, ?int $port, string $label, ?int $ttlSeconds): int {
         $id = count($this->keys) + 1;
-        $this->keys[$id] = new MachineDoorKey($id, $hash, $memberId, $context, $machineId, $kind, $host, $port, $label, $ttlSeconds === null ? null : $this->time() + $ttlSeconds, false);
+        $this->keys[$id] = new DoorCredentials($id, $hash, $memberId, $context, $machineId, $kind, $host, $port, $label, $ttlSeconds === null ? null : $this->time() + $ttlSeconds, false);
         return $id;
     }
 
-    public function key(int $id): ?MachineDoorKey {
+    public function key(int $id): ?DoorCredentials {
         return $this->keys[$id] ?? null;
     }
 
@@ -55,23 +55,23 @@ final class InMemoryMachineNetRepository implements MachineNetRepository {
         if ($k === null || $k->revoked) {
             return false;
         }
-        $this->keys[$id] = new MachineDoorKey($k->id, $k->hash, $k->memberId, $k->context, $k->machineId, $k->kind, $k->host, $k->port, $k->label, $k->expiresAt, true);
+        $this->keys[$id] = new DoorCredentials($k->id, $k->hash, $k->memberId, $k->context, $k->machineId, $k->kind, $k->host, $k->port, $k->label, $k->expiresAt, true);
         return true;
     }
 
     public function setLabel(int $id, string $label): void {
         $k = $this->keys[$id] ?? null;
         if ($k !== null) {
-            $this->keys[$id] = new MachineDoorKey($k->id, $k->hash, $k->memberId, $k->context, $k->machineId, $k->kind, $k->host, $k->port, $label, $k->expiresAt, $k->revoked);
+            $this->keys[$id] = new DoorCredentials($k->id, $k->hash, $k->memberId, $k->context, $k->machineId, $k->kind, $k->host, $k->port, $label, $k->expiresAt, $k->revoked);
         }
     }
 
     public function keysOf(int $memberId, ?string $kind = null): array {
-        return array_values(array_filter($this->keys, fn(MachineDoorKey $k): bool => $k->memberId === $memberId && ($kind === null || $k->kind === $kind) && $k->live($this->time())));
+        return array_values(array_filter($this->keys, fn(DoorCredentials $k): bool => $k->memberId === $memberId && ($kind === null || $k->kind === $kind) && $k->live($this->time())));
     }
 
     public function keysTo(int $machineId): array {
-        return array_values(array_filter($this->keys, fn(MachineDoorKey $k): bool => $k->machineId === $machineId && $k->live($this->time())));
+        return array_values(array_filter($this->keys, fn(DoorCredentials $k): bool => $k->machineId === $machineId && $k->live($this->time())));
     }
 
     private function time(): int {

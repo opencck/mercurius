@@ -9,7 +9,7 @@ namespace OpenCCK\Domain\Machine;
  *
  * spec: brief/connections.md#сеть-через-машину
  */
-final class MachineDoorKey {
+final class DoorCredentials {
     public const ROUTE = 'route';
     public const FORWARD = 'forward';
 

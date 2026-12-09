@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Api;
 
 use Mercurius\Device\DeviceKey;
-use OpenCCK\App\Api\MiniAppEntrance;
-use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\App\Api\MiniAppEndpoint;
+use OpenCCK\App\Machine\EnrollCode;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
@@ -38,8 +38,8 @@ final class MiniAppEntranceTest extends TestCase {
         $this->machines = new InMemoryMachineRepository();
     }
 
-    private function entrance(): MiniAppEntrance {
-        return new MiniAppEntrance(self::TOKEN, $this->members, new EnrollCodes($this->machines), $this->machines, 'SHA256:' . str_repeat('5', 64), fn(): int => $this->now);
+    private function entrance(): MiniAppEndpoint {
+        return new MiniAppEndpoint(self::TOKEN, $this->members, new EnrollCode($this->machines), $this->machines, 'SHA256:' . str_repeat('5', 64), fn(): int => $this->now);
     }
 
     private function member(): Member {
@@ -72,7 +72,7 @@ final class MiniAppEntranceTest extends TestCase {
         $person = $this->member();
         $key = DeviceKey::generate();
 
-        [$status, $body] = (new MiniAppEntrance(self::TOKEN, $this->members, $codes = new EnrollCodes($this->machines), $this->machines, 'SHA256:' . str_repeat('5', 64), fn(): int => $this->now))
+        [$status, $body] = (new MiniAppEndpoint(self::TOKEN, $this->members, $codes = new EnrollCode($this->machines), $this->machines, 'SHA256:' . str_repeat('5', 64), fn(): int => $this->now))
             ->handle(json_encode(['init_data' => self::SAMPLE, 'key' => $key->publicKey], JSON_THROW_ON_ERROR), '203.0.113.1');
 
         self::assertSame(200, $status);
@@ -99,7 +99,7 @@ final class MiniAppEntranceTest extends TestCase {
     public function testInitDataServesOnce(): void {
         $this->member();
         $entrance = $this->entrance();
-        $once = static fn(MiniAppEntrance $e): int => $e->handle(json_encode(['init_data' => self::SAMPLE, 'key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR), '203.0.113.1')[0];
+        $once = static fn(MiniAppEndpoint $e): int => $e->handle(json_encode(['init_data' => self::SAMPLE, 'key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR), '203.0.113.1')[0];
         self::assertSame(200, $once($entrance));
         self::assertSame(401, $once($entrance), 'the same initData again');
     }
@@ -120,7 +120,7 @@ final class MiniAppEntranceTest extends TestCase {
         $first = $this->ask(self::sign(['auth_date' => (string) self::SIGNED_AT, 'query_id' => 'a', 'user' => '{"id":279058397,"first_name":"V"}']))[1]['code'];
         $this->ask(self::sign(['auth_date' => (string) self::SIGNED_AT, 'query_id' => 'b', 'user' => '{"id":279058397,"first_name":"V"}']));
         self::assertIsString($first);
-        self::assertNull((new EnrollCodes($this->machines))->spend($first, Machine::ROLE_CHAT));
+        self::assertNull((new EnrollCode($this->machines))->spend($first, Machine::ROLE_CHAT));
     }
 
     public function testRequestsAreLimitedPerAddress(): void {

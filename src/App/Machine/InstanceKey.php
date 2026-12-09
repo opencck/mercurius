@@ -15,7 +15,7 @@ use OpenCCK\Domain\Entity\Member;
  *
  * spec: brief/connections.md#рукопожатие-и-опознание-устройства
  */
-final class ServerKey {
+final class InstanceKey {
     public const VAULT_NAME = 'device-server-key';
 
     public static function load(Vault $vault, Member $agentOwner): DeviceKey {

@@ -77,7 +77,7 @@ final class ChatService implements MessageHandler {
         private readonly ?\OpenCCK\App\Agent\Media\AttachmentIntake $intake = null,
         private readonly ?\OpenCCK\App\Service\PolicyService $policies = null,
         /** keys of the WebSocket API; null — no such channel */
-        private readonly ?ApiKeyCommands $apiKeys = null,
+        private readonly ?ApiKeyCommands $wsApiKeys = null,
         /** versions of the notes to the prompt; null — no self-improvement */
         private readonly ?PromptCommands $prompt = null,
     ) {}
@@ -757,12 +757,12 @@ final class ChatService implements MessageHandler {
             $this->reply($message, $member->isAgentOwner() ? $this->prompt->handle(substr($text, strlen($command))) : t(self::AGENT_OWNER_ONLY));
             return;
         }
-        if ($command === '/apikey' && $this->apiKeys !== null) {
+        if ($command === '/apikey' && $this->wsApiKeys !== null) {
             // spec: brief/operations.md#второй-мессенджер-websocket-api — a key is shown once, so only in the private chat
             $this->reply($message, match (true) {
                 !$member->isAgentOwner() => t(self::AGENT_OWNER_ONLY),
                 !$message->isPrivateChat => t(self::SECRET_PRIVATE),
-                default => $this->apiKeys->handle(substr($text, strlen($command))),
+                default => $this->wsApiKeys->handle(substr($text, strlen($command))),
             });
             return;
         }

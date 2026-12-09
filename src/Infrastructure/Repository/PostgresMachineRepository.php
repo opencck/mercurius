@@ -70,14 +70,14 @@ final class PostgresMachineRepository implements MachineRepository {
 
     public function addCode(string $hash, int $memberId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void {
         $this->db->execute(
-            "INSERT INTO machine_codes (hash, member_id, project_id, chat_id, thread_id, expires_at, role, fingerprint, source) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?), ?, ?, ?)",
+            "INSERT INTO enroll_codes (hash, member_id, project_id, chat_id, thread_id, expires_at, role, fingerprint, source) VALUES (?, ?, ?, ?, ?, now() + make_interval(secs => ?), ?, ?, ?)",
             [$hash, $memberId, $projectId, $chatId, $threadId, $ttlSeconds, $role, $fingerprint, $source],
         );
     }
 
     public function peekCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int {
         $row = $this->db->execute(
-            'SELECT member_id FROM machine_codes WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now()',
+            'SELECT member_id FROM enroll_codes WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now()',
             [$hash, $role, $fingerprint ?? ''],
         )->fetchRow();
         return isset($row['member_id']) && is_int($row['member_id']) ? $row['member_id'] : null;
@@ -85,7 +85,7 @@ final class PostgresMachineRepository implements MachineRepository {
 
     public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array {
         $row = $this->db->execute(
-            'UPDATE machine_codes SET used_at = now() WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now() RETURNING member_id, project_id, chat_id, thread_id',
+            'UPDATE enroll_codes SET used_at = now() WHERE hash = ? AND role = ? AND (fingerprint IS NULL OR fingerprint = ?) AND used_at IS NULL AND expires_at > now() RETURNING member_id, project_id, chat_id, thread_id',
             [$hash, $role, $fingerprint ?? ''],
         )->fetchRow();
         if ($row === null || !isset($row['member_id']) || !is_int($row['member_id']) || !isset($row['chat_id']) || !is_string($row['chat_id'])) {
@@ -100,11 +100,11 @@ final class PostgresMachineRepository implements MachineRepository {
     }
 
     public function dropCodes(int $memberId, string $role, string $source): void {
-        $this->db->execute('DELETE FROM machine_codes WHERE member_id = ? AND role = ? AND source = ? AND used_at IS NULL', [$memberId, $role, $source]);
+        $this->db->execute('DELETE FROM enroll_codes WHERE member_id = ? AND role = ? AND source = ? AND used_at IS NULL', [$memberId, $role, $source]);
     }
 
     public function liveCodesOf(int $memberId, string $role = Machine::ROLE_MACHINE): int {
-        $row = $this->db->execute('SELECT count(*)::int AS n FROM machine_codes WHERE member_id = ? AND role = ? AND used_at IS NULL AND expires_at > now()', [$memberId, $role])->fetchRow();
+        $row = $this->db->execute('SELECT count(*)::int AS n FROM enroll_codes WHERE member_id = ? AND role = ? AND used_at IS NULL AND expires_at > now()', [$memberId, $role])->fetchRow();
         return isset($row['n']) && is_int($row['n']) ? $row['n'] : 0;
     }
 

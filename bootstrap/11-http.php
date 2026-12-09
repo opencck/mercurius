@@ -27,7 +27,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var 262144|28000000 $a2aFrameMax
  * @var Amp\Websocket\Parser\Rfc6455ParserFactory $a2aParser
  * @var OpenCCK\App\Peer\A2aServer|null $a2aServer
- * @var OpenCCK\App\Api\ApiKeys $apiKeys
+ * @var OpenCCK\App\Api\WsApiKeys $wsApiKeys
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\App\Service\EffortCommands $effortCommands
@@ -73,7 +73,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
  * @var OpenCCK\App\Machine\DeviceChat $deviceChat
  * @var Mercurius\Device\DeviceKey|null $machineServerKey
- * @var OpenCCK\App\Machine\EnrollCodes $enrollCodes
+ * @var OpenCCK\App\Machine\EnrollCode $enrollCode
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\App\Machine\MachineHub $machineHub
@@ -368,7 +368,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\UnavailableToolsTool($tools, s
 )));
 
 // spec: brief/operations.md#второй-мессенджер-websocket-api — members with a key talk to the agent over WebSocket
-$wsApiGateway = new \OpenCCK\App\Api\WsApiGateway($wsMessenger, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
+$wsApiGateway = new \OpenCCK\App\Api\WsApiGateway($wsMessenger, $wsApiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
     $dispatcher->dispatchCallback($c);
 }, (new \OpenCCK\App\Api\WsApiLists($projectRepository))(...));
 $wsApiSocket = new \OpenCCK\Infrastructure\API\Handler\WsApiSocketHandler($wsApiGateway);
@@ -402,10 +402,10 @@ if (strtolower($webUrl) !== 'off' && $webAppUrl !== '') {
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — the Mini App asks for a code with the initData Telegram
 //       signed; only with Telegram on and the device entrance working
 if ($telegram->enabled && $deviceHandler !== null && $machineServerKey !== null) {
-    $routes[] = ['POST', '/web/telegram', new \OpenCCK\Infrastructure\API\Handler\MiniAppHandler(new \OpenCCK\App\Api\MiniAppEntrance(
+    $routes[] = ['POST', '/web/telegram', new \OpenCCK\Infrastructure\API\Handler\MiniAppHandler(new \OpenCCK\App\Api\MiniAppEndpoint(
         $telegram->token(),
         $members,
-        $enrollCodes,
+        $enrollCode,
         $machineRepository,
         $machineServerKey->fingerprint(),
         static fn(): int => time(),

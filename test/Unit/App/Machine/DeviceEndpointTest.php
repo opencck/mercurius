@@ -10,8 +10,8 @@ use Mercurius\Device\DeviceKey;
 use Mercurius\Device\Handshake;
 use Mercurius\Device\Policy;
 use OpenCCK\App\Machine\DeviceChat;
-use OpenCCK\App\Machine\DeviceEntrance;
-use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\App\Machine\DeviceEndpoint;
+use OpenCCK\App\Machine\EnrollCode;
 use OpenCCK\App\Machine\HandshakeLimiter;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Domain\Machine\Machine;
@@ -35,7 +35,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
 
     private static ?DeviceKey $server = null;
     private InMemoryMachineRepository $repo;
-    private EnrollCodes $codes;
+    private EnrollCode $codes;
     private MachineHub $hub;
     /** @var list<Machine> */
     private array $pending = [];
@@ -51,7 +51,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->repo = new InMemoryMachineRepository();
-        $this->codes = new EnrollCodes($this->repo);
+        $this->codes = new EnrollCode($this->repo);
         $this->hub = new MachineHub();
         $this->pending = [];
         $this->connected = [];
@@ -60,8 +60,8 @@ final class DeviceEntranceTest extends AsyncTestCase {
     /** whether the entrance serves desktop clients */
     private bool $servesChat = true;
 
-    private function entrance(): DeviceEntrance {
-        return new DeviceEntrance(
+    private function entrance(): DeviceEndpoint {
+        return new DeviceEndpoint(
             $this->repo,
             $this->codes,
             $this->hub,
@@ -251,7 +251,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
     }
 
     public function testPendingMachinesOfAMemberAreCapped(): void {
-        for ($i = 0; $i < DeviceEntrance::MAX_PENDING; $i++) {
+        for ($i = 0; $i < DeviceEndpoint::MAX_PENDING; $i++) {
             $this->repo->add(self::MEMBER, null, 'm' . $i, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], Machine::PENDING, 'c', null);
         }
         $code = $this->codes->issue(self::MEMBER, null, 'c', null);

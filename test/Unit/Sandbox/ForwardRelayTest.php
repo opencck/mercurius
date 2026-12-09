@@ -11,7 +11,7 @@ use Mercurius\Device\Session;
 use OpenCCK\App\Machine\MachineDoor;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Domain\Machine\Machine;
-use OpenCCK\Domain\Machine\MachineDoorKey;
+use OpenCCK\Domain\Machine\DoorCredentials;
 use OpenCCK\Sandbox\ForwardRelay;
 use OpenCCK\Test\Support\InMemoryCommandAuditRepository;
 use OpenCCK\Test\Support\InMemoryMachineNetRepository;
@@ -62,7 +62,7 @@ final class ForwardRelayTest extends AsyncTestCase {
         $context = 'member:' . $agentOwner->id;
         $net->allow($machine->id, $context, 'db.corp', 5432, null);
         $password = bin2hex(random_bytes(16));
-        $id = $net->addKey(hash('sha256', $password), $agentOwner->id, $context, $machine->id, MachineDoorKey::FORWARD, 'db.corp', 5432, 'desk-5432', 3600);
+        $id = $net->addKey(hash('sha256', $password), $agentOwner->id, $context, $machine->id, DoorCredentials::FORWARD, 'db.corp', 5432, 'desk-5432', 3600);
 
         $home = sys_get_temp_dir() . '/relay-' . bin2hex(random_bytes(4));
         mkdir($home, 0700);

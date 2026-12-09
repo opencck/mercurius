@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Machine;
 
 use Amp\PHPUnit\AsyncTestCase;
-use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\App\Machine\EnrollCode;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
 
 /**
@@ -14,7 +14,7 @@ use OpenCCK\Test\Support\InMemoryMachineRepository;
 final class EnrollCodesTest extends AsyncTestCase {
     public function testACodeIsLongRandomAndOnlyItsHashIsKept(): void {
         $repo = new InMemoryMachineRepository();
-        $codes = new EnrollCodes($repo);
+        $codes = new EnrollCode($repo);
 
         $code = $codes->issue(1, null, 'chat-1', null);
 
@@ -28,8 +28,8 @@ final class EnrollCodesTest extends AsyncTestCase {
     }
 
     public function testAMemberHoldsAtMostFiveLiveCodes(): void {
-        $codes = new EnrollCodes(new InMemoryMachineRepository());
-        for ($i = 0; $i < EnrollCodes::MAX_LIVE; $i++) {
+        $codes = new EnrollCode(new InMemoryMachineRepository());
+        for ($i = 0; $i < EnrollCode::MAX_LIVE; $i++) {
             $codes->issue(3, null, 'c', null);
         }
 

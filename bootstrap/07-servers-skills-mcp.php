@@ -55,7 +55,7 @@ use OpenCCK\Infrastructure\Repository\PostgresProjectRepository;
 
 // spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — the vault, the registry of servers, SSH with a command policy and a journal
 if (!$vault->enabled()) {
-    $logger->warning('SECRETS_KEY is not set: the vault and SSH are off');
+    $logger->warning('SECRETS_MASTER_KEY is not set: the vault and SSH are off');
 }
 $commandAudit = new PostgresCommandAuditRepository($db);
 // spec: brief/servers.md#ssh-как-предустановленный-mcp — a server is an SSH entry of our MCP; the core wraps its tools
@@ -271,8 +271,8 @@ $mcpManager->useSecrets($mcpSecrets);
 $sshClassifier = new SshCommandClassifier($sshNeverOff);
 // spec: brief/skills-mcp.md#ящики-участников-и-проектов — a mailbox is an entry of our mail MCP: its tools go through the
 //       wrapper of the core (no internal host, the keeper decides a send), and the mail tools of the core find the mailbox
-$mailEntries = new \OpenCCK\App\Mail\MailEntries(new PostgresMcpServerRepository($db), static fn(string $install): ?string => $mcpInstalls->find($install)?->source);
-$mailboxNames = static fn(string $context): array => array_map(static fn(\OpenCCK\App\Mail\MailTarget $box): string => $box->name, $mailEntries->of($context));
+$mailboxes = new \OpenCCK\App\Mail\Mailboxes(new PostgresMcpServerRepository($db), static fn(string $install): ?string => $mcpInstalls->find($install)?->source);
+$mailboxNames = static fn(string $context): array => array_map(static fn(\OpenCCK\App\Mail\MailTarget $box): string => $box->name, $mailboxes->of($context));
 $mailKeeper = static function (string $context) use ($members, $skillProjects, $agentOwnerDirectory): ?Member {
     if (preg_match('~^project:(\d+)$~', $context, $m) === 1) {
         $agentOwner = $skillProjects->find((int) $m[1])?->ownerId;
@@ -287,20 +287,20 @@ $mailContextOf = static function (int $conversationId, Member $sender) use ($ski
 };
 $mcpManager->useSsh(
     $sshEntries->keyArgs(...),
-    static function (\OpenCCK\Domain\Mcp\McpServer $server, \OpenCCK\App\Mcp\McpTool $tool, string $remote) use ($sshEntries, $serverConsole, $sshClassifier, $mailEntries, $addressGuard, $mailKeeper, $mailContextOf, $tools): \OpenCCK\App\Agent\Tool\Tool {
+    static function (\OpenCCK\Domain\Mcp\McpServer $server, \OpenCCK\App\Mcp\McpTool $tool, string $remote) use ($sshEntries, $serverConsole, $sshClassifier, $mailboxes, $addressGuard, $mailKeeper, $mailContextOf, $tools): \OpenCCK\App\Agent\Tool\Tool {
         $target = $sshEntries->target($server);
         if ($target !== null) {
             return new \OpenCCK\App\Server\SshEntryTool($tool, $remote, $target, $serverConsole, $sshClassifier);
         }
-        $box = $mailEntries->target($server);
+        $box = $mailboxes->target($server);
         if ($box === null) {
             return $tool;
         }
         // the first mailbox brings the mail tools of the core, with the schema its server gives
         if ($tools->get('mcp_mail_' . $remote) === null) {
-            $tools->register(new \OpenCCK\App\Mail\MailTool($remote, $tool->definition(), $mailEntries, $mailContextOf, static fn(string $context, string $name): ?\OpenCCK\App\Agent\Tool\Tool => $tools->inContext($context, $name)));
+            $tools->register(new \OpenCCK\App\Mail\MailTool($remote, $tool->definition(), $mailboxes, $mailContextOf, static fn(string $context, string $name): ?\OpenCCK\App\Agent\Tool\Tool => $tools->inContext($context, $name)));
         }
-        return new \OpenCCK\App\Mail\MailEntryTool($tool, $remote, $box, $addressGuard, $mailKeeper);
+        return new \OpenCCK\App\Mail\MailboxTool($tool, $remote, $box, $addressGuard, $mailKeeper);
     },
 );
 // spec: brief/skills-mcp.md#подстановка-секретов — a request to a site takes the same wider layers

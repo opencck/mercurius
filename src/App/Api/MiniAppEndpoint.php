@@ -6,7 +6,7 @@ namespace OpenCCK\App\Api;
 
 use Closure;
 use Mercurius\Device\DeviceKey;
-use OpenCCK\App\Machine\EnrollCodes;
+use OpenCCK\App\Machine\EnrollCode;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Machine\Machine;
@@ -26,7 +26,7 @@ use Psr\Log\NullLogger;
  * ref: docs/notes/telegram-mini-apps.md (fetched 2026-12-06) — the check of initData; own parse instead of parse_str,
  *      which renames keys (plan Б60)
  */
-final class MiniAppEntrance {
+final class MiniAppEndpoint {
     public const MAX_AGE = 300;
     public const SOURCE = 'miniapp';
     private const MAX_BODY = 8192;
@@ -45,10 +45,10 @@ final class MiniAppEntrance {
     public function __construct(
         #[\SensitiveParameter] private readonly string $botToken,
         private readonly MemberRepository $members,
-        private readonly EnrollCodes $codes,
+        private readonly EnrollCode $codes,
         private readonly MachineRepository $machines,
         /** the fingerprint of the server's device key: the browser pins it */
-        private readonly string $serverKey,
+        private readonly string $instanceKey,
         private readonly Closure $now,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
@@ -120,7 +120,7 @@ final class MiniAppEntrance {
             return [429, ['error' => 'too_many']];
         }
         $this->logger->info('Mini App code issued', ['member' => $person->id, 'device' => $fingerprint]);
-        return [200, ['code' => $code, 'server_key' => $this->serverKey, 'owner' => $person->isAgentOwner()]];
+        return [200, ['code' => $code, 'server_key' => $this->instanceKey, 'owner' => $person->isAgentOwner()]];
     }
 
     /**

@@ -342,7 +342,7 @@ if ($a2aServer !== null) {
     //       from the messenger when asked
     // spec: brief/network.md#кто-пишет-в-ленте — the key of the links and of the signs of people is steady (from the master
     //       key of the vault): a person keeps one sign across starts
-    $placeKeySeed = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_KEY') ?? '';
+    $placeKeySeed = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_MASTER_KEY') ?? '';
     $placeKey = $placeKeySeed !== '' ? hash('sha256', 'place-feed:' . $placeKeySeed, true) : random_bytes(32);
     $placeAgentOwner = static fn(string $messengerName, string $userId): bool => $members->findByMessengerAccount($messengerName, $userId)?->isAgentOwner() === true;
     $placeFiles = new \OpenCCK\App\Peer\PlaceFiles(

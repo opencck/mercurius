@@ -17,8 +17,8 @@ declare(strict_types=1);
  */
 
 use Dotenv\Dotenv;
-use OpenCCK\App\Machine\EnrollCodes;
-use OpenCCK\App\Machine\ServerKey;
+use OpenCCK\App\Machine\EnrollCode;
+use OpenCCK\App\Machine\InstanceKey;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Infrastructure\Config\Config;
@@ -57,17 +57,17 @@ if ($agentOwner === null) {
 }
 $vault = new Vault(new PostgresSecretRepository($db), VaultSettings::fromEnv($env)->key());
 if (!$vault->enabled()) {
-    fwrite(STDERR, "SECRETS_KEY is not set: the server has no device key\n");
+    fwrite(STDERR, "SECRETS_MASTER_KEY is not set: the server has no device key\n");
     exit(1);
 }
-$serverKey = ServerKey::load($vault, $agentOwner)->fingerprint();
+$instanceKey = InstanceKey::load($vault, $agentOwner)->fingerprint();
 try {
-    $code = (new EnrollCodes(new PostgresMachineRepository($db)))->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::ROLE_CHAT);
+    $code = (new EnrollCode(new PostgresMachineRepository($db)))->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::ROLE_CHAT);
 } catch (\OverflowException) {
     fwrite(STDERR, "too many live codes: wait until they expire\n");
     exit(1);
 }
-$invite = 'mdc1.' . rtrim(strtr(base64_encode(json_encode(['server' => $config->appUrl, 'key' => $serverKey, 'code' => $code], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
+$invite = 'mdc1.' . rtrim(strtr(base64_encode(json_encode(['server' => $config->appUrl, 'key' => $instanceKey, 'code' => $code], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
 echo "Desktop client sign-in for member {$agentOwner->id} (valid 10 minutes, once).\n"
     . "Paste this into the client:\n\n  {$invite}\n\n"
-    . "Or enter by hand:\n  address     {$config->appUrl}\n  server key  {$serverKey}\n  code        {$code}\n";
+    . "Or enter by hand:\n  address     {$config->appUrl}\n  server key  {$instanceKey}\n  code        {$code}\n";

@@ -12,7 +12,7 @@ use Amp\TimeoutCancellation;
 use Mercurius\Device\RpcError;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Machine\Machine;
-use OpenCCK\Domain\Machine\MachineDoorKey;
+use OpenCCK\Domain\Machine\DoorCredentials;
 use OpenCCK\Domain\Repository\CommandAuditRepository;
 use OpenCCK\Domain\Repository\MachineNetRepository;
 use OpenCCK\Domain\Repository\MachineRepository;
@@ -224,7 +224,7 @@ final class MachineDoor {
         }
     }
 
-    private function connect(Socket $client, string $first, MachineDoorKey $key, Machine $machine, string $host, int $port): void {
+    private function connect(Socket $client, string $first, DoorCredentials $key, Machine $machine, string $host, int $port): void {
         $record = ['member' => $key->memberId, 'run' => null, 'server' => 'machine:' . $machine->id, 'command' => sprintf('net %s:%d (%s %s)', $host, $port, $key->kind, $key->label), 'class' => 'change', 'exit' => null, 'ms' => null, 'error' => null];
         $session = $this->hub->session($machine->id);
         if ($session === null) {
@@ -312,7 +312,7 @@ final class MachineDoor {
     }
 
     /** Live credentials whose password matches; null otherwise, without saying which part was wrong. */
-    private function key(string $login, string $password): ?MachineDoorKey {
+    private function key(string $login, string $password): ?DoorCredentials {
         if (preg_match('~^' . self::LOGIN_PREFIX . '([1-9]\d{0,17})$~', $login, $m) !== 1) {
             return null;
         }
@@ -332,8 +332,8 @@ final class MachineDoor {
     }
 
     /** The machine of the credentials, if it is still theirs to use and the direction is open for their context. */
-    private function machineFor(MachineDoorKey $key, string $host, int $port): ?Machine {
-        if ($key->kind === MachineDoorKey::FORWARD && ($key->host !== $host || $key->port !== $port)) {
+    private function machineFor(DoorCredentials $key, string $host, int $port): ?Machine {
+        if ($key->kind === DoorCredentials::FORWARD && ($key->host !== $host || $key->port !== $port)) {
             return null;
         }
         $machine = $this->machines->byId($key->machineId);

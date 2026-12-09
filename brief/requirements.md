@@ -137,7 +137,7 @@
 - Telegram работает через webhook: Telegram шлёт обновления на `APP_URL` + путь вебхука, запрос проверяется по заголовку
   `X-Telegram-Bot-Api-Secret-Token` (значение — `TELEGRAM_WEBHOOK_SECRET`). Если `APP_URL` пуст — бот работает long
   polling (локальная разработка).
-- Через тот же вход работает WebSocket API для [сети агентов](network.md#сеть-агентов); в NPM для хоста включается
+- Через ту же точку входа работает WebSocket API для [сети агентов](network.md#сеть-агентов); в NPM для хоста включается
   поддержка WebSocket.
 
 ### Выбор моделей
