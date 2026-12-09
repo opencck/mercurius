@@ -64,4 +64,24 @@ final class OwnFactsTest extends AsyncTestCase {
         $router->handleCallback(new IncomingCallback('telegram', 'cb4', '77', '77', 'Вася', '3', sprintf('mp:%d:a', $agentOwners->id), 'u4'));
         self::assertSame('pending', $store->proposal($agentOwners->id)?->status);
     }
+
+    public function testAMemberOfSlackGetsTheCardOfTheirMemoryInSlack(): void {
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
+        try {
+            $members = new InMemoryMemberRepository();
+            $members->ensureAgentOwner('telegram', '42', 'Owner');
+            $boris = $members->createVisitor('slack', 'U9', 'Борис');
+            $members->decideVisitor($boris->id, Role::user(), MemberStatus::Active);
+            $store = new InMemoryMemoryStore();
+            $memoryProposals = new MemoryProposals($store, new TextAnalyzer(), new ContentScreen(), 'k');
+            $messenger = new FakeMessenger(4096);
+            $cards = new MemoryCards($memoryProposals, $store, $messenger, '42', $members);
+
+            $cards->show($memoryProposals->propose('add', null, 'Борис пьёт кофе', 'сказал сам', [Audience::member($boris->id)], $boris->id, null));
+
+            self::assertSame('slack:U9', $messenger->log[0][1] ?? null, 'the notice goes to Boris in Slack, not to the owner');
+        } finally {
+            \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
+        }
+    }
 }

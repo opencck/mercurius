@@ -91,7 +91,8 @@ final class MemoryCards implements CallbackHandler {
         // spec: brief/memory.md#постоянное-разрешение — what sleep found, in a member's memory too, goes to the owner
         $sender = $memoryProposal->provenance === MemoryProposal::SLEEP ? null : $this->memberOf($memoryProposal);
         if ($sender !== null) {
-            $chatId = $this->members->externalId($sender, $this->messenger->name()) ?? AgentOwnerDirectory::chat($this->agentOwnerChatId);
+            // the member's own private chat, in the messenger they wrote from (not only Telegram)
+            $chatId = \OpenCCK\App\Service\HomeMessenger::personChat($this->members, $sender, $this->messenger->name())[1] ?? AgentOwnerDirectory::chat($this->agentOwnerChatId);
         }
         // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — a fact the agent wrote itself comes as a notice the owner
         //       may undo with one press; anything else waits for the owner's decision

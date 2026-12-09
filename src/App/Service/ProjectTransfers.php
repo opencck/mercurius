@@ -174,16 +174,21 @@ final class ProjectTransfers implements CallbackHandler {
             $this->messenger->answerCallback($callback->callbackId);
             return;
         }
-        // whoever pressed is found by their account in the channel: the offer is theirs alone
-        $by = $this->members->findByMessengerAccount($this->messenger->name(), $callback->userId);
+        // whoever pressed is found by their account in the messenger of the press (Slack, Telegram…): the offer is
+        // theirs alone
+        $by = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
+        if ($by === null) {
+            $this->messenger->answerCallback($callback->callbackId, t('service.project_transfers.not_yours'), true);
+            return;
+        }
         try {
-            $text = $by === null ? t('service.project_transfers.not_yours') : $this->decide((int) $m[1], $by, $m[2] === 'a');
+            $text = $this->decide((int) $m[1], $by, $m[2] === 'a');
         } catch (DomainException $e) {
             $this->messenger->answerCallback($callback->callbackId, mb_substr($e->getMessage(), 0, 190), true);
             return;
         }
         $this->messenger->answerCallback($callback->callbackId);
-        if ($by !== null && $callback->messageId !== null) {
+        if ($callback->messageId !== null) {
             $this->messenger->edit($callback->chatId, $callback->messageId, $text);
         }
     }

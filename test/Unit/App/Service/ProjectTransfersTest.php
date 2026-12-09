@@ -82,6 +82,30 @@ final class ProjectTransfersTest extends AsyncTestCase {
         self::assertSame($this->agent->id, $this->told[1][0], 'the former owner learns the answer');
     }
 
+    public function testATakerFromSlackAcceptsByTheButton(): void {
+        $messenger = new \OpenCCK\Test\Support\FakeMessenger();
+        $transfers = new ProjectTransfers($this->projects, $this->members, null, null, $messenger);
+        $visitor = $this->members->createVisitor('slack', 'U9', 'Борис');
+        $taker = $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? self::fail('no user');
+        $project = $this->project('Сверка', $this->agent);
+        $offer = $transfers->offer($project, $taker);
+
+        // the owner's messenger is Telegram; the taker presses in Slack
+        $transfers->handleCallback(new \Mercurius\Messenger\IncomingCallback('slack', 'slack:1.2', 'slack:U9', 'U9', 'Борис', '1.1', sprintf('pt:%d:a', $offer->id), 'D1:1.2'));
+
+        self::assertSame($taker->id, $this->projects->find($project->id)?->ownerId);
+    }
+
+    public function testAPressOfSomeoneUnknownIsAnsweredNotSwallowed(): void {
+        $messenger = new \OpenCCK\Test\Support\FakeMessenger();
+        $transfers = new ProjectTransfers($this->projects, $this->members, null, null, $messenger);
+        $offer = $transfers->offer($this->project('Сверка', $this->agent), $this->user);
+
+        $transfers->handleCallback(new \Mercurius\Messenger\IncomingCallback('telegram', 'cb1', '555', '555', 'Чужой', '1', sprintf('pt:%d:a', $offer->id), 'u1'));
+
+        self::assertSame([['cb1', \Mercurius\I18n\t('service.project_transfers.not_yours'), true]], $messenger->answers);
+    }
+
     public function testOnlyTheOneItIsOfferedToDecides(): void {
         $project = $this->project('Поиск', $this->agent);
         $offer = $this->transfers->offer($project, $this->user);
