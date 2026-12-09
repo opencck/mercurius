@@ -29,7 +29,7 @@ use function Amp\delay;
  * ref: references/hermes-agent/agent/codex_headers.py@e96221fa:L57-L85 (codex_account_headers) — account headers from
  *      the token
  */
-final class CodexAccount {
+final class CodexSubscription {
     public const ISSUER = 'https://auth.openai.com';
     public const CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';
     public const VERIFY_URL = self::ISSUER . '/codex/device';

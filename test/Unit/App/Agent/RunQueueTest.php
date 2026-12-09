@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Agent;
 
 use Amp\PHPUnit\AsyncTestCase;
-use Mercurius\Llm\Role as LlmRole;
+use Mercurius\Llm\MessageRole as LlmRole;
 use Mercurius\Llm\ToolCall;
 use Mercurius\Messenger\ChatDispatcher;
 use OpenCCK\App\Agent\Tool\ToolResult;

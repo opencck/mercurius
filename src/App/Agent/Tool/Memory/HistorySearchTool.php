@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Agent\EpisodeMessage;
+use OpenCCK\Domain\Agent\HistoryMessage;
 use OpenCCK\Domain\Agent\SearchWords;
 use OpenCCK\Domain\Repository\EpisodeRepository;
 
@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
  * Searches past conversations and reads around a found message, within what this conversation's audience may see.
  * The messages come back as they were, without a model in between.
  *
- * spec: brief/memory.md#как-сделано-эпизоды-и-поиск — layer 6, only by a search tool, never automatically
+ * spec: brief/memory.md#как-сделано-история-бесед-и-поиск — layer 6, only by a search tool, never automatically
  * ref: references/hermes-agent/tools/session_search_tool.py@e96221fa:L816-L832 (SESSION_SEARCH_SCHEMA) — search and
  *      scroll shapes, "search before asking the user to repeat"; no browse and no whole-session read: the window is enough
  */
@@ -82,7 +82,7 @@ final class HistorySearchTool implements Tool {
                 return ToolResult::error(sprintf(t('tool.history_search.soobschenie_besedy_ne_naydeno_ili'), $message, $conversation));
             }
             return ToolResult::ok(implode("\n\n", array_map(
-                static fn(EpisodeMessage $m): string => self::head($m, $scope->isAll()) . "\n" . self::cut(self::clean($m->content), [], self::READ_CHARS),
+                static fn(HistoryMessage $m): string => self::head($m, $scope->isAll()) . "\n" . self::cut(self::clean($m->content), [], self::READ_CHARS),
                 $window,
             )));
         }
@@ -96,12 +96,12 @@ final class HistorySearchTool implements Tool {
         }
         $words = SearchWords::terms([$query]);
         return ToolResult::ok(implode("\n\n", array_map(
-            static fn(EpisodeMessage $m): string => self::head($m, $scope->isAll()) . "\n" . self::cut(self::clean($m->content), $words, self::EXCERPT),
+            static fn(HistoryMessage $m): string => self::head($m, $scope->isAll()) . "\n" . self::cut(self::clean($m->content), $words, self::EXCERPT),
             $found,
         )));
     }
 
-    private static function head(EpisodeMessage $m, bool $withChat): string {
+    private static function head(HistoryMessage $m, bool $withChat): string {
         $at = $m->createdAt->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i');
         return sprintf(
             t('tool.history_search.beseda_soobschenie'),

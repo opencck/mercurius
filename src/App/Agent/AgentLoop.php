@@ -42,7 +42,7 @@ use OpenCCK\Domain\Agent\StopReason;
 use OpenCCK\Domain\Agent\StoredToolCall;
 use OpenCCK\Domain\Agent\ToolCallStatus;
 use OpenCCK\Domain\Agent\TranscriptEntry;
-use OpenCCK\Domain\Entity\LlmCallRecord;
+use OpenCCK\Domain\Entity\LlmCall;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\ApprovalRepository;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -1033,7 +1033,7 @@ final class AgentLoop {
 
     private function record(RunState $state, string $model, ?string $finishReason, ?string $errorKind, float $started, Usage $usage): void {
         try {
-            $this->calls->record(new LlmCallRecord(
+            $this->calls->record(new LlmCall(
                 conversationId: $state->run->conversationId,
                 runId: $state->run->id,
                 purpose: 'agent',

@@ -12,14 +12,14 @@ use Mercurius\Llm\ChatRequest;
 use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\Usage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Trace\AgentEvents;
 use OpenCCK\App\Agent\Trace\NullEvents;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\TranscriptEntry;
-use OpenCCK\Domain\Entity\LlmCallRecord;
+use OpenCCK\Domain\Entity\LlmCall;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\LlmCallRepository;
 use OpenCCK\Domain\Repository\RunRepository;
@@ -168,10 +168,10 @@ final class ContextCompactor {
             array_unshift($shown, $line);
         }
         $hidden = count($users) - count($shown);
-        $list = $shown === [] && $hidden === 0 ? '' : "\n\n" . \Mercurius\I18n\t(SummaryPrompt::USERS) . "\n"
+        $list = $shown === [] && $hidden === 0 ? '' : "\n\n" . \Mercurius\I18n\t(CompactionSummary::USERS) . "\n"
             . ($hidden > 0 ? sprintf(t('context.context_compactor.rannih_soobscheniy_ne_pokazano_oni'), $hidden) : '')
             . implode("\n", $shown);
-        return \Mercurius\I18n\t(SummaryPrompt::HEADER) . "\n\n" . $compaction->summary . $list . ($plan === null ? '' : "\n\n" . $plan);
+        return \Mercurius\I18n\t(CompactionSummary::HEADER) . "\n\n" . $compaction->summary . $list . ($plan === null ? '' : "\n\n" . $plan);
     }
 
     /**
@@ -184,7 +184,7 @@ final class ContextCompactor {
         $text = SecretMasker::mask(($previous === null ? '' : t('context.context_compactor.prezhnee_rezyume_obnovi_ego') . $previous . "\n\n") . t('context.context_compactor.novaya_chast_perepiski') . $this->render($middle));
         $maxTokens = ContextBudget::summaryTokens(ContextBudget::tokens($text), $this->windowOfRun($run));
         // spec: brief/agent-loop.md#шаблон-пересказа-скилл-context-compact — the template lives in the skill
-        $system = $this->instructions ?? \Mercurius\I18n\t(SummaryPrompt::SYSTEM);
+        $system = $this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM);
         $reserved = ContextBudget::tokens($system . $text) + $maxTokens;
         if (!$this->runs->reserve($run->id, $reserved)) {
             $this->logger->warning('No budget for a context summary', ['run' => $run->id]);
@@ -235,7 +235,7 @@ final class ContextCompactor {
                 $tools[$call->name] = ($tools[$call->name] ?? 0) + 1;
             }
         }
-        $lines = [\Mercurius\I18n\t(SummaryPrompt::STUB)];
+        $lines = [\Mercurius\I18n\t(CompactionSummary::STUB)];
         if ($tools !== []) {
             $lines[] = t('context.context_compactor.vyzyvalis_instrumenty') . implode(', ', array_map(static fn(string $name, int $n): string => sprintf('%s ×%d', $name, $n), array_keys($tools), $tools)) . '.';
         }
@@ -251,8 +251,8 @@ final class ContextCompactor {
         foreach ($entries as $entry) {
             $message = $entry->message;
             $line = match ($message->role) {
-                Role::User => t('context.context_compactor.sobesednik') . self::cut($message->content, 4000),
-                Role::Tool => sprintf(t('context.context_compactor.rezultat'), $entry->toolName ?? t('context.context_compactor.instrumenta'), self::cut($message->content, 2000)),
+                MessageRole::User => t('context.context_compactor.sobesednik') . self::cut($message->content, 4000),
+                MessageRole::Tool => sprintf(t('context.context_compactor.rezultat'), $entry->toolName ?? t('context.context_compactor.instrumenta'), self::cut($message->content, 2000)),
                 default => t('context.context_compactor.agent') . self::cut($message->content, 4000),
             };
             foreach ($message->toolCalls as $call) {
@@ -274,7 +274,7 @@ final class ContextCompactor {
 
     private function record(Run $run, string $model, ?string $error, float $started, Usage $usage): void {
         try {
-            $this->calls->record(new LlmCallRecord(
+            $this->calls->record(new LlmCall(
                 conversationId: $run->conversationId,
                 runId: $run->id,
                 purpose: 'compaction',
@@ -334,7 +334,7 @@ final class ContextCompactor {
             }
             $start--;
         }
-        while ($start > 0 && $start < count($entries) && $entries[$start]->message->role === Role::Tool) {
+        while ($start > 0 && $start < count($entries) && $entries[$start]->message->role === MessageRole::Tool) {
             $start--;
         }
         return $start;
@@ -361,7 +361,7 @@ final class ContextCompactor {
         $changed = false;
         foreach ($entries as $entry) {
             $content = $entry->message->content;
-            if ($entry->message->role !== Role::Tool || mb_strlen($content) <= self::PRUNE_ABOVE || self::pruned($content)) {
+            if ($entry->message->role !== MessageRole::Tool || mb_strlen($content) <= self::PRUNE_ABOVE || self::pruned($content)) {
                 continue;
             }
             $path = preg_match('/: (\S+?)\.\s[^\]]*read_file/u', $content, $match) === 1 ? sprintf(t('context.context_compactor.polnyy_v'), $match[1]) : '';

@@ -173,7 +173,7 @@ final class A2aModelsTest extends AsyncTestCase {
         );
         $image = \Mercurius\Llm\MediaPart::image('image/png', 'PNG-bytes');
 
-        $peer->complete(new \Mercurius\Llm\ChatRequest('openrouter:a/opus', [new \Mercurius\Llm\Message(\Mercurius\Llm\Role::User, 'what is it', [], null, false, [$image])]));
+        $peer->complete(new \Mercurius\Llm\ChatRequest('openrouter:a/opus', [new \Mercurius\Llm\Message(\Mercurius\Llm\MessageRole::User, 'what is it', [], null, false, [$image])]));
 
         $got = $this->llm->requests[0]->messages[0]->media[0] ?? null;
         self::assertNotNull($got);

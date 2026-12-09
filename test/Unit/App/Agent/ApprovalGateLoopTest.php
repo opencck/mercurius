@@ -312,7 +312,7 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
         self::assertNotNull($answer);
         self::assertNotNull($noted);
         self::assertSame('Спросил.', $answer->message->content, 'the answer stays as written');
-        self::assertSame(\Mercurius\Llm\Role::User, $noted->message->role, 'a system note after the answer, not words of the agent it could copy');
+        self::assertSame(\Mercurius\Llm\MessageRole::User, $noted->message->role, 'a system note after the answer, not words of the agent it could copy');
         $note = $noted->message->content;
         self::assertStringStartsWith('[Служебная заметка системы', $note);
         self::assertStringContainsString('save {"to":"Roman"} → Отправлено в личный чат: Roman.', $note, 'tool rounds are not in the history of earlier runs: what was done is kept next to the answer');

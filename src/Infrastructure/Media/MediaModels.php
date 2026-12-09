@@ -24,7 +24,7 @@ use Mercurius\Llm\Provider\MediaApis;
 use Mercurius\Llm\RetryingClient;
 use Mercurius\Llm\Usage;
 use OpenCCK\Domain\Agent\ModelRef;
-use OpenCCK\Domain\Entity\LlmCallRecord;
+use OpenCCK\Domain\Entity\LlmCall;
 use OpenCCK\Domain\Repository\LlmCallRepository;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use Psr\Log\LoggerInterface;
@@ -702,7 +702,7 @@ final class MediaModels {
             ($call->spent)($remote === null ? $own : ($own ?? 0.0) + $remote, $int($usage['prompt_tokens'] ?? $usage['input_tokens'] ?? 0), $int($usage['completion_tokens'] ?? $usage['output_tokens'] ?? 0));
         }
         try {
-            $this->calls->record(new LlmCallRecord(
+            $this->calls->record(new LlmCall(
                 $call->conversationId,
                 $purpose,
                 $ref,

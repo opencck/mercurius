@@ -16,7 +16,7 @@ use Mercurius\Llm\Message;
 use OpenCCK\App\Service\CodexCommands;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount;
+use OpenCCK\Infrastructure\Llm\ChatGpt\CodexSubscription;
 use OpenCCK\Infrastructure\Llm\ChatGpt\CodexCatalog;
 use OpenCCK\Infrastructure\Llm\ChatGpt\CodexClient;
 use OpenCCK\Test\Support\FakeMessenger;
@@ -51,9 +51,9 @@ final class CodexTest extends AsyncTestCase {
         return $part(['alg' => 'none']) . '.' . $part($claims) . '.sig';
     }
 
-    private function account(CodexHttpFake $http): CodexAccount {
+    private function account(CodexHttpFake $http): CodexSubscription {
         $agentOwner = $this->agentOwner;
-        return new CodexAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pace: 0.01);
+        return new CodexSubscription(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pace: 0.01);
     }
 
     public function testADeviceCodeSignInKeepsTheTokensInTheVault(): void {
@@ -74,19 +74,19 @@ final class CodexTest extends AsyncTestCase {
         self::assertTrue($account->signedIn());
         self::assertSame($access, $account->accessToken());
         self::assertStringContainsString('code_verifier=ver-1', $http->bodies[3] ?? '');
-        self::assertStringContainsString('client_id=' . CodexAccount::CLIENT_ID, $http->bodies[3] ?? '');
-        self::assertSame(['ChatGPT-Account-ID' => 'acc-1'], CodexAccount::accountHeaders($access));
+        self::assertStringContainsString('client_id=' . CodexSubscription::CLIENT_ID, $http->bodies[3] ?? '');
+        self::assertSame(['ChatGPT-Account-ID' => 'acc-1'], CodexSubscription::accountHeaders($access));
     }
 
     public function testAnEndingTokenIsRefreshedAndTheNewRefreshTokenKept(): void {
         $old = self::jwt(['exp' => time() + 30]);
         $new = self::jwt(['exp' => time() + 3600]);
-        $this->vault->put(CodexAccount::VAULT_NAME, 'token', json_encode(['access' => $old, 'refresh' => 'ref-old'], JSON_THROW_ON_ERROR), $this->agentOwner);
+        $this->vault->put(CodexSubscription::VAULT_NAME, 'token', json_encode(['access' => $old, 'refresh' => 'ref-old'], JSON_THROW_ON_ERROR), $this->agentOwner);
         $http = new CodexHttpFake(['POST https://auth.openai.com/oauth/token' => [[200, json_encode(['access_token' => $new, 'refresh_token' => 'ref-new'], JSON_THROW_ON_ERROR)]]]);
 
         self::assertSame($new, $this->account($http)->accessToken());
         self::assertStringContainsString('grant_type=refresh_token&refresh_token=ref-old', $http->bodies[0] ?? '');
-        self::assertStringContainsString('"refresh":"ref-new"', (string) $this->vault->reveal(CodexAccount::VAULT_NAME, $this->agentOwner));
+        self::assertStringContainsString('"refresh":"ref-new"', (string) $this->vault->reveal(CodexSubscription::VAULT_NAME, $this->agentOwner));
         self::assertSame($new, $this->account(new CodexHttpFake([]))->accessToken(), 'a fresh token is used as it is');
     }
 
@@ -125,7 +125,7 @@ final class CodexTest extends AsyncTestCase {
         $commands = new CodexCommands($this->account($http), $messenger, new NullLogger());
 
         self::assertSame(t('codex.not_signed_in'), $commands->handle('42', ''));
-        self::assertSame(sprintf(t('codex.login'), CodexAccount::VERIFY_URL, 'WXYZ-9'), $commands->handle('42', 'login'));
+        self::assertSame(sprintf(t('codex.login'), CodexSubscription::VERIFY_URL, 'WXYZ-9'), $commands->handle('42', 'login'));
         delay(0.2);
 
         self::assertStringContainsString(t('codex.done'), implode("\n", $messenger->texts('send')));

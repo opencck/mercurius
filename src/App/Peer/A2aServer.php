@@ -12,7 +12,7 @@ use Mercurius\Peer\A2aTransport;
 use Amp\DeferredCancellation;
 use Closure;
 use DateTimeImmutable;
-use Mercurius\Llm\Role as LlmRole;
+use Mercurius\Llm\MessageRole as LlmRole;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\ChatlessRuns;
 use OpenCCK\App\Agent\PromptBuilder;

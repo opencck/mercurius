@@ -9,7 +9,7 @@ use DateTimeImmutable;
 use Mercurius\Llm\ChatRequest;
 use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\Message;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\PromptBuilder;
 use OpenCCK\App\Agent\SilentObserver;
@@ -95,7 +95,7 @@ final class EvalRunner {
         $answer = '';
         $trace = [];
         foreach ($transcript->runMessages($final->id) as $message) {
-            if ($message->role === Role::Assistant) {
+            if ($message->role === MessageRole::Assistant) {
                 foreach ($message->toolCalls as $call) {
                     $calls[] = $call->name;
                     $args[$call->name] = ($args[$call->name] ?? '') . $call->argumentsJson;
@@ -104,7 +104,7 @@ final class EvalRunner {
                 if ($message->toolCalls === [] && trim($message->content) !== '') {
                     $answer = trim($message->content);
                 }
-            } elseif ($message->role === Role::Tool) {
+            } elseif ($message->role === MessageRole::Tool) {
                 $trace[] = 'результат: ' . mb_substr($message->content, 0, 1500);
             }
         }

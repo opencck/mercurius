@@ -6,7 +6,7 @@ namespace OpenCCK\App\Agent\Delegation;
 
 use Amp\Future;
 use DomainException;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\Model\ModelRoles;
 use OpenCCK\App\Agent\Model\ModelSelector;
@@ -458,7 +458,7 @@ final class SubagentRunner {
     }
 
     /**
-     * spec: brief/memory.md#как-сделано-эпизоды-и-поиск — layer 7: a part's outcome with its profile and model. A failure to record is logged;
+     * spec: brief/memory.md#как-сделано-история-бесед-и-поиск — layer 7: a part's outcome with its profile and model. A failure to record is logged;
      * the report goes on.
      */
     private function remember(ToolContext $parent, DelegationPart $part, SubagentReport $report, int $ms): void {
@@ -934,7 +934,7 @@ final class SubagentRunner {
     private function summary(int $runId): string {
         $messages = $this->transcript->runMessages($runId);
         for ($i = count($messages) - 1; $i >= 0; $i--) {
-            if ($messages[$i]->role === Role::Assistant && $messages[$i]->toolCalls === [] && trim($messages[$i]->content) !== '') {
+            if ($messages[$i]->role === MessageRole::Assistant && $messages[$i]->toolCalls === [] && trim($messages[$i]->content) !== '') {
                 return trim($messages[$i]->content);
             }
         }

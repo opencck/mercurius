@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Support;
 
 use Closure;
 use Mercurius\Llm\Message;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\Domain\Agent\StoredToolCall;
 use OpenCCK\Domain\Agent\TranscriptEntry;
@@ -108,7 +108,7 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
             if ($row['conversation'] !== $conversationId || ($row['run'] !== null && $row['run'] >= $beforeRunId) || $index + 1 <= $afterId) {
                 continue;
             }
-            if ($message->role === Role::User || ($message->role === Role::Assistant && $message->toolCalls === [] && $message->content !== '')) {
+            if ($message->role === MessageRole::User || ($message->role === MessageRole::Assistant && $message->toolCalls === [] && $message->content !== '')) {
                 $entries[] = $this->entry($index + 1, $message, null);
             }
         }
@@ -167,7 +167,7 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     public function userMessages(int $conversationId, int $afterId, int $uptoId): array {
         $texts = [];
         foreach ($this->messages as $index => $row) {
-            if ($row['conversation'] === $conversationId && $row['message']->role === Role::User && $index + 1 > $afterId && $index + 1 <= $uptoId) {
+            if ($row['conversation'] === $conversationId && $row['message']->role === MessageRole::User && $index + 1 > $afterId && $index + 1 <= $uptoId) {
                 $texts[] = $row['message']->content;
             }
         }
@@ -178,13 +178,13 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         $content = $this->compact[$id] ?? null;
         if ($content !== null) {
             $message = match ($message->role) {
-                Role::Tool => Message::toolResult($message->toolCallId ?? '', $content),
-                Role::User => Message::user($content),
+                MessageRole::Tool => Message::toolResult($message->toolCallId ?? '', $content),
+                MessageRole::User => Message::user($content),
                 default => Message::assistant($content, $message->toolCalls),
             };
         }
         $tool = null;
-        if ($message->role === Role::Tool && $runId !== null) {
+        if ($message->role === MessageRole::Tool && $runId !== null) {
             $tool = ($this->calls[$runId][$message->toolCallId ?? ''] ?? null)?->name;
         }
         return new TranscriptEntry($id, $message, $tool);
@@ -197,7 +197,7 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
             if ($row['conversation'] !== $conversationId || ($row['run'] !== null && $row['run'] >= $beforeRunId)) {
                 continue;
             }
-            if ($message->role === Role::User || ($message->role === Role::Assistant && $message->toolCalls === [] && $message->content !== '')) {
+            if ($message->role === MessageRole::User || ($message->role === MessageRole::Assistant && $message->toolCalls === [] && $message->content !== '')) {
                 $history[] = $message;
             }
         }

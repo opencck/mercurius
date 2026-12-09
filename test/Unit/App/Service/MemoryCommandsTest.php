@@ -9,11 +9,11 @@ use OpenCCK\App\Service\SenderResolver;
 use OpenCCK\App\Service\ChatService;
 use OpenCCK\App\Service\MemoryCommands;
 use Mercurius\Memory\App\MemoryContext;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 use Mercurius\Memory\App\Recall;
 use Mercurius\Memory\Domain\ContentScreen;
 use Mercurius\Memory\Domain\Fact;
-use Mercurius\Memory\Domain\Proposal;
+use Mercurius\Memory\Domain\MemoryProposal;
 use Mercurius\Memory\Domain\TextAnalyzer;
 use OpenCCK\Test\Support\AgentStack;
 use Mercurius\Memory\Infrastructure\InMemoryMemoryStore;
@@ -21,7 +21,7 @@ use Mercurius\Memory\Infrastructure\InMemoryMemoryStore;
 final class MemoryCommandsTest extends AsyncTestCase {
     private AgentStack $stack;
     private InMemoryMemoryStore $store;
-    private Proposals $proposals;
+    private MemoryProposals $memoryProposals;
     private ChatService $chat;
     private \Mercurius\Memory\Infrastructure\InMemoryProbes $probes;
 
@@ -30,10 +30,10 @@ final class MemoryCommandsTest extends AsyncTestCase {
         $this->stack = new AgentStack();
         $this->store = new InMemoryMemoryStore();
         $analyzer = new TextAnalyzer();
-        $this->proposals = new Proposals($this->store, $analyzer, new ContentScreen(), 'k');
-        $aliases = new \Mercurius\Memory\App\Aliases(new \Mercurius\Memory\Infrastructure\InMemoryAliasStore(), $analyzer, $this->store, new ContentScreen());
+        $this->memoryProposals = new MemoryProposals($this->store, $analyzer, new ContentScreen(), 'k');
+        $wordAliases = new \Mercurius\Memory\App\WordAliases(new \Mercurius\Memory\Infrastructure\InMemoryWordAliasStore(), $analyzer, $this->store, new ContentScreen());
         $this->probes = new \Mercurius\Memory\Infrastructure\InMemoryProbes();
-        $commands = new MemoryCommands($this->store, $this->proposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), null, $aliases, probes: $this->probes);
+        $commands = new MemoryCommands($this->store, $this->memoryProposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), null, $wordAliases, probes: $this->probes);
         $this->chat = new ChatService(new SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->messenger, memory: $commands);
     }
 
@@ -45,9 +45,9 @@ final class MemoryCommandsTest extends AsyncTestCase {
     public function testOverviewShowsFactsCoreAndPending(): void {
         $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер pve-01 в Хельсинки', ['pve-01'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $this->store->addFact('member:9', Fact::KNOWLEDGE, 'Чужой факт', ['чуж'], 0.8, Fact::AGENT_OWNER_SAID, null);
-        $this->store->setCore('profile', 'Любит короткие ответы');
+        $this->store->setCore('member_profile', 'Любит короткие ответы');
         // a new fact is written at once: what waits is a change
-        $this->proposals->propose(Proposal::CHANGE, $fact->id, 'Кофе без сахара', 'сказал', ['owner'], null, null);
+        $this->memoryProposals->propose(MemoryProposal::CHANGE, $fact->id, 'Кофе без сахара', 'сказал', ['owner'], null, null);
 
         $this->chat->handle($this->stack->message('/memory'));
 
@@ -93,11 +93,11 @@ final class MemoryCommandsTest extends AsyncTestCase {
         $this->chat->handle($this->stack->message('/aliases + прокс, Proxmox'));
         self::assertStringContainsString('#1: прокс, proxmox', $this->lastReply());
 
-        $this->chat->handle($this->stack->message('/aliases'));
+        $this->chat->handle($this->stack->message('/words'));
         self::assertStringContainsString('#1: прокс, proxmox', $this->lastReply());
 
-        $this->chat->handle($this->stack->message('/aliases - 1'));
-        $this->chat->handle($this->stack->message('/aliases'));
+        $this->chat->handle($this->stack->message('/words - 1'));
+        $this->chat->handle($this->stack->message('/words'));
         self::assertStringContainsString(\Mercurius\I18n\t('app.aliases.none'), $this->lastReply());
     }
 
@@ -123,9 +123,9 @@ final class MemoryCommandsTest extends AsyncTestCase {
     }
 
     public function testDreamWithoutAModelOfSleepSaysSoAndStillGuards(): void {
-        // spec: brief/memory.md#страж-потерь — /dream runs the guard; without a model of sleep there is no sleep
+        // spec: brief/memory.md#страж-потерь — /sleep runs the guard; without a model of sleep there is no sleep
         $analyzer = new TextAnalyzer();
-        $commands = new MemoryCommands($this->store, $this->proposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), null, null,
+        $commands = new MemoryCommands($this->store, $this->memoryProposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), null, null,
             new \Mercurius\Memory\App\LossGuard($this->store, $journal = new \Mercurius\Memory\Infrastructure\InMemoryGuardJournal(), static fn(string $t): bool => true),
             static fn(): bool => false);
 
@@ -134,14 +134,14 @@ final class MemoryCommandsTest extends AsyncTestCase {
     }
 
     public function testDreamUndoTakesBackAnEditOfSleep(): void {
-        // spec: brief/memory.md#постоянное-разрешение — /dream undo <n>
+        // spec: brief/memory.md#постоянное-разрешение — /sleep undo <n>
         $analyzer = new TextAnalyzer();
-        $consolidation = new \Mercurius\Memory\App\Consolidation($this->store, $this->proposals, new \Mercurius\Memory\Infrastructure\InMemoryConsolidationJournal(), static fn(Proposal $p): bool => true, static fn(string $t): bool => true);
+        $consolidation = new \Mercurius\Memory\App\Consolidation($this->store, $this->memoryProposals, new \Mercurius\Memory\Infrastructure\InMemoryConsolidationJournal(), static fn(MemoryProposal $p): bool => true, static fn(string $t): bool => true);
         $consolidation->useStandingPermission(static fn(): array => ['copy'], $edits = new \Mercurius\Memory\Infrastructure\InMemorySleepEdits());
         $copy = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Кофе без сахара', ['кофе'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $this->store->endFact($copy->id, 'копия');
         $edits->record('copy', null, null, $copy->id, 15);
-        $commands = new MemoryCommands($this->store, $this->proposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), $consolidation);
+        $commands = new MemoryCommands($this->store, $this->memoryProposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), $consolidation);
 
         self::assertSame(\Mercurius\I18n\t('service.memory_commands.dream_undo_usage'), $commands->consolidate(' undo'));
         self::assertSame(sprintf(\Mercurius\I18n\t('app.consolidation.undone'), 1), $commands->consolidate(' undo 1'));

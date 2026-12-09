@@ -82,7 +82,7 @@ final class TraceReportsTest extends AsyncTestCase {
 
     public function testUsageStartsWithWhatIsLeftAndNamesOneProvider(): void {
         // spec: brief/models.md#остатки-подписок-и-ключей — /usage: all the providers, then the spend; /usage <provider>
-        $this->stack->chat->useQuotas(new \OpenCCK\App\Agent\Model\AccountQuotas([
+        $this->stack->chat->useQuotas(new \OpenCCK\App\Agent\Model\ProviderQuotas([
             'openrouter' => static fn(\Amp\Cancellation $c): array => ['баланс $12.50'],
             'kimi' => static fn(\Amp\Cancellation $c): array => ['окно 5h: 12%'],
         ]));

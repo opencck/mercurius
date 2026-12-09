@@ -26,7 +26,7 @@ use Mercurius\Llm\StreamEvent;
 final class KiloClient implements LlmClient {
     public function __construct(
         private readonly HttpClient $http,
-        private readonly KiloAccount $account,
+        private readonly KiloSubscription $account,
         private readonly string $version,
     ) {}
 

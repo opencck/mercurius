@@ -11,7 +11,7 @@ use Mercurius\Llm\FinishReason;
 use Mercurius\Llm\MediaPart;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\ReasoningDelta;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\StreamEnd;
 use Mercurius\Llm\TextDelta;
 use Mercurius\Llm\ToolCall;
@@ -141,6 +141,6 @@ final class ChatWireTest extends AsyncTestCase {
         self::assertSame(['reasoning' => 'b'], ChatWire::delta(new ReasoningDelta('b')));
         self::assertSame(['tool' => ['index' => 0, 'id' => 'c1', 'name' => 'search', 'args' => '{"q']], ChatWire::delta(new ToolCallDelta(0, 'c1', 'search', '{"q')));
         self::assertNull(ChatWire::delta(new StreamEnd($response)));
-        self::assertSame(Role::User, ChatWire::request(['messages' => [['role' => 'user', 'content' => 'x']]], 'm')->messages[0]->role);
+        self::assertSame(MessageRole::User, ChatWire::request(['messages' => [['role' => 'user', 'content' => 'x']]], 'm')->messages[0]->role);
     }
 }

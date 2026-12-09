@@ -10,7 +10,7 @@ namespace OpenCCK\App\Agent;
  *
  * spec: brief/memory.md#файл-памяти-места
  */
-final class MemoryPlace {
+final class MemoryFileHolder {
     public const PERSON = 'person';
     public const PROJECT = 'project';
     public const PLACE = 'place';

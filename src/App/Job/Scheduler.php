@@ -9,7 +9,7 @@ use Amp\NullCancellation;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\AgentLoop;
@@ -527,7 +527,7 @@ final class Scheduler implements ChatlessRuns {
         $this->conversations->close(self::MESSENGER, sprintf('job-%d-%d', $job->id, $number));
         $this->projects?->activate(self::MESSENGER, sprintf('job-%d-%d', $job->id, $number), null);
         foreach (array_reverse($this->transcript->runMessages($final->id)) as $message) {
-            if ($message->role === Role::Assistant && $message->toolCalls === [] && trim($message->content) !== '') {
+            if ($message->role === MessageRole::Assistant && $message->toolCalls === [] && trim($message->content) !== '') {
                 return trim($message->content);
             }
         }

@@ -14,7 +14,7 @@ namespace OpenCCK\App\Agent\Context;
  * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3525-L3575 — sections of the summary and of the
  *      deterministic fallback
  */
-final class SummaryPrompt {
+final class CompactionSummary {
     public const HEADER = 'context.summary_prompt.header';
 
     public const STUB = 'context.summary_prompt.stub';

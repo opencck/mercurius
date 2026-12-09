@@ -6,7 +6,7 @@ namespace OpenCCK\Infrastructure\Repository;
 
 use Amp\Postgres\PostgresLink;
 use DateTimeImmutable;
-use OpenCCK\Domain\Agent\EpisodeMessage;
+use OpenCCK\Domain\Agent\HistoryMessage;
 use OpenCCK\Domain\Agent\HistoryScope;
 use OpenCCK\Domain\Agent\SearchWords;
 use OpenCCK\Domain\Repository\EpisodeRepository;
@@ -92,8 +92,8 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
     }
 
     /** @param array<string, mixed> $row */
-    private static function message(array $row): EpisodeMessage {
-        return new EpisodeMessage(
+    private static function message(array $row): HistoryMessage {
+        return new HistoryMessage(
             self::int($row, 'id'),
             self::int($row, 'conversation_id'),
             self::str($row, 'role'),

@@ -20,7 +20,7 @@ use Mercurius\Llm\Message;
 use Mercurius\Llm\ModelCatalog\CopilotCatalog;
 use Mercurius\Llm\ModelCatalog\ModelInfo;
 use Mercurius\Llm\OpenAI\ResponsesClient;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\StreamEvent;
 
 /**
@@ -44,7 +44,7 @@ final class CopilotClient implements LlmClient {
 
     public function __construct(
         private readonly HttpClient $http,
-        private readonly CopilotAccount $account,
+        private readonly CopilotSubscription $account,
         private readonly string $version,
     ) {}
 
@@ -106,7 +106,7 @@ final class CopilotClient implements LlmClient {
      */
     public static function headers(bool $agent, bool $vision): array {
         return [
-            'editor-version' => CopilotAccount::EDITOR_VERSION,
+            'editor-version' => CopilotSubscription::EDITOR_VERSION,
             'copilot-integration-id' => 'vscode-chat',
             'openai-intent' => 'conversation-edits',
             'x-initiator' => $agent ? 'agent' : 'user',
@@ -119,7 +119,7 @@ final class CopilotClient implements LlmClient {
         ['token' => $token, 'api' => $api] = $this->account->copilotToken($cancellation);
         $last = $request->messages === [] ? null : $request->messages[array_key_last($request->messages)];
         $vision = array_filter($request->messages, static fn(Message $m): bool => $m->media !== []) !== [];
-        $headers = self::headers($last === null || $last->role !== Role::User, $vision);
+        $headers = self::headers($last === null || $last->role !== MessageRole::User, $vision);
         if (self::responses($request->model)) {
             return new ResponsesClient($this->http, $token, $api, name: 'GitHub Copilot', headers: [...$headers, ...ClientIdentity::headers($this->version)]);
         }

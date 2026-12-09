@@ -6,7 +6,7 @@ namespace OpenCCK\App\Peer;
 
 use Closure;
 use DateTimeImmutable;
-use Mercurius\Llm\Role as MessageRole;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;

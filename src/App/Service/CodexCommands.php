@@ -7,7 +7,7 @@ namespace OpenCCK\App\Service;
 use Closure;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
-use OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount;
+use OpenCCK\Infrastructure\Llm\ChatGpt\CodexSubscription;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -26,7 +26,7 @@ final class CodexCommands {
 
     /** @param (Closure(): void)|null $signedIn called once the sign-in succeeds: the subscription's models load at once */
     public function __construct(
-        private readonly CodexAccount $account,
+        private readonly CodexSubscription $account,
         private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly ?Closure $signedIn = null,
@@ -65,6 +65,6 @@ final class CodexCommands {
                 $this->waiting = false;
             }
         })->ignore();
-        return sprintf(t('codex.login'), CodexAccount::VERIFY_URL, $device['code']);
+        return sprintf(t('codex.login'), CodexSubscription::VERIFY_URL, $device['code']);
     }
 }

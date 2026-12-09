@@ -7,11 +7,11 @@ namespace OpenCCK\Test\Unit\Memory;
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\Infrastructure\Module\MemoryConsolidationModule;
 use Mercurius\Memory\App\Consolidation;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 use Mercurius\Memory\Domain\ConsolidationJournal;
 use Mercurius\Memory\Domain\ContentScreen;
 use Mercurius\Memory\Domain\Fact;
-use Mercurius\Memory\Domain\Proposal;
+use Mercurius\Memory\Domain\MemoryProposal;
 use Mercurius\Memory\Domain\TextAnalyzer;
 use Mercurius\Memory\Infrastructure\InMemoryConsolidationJournal;
 use Mercurius\Memory\Infrastructure\InMemoryMemoryStore;
@@ -21,7 +21,7 @@ final class ConsolidationTest extends AsyncTestCase {
     private InMemoryConsolidationJournal $journal;
     private TextAnalyzer $analyzer;
     private Consolidation $consolidation;
-    /** @var list<Proposal> */
+    /** @var list<MemoryProposal> */
     private array $shown = [];
     /** @var list<string> */
     private array $told = [];
@@ -36,9 +36,9 @@ final class ConsolidationTest extends AsyncTestCase {
         $this->analyzer = new TextAnalyzer();
         $this->consolidation = new Consolidation(
             $this->store,
-            new Proposals($this->store, $this->analyzer, new ContentScreen(), 'k'),
+            new MemoryProposals($this->store, $this->analyzer, new ContentScreen(), 'k'),
             $this->journal,
-            function (Proposal $p): bool {
+            function (MemoryProposal $p): bool {
                 $this->shown[] = $p;
                 return true;
             },
@@ -76,7 +76,7 @@ final class ConsolidationTest extends AsyncTestCase {
         $this->consolidation->run();
 
         self::assertCount(1, $this->shown);
-        self::assertSame(Proposal::FORGET, $this->shown[0]->kind);
+        self::assertSame(MemoryProposal::FORGET, $this->shown[0]->kind);
         self::assertSame($copy->id, $this->shown[0]->factId);
         self::assertStringContainsString(sprintf('повторяет факт #%d', $kept->id), $this->shown[0]->reason);
         self::assertCount(1, $this->told);

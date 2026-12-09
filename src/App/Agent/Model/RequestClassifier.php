@@ -103,7 +103,7 @@ final class RequestClassifier {
         }
         $usage = $response?->usage;
         try {
-            $this->calls->record(new \OpenCCK\Domain\Entity\LlmCallRecord(
+            $this->calls->record(new \OpenCCK\Domain\Entity\LlmCall(
                 conversationId: $conversationId,
                 purpose: 'classify',
                 model: $model,

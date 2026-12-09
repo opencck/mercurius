@@ -8,7 +8,7 @@ use Amp\DeferredCancellation;
 use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Llm\Message;
-use Mercurius\Llm\Role as LlmRole;
+use Mercurius\Llm\MessageRole as LlmRole;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\ShutdownException;
@@ -838,7 +838,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $this->registry->register(new FakeTool('t'));
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 't', '{"q":"1"}')), ScriptedLlm::text('не должно быть')]);
         // Every call cost $1; the day allows $1.
-        $this->calls->record(new \OpenCCK\Domain\Entity\LlmCallRecord(null, 'agent', 'm', 'stop', null, 1, 1, 0, 0, 0, 1.0, 10));
+        $this->calls->record(new \OpenCCK\Domain\Entity\LlmCall(null, 'agent', 'm', 'stop', null, 1, 1, 0, 0, 0, 1.0, 10));
         $guard = new \OpenCCK\App\Agent\SpendGuard($this->calls, 1.0, 0.0, new \Psr\Log\NullLogger());
         $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, spend: $guard);
 
@@ -1084,7 +1084,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         // spec: brief/agent-loop.md#контекст-модели — the results of a turn take at most 30% of the window
-        $tools = array_filter($stack->llm->requests[1]->messages, static fn($m): bool => $m->role === \Mercurius\Llm\Role::Tool);
+        $tools = array_filter($stack->llm->requests[1]->messages, static fn($m): bool => $m->role === \Mercurius\Llm\MessageRole::Tool);
         self::assertCount(8, $tools);
         self::assertLessThanOrEqual(16_000, array_sum(array_map(static fn($m): int => mb_strlen($m->content), $tools)));
     }
@@ -1101,7 +1101,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         // spec: brief/agent-loop.md#контекст-модели — the same long result again is a reference, not a copy
-        $tools = array_values(array_filter($stack->llm->requests[2]->messages, static fn($m): bool => $m->role === \Mercurius\Llm\Role::Tool));
+        $tools = array_values(array_filter($stack->llm->requests[2]->messages, static fn($m): bool => $m->role === \Mercurius\Llm\MessageRole::Tool));
         self::assertCount(2, $tools);
         self::assertStringContainsString('тот же длинный текст', $tools[0]->content);
         self::assertStringNotContainsString('тот же длинный текст', $tools[1]->content);

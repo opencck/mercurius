@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\MemoryCards;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use Mercurius\Memory\App\Audience;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 use Mercurius\Memory\Domain\ContentScreen;
 use Mercurius\Memory\Domain\TextAnalyzer;
 use OpenCCK\Test\Support\FakeMessenger;
@@ -33,13 +33,13 @@ final class OwnFactsTest extends AsyncTestCase {
         $petya = $members->createVisitor('telegram', '88', 'Петя');
         $members->decideVisitor($petya->id, Role::user(), MemberStatus::Active);
         $store = new InMemoryMemoryStore();
-        $proposals = new Proposals($store, new TextAnalyzer(), new ContentScreen(), 'k');
+        $memoryProposals = new MemoryProposals($store, new TextAnalyzer(), new ContentScreen(), 'k');
         $messenger = new FakeMessenger(4096);
-        $cards = new MemoryCards($proposals, $store, $messenger, '42', $members);
+        $cards = new MemoryCards($memoryProposals, $store, $messenger, '42', $members);
         $router = new CallbackRouter($messenger, '42', [MemoryCards::PREFIX => $cards, MemoryCards::FORGET => $cards], openPrefixes: [MemoryCards::PREFIX, MemoryCards::FORGET]);
 
         // a new fact is written at once; the notice goes to the one whose memory it is, and they may forget it
-        $own = $proposals->propose('add', null, 'Вася пьёт чай без сахара', 'сказал сам', [Audience::member($vasya->id)], $vasya->id, null);
+        $own = $memoryProposals->propose('add', null, 'Вася пьёт чай без сахара', 'сказал сам', [Audience::member($vasya->id)], $vasya->id, null);
         $cards->show($own);
         self::assertSame('77', $messenger->log[0][1] ?? null, 'the notice goes to Vasya, not the owner');
         $factId = (int) $own->factId;
@@ -50,7 +50,7 @@ final class OwnFactsTest extends AsyncTestCase {
 
         // a change of a fact still waits for a decision: Vasya's own, not Petya's
         $fact = $store->addFact(Audience::member($vasya->id), 'knowledge', 'Вася живёт в Москве', ['моск'], 0.6, 'agent', null);
-        $change = $proposals->propose('change', $fact->id, 'Вася живёт в Казани', 'переехал', [Audience::member($vasya->id)], $vasya->id, null);
+        $change = $memoryProposals->propose('change', $fact->id, 'Вася живёт в Казани', 'переехал', [Audience::member($vasya->id)], $vasya->id, null);
         $cards->show($change);
         $router->handleCallback(new IncomingCallback('telegram', 'cb2', '88', '88', 'Петя', '2', sprintf('mp:%d:a', $change->id), 'u2'));
         self::assertSame('pending', $store->proposal($change->id)?->status, 'another member cannot decide it');
@@ -58,7 +58,7 @@ final class OwnFactsTest extends AsyncTestCase {
         self::assertNotContains($change->id, array_map(static fn($p): int => $p->id, $store->pending()), 'Vasya decided it');
 
         $agentOwnersFact = $store->addFact(Audience::AGENT_OWNER, 'knowledge', 'Владелец живёт в Паттайе', ['патт'], 0.6, 'agent', null);
-        $agentOwners = $proposals->propose('change', $agentOwnersFact->id, 'Владелец живёт в Бангкоке', 'сказал сам', [Audience::AGENT_OWNER], $agentOwner->id, null);
+        $agentOwners = $memoryProposals->propose('change', $agentOwnersFact->id, 'Владелец живёт в Бангкоке', 'сказал сам', [Audience::AGENT_OWNER], $agentOwner->id, null);
         $cards->show($agentOwners);
         self::assertSame('42', (array_slice($messenger->log, -1)[0] ?? ['', '', ''])[1], 'the owner\'s facts stay with the owner');
         $router->handleCallback(new IncomingCallback('telegram', 'cb4', '77', '77', 'Вася', '3', sprintf('mp:%d:a', $agentOwners->id), 'u4'));

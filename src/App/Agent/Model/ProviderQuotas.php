@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/agent/account_usage.py@e96221f:L570-L620 (fetch_account_usage) — one snapshot per
  *      provider, a failure of one is a line; here the providers are asked at once, not in turn
  */
-final class AccountQuotas {
+final class ProviderQuotas {
     public const KEEP = 60.0;
 
     /** @var array<string, array{float, ProviderQuota}> */

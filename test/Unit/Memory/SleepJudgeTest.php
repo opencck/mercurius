@@ -8,10 +8,10 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Memory\App\CachedJudge;
 use Mercurius\Memory\App\Consolidation;
 use Mercurius\Memory\App\Enrichment;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 use Mercurius\Memory\Domain\ContentScreen;
 use Mercurius\Memory\Domain\Fact;
-use Mercurius\Memory\Domain\Proposal;
+use Mercurius\Memory\Domain\MemoryProposal;
 use Mercurius\Memory\Domain\SleepEnricher;
 use Mercurius\Memory\Domain\SleepJudge;
 use Mercurius\Memory\Domain\SleepMerger;
@@ -34,7 +34,7 @@ final class SleepJudgeTest extends AsyncTestCase {
     private InMemoryMemoryStore $store;
     private InMemoryConsolidationJournal $journal;
     private TextAnalyzer $analyzer;
-    /** @var list<Proposal> */
+    /** @var list<MemoryProposal> */
     private array $shown = [];
 
     protected function setUp(): void {
@@ -50,7 +50,7 @@ final class SleepJudgeTest extends AsyncTestCase {
 
     /** @param \Closure(Fact, Fact): ?Verdict $say */
     private function night(\Closure $say): string {
-        $consolidation = new Consolidation($this->store, new Proposals($this->store, $this->analyzer, new ContentScreen(), 'k'), $this->journal, function (Proposal $p): bool {
+        $consolidation = new Consolidation($this->store, new MemoryProposals($this->store, $this->analyzer, new ContentScreen(), 'k'), $this->journal, function (MemoryProposal $p): bool {
             $this->shown[] = $p;
             return true;
         }, static fn(string $t): bool => true);
@@ -83,7 +83,7 @@ final class SleepJudgeTest extends AsyncTestCase {
             : new Verdict(Verdict::UNRELATED, 0.8));
 
         self::assertCount(1, $this->shown, 'a card «forget» for the copy by meaning');
-        self::assertSame(Proposal::FORGET, $this->shown[0]->kind);
+        self::assertSame(MemoryProposal::FORGET, $this->shown[0]->kind);
         self::assertStringNotContainsString('128', $report, 'the code\'s conflict of numbers the model ruled out is not shown');
         self::assertStringContainsString(sprintf(\Mercurius\I18n\t('app.consolidation.model_spent'), 1, 500, 0.001), $report);
         self::assertSame(1, $this->journal->passes[0]['calls'] ?? null, 'the calls go into the journal');
@@ -129,7 +129,7 @@ final class SleepJudgeTest extends AsyncTestCase {
      * @param list<?string> $texts what the model writes for the pairs to merge
      */
     private function nightWithMerges(\Closure $say, array $texts): string {
-        $consolidation = new Consolidation($this->store, new Proposals($this->store, $this->analyzer, new ContentScreen(), 'k'), $this->journal, function (Proposal $p): bool {
+        $consolidation = new Consolidation($this->store, new MemoryProposals($this->store, $this->analyzer, new ContentScreen(), 'k'), $this->journal, function (MemoryProposal $p): bool {
             $this->shown[] = $p;
             return true;
         }, static fn(string $t): bool => true);
@@ -167,7 +167,7 @@ final class SleepJudgeTest extends AsyncTestCase {
         $report = $this->nightWithMerges($detail, ['Сервер pve-01 стоит в Хельсинки, в стойке у окна, у него 128 ГБ памяти']);
 
         self::assertCount(1, $this->shown);
-        self::assertSame(Proposal::MERGE, $this->shown[0]->kind);
+        self::assertSame(MemoryProposal::MERGE, $this->shown[0]->kind);
         $card = $this->shown[0];
         self::assertNotNull($card->mergeWith);
         self::assertStringContainsString(sprintf(\Mercurius\I18n\t('app.consolidation.merge_card'), (int) $card->factId, $card->mergeWith, $card->id), $report);
@@ -216,7 +216,7 @@ final class SleepJudgeTest extends AsyncTestCase {
         $judge->enrich([$a], false);
         self::assertStringNotContainsString('Chinese', $llm->requests[1]->messages[0]->content);
 
-        $consolidation = new Consolidation($this->store, new Proposals($this->store, $this->analyzer, new ContentScreen(), 'k'), $this->journal, static fn(Proposal $p): bool => true, static fn(string $t): bool => true);
+        $consolidation = new Consolidation($this->store, new MemoryProposals($this->store, $this->analyzer, new ContentScreen(), 'k'), $this->journal, static fn(MemoryProposal $p): bool => true, static fn(string $t): bool => true);
         $consolidation->run(true);
         $consolidation->useEnrichment(new Enrichment($this->store, $this->analyzer, new ContentScreen(), new class implements SleepEnricher {
             public function enrich(array $facts, bool $translate): array {

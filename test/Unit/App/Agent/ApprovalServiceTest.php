@@ -174,7 +174,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertSame(0, $this->push->runs);
         // spec: brief/agent-loop.md#три-отказа-подряд — the model hears not to try again: a new card would not arrive either
         $said = implode("
-", array_map(static fn($m): string => $m->content, array_filter($this->stack->llm->requests[1]->messages ?? [], static fn($m): bool => $m->role === \Mercurius\Llm\Role::Tool)));
+", array_map(static fn($m): string => $m->content, array_filter($this->stack->llm->requests[1]->messages ?? [], static fn($m): bool => $m->role === \Mercurius\Llm\MessageRole::Tool)));
         self::assertStringContainsString('Не повторяй', $said);
     }
 
@@ -303,7 +303,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $last = end($requests);
         self::assertNotFalse($last);
         foreach ($last->messages as $message) {
-            $tool = $message->role === \Mercurius\Llm\Role::Tool ? $message->content : $tool;
+            $tool = $message->role === \Mercurius\Llm\MessageRole::Tool ? $message->content : $tool;
         }
         self::assertStringContainsString('Запрещено владельцем агента', $tool);
         self::assertStringContainsString('не проси его снова', $tool);

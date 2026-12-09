@@ -7,7 +7,7 @@ namespace OpenCCK\App\Service;
 use Closure;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
-use OpenCCK\Infrastructure\Llm\Copilot\CopilotAccount;
+use OpenCCK\Infrastructure\Llm\Copilot\CopilotSubscription;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -26,7 +26,7 @@ final class CopilotCommands {
 
     /** @param (Closure(): void)|null $signedIn called once the sign-in succeeds: the subscription's models load at once */
     public function __construct(
-        private readonly CopilotAccount $account,
+        private readonly CopilotSubscription $account,
         private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly ?Closure $signedIn = null,

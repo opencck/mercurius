@@ -107,7 +107,7 @@ $scheduler->useCore(static function (Member $sender, \OpenCCK\Domain\Job\Job $jo
 if ($contextMemory !== null) {
     $scheduler->usePlaceMemory(static function (Member $sender, string $messenger, string $chat) use ($contextMemory, $memorySettings): array {
         $place = $contextMemory->shared($sender, $messenger, $chat, '', false);
-        if ($place === null || $place->kind !== \OpenCCK\App\Agent\MemoryPlace::PROJECT) {
+        if ($place === null || $place->kind !== \OpenCCK\App\Agent\MemoryFileHolder::PROJECT) {
             return ['', ''];
         }
         return \OpenCCK\App\Agent\RunQueue::memoryBlocks(\OpenCCK\App\Agent\MemoryFile::parse($contextMemory->read($place)), $memorySettings->fileLimit, 'place');

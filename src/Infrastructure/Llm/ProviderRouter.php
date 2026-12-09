@@ -10,7 +10,7 @@ use Mercurius\Llm\ChatResponse;
 use Mercurius\Llm\ErrorKind;
 use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\LlmException;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\StreamEnd;
 use Mercurius\Llm\StreamEvent;
 use Mercurius\Llm\Usage;
@@ -151,7 +151,7 @@ final class ProviderRouter implements LlmClient {
         //      system prompt is a breakpoint; a call nothing reads back from cache gets no mark at all
         if (ProviderProfile::cacheFor($ref) === PromptCache::Marks && !isset($bare->extra['cache_control']) && !self::oneShot($bare)) {
             $messages = $bare->messages;
-            if (isset($messages[0]) && $messages[0]->role === Role::System) {
+            if (isset($messages[0]) && $messages[0]->role === MessageRole::System) {
                 $messages[0] = $messages[0]->cached();
             }
             $bare = $bare->withMessages($messages)->withExtra([...$bare->extra, 'cache_control' => ['type' => 'ephemeral']]);
@@ -179,10 +179,10 @@ final class ProviderRouter implements LlmClient {
         }
         $users = 0;
         foreach ($request->messages as $message) {
-            if ($message->role === Role::Assistant || $message->role === Role::Tool) {
+            if ($message->role === MessageRole::Assistant || $message->role === MessageRole::Tool) {
                 return false;
             }
-            $users += $message->role === Role::User ? 1 : 0;
+            $users += $message->role === MessageRole::User ? 1 : 0;
         }
         return $users <= 1;
     }

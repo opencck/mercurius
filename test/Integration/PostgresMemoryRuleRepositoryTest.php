@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Integration;
 
 use Amp\PHPUnit\AsyncTestCase;
 use Amp\Postgres\PostgresConnection;
-use Mercurius\Memory\Infrastructure\PostgresAliasStore;
+use Mercurius\Memory\Infrastructure\PostgresWordAliasStore;
 use OpenCCK\Infrastructure\Repository\PostgresMemoryRuleRepository;
 use OpenCCK\Test\Support\TestDatabase;
 
@@ -50,12 +50,12 @@ final class PostgresMemoryRuleRepositoryTest extends AsyncTestCase {
     }
 
     public function testTheTableOfWords(): void {
-        $aliases = new PostgresAliasStore($this->db);
-        $id = $aliases->add(['прокс', 'proxmox'], 1);
-        self::assertTrue($aliases->replace($id, ['прокс', 'proxmox', 'pve']));
+        $wordAliases = new PostgresWordAliasStore($this->db);
+        $id = $wordAliases->add(['прокс', 'proxmox'], 1);
+        self::assertTrue($wordAliases->replace($id, ['прокс', 'proxmox', 'pve']));
 
-        self::assertSame([$id => ['прокс', 'proxmox', 'pve']], $aliases->groups());
-        self::assertTrue($aliases->remove($id));
-        self::assertSame([], $aliases->groups());
+        self::assertSame([$id => ['прокс', 'proxmox', 'pve']], $wordAliases->groups());
+        self::assertTrue($wordAliases->remove($id));
+        self::assertSame([], $wordAliases->groups());
     }
 }

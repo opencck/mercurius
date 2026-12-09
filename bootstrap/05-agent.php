@@ -432,7 +432,7 @@ $loop = new AgentLoop(
         cheapModelOf: $modelRouter->cheapModel(...),
         events: $tracer,
         limitsOf: $contextLimits->of(...),
-        instructions: \OpenCCK\App\Agent\Context\SummaryPrompt::fromSkills(PATH_ROOT . '/skills'),
+        instructions: \OpenCCK\App\Agent\Context\CompactionSummary::fromSkills(PATH_ROOT . '/skills'),
     ),
     events: $tracer,
     fallback: new FallbackModels($modelRoles, $modelCatalog, $routingDecisions, $logger, $providerPauses),

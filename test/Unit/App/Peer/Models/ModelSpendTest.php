@@ -7,14 +7,14 @@ namespace OpenCCK\Test\Unit\App\Peer\Models;
 use Amp\Cancellation;
 use Amp\PHPUnit\AsyncTestCase;
 use DateTimeImmutable;
-use OpenCCK\App\Agent\Model\AccountQuotas;
+use OpenCCK\App\Agent\Model\ProviderQuotas;
 use OpenCCK\App\Agent\SpendGuard;
 use OpenCCK\App\Agent\Trace\Tracer;
 use OpenCCK\App\Peer\Models\PeerModelProviders;
 use OpenCCK\App\Service\TraceReports;
 use OpenCCK\Domain\Agent\SpendQuery;
 use OpenCCK\Domain\Agent\TraceSpan;
-use OpenCCK\Domain\Entity\LlmCallRecord;
+use OpenCCK\Domain\Entity\LlmCall;
 use OpenCCK\Test\Support\FakeTraceReports;
 use OpenCCK\Test\Support\InMemoryLlmCallRepository;
 use OpenCCK\Test\Support\InMemoryTraceRepository;
@@ -31,7 +31,7 @@ use function Mercurius\I18n\t;
 final class ModelSpendTest extends AsyncTestCase {
     public function testPeerCallIsFreeInCaps(): void {
         $calls = new InMemoryLlmCallRepository();
-        $calls->record(new LlmCallRecord(null, 'agent', 'peer-bob:glm', 'stop', null, 1000, 200, 0, 0, 0, 0.0, 10, remoteUsd: 5.0, remoteTokens: 1200));
+        $calls->record(new LlmCall(null, 'agent', 'peer-bob:glm', 'stop', null, 1000, 200, 0, 0, 0, 0.0, 10, remoteUsd: 5.0, remoteTokens: 1200));
 
         self::assertNull((new SpendGuard($calls, 1.0, 0.0, new NullLogger()))->exceeded());
     }
@@ -91,7 +91,7 @@ final class ModelSpendTest extends AsyncTestCase {
 
     public function testQuotasAskThePeersConnectedNow(): void {
         $peers = ['peer-bob' => static fn(Cancellation $c): array => ['предел']];
-        $quotas = new AccountQuotas(['openrouter' => static fn(Cancellation $c): array => ['баланс']]);
+        $quotas = new ProviderQuotas(['openrouter' => static fn(Cancellation $c): array => ['баланс']]);
         $quotas->useMore(static function () use (&$peers): array {
             return $peers;
         });

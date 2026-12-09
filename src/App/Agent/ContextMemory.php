@@ -39,28 +39,28 @@ final class ContextMemory {
     ) {}
 
     /** The person's own file: in their sandbox folder, when they have one. */
-    public function personal(Member $member): ?MemoryPlace {
-        return ($this->limitsOf)($member->id) === null ? null : new MemoryPlace($member->id, self::FILE, MemoryPlace::PERSON);
+    public function personal(Member $member): ?MemoryFileHolder {
+        return ($this->limitsOf)($member->id) === null ? null : new MemoryFileHolder($member->id, self::FILE, MemoryFileHolder::PERSON);
     }
 
     /**
      * The file of the place a conversation is in: the project's when the chat (or topic, or task) is bound to one the
      * person has access to; else, outside a private chat, the place's own. A private chat without a project has none.
      */
-    public function shared(Member $member, string $messenger, string $chatId, string $threadId, bool $private): ?MemoryPlace {
+    public function shared(Member $member, string $messenger, string $chatId, string $threadId, bool $private): ?MemoryFileHolder {
         $project = $member->role->may(Permission::Projects) ? $this->projects->active($messenger, $chatId, $threadId) : null;
         if ($project !== null) {
             if ($project->levelOf($member, $this->projects->memberLevel($project->id, $member->id)) === null) {
                 return null;
             }
             $holder = $project->ownerId ?? ($this->ownerId)();
-            return $holder === null ? null : new MemoryPlace($holder, 'projects/' . $project->id . '/' . self::FILE, MemoryPlace::PROJECT, $project->id);
+            return $holder === null ? null : new MemoryFileHolder($holder, 'projects/' . $project->id . '/' . self::FILE, MemoryFileHolder::PROJECT, $project->id);
         }
         if ($private) {
             return null;
         }
         $holder = ($this->ownerId)();
-        return $holder === null ? null : new MemoryPlace($holder, 'places/' . self::key($messenger, $chatId, $threadId) . '/' . self::FILE, MemoryPlace::PLACE);
+        return $holder === null ? null : new MemoryFileHolder($holder, 'places/' . self::key($messenger, $chatId, $threadId) . '/' . self::FILE, MemoryFileHolder::PLACE);
     }
 
     /** The folder of a place: its messenger, chat and thread, in letters a path may hold. */
@@ -69,7 +69,7 @@ final class ContextMemory {
     }
 
     /** The text of the file; '' when there is none or the sandbox does not answer. */
-    public function read(MemoryPlace $place, ?Cancellation $cancellation = null): string {
+    public function read(MemoryFileHolder $place, ?Cancellation $cancellation = null): string {
         $limits = ($this->limitsOf)($place->holder);
         if ($limits === null) {
             return '';
@@ -82,17 +82,17 @@ final class ContextMemory {
     }
 
     /** @throws SandboxFailure */
-    public function write(MemoryPlace $place, string $text, Cancellation $cancellation): void {
+    public function write(MemoryFileHolder $place, string $text, Cancellation $cancellation): void {
         $this->sandbox->write($place->holder, $this->limits($place), $place->path, $text, $cancellation);
     }
 
     /** @throws SandboxFailure */
-    public function replace(MemoryPlace $place, string $old, string $new, Cancellation $cancellation): void {
+    public function replace(MemoryFileHolder $place, string $old, string $new, Cancellation $cancellation): void {
         $this->sandbox->replace($place->holder, $this->limits($place), $place->path, $old, $new, $cancellation);
     }
 
     /** @throws SandboxFailure */
-    private function limits(MemoryPlace $place): SandboxLimits {
+    private function limits(MemoryFileHolder $place): SandboxLimits {
         $limits = ($this->limitsOf)($place->holder);
         if ($limits === null) {
             throw new SandboxFailure('no sandbox for the holder of the file');

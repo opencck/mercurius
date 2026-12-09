@@ -7,7 +7,7 @@ namespace OpenCCK\App\Service;
 use Closure;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
-use OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount;
+use OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxSubscription;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -26,7 +26,7 @@ final class MiniMaxCommands {
 
     /** @param (Closure(): void)|null $signedIn called once the sign-in succeeds: the subscription's models load at once */
     public function __construct(
-        private readonly MiniMaxAccount $account,
+        private readonly MiniMaxSubscription $account,
         private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly ?Closure $signedIn = null,

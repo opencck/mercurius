@@ -33,7 +33,7 @@ use function Amp\delay;
  *      (exchange_copilot_token) — the exchange, its headers, `endpoints.api` or the `proxy-ep` of the token as the
  *      address; refreshed two minutes before it ends
  */
-final class CopilotAccount {
+final class CopilotSubscription {
     public const CLIENT_ID = 'Iv1.b507a08c87ecfe98';
     public const VAULT_NAME = 'copilot-oauth';
     public const DEFAULT_API = 'https://api.githubcopilot.com';

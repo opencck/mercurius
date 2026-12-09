@@ -20,7 +20,7 @@ use Throwable;
 final class CodexCatalog {
     public function __construct(
         private readonly HttpClient $http,
-        private readonly CodexAccount $account,
+        private readonly CodexSubscription $account,
     ) {}
 
     /** @return list<ModelInfo> */
@@ -33,7 +33,7 @@ final class CodexCatalog {
             foreach (['99.0.0', '0.0.0'] as $version) {
                 $request = new Request(CodexClient::BASE_URL . '/models?client_version=' . $version);
                 $request->setHeader('authorization', 'Bearer ' . $token);
-                foreach (CodexAccount::accountHeaders($token) as $name => $value) {
+                foreach (CodexSubscription::accountHeaders($token) as $name => $value) {
                     $request->setHeader($name, $value);
                 }
                 $response = $this->http->request($request);

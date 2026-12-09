@@ -52,7 +52,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Mcp\McpManager $mcpManager
- * @var Mercurius\Memory\App\Aliases $memoryAliases
+ * @var Mercurius\Memory\App\WordAliases $memoryAliases
  * @var Closure(): list<string> $sleepModels
  * @var Closure(): list<string> $sleepAuto
  * @var OpenCCK\App\Settings\SettingsService $settingsService

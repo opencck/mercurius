@@ -7,7 +7,7 @@ namespace OpenCCK\App\Agent\Tool\Memory;
 use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\ContextMemory;
 use OpenCCK\App\Agent\ConversationAudience;
-use OpenCCK\App\Agent\MemoryPlace;
+use OpenCCK\App\Agent\MemoryFileHolder;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -92,14 +92,14 @@ final class MemoryFileTool implements Tool {
         } catch (SandboxFailure $e) {
             return ToolResult::error(sprintf(t('tool.memory_file.failed'), $e->getMessage()));
         }
-        return ToolResult::ok(sprintf(t('tool.memory_file.saved'), $place->kind === MemoryPlace::PERSON ? t('tool.memory_file.of_person') : t('tool.memory_file.of_place')));
+        return ToolResult::ok(sprintf(t('tool.memory_file.saved'), $place->kind === MemoryFileHolder::PERSON ? t('tool.memory_file.of_person') : t('tool.memory_file.of_place')));
     }
 
     /**
      * The file meant: «mine» — the person's own; «here» or nothing — the place's when there is one, else, in a private
      * chat, the person's. Outside a private chat a person's own file is not at hand: it is not that place's.
      */
-    private function place(?string $file, ToolContext $context): ?MemoryPlace {
+    private function place(?string $file, ToolContext $context): ?MemoryFileHolder {
         $private = $this->audience->isPrivate($context->conversationId);
         if ($file === 'mine') {
             return $private ? $this->memory->personal($context->member) : null;

@@ -41,7 +41,7 @@ final class ChatService implements MessageHandler {
      *
      * spec: brief/glossary.md#имена-хранения
      */
-    private const RENAMED_COMMANDS = ['/permissions' => '/grants'];
+    private const RENAMED_COMMANDS = ['/permissions' => '/grants', '/aliases' => '/words', '/dream' => '/sleep'];
     public const PRIVATE_ONLY = 'chat.private_only';
     public const MEMORY_PRIVATE = 'chat.memory_private';
     public const SECRET_PRIVATE = 'chat.secret_private';
@@ -272,10 +272,10 @@ final class ChatService implements MessageHandler {
         $this->sandboxLimits = $sandboxLimits;
     }
 
-    private ?\OpenCCK\App\Agent\Model\AccountQuotas $quotas = null;
+    private ?\OpenCCK\App\Agent\Model\ProviderQuotas $quotas = null;
 
     /** spec: brief/models.md#остатки-подписок-и-ключей — /usage starts with what is left */
-    public function useQuotas(\OpenCCK\App\Agent\Model\AccountQuotas $quotas): void {
+    public function useQuotas(\OpenCCK\App\Agent\Model\ProviderQuotas $quotas): void {
         $this->quotas = $quotas;
     }
 
@@ -291,7 +291,7 @@ final class ChatService implements MessageHandler {
             $one = \OpenCCK\App\Agent\Tool\Self\SpendingTool::quota($this->quotas, $argument);
             return $one->content;
         }
-        return \OpenCCK\App\Agent\Model\AccountQuotas::render($this->quotas->all()) . "\n\n" . $spend;
+        return \OpenCCK\App\Agent\Model\ProviderQuotas::render($this->quotas->all()) . "\n\n" . $spend;
     }
 
     private ?EffortCommands $effort = null;
@@ -535,7 +535,7 @@ final class ChatService implements MessageHandler {
             $this->report($member, $command, trim(substr($text, strlen($command))), $message);
             return;
         }
-        if (in_array($command, ['/memory', '/forget', '/consolidate', '/dream', '/aliases', '/probe'], true) && $this->memory !== null) {
+        if (in_array($command, ['/memory', '/forget', '/consolidate', '/sleep', '/words', '/probe'], true) && $this->memory !== null) {
             // spec: brief/participants.md#контекст-по-месту-и-аудитории — memory is the owner's and is shown only in a private chat
             if (!$member->isAgentOwner()) {
                 $this->reply($message, t(self::AGENT_OWNER_ONLY));
@@ -544,8 +544,8 @@ final class ChatService implements MessageHandler {
             } else {
                 $this->reply($message, match ($command) {
                     '/memory' => $this->memory->show(substr($text, strlen($command)), $message->messenger, $message->chatId),
-                    '/consolidate', '/dream' => $this->memory->consolidate(substr($text, strlen($command))),
-                    '/aliases' => $this->memory->aliases(substr($text, strlen($command))),
+                    '/consolidate', '/sleep' => $this->memory->consolidate(substr($text, strlen($command))),
+                    '/words' => $this->memory->words(substr($text, strlen($command))),
                     '/probe' => $this->memory->probe(substr($text, strlen($command))),
                     default => $this->memory->forget(substr($text, strlen($command))),
                 });

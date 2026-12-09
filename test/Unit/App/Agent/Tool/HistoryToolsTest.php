@@ -125,7 +125,7 @@ final class HistoryToolsTest extends AsyncTestCase {
         $agentOwner = $tool->execute(['query' => 'хостинг'], new ToolContext(1, $chat, $this->agentOwner, new NullCancellation()))->content;
         $guest = $tool->execute(['query' => 'хостинг'], new ToolContext(1, $other, $this->guest, new NullCancellation()))->content;
 
-        self::assertStringContainsString('роль cheap · openai:b (каскад с openai:a) · done, проверка: принято · ходов 3, токенов 9000, 12.5 с', $agentOwner);
+        self::assertStringContainsString('роль модели cheap · openai:b (каскад с openai:a) · done, проверка: принято · ходов 3, токенов 9000, 12.5 с', $agentOwner);
         self::assertStringContainsString('цель: Сравнить тарифы: хостинг', $agentOwner);
         self::assertStringContainsString('профиль: text 6', $agentOwner);
         self::assertStringContainsString('Чужая цель', $agentOwner, 'the owner in private sees all experience');

@@ -10,7 +10,7 @@ use Mercurius\Llm\LlmException;
 use OpenCCK\App\Service\MiniMaxCommands;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount;
+use OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxSubscription;
 use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
@@ -33,9 +33,9 @@ final class MiniMaxSignInTest extends AsyncTestCase {
         $this->agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
-    private function account(MiniMaxHttpFake $http): MiniMaxAccount {
+    private function account(MiniMaxHttpFake $http): MiniMaxSubscription {
         $agentOwner = $this->agentOwner;
-        return new MiniMaxAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pace: 0.01);
+        return new MiniMaxSubscription(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pace: 0.01);
     }
 
     /**
@@ -54,7 +54,7 @@ final class MiniMaxSignInTest extends AsyncTestCase {
         $device = $account->start();
         self::assertSame('MM-1234', $device['code']);
         parse_str($http->bodies[0], $form);
-        self::assertSame(MiniMaxAccount::CLIENT_ID, $form['client_id'] ?? null, 'the client of Hermes, as the owner decided');
+        self::assertSame(MiniMaxSubscription::CLIENT_ID, $form['client_id'] ?? null, 'the client of Hermes, as the owner decided');
         self::assertSame('S256', $form['code_challenge_method'] ?? null);
         $account->finish($device);
         self::assertStringContainsString('code_verifier=', $http->bodies[2]);
@@ -68,8 +68,8 @@ final class MiniMaxSignInTest extends AsyncTestCase {
     }
 
     public function testTheEndIsMillisecondsOrSecondsToLive(): void {
-        self::assertSame(1_800_000_000, MiniMaxAccount::until(1_800_000_000_000, 1_790_000_000));
-        self::assertSame(1_790_003_600, MiniMaxAccount::until(3600, 1_790_000_000));
+        self::assertSame(1_800_000_000, MiniMaxSubscription::until(1_800_000_000_000, 1_790_000_000));
+        self::assertSame(1_790_003_600, MiniMaxSubscription::until(3600, 1_790_000_000));
     }
 
     public function testCallersWaitingForOneRefreshShareIt(): void {

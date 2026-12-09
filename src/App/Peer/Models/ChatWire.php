@@ -13,7 +13,7 @@ use Mercurius\Llm\FinishReason;
 use Mercurius\Llm\MediaPart;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\ReasoningDelta;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\StreamEvent;
 use Mercurius\Llm\TextDelta;
 use Mercurius\Llm\ToolCall;
@@ -45,7 +45,7 @@ final class ChatWire {
     /** tokens and dollars of one call past reason: such a count is not read */
     private const TOKENS_SANE = 100_000_000;
     private const USD_SANE = 10_000.0;
-    private const ROLES = ['system' => Role::System, 'user' => Role::User, 'assistant' => Role::Assistant, 'tool' => Role::Tool];
+    private const ROLES = ['system' => MessageRole::System, 'user' => MessageRole::User, 'assistant' => MessageRole::Assistant, 'tool' => MessageRole::Tool];
     private const TEXT_MAX = 28_000_000;
     /** a rough token, where nobody counted: the same at the giver and at the receiver */
     public const CHARS_PER_TOKEN = 4;
@@ -250,7 +250,7 @@ final class ChatWire {
         $role = self::ROLES[self::string($wire, 'role')] ?? throw self::bad('role');
         $content = self::string($wire, 'content');
         $calls = array_map(self::callIn(...), self::listOf($wire['toolCalls'] ?? []));
-        $toolCallId = $role === Role::Tool ? self::string($wire, 'toolCallId') : null;
+        $toolCallId = $role === MessageRole::Tool ? self::string($wire, 'toolCallId') : null;
         if ($toolCallId === '') {
             throw self::bad('toolCallId');
         }
@@ -261,7 +261,7 @@ final class ChatWire {
             $found = $media === null ? null : $media(self::string($part, 'file'), self::string($part, 'kind'), self::string($part, 'mime'));
             $parts[] = $found ?? throw new ModelCallError('bad_request', 'gone', null, null, t('peer.models.file_not_given'));
         }
-        return new Message($role, $content, $calls, $toolCallId, false, $parts, $role === Role::Assistant ? self::string($wire, 'reasoning') : '');
+        return new Message($role, $content, $calls, $toolCallId, false, $parts, $role === MessageRole::Assistant ? self::string($wire, 'reasoning') : '');
     }
 
     private static function callIn(mixed $wire): ToolCall {

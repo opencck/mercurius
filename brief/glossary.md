@@ -32,8 +32,8 @@
 | В7 | Секреты и ключи | пройдена 2026-12-09 |
 | В8 | Где исполняются команды | пройдена 2026-12-09 |
 | В9 | Расширения | пройдена 2026-12-09 |
-| В10 | Модели и провайдеры | не начата |
-| В11 | Память | не начата |
+| В10 | Модели и провайдеры | пройдена 2026-12-09 |
+| В11 | Память | пройдена 2026-12-09 |
 | В12 | Наблюдаемость, настройки, самоулучшение | не начата |
 
 ## Слова, которые не пишутся без уточнения
@@ -84,6 +84,8 @@
 | G-20 | старые имена секретов, ключей и точек входа | spec, ru, en, code | `\b(?:MailEntries\|MailEntryTool\|ServerKey\|ApiKeys\|EnrollCodes\|MachineDoorKey\|WiderSecrets\|DeviceEntrance\|MiniAppEntrance\|SECRETS_KEY)\b` | |
 | G-21 | старые имена кода мест исполнения | code | `\b(?:SshTarget\|ProxyDoor\|ROLE_MACHINE\|ROLE_CHAT)\b\|Device\\Policy\b` | |
 | G-22 | старые имена кода модулей и расширений | code | `\b(?:ModuleReport\|SkillBundle\|McpBundle\|McpServer)\b` | |
+| G-23 | старые имена кода моделей и провайдеров | code | `\b(?:CodexAccount\|CopilotAccount\|GrokAccount\|KiloAccount\|MiniMaxAccount\|AccountQuotas\|LlmCallRecord)\b\|Llm\\Role\b` | |
+| G-24 | старые имена кода памяти | code | `\b(?:EpisodeMessage\|MemoryPlace\|SummaryPrompt\|MemoryAliasTool\|PostgresAliasStore\|InMemoryAliasStore)\b\|memory_aliases\b` | |
 
 Правило G-90 — связь словаря с кодом: для строки сущности, чья волна пройдена, класс из колонки «Английское имя»
 (первое имя в обратных кавычках) существует в коде, а его докблок содержит `spec:`.
@@ -314,19 +316,19 @@
 |---|---|---|---|---|---|
 | Д-1 | модель | model (`ModelRef`) | Пара «провайдер + идентификатор» |  | `ModelRef` |
 | Д-2 | провайдер | provider | Источник моделей |  | `ProviderProfile`, `ProviderRegistry` |
-| Д-3 | свой провайдер | `OwnProvider` | Провайдер по адресу, который задал владелец агента |  | `OwnProviders` |
+| Д-3 | свой провайдер | own provider (`OwnProviders`) | Провайдер по адресу, который задал владелец агента |  | `OwnProviders` |
 | Д-4 | подписка | subscription (`…Subscription`) | Платный план провайдера с входом вместо ключа | [Провайдеры и подписки](models.md#провайдеры-и-подписки) | `ClaudeSubscription`, `AntigravitySubscription`; `CodexAccount`, `CopilotAccount`, `GrokAccount`, `KiloAccount`, `MiniMaxAccount` |
 | Д-5 | план подписки | subscription plan | Что входит в подписку |  | `ProviderPauses::PLAN` |
 | Д-6 | способ оплаты | billing | По ключу, по подписке, бесплатно | [Способ оплаты провайдера](models.md#способ-оплаты-провайдера) | `Billing`, `PaidAhead` |
 | Д-7 | роль модели | `ModelRole` | Назначение модели: дешёвая, основная, сильная | [Списки моделей по категориям](models.md#списки-моделей-по-категориям) | `ModelRole`, `model_roles` |
 | Д-8 | роль сообщения | `MessageRole` | Кто автор сообщения в запросе к модели |  | `Mercurius\Llm\Role`, `messages.role` |
-| Д-9 | список моделей | `ModelList` | Список моделей, из которого берётся модель роли или вида вывода | [Списки моделей по категориям](models.md#списки-моделей-по-категориям) | `ModelLists`, `OutputCategory`, `LLM_*_MODELS` |
+| Д-9 | список моделей | model list (`ModelLists`) | Список моделей, из которого берётся модель роли или вида вывода | [Списки моделей по категориям](models.md#списки-моделей-по-категориям) | `ModelLists`, `OutputCategory`, `LLM_*_MODELS` |
 | Д-10 | запасная модель | fallback model | Модель на замену отказавшей |  | `FallbackModels` |
 | Д-11 | каскад | cascade | Повтор части на более сильной модели |  | cascade |
 | Д-12 | усилие мышления | reasoning effort | Сколько модель думает | [Усилие мышления](models.md#усилие-мышления) | `ReasoningEfforts`, `EffortScope`, `Effort` |
 | Д-13 | остаток провайдера | `ProviderQuota` | Сколько осталось у провайдера | [Остатки подписок и ключей](models.md#остатки-подписок-и-ключей) | `AccountQuotas`, `ProviderQuota`, `Quota\*` |
-| Д-14 | пауза провайдера | `ProviderPause` | Провайдер или модель временно сняты с выбора |  | `ProviderPauses` |
-| Д-15 | каталог моделей | `ModelCatalog` | Сведения о моделях: цены, окно, умения |  | `model_catalog`, `ModelCatalogView` |
+| Д-14 | пауза провайдера | provider pause (`ProviderPauses`) | Провайдер или модель временно сняты с выбора |  | `ProviderPauses` |
+| Д-15 | каталог моделей | model catalog (`ModelCatalogView`) | Сведения о моделях: цены, окно, умения |  | `model_catalog`, `ModelCatalogView` |
 | Д-16 | класс запроса | `RequestClass` | Короткий, обычный или сложный запрос |  | `RequestClass` |
 | Д-17 | выбор модели | `RoutingDecision` | Какая модель выбрана и почему |  | `RoutingDecision` |
 | Д-18 | вызов модели | `LlmCall` | Один запрос к модели с ценой и токенами |  | `LlmCallRecord`, `llm_calls` |
@@ -338,15 +340,15 @@
 | Я-1 | память агента; для ОЗУ — «оперативная память» | memory; RAM | Что агент помнит между беседами | [Память: слои](memory.md#память-слои) | `Mercurius\Memory` |
 | Я-2 | слой памяти | memory layer | Уровень памяти от 0 до 5 | [Память: слои](memory.md#память-слои) | layer |
 | Я-3 | факт | fact | Одно утверждение с доверием и происхождением | [Память: слои](memory.md#память-слои) | `Fact`, `facts` |
-| Я-4 | профиль участника | member profile (`MemberProfile`; сейчас `CoreProfile`) | Постоянные сведения об участнике в слое 1 |  | `memory_core.section = profile` |
-| Я-5 | текущие дела | `CoreSummary` | Чем участник занят сейчас, слой 1 |  | `memory_core.section = summary` |
+| Я-4 | профиль участника | member profile (раздел ядра `member_profile`) | Постоянные сведения об участнике в слое 1 |  | `memory_core.section = profile` |
+| Я-5 | текущие дела | current affairs (раздел ядра `core_summary`) | Чем участник занят сейчас, слой 1 |  | `memory_core.section = summary` |
 | Я-6 | опыт | experience | Запись о том, как прошла часть работы |  | `Experience`, `experiences` |
 | Я-7 | история бесед | history (`HistoryMessage`) | Сохранённые ходы прошлых бесед |  | `EpisodeMessage`, `HistoryScope`, `TranscriptEntry`, `messages` |
 | Я-8 | файл памяти | `MemoryFile` | Файл `MEMORY.md` контекста |  | `MemoryFile`, `ContextMemory`, `memory_file` |
 | Я-9 | хозяин файла памяти | `MemoryFileHolder` | Чей это файл памяти: участника, проекта или места |  | `MemoryPlace` |
-| Я-10 | правило файла памяти | `MemoryRule` | Строка раздела «Правила» файла памяти |  | `MemoryRuleRepository`, `MemoryRulesNotice` |
-| Я-11 | область памяти | `MemoryScope` | Чьи это факты и кому их можно выдать |  | `scope` (`owner`, `principal:<n>`, `chat:…`, `project:<n>`) |
-| Я-12 | соответствие слов | `WordAlias` | Какое слово участника что значит при поиске |  | `MemoryAlias`, `memory_aliases`, `/aliases` |
+| Я-10 | правило файла памяти | memory rule (`MemoryRuleRepository`) | Строка раздела «Правила» файла памяти |  | `MemoryRuleRepository`, `MemoryRulesNotice` |
+| Я-11 | область памяти | memory scope (`scope`) | Чьи это факты и кому их можно выдать |  | `scope` (`owner`, `principal:<n>`, `chat:…`, `project:<n>`) |
+| Я-12 | соответствие слов | word alias (`WordAliases`, таблица `word_aliases`) | Какое слово участника что значит при поиске |  | `MemoryAlias`, `memory_aliases`, `/aliases` |
 | Я-13 | псевдоним модели | model alias | Короткое имя модели или провайдера |  | `peer_model_aliases` |
 | Я-14 | предложение памяти | `MemoryProposal` | Изменение памяти, ждущее решения |  | `Proposal`, `memory_proposals`, `memory_propose` |
 | Я-15 | консолидация | consolidation | Ночной проход по памяти | brief/memory.md | `Consolidation`, `memory_consolidations` |

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Agent\Tool;
 
 use Amp\NullCancellation;
-use Mercurius\Memory\App\Aliases;
+use Mercurius\Memory\App\WordAliases;
 use Mercurius\Memory\Domain\ContentScreen;
 use Mercurius\Memory\Domain\TextAnalyzer;
-use Mercurius\Memory\Infrastructure\InMemoryAliasStore;
+use Mercurius\Memory\Infrastructure\InMemoryWordAliasStore;
 use Mercurius\Memory\Infrastructure\InMemoryMemoryStore;
-use OpenCCK\App\Agent\Tool\Memory\MemoryAliasTool;
+use OpenCCK\App\Agent\Tool\Memory\WordAliasTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
@@ -25,7 +25,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class MemoryAliasToolTest extends TestCase {
     public function testTheAgentAddsAGroupForTheAgentOwnerOnly(): void {
-        $tool = new MemoryAliasTool(new Aliases(new InMemoryAliasStore(), new TextAnalyzer(), new InMemoryMemoryStore(), new ContentScreen()));
+        $tool = new WordAliasTool(new WordAliases(new InMemoryWordAliasStore(), new TextAnalyzer(), new InMemoryMemoryStore(), new ContentScreen()));
         $agentOwner = new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), 'owner'), new NullCancellation());
         $guest = new ToolContext(2, 2, new Member(5, MemberType::Human, Role::user(), 'guest'), new NullCancellation());
 

@@ -6,8 +6,12 @@ namespace OpenCCK\Domain\Agent;
 
 use DateTimeImmutable;
 
-/** A message of a past conversation, as history search returns it. */
-final class EpisodeMessage {
+/**
+ * A message of a past conversation, as history search returns it.
+ *
+ * spec: brief/memory.md#как-сделано-история-бесед-и-поиск
+ */
+final class HistoryMessage {
     public function __construct(
         public readonly int $id,
         public readonly int $conversationId,

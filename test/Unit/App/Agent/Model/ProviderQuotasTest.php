@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Agent\Model;
 
 use Amp\Cancellation;
 use Amp\PHPUnit\AsyncTestCase;
-use OpenCCK\App\Agent\Model\AccountQuotas;
+use OpenCCK\App\Agent\Model\ProviderQuotas;
 use OpenCCK\App\Agent\Model\ProviderPauses;
 
 use function Amp\delay;
@@ -19,8 +19,8 @@ final class AccountQuotasTest extends AsyncTestCase {
     private float $now = 1000.0;
     private int $asked = 0;
 
-    private function quotas(?ProviderPauses $pauses = null): AccountQuotas {
-        return new AccountQuotas([
+    private function quotas(?ProviderPauses $pauses = null): ProviderQuotas {
+        return new ProviderQuotas([
             'openrouter' => function (Cancellation $c): array {
                 $this->asked++;
                 return ['balance $12.50'];
@@ -55,7 +55,7 @@ final class AccountQuotasTest extends AsyncTestCase {
 
     public function testAnAnswerIsKeptAMinute(): void {
         $calls = [];
-        $quotas = new AccountQuotas(['openrouter' => static function (Cancellation $c) use (&$calls): array {
+        $quotas = new ProviderQuotas(['openrouter' => static function (Cancellation $c) use (&$calls): array {
             $calls[] = 'asked';
             return ['balance $12.50'];
         }], [], null, fn(): float => $this->now, 0.2);
@@ -71,7 +71,7 @@ final class AccountQuotasTest extends AsyncTestCase {
 
     public function testAFailureIsNotKeptAndAskedAgain(): void {
         $failed = 0;
-        $quotas = new AccountQuotas(['claude' => static function (Cancellation $c) use (&$failed): array {
+        $quotas = new ProviderQuotas(['claude' => static function (Cancellation $c) use (&$failed): array {
             $failed++;
             throw new \RuntimeException('down');
         }], [], null, fn(): float => $this->now, 0.2);
@@ -86,7 +86,7 @@ final class AccountQuotasTest extends AsyncTestCase {
         $pauses = new ProviderPauses(null, static fn(): int => 1000);
         $pauses->pause('chatgpt', 4600, ProviderPauses::SIGN_IN);
 
-        $text = AccountQuotas::render([(new AccountQuotas([], ['chatgpt'], $pauses))->of('chatgpt')]);
+        $text = ProviderQuotas::render([(new ProviderQuotas([], ['chatgpt'], $pauses))->of('chatgpt')]);
 
         self::assertStringContainsString('/codex login', $text);
         self::assertStringNotContainsString('/chatgpt login', $text);
@@ -96,7 +96,7 @@ final class AccountQuotasTest extends AsyncTestCase {
         $pauses = new ProviderPauses(null, static fn(): int => 1000);
         $pauses->pause('openrouter', 4600, ProviderPauses::LIMIT);
 
-        $text = AccountQuotas::render([$this->quotas($pauses)->of('openrouter')]);
+        $text = ProviderQuotas::render([$this->quotas($pauses)->of('openrouter')]);
 
         self::assertStringContainsString('openrouter', $text);
         self::assertStringContainsString(sprintf(t('model.catalog.paused_limit'), gmdate('Y-m-d H:i', 4600) . ' UTC'), $text);

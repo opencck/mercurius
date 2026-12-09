@@ -35,7 +35,7 @@ use function Amp\delay;
  * ref: references/hermes-agent/hermes_cli/auth_xai.py@e96221fa:L504-L584 and auth_device_flow.py@e96221fa:L349-L406
  *      (_poll_device_token_generic) — the device code and the polling: pending waits, slow_down adds a second
  */
-final class GrokAccount {
+final class GrokSubscription {
     public const ISSUER = 'https://auth.x.ai';
     public const CLIENT_ID = 'b1a00492-073a-47ea-816f-4c329264a828';
     public const SCOPE = 'openid profile email offline_access grok-cli:access api:access';

@@ -57,7 +57,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $last = static function (\Mercurius\Llm\ChatRequest $request): string {
             $text = '';
             foreach ($request->messages as $message) {
-                $text = $message->role === \Mercurius\Llm\Role::User ? $message->content : $text;
+                $text = $message->role === \Mercurius\Llm\MessageRole::User ? $message->content : $text;
             }
             return $text;
         };

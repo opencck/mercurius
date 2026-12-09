@@ -35,7 +35,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Infrastructure\Http\HttpClients;
 use OpenCCK\Infrastructure\Repository\PostgresEpisodeRepository;
 use OpenCCK\Infrastructure\Repository\PostgresTraceReportRepository;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 
 /**
  * Made by the parts before this one:
@@ -45,13 +45,13 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\App\Machine\MachineHub $machineHub
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var string|null $machinesOff
- * @var OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount|null $codexAccount
+ * @var OpenCCK\Infrastructure\Llm\ChatGpt\CodexSubscription|null $codexSubscription
  * @var string $homeMessenger
  * @var OpenCCK\Domain\Repository\RunFeedbackRepository $runFeedbackStore
- * @var OpenCCK\Infrastructure\Llm\Grok\GrokAccount|null $grokAccount
- * @var OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount|null $minimaxAccount
- * @var OpenCCK\Infrastructure\Llm\Copilot\CopilotAccount|null $copilotAccount
- * @var OpenCCK\Infrastructure\Llm\Kilo\KiloAccount|null $kiloAccount
+ * @var OpenCCK\Infrastructure\Llm\Grok\GrokSubscription|null $grokSubscription
+ * @var OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxSubscription|null $minimaxAccount
+ * @var OpenCCK\Infrastructure\Llm\Copilot\CopilotSubscription|null $copilotSubscription
+ * @var OpenCCK\Infrastructure\Llm\Kilo\KiloSubscription|null $kiloSubscription
  * @var OpenCCK\Infrastructure\Module\ModelCatalogModule $modelCatalogModule
  * @var OpenCCK\App\Export\AgentImport $agentImport
  * @var OpenCCK\App\Peer\AgentKnocks $agentKnocks
@@ -66,7 +66,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
  * @var OpenCCK\Infrastructure\Config\Config $config
  * @var Mercurius\Memory\App\Consolidation $consolidation
- * @var Mercurius\Memory\App\Aliases $memoryAliases
+ * @var Mercurius\Memory\App\WordAliases $memoryAliases
  * @var Mercurius\Memory\App\LossGuard $lossGuard
  * @var Mercurius\Memory\Infrastructure\PostgresProbes $memoryProbes
  * @var Closure(): bool $sleeps
@@ -123,7 +123,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\App\Service\ProjectTransfers $projectTransfers
  * @var OpenCCK\App\Improve\PromptNotes $promptNotes
- * @var Mercurius\Memory\App\Proposals $proposals
+ * @var Mercurius\Memory\App\MemoryProposals $memoryProposals
  * @var Mercurius\Memory\App\Recall $recall
  * @var OpenCCK\App\Settings\Restarter $restarter
  * @var OpenCCK\App\Service\RoleCatalog $roleCatalog
@@ -157,12 +157,12 @@ use Mercurius\Memory\App\Proposals;
 $tools->register(new MemorySearchTool($recall, $audience));
 $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryFeedbackTool($memoryStore, $audience));
 // spec: brief/memory.md#словари — the agent fills the owner's table of words that mean one thing
-$tools->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryAliasTool($memoryAliases));
+$tools->register(new \OpenCCK\App\Agent\Tool\Memory\WordAliasTool($memoryAliases));
 // spec: brief/memory.md#файл-памяти-места — the MEMORY.md of this place or the person's own
 if ($contextMemory !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryFileTool($contextMemory, $conversations, $audience));
 }
-$tools->register(new MemoryProposeTool($proposals, $memoryCards, $audience));
+$tools->register(new MemoryProposeTool($memoryProposals, $memoryCards, $audience));
 $tools->register(new HistorySearchTool(new PostgresEpisodeRepository($db), $audience));
 $tools->register(new ExperienceSearchTool($experience, $audience));
 $background->useScheduler($runQueue);
@@ -274,7 +274,7 @@ $chat = new ChatService(
     $approvals,
     $agentOwnerReports,
     $logger,
-    new MemoryCommands($memoryStore, $proposals, $memoryContext, $consolidation, $memoryAliases, $lossGuard, $sleeps, $memoryProbes),
+    new MemoryCommands($memoryStore, $memoryProposals, $memoryContext, $consolidation, $memoryAliases, $lossGuard, $sleeps, $memoryProbes),
     new ProjectCommands($projectRepository),
     $serverCommands = new ServerCommands($vault, $sshEntries, $commandAudit, $sshHostKeys),
     new SkillCommands($skillLibrary, static fn(string $messenger, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($messenger, $chatId, $thread), $skillImporter, $checkpoints),
@@ -303,9 +303,9 @@ $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     new \OpenCCK\Infrastructure\Repository\PostgresMemberMerge($db),
     $messenger,
     $agentOwnerDirectory,
-    $contextMemory === null ? null : static fn(int $id): string => $contextMemory->read(new \OpenCCK\App\Agent\MemoryPlace($id, \OpenCCK\App\Agent\ContextMemory::FILE, \OpenCCK\App\Agent\MemoryPlace::PERSON)),
+    $contextMemory === null ? null : static fn(int $id): string => $contextMemory->read(new \OpenCCK\App\Agent\MemoryFileHolder($id, \OpenCCK\App\Agent\ContextMemory::FILE, \OpenCCK\App\Agent\MemoryFileHolder::PERSON)),
     $contextMemory === null ? null : static function (int $id, string $text) use ($contextMemory): void {
-        $place = new \OpenCCK\App\Agent\MemoryPlace($id, \OpenCCK\App\Agent\ContextMemory::FILE, \OpenCCK\App\Agent\MemoryPlace::PERSON);
+        $place = new \OpenCCK\App\Agent\MemoryFileHolder($id, \OpenCCK\App\Agent\ContextMemory::FILE, \OpenCCK\App\Agent\MemoryFileHolder::PERSON);
         $contextMemory->write($place, mb_strcut($contextMemory->read($place) . $text, 0, \OpenCCK\App\Agent\ContextMemory::MAX_BYTES), new \Amp\TimeoutCancellation(10));
     },
     $logger,
@@ -337,14 +337,14 @@ if ($givenUsage !== null) {
 }
 $spendingTool = new \OpenCCK\App\Agent\Tool\Self\SpendingTool($spendingReports, $runs, $runMessages, $conversations, $members, $agentOwnerZone->getName());
 // spec: brief/models.md#остатки-подписок-и-ключей — what is left on the connected subscriptions and keys: /usage and spending quota
-[$quotaSources, $quietProviders] = \OpenCCK\Infrastructure\Llm\Quota\QuotaSources::build($modelHttp, $llmSettings, $modelRoles->providers(), $version, $claudeSubscription, $antigravitySubscription, $codexAccount);
-$accountQuotas = new \OpenCCK\App\Agent\Model\AccountQuotas($quotaSources, $quietProviders, $providerPauses);
+[$quotaSources, $quietProviders] = \OpenCCK\Infrastructure\Llm\Quota\QuotaSources::build($modelHttp, $llmSettings, $modelRoles->providers(), $version, $claudeSubscription, $antigravitySubscription, $codexSubscription);
+$providerQuotas = new \OpenCCK\App\Agent\Model\ProviderQuotas($quotaSources, $quietProviders, $providerPauses);
 // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what is left of the limit at each peer that gives models
 if ($peerModelProviders !== null) {
-    $accountQuotas->useMore($peerModelProviders->quotaSources(...));
+    $providerQuotas->useMore($peerModelProviders->quotaSources(...));
 }
-$spendingTool->useQuotas($accountQuotas);
-$chat->useQuotas($accountQuotas);
+$spendingTool->useQuotas($providerQuotas);
+$chat->useQuotas($providerQuotas);
 $tools->register($spendingTool);
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\SettingsTool($settingsService, $restarter));
 $apiAgentOwner = $configAgentOwner;
@@ -387,7 +387,7 @@ $improvements = new \OpenCCK\App\Improve\Improvements(
     try {
         $improvements->recover();
     } catch (\Throwable $e) {
-        $logger->warning('Proposals left in checking were not recovered', ['error' => $e::class]);
+        $logger->warning('MemoryProposals left in checking were not recovered', ['error' => $e::class]);
     }
 });
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\ImprovementProposeTool($improvements));
@@ -410,20 +410,20 @@ $exportAgent = static function (string $password, \Amp\Cancellation $cancellatio
         return $export->export($password, $cancellation);
 };
 // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — /codex: sign in to the owner's ChatGPT subscription
-if ($codexAccount !== null) {
-    $chat->useCodex(new \OpenCCK\App\Service\CodexCommands($codexAccount, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::CODEX)));
+if ($codexSubscription !== null) {
+    $chat->useCodex(new \OpenCCK\App\Service\CodexCommands($codexSubscription, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::CODEX)));
 }
 // spec: brief/models.md#подписка-supergrok — /grok: sign in to the owner's SuperGrok subscription
-if ($grokAccount !== null) {
-    $chat->useGrok(new \OpenCCK\App\Service\GrokCommands($grokAccount, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::GROK)));
+if ($grokSubscription !== null) {
+    $chat->useGrok(new \OpenCCK\App\Service\GrokCommands($grokSubscription, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::GROK)));
 }
 // spec: brief/models.md#github-copilot — /copilot: sign in to the owner's GitHub Copilot
-if ($copilotAccount !== null && $vault->enabled()) {
-    $chat->useCopilot(new \OpenCCK\App\Service\CopilotCommands($copilotAccount, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::COPILOT)));
+if ($copilotSubscription !== null && $vault->enabled()) {
+    $chat->useCopilot(new \OpenCCK\App\Service\CopilotCommands($copilotSubscription, $messenger, $logger, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::COPILOT)));
 }
 // spec: brief/models.md#вход-в-kilo-code — /kilo: sign in to the owner's Kilo Code without a key
-if ($kiloAccount !== null) {
-    $chat->useKilo(new \OpenCCK\App\Service\KiloCommands($kiloAccount, $messenger, $logger, static fn(): bool => $llmSettings->key(\OpenCCK\Domain\Agent\ModelRef::KILOCODE) !== null, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::KILOCODE)));
+if ($kiloSubscription !== null) {
+    $chat->useKilo(new \OpenCCK\App\Service\KiloCommands($kiloSubscription, $messenger, $logger, static fn(): bool => $llmSettings->key(\OpenCCK\Domain\Agent\ModelRef::KILOCODE) !== null, static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::KILOCODE)));
 }
 // spec: brief/models.md#minimax-coding-plan — /minimax: sign in to the owner's MiniMax Coding Plan
 if ($minimaxAccount !== null) {

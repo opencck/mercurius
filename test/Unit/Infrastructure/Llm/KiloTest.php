@@ -15,7 +15,7 @@ use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Infrastructure\Llm\Kilo\KiloAccount;
+use OpenCCK\Infrastructure\Llm\Kilo\KiloSubscription;
 use OpenCCK\Infrastructure\Llm\Kilo\KiloClient;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
@@ -37,9 +37,9 @@ final class KiloTest extends AsyncTestCase {
         $this->agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
-    private function account(KiloHttpFake $http): KiloAccount {
+    private function account(KiloHttpFake $http): KiloSubscription {
         $agentOwner = $this->agentOwner;
-        return new KiloAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pollEvery: 0);
+        return new KiloSubscription(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pollEvery: 0);
     }
 
     public function testACodeIsConfirmedOnThePageOfKiloAndTheTokenKept(): void {
@@ -89,8 +89,8 @@ final class KiloTest extends AsyncTestCase {
             }
         }
         self::assertSame(2, $refused);
-        self::assertTrue(KiloAccount::kiloPage('https://app.kilo.ai/device-auth'));
-        self::assertFalse(KiloAccount::kiloPage('https://kilo.ai.evil.example/'));
+        self::assertTrue(KiloSubscription::kiloPage('https://app.kilo.ai/device-auth'));
+        self::assertFalse(KiloSubscription::kiloPage('https://kilo.ai.evil.example/'));
     }
 
     public function testRequestsGoToTheGatewayWithTheTokenOfTheSignIn(): void {

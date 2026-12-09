@@ -149,22 +149,22 @@ final class SpendingTool implements Tool {
         $found = array_values(array_filter($people, static fn(\OpenCCK\Domain\Entity\Member $p): bool => $key !== '' && str_contains(mb_strtolower($p->displayName ?? ''), $key)));
         return count($found) === 1 ? $found[0] : null;
     }
-    private ?\OpenCCK\App\Agent\Model\AccountQuotas $quotas = null;
+    private ?\OpenCCK\App\Agent\Model\ProviderQuotas $quotas = null;
 
     /** spec: brief/models.md#остатки-подписок-и-ключей — what is left on the subscriptions and keys */
-    public function useQuotas(\OpenCCK\App\Agent\Model\AccountQuotas $quotas): void {
+    public function useQuotas(\OpenCCK\App\Agent\Model\ProviderQuotas $quotas): void {
         $this->quotas = $quotas;
     }
 
     /** All the providers, or one; an unknown one is refused with the ones there are. */
-    public static function quota(\OpenCCK\App\Agent\Model\AccountQuotas $quotas, ?string $provider): ToolResult {
+    public static function quota(\OpenCCK\App\Agent\Model\ProviderQuotas $quotas, ?string $provider): ToolResult {
         if ($provider === null || trim($provider) === '') {
-            return ToolResult::ok(\OpenCCK\App\Agent\Model\AccountQuotas::render($quotas->all()));
+            return ToolResult::ok(\OpenCCK\App\Agent\Model\ProviderQuotas::render($quotas->all()));
         }
         $one = $quotas->of($provider);
         return $one === null
             ? ToolResult::error(sprintf(t('quota.unknown_provider'), implode(', ', $quotas->providers())))
-            : ToolResult::ok(\OpenCCK\App\Agent\Model\AccountQuotas::render([$one]));
+            : ToolResult::ok(\OpenCCK\App\Agent\Model\ProviderQuotas::render([$one]));
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {

@@ -9,7 +9,7 @@ use Amp\Postgres\PostgresConnection;
 use DateTimeImmutable;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\StopReason;
-use OpenCCK\Domain\Entity\LlmCallRecord;
+use OpenCCK\Domain\Entity\LlmCall;
 use OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository;
 use OpenCCK\Infrastructure\Repository\PostgresRunRepository;
 use OpenCCK\Infrastructure\Repository\PostgresTraceReportRepository;
@@ -34,8 +34,8 @@ final class PostgresTraceReportTest extends AsyncTestCase {
     public function testACallKeepsHowSureItsCostIs(): void {
         [, $conversationId] = TestDatabase::conversation($this->db);
         $calls = new PostgresLlmCallRepository($this->db);
-        $calls->record(new LlmCallRecord($conversationId, 'agent', 'openai:cost-status', 'stop', null, 10, 1, 0, 0, 0, 0.001, 5));
-        $calls->record(new LlmCallRecord($conversationId, 'agent', 'z-ai/cost-status', 'stop', null, 10, 1, 0, 0, 0, 0.001, 5));
+        $calls->record(new LlmCall($conversationId, 'agent', 'openai:cost-status', 'stop', null, 10, 1, 0, 0, 0, 0.001, 5));
+        $calls->record(new LlmCall($conversationId, 'agent', 'z-ai/cost-status', 'stop', null, 10, 1, 0, 0, 0, 0.001, 5));
 
         $statuses = [];
         foreach ($this->db->execute("SELECT model, cost_status FROM llm_calls WHERE conversation_id = ? AND model LIKE '%cost-status' ORDER BY id", [$conversationId]) as $row) {
@@ -50,7 +50,7 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         [$memberId, $conversationId] = TestDatabase::conversation($this->db);
         $run = (new PostgresRunRepository($this->db))->start($conversationId, $memberId, 'openrouter:report/model', new RunLimits(30, 1000, 900, 120));
         self::assertNotNull($run);
-        (new PostgresLlmCallRepository($this->db))->record(new LlmCallRecord($conversationId, 'agent', 'openrouter:report/model', 'stop', null, 1000, 100, 200, 0, 0, 0.0021, 900, $run->id));
+        (new PostgresLlmCallRepository($this->db))->record(new LlmCall($conversationId, 'agent', 'openrouter:report/model', 'stop', null, 1000, 100, 200, 0, 0, 0.0021, 900, $run->id));
         $reports = new PostgresTraceReportRepository($this->db);
         $since = new DateTimeImmutable('-1 hour');
 
@@ -61,11 +61,11 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         // spec: brief/network.md#расход-и-стоимость-моделей-соседа — the spend at a peer, "?" once a price was not told
         $calls = new PostgresLlmCallRepository($this->db);
         $peer = 'peer-report' . bin2hex(random_bytes(3)) . ':glm';
-        $calls->record(new LlmCallRecord($conversationId, 'agent', $peer, 'stop', null, 100, 20, 0, 0, 0, 0.0, 10, $run->id, 0.0, 120));
+        $calls->record(new LlmCall($conversationId, 'agent', $peer, 'stop', null, 100, 20, 0, 0, 0, 0.0, 10, $run->id, 0.0, 120));
         $models = array_column($reports->usageByModel($since), null, 'model');
         self::assertSame(120, $models[$peer]['remoteTokens'] ?? null);
         self::assertSame(0.0, $models[$peer]['remote'] ?? null);
-        $calls->record(new LlmCallRecord($conversationId, 'agent', $peer, 'stop', null, 100, 20, 0, 0, 0, 0.0, 10, $run->id, null, 120));
+        $calls->record(new LlmCall($conversationId, 'agent', $peer, 'stop', null, 100, 20, 0, 0, 0, 0.0, 10, $run->id, null, 120));
         $models = array_column($reports->usageByModel($since), null, 'model');
         self::assertSame(240, $models[$peer]['remoteTokens'] ?? null);
         self::assertTrue(array_key_exists('remote', $models[$peer]) && $models[$peer]['remote'] === null, 'unknown, not 0');
@@ -97,9 +97,9 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $inGeneral = $runs->start($general, $agentOwner, 'm', new RunLimits(30, 1000, 900, 120));
         self::assertNotNull($inTopic);
         self::assertNotNull($inGeneral);
-        $calls->record(new LlmCallRecord($topic, 'agent', 'm/a', 'stop', null, 1000, 100, 0, 0, 0, 0.03, 10, $inTopic->id));
-        $calls->record(new LlmCallRecord($topic, 'agent', 'm/a', 'stop', null, 500, 50, 0, 0, 0, 0.01, 10, $inTopic->id));
-        $calls->record(new LlmCallRecord($general, 'agent', 'm/b', 'stop', null, 200, 20, 0, 0, 0, 0.005, 10, $inGeneral->id));
+        $calls->record(new LlmCall($topic, 'agent', 'm/a', 'stop', null, 1000, 100, 0, 0, 0, 0.03, 10, $inTopic->id));
+        $calls->record(new LlmCall($topic, 'agent', 'm/a', 'stop', null, 500, 50, 0, 0, 0, 0.01, 10, $inTopic->id));
+        $calls->record(new LlmCall($general, 'agent', 'm/b', 'stop', null, 200, 20, 0, 0, 0, 0.005, 10, $inGeneral->id));
         $reports = new PostgresTraceReportRepository($this->db);
         $zone = new \DateTimeZone('Europe/Moscow');
         $from = new DateTimeImmutable('-1 day', $zone);
@@ -175,7 +175,7 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         self::assertSame(5, $failures[$model]['runs']);
         self::assertSame(1, $failures[$model]['failures']);
         self::assertGreaterThan(time() - 600, $failures[$model]['last']);
-        (new \OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository($this->db))->record(new LlmCallRecord(null, 'agent', $model, 'stop', null, 10, 1, 0, 0, 0, 0.001, 1500));
+        (new \OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository($this->db))->record(new LlmCall(null, 'agent', $model, 'stop', null, 10, 1, 0, 0, 0, 0.001, 1500));
         $latency = (new \OpenCCK\Infrastructure\Repository\PostgresModelReliabilityRepository($this->db))->latency($since);
         self::assertSame(1, $latency[$model]['calls']);
         self::assertSame(1500, $latency[$model]['p95']);

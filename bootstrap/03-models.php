@@ -50,30 +50,30 @@ $catalogSources = $providerClients->catalogs;
 $toolReliableSources = $providerClients->toolReliable;
 // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — the owner's ChatGPT subscription: codex:<model>, signed in
 // by /codex login; its tokens live in the vault, so without the vault it is not offered
-$codexAccount = null;
+$codexSubscription = null;
 // spec: brief/models.md#свой-адрес-владельца-агента — the owner's own addresses are providers of the installation too
 $modelProviders = [...$llmSettings->providers(), ...$llmSettings->own->names()];
 if ($vault->enabled()) {
-    $codexAccount = new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $agentOwnerDirectory->member());
-    $clients[\OpenCCK\Domain\Agent\ModelRef::CODEX] = new \Mercurius\Llm\RetryingClient(new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexClient($modelHttp, $codexAccount, $version), onRetry: $onRetry);
-    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::CODEX] = (new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexCatalog($modelHttp, $codexAccount))->fetch(...);
+    $codexSubscription = new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexSubscription($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $agentOwnerDirectory->member());
+    $clients[\OpenCCK\Domain\Agent\ModelRef::CODEX] = new \Mercurius\Llm\RetryingClient(new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexClient($modelHttp, $codexSubscription, $version), onRetry: $onRetry);
+    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::CODEX] = (new \OpenCCK\Infrastructure\Llm\ChatGpt\CodexCatalog($modelHttp, $codexSubscription))->fetch(...);
     $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::CODEX;
 }
 // spec: brief/models.md#подписка-supergrok — the owner's SuperGrok subscription: grok:<model>, signed in by /grok login;
 // the Responses API of xAI with the token of the sign-in, the catalog asked with it after the sign-in
-$grokAccount = null;
+$grokSubscription = null;
 if ($vault->enabled()) {
-    $grokAccount = new \OpenCCK\Infrastructure\Llm\Grok\GrokAccount($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $agentOwnerDirectory->member());
-    $clients[\OpenCCK\Domain\Agent\ModelRef::GROK] = new \Mercurius\Llm\RetryingClient(\Mercurius\Llm\OpenAI\ResponsesClient::grok($modelHttp, $grokAccount->accessToken(...), $version), onRetry: $onRetry);
+    $grokSubscription = new \OpenCCK\Infrastructure\Llm\Grok\GrokSubscription($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $agentOwnerDirectory->member());
+    $clients[\OpenCCK\Domain\Agent\ModelRef::GROK] = new \Mercurius\Llm\RetryingClient(\Mercurius\Llm\OpenAI\ResponsesClient::grok($modelHttp, $grokSubscription->accessToken(...), $version), onRetry: $onRetry);
     $grokList = new \Mercurius\Llm\Compatible\Preset(\OpenCCK\Domain\Agent\ModelRef::GROK, 'XAI_API_KEY', [\Mercurius\Llm\OpenAI\ResponsesClient::XAI_URL], referenceAuthor: 'x-ai');
-    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::GROK] = static fn(): array => \OpenCCK\Infrastructure\Llm\PaidAhead::catalog((new \Mercurius\Llm\ModelCatalog\CompatibleCatalog($modelHttp, $grokList, $grokAccount->accessToken(), $version, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp)))->fetch());
+    $catalogSources[\OpenCCK\Domain\Agent\ModelRef::GROK] = static fn(): array => \OpenCCK\Infrastructure\Llm\PaidAhead::catalog((new \Mercurius\Llm\ModelCatalog\CompatibleCatalog($modelHttp, $grokList, $grokSubscription->accessToken(), $version, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp)))->fetch());
     $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::GROK;
 }
 // spec: brief/models.md#minimax-coding-plan — the owner's MiniMax Coding Plan: minimax-coding-plan:<model>, signed in by
 // /minimax login; the Messages API of MiniMax with the token of the sign-in, the static list of Hermes as the catalog
 $minimaxAccount = null;
 if ($vault->enabled()) {
-    $minimaxAccount = new \OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxAccount($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $agentOwnerDirectory->member());
+    $minimaxAccount = new \OpenCCK\Infrastructure\Llm\MiniMax\MiniMaxSubscription($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $agentOwnerDirectory->member());
     $clients[\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN] = new \Mercurius\Llm\RetryingClient(\Mercurius\Llm\Anthropic\AnthropicClient::minimaxPlan($modelHttp, $minimaxAccount->accessToken(...), $version), onRetry: $onRetry);
     $minimaxList = new \Mercurius\Llm\Compatible\Preset(\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN, 'MINIMAX_API_KEY', \Mercurius\Llm\Anthropic\AnthropicClient::MINIMAX_URLS, modelsPath: null, staticModels: \Mercurius\Llm\Anthropic\AnthropicClient::MINIMAX_MODELS, referenceAuthor: 'minimax');
     $catalogSources[\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN] = static fn(): array => \OpenCCK\Infrastructure\Llm\PaidAhead::catalog((new \Mercurius\Llm\ModelCatalog\CompatibleCatalog($modelHttp, $minimaxList, 'unused', $version, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp)))->fetch());
@@ -81,25 +81,25 @@ if ($vault->enabled()) {
 }
 // spec: brief/models.md#github-copilot — the owner's GitHub Copilot: copilot:<model>, signed in by /copilot login or by a
 // GitHub token in COPILOT_GITHUB_TOKEN; the token is exchanged for a Copilot token at each of its ends
-$copilotAccount = null;
+$copilotSubscription = null;
 if ($vault->enabled() || \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'COPILOT_GITHUB_TOKEN') !== null) {
-    $copilotAccount = new \OpenCCK\Infrastructure\Llm\Copilot\CopilotAccount(
+    $copilotSubscription = new \OpenCCK\Infrastructure\Llm\Copilot\CopilotSubscription(
         $modelHttp,
         $vault,
         static fn(): ?\OpenCCK\Domain\Entity\Member => $vault->enabled() ? $agentOwnerDirectory->member() : null,
         static fn(): ?string => \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'COPILOT_GITHUB_TOKEN'),
     );
-    $copilotClient = new \OpenCCK\Infrastructure\Llm\Copilot\CopilotClient($modelHttp, $copilotAccount, $version);
+    $copilotClient = new \OpenCCK\Infrastructure\Llm\Copilot\CopilotClient($modelHttp, $copilotSubscription, $version);
     $clients[\OpenCCK\Domain\Agent\ModelRef::COPILOT] = new \Mercurius\Llm\RetryingClient($copilotClient, onRetry: $onRetry);
     $catalogSources[\OpenCCK\Domain\Agent\ModelRef::COPILOT] = static fn(): array => $copilotClient->models();
     $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::COPILOT;
 }
 // spec: brief/models.md#вход-в-kilo-code — Kilo Code without a key: kilocode:<model> by the token of /kilo login; a key in
 // KILOCODE_API_KEY wins and the sign-in is not used
-$kiloAccount = null;
+$kiloSubscription = null;
 if ($vault->enabled() && $llmSettings->key(\OpenCCK\Domain\Agent\ModelRef::KILOCODE) === null) {
-    $kiloAccount = new \OpenCCK\Infrastructure\Llm\Kilo\KiloAccount($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $agentOwnerDirectory->member());
-    $kiloClient = new \OpenCCK\Infrastructure\Llm\Kilo\KiloClient($modelHttp, $kiloAccount, $version);
+    $kiloSubscription = new \OpenCCK\Infrastructure\Llm\Kilo\KiloSubscription($modelHttp, $vault, static fn(): ?\OpenCCK\Domain\Entity\Member => $agentOwnerDirectory->member());
+    $kiloClient = new \OpenCCK\Infrastructure\Llm\Kilo\KiloClient($modelHttp, $kiloSubscription, $version);
     $clients[\OpenCCK\Domain\Agent\ModelRef::KILOCODE] = new \Mercurius\Llm\RetryingClient($kiloClient, onRetry: $onRetry);
     $catalogSources[\OpenCCK\Domain\Agent\ModelRef::KILOCODE] = $kiloClient->models(...);
     $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::KILOCODE;
@@ -163,11 +163,11 @@ $modelCatalogModule = new \OpenCCK\Infrastructure\Module\ModelCatalogModule(
     $logger,
     toolReliable: $toolReliableSources,
     connected: [
-        ...($codexAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CODEX => $codexAccount->signedIn(...)]),
-        ...($grokAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::GROK => $grokAccount->signedIn(...)]),
+        ...($codexSubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CODEX => $codexSubscription->signedIn(...)]),
+        ...($grokSubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::GROK => $grokSubscription->signedIn(...)]),
         ...($minimaxAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::MINIMAX_PLAN => $minimaxAccount->signedIn(...)]),
-        ...($copilotAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::COPILOT => $copilotAccount->signedIn(...)]),
-        ...($kiloAccount === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::KILOCODE => $kiloAccount->signedIn(...)]),
+        ...($copilotSubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::COPILOT => $copilotSubscription->signedIn(...)]),
+        ...($kiloSubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::KILOCODE => $kiloSubscription->signedIn(...)]),
         ...($claudeSubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::CLAUDE => $claudeSubscription->signedIn(...)]),
         ...($antigravitySubscription === null ? [] : [\OpenCCK\Domain\Agent\ModelRef::ANTIGRAVITY => $antigravitySubscription->signedIn(...)]),
     ],

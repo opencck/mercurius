@@ -23,7 +23,7 @@ use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Agent\PromptCache;
 use OpenCCK\Domain\Agent\ProviderProfile;
 use OpenCCK\Domain\Agent\SharedModel;
-use OpenCCK\Domain\Entity\LlmCallRecord;
+use OpenCCK\Domain\Entity\LlmCall;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\LlmCallRepository;
 use OpenCCK\Domain\Repository\PeerModelShareRepository;
@@ -614,7 +614,7 @@ final class PeerModelServer {
      */
     private function record(SharedModel $model, ?ChatResponse $response, ?string $error, float $started): void {
         $usage = $response?->usage;
-        $this->llmCalls?->record(new LlmCallRecord(
+        $this->llmCalls?->record(new LlmCall(
             null,
             'peer',
             $model->ref,

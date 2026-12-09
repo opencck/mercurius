@@ -19,7 +19,7 @@ use Mercurius\Llm\StreamEnd;
 
 /**
  * Models of the owner's ChatGPT subscription (prefix codex:): the Responses API at chatgpt.com/backend-api/codex with
- * the access token of CodexAccount and its account headers. The backend answers only as a stream and refuses
+ * the access token of CodexSubscription and its account headers. The backend answers only as a stream and refuses
  * max_output_tokens and temperature, so they are left out and a whole answer is collected from the stream.
  *
  * spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — Codex through the owner's ChatGPT subscription
@@ -32,7 +32,7 @@ final class CodexClient implements LlmClient {
 
     public function __construct(
         private readonly HttpClient $http,
-        private readonly CodexAccount $account,
+        private readonly CodexSubscription $account,
         private readonly string $version = 'dev',
     ) {}
 
@@ -50,7 +50,7 @@ final class CodexClient implements LlmClient {
     #[\Override]
     public function stream(ChatRequest $request, ?Cancellation $cancellation = null): \Generator {
         $token = $this->account->accessToken($cancellation);
-        $headers = ['User-Agent' => 'Mercurius/' . $this->version, 'originator' => 'mercurius'] + CodexAccount::accountHeaders($token);
+        $headers = ['User-Agent' => 'Mercurius/' . $this->version, 'originator' => 'mercurius'] + CodexSubscription::accountHeaders($token);
         $client = new ResponsesClient(new HttpClient(new HeadersAdded($this->http, $headers), []), $token, self::BASE_URL);
         yield from $client->stream(self::forCodex($request), $cancellation);
     }

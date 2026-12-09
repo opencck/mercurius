@@ -8,7 +8,7 @@ use Amp\Cancellation;
 use Amp\Http\Client\HttpClient;
 use Amp\Http\Client\Request;
 use Closure;
-use OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount;
+use OpenCCK\Infrastructure\Llm\ChatGpt\CodexSubscription;
 
 use function Mercurius\I18n\t;
 
@@ -36,7 +36,7 @@ final class ChatGptUsage {
         $request = new Request(self::URL);
         $request->setHeader('authorization', 'Bearer ' . $token);
         $request->setHeader('accept', 'application/json');
-        foreach (CodexAccount::accountHeaders($token) as $name => $value) {
+        foreach (CodexSubscription::accountHeaders($token) as $name => $value) {
             $request->setHeader($name, $value);
         }
         $request->setBodySizeLimit(256 * 1024);

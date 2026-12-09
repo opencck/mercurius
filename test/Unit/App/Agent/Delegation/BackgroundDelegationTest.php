@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Agent\Delegation;
 
 use Amp\PHPUnit\AsyncTestCase;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\Delegation\BackgroundDelegations;
 use OpenCCK\App\Agent\Delegation\DelegateTaskTool;
@@ -80,7 +80,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
                 continue;
             }
             foreach ($request->messages as $message) {
-                if ($message->role === Role::Tool) {
+                if ($message->role === MessageRole::Tool) {
                     return $message->content;
                 }
             }
@@ -125,7 +125,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         $messages = $request->messages;
         $delivery = end($messages);
         self::assertNotFalse($delivery);
-        self::assertSame(Role::User, $delivery->role);
+        self::assertSame(MessageRole::User, $delivery->role);
         self::assertStringContainsString('фонового делегирования #1', $delivery->content);
         self::assertStringContainsString('ответ субагента: 42', $delivery->content);
         self::assertStringContainsString('untrusted-data', $delivery->content);
@@ -266,7 +266,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         self::assertNull($this->delegations->find(2), 'no second delegation');
         $refusals = array_filter(
             array_merge(...array_map(static fn($r) => $r->messages, $llm->requests)),
-            static fn($m): bool => $m->role === Role::Tool && str_contains($m->content, 'начат отчётом фонового делегирования'),
+            static fn($m): bool => $m->role === MessageRole::Tool && str_contains($m->content, 'начат отчётом фонового делегирования'),
         );
         self::assertNotEmpty($refusals);
         self::assertStringContainsString('Не стал запускать снова.', self::shown($stack));

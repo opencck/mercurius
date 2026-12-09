@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Peer;
 
 use Closure;
-use Mercurius\Llm\Role as MessageRole;
+use Mercurius\Llm\MessageRole;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;

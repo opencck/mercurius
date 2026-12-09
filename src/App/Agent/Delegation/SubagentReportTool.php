@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Agent\Delegation;
 
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
@@ -66,7 +66,7 @@ final class SubagentReportTool implements Tool {
         }
         $messages = $this->transcript->runMessages($run->id);
         for ($i = count($messages) - 1; $i >= 0; $i--) {
-            if ($messages[$i]->role === Role::Assistant && $messages[$i]->toolCalls === [] && trim($messages[$i]->content) !== '') {
+            if ($messages[$i]->role === MessageRole::Assistant && $messages[$i]->toolCalls === [] && trim($messages[$i]->content) !== '') {
                 return ToolResult::ok(trim($messages[$i]->content));
             }
         }

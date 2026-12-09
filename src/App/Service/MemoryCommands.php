@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
-use Mercurius\Memory\App\Aliases;
+use Mercurius\Memory\App\WordAliases;
 use Mercurius\Memory\App\Audience;
 use Mercurius\Memory\App\Consolidation;
 use Mercurius\Memory\App\LossGuard;
 use Mercurius\Memory\App\MemoryContext;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 use Mercurius\Memory\Domain\MemoryStore;
 use Mercurius\Memory\Domain\Probes;
 
@@ -30,10 +30,10 @@ final class MemoryCommands {
 
     public function __construct(
         private readonly MemoryStore $store,
-        private readonly Proposals $proposals,
+        private readonly MemoryProposals $memoryProposals,
         private readonly MemoryContext $context,
         private readonly ?Consolidation $consolidation = null,
-        private readonly ?Aliases $aliases = null,
+        private readonly ?WordAliases $wordAliases = null,
         private readonly ?LossGuard $guard = null,
         /** @var (\Closure(): bool)|null whether sleep runs: a model is listed for it */
         private readonly ?\Closure $sleeps = null,
@@ -86,36 +86,36 @@ final class MemoryCommands {
     }
 
     /**
-     * /aliases — the table of words that mean one thing; /aliases + word, word — a group (or words to the group one of
-     * them is in); /aliases - <number> — remove a group.
+     * /words — the table of words that mean one thing; /words + word, word — a group (or words to the group one of
+     * them is in); /words - <number> — remove a group.
      *
      * spec: brief/memory.md#словари — the owner sees and edits the table
      */
-    public function aliases(string $argument): string {
-        if ($this->aliases === null) {
+    public function words(string $argument): string {
+        if ($this->wordAliases === null) {
             return t('service.memory_commands.aliases_off');
         }
         $argument = trim($argument);
         if ($argument === '') {
-            return $this->aliases->list() . "\n\n" . t('service.memory_commands.aliases_help');
+            return $this->wordAliases->list() . "\n\n" . t('service.memory_commands.aliases_help');
         }
         if (str_starts_with($argument, '-')) {
             $id = ltrim(trim(substr($argument, 1)), '#');
-            return ctype_digit($id) ? $this->aliases->remove((int) $id)[1] : t('service.memory_commands.aliases_help');
+            return ctype_digit($id) ? $this->wordAliases->remove((int) $id)[1] : t('service.memory_commands.aliases_help');
         }
         if (str_starts_with($argument, '+')) {
             $words = preg_split('~[,;]+~u', substr($argument, 1)) ?: [];
-            return $this->aliases->add(array_values(array_filter(array_map('trim', $words), static fn(string $w): bool => $w !== '')), null)[1];
+            return $this->wordAliases->add(array_values(array_filter(array_map('trim', $words), static fn(string $w): bool => $w !== '')), null)[1];
         }
         return t('service.memory_commands.aliases_help');
     }
 
     /**
-     * /dream (and /consolidate): the guard against a loss of memory, and the night's sleep now, even if memory has not
-     * changed — when a model is listed for sleep. /dream undo <n> undoes an edit sleep made by itself.
+     * /sleep (and /consolidate, the old /dream): the guard against a loss of memory, and the night's sleep now, even if memory has not
+     * changed — when a model is listed for sleep. /sleep undo <n> undoes an edit sleep made by itself.
      *
      * spec: brief/memory.md#страж-потерь
-     * spec: brief/memory.md#постоянное-разрешение — /dream undo
+     * spec: brief/memory.md#постоянное-разрешение — /sleep undo
      */
     public function consolidate(string $argument = ''): string {
         if (preg_match('~^\s*undo\b\s*#?(\d*)\s*$~u', $argument, $undo) === 1) {
@@ -186,7 +186,7 @@ final class MemoryCommands {
         if (!ctype_digit($id)) {
             return t('service.memory_commands.ukazhite_nomer_fakta_forget_12');
         }
-        return $this->proposals->forget((int) $id)
+        return $this->memoryProposals->forget((int) $id)
             ? sprintf(t('service.memory_commands.fakt_zabyt_tekst_i_ego'), $id)
             : sprintf(t('service.memory_commands.fakta_net'), $id);
     }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool\Memory;
 
 use Mercurius\Llm\ToolDefinition;
-use Mercurius\Memory\App\Aliases;
+use Mercurius\Memory\App\WordAliases;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
@@ -21,10 +21,10 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/memory.md#словари — the agent fills the table itself
  */
-final class MemoryAliasTool implements Tool {
-    public const NAME = 'memory_alias';
+final class WordAliasTool implements Tool {
+    public const NAME = 'word_alias';
 
-    public function __construct(private readonly Aliases $aliases) {}
+    public function __construct(private readonly WordAliases $wordAliases) {}
 
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.memory_alias.about'), [
@@ -35,7 +35,7 @@ final class MemoryAliasTool implements Tool {
                     'type' => 'array',
                     'items' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 40],
                     'minItems' => 2,
-                    'maxItems' => Aliases::MAX_WORDS,
+                    'maxItems' => WordAliases::MAX_WORDS,
                 ],
             ],
             'required' => ['action'],
@@ -57,7 +57,7 @@ final class MemoryAliasTool implements Tool {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         if (($args['action'] ?? null) === 'list') {
-            return ToolResult::ok($this->aliases->list());
+            return ToolResult::ok($this->wordAliases->list());
         }
         if (!$context->member->isAgentOwner()) {
             return ToolResult::error(t('tool.memory_alias.owner_only'));
@@ -66,7 +66,7 @@ final class MemoryAliasTool implements Tool {
         if (count($words) < 2) {
             return ToolResult::error(t('app.aliases.too_few'));
         }
-        [$changed, $said] = $this->aliases->add($words, $context->member->id);
+        [$changed, $said] = $this->wordAliases->add($words, $context->member->id);
         return $changed ? ToolResult::ok($said) : ToolResult::error($said);
     }
 }

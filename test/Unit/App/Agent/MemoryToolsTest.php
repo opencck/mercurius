@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\MemoryCards;
 use OpenCCK\App\Agent\Tool\Memory\MemoryProposeTool;
 use OpenCCK\App\Agent\Tool\Memory\MemorySearchTool;
 use Mercurius\Memory\App\MemoryContext;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 use Mercurius\Memory\App\Recall;
 use Mercurius\Memory\Domain\ContentScreen;
 use Mercurius\Memory\Domain\Fact;
@@ -32,11 +32,11 @@ final class MemoryToolsTest extends AsyncTestCase {
         $analyzer = new TextAnalyzer();
         $recall = new Recall($this->store, $analyzer);
         $audience = $this->audience = new ConversationAudience($stack->conversations);
-        $proposals = new Proposals($this->store, $analyzer, new ContentScreen(), 'k');
-        $this->cards = new MemoryCards($proposals, $this->store, $stack->messenger, '42', $stack->members);
+        $memoryProposals = new MemoryProposals($this->store, $analyzer, new ContentScreen(), 'k');
+        $this->cards = new MemoryCards($memoryProposals, $this->store, $stack->messenger, '42', $stack->members);
         $stack->scheduler->useMemory(new MemoryContext($this->store, $recall), $audience);
         $stack->registry->register(new MemorySearchTool($recall, $audience));
-        $stack->registry->register(new MemoryProposeTool($proposals, $this->cards, $audience));
+        $stack->registry->register(new MemoryProposeTool($memoryProposals, $this->cards, $audience));
         return $stack;
     }
 
@@ -105,10 +105,10 @@ final class MemoryToolsTest extends AsyncTestCase {
         $this->store->markRecalled(1, [$fact->id]);
         $this->store->markRecalled(1, [$fact->id]);
         $this->store->markHelpful(7, $fact->id, true);
-        $proposal = (new Proposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k'))
+        $memoryProposal = (new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k'))
             ->propose('forget', $fact->id, '', 'устарел', ['owner'], null, null);
 
-        $this->cards->show($proposal);
+        $this->cards->show($memoryProposal);
 
         self::assertStringContainsString('Выдача в ответах: 2, помог: 1, не помог: 0', array_slice(array_column($stack->messenger->log, 2), -1)[0]);
     }
@@ -118,17 +118,17 @@ final class MemoryToolsTest extends AsyncTestCase {
         $this->current = $stack = $this->stack(new ScriptedLlm([]));
         $keep = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер pve-01 стоит в Хельсинки', ['сервер', 'pve-01'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $drop = $this->store->addFact('owner', Fact::KNOWLEDGE, 'У pve-01 128 ГБ памяти', ['pve-01', 'памят'], 0.8, Fact::AGENT_OWNER_SAID, null);
-        $proposal = (new Proposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k'))
+        $memoryProposal = (new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k'))
             ->proposeMerge($keep, $drop, 'Сервер pve-01 стоит в Хельсинки, 128 ГБ памяти', 'сон');
 
-        $this->cards->show($proposal);
+        $this->cards->show($memoryProposal);
 
         $card = array_slice(array_column($stack->messenger->log, 2), -1)[0];
         self::assertStringContainsString(sprintf('слить факты #%d и #%d в один', $keep->id, $drop->id), $card);
         self::assertStringContainsString('#' . $drop->id . ': У pve-01 128 ГБ памяти', $card);
         self::assertStringContainsString("Станет:\nСервер pve-01 стоит в Хельсинки, 128 ГБ памяти", $card);
         $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
-        $this->press('mp:' . $proposal->id . ':a');
+        $this->press('mp:' . $memoryProposal->id . ':a');
         self::assertSame('Сервер pve-01 стоит в Хельсинки, 128 ГБ памяти', $this->store->fact($keep->id)?->text);
         self::assertNull($this->store->fact($drop->id));
     }
@@ -143,12 +143,12 @@ final class MemoryToolsTest extends AsyncTestCase {
         });
         $keep = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара', ['кофе'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $copy = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Владелец пьёт кофе без сахара.', ['кофе'], 0.8, Fact::AGENT_OWNER_SAID, null);
-        $proposals = new Proposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
-        $byAgent = $proposals->propose('forget', $keep->id, '', 'устарел', ['owner'], null, null);
+        $memoryProposals = new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
+        $byAgent = $memoryProposals->propose('forget', $keep->id, '', 'устарел', ['owner'], null, null);
         $this->cards->show($byAgent);
         self::assertCount(2, array_values(array_filter($stack->messenger->buttons, static fn(array $rows): bool => $rows !== []))[0][0], 'the agent\'s card: two buttons');
 
-        $bySleep = $proposals->propose('forget', $copy->id, '', 'копия', ['owner'], null, null, bySleep: true);
+        $bySleep = $memoryProposals->propose('forget', $copy->id, '', 'копия', ['owner'], null, null, bySleep: true);
         $this->cards->show($bySleep);
         $this->press('mp:' . $bySleep->id . ':w');
 
@@ -167,7 +167,7 @@ final class MemoryToolsTest extends AsyncTestCase {
 
         $tool = $this->lastMessage($stack);
         self::assertStringContainsString('Не записываю', $tool);
-        self::assertSame([], $this->store->proposals);
+        self::assertSame([], $this->store->memoryProposals);
     }
 
     public function testSearchSeesOnlyTheAudience(): void {
@@ -224,8 +224,8 @@ final class MemoryToolsTest extends AsyncTestCase {
         $llm = new ScriptedLlm([ScriptedLlm::text('ответ 1'), ScriptedLlm::text('ответ 2'), ScriptedLlm::text('ответ 3')]);
         $llm->byModel['cheap/model'] = [ScriptedLlm::text("```json\n{\"facts\": [{\"text\": \"Владелец работает из Хельсинки\", \"reason\": \"сказал в беседе\"}]}\n```")];
         $this->current = $stack = $this->stack($llm);
-        $proposals = new Proposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
-        $nudge = new \OpenCCK\App\Agent\FactNudge($llm, static fn(): string => 'cheap/model', $stack->transcript, $stack->conversations, $proposals, $this->cards, $this->audience, new \Psr\Log\NullLogger(), every: 2);
+        $memoryProposals = new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
+        $nudge = new \OpenCCK\App\Agent\FactNudge($llm, static fn(): string => 'cheap/model', $stack->transcript, $stack->conversations, $memoryProposals, $this->cards, $this->audience, new \Psr\Log\NullLogger(), every: 2);
         $stack->scheduler->useAfterRun($nudge->afterRun(...));
 
         $stack->say('я сейчас работаю из Хельсинки');
@@ -251,11 +251,11 @@ final class MemoryToolsTest extends AsyncTestCase {
     public function testCardSaysWhoWhereAndOldTextAndForgettingClearsIt(): void {
         $this->current = $stack = $this->stack(new ScriptedLlm([ScriptedLlm::text('ок')]));
         $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер в Хельсинки', ['сервер'], 0.8, Fact::AGENT_OWNER_SAID, null);
-        $proposals = new Proposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
-        $proposals->onForget($this->cards->forgotten(...));
+        $memoryProposals = new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
+        $memoryProposals->onForget($this->cards->forgotten(...));
 
-        $proposal = $proposals->propose(\Mercurius\Memory\Domain\Proposal::CHANGE, $fact->id, 'Сервер во Франкфурте', 'переехал', ['owner'], 1, null);
-        $this->cards->show($proposal);
+        $memoryProposal = $memoryProposals->propose(\Mercurius\Memory\Domain\MemoryProposal::CHANGE, $fact->id, 'Сервер во Франкфурте', 'переехал', ['owner'], 1, null);
+        $this->cards->show($memoryProposal);
         $card = $stack->messenger->texts('send')[0] ?? '';
 
         self::assertStringContainsString('Было:', $card);
@@ -263,7 +263,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         self::assertStringContainsString('ваша память', $card);
         self::assertStringContainsString('слова агента', $card);
 
-        $proposals->forget($fact->id);
+        $memoryProposals->forget($fact->id);
         self::assertContains('Память: факт #' . $fact->id . ' забыт владельцем агента.', $stack->messenger->texts('edit'));
     }
 }

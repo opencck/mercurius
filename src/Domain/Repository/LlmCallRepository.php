@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace OpenCCK\Domain\Repository;
 
-use OpenCCK\Domain\Entity\LlmCallRecord;
+use OpenCCK\Domain\Entity\LlmCall;
 
 interface LlmCallRepository {
-    public function record(LlmCallRecord $call): void;
+    public function record(LlmCall $call): void;
 }

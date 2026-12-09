@@ -37,7 +37,7 @@ use function Amp\delay;
  * ref: references/hermes-agent/hermes_cli/auth_minimax.py@e96221fa:L236-L276 (_refresh_minimax_oauth_state) — the
  *      refresh; invalid_grant or a reused token means signing in again
  */
-final class MiniMaxAccount {
+final class MiniMaxSubscription {
     public const PORTAL = 'https://api.minimax.io';
     public const CLIENT_ID = '78257093-7e40-4613-99e0-527b14b39113';
     public const SCOPE = 'group_id profile model.completion';

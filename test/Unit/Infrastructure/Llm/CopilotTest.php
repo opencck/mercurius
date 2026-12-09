@@ -16,7 +16,7 @@ use Mercurius\Llm\Message;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Infrastructure\Llm\Copilot\CopilotAccount;
+use OpenCCK\Infrastructure\Llm\Copilot\CopilotSubscription;
 use OpenCCK\Infrastructure\Llm\Copilot\CopilotClient;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
@@ -39,9 +39,9 @@ final class CopilotTest extends AsyncTestCase {
         $this->agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
-    private function account(CopilotHttpFake $http, ?string $setting = null): CopilotAccount {
+    private function account(CopilotHttpFake $http, ?string $setting = null): CopilotSubscription {
         $agentOwner = $this->agentOwner;
-        return new CopilotAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, static fn(): ?string => $setting, pace: 0.01);
+        return new CopilotSubscription(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, static fn(): ?string => $setting, pace: 0.01);
     }
 
     private static function exchange(string $api = 'https://api.individual.githubcopilot.com'): string {
@@ -58,7 +58,7 @@ final class CopilotTest extends AsyncTestCase {
         self::assertFalse($account->signedIn());
         $device = $account->start();
         self::assertSame('ABCD-1234', $device['code']);
-        self::assertStringContainsString('client_id=' . CopilotAccount::CLIENT_ID, $http->bodies[0], 'the OAuth app Hermes uses');
+        self::assertStringContainsString('client_id=' . CopilotSubscription::CLIENT_ID, $http->bodies[0], 'the OAuth app Hermes uses');
         $account->finish($device);
         self::assertTrue($account->signedIn());
 
@@ -66,25 +66,25 @@ final class CopilotTest extends AsyncTestCase {
         self::assertSame('https://api.individual.githubcopilot.com', $copilot['api']);
         $exchange = $http->requests[3];
         self::assertSame('token ghu_abc', $exchange->getHeader('authorization'));
-        self::assertSame(CopilotAccount::EXCHANGE_USER_AGENT, $exchange->getHeader('user-agent'));
+        self::assertSame(CopilotSubscription::EXCHANGE_USER_AGENT, $exchange->getHeader('user-agent'));
         $account->copilotToken();
         self::assertCount(4, $http->requests, 'the Copilot token is kept until two minutes before its end');
         self::assertTrue($account->signOut());
     }
 
     public function testTheAddressOfTheApiIsOnlyOnGithubcopilot(): void {
-        self::assertSame('https://api.business.githubcopilot.com', CopilotAccount::apiAddress('https://api.business.githubcopilot.com/'));
-        self::assertSame(CopilotAccount::DEFAULT_API, CopilotAccount::apiAddress('https://api.githubcopilot.com.evil.test'));
-        self::assertSame(CopilotAccount::DEFAULT_API, CopilotAccount::apiAddress('http://api.githubcopilot.com'));
-        self::assertSame(CopilotAccount::DEFAULT_API, CopilotAccount::apiAddress(''));
-        self::assertSame('https://api.enterprise.githubcopilot.com', CopilotAccount::proxyAddress('tid=1;proxy-ep=proxy.enterprise.githubcopilot.com;x=y'));
+        self::assertSame('https://api.business.githubcopilot.com', CopilotSubscription::apiAddress('https://api.business.githubcopilot.com/'));
+        self::assertSame(CopilotSubscription::DEFAULT_API, CopilotSubscription::apiAddress('https://api.githubcopilot.com.evil.test'));
+        self::assertSame(CopilotSubscription::DEFAULT_API, CopilotSubscription::apiAddress('http://api.githubcopilot.com'));
+        self::assertSame(CopilotSubscription::DEFAULT_API, CopilotSubscription::apiAddress(''));
+        self::assertSame('https://api.enterprise.githubcopilot.com', CopilotSubscription::proxyAddress('tid=1;proxy-ep=proxy.enterprise.githubcopilot.com;x=y'));
     }
 
     public function testTheTokenOfTheSettingWinsAndAFineGrainedOneIsNotExchanged(): void {
         $http = new CopilotHttpFake([]);
         $account = $this->account($http, 'github_pat_xyz');
         self::assertTrue($account->signedIn());
-        self::assertSame(['token' => 'github_pat_xyz', 'api' => CopilotAccount::DEFAULT_API], $account->copilotToken());
+        self::assertSame(['token' => 'github_pat_xyz', 'api' => CopilotSubscription::DEFAULT_API], $account->copilotToken());
         self::assertSame([], $http->requests);
 
         $refused = new CopilotHttpFake(['GET https://api.github.com/copilot_internal/v2/token' => [[404, '{"message":"Not Found"}']]]);
@@ -109,7 +109,7 @@ final class CopilotTest extends AsyncTestCase {
         self::assertSame('Mercurius/3.0', $first->getHeader('user-agent'), 'the request names the agent');
         self::assertStringNotContainsString('reasoning', $http->bodies[1], 'no effort on Chat Completions');
 
-        $client->complete(new ChatRequest('claude-sonnet-5-5', [Message::user('Hi'), new Message(\Mercurius\Llm\Role::Assistant, '', [new ToolCall('c1', 'f', '{}')]), Message::toolResult('c1', 'ok')]));
+        $client->complete(new ChatRequest('claude-sonnet-5-5', [Message::user('Hi'), new Message(\Mercurius\Llm\MessageRole::Assistant, '', [new ToolCall('c1', 'f', '{}')]), Message::toolResult('c1', 'ok')]));
         self::assertSame('agent', $http->requests[2]->getHeader('x-initiator'), 'a follow-up after tools');
 
         $client->complete(new ChatRequest('gpt-6.1-terra', [Message::user('Hi')], reasoningEffort: 'max'));

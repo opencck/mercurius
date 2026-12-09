@@ -9,10 +9,10 @@ use DateTimeImmutable;
 use Mercurius\Llm\ErrorKind;
 use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\Context\ContextCompactor;
-use OpenCCK\App\Agent\Context\SummaryPrompt;
+use OpenCCK\App\Agent\Context\CompactionSummary;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
@@ -139,7 +139,7 @@ final class ContextCompactorTest extends AsyncTestCase {
         ];
 
         self::assertSame(1, ContextCompactor::boundary($entries, 1024));
-        self::assertSame(Role::Assistant, $entries[ContextCompactor::boundary($entries, 1024)]->message->role);
+        self::assertSame(MessageRole::Assistant, $entries[ContextCompactor::boundary($entries, 1024)]->message->role);
     }
 
     /** A middle the pruning cannot shrink: long thoughts of the agent, then a tail of 4400 characters. */
@@ -163,7 +163,7 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertStringContainsString('думаю', $request->messages[1]->content);
         $compaction = $this->conversations->compaction(1);
         self::assertSame('Цель: задача. Сделано: подумал.', $compaction->summary);
-        self::assertStringStartsWith(\Mercurius\I18n\t(SummaryPrompt::HEADER), (string) $this->compactor()->summaryMessage(1));
+        self::assertStringStartsWith(\Mercurius\I18n\t(CompactionSummary::HEADER), (string) $this->compactor()->summaryMessage(1));
         self::assertSame(0, $this->runs->find($this->run->id)?->turns, 'compaction takes no turn of the run');
         // The tail starts at the call whose result is the last message.
         self::assertSame(4, $compaction->uptoId);
@@ -185,7 +185,7 @@ final class ContextCompactorTest extends AsyncTestCase {
 
         $this->compactor()->ensure($this->run, 'system', 40, 4000);
 
-        self::assertSame(\Mercurius\I18n\t(SummaryPrompt::SYSTEM), $this->llm->requests[0]->messages[0]->content);
+        self::assertSame(\Mercurius\I18n\t(CompactionSummary::SYSTEM), $this->llm->requests[0]->messages[0]->content);
     }
 
     public function testTheSkillIsReadFromItsFolder(): void {
@@ -193,8 +193,8 @@ final class ContextCompactorTest extends AsyncTestCase {
         mkdir($dir . '/context-compact', 0777, true);
         file_put_contents($dir . '/context-compact/SKILL.md', "---\nname: context-compact\ndescription: Пересказ середины беседы при сжатии контекста\n---\n\n# Пересказ\n\nРазделы: цель, сделано.\n");
         try {
-            self::assertSame("# Пересказ\n\nРазделы: цель, сделано.", SummaryPrompt::fromSkills($dir));
-            self::assertNull(SummaryPrompt::fromSkills($dir . '/none'));
+            self::assertSame("# Пересказ\n\nРазделы: цель, сделано.", CompactionSummary::fromSkills($dir));
+            self::assertNull(CompactionSummary::fromSkills($dir . '/none'));
         } finally {
             unlink($dir . '/context-compact/SKILL.md');
             rmdir($dir . '/context-compact');
@@ -269,7 +269,7 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertCount(3, $this->llm->requests);
         $compaction = $this->conversations->compaction(1);
         self::assertSame(0, $compaction->failures);
-        self::assertStringContainsString(\Mercurius\I18n\t(SummaryPrompt::STUB), (string) $compaction->summary);
+        self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::STUB), (string) $compaction->summary);
         self::assertStringContainsString('- исходная задача', (string) $compactor->summaryMessage(1));
     }
 
@@ -282,7 +282,7 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertTrue($compactor->ensure($this->run, 'system', 40, 4000));
 
         self::assertCount(1, $this->llm->requests);
-        self::assertStringContainsString(\Mercurius\I18n\t(SummaryPrompt::STUB), (string) $this->conversations->compaction(1)->summary);
+        self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::STUB), (string) $this->conversations->compaction(1)->summary);
     }
 
     public function testStubsDoNotRepeatTheUserList(): void {

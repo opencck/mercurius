@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Entity;
 
 /**
- * Accounting record of one model call: tokens, cost, duration, outcome.
+ * A model call, as it is accounted: tokens, cost, duration, outcome — a row of llm_calls.
+ *
+ * spec: brief/operations.md#расход-что-знает-агент
  */
-final class LlmCallRecord {
+final class LlmCall {
     /**
      * @param non-empty-string $purpose why the call was made: chat, compaction, ...
      * @param non-negative-int $inputTokens

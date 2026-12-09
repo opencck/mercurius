@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Support;
 
 use Amp\PHPUnit\AsyncTestCase;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
@@ -236,7 +236,7 @@ abstract class RunStoreContract extends AsyncTestCase {
 
         $messages = $this->transcript->runMessages($id);
         self::assertCount(2, $messages);
-        self::assertSame(Role::Assistant, $messages[1]->role);
+        self::assertSame(MessageRole::Assistant, $messages[1]->role);
         self::assertSame(['c1', 'c2'], array_map(static fn($c) => $c->id, $messages[1]->toolCalls));
         self::assertSame('{"q":"c2"}', $messages[1]->toolCalls[1]->argumentsJson);
         self::assertSame(['c1', 'c2'], array_map(static fn($c) => $c->callId, $this->transcript->pendingCalls($id)));
@@ -254,7 +254,7 @@ abstract class RunStoreContract extends AsyncTestCase {
 
         self::assertSame(['c2'], array_map(static fn($c) => $c->callId, $this->transcript->pendingCalls($id)));
         $last = $this->transcript->runMessages($id)[1];
-        self::assertSame(Role::Tool, $last->role);
+        self::assertSame(MessageRole::Tool, $last->role);
         self::assertSame('c1', $last->toolCallId);
         self::assertSame('результат', $last->content);
     }

@@ -49,7 +49,7 @@ final class SpendingToolTest extends AsyncTestCase {
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $tool = new SpendingTool(new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository()), new InMemoryRunRepository());
-        $tool->useQuotas(new \OpenCCK\App\Agent\Model\AccountQuotas(['openrouter' => static fn(\Amp\Cancellation $c): array => ['баланс $12.50']], ['openai']));
+        $tool->useQuotas(new \OpenCCK\App\Agent\Model\ProviderQuotas(['openrouter' => static fn(\Amp\Cancellation $c): array => ['баланс $12.50']], ['openai']));
         $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         self::assertStringContainsString('"quota"', (string) json_encode($tool->definition()->parameters));

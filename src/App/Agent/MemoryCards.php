@@ -14,10 +14,10 @@ use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\MemberRepository;
 use Mercurius\Memory\App\Audience;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 use Mercurius\Memory\Domain\Fact;
 use Mercurius\Memory\Domain\MemoryStore;
-use Mercurius\Memory\Domain\Proposal;
+use Mercurius\Memory\Domain\MemoryProposal;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
@@ -52,19 +52,19 @@ final class MemoryCards implements CallbackHandler {
     }
 
     /** The kind of standing permission a card of sleep may give; null — the card is not sleep's. */
-    private static function always(Proposal $proposal): ?string {
-        if ($proposal->provenance !== Proposal::SLEEP) {
+    private static function always(MemoryProposal $memoryProposal): ?string {
+        if ($memoryProposal->provenance !== MemoryProposal::SLEEP) {
             return null;
         }
-        return match ($proposal->kind) {
-            Proposal::FORGET => \Mercurius\Memory\Domain\SleepEdit::COPY,
-            Proposal::MERGE => \Mercurius\Memory\Domain\SleepEdit::MERGE,
+        return match ($memoryProposal->kind) {
+            MemoryProposal::FORGET => \Mercurius\Memory\Domain\SleepEdit::COPY,
+            MemoryProposal::MERGE => \Mercurius\Memory\Domain\SleepEdit::MERGE,
             default => null,
         };
     }
 
     public function __construct(
-        private readonly Proposals $proposals,
+        private readonly MemoryProposals $memoryProposals,
         private readonly MemoryStore $store,
         private readonly Messenger $messenger,
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
@@ -86,28 +86,28 @@ final class MemoryCards implements CallbackHandler {
      * spec: brief/participants.md#несколько-пользователей — a fact of a member's own memory is theirs to approve: the card goes
      * to their private chat; everything else goes to the owner
      */
-    public function show(Proposal $proposal): bool {
+    public function show(MemoryProposal $memoryProposal): bool {
         $chatId = AgentOwnerDirectory::chat($this->agentOwnerChatId);
         // spec: brief/memory.md#постоянное-разрешение — what sleep found, in a member's memory too, goes to the owner
-        $sender = $proposal->provenance === Proposal::SLEEP ? null : $this->memberOf($proposal);
+        $sender = $memoryProposal->provenance === MemoryProposal::SLEEP ? null : $this->memberOf($memoryProposal);
         if ($sender !== null) {
             $chatId = $this->members->externalId($sender, $this->messenger->name()) ?? AgentOwnerDirectory::chat($this->agentOwnerChatId);
         }
         // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — a fact the agent wrote itself comes as a notice the owner
         //       may undo with one press; anything else waits for the owner's decision
-        $written = $proposal->kind === Proposal::ADD && $proposal->status === Proposal::APPROVED && $proposal->factId !== null;
-        $result = $this->messenger->send(new OutgoingMessage($chatId, $written ? t('agent.memory_cards.written') . "\n" . $this->card($proposal) : $this->card($proposal, true), buttons: [$written ? [
-            new Button(t('agent.memory_cards.forget'), sprintf('%s:%d:f', self::FORGET, $proposal->factId)),
+        $written = $memoryProposal->kind === MemoryProposal::ADD && $memoryProposal->status === MemoryProposal::APPROVED && $memoryProposal->factId !== null;
+        $result = $this->messenger->send(new OutgoingMessage($chatId, $written ? t('agent.memory_cards.written') . "\n" . $this->card($memoryProposal) : $this->card($memoryProposal, true), buttons: [$written ? [
+            new Button(t('agent.memory_cards.forget'), sprintf('%s:%d:f', self::FORGET, $memoryProposal->factId)),
         ] : [
-            new Button(t('agent.memory_cards.prinyat'), sprintf('%s:%d:a', self::PREFIX, $proposal->id)),
-            new Button(t('agent.memory_cards.otklonit'), sprintf('%s:%d:r', self::PREFIX, $proposal->id)),
-            ...($this->always !== null && self::always($proposal) !== null ? [new Button(t('agent.memory_cards.always'), sprintf('%s:%d:w', self::PREFIX, $proposal->id))] : []),
+            new Button(t('agent.memory_cards.prinyat'), sprintf('%s:%d:a', self::PREFIX, $memoryProposal->id)),
+            new Button(t('agent.memory_cards.otklonit'), sprintf('%s:%d:r', self::PREFIX, $memoryProposal->id)),
+            ...($this->always !== null && self::always($memoryProposal) !== null ? [new Button(t('agent.memory_cards.always'), sprintf('%s:%d:w', self::PREFIX, $memoryProposal->id))] : []),
         ]]));
         if (!$result->success || $result->messageId === null) {
-            $this->logger->warning('Memory card was not delivered', ['proposal' => $proposal->id]);
+            $this->logger->warning('Memory card was not delivered', ['proposal' => $memoryProposal->id]);
             return false;
         }
-        $this->store->setCard($proposal->id, $chatId, $result->messageId);
+        $this->store->setCard($memoryProposal->id, $chatId, $result->messageId);
         return true;
     }
 
@@ -134,7 +134,7 @@ final class MemoryCards implements CallbackHandler {
             return;
         }
         try {
-            $decision = $this->proposals->decide((int) $match[1], $approve);
+            $decision = $this->memoryProposals->decide((int) $match[1], $approve);
         } catch (Throwable $e) {
             $this->logger->error('Memory proposal could not be applied', ['proposal' => (int) $match[1], 'error' => $e::class]);
             $this->messenger->answerCallback($callback->callbackId, t('agent.memory_cards.ne_poluchilos_izmenit_pamyat_nazhmite'), true);
@@ -151,14 +151,14 @@ final class MemoryCards implements CallbackHandler {
         }
         $this->messenger->answerCallback($callback->callbackId, $decision->outcome);
         if ($callback->messageId !== null) {
-            $this->messenger->edit($callback->chatId, $callback->messageId, $this->card($decision->proposal) . "\n\n" . $outcome);
+            $this->messenger->edit($callback->chatId, $callback->messageId, $this->card($decision->memoryProposal) . "\n\n" . $outcome);
         }
-        $this->logger->info('Memory proposal decided', ['proposal' => $decision->proposal->id, 'kind' => $decision->proposal->kind, 'approved' => $approve, 'applied' => $decision->applied]);
+        $this->logger->info('Memory proposal decided', ['proposal' => $decision->memoryProposal->id, 'kind' => $decision->memoryProposal->kind, 'approved' => $approve, 'applied' => $decision->applied]);
     }
 
     /** The member whose own memory a proposal is about; null — the owner's or a chat's memory. */
-    private function memberOf(Proposal $proposal): ?int {
-        if (preg_match('~^member:(\d+)$~', $proposal->scope, $m) !== 1) {
+    private function memberOf(MemoryProposal $memoryProposal): ?int {
+        if (preg_match('~^member:(\d+)$~', $memoryProposal->scope, $m) !== 1) {
             return null;
         }
         $member = $this->members->find((int) $m[1]);
@@ -175,7 +175,7 @@ final class MemoryCards implements CallbackHandler {
             $this->messenger->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
             return;
         }
-        $done = $this->proposals->forget($factId);
+        $done = $this->memoryProposals->forget($factId);
         $this->messenger->answerCallback($callback->callbackId, $done ? t('agent.memory_cards.forgotten') : t('agent.memory_cards.uzhe_resheno'));
         if ($done && $callback->messageId !== null) {
             $this->messenger->edit($callback->chatId, $callback->messageId, t('agent.memory_cards.forgotten'));
@@ -188,8 +188,8 @@ final class MemoryCards implements CallbackHandler {
         if ($presser !== null && $presser->isAgentOwner()) {
             return true;
         }
-        $proposal = $this->store->proposal($id);
-        return $presser !== null && $proposal !== null && $this->memberOf($proposal) === $presser->id;
+        $memoryProposal = $this->store->proposal($id);
+        return $presser !== null && $memoryProposal !== null && $this->memberOf($memoryProposal) === $presser->id;
     }
 
     /**
@@ -206,26 +206,26 @@ final class MemoryCards implements CallbackHandler {
      * What the owner needs to decide: who asks, where the fact will be read, the text (old and new for a change), and
      * the reason marked as the agent's words — it may echo a page or a group member.
      */
-    private function card(Proposal $proposal, bool $withOld = false): string {
-        $what = match ($proposal->kind) {
-            Proposal::ADD => t('agent.memory_cards.zapomnit_novyy_fakt'),
-            Proposal::CHANGE => sprintf(t('agent.memory_cards.izmenit_fakt'), (int) $proposal->factId),
-            Proposal::END => sprintf(t('agent.memory_cards.otmetit_chto_fakt_bolshe_ne'), (int) $proposal->factId),
-            Proposal::FORGET => sprintf(t('agent.memory_cards.zabyt_fakt_nasovsem'), (int) $proposal->factId),
-            Proposal::MERGE => sprintf(t('agent.memory_cards.merge'), (int) $proposal->factId, (int) $proposal->mergeWith),
-            Proposal::PROFILE => t('agent.memory_cards.zamenit_profil_vladeltsa'),
-            Proposal::SUMMARY => t('agent.memory_cards.zamenit_svodku_tekuschih_del'),
-            default => $proposal->kind,
+    private function card(MemoryProposal $memoryProposal, bool $withOld = false): string {
+        $what = match ($memoryProposal->kind) {
+            MemoryProposal::ADD => t('agent.memory_cards.zapomnit_novyy_fakt'),
+            MemoryProposal::CHANGE => sprintf(t('agent.memory_cards.izmenit_fakt'), (int) $memoryProposal->factId),
+            MemoryProposal::END => sprintf(t('agent.memory_cards.otmetit_chto_fakt_bolshe_ne'), (int) $memoryProposal->factId),
+            MemoryProposal::FORGET => sprintf(t('agent.memory_cards.zabyt_fakt_nasovsem'), (int) $memoryProposal->factId),
+            MemoryProposal::MERGE => sprintf(t('agent.memory_cards.merge'), (int) $memoryProposal->factId, (int) $memoryProposal->mergeWith),
+            MemoryProposal::PROFILE => t('agent.memory_cards.zamenit_profil_vladeltsa'),
+            MemoryProposal::SUMMARY => t('agent.memory_cards.zamenit_svodku_tekuschih_del'),
+            default => $memoryProposal->kind,
         };
-        $text = SecretMasker::mask($proposal->text);
-        if ($withOld && $proposal->kind === Proposal::CHANGE && $proposal->factId !== null) {
-            $old = $this->store->fact($proposal->factId)->text ?? '';
+        $text = SecretMasker::mask($memoryProposal->text);
+        if ($withOld && $memoryProposal->kind === MemoryProposal::CHANGE && $memoryProposal->factId !== null) {
+            $old = $this->store->fact($memoryProposal->factId)->text ?? '';
             $text = sprintf(t('agent.memory_cards.bylo_stanet'), SecretMasker::mask($old), $text);
         }
         // spec: brief/memory.md#слияние — both facts as they are now, and the one text that replaces them
-        if ($proposal->kind === Proposal::MERGE) {
-            $keep = (int) $proposal->factId;
-            $drop = (int) $proposal->mergeWith;
+        if ($memoryProposal->kind === MemoryProposal::MERGE) {
+            $keep = (int) $memoryProposal->factId;
+            $drop = (int) $memoryProposal->mergeWith;
             $text = sprintf(
                 t('agent.memory_cards.merge_was'),
                 $keep,
@@ -237,38 +237,38 @@ final class MemoryCards implements CallbackHandler {
         }
         return sprintf(
             t('agent.memory_cards.pamyat_predlozhenie_predlozhil_gde_budet'),
-            $proposal->id,
+            $memoryProposal->id,
             $what,
-            $this->who($proposal->memberId),
-            $this->place($proposal->scope),
+            $this->who($memoryProposal->memberId),
+            $this->place($memoryProposal->scope),
             $text,
-            SecretMasker::mask($proposal->reason),
-        ) . ($proposal->aboutPerson ? "
-" . t('agent.memory_cards.about_person') : '') . $this->origin($proposal);
+            SecretMasker::mask($memoryProposal->reason),
+        ) . ($memoryProposal->aboutPerson ? "
+" . t('agent.memory_cards.about_person') : '') . $this->origin($memoryProposal);
     }
 
     /** Where the fact came from and on how many days the person said it — for a new or a changed fact. */
-    private function origin(Proposal $proposal): string {
+    private function origin(MemoryProposal $memoryProposal): string {
         $lines = '';
         // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — how an existing fact served in answers, before it is changed or forgotten
-        if ($proposal->factId !== null && in_array($proposal->kind, [Proposal::CHANGE, Proposal::END, Proposal::FORGET], true)) {
-            $usage = $this->store->usage($proposal->factId);
+        if ($memoryProposal->factId !== null && in_array($memoryProposal->kind, [MemoryProposal::CHANGE, MemoryProposal::END, MemoryProposal::FORGET], true)) {
+            $usage = $this->store->usage($memoryProposal->factId);
             $lines .= "\n" . sprintf(t('agent.memory_cards.usage'), $usage['recalled'], $usage['helpful'], $usage['unhelpful']);
         }
-        if (!in_array($proposal->kind, [Proposal::ADD, Proposal::CHANGE], true)) {
+        if (!in_array($memoryProposal->kind, [MemoryProposal::ADD, MemoryProposal::CHANGE], true)) {
             return $lines;
         }
-        if ($proposal->provenance !== null && $proposal->provenance !== '') {
-            $lines .= "\n" . sprintf(t('agent.memory_cards.provenance'), t('memory.provenance.' . $proposal->provenance));
+        if ($memoryProposal->provenance !== null && $memoryProposal->provenance !== '') {
+            $lines .= "\n" . sprintf(t('agent.memory_cards.provenance'), t('memory.provenance.' . $memoryProposal->provenance));
         }
-        $person = $this->memberOf($proposal) ?? $this->members->agentOwner()?->id;
+        $person = $this->memberOf($memoryProposal) ?? $this->members->agentOwner()?->id;
         if ($this->days === null || $person === null) {
             return $lines;
         }
         try {
-            $days = ($this->days)($person, $proposal->text);
+            $days = ($this->days)($person, $memoryProposal->text);
         } catch (Throwable $e) {
-            $this->logger->warning('Repeats of a memory proposal were not counted', ['proposal' => $proposal->id, 'error' => $e::class]);
+            $this->logger->warning('Repeats of a memory proposal were not counted', ['proposal' => $memoryProposal->id, 'error' => $e::class]);
             return $lines;
         }
         $key = $days >= 2 ? 'agent.memory_cards.days_many' : ($days === 1 ? 'agent.memory_cards.days_one' : 'agent.memory_cards.days_none');

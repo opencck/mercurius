@@ -13,8 +13,8 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\Domain\Agent\DangerClass;
-use Mercurius\Memory\App\Proposals;
-use Mercurius\Memory\Domain\Proposal;
+use Mercurius\Memory\App\MemoryProposals;
+use Mercurius\Memory\Domain\MemoryProposal;
 
 use function Mercurius\I18n\t;
 
@@ -32,7 +32,7 @@ final class MemoryProposeTool implements Tool {
     private array $sent = [];
 
     public function __construct(
-        private readonly Proposals $proposals,
+        private readonly MemoryProposals $memoryProposals,
         private readonly MemoryCards $cards,
         private readonly ConversationAudience $audience,
     ) {}
@@ -45,12 +45,12 @@ final class MemoryProposeTool implements Tool {
             . t('tool.memory_propose.vladeltsa_reason_pochemu_korotko_vladele'), [
             'type' => 'object',
             'properties' => [
-                'kind' => ['type' => 'string', 'enum' => Proposal::KINDS],
+                'kind' => ['type' => 'string', 'enum' => MemoryProposal::KINDS],
                 'fact_id' => ['type' => 'integer', 'minimum' => 1],
-                'text' => ['type' => 'string', 'maxLength' => Proposals::SUMMARY_MAX],
+                'text' => ['type' => 'string', 'maxLength' => MemoryProposals::SUMMARY_MAX],
                 'reason' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 500],
                 'about_person' => ['type' => 'boolean', 'description' => t('tool.memory_propose.about_person')],
-                // spec: brief/memory.md#профиль-и-сводка — profile and summary are edited by entries
+                // spec: brief/memory.md#профиль-участника-и-текущие-дела — profile and summary are edited by entries
                 'edit' => ['type' => 'string', 'enum' => \Mercurius\Memory\App\CoreEntries::EDITS, 'description' => t('tool.memory_propose.edit')],
                 'old_text' => ['type' => 'string', 'maxLength' => 2000, 'description' => t('tool.memory_propose.old_text')],
                 'project' => ['type' => 'boolean', 'description' => t('tool.memory_propose.project')],
@@ -80,7 +80,7 @@ final class MemoryProposeTool implements Tool {
             return ToolResult::error(sprintf(t('tool.memory_propose.v_odnom_zapuske_ne_bolshe'), self::PER_RUN));
         }
         try {
-            $proposal = $this->proposals->propose(
+            $memoryProposal = $this->memoryProposals->propose(
                 Args::string($args, 'kind') ?? '',
                 Args::int($args, 'fact_id'),
                 Args::string($args, 'text') ?? '',
@@ -102,12 +102,12 @@ final class MemoryProposeTool implements Tool {
         if (count($this->sent) > 100) {
             $this->sent = array_slice($this->sent, -50, null, true);
         }
-        if (!$this->cards->show($proposal)) {
-            return ToolResult::error(sprintf(t('tool.memory_propose.predlozhenie_sohraneno_no_kartochku_vlad'), $proposal->id));
+        if (!$this->cards->show($memoryProposal)) {
+            return ToolResult::error(sprintf(t('tool.memory_propose.predlozhenie_sohraneno_no_kartochku_vlad'), $memoryProposal->id));
         }
-        if ($proposal->kind === \Mercurius\Memory\Domain\Proposal::ADD && $proposal->factId !== null) {
-            return ToolResult::ok(sprintf(t('tool.memory_propose.written'), $proposal->factId));
+        if ($memoryProposal->kind === \Mercurius\Memory\Domain\MemoryProposal::ADD && $memoryProposal->factId !== null) {
+            return ToolResult::ok(sprintf(t('tool.memory_propose.written'), $memoryProposal->factId));
         }
-        return ToolResult::ok(sprintf(t('tool.memory_propose.predlozhenie_otpravleno_vladeltsu_pamyat'), $proposal->id));
+        return ToolResult::ok(sprintf(t('tool.memory_propose.predlozhenie_otpravleno_vladeltsu_pamyat'), $memoryProposal->id));
     }
 }

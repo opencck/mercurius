@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Support;
 
 use Amp\PHPUnit\AsyncTestCase;
-use OpenCCK\Domain\Agent\EpisodeMessage;
+use OpenCCK\Domain\Agent\HistoryMessage;
 use OpenCCK\Domain\Agent\HistoryScope;
 use OpenCCK\Domain\Repository\EpisodeRepository;
 
@@ -91,10 +91,10 @@ abstract class EpisodeRepositoryContract extends AsyncTestCase {
     }
 
     /**
-     * @param list<EpisodeMessage> $messages
+     * @param list<HistoryMessage> $messages
      * @return list<int>
      */
     private static function ids(array $messages): array {
-        return array_map(static fn(EpisodeMessage $m): int => $m->id, $messages);
+        return array_map(static fn(HistoryMessage $m): int => $m->id, $messages);
     }
 }

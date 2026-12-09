@@ -73,7 +73,7 @@ final class MemoryRulesNotice implements CallbackHandler {
         }
     }
 
-    private function check(MemoryPlace $place): void {
+    private function check(MemoryFileHolder $place): void {
         $now = MemoryFile::parse($this->files->read($place))->rules;
         $before = $this->rules->snapshot($place->key());
         $this->rules->keep($place->key(), $now);
@@ -82,7 +82,7 @@ final class MemoryRulesNotice implements CallbackHandler {
             return;
         }
         $id = $this->rules->record($place->holder, $place->path, $place->kind, $place->project, $before, $now);
-        $chatId = $place->kind === MemoryPlace::PERSON ? \OpenCCK\App\Service\HomeMessenger::chatOf($this->messengerName, $this->members->externalId($place->holder, $this->messengerName)) : AgentOwnerDirectory::chat($this->agentOwner);
+        $chatId = $place->kind === MemoryFileHolder::PERSON ? \OpenCCK\App\Service\HomeMessenger::chatOf($this->messengerName, $this->members->externalId($place->holder, $this->messengerName)) : AgentOwnerDirectory::chat($this->agentOwner);
         if ($chatId === null || $chatId === '') {
             return;
         }
@@ -103,12 +103,12 @@ final class MemoryRulesNotice implements CallbackHandler {
             return;
         }
         $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
-        $may = $presser !== null && ($presser->isAgentOwner() || ($change['kind'] === MemoryPlace::PERSON && $presser->id === $change['holder']));
+        $may = $presser !== null && ($presser->isAgentOwner() || ($change['kind'] === MemoryFileHolder::PERSON && $presser->id === $change['holder']));
         if (!$may) {
             $this->messenger->answerCallback($callback->callbackId, t('memory.rules.not_yours'), true);
             return;
         }
-        $place = new MemoryPlace($change['holder'], $change['path'], self::kind($change['kind']), $change['projectId']);
+        $place = new MemoryFileHolder($change['holder'], $change['path'], self::kind($change['kind']), $change['projectId']);
         $file = MemoryFile::parse($this->files->read($place));
         if ($file->rules !== $change['after']) {
             // a newer change is not overwritten by an old button
@@ -140,8 +140,8 @@ final class MemoryRulesNotice implements CallbackHandler {
         $added = array_values(array_diff($is, $was));
         $gone = array_values(array_diff($was, $is));
         $head = match ($kind) {
-            MemoryPlace::PERSON => t('memory.rules.changed_person'),
-            MemoryPlace::PROJECT => sprintf(t('memory.rules.changed_project'), $project ?? 0),
+            MemoryFileHolder::PERSON => t('memory.rules.changed_person'),
+            MemoryFileHolder::PROJECT => sprintf(t('memory.rules.changed_project'), $project ?? 0),
             default => t('memory.rules.changed_place'),
         };
         $out = [$head];
@@ -163,12 +163,12 @@ final class MemoryRulesNotice implements CallbackHandler {
         return mb_strlen($text) > self::LINE ? mb_substr($text, 0, self::LINE) . '…' : $text;
     }
 
-    /** @return MemoryPlace::PERSON|MemoryPlace::PROJECT|MemoryPlace::PLACE */
+    /** @return MemoryFileHolder::PERSON|MemoryFileHolder::PROJECT|MemoryFileHolder::PLACE */
     private static function kind(string $kind): string {
         return match ($kind) {
-            MemoryPlace::PERSON => MemoryPlace::PERSON,
-            MemoryPlace::PROJECT => MemoryPlace::PROJECT,
-            default => MemoryPlace::PLACE,
+            MemoryFileHolder::PERSON => MemoryFileHolder::PERSON,
+            MemoryFileHolder::PROJECT => MemoryFileHolder::PROJECT,
+            default => MemoryFileHolder::PLACE,
         };
     }
 }

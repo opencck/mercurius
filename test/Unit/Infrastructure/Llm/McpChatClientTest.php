@@ -11,7 +11,7 @@ use Mercurius\Llm\ErrorKind;
 use Mercurius\Llm\FinishReason;
 use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\StreamEnd;
 use Mercurius\Llm\TextDelta;
 use Mercurius\Llm\ToolCall;
@@ -43,10 +43,10 @@ final class McpChatClientTest extends AsyncTestCase {
     public function testTheConversationGoesToTheToolAndTheStructuredResultIsTheAnswer(): void {
         $client = $this->client(['', false, ['text' => 'Посмотрю.', 'tool_calls' => [['id' => 'c1', 'name' => 'read', 'arguments' => ['path' => 'a.txt']]], 'usage' => ['input' => 120, 'output' => 9]]]);
         $request = new ChatRequest('talk', [
-            new Message(Role::System, 'Ты агент.'),
-            new Message(Role::User, 'что в a.txt?'),
-            new Message(Role::Assistant, '', [new ToolCall('c0', 'list', '{}')]),
-            new Message(Role::Tool, 'a.txt', [], 'c0'),
+            new Message(MessageRole::System, 'Ты агент.'),
+            new Message(MessageRole::User, 'что в a.txt?'),
+            new Message(MessageRole::Assistant, '', [new ToolCall('c0', 'list', '{}')]),
+            new Message(MessageRole::Tool, 'a.txt', [], 'c0'),
         ], [new ToolDefinition('read', 'reads a file', ['type' => 'object'])], 500, null, 'low');
 
         $answer = $client->complete($request);
@@ -68,9 +68,9 @@ final class McpChatClientTest extends AsyncTestCase {
     public function testReasoningSignaturesAndTheCostCrossTheServer(): void {
         $client = $this->client(['', false, ['text' => '', 'reasoning' => 'думаю', 'tool_calls' => [['id' => 'c2', 'name' => 'read', 'arguments' => '{}', 'signature' => 'sig2']], 'usage' => ['input' => 10, 'output' => 5], 'usd' => 0.02]]);
         $request = new ChatRequest('talk', [
-            new Message(Role::User, 'что там?'),
-            new Message(Role::Assistant, '', [new ToolCall('c1', 'read', '{}', signature: 'sig1')], reasoning: 'раньше'),
-            new Message(Role::Tool, 'a.txt', [], 'c1'),
+            new Message(MessageRole::User, 'что там?'),
+            new Message(MessageRole::Assistant, '', [new ToolCall('c1', 'read', '{}', signature: 'sig1')], reasoning: 'раньше'),
+            new Message(MessageRole::Tool, 'a.txt', [], 'c1'),
         ], [new ToolDefinition('read', 'reads a file', ['type' => 'object'])]);
 
         $answer = $client->complete($request);
@@ -84,7 +84,7 @@ final class McpChatClientTest extends AsyncTestCase {
     }
 
     public function testACostPastAnyRealOneIsNotTaken(): void {
-        $answer = $this->client(['', false, ['text' => 'ok', 'usd' => 5000]])->complete(new ChatRequest('talk', [new Message(Role::User, 'x')]));
+        $answer = $this->client(['', false, ['text' => 'ok', 'usd' => 5000]])->complete(new ChatRequest('talk', [new Message(MessageRole::User, 'x')]));
 
         self::assertNull($answer->usage->costUsd);
     }
@@ -101,7 +101,7 @@ final class McpChatClientTest extends AsyncTestCase {
             $calls[] = ['id' => 'm' . $i, 'name' => 'read', 'arguments' => []];
         }
         $answer = $this->client(['', false, ['text' => "Готово\u{E0041}\u{200B}.", 'tool_calls' => $calls]])
-            ->complete(new ChatRequest('talk', [new Message(Role::User, 'hi')], [new ToolDefinition('read', 'reads a file', ['type' => 'object'])]));
+            ->complete(new ChatRequest('talk', [new Message(MessageRole::User, 'hi')], [new ToolDefinition('read', 'reads a file', ['type' => 'object'])]));
 
         self::assertSame('Готово.', $answer->text);
         self::assertSame('a', $answer->toolCalls[0]->id ?? null);
@@ -112,18 +112,18 @@ final class McpChatClientTest extends AsyncTestCase {
     }
 
     public function testTheStreamIsTheWholeAnswerAtOnceAndAnErrorIsAnErrorOfAModel(): void {
-        $events = iterator_to_array($this->client(['', false, ['text' => 'Привет.']])->stream(new ChatRequest('talk', [new Message(Role::User, 'hi')])), false);
+        $events = iterator_to_array($this->client(['', false, ['text' => 'Привет.']])->stream(new ChatRequest('talk', [new Message(MessageRole::User, 'hi')])), false);
         self::assertInstanceOf(TextDelta::class, $events[0]);
         self::assertInstanceOf(StreamEnd::class, $events[1]);
         self::assertSame(FinishReason::Stop, $events[1]->response->finishReason);
 
         try {
-            $this->client(['429 You exceeded your current quota', true, null])->complete(new ChatRequest('talk', [new Message(Role::User, 'hi')]));
+            $this->client(['429 You exceeded your current quota', true, null])->complete(new ChatRequest('talk', [new Message(MessageRole::User, 'hi')]));
             self::fail('an error of the server is an error of the model');
         } catch (LlmException $e) {
             self::assertSame(ErrorKind::RateLimited, $e->kind, 'a quota is a limit: the run moves to the next model');
         }
         $this->expectException(LlmException::class);
-        $this->client([])->complete(new ChatRequest('other', [new Message(Role::User, 'hi')]));
+        $this->client([])->complete(new ChatRequest('other', [new Message(MessageRole::User, 'hi')]));
     }
 }

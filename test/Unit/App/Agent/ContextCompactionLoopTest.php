@@ -12,12 +12,12 @@ use Mercurius\Llm\ErrorKind;
 use Mercurius\Llm\FinishReason;
 use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\ToolCall;
 use Mercurius\Llm\Usage;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\Context\ContextCompactor;
-use OpenCCK\App\Agent\Context\SummaryPrompt;
+use OpenCCK\App\Agent\Context\CompactionSummary;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
@@ -91,7 +91,7 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
             foreach ($message->toolCalls as $call) {
                 $open[$call->id] = true;
             }
-            if ($message->role === Role::Tool) {
+            if ($message->role === MessageRole::Tool) {
                 self::assertArrayHasKey((string) $message->toolCallId, $open, 'tool result without its call');
             }
         }
@@ -129,10 +129,10 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         $last = self::lastMain($llm);
         self::assertPairsIntact($last);
         $texts = self::text($last);
-        self::assertStringContainsString(\Mercurius\I18n\t(SummaryPrompt::HEADER), $texts);
+        self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::HEADER), $texts);
         self::assertStringContainsString('исходная задача', $texts);
         self::assertStringNotContainsString('думаю думаю', $texts);
-        self::assertSame(Role::User, $last->messages[1]->role);
+        self::assertSame(MessageRole::User, $last->messages[1]->role);
     }
 
     public function testTheLimitOfTheConversationCompactsBeforeTheWindowOfTheModelFills(): void {
@@ -146,7 +146,7 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         ]);
         $wide = $script();
         $this->execute($this->loop($wide, 1_000_000), 'исходная задача');
-        self::assertStringNotContainsString(\Mercurius\I18n\t(SummaryPrompt::HEADER), self::text(self::lastMain($wide)), 'a wide window holds it all');
+        self::assertStringNotContainsString(\Mercurius\I18n\t(CompactionSummary::HEADER), self::text(self::lastMain($wide)), 'a wide window holds it all');
 
         $this->conversations->openConversation(1, 'test', '1');
         $limited = $script();
@@ -155,7 +155,7 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
             $asked[] = $conversation;
             return [4096, null];
         }), 'исходная задача');
-        self::assertStringContainsString(\Mercurius\I18n\t(SummaryPrompt::HEADER), self::text(self::lastMain($limited)));
+        self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::HEADER), self::text(self::lastMain($limited)));
         self::assertNotSame([], $asked);
     }
 
@@ -184,7 +184,7 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         $this->execute($loop, 'новый вопрос');
 
         $request = self::lastMain($llm);
-        self::assertStringStartsWith(\Mercurius\I18n\t(SummaryPrompt::HEADER), $request->messages[1]->content);
+        self::assertStringStartsWith(\Mercurius\I18n\t(CompactionSummary::HEADER), $request->messages[1]->content);
         $messages = $request->messages;
         $lastMessage = end($messages);
         self::assertInstanceOf(Message::class, $lastMessage);

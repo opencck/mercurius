@@ -28,7 +28,7 @@ use function Amp\delay;
  *
  * spec: brief/models.md#вход-в-kilo-code
  */
-final class KiloAccount {
+final class KiloSubscription {
     public const VAULT_NAME = 'kilocode-oauth';
     public const API = 'https://api.kilo.ai';
     private const MAX_WAIT = 900;

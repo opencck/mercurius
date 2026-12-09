@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Agent\Delegation;
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Llm\ErrorKind;
 use Mercurius\Llm\LlmException;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\Delegation\DelegateTaskTool;
 use OpenCCK\App\Agent\Delegation\SubagentRunner;
@@ -72,7 +72,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     private static function report(ScriptedLlm $llm): string {
         foreach (array_reverse($llm->requests) as $request) {
             foreach ($request->messages as $message) {
-                if ($message->role === Role::Tool && str_contains($message->content, 'Часть 1')) {
+                if ($message->role === MessageRole::Tool && str_contains($message->content, 'Часть 1')) {
                     return $message->content;
                 }
             }
@@ -107,7 +107,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertStringContainsString('Ответ субагента: 42', $report);
         self::assertStringContainsString('#2', $report);
         foreach ($stack->transcript->runMessages(1) as $message) {
-            self::assertStringNotContainsString('Ответ субагента', $message->role === Role::Tool ? '' : $message->content);
+            self::assertStringNotContainsString('Ответ субагента', $message->role === MessageRole::Tool ? '' : $message->content);
         }
     }
 
@@ -256,7 +256,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
 
         $results = [];
         foreach ($llm->requests[2]->messages as $message) {
-            if ($message->role === Role::Tool) {
+            if ($message->role === MessageRole::Tool) {
                 $results[] = $message->content;
             }
         }
@@ -318,7 +318,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertCount(2, $llm->requests, 'no subagent was started');
         $result = '';
         foreach ($llm->requests[1]->messages as $message) {
-            $result = $message->role === Role::Tool ? $message->content : $result;
+            $result = $message->role === MessageRole::Tool ? $message->content : $result;
         }
         self::assertStringContainsString('skill_save', $result);
         self::assertStringContainsString(\Mercurius\I18n\t('delegation.delegate_task_tool.out_of_reach_tail'), $result);
@@ -677,7 +677,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         self::assertSame(0, $send->runs);
-        $refusal = array_filter($llm->requests[2]->messages, static fn($m): bool => $m->role === Role::Tool && str_contains($m->content, 'необратимые действия'));
+        $refusal = array_filter($llm->requests[2]->messages, static fn($m): bool => $m->role === MessageRole::Tool && str_contains($m->content, 'необратимые действия'));
         self::assertNotEmpty($refusal);
         self::assertStringContainsString('не смог отправить', self::report($llm));
     }
@@ -702,7 +702,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertStringContainsString('subagent_report {"run": 2}', $report);
         $full = '';
         foreach ($llm->requests[3]->messages as $message) {
-            if ($message->role === Role::Tool && str_contains($message->content, 'Конец.') && !str_contains($message->content, 'Часть 1')) {
+            if ($message->role === MessageRole::Tool && str_contains($message->content, 'Конец.') && !str_contains($message->content, 'Часть 1')) {
                 $full = $message->content;
             }
         }
@@ -742,7 +742,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     private static function toolText(ScriptedLlm $llm): ?string {
         foreach ($llm->requests as $request) {
             foreach ($request->messages as $message) {
-                if ($message->role === Role::Tool) {
+                if ($message->role === MessageRole::Tool) {
                     return $message->content;
                 }
             }
@@ -837,7 +837,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertNotFalse($last);
         $found = '';
         foreach ($last->messages as $message) {
-            if ($message->role === Role::Tool) {
+            if ($message->role === MessageRole::Tool) {
                 $found = $message->content;
             }
         }

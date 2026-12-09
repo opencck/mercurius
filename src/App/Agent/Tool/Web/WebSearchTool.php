@@ -141,7 +141,7 @@ final class WebSearchTool implements Tool, ReadsOutside, \OpenCCK\App\Agent\Tool
             return;
         }
         try {
-            $this->calls?->record(new \OpenCCK\Domain\Entity\LlmCallRecord(
+            $this->calls?->record(new \OpenCCK\Domain\Entity\LlmCall(
                 $context->conversationId,
                 self::NAME,
                 $result->provider . ':' . $usage->model,

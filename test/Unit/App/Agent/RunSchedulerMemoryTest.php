@@ -24,7 +24,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         $analyzer = new TextAnalyzer();
         $text = 'Владелец пьёт кофе без сахара';
         $this->store->addFact('owner', Fact::KNOWLEDGE, $text, $analyzer->keys($text), 0.9, Fact::AGENT_OWNER_SAID, null);
-        $this->store->setCore('profile', 'Владелец любит короткие ответы');
+        $this->store->setCore('member_profile', 'Владелец любит короткие ответы');
         $this->stack->scheduler->useMemory(new MemoryContext($this->store, new Recall($this->store, $analyzer)));
     }
 

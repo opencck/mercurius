@@ -8,7 +8,7 @@ use Amp\Future;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
-use Mercurius\Llm\Role as MessageRole;
+use Mercurius\Llm\MessageRole;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Peer\ProjectEvents;
 use OpenCCK\Domain\Entity\MemberStatus;

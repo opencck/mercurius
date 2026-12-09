@@ -14,7 +14,7 @@ use OpenCCK\App\Service\KimiCommands;
 use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Infrastructure\Config\LlmSettings;
 use OpenCCK\Infrastructure\Llm\Antigravity\AntigravitySubscription;
-use OpenCCK\Infrastructure\Llm\ChatGpt\CodexAccount;
+use OpenCCK\Infrastructure\Llm\ChatGpt\CodexSubscription;
 use OpenCCK\Infrastructure\Llm\Claude\ClaudeSubscription;
 
 /**
@@ -38,7 +38,7 @@ final class QuotaSources {
         string $version,
         ?ClaudeSubscription $claude = null,
         ?AntigravitySubscription $antigravity = null,
-        ?CodexAccount $chatgpt = null,
+        ?CodexSubscription $chatgpt = null,
     ): array {
         $sources = [];
         $silent = [];
@@ -54,7 +54,7 @@ final class QuotaSources {
     }
 
     /** @return (Closure(Cancellation): list<string>)|null */
-    private static function source(string $provider, HttpClient $http, LlmSettings $settings, string $version, ?ClaudeSubscription $claude, ?AntigravitySubscription $antigravity, ?CodexAccount $chatgpt): ?Closure {
+    private static function source(string $provider, HttpClient $http, LlmSettings $settings, string $version, ?ClaudeSubscription $claude, ?AntigravitySubscription $antigravity, ?CodexSubscription $chatgpt): ?Closure {
         $key = $settings->key($provider);
         return match (true) {
             $provider === ModelRef::OPENROUTER && $key !== null => static fn(Cancellation $c): array => (new OpenRouterQuota($http, $key))->lines($c),

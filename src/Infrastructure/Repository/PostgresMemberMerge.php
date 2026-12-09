@@ -43,7 +43,7 @@ final class PostgresMemberMerge implements MemberMerge {
         ['skill_edits', 'member_id'],
         ['mcp_installs', 'installed_by'],
         ['memory_rule_changes', 'holder'],
-        ['memory_aliases', 'added_by'],
+        ['word_aliases', 'added_by'],
         ['group_ignores', 'added_by'],
         ['model_role_history', 'member_id'],
         ['ssh_keys', 'holder'],

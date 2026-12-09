@@ -10,7 +10,7 @@ use Mercurius\Llm\LlmException;
 use OpenCCK\App\Service\GrokCommands;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Infrastructure\Llm\Grok\GrokAccount;
+use OpenCCK\Infrastructure\Llm\Grok\GrokSubscription;
 use OpenCCK\Test\Support\FakeMessenger;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
@@ -41,9 +41,9 @@ final class GrokTest extends AsyncTestCase {
         return $part(['alg' => 'none']) . '.' . $part($claims) . '.sig';
     }
 
-    private function account(CodexHttpFake $http): GrokAccount {
+    private function account(CodexHttpFake $http): GrokSubscription {
         $agentOwner = $this->agentOwner;
-        return new GrokAccount(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pace: 0.01);
+        return new GrokSubscription(new HttpClient($http, []), $this->vault, static fn(): Member => $agentOwner, pace: 0.01);
     }
 
     /** @return array{int, string} */
@@ -76,7 +76,7 @@ final class GrokTest extends AsyncTestCase {
         $device = $account->start();
         self::assertSame('ABCD-EFGH', $device['code']);
         self::assertSame('https://accounts.x.ai/device?user_code=ABCD-EFGH', $device['url']);
-        self::assertStringContainsString('client_id=' . GrokAccount::CLIENT_ID, $http->bodies[1], 'the client of Hermes, as the owner decided');
+        self::assertStringContainsString('client_id=' . GrokSubscription::CLIENT_ID, $http->bodies[1], 'the client of Hermes, as the owner decided');
         self::assertStringContainsString('grok-cli%3Aaccess', $http->bodies[1]);
 
         $account->finish($device);
@@ -95,11 +95,11 @@ final class GrokTest extends AsyncTestCase {
     }
 
     public function testTheUrlRuleTakesOnlyHttpsOnXai(): void {
-        self::assertNull(GrokAccount::urlProblem('https://auth.x.ai/oauth2/token'));
-        self::assertNull(GrokAccount::urlProblem('https://x.ai/token'));
-        self::assertSame('origin', GrokAccount::urlProblem('https://evilx.ai/token'));
-        self::assertSame('scheme', GrokAccount::urlProblem('http://auth.x.ai/token'));
-        self::assertSame('userinfo', GrokAccount::urlProblem('https://a@auth.x.ai/token'));
+        self::assertNull(GrokSubscription::urlProblem('https://auth.x.ai/oauth2/token'));
+        self::assertNull(GrokSubscription::urlProblem('https://x.ai/token'));
+        self::assertSame('origin', GrokSubscription::urlProblem('https://evilx.ai/token'));
+        self::assertSame('scheme', GrokSubscription::urlProblem('http://auth.x.ai/token'));
+        self::assertSame('userinfo', GrokSubscription::urlProblem('https://a@auth.x.ai/token'));
     }
 
     public function testATokenNearItsEndIsRefreshedAndATierWithoutTheApiIsSaidSo(): void {

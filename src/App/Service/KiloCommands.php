@@ -7,7 +7,7 @@ namespace OpenCCK\App\Service;
 use Closure;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
-use OpenCCK\Infrastructure\Llm\Kilo\KiloAccount;
+use OpenCCK\Infrastructure\Llm\Kilo\KiloSubscription;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -29,7 +29,7 @@ final class KiloCommands {
      * @param (Closure(): void)|null $signedIn called once the sign-in succeeds: the models load at once
      */
     public function __construct(
-        private readonly KiloAccount $account,
+        private readonly KiloSubscription $account,
         private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly Closure $byKey,

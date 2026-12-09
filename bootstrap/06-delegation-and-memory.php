@@ -27,7 +27,7 @@ use OpenCCK\Infrastructure\Repository\PostgresModelReliabilityRepository;
 use OpenCCK\Infrastructure\Repository\PostgresProjectRepository;
 use Mercurius\Memory\App\Consolidation;
 use Mercurius\Memory\App\MemoryContext;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 use Mercurius\Memory\App\Recall;
 use Mercurius\Memory\Domain\ContentScreen;
 use Mercurius\Memory\Domain\Fact;
@@ -120,8 +120,8 @@ $memoryStore = new PostgresMemoryStore($db);
 }));
 $textAnalyzer = new TextAnalyzer();
 // spec: brief/memory.md#словари — the owner's table of words that mean one thing, before facts are keyed again
-$memoryAliases = new \Mercurius\Memory\App\Aliases(
-    new \Mercurius\Memory\Infrastructure\PostgresAliasStore($db),
+$memoryAliases = new \Mercurius\Memory\App\WordAliases(
+    new \Mercurius\Memory\Infrastructure\PostgresWordAliasStore($db),
     $textAnalyzer,
     $memoryStore,
     new ContentScreen(static fn(string $text): bool => SecretMasker::mask($text) !== $text),
@@ -198,7 +198,7 @@ if ($sandbox !== null) {
 if (!$memorySettings->hasSecret()) {
     $logger->warning($telegram->enabled ? 'MEMORY_SECRET is not set: the key of forgotten texts comes from the bot token' : 'MEMORY_SECRET is not set: the key of forgotten texts comes from SECRETS_MASTER_KEY');
 }
-$proposals = new Proposals(
+$memoryProposals = new MemoryProposals(
     $memoryStore,
     $textAnalyzer,
     new ContentScreen(static fn(string $text): bool => SecretMasker::mask($text) !== $text),
@@ -207,8 +207,8 @@ $proposals = new Proposals(
     // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — «завтра» of a fact gets its date, by the owner's day
     static fn(): DateTimeImmutable => new DateTimeImmutable('now', new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00')),
 );
-$memoryCards = new MemoryCards($proposals, $memoryStore, $messenger, $agentOwnerDirectory, $members, $logger);
-$proposals->onForget($memoryCards->forgotten(...));
+$memoryCards = new MemoryCards($memoryProposals, $memoryStore, $messenger, $agentOwnerDirectory, $members, $logger);
+$memoryProposals->onForget($memoryCards->forgotten(...));
 // spec: brief/memory.md#консолидация-dreaming — the card says on how many days the person said it, by their own messages
 $corroboration = new \Mercurius\Memory\App\Corroboration($textAnalyzer);
 $memoryCards->useCorroboration(static function (int $memberId, string $text) use ($corroboration, $transcript): int {
@@ -223,7 +223,7 @@ $factNudge = new \OpenCCK\App\Agent\FactNudge(
     static fn(): string => (string) $modelRoles->model(ModelRole::CHEAP),
     $transcript,
     $conversations,
-    $proposals,
+    $memoryProposals,
     $memoryCards,
     $audience,
     $logger,
@@ -267,7 +267,7 @@ $subagents->useWindow(static function (string $model) use ($modelCatalog, $llmSe
     }
 });
 $consolidationJournal = new PostgresConsolidationJournal($db);
-$proposals->onForget(static function (Fact $fact) use ($transcript, $experience, $traces, $consolidationJournal): void {
+$memoryProposals->onForget(static function (Fact $fact) use ($transcript, $experience, $traces, $consolidationJournal): void {
     $line = sprintf('[#%d] %s', $fact->id, $fact->text);
     $transcript->redact($line, sprintf('[#%d] %s', $fact->id, \Mercurius\I18n\t('memory.forgotten')));
     $traces->redactPayloads($line, sprintf('[#%d] %s', $fact->id, \Mercurius\I18n\t('memory.forgotten')));
@@ -306,7 +306,7 @@ $sleeps = static fn(): bool => $sleepModels() !== [];
 // spec: brief/memory.md#консолидация-dreaming — the nightly check: code only, the owner decides
 $consolidation = new Consolidation(
     $memoryStore,
-    $proposals,
+    $memoryProposals,
     $consolidationJournal,
     $memoryCards->show(...),
     static function (string $text) use ($messenger): bool {
@@ -368,4 +368,4 @@ $consolidation->useEnrichment(new \Mercurius\Memory\App\Enrichment(
     static fn(): bool => $settingsService->current('MEMORY_SLEEP_TRANSLATE') === '1',
     $memoryAliases,
 ));
-$proposals->onForget(static fn(Fact $fact) => $verdictCache->forgetFact($fact->id));
+$memoryProposals->onForget(static fn(Fact $fact) => $verdictCache->forgetFact($fact->id));

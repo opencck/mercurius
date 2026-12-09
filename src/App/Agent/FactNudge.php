@@ -10,7 +10,7 @@ use InvalidArgumentException;
 use Mercurius\Llm\ChatRequest;
 use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\Message;
-use Mercurius\Llm\Role;
+use Mercurius\Llm\MessageRole;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\Memory\MemoryProposeTool;
 use OpenCCK\Domain\Agent\Run;
@@ -19,7 +19,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\TranscriptRepository;
-use Mercurius\Memory\App\Proposals;
+use Mercurius\Memory\App\MemoryProposals;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -56,7 +56,7 @@ final class FactNudge {
         private readonly Closure $cheapModel,
         private readonly TranscriptRepository $transcript,
         private readonly ConversationRepository $conversations,
-        private readonly Proposals $proposals,
+        private readonly MemoryProposals $memoryProposals,
         private readonly MemoryCards $cards,
         private readonly ConversationAudience $audience,
         private readonly LoggerInterface $logger,
@@ -111,8 +111,8 @@ final class FactNudge {
         }
         $lines = [];
         foreach ($this->transcript->history($run->conversationId, $run->id + 1, max(2, $this->every * 2)) as $message) {
-            if (($message->role === Role::User || $message->role === Role::Assistant) && trim($message->content) !== '') {
-                $lines[] = $message->role === Role::User
+            if (($message->role === MessageRole::User || $message->role === MessageRole::Assistant) && trim($message->content) !== '') {
+                $lines[] = $message->role === MessageRole::User
                     ? t('agent.fact_nudge.person') . ': ' . self::said($message->content)
                     : t('agent.fact_nudge.agent') . ': ' . trim($message->content);
             }
@@ -131,12 +131,12 @@ final class FactNudge {
         $this->writeRules($run, $member, self::rules($response->text));
         foreach (self::facts($response->text) as $fact) {
             try {
-                $proposal = $this->proposals->propose('add', null, $fact['text'], t('agent.fact_nudge.reason') . $fact['reason'], $scopes, $member->id, $run->id);
+                $memoryProposal = $this->memoryProposals->propose('add', null, $fact['text'], t('agent.fact_nudge.reason') . $fact['reason'], $scopes, $member->id, $run->id);
             } catch (InvalidArgumentException $e) {
                 $this->logger->info('Background fact not proposed', ['run' => $run->id, 'why' => $e->getMessage()]);
                 continue;
             }
-            $this->cards->show($proposal);
+            $this->cards->show($memoryProposal);
             $sent++;
         }
         $this->logger->info('Background fact review', ['run' => $run->id, 'proposed' => $sent]);

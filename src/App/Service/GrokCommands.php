@@ -7,7 +7,7 @@ namespace OpenCCK\App\Service;
 use Closure;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
-use OpenCCK\Infrastructure\Llm\Grok\GrokAccount;
+use OpenCCK\Infrastructure\Llm\Grok\GrokSubscription;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -26,7 +26,7 @@ final class GrokCommands {
 
     /** @param (Closure(): void)|null $signedIn called once the sign-in succeeds: the subscription's models load at once */
     public function __construct(
-        private readonly GrokAccount $account,
+        private readonly GrokSubscription $account,
         private readonly Messenger $messenger,
         private readonly LoggerInterface $logger,
         private readonly ?Closure $signedIn = null,

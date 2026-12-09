@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Infrastructure\Repository;
 
 use Amp\Postgres\PostgresLink;
-use OpenCCK\Domain\Entity\LlmCallRecord;
+use OpenCCK\Domain\Entity\LlmCall;
 use DateTimeImmutable;
 use OpenCCK\Domain\Repository\LlmCallRepository;
 use OpenCCK\Domain\Repository\SpendRepository;
@@ -13,7 +13,7 @@ use OpenCCK\Domain\Repository\SpendRepository;
 final class PostgresLlmCallRepository implements LlmCallRepository, SpendRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function record(LlmCallRecord $call): void {
+    public function record(LlmCall $call): void {
         $this->db->execute(
             'INSERT INTO llm_calls (conversation_id, purpose, model, finish_reason, error_kind, input_tokens, output_tokens,
                 cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, duration_ms, run_id, cost_status, remote_usd, remote_tokens)
