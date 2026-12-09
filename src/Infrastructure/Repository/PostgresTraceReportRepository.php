@@ -15,7 +15,7 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
     /**
      * Delegation since a moment: top-level runs, those that delegated, subagent runs, cascades, reviewers, parts the
      * reviewer rejected — by the same rule as the code: the first line that starts with a verdict, in the final answer
-     * of the reviewer — and background delegations.
+     * of the reviewer, in Russian or in English as the code reads it — and background delegations.
      */
     private const DELEGATION = <<<'SQL'
         SELECT
@@ -33,7 +33,8 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
                 AND (regexp_match(
                       (SELECT m.content FROM messages m WHERE m.run_id = r.id AND m.role = 'assistant'
                          AND (m.tool_calls IS NULL OR jsonb_array_length(m.tool_calls) = 0) ORDER BY m.id DESC LIMIT 1),
-                      '(^|\n)[\s*_]*[Vv][Ee][Rr][Dd][Ii][Cc][Tt][\s*_]*[:—–-][\s*_]*([A-Za-z]+)'))[2] IN ('rejected', 'Rejected', 'REJECTED'))::int AS rejected,
+                      '(^|\n)[\s*_]*(?:verdict|вердикт)[\s*_]*[:—–-][\s*_]*([[:alpha:]]+)', 'i'))[2]
+                      IN ('rejected', 'Rejected', 'REJECTED', 'отклонено', 'Отклонено', 'ОТКЛОНЕНО'))::int AS rejected,
             (SELECT count(*) FROM delegations WHERE created_at >= to_timestamp(?))::int AS background
         SQL;
 
@@ -120,7 +121,7 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
     }
 
     /**
-     * What the calls of a model of a neighbour cost there; nothing for the models of this agent.
+     * What the calls of a model of a peer cost there; nothing for the models of this agent.
      *
      * spec: brief/network.md#расход-и-стоимость-моделей-соседа
      * @param array<string, mixed> $row
