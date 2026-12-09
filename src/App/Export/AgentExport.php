@@ -71,6 +71,17 @@ final class AgentExport {
     }
 
     /**
+     * What code the archive comes from: the commit the image was built from (`APP_COMMIT`, set by bin/update.sh),
+     * else the version of the image.
+     *
+     * @param array<array-key, mixed> $environment the variables of the process ($_ENV)
+     */
+    public static function commitOf(array $environment, string $version): string {
+        $commit = $environment['APP_COMMIT'] ?? null;
+        return is_string($commit) && trim($commit) !== '' ? trim($commit) : $version;
+    }
+
+    /**
      * The settings for the archive: the variables of .env.example with the values this process has.
      *
      * @param array<array-key, mixed> $environment the variables of the process ($_ENV)

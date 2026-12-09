@@ -53,6 +53,9 @@ COPY .env.example ./
 
 ARG APP_VERSION=dev
 ENV APP_VERSION=${APP_VERSION}
+# the commit the image was built from (bin/update.sh passes it): the archive of the agent names it
+ARG APP_COMMIT=
+ENV APP_COMMIT=${APP_COMMIT}
 
 RUN useradd --system --uid 10001 --home /app mercurius \
     && mkdir -p /app/storage \

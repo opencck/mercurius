@@ -402,7 +402,7 @@ $exportAgent = static function (string $password, \Amp\Cancellation $cancellatio
             $postgresAccess,
             PATH_ROOT . '/storage',
             \OpenCCK\App\Export\AgentExport::env($_ENV, is_string($example) ? $example : ''),
-            $version,
+            \OpenCCK\App\Export\AgentExport::commitOf(array_merge($_ENV, getenv()), $version),
             $sandbox === null ? null : static function (string $to, \Amp\Cancellation $c) use ($sandbox): void {
                 $sandbox->archive($to, $c);
             },

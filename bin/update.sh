@@ -34,7 +34,8 @@ echo "update: $before → $after"
 # с правами 1777
 chmod 1777 storage/whisper storage/llama 2>/dev/null || true
 # --wait: до здоровья сервисов с проверкой здоровья; ошибка запуска — ненулевой выход
-docker compose up -d --build --remove-orphans --wait
+# the commit goes into the image: the archive of the agent names it (spec: brief/operations.md#экспорт-и-импорт-агента)
+APP_COMMIT="$(git rev-parse --short HEAD)" docker compose up -d --build --remove-orphans --wait
 docker compose ps
 docker compose logs --tail=200 app 2>/dev/null | grep 'Migrations checked' | tail -1 || true
 docker image prune -f --filter "label=com.docker.compose.project=$PROJECT" >/dev/null

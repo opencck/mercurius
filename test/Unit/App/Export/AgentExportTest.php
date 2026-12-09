@@ -83,4 +83,11 @@ final class AgentExportTest extends AsyncTestCase {
 
         self::assertSame("TELEGRAM_BOT_TOKEN=t\nQUIET_HOURS=23-8\n", $env);
     }
+
+    public function testTheArchiveNamesTheCommitOfTheImageElseTheVersion(): void {
+        // spec: brief/operations.md#экспорт-и-импорт-агента — the owner sees on the import what code the archive came from
+        self::assertSame('2ca5911d', AgentExport::commitOf(['APP_COMMIT' => '2ca5911d'], 'dev'));
+        self::assertSame('dev', AgentExport::commitOf(['APP_COMMIT' => ''], 'dev'), 'an image built by hand');
+        self::assertSame('1.2.0', AgentExport::commitOf([], '1.2.0'));
+    }
 }

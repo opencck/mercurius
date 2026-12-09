@@ -11,6 +11,7 @@ services:
       target: base
       args:
         APP_VERSION: ${APP_VERSION:-dev}
+        APP_COMMIT: ${APP_COMMIT:-}
     image: mercurius-app:${APP_VERSION:-dev}
     restart: unless-stopped
     # a ceiling for a leak, well above the usual ~100 MB: pg_dump and tar of an export run here too
