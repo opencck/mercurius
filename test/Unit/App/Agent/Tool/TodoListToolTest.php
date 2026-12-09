@@ -8,7 +8,7 @@ use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Llm\ToolCall;
 use Mercurius\Todo\Infrastructure\InMemoryTodoStore;
-use OpenCCK\App\Agent\ConversationPlan;
+use OpenCCK\App\Agent\ConversationTodoList;
 use OpenCCK\App\Agent\Tool\Todo\TodoListTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Domain\Entity\Member;
@@ -71,7 +71,7 @@ final class TodoListToolTest extends AsyncTestCase {
         $stack = new AgentStack($llm);
         $store = new InMemoryTodoStore();
         $stack->registry->register(new TodoListTool($store));
-        $stack->scheduler->usePlan(new ConversationPlan($store));
+        $stack->scheduler->usePlan(new ConversationTodoList($store));
 
         $stack->say('собери дайджест');
         $stack->scheduler->awaitIdle();

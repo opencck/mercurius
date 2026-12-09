@@ -8,13 +8,13 @@ use Amp\Cancellation;
 use Amp\DeferredCancellation;
 use Amp\Future;
 use DomainException;
-use OpenCCK\App\Agent\RunScheduler;
+use OpenCCK\App\Agent\RunQueue;
 use OpenCCK\App\Agent\ShutdownException;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Service\PolicyService;
-use OpenCCK\Domain\Agent\Delegation;
-use OpenCCK\Domain\Agent\DelegationTask;
+use OpenCCK\Domain\Agent\BackgroundDelegation;
+use OpenCCK\Domain\Agent\BackgroundPart;
 use OpenCCK\Domain\Repository\DelegationRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
 use OpenCCK\Domain\Repository\RunRepository;
@@ -26,14 +26,14 @@ use function Amp\async;
 use function Mercurius\I18n\t;
 
 /**
- * Delegations that run in the background: the tool answers at once, the workers go on after the orchestrator's run
+ * Delegations that run in the background: the tool answers at once, the subagents go on after the orchestrator's run
  * and after a restart, and their report comes to the orchestrator's conversation as a new run.
  *
  * spec: brief/orchestration.md#часть-3--фоновое-делегирование
  * ref: references/hermes-agent/tools/async_delegation.py@e96221fa:L985-L1002 — a cap on background delegations,
  *      refused rather than queued; here per member, not per process
  * ref: references/hermes-agent/tools/async_delegation.py@e96221fa:L1199-L1277 — the result comes to the parent as a
- *      new turn, delivery is recorded; here the running workers themselves survive a restart (hermes keeps only
+ *      new turn, delivery is recorded; here the running subagents themselves survive a restart (hermes keeps only
  *      undelivered results)
  */
 final class BackgroundDelegations {
@@ -44,7 +44,7 @@ final class BackgroundDelegations {
     /** A part is not started with less time than this left. */
     private const MIN_SECONDS = 30;
 
-    private ?RunScheduler $scheduler = null;
+    private ?RunQueue $scheduler = null;
     /** @var array<int, array{cancellation: DeferredCancellation, future: Future<void>}> delegation id => fiber */
     private array $active = [];
     /** @var array<int, true> delegations whose report is on its way */
@@ -52,7 +52,7 @@ final class BackgroundDelegations {
     private bool $shuttingDown = false;
 
     public function __construct(
-        private readonly WorkerRunner $workers,
+        private readonly SubagentRunner $subagents,
         private readonly DelegationRepository $delegations,
         private readonly RunRepository $runs,
         private readonly MemberRepository $members,
@@ -61,15 +61,15 @@ final class BackgroundDelegations {
     ) {}
 
     /** Where finished reports go: the conversation's next run. */
-    public function useScheduler(RunScheduler $scheduler): void {
+    public function useScheduler(RunQueue $scheduler): void {
         $this->scheduler = $scheduler;
     }
 
     /**
-     * @param list<WorkerTask> $tasks
-     * @throws DomainException over the cap, from a run a report started, or when the budget cannot cover the workers
+     * @param list<DelegationPart> $parts
+     * @throws DomainException over the cap, from a run a report started, or when the budget cannot cover the subagents
      */
-    public function spawn(ToolContext $parent, array $tasks): Delegation {
+    public function spawn(ToolContext $parent, array $parts): BackgroundDelegation {
         // A report's run starting background work again would make a chain no one asked for: untrusted text in the
         // report could keep the agent busy on its own.
         if ($this->delegations->deliveredInto($parent->runId)) {
@@ -81,12 +81,12 @@ final class BackgroundDelegations {
                 self::MAX_RUNNING,
             ));
         }
-        [$orchestrator, $reserved, $share] = $this->workers->reserve($parent, max(1, count($tasks)));
+        [$orchestrator, $reserved, $share] = $this->subagents->reserve($parent, max(1, count($parts)));
         try {
             $stored = [];
-            foreach ($tasks as $task) {
+            foreach ($parts as $part) {
                 // The tools are cut down now; every attempt cuts them again by the rights of that moment.
-                $stored[] = ['task' => $task->withTools($this->workers->allowedTools($parent, $task))->toArray(), 'share' => $share];
+                $stored[] = ['part' => $part->withTools($this->subagents->allowedTools($parent, $part))->toArray(), 'share' => $share];
             }
             $delegation = $this->delegations->create(
                 $parent->conversationId,
@@ -98,10 +98,10 @@ final class BackgroundDelegations {
                 max(1, self::DEADLINE_RUNS * $orchestrator->limits->runTimeout),
             );
         } catch (Throwable $e) {
-            $this->workers->settle($orchestrator->id, $reserved, 0);
+            $this->subagents->settle($orchestrator->id, $reserved, 0);
             throw $e;
         }
-        $this->logger->info('Background delegation started', ['delegation' => $delegation->id, 'parent' => $orchestrator->id, 'tasks' => count($tasks)]);
+        $this->logger->info('Background delegation started', ['delegation' => $delegation->id, 'parent' => $orchestrator->id, 'parts' => count($parts)]);
         $this->launch($delegation);
         return $delegation;
     }
@@ -112,7 +112,7 @@ final class BackgroundDelegations {
         $undelivered = $this->delegations->undelivered();
         foreach ($this->delegations->running() as $delegation) {
             if ($delegation->stopRequested) {
-                $this->close($delegation, Delegation::STOPPED, t('delegation.background_delegations.ostanovleno_vladeltsem_do_perezapuska'));
+                $this->close($delegation, BackgroundDelegation::STOPPED, t('delegation.background_delegations.ostanovleno_vladeltsem_do_perezapuska'));
                 continue;
             }
             $this->logger->info('Resuming background delegation', ['delegation' => $delegation->id]);
@@ -133,7 +133,7 @@ final class BackgroundDelegations {
                 $this->active[$delegation->id]['cancellation']->cancel();
             } else {
                 // Nothing runs it in this process (it failed to start): close it here.
-                $this->close($delegation, Delegation::STOPPED, t('delegation.background_delegations.ostanovleno_vladeltsem'));
+                $this->close($delegation, BackgroundDelegation::STOPPED, t('delegation.background_delegations.ostanovleno_vladeltsem'));
             }
         }
         return $stopped;
@@ -147,16 +147,16 @@ final class BackgroundDelegations {
     public function parts(int $conversationId): array {
         $parts = [];
         foreach ($this->delegations->running($conversationId) as $delegation) {
-            foreach ($this->delegations->tasks($delegation->id) as $task) {
-                if ($task->report !== null) {
+            foreach ($this->delegations->parts($delegation->id) as $part) {
+                if ($part->report !== null) {
                     continue;
                 }
-                $run = self::current($task);
+                $run = self::current($part);
                 $parts[] = [
                     'delegation' => $delegation->id,
-                    'part' => $task->position,
-                    'goal' => isset($task->task['goal']) && is_string($task->task['goal']) ? $task->task['goal'] : '',
-                    'running' => $run !== null && $this->workers->running($run),
+                    'part' => $part->position,
+                    'goal' => isset($part->part['goal']) && is_string($part->part['goal']) ? $part->part['goal'] : '',
+                    'running' => $run !== null && $this->subagents->running($run),
                 ];
             }
         }
@@ -166,29 +166,29 @@ final class BackgroundDelegations {
     /** Stops one running part of a background delegation of this conversation; false — no such part runs here. */
     public function stopPart(int $conversationId, int $delegationId, int $position): bool {
         $run = $this->runningPart($conversationId, $delegationId, $position);
-        return $run !== null && $this->workers->stopPart($run);
+        return $run !== null && $this->subagents->stopPart($run);
     }
 
     /** Gives one running part of a background delegation of this conversation a word; false — no such part runs here. */
     public function steerPart(int $conversationId, int $delegationId, int $position, string $text): bool {
         $run = $this->runningPart($conversationId, $delegationId, $position);
-        return $run !== null && $this->workers->steerPart($run, $text);
+        return $run !== null && $this->subagents->steerPart($run, $text);
     }
 
-    /** The run of a part now: the verifier's, the retry's or the first one. */
-    private static function current(DelegationTask $task): ?int {
-        return $task->verifyRunId ?? $task->retryRunId ?? $task->runId;
+    /** The run of a part now: the reviewer's, the retry's or the first one. */
+    private static function current(BackgroundPart $part): ?int {
+        return $part->reviewRunId ?? $part->retryRunId ?? $part->runId;
     }
 
     private function runningPart(int $conversationId, int $delegationId, int $position): ?int {
         $delegation = $this->delegations->find($delegationId);
         // only the conversation's own delegations: a number from the model must not reach another conversation
-        if ($delegation === null || $delegation->conversationId !== $conversationId || $delegation->status !== Delegation::RUNNING) {
+        if ($delegation === null || $delegation->conversationId !== $conversationId || $delegation->status !== BackgroundDelegation::RUNNING) {
             return null;
         }
-        foreach ($this->delegations->tasks($delegationId) as $task) {
-            if ($task->position === $position && $task->report === null) {
-                return self::current($task);
+        foreach ($this->delegations->parts($delegationId) as $part) {
+            if ($part->position === $position && $part->report === null) {
+                return self::current($part);
             }
         }
         return null;
@@ -198,7 +198,7 @@ final class BackgroundDelegations {
         return $this->delegations->ownsRun($runId);
     }
 
-    /** Pauses the workers: their runs stay running in the database and go on after the next start. */
+    /** Pauses the subagents: their runs stay running in the database and go on after the next start. */
     public function shutdown(): void {
         $this->shuttingDown = true;
         foreach ($this->active as $active) {
@@ -213,7 +213,7 @@ final class BackgroundDelegations {
         }
     }
 
-    private function launch(Delegation $delegation): void {
+    private function launch(BackgroundDelegation $delegation): void {
         if (isset($this->active[$delegation->id])) {
             return;
         }
@@ -224,12 +224,12 @@ final class BackgroundDelegations {
                 try {
                     $this->execute($delegation, $cancellation->getCancellation());
                 } catch (Throwable $e) {
-                    // A delegation that cannot go on must not hold a slot and the reservation for ever: workers still
+                    // A delegation that cannot go on must not hold a slot and the reservation for ever: subagents still
                     // running are stopped, it closes with what its parts reported, and the orchestrator learns.
                     $this->logger->error('Background delegation failed', ['delegation' => $delegation->id, 'error' => $e::class]);
                     $cancellation->cancel();
                     if (!$this->shuttingDown) {
-                        $this->close($delegation, Delegation::DONE, t('delegation.background_delegations.fonovoe_delegirovanie_prervano_vnutrenne'));
+                        $this->close($delegation, BackgroundDelegation::DONE, t('delegation.background_delegations.fonovoe_delegirovanie_prervano_vnutrenne'));
                     }
                 } finally {
                     unset($this->active[$delegation->id]);
@@ -238,39 +238,39 @@ final class BackgroundDelegations {
         ];
     }
 
-    private function execute(Delegation $delegation, Cancellation $cancellation): void {
+    private function execute(BackgroundDelegation $delegation, Cancellation $cancellation): void {
         $orchestrator = $this->runs->find($delegation->runId);
         $member = $this->members->find($delegation->memberId);
         if ($orchestrator === null || $member === null) {
             $this->logger->error('Background delegation lost its run or member', ['delegation' => $delegation->id]);
-            $this->close($delegation, Delegation::STOPPED, t('delegation.background_delegations.zapusk_orkestrator_ili_uchastnik_bolshe'));
+            $this->close($delegation, BackgroundDelegation::STOPPED, t('delegation.background_delegations.zapusk_orkestrator_ili_uchastnik_bolshe'));
             return;
         }
         $context = new ToolContext($orchestrator->id, $delegation->conversationId, $member, $cancellation, $this->scheduler?->policyFor($delegation->conversationId, $member) ?? $this->policies->forMember($member), $delegation->callId);
-        $tasks = [];
+        $parts = [];
         $existing = [];
         $share = 0;
-        foreach ($this->delegations->tasks($delegation->id) as $task) {
-            $share = $task->share;
-            if ($task->report === null) {
-                $tasks[$task->position] = WorkerTask::fromArray($task->task);
-                $existing[$task->position] = [$task->runId, $task->retryRunId, $task->verifyRunId];
+        foreach ($this->delegations->parts($delegation->id) as $part) {
+            $share = $part->share;
+            if ($part->report === null) {
+                $parts[$part->position] = DelegationPart::fromArray($part->part);
+                $existing[$part->position] = [$part->runId, $part->retryRunId, $part->reviewRunId];
             }
         }
-        if ($tasks !== []) {
-            $this->workers->runTasks(
+        if ($parts !== []) {
+            $this->subagents->runParts(
                 $context,
                 $orchestrator,
-                $tasks,
+                $parts,
                 $share,
                 // Not bound to the orchestrator's time, which may be long over, but to the delegation's deadline.
                 min($orchestrator->limits->runTimeout, $delegation->secondsLeft),
                 $existing,
-                fn(int $position, int $attempt, int $runId) => $this->delegations->setTaskRun($delegation->id, $position, $attempt, $runId),
-                function (WorkerReport $report) use ($delegation): void {
+                fn(int $position, int $attempt, int $runId) => $this->delegations->setPartRun($delegation->id, $position, $attempt, $runId),
+                function (SubagentReport $report) use ($delegation): void {
                     // A shutdown leaves the runs running: their reports are not final.
                     if (!$this->shuttingDown) {
-                        $this->delegations->finishTask($delegation->id, $report->index, $report->toArray());
+                        $this->delegations->finishPart($delegation->id, $report->index, $report->toArray());
                     }
                 },
                 sprintf('-bg%d', $delegation->id),
@@ -282,36 +282,36 @@ final class BackgroundDelegations {
         }
         $current = $this->delegations->find($delegation->id);
         $stopped = $cancellation->isRequested() || ($current !== null && $current->stopRequested);
-        $this->close($delegation, $stopped ? Delegation::STOPPED : Delegation::DONE, null);
+        $this->close($delegation, $stopped ? BackgroundDelegation::STOPPED : BackgroundDelegation::DONE, null);
     }
 
     /**
-     * Closes the delegation once: the report from its parts, the reservation replaced with what the worker runs spent,
+     * Closes the delegation once: the report from its parts, the reservation replaced with what the subagent runs spent,
      * delivery unless it was stopped.
      */
-    private function close(Delegation $delegation, string $status, ?string $note): void {
+    private function close(BackgroundDelegation $delegation, string $status, ?string $note): void {
         try {
             $reports = [];
             $spent = 0;
-            foreach ($this->delegations->tasks($delegation->id) as $task) {
-                $reports[] = $task->report !== null
-                    ? WorkerReport::fromArray($task->report)
-                    : new WorkerReport($task->position, $task->retryRunId ?? $task->runId, 'stopped', '', 0, 0, '', t('delegation.background_delegations.ne_zakonchena'));
+            foreach ($this->delegations->parts($delegation->id) as $part) {
+                $reports[] = $part->report !== null
+                    ? SubagentReport::fromArray($part->report)
+                    : new SubagentReport($part->position, $part->retryRunId ?? $part->runId, 'stopped', '', 0, 0, '', t('delegation.background_delegations.ne_zakonchena'));
                 // The runs are the truth about spend, whatever reached the reports.
-                foreach ([$task->runId, $task->retryRunId, $task->verifyRunId] as $runId) {
+                foreach ([$part->runId, $part->retryRunId, $part->reviewRunId] as $runId) {
                     $spent += $runId === null ? 0 : ($this->runs->find($runId)->tokensUsed ?? 0);
                 }
             }
-            $text = WorkerReports::text($reports);
+            $text = SubagentReports::text($reports);
             if ($note !== null) {
                 $text = $note . "\n\n" . $text;
             }
             if (!$this->delegations->finish($delegation->id, $status, $text)) {
                 return;
             }
-            $this->workers->settle($delegation->runId, $delegation->reserved, $spent);
+            $this->subagents->settle($delegation->runId, $delegation->reserved, $spent);
             $this->logger->info('Background delegation finished', ['delegation' => $delegation->id, 'status' => $status, 'tokens' => $spent]);
-            if ($status === Delegation::DONE) {
+            if ($status === BackgroundDelegation::DONE) {
                 $done = $this->delegations->find($delegation->id);
                 if ($done !== null) {
                     $this->deliver($done);
@@ -323,7 +323,7 @@ final class BackgroundDelegations {
     }
 
     /** The report becomes the first message of the conversation's next run. */
-    private function deliver(Delegation $delegation): void {
+    private function deliver(BackgroundDelegation $delegation): void {
         if ($this->scheduler === null || $delegation->report === null || isset($this->delivering[$delegation->id])) {
             return;
         }
@@ -339,10 +339,10 @@ final class BackgroundDelegations {
             $delegation->runId,
             UntrustedWrapper::wrap(DelegateTaskTool::NAME, $delegation->report),
         );
-        // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a worker's report quotes what it read: its run is marked
+        // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a subagent's report quotes what it read: its run is marked
         $this->scheduler->deliver($member, $delegation->conversationId, $text, function (int $runId) use ($delegation): void {
             $this->delegations->markDelivered($delegation->id, $runId);
             unset($this->delivering[$delegation->id]);
-        }, 'worker report');
+        }, 'subagent report');
     }
 }

@@ -144,7 +144,7 @@ final class LlmSleepJudge implements SleepJudge, SleepMerger, SleepEnricher, Mer
 
     /**
      * spec: brief/memory.md#слияние — a check is as good as it is independent: another model, given the facts themselves
-     * ref: docs/swarms-orchestrator-worker-pattern.md:L324 (fetched 2026-11-16) — a verifier of another model with the
+     * ref: docs/swarms-orchestrator-subagent-pattern.md:L324 (fetched 2026-11-16) — a verifier of another model with the
      *      source material as input
      * ref: docs/notes/google-language-models-need-sleep.md:L43-L45 — most of the gain comes from checking an edit before it is kept
      */

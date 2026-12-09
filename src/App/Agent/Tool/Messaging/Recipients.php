@@ -185,7 +185,7 @@ final class Recipients {
                 return t('tool.send_file.no_chat');
             }
             $home = $this->home === null ? null : ($this->home)($meta);
-            if ($home === null && $meta->messenger === \OpenCCK\App\Job\JobScheduler::MESSENGER) {
+            if ($home === null && $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER) {
                 return t('tool.send_file.no_chat');
             }
             return $home ?? [$meta->chatId, $meta->threadId === '' ? null : $meta->threadId];

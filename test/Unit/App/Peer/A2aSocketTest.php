@@ -52,7 +52,7 @@ final class A2aSocketTest extends AsyncTestCase {
         $this->follower = $follower;
         $this->requests = new \OpenCCK\App\Peer\AgentRequests($peers, $follower->members, $follower->messenger, '42', retryDelays: []);
         $this->server = new A2aServer($peers, $follower->members, $follower->loop, $follower->runs, $follower->transcript, $follower->conversations, $policies, 'test/model', 'https://follower.example', 'Follower', 'test', new NullLogger(), $this->followerKey, 'entrance', sandbox: $this->sandbox, requests: $this->requests);
-        $follower->scheduler->useJobRuns($this->server);
+        $follower->scheduler->useChatlessRuns($this->server);
         $network = new PeerNetwork($peers, $follower->members, new Vault(new InMemorySecretRepository(), random_bytes(32)), new \Mercurius\Peer\A2aClient(new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(), []), $this->followerKey), $follower->conversations, $follower->transcript, $follower->messenger, 'https://follower.example', new NullLogger(), $this->followerKey, static fn(): ?Member => null);
         $network->allow('leader', $this->leaderKey->fingerprint(), Role::user());
     }

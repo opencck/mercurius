@@ -13,7 +13,7 @@ use Mercurius\Llm\Role;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\AgentLoop;
-use OpenCCK\App\Agent\JobRuns;
+use OpenCCK\App\Agent\ChatlessRuns;
 use OpenCCK\App\Agent\PromptBuilder;
 use OpenCCK\App\Agent\SilentObserver;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -53,7 +53,7 @@ use function Mercurius\I18n\t;
  *      run; references/hermes-agent/cron/scheduler.py@e96221fa:L2540 (run_job) — a fresh session per job, delivery by the
  *      scheduler; here missed runs during a downtime catch up once and a job run has no irreversible steps
  */
-final class JobScheduler implements JobRuns {
+final class Scheduler implements ChatlessRuns {
     public const JOB_TOOLS = ['job_create', 'job_manage'];
     /**
      * The only tools of the self-review job: it reads traces, spend, history and skills and proposes changes.

@@ -65,7 +65,7 @@ final class AgentNetworkTest extends AsyncTestCase {
             self::ENTRANCE,
             files: new \OpenCCK\App\Peer\A2aFiles(new \OpenCCK\Test\Support\InMemoryA2aFileRepository()),
         );
-        $this->follower->scheduler->useJobRuns($this->server);
+        $this->follower->scheduler->useChatlessRuns($this->server);
         $network = $this->network($this->followerPeers, $this->follower, $this->followerKey, self::FOLLOWER, null);
         // spec: brief/participants.md#свои-роли — an agent never holds a role with the permission owner
         try {
@@ -182,7 +182,7 @@ final class AgentNetworkTest extends AsyncTestCase {
             self::assertNull(A2aClient::taskId(['id' => $id]), $id);
         }
         self::assertNull(A2aClient::taskId(['id' => 42]));
-        $out = new \OpenCCK\Domain\Peer\OutgoingTask(7, 'neighbour', '../x', 1, 'telegram', '1', 't', A2aTask::WORKING, null);
+        $out = new \OpenCCK\Domain\Peer\OutgoingA2aTask(7, 'neighbour', '../x', 1, 'telegram', '1', 't', A2aTask::WORKING, null);
         self::assertSame('inbox/neighbour-7', PeerNetwork::inboxOf($out), 'the path comes from our own number of the task');
     }
 
@@ -302,7 +302,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         $leaderPeers = new InMemoryPeerRepository();
         $network = $this->network($leaderPeers, $leader, $this->leaderKey, self::LEADER, $agentOwner, $vault);
         $ended = [];
-        $network->onFinished(static function (\OpenCCK\Domain\Peer\OutgoingTask $out) use (&$ended): void {
+        $network->onFinished(static function (\OpenCCK\Domain\Peer\OutgoingA2aTask $out) use (&$ended): void {
             $ended[] = $out;
         });
         $tainted = [];

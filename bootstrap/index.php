@@ -15,7 +15,7 @@ declare(strict_types=1);
  *   03  models                 provider clients, the catalog of models, model roles, the model of a conversation
  *   04  channel                Telegram and the WebSocket API behind one channel
  *   05  agent                  runs, tools, the sandbox, tracing, approvals, media models, the browser, the agent loop
- *   06  delegation and memory  workers, the run scheduler, memory and its nightly consolidation
+ *   06  delegation and memory  subagents, the run scheduler, memory and its nightly consolidation
  *   07  servers, skills, MCP   SSH with the command policy, skills, MCP servers, the built-in mail
  *   08  jobs and projects      jobs by schedule and by event, self-improvement, groups, forum topics, channels
  *   09  peers                  the agent network over A2A: keys, client and server, connections, unknown agents
@@ -51,7 +51,7 @@ require __DIR__ . '/03-models.php';
 require __DIR__ . '/04-channel.php';
 // 05 — runs, tools, the sandbox, tracing, approvals, media models, the browser, the agent loop
 require __DIR__ . '/05-agent.php';
-// 06 — workers, the run scheduler, memory and its nightly consolidation
+// 06 — subagents, the run scheduler, memory and its nightly consolidation
 require __DIR__ . '/06-delegation-and-memory.php';
 // 07 — SSH with the command policy, skills, MCP servers, the built-in mail
 require __DIR__ . '/07-servers-skills-mcp.php';
@@ -84,14 +84,14 @@ require __DIR__ . '/11-http.php';
  * @var OpenCCK\App\Service\GroupGate $groupGate
  * @var OpenCCK\App\Service\HealthService $health
  * @var OpenCCK\Infrastructure\Repository\PostgresJobRepository $jobRepository
- * @var OpenCCK\App\Job\JobScheduler $jobScheduler
+ * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var Monolog\Logger $logger
  * @var OpenCCK\Infrastructure\Config\MemorySettings $memorySettings
  * @var Mercurius\Messenger\Telegram\UpdateParser $parser
  * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
  * @var OpenCCK\App\Settings\Restarter $restarter
  * @var list<array{non-empty-string, non-empty-string, Amp\Http\Server\RequestHandler|Closure(Amp\Http\Server\HttpServer): Amp\Http\Server\RequestHandler}> $routes
- * @var OpenCCK\App\Agent\RunScheduler $scheduler
+ * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var Mercurius\Messenger\Telegram\TelegramApi|null $telegramApi
  * @var OpenCCK\Infrastructure\Config\TraceSettings $traceSettings
@@ -108,11 +108,11 @@ require __DIR__ . '/11-http.php';
 $app = (new App($logger))
     ->addHandler(fn(App $app): Server => new Server($app->getLogger(), $config->httpHost, $config->httpPort, $health, $version, $routes, $webHome))
     // Before Telegram: modules stop in reverse order, so intake stops first, then runs pause.
-    ->addHandler(fn(App $app): AgentModule => new AgentModule($scheduler, $app->getLogger(), $approvals, background: $background, deliveries: new \OpenCCK\App\Agent\AnswerDeliveryRecovery($deliveryRepository, $messenger, $app->getLogger())))
+    ->addHandler(fn(App $app): AgentModule => new AgentModule($runQueue, $app->getLogger(), $approvals, background: $background, deliveries: new \OpenCCK\App\Agent\AnswerDeliveryRecovery($deliveryRepository, $messenger, $app->getLogger())))
     ->addHandler(fn(App $app): ModelCatalogModule => $modelCatalogModule)
     ->addHandler(fn(App $app): TraceRetentionModule => new TraceRetentionModule($traces, $traceSettings->retentionDays, $app->getLogger()))
     ->addHandler(fn(App $app): MemoryConsolidationModule => new MemoryConsolidationModule($consolidation, $memorySettings->checkHour, $app->getLogger(), $consolidationJournal, $lossGuard, $sleeps))
-    ->addHandler(fn(App $app): SchedulerModule => new SchedulerModule($jobScheduler, $jobRepository, $app->getLogger()))
+    ->addHandler(fn(App $app): SchedulerModule => new SchedulerModule($scheduler, $jobRepository, $app->getLogger()))
     ->addHandler(fn(App $app): \OpenCCK\Infrastructure\Module\PeerModule => new \OpenCCK\Infrastructure\Module\PeerModule($peerNetwork, $a2aServer, $app->getLogger()));
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — Telegram runs only with a bot token
 if ($telegramApi !== null) {

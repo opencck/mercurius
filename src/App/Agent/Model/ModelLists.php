@@ -132,7 +132,7 @@ final class ModelLists {
 
     /**
      * Whether the sleep of memory must not call a model: the Kimi Code subscription forbids non-interactive automation.
-     * Conversations, scheduled jobs and workers take its models like any other.
+     * Conversations, scheduled jobs and subagents take its models like any other.
      *
      * spec: brief/models.md#подписка-kimi-code-условия-и-лимиты
      */

@@ -44,7 +44,7 @@ final class HookReceiver {
     /** @param (Closure(): DateTimeImmutable)|null $now */
     public function __construct(
         private readonly JobRepository $jobs,
-        private readonly JobScheduler $scheduler,
+        private readonly Scheduler $scheduler,
         private readonly Vault $vault,
         private readonly MemberRepository $members,
         private readonly LoggerInterface $logger,

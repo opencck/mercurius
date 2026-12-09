@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
  * Hard needs (tools, images, audio, window, a price not above the strong role's) filter first; thresholds are taken
  * among the models left. Nothing fits, or the catalog has no index for a demanding score — the strong role.
  *
- * spec: brief/orchestration.md#часть-2--профиль-задачи-выбор-модели-каскад
+ * spec: brief/orchestration.md#часть-2--профиль-части-выбор-модели-каскад
  * spec: brief/models.md#выбор — hard needs, then the cheapest capable model with a margin growing with the cost of error
  */
 final class ModelSelector {
@@ -39,7 +39,7 @@ final class ModelSelector {
     private const NAMES = ['intelligence' => 'model.model_selector.intelligence', 'coding' => 'model.model_selector.coding', 'agentic' => 'model.model_selector.agentic'];
     /** Scores up to this a model without indices may serve. */
     private const UNSCORED_OK = 3;
-    /** Our own record: a model that failed this share of at least MIN_RUNS worker runs in DAYS is not chosen. */
+    /** Our own record: a model that failed this share of at least MIN_RUNS subagent runs in DAYS is not chosen. */
     private const FAILURE_SHARE = 0.5;
     private const MIN_RUNS = 3;
     private const DAYS = 14;
@@ -68,7 +68,7 @@ final class ModelSelector {
      * @param int $raise points added to every score: the cascade asks for a stronger model
      * @return array{ModelRef, string} the model and why
      */
-    public function choose(TaskProfile $profile, bool $needsTools, ?int $conversationId, int $raise = 0): array {
+    public function choose(PartProfile $profile, bool $needsTools, ?int $conversationId, int $raise = 0): array {
         $window = $profile->score('context') > 1 ? 2 ** ($profile->score('context') + 12) : 0;
         $ceiling = $this->ceiling();
         $unreliable = $this->unreliable();
@@ -152,7 +152,7 @@ final class ModelSelector {
     }
 
     /**
-     * Models that failed workers here too often: the catalog's benchmarks do not show a provider that keeps
+     * Models that failed subagents here too often: the catalog's benchmarks do not show a provider that keeps
      * dropping requests.
      *
      * spec: brief/orchestration.md#часть-4--проверяющий-и-данные-трасс — failure rates in the choice
@@ -227,7 +227,7 @@ final class ModelSelector {
      * Hard needs: a plain entry (a :batch variant is served only by the Batch API, :free has its own limits), a price above
      * zero, not above the strong role's; tools, images, audio, window.
      */
-    private function eligible(ModelInfo $model, bool $needsTools, TaskProfile $profile, int $window, ?float $ceiling, string $provider = ''): bool {
+    private function eligible(ModelInfo $model, bool $needsTools, PartProfile $profile, int $window, ?float $ceiling, string $provider = ''): bool {
         // a variant of a model (`:free`, `:nitro`) is not chosen by itself; the name of a neighbour's model always has a
         // colon — the provider at the neighbour (spec: brief/network.md#принимающая-сторона)
         $variant = str_contains($model->id, ':') && !str_starts_with($provider, \OpenCCK\App\Peer\Models\PeerModelProviders::PREFIX);
@@ -309,7 +309,7 @@ final class ModelSelector {
     }
 
     /** @param array<string, float> $required */
-    private static function describe(array $required, bool $needsTools, TaskProfile $profile, int $window): string {
+    private static function describe(array $required, bool $needsTools, PartProfile $profile, int $window): string {
         $parts = [];
         foreach ($required as $index => $threshold) {
             $parts[] = sprintf('%s ≥ %.1f', isset(self::NAMES[$index]) ? t(self::NAMES[$index]) : $index, $threshold);

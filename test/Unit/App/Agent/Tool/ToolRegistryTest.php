@@ -162,14 +162,14 @@ final class ToolRegistryTest extends TestCase {
         self::assertFalse($policy->narrowedBy($this->policy(['a']), agentOwnersRun: true)->mcpOpen);
     }
 
-    /** spec: brief/orchestration.md#права-воркера-задаёт-оркестратор — a list stays a list for connection tools too */
+    /** spec: brief/orchestration.md#права-субагента-задаёт-оркестратор — a list stays a list for connection tools too */
     public function testANarrowedListKeepsConnectionToolsOut(): void {
         $registry = new ToolRegistry();
         $registry->registerIn('project:1', new FakeTool('mcp_docs_search'));
         $registry->registerIn('project:1', new FakeTool('mcp_docs_write'));
 
         $listed = $this->policy(['mcp_docs_search'])->withMcpContext('project:1');
-        self::assertSame(['mcp_docs_search'], $registry->names($listed), 'a worker or the self-review gets what its list names');
+        self::assertSame(['mcp_docs_search'], $registry->names($listed), 'a subagent or the self-review gets what its list names');
         $open = $this->policy([])->withMcpContext('project:1', open: true);
         self::assertSame(['mcp_docs_search', 'mcp_docs_write'], $registry->names($open), 'the place itself: every connection of its context');
         self::assertSame([], $registry->names($open->narrowedBy($this->policy([]))), 'a visitor in the group of a project narrows them away');

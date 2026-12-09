@@ -20,7 +20,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Peer\A2aTask;
-use OpenCCK\Domain\Peer\OutgoingTask;
+use OpenCCK\Domain\Peer\OutgoingA2aTask;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\PeerRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -45,7 +45,7 @@ final class PeerNetwork {
     private const RETRY_MAX = 300.0;
     /** @var array<string, array{fails: int, next: float}> failed tries by neighbour */
     private array $retries = [];
-    /** @var (Closure(OutgoingTask): void)|null told when a task ends; the A2A server continues a task that waited for it */
+    /** @var (Closure(OutgoingA2aTask): void)|null told when a task ends; the A2A server continues a task that waited for it */
     private ?Closure $finished = null;
     /** @var (Closure(int, string): void)|null */
     private ?Closure $answered = null;
@@ -159,7 +159,7 @@ final class PeerNetwork {
 
     /**
      * spec: brief/network.md#вызов-и-раздача-соседям — results go up the chain: a task of a neighbour that waited for this one goes on
-     * @param Closure(OutgoingTask): void $finished
+     * @param Closure(OutgoingA2aTask): void $finished
      */
     public function onFinished(Closure $finished): void {
         $this->finished = $finished;
@@ -282,7 +282,7 @@ final class PeerNetwork {
      *
      * @param list<string> $path
      */
-    public function askIn(Member $sender, string $peerName, ?string $place, ?string $project, string $text, string $messenger, string $chatId, int $depth, array $path, ?int $leaderRun = null): OutgoingTask {
+    public function askIn(Member $sender, string $peerName, ?string $place, ?string $project, string $text, string $messenger, string $chatId, int $depth, array $path, ?int $leaderRun = null): OutgoingA2aTask {
         $this->mayAddress($sender);
         $messageId = 'msg-' . bin2hex(random_bytes(8));
         $me = $this->self !== '' ? $this->self : 'key:' . $this->identity->fingerprint();
@@ -702,7 +702,7 @@ final class PeerNetwork {
      *
      * @return array{state: string, label: string, answer: string}|null
      */
-    public function outcome(OutgoingTask $out, float $seconds, \Amp\Cancellation $cancellation): ?array {
+    public function outcome(OutgoingA2aTask $out, float $seconds, \Amp\Cancellation $cancellation): ?array {
         $deferred = $this->waiting[$out->id] ?? null;
         if ($deferred === null) {
             return null;
@@ -735,7 +735,7 @@ final class PeerNetwork {
      * @param list<string> $path the chain the current run came by (empty — from a person)
      * @param list<array{name: string, bytes: string}> $files
      */
-    public function delegate(Member $sender, string $peerName, string $task, string $messenger, string $chatId, int $depth, array $path, array $files = [], ?int $leaderRun = null, bool $wait = false, ?string $contextId = null, ?int $tokens = null, ?string $parentTask = null): OutgoingTask {
+    public function delegate(Member $sender, string $peerName, string $task, string $messenger, string $chatId, int $depth, array $path, array $files = [], ?int $leaderRun = null, bool $wait = false, ?string $contextId = null, ?int $tokens = null, ?string $parentTask = null): OutgoingA2aTask {
         // spec: brief/network.md#вызов-и-раздача-соседям — the token cap, the leader's run and the task it works on go with the task
         $lead = [];
         if ($tokens !== null) {
@@ -855,7 +855,7 @@ final class PeerNetwork {
         return null;
     }
 
-    private function pollOne(OutgoingTask $out): void {
+    private function pollOne(OutgoingA2aTask $out): void {
         // a poll and a notice of the same task at once: the second one waits for the next turn
         if (isset($this->reading[$out->id])) {
             return;
@@ -868,7 +868,7 @@ final class PeerNetwork {
         }
     }
 
-    private function readTask(OutgoingTask $out): void {
+    private function readTask(OutgoingA2aTask $out): void {
         $peer = $this->peers->peer($out->peer);
         $link = $peer === null ? $this->links?->named($out->peer) : null;
         if ($link !== null) {
@@ -911,7 +911,7 @@ final class PeerNetwork {
      * spec: brief/network.md#как-сделано-связь-двух-агентов — the spend of the follower in the leader's trace
      * @param array<array-key, mixed> $task
      */
-    private function spend(OutgoingTask $out, array $task): void {
+    private function spend(OutgoingA2aTask $out, array $task): void {
         $meta = isset($task['metadata']) && is_array($task['metadata']) && isset($task['metadata']['mercurius']) && is_array($task['metadata']['mercurius']) ? $task['metadata']['mercurius'] : [];
         $run = isset($meta['run']) && is_int($meta['run']) ? $meta['run'] : null;
         $tokens = isset($meta['tokens']) && is_int($meta['tokens']) ? max(0, $meta['tokens']) : 0;
@@ -930,7 +930,7 @@ final class PeerNetwork {
      * @param array<array-key, mixed> $task
      * @return list<array{name: string, bytes: string}>
      */
-    private function answerFiles(OutgoingTask $out, array $task, ?A2aSocket $link, ?\OpenCCK\Domain\Peer\Peer $peer, #[\SensitiveParameter] ?string $token): array {
+    private function answerFiles(OutgoingA2aTask $out, array $task, ?A2aSocket $link, ?\OpenCCK\Domain\Peer\Peer $peer, #[\SensitiveParameter] ?string $token): array {
         $files = [];
         foreach (A2aClient::answerFiles($task) as $file) {
             try {
@@ -978,7 +978,7 @@ final class PeerNetwork {
     }
 
     /** @param list<array{name: string, bytes: string}> $files */
-    private function finish(OutgoingTask $out, string $state, string $answer, array $files = []): void {
+    private function finish(OutgoingA2aTask $out, string $state, string $answer, array $files = []): void {
         if (!$this->peers->finishOutgoing($out->id, $state, mb_substr($answer, 0, 20_000))) {
             return;
         }
@@ -1016,7 +1016,7 @@ final class PeerNetwork {
         }
         if ($this->finished !== null) {
             try {
-                ($this->finished)(new OutgoingTask($out->id, $out->peer, $out->remoteId, $out->memberId, $out->messenger, $out->chatId, $out->task, $state, $answer, $out->leaderRun));
+                ($this->finished)(new OutgoingA2aTask($out->id, $out->peer, $out->remoteId, $out->memberId, $out->messenger, $out->chatId, $out->task, $state, $answer, $out->leaderRun));
             } catch (Throwable $e) {
                 $this->logger->error('A2A chain not continued', ['task' => $out->id, 'error' => $e::class]);
             }
@@ -1076,7 +1076,7 @@ final class PeerNetwork {
      *
      * spec: brief/network.md#подпись-адреса-доказательство-ключа-и-маскирование — files of an answer stay in the inbox of their task
      */
-    public static function inboxOf(OutgoingTask $out): string {
+    public static function inboxOf(OutgoingA2aTask $out): string {
         return 'inbox/' . $out->peer . '-' . $out->id;
     }
 
@@ -1086,7 +1086,7 @@ final class PeerNetwork {
      *
      * @param list<array{name: string, bytes: string}> $files
      */
-    private function keepFiles(OutgoingTask $out, array $files): string {
+    private function keepFiles(OutgoingA2aTask $out, array $files): string {
         if ($files === []) {
             return '';
         }

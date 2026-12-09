@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace OpenCCK\Domain\Repository;
 
-use OpenCCK\Domain\Agent\Delegation;
-use OpenCCK\Domain\Agent\DelegationTask;
+use OpenCCK\Domain\Agent\BackgroundDelegation;
+use OpenCCK\Domain\Agent\BackgroundPart;
 
 /**
  * Background delegations and their parts.
@@ -16,30 +16,30 @@ interface DelegationRepository {
     /**
      * A new running delegation with its parts, in one transaction.
      *
-     * @param list<array{task: array<string, mixed>, share: int}> $tasks positions are 1, 2, …
+     * @param list<array{part: array<string, mixed>, share: int}> $parts positions are 1, 2, …
      * @param positive-int $seconds time for the whole delegation
      */
-    public function create(int $conversationId, int $runId, int $memberId, string $callId, int $reserved, array $tasks, int $seconds): Delegation;
+    public function create(int $conversationId, int $runId, int $memberId, string $callId, int $reserved, array $parts, int $seconds): BackgroundDelegation;
 
-    public function find(int $id): ?Delegation;
+    public function find(int $id): ?BackgroundDelegation;
 
-    /** @return list<DelegationTask> by position */
-    public function tasks(int $delegationId): array;
+    /** @return list<BackgroundPart> by position */
+    public function parts(int $delegationId): array;
 
     /** Running delegations of a member, in every conversation. */
     public function runningCount(int $memberId): int;
 
-    /** @return list<Delegation> running ones, oldest first */
+    /** @return list<BackgroundDelegation> running ones, oldest first */
     public function running(?int $conversationId = null): array;
 
-    /** @return list<Delegation> done but not delivered, oldest first */
+    /** @return list<BackgroundDelegation> done but not delivered, oldest first */
     public function undelivered(): array;
 
-    /** Records a run of a part: attempt 1 is the first try, 2 — the cascade's retry, 3 — the verifier. */
-    public function setTaskRun(int $delegationId, int $position, int $attempt, int $runId): void;
+    /** Records a run of a part: attempt 1 is the first try, 2 — the cascade's retry, 3 — the reviewer. */
+    public function setPartRun(int $delegationId, int $position, int $attempt, int $runId): void;
 
     /** @param array<string, mixed> $report */
-    public function finishTask(int $delegationId, int $position, array $report): void;
+    public function finishPart(int $delegationId, int $position, array $report): void;
 
     /** Closes a running delegation; false when it was not running (another fiber closed it first). */
     public function finish(int $id, string $status, ?string $report): bool;
@@ -53,6 +53,6 @@ interface DelegationRepository {
     /** Whether the run began with a delegation's report. */
     public function deliveredInto(int $runId): bool;
 
-    /** Whether the run is a worker of a background delegation. */
+    /** Whether the run is a subagent of a background delegation. */
     public function ownsRun(int $runId): bool;
 }

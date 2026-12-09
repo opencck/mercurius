@@ -56,7 +56,7 @@ use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
  * ref: references/hermes-agent/gateway/run_busy.py@e96221fa:L200-L215 — a steering note left after the turn becomes
  *      the next turn instead of vanishing
  */
-final class RunScheduler {
+final class RunQueue {
     /** @var array<int, bool> conversation => its last message expects no answer */
     private array $silence = [];
     public const RESUMED = 'agent.run_scheduler.resumed';
@@ -82,7 +82,7 @@ final class RunScheduler {
     private ?Closure $senders = null;
     /** @var array<int, MemberPolicy> by run: a ceiling after someone with fewer rights joined */
     private array $caps = [];
-    /** @var list<JobRuns> */
+    /** @var list<ChatlessRuns> */
     private array $jobRuns = [];
     /** @var array<int, string|null> the forum topic of each conversation, from its last message */
     private array $threads = [];
@@ -293,11 +293,11 @@ final class RunScheduler {
     }
 
     /** Runs of scheduled jobs go on through the job scheduler. */
-    public function useJobRuns(JobRuns $jobs): void {
+    public function useChatlessRuns(ChatlessRuns $jobs): void {
         $this->jobRuns[] = $jobs;
     }
 
-    private function jobRunsOf(Run $run): ?JobRuns {
+    private function jobRunsOf(Run $run): ?ChatlessRuns {
         foreach ($this->jobRuns as $agentOwner) {
             if ($agentOwner->owns($run)) {
                 return $agentOwner;
@@ -337,7 +337,7 @@ final class RunScheduler {
 
     /**
      * @param \Closure(int): void $onDelivered
-     * @param string|null $outside where the text came from when it is not the agent's own (a worker's report)
+     * @param string|null $outside where the text came from when it is not the agent's own (a subagent's report)
      */
     public function deliver(Member $member, int $conversationId, string $text, \Closure $onDelivered, ?string $outside = null): void {
         $this->deliverRun($member, $conversationId, $text, $onDelivered, $outside, null);
@@ -554,12 +554,12 @@ final class RunScheduler {
         foreach ($this->runs->unfinished() as $run) {
             try {
                 if ($run->parentRunId !== null && $this->background?->owns($run->id) === true) {
-                    // spec: brief/orchestration.md#часть-3--фоновое-делегирование — a background worker goes on with its delegation
+                    // spec: brief/orchestration.md#часть-3--фоновое-делегирование — a background subagent goes on with its delegation
                     continue;
                 }
                 if ($run->parentRunId !== null) {
-                    // spec: brief/orchestration.md#часть-1--синхронное-делегирование — a worker belonged to a delegation call that the
-                    // restart interrupted; its orchestrator learns that from the call, the worker does not go on alone.
+                    // spec: brief/orchestration.md#часть-1--синхронное-делегирование — a subagent belonged to a delegation call that the
+                    // restart interrupted; its orchestrator learns that from the call, the subagent does not go on alone.
                     $this->runs->finish($run->id, StopReason::InternalError->status(), StopReason::InternalError);
                     $this->events->runFinished($run->id, 'failed', 'interrupted by a restart', $run->activeMs);
                     continue;
@@ -670,15 +670,15 @@ final class RunScheduler {
     }
 
     /**
-     * The context of the orchestrator's conversation a worker asked to have it gets: the same blocks the orchestrator's
+     * The context of the orchestrator's conversation a subagent asked to have it gets: the same blocks the orchestrator's
      * own prompt has — the active project, and the member's core memory only where the conversation is private.
      * Its report comes back into the same conversation, so it learns nothing the orchestrator could not tell it.
      *
-     * spec: brief/orchestration.md#права-воркера-задаёт-оркестратор
+     * spec: brief/orchestration.md#права-субагента-задаёт-оркестратор
      *
      * @param list<string> $of 'project', 'member'
      */
-    public function workerContext(\OpenCCK\App\Agent\Tool\ToolContext $parent, array $of): string {
+    public function subagentContext(\OpenCCK\App\Agent\Tool\ToolContext $parent, array $of): string {
         $meta = $this->conversations->meta($parent->conversationId);
         if ($meta === null) {
             return '';
@@ -731,10 +731,10 @@ final class RunScheduler {
         $this->afterRun[] = $then;
     }
 
-    private ?ConversationPlan $plan = null;
+    private ?ConversationTodoList $plan = null;
 
     /** spec: brief/agent-loop.md#список-дел-беседы — what of the conversation's plan is left goes into every run */
-    public function usePlan(ConversationPlan $plan): void {
+    public function usePlan(ConversationTodoList $plan): void {
         $this->plan = $plan;
     }
 
@@ -1117,7 +1117,7 @@ final class RunScheduler {
         }
     }
 
-    /** Steering notes that came after the run's last iteration start the next run instead of being lost. */
+    /** Steering notes that came after the run's last turn start the next run instead of being lost. */
     private function carryOver(Run $run, Member $member): void {
         try {
             $left = $this->transcript->consumeInbox($run->id);

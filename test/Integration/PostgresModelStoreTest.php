@@ -36,9 +36,9 @@ final class PostgresModelStoreTest extends ModelStoreContract {
         $conversations->setMeta($id, 'промпт', 'openrouter:x/a');
         $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($id, 'complex', 'heuristic', 'strong', 'openrouter:x/a', 'при открытии'));
         $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($id, 'fallback', 'failure', 'fallback', 'openrouter:x/c', 'отказ'));
-        $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($id, 'profile', 'profile', 'main', 'openrouter:x/w', 'воркер'));
+        $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($id, 'profile', 'profile', 'main', 'openrouter:x/w', 'субагент'));
 
-        self::assertSame([$id => 'strong'], $this->decisions->openingRoles([$id]), 'a failure and a worker are not the role');
+        self::assertSame([$id => 'strong'], $this->decisions->openingRoles([$id]), 'a failure and a subagent are not the role');
         self::assertSame('openrouter:x/a', $conversations->openModels()[$id] ?? null);
 
         $conversations->switchModel($id, 'openrouter:x/b');
@@ -66,15 +66,15 @@ final class PostgresModelStoreTest extends ModelStoreContract {
         $run = $runs->start($conversationId, $memberId, 'openrouter:a/strong', $limits);
         self::assertNotNull($run);
         $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($conversationId, 'fallback', 'failure', 'fallback', 'openrouter:a/other', 'down', $run->id));
-        $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($conversationId, 'profile', 'profile', 'main', 'openrouter:a/worker', 'needs code'));
-        [, $workerConversation] = \OpenCCK\Test\Support\TestDatabase::conversation($this->db, 'worker-' . bin2hex(random_bytes(4)));
-        $worker = $runs->start($workerConversation, $memberId, 'openrouter:a/worker', $limits, $run->id);
+        $this->decisions->record(new \OpenCCK\Domain\Agent\RoutingDecision($conversationId, 'profile', 'profile', 'main', 'openrouter:a/subagent', 'needs code'));
+        [, $subagentConversation] = \OpenCCK\Test\Support\TestDatabase::conversation($this->db, 'subagent-' . bin2hex(random_bytes(4)));
+        $subagent = $runs->start($subagentConversation, $memberId, 'openrouter:a/subagent', $limits, $run->id);
 
         $taken = [];
         foreach ($this->db->execute('SELECT method, run_id FROM routing_decisions WHERE conversation_id = ? ORDER BY id', [$conversationId]) as $row) {
             $taken[] = [$row['method'] ?? null, $row['run_id'] ?? null];
         }
-        self::assertSame([['heuristic', $run->id], ['failure', $run->id], ['profile', $worker?->id]], $taken);
+        self::assertSame([['heuristic', $run->id], ['failure', $run->id], ['profile', $subagent?->id]], $taken);
     }
 
     protected function tearDown(): void {

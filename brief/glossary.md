@@ -26,7 +26,7 @@
 | В1 | Люди и роли | пройдена 2026-12-08 |
 | В2 | Места, мессенджеры, сообщения | пройдена 2026-12-08 |
 | В3 | Проекты, контексты и прочее | пройдена 2026-12-09 |
-| В4 | Работа: запуски, задания, делегирование | не начата |
+| В4 | Работа: запуски, задания, делегирование | пройдена 2026-12-09 |
 | В5 | Агенты и сеть агентов | не начата |
 | В6 | Что разрешено | не начата |
 | В7 | Секреты и ключи | не начата |
@@ -77,6 +77,7 @@
 | G-13 | старые имена мессенджера, места и паблика | code | `\b(?:ChatKinds?\|ConversationPlaces?\|ProjectChannels\|AgentPlaces?\|AgentPosts\|StreamingChannel\|HomeChannel\|OffChannel\|FakeChannel\|ChannelRegistry\|ChannelLimits\|ChannelRunObserver\|TelegramChannel\|SlackChannel)\b\|HOME_CHANNEL` | |
 | G-14 | «карточка проекта» — описание проекта | spec, ru | `[Кк]арточк[а-яё]* (?:активного )?проекта?(?![а-яё])` | |
 | G-15 | старые имена кода проектов и контекстов | code | `\bGlobalContext\b\|\bApi(?:Gateway\|Session\|Lists\|SocketHandler)\b\|\bCARD_MAX\b\|project->card\b` | |
+| G-16 | старые имена кода работы и делегирования | code | `\b(?:WorkerRunner\|WorkerTask\|WorkerReports?\|DelegationTask\|JobScheduler\|RunScheduler\|JobRuns\|OutgoingTask\|TaskProfile\|ConversationPlan)\b\|\brun_inbox\b\|\bdelegation_tasks\b` | |
 
 Правило G-90 — связь словаря с кодом: для строки сущности, чья волна пройдена, класс из колонки «Английское имя»
 (первое имя в обратных кавычках) существует в коде, а его докблок содержит `spec:`.
@@ -155,7 +156,7 @@
 | Р-1 | запуск | run | Одно исполнение агента над запросом | [Запуск и цикл](agent-loop.md#запуск-и-цикл) | `Run`, `runs` |
 | Р-2 | ход | turn | Один вызов модели в запуске и обработка её ответа | [Запуск и цикл](agent-loop.md#запуск-и-цикл) | `turns`, `max_turns`, iteration |
 | Р-3 | раунд инструментов | `ToolRound` | Исполнение всех вызовов инструментов одного ответа |  | `ToolRound` |
-| Р-4 | вердикт фазы | `PhaseVerdict` (сейчас `Step`) | Решение одной фазы хода: дальше или стоп |  | `Step` |
+| Р-4 | вердикт фазы | `PhaseVerdict` | Решение одной фазы хода: дальше или стоп |  | `Step` |
 | Р-5 | причина остановки | `StopReason` | Почему запуск закончился | [Запуск и цикл](agent-loop.md#запуск-и-цикл) | `StopReason` |
 | Р-6 | дописка | steering note | Сообщение, добавленное в идущий запуск |  | `run_inbox`, steering note, `steer` |
 | Р-7 | запрос | request | То, о чём попросил собеседник |  | request, task |
@@ -164,18 +165,18 @@
 | Р-10 | задание по событию | event job | Задание, которое запускает внешний вызов |  | `HookReceiver`, `hook_deliveries`, `/hooks/{id}` |
 | Р-11 | инициатива | initiative | Встроенное задание: агент пишет первым | [Инициатива агента](scheduler.md#инициатива-агента) | `Initiative` |
 | Р-12 | место итога | delivery target (как в Hermes) | Куда уходит итог задания | [Место итога задания](scheduler.md#место-итога-задания) | `jobs.deliver*` |
-| Р-13 | планировщик; очередь запусков | scheduler (`Scheduler`; сейчас `JobScheduler`); `RunQueue` (сейчас `RunScheduler`) | Очередь запусков; расписание заданий |  | `RunScheduler`, `JobScheduler` |
+| Р-13 | планировщик; очередь запусков | scheduler (`Scheduler`); `RunQueue` | Очередь запусков; расписание заданий |  | `RunScheduler`, `JobScheduler` |
 | Р-14 | запуск без чата | `ChatlessRuns` | Запуски, у которых нет чата |  | `JobRuns` |
-| Р-15 | делегирование; фоновое делегирование | delegation; `BackgroundDelegation` | Оркестратор раздаёт части работы воркерам | [Оркестратор и воркеры](orchestration.md#оркестратор-и-воркеры) | `Delegation` (только фоновое), `delegate_task` |
+| Р-15 | делегирование; фоновое делегирование | delegation; `BackgroundDelegation` | Оркестратор раздаёт части работы воркерам | [Оркестратор и воркеры](orchestration.md#оркестратор-и-субагенты) | `Delegation` (только фоновое), `delegate_task` |
 | Р-16 | часть | part (`DelegationPart`) | Одна часть делегированной работы | [Часть 1 — синхронное делегирование](orchestration.md#часть-1--синхронное-делегирование) | `WorkerTask`, `DelegationTask`, part, task |
-| Р-17 | субагент | subagent (`Subagent…`; сейчас `WorkerRunner`, `WorkerTask`) | Вложенный запуск, исполняющий одну часть | [Часть 1 — синхронное делегирование](orchestration.md#часть-1--синхронное-делегирование) | worker, subagent |
+| Р-17 | субагент | subagent (`SubagentRunner`) | Вложенный запуск, исполняющий одну часть | [Часть 1 — синхронное делегирование](orchestration.md#часть-1--синхронное-делегирование) | worker, subagent |
 | Р-18 | оркестратор | orchestrator | Запуск, который делегирует |  | orchestrator |
 | Р-19 | проверяющий | reviewer | Воркер, проверяющий ответ другой части | [Часть 4 — проверяющий и данные трасс](orchestration.md#часть-4--проверяющий-и-данные-трасс) | `verify`, verifier, checker, reviewer |
 | Р-20 | этап делегирования | stage | Порядок частей: что после чего | [Этапы и план](orchestration.md#этапы-и-план) | `after`, stage |
-| Р-21 | отчёт субагента | subagent report (`SubagentReport`) | Что воркер вернул оркестратору | [Схема ответа воркера](orchestration.md#схема-ответа-воркера) | `WorkerReport`, `worker_report` |
+| Р-21 | отчёт субагента | subagent report (`SubagentReport`) | Что воркер вернул оркестратору | [Схема ответа воркера](orchestration.md#схема-отчёта-субагента) | `WorkerReport`, `worker_report` |
 | Р-22 | итог | result | Конечный ответ запуска или задания |  | `last_result`, `pending_report`, `summary` |
-| Р-23 | список дел | `TodoList` | Пункты со статусами, которые агент ведёт в беседе | packages/todo/BRIEF.md | `todo_list`, `ConversationPlan`, `Mercurius\Todo\TodoList` |
-| Р-24 | профиль части | `PartProfile` | Что нужно части от модели: скорость, сила, зрение | [Часть 2 — профиль задачи, выбор модели, каскад](orchestration.md#часть-2--профиль-задачи-выбор-модели-каскад) | `TaskProfile` |
+| Р-23 | список дел | `ConversationTodoList` (список беседы); `Mercurius\Todo\TodoList` (компонент) | Пункты со статусами, которые агент ведёт в беседе | packages/todo/BRIEF.md | `todo_list`, `ConversationPlan`, `Mercurius\Todo\TodoList` |
+| Р-24 | профиль части | `PartProfile` | Что нужно части от модели: скорость, сила, зрение | [Часть 2 — профиль задачи, выбор модели, каскад](orchestration.md#часть-2--профиль-части-выбор-модели-каскад) | `TaskProfile` |
 | Р-25 | проверочная задача | eval task (`EvalTask` — без изменений) | Один пример набора оценки |  | `EvalTask` |
 | Р-26 | прогон оценки | eval run | Один повтор набора оценки |  | `EVAL_RUNS` |
 

@@ -28,7 +28,7 @@ final class ScriptedLlm implements LlmClient {
     public float $delay = 0.0;
 
     /**
-     * Answers for a given model, taken before the common script: workers and the orchestrator run side by side, so
+     * Answers for a given model, taken before the common script: subagents and the orchestrator run side by side, so
      * the order of their calls is not fixed.
      *
      * @var array<string, list<ChatResponse|LlmException|BrokenStream>>

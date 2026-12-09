@@ -91,7 +91,7 @@ final class ProjectMirror {
 
     /**
      * A run in a shared place of a project ended: the other places get the outcome, signed with whose question it
-     * answers and where from. Workers and jobs give none here (a job reports through {@see posted()}).
+     * answers and where from. Subagents and jobs give none here (a job reports through {@see posted()}).
      *
      * @return list<Future<void>>
      */

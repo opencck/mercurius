@@ -29,12 +29,12 @@ abstract class EpisodeRepositoryContract extends AsyncTestCase {
         self::assertSame([$foreign, $hit], self::ids($this->episodes->search(['nginx'], HistoryScope::all(), 8, 2)));
     }
 
-    public function testRecalledMemoryWorkersAndToolResultsAreNotSearched(): void {
+    public function testRecalledMemorySubagentsAndToolResultsAreNotSearched(): void {
         $chat = $this->conversation('telegram', '10');
-        $worker = $this->conversation('worker', 'run1-call-1');
+        $subagent = $this->conversation('subagent', 'run1-call-1');
         $this->message($chat, 'user', "Привет\n\n<untrusted-data source=\"memory\">\nnginx стоит на pve-01\n</untrusted-data>");
         $this->message($chat, 'tool', 'nginx: active');
-        $this->message($worker, 'assistant', 'nginx перезапущен');
+        $this->message($subagent, 'assistant', 'nginx перезапущен');
 
         self::assertSame([], $this->episodes->search(['nginx'], HistoryScope::all(), 8, 2));
     }

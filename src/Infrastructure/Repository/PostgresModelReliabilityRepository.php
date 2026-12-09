@@ -10,7 +10,7 @@ use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Repository\ModelReliabilityRepository;
 
 /**
- * Worker runs are runs with a parent; the model failed them when they ended with one of the model's failures.
+ * Subagent runs are runs with a parent; the model failed them when they ended with one of the model's failures.
  *
  * spec: brief/orchestration.md#часть-4--проверяющий-и-данные-трасс
  */

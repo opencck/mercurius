@@ -140,18 +140,18 @@ final class Tracer implements AgentEvents {
         });
     }
 
-    public function workerFinished(int $parentRunId, int $workerRunId, string $model, string $status, float $seconds): void {
+    public function subagentFinished(int $parentRunId, int $subagentRunId, string $model, string $status, float $seconds): void {
         $startedAt = self::startedAt($seconds);
-        $this->safely(function () use ($parentRunId, $workerRunId, $model, $status, $seconds, $startedAt): void {
+        $this->safely(function () use ($parentRunId, $subagentRunId, $model, $status, $seconds, $startedAt): void {
             $this->traces->record(new TraceSpan(
                 runId: $parentRunId,
                 parentId: $this->runSpan($parentRunId, ''),
-                kind: TraceSpan::WORKER,
-                name: '#' . $workerRunId,
+                kind: TraceSpan::SUBAGENT,
+                name: '#' . $subagentRunId,
                 startedAt: $startedAt,
                 durationMs: self::ms($seconds),
                 status: $status === 'done' ? TraceSpan::OK : ($status === 'stopped' ? TraceSpan::CANCELLED : TraceSpan::ERROR),
-                attrs: ['run' => $workerRunId, 'model' => $model, 'status' => $status],
+                attrs: ['run' => $subagentRunId, 'model' => $model, 'status' => $status],
             ));
         });
     }

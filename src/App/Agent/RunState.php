@@ -11,7 +11,7 @@ use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Entity\Member;
 
 /**
- * Everything one run's iterations share. Phases read and update it instead of passing locals around.
+ * Everything one run's turns share. Phases read and update it instead of passing locals around.
  *
  * ref: references/hermes-agent/agent/conversation_loop.py@e96221fa:L1463-L1543 (_LoopState) — one state object for all phases
  */
@@ -28,7 +28,7 @@ final class RunState {
     public int $messagesAtCall = 0;
     /** an irreversible call is waiting for the owner: the loop stops without finishing the run */
     public bool $paused = false;
-    /** the provider said the context is too long once in this iteration; the next time the run fails */
+    /** the provider said the context is too long once in this turn; the next time the run fails */
     public bool $overflowRetried = false;
     /** Text of an answer cut off by the output limit, continued by the next call. */
     public string $partial = '';

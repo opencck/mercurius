@@ -38,7 +38,7 @@ interface TraceReportRepository {
     public function costliestRuns(DateTimeImmutable $since, int $limit): array;
 
     /**
-     * Top-level runs, newest first; with $ids — those runs, a worker's spend in its parent's.
+     * Top-level runs, newest first; with $ids — those runs, a subagent's spend in its parent's.
      *
      * @param list<int> $ids
      * @return list<array{id: int, status: string, reason: ?string, model: string, turns: int, tokens: int, active_ms: int, cost: float, started: string, helpers?: list<array{model: string, tokens: int, cost: float}>}>
@@ -54,17 +54,17 @@ interface TraceReportRepository {
     public function decisions(int $runId): array;
 
     /**
-     * How the agent delegated: top-level runs and those that delegated, worker runs, cascade retries, verifiers and
+     * How the agent delegated: top-level runs and those that delegated, subagent runs, cascade retries, reviewers and
      * their rejections, background delegations.
      *
      * spec: brief/orchestration.md#часть-4--проверяющий-и-данные-трасс — /delegation
      *
-     * @return array{top: int, delegating: int, workers: int, cascades: int, verifiers: int, rejected: int, background: int}
+     * @return array{top: int, delegating: int, subagents: int, cascades: int, reviewers: int, rejected: int, background: int}
      */
     public function delegation(DateTimeImmutable $since): array;
 
-    /** @return list<array{model: string, runs: int, answered: int, failed: int, tokens: int, cost: float, active_ms: int}> worker runs by model, most used first */
-    public function workerModels(DateTimeImmutable $since): array;
+    /** @return list<array{model: string, runs: int, answered: int, failed: int, tokens: int, cost: float, active_ms: int}> subagent runs by model, most used first */
+    public function subagentModels(DateTimeImmutable $since): array;
 
     /**
      * Tool calls by tool: how many, how many failed, the average time; from the trace steps.
@@ -83,11 +83,11 @@ interface TraceReportRepository {
     public function longestSteps(DateTimeImmutable $since, int $limit): array;
 
     /**
-     * Tokens of the runs that delegated, split into their own and their workers'.
+     * Tokens of the runs that delegated, split into their own and their subagents'.
      *
      * spec: brief/operations.md#команды-и-отчёты-владельца-агента — /delegation: the orchestrator's share of tokens
      *
-     * @return array{orchestrator: int, workers: int}
+     * @return array{orchestrator: int, subagents: int}
      */
     public function delegationTokens(DateTimeImmutable $since): array;
 
@@ -103,11 +103,11 @@ interface TraceReportRepository {
 
     /**
      * Delegation by the version of the orchestrator's system prompt: its top-level runs, those that delegated, their
-     * worker runs (retries and verifiers too) and what the workers cost.
+     * subagent runs (retries and reviewers too) and what the subagents cost.
      *
      * spec: brief/operations.md#команды-и-отчёты-владельца-агента — /delegation by prompt_version
      *
-     * @return list<array{version: ?int, top: int, delegating: int, workers: int, cost: float}> newest version first
+     * @return list<array{version: ?int, top: int, delegating: int, subagents: int, cost: float}> newest version first
      */
     public function delegationByPromptVersion(DateTimeImmutable $since): array;
 }

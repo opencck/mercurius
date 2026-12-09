@@ -16,7 +16,7 @@ interface RunRepository {
     /** A new running run; null when the conversation already has an active one. */
     /**
      * @param ?string $outside outside data the run starts with (a group chat); null — none
-     * @param ?string $role the role the run answers in, $reasoningEffort the effort of a worker's part, $effortScope the
+     * @param ?string $role the role the run answers in, $reasoningEffort the effort of a subagent's part, $effortScope the
      *        context whose overrides of the effort apply (spec: brief/models.md#усилие-мышления)
      */
     public function start(int $conversationId, int $memberId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run;
@@ -58,7 +58,7 @@ interface RunRepository {
     /** Moves the run from one status to another atomically; null when it was not in the expected status. */
     public function transition(int $runId, RunStatus $from, RunStatus $to): ?Run;
 
-    /** Runs started under the run: workers, cascade retries, verifiers. */
+    /** Runs started under the run: subagents, cascade retries, reviewers. */
     public function childCount(int $parentRunId): int;
 
     /** @return list<Run> runs paused for the owner's decision */

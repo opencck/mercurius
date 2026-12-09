@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Agent\Delegation;
 
-use OpenCCK\App\Agent\Model\TaskProfile;
+use OpenCCK\App\Agent\Model\PartProfile;
 
 /**
- * A part of a task for a worker, as the orchestrator wrote it: what to do and with which rights.
+ * A part of a task for a subagent, as the orchestrator wrote it: what to do and with which rights.
  *
- * spec: brief/orchestration.md#права-воркера-задаёт-оркестратор
+ * spec: brief/orchestration.md#права-субагента-задаёт-оркестратор
  */
-final class WorkerTask {
+final class DelegationPart {
     public const MODES = ['read', 'write'];
     public const MEMORY = ['none', 'read', 'write'];
     public const CONTEXT_OF = ['project', 'member'];
@@ -23,7 +23,7 @@ final class WorkerTask {
      * @param list<string> $tools
      * @param ''|'read'|'write' $mode '' — read-only when every tool reads, otherwise with writing
      * @param 'none'|'read'|'write' $memory the member's memory: none, searching it, or also proposing facts
-     * @param list<string> $contextOf what of the conversation's context the worker gets; [] — isolation
+     * @param list<string> $contextOf what of the conversation's context the subagent gets; [] — isolation
      */
     public function __construct(
         public readonly string $goal,
@@ -32,8 +32,8 @@ final class WorkerTask {
         public readonly array $tools,
         public readonly string $role,
         /** scores for choosing the model; null — the role decides */
-        public readonly ?TaskProfile $profile = null,
-        /** a verifier with a clean context checks the answer */
+        public readonly ?PartProfile $profile = null,
+        /** a reviewer with a clean context checks the answer */
         public readonly bool $verify = false,
         public readonly string $mode = '',
         public readonly string $memory = 'none',
@@ -44,7 +44,7 @@ final class WorkerTask {
         public readonly ?string $todo = null,
         /** @var list<int> parts of the same call (positions from 1) that must end first; their reports come with this part */
         public readonly array $after = [],
-        /** the effort of thinking the orchestrator gave the part; null — the effort of its role. spec: brief/orchestration.md#усилие-и-модель-воркера */
+        /** the effort of thinking the orchestrator gave the part; null — the effort of its role. spec: brief/orchestration.md#усилие-и-модель-субагента */
         public readonly ?string $reasoningEffort = null,
     ) {
         $this->contextOf = array_values(array_unique(array_filter($contextOf, static fn(string $c): bool => in_array($c, self::CONTEXT_OF, true))));
@@ -126,7 +126,7 @@ final class WorkerTask {
             self::text($data, 'output'),
             $tools,
             self::text($data, 'role') === '' ? 'main' : self::text($data, 'role'),
-            isset($data['profile']) && is_array($data['profile']) ? TaskProfile::fromArray($data['profile']) : null,
+            isset($data['profile']) && is_array($data['profile']) ? PartProfile::fromArray($data['profile']) : null,
             ($data['verify'] ?? false) === true,
             $mode,
             $memory,

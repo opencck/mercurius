@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
-use OpenCCK\App\Agent\RunScheduler;
+use OpenCCK\App\Agent\RunQueue;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -34,7 +34,7 @@ final class RelayService {
         private readonly MessageRelayRepository $relays,
         private readonly MemberRepository $members,
         private readonly ConversationRepository $conversations,
-        private readonly RunScheduler $scheduler,
+        private readonly RunQueue $scheduler,
         private readonly Messenger $messenger,
         private readonly LoggerInterface $logger = new NullLogger(),
         /** files of the answer go into the sandbox of the one who asked, as files of their own message would */

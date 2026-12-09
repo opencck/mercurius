@@ -18,11 +18,11 @@
 | Запуск | `Agent\Run`, `RunStatus`, `RunLimits`, `StopReason`, `Approval`, `ApprovalStatus`, `Grant`, `DangerClass`, `AnswerDelivery` | Запуск переживает перезапуск; подтверждение — приостановленный вызов; `Grant` — сохранённое «разрешать всегда» |
 | Политики и лимиты | `MemberPolicy`, `SandboxLimits`, `HistoryScope` | Права участника не шире прав владельца агента |
 | Модели | `ModelRef`, `ModelRole`, `ProviderProfile`, `RoutingDecision`, `PromptCache` | Провайдер — данные; роль модели и решение о выборе — в базе |
-| Делегирование | `Delegation`, `DelegationTask` | Воркер — вложенный запуск |
+| Делегирование | `BackgroundDelegation`, `BackgroundPart` | Фоновое делегирование и его часть; субагент — вложенный запуск |
 | Опыт и эпизоды | `Experience`, `EpisodeMessage`, `Compaction`, `ConversationMeta` | Память фактов — пакет `mercurius-memory` |
-| Проекты и задания | `Project\Project`, `ProjectTask`, `Job\Job`, `Schedule` | |
+| Проекты и задания | `Project\Project`, `Job\Job`, `Schedule` | |
 | Группы и каналы | `Group\Group`, `PublicChannel`, `PublicChannelPost`, `Relay\MessageRelay` | |
-| Сеть агентов | `Peer\Peer`, `A2aTask`, `OutgoingTask`, `AgentRequest` | `Peer` реализует `PeerEndpoint` пакета `mercurius-peer` |
+| Сеть агентов | `Peer\Peer`, `A2aTask`, `OutgoingA2aTask`, `AgentRequest` | `Peer` реализует `PeerEndpoint` пакета `mercurius-peer` |
 | Серверы | `Server\Server`, `ServerChanges`, `AuditChain` | Журнал команд — цепочка хешей |
 | Расширения | `Skill\Skill`, `Mcp\McpServer`, `Media\MediaPref` | `McpServer` реализует `McpEndpoint` пакета `mercurius-mcp-client` |
 | Учёт | `Entity\LlmCallRecord`, `SpendQuery` | Расход по вызовам моделей |
@@ -32,13 +32,13 @@
 Без отдельного контейнера зависимостей: сервисы собираются в `bootstrap/01…11-*.php` (части запуска в одной области
 видимости) и передаются конструкторами.
 
-- **Агент** (`src/App/Agent/`): `AgentLoop` и `ToolRound` (цикл, раунд инструментов), `RunScheduler` (очередь запусков
+- **Агент** (`src/App/Agent/`): `AgentLoop` и `ToolRound` (цикл, раунд инструментов), `RunQueue` (очередь запусков
   по беседам), `ApprovalService` и `ApprovalGate` (карточки), `LoopGuard` и `SpendGuard`, `PromptBuilder`,
-  `MessengerRunObserver` (статус в мессенджере), `Tool/` — инструменты по категориям и `ToolRegistry`, `Delegation/` — воркеры,
+  `MessengerRunObserver` (статус в мессенджере), `Tool/` — инструменты по категориям и `ToolRegistry`, `Delegation/` — субагенты,
   `Model/` — `ModelRouter`, `ModelRoles`, `Context/` — сжатие контекста, `Sandbox/`, `Media/`, `Trace/`.
 - **Мессенджер и команды** (`src/App/Service/`): `ChatService` (сообщения и команды `/…`), `GroupGate`, `VisitorService`,
   `PolicyService`, `AgentOwnerDirectory`, `RoleCatalog`, `SettingsCommands`, `CodexCommands`, `TraceReports`, `Doctor`.
-- **Подсистемы**: `Job/` (`JobScheduler`, `HookReceiver`, `JobAreas`), `Peer/` (`PeerNetwork`, `A2aServer`, `AgentKeys`,
+- **Подсистемы**: `Job/` (`Scheduler`, `HookReceiver`, `JobAreas`), `Peer/` (`PeerNetwork`, `A2aServer`, `AgentKeys`,
   `AgentRequests`, `A2aFiles`), `Mcp/` (`McpManager`, `McpTool`, `OsvCheck`), `Skill/` (`SkillLibrary`, `SkillImporter`),
   `Server/` (`ServerConsole`), `Vault/`, `Settings/`, `Improve/` (предложения, заметки к промпту, набор задач), `Eval/`,
   `Export/` (архив и импорт), `Api/` (WebSocket API), `Web/`.
@@ -116,9 +116,9 @@
 Устройство — в [«Агентский цикл и харнесс»](agent-loop.md#агентский-цикл-и-харнесс); здесь — что уточнилось при реализации
 и проверке на сервере 2026-11-16.
 
-- **Код:** `AgentLoop` (цикл), `RunScheduler` (один запуск на диалог, дописки, `/stop`, продолжение после
+- **Код:** `AgentLoop` (цикл), `RunQueue` (один запуск на диалог, дописки, `/stop`, продолжение после
   перезапуска), `MessengerRunObserver` (статус-сообщение), `ToolRegistry`/`ToolCallValidator`/`ToolExecutor`,
-  `LoopGuard`, `PolicyService`; таблицы `runs`, `tool_calls`, `run_inbox`, `member_policies` (миграция `0003`).
+  `LoopGuard`, `PolicyService`; таблицы `runs`, `tool_calls`, `steering_notes`, `member_policies` (миграция `0003`).
 - **Первые инструменты ядра:** `http_request` (только `GET`/`HEAD`; остальные методы — с подтверждениями) и
   `set_member_policy` (только в запусках владельца агента). Файлы и команды — в песочнице, следующей части.
 - **Защита от запросов во внутреннюю сеть — в два слоя:** `AddressGuard` проверяет каждый адрес и каждый
@@ -292,7 +292,7 @@
 | `bootstrap/sandbox.php` | Точка входа исполнителя песочницы (сервис `sandbox`) |
 | `bin/` | `backup.sh`, `restore.sh`, `update.sh` (копия, восстановление, обновление), `doctor.php` (проверка установки), `spec-links.php` (ссылки `spec:` ведут к заголовкам) |
 | `src/Domain/` | Сущности, значения и интерфейсы хранилищ: запуски, подтверждения, роли моделей, трассы, участники |
-| `src/App/Agent/` | Агентский цикл, планировщик запусков, подтверждения, инструменты (`Tool/`: в корне — интерфейсы, реестр, исполнитель и проверка вызовов; категории — подкаталоги `Guard/` (маскирование секретов, проверка адресов, классификатор команд песочницы, обёртка недоверенных данных), `Web/`, `Files/`, `Sandbox/`, `Memory/`, `Messaging/`, `Servers/`, `Agents/`, `Self/`, `Skills/`, `Projects/`), сжатие контекста (`Context/`), роли и выбор моделей (`Model/`), события и трассы (`Trace/`) |
+| `src/App/Agent/` | Агентский цикл, очередь запусков, подтверждения, инструменты (`Tool/`: в корне — интерфейсы, реестр, исполнитель и проверка вызовов; категории — подкаталоги `Guard/` (маскирование секретов, проверка адресов, классификатор команд песочницы, обёртка недоверенных данных), `Web/`, `Files/`, `Sandbox/`, `Memory/`, `Messaging/`, `Servers/`, `Agents/`, `Self/`, `Skills/`, `Projects/`), сжатие контекста (`Context/`), роли и выбор моделей (`Model/`), события и трассы (`Trace/`) |
 | `src/App/Service/` | Сценарии мессенджера: доступ, сообщения и команды, посетители, политики участников, отчёты, метрики |
 | `src/Infrastructure/` | HTTP-сервер и обработчики, настройки из `.env`, PostgreSQL-хранилища, модули (Telegram, агент, каталог моделей, очистка трасс), клиент песочницы, провайдеры моделей |
 | `src/Sandbox/` | Исполнитель команд и файлов в песочнице: пользователи участников, лимиты, дерево процессов |
@@ -341,7 +341,7 @@
 | `browser-service` | `opencck/mercurius-browser-service` | Сервис браузера: Chrome под Puppeteer и API на Fastify, свой Docker-образ | 8 | Другой язык (Node.js) и свой образ; общается с ядром только по HTTP |
 | `peer` | `opencck/mercurius-peer` | Протокол связи экземпляров Меркурия по WebSocket: карточка агента, задача, поток статусов, итог, отмена, переподключение; клиент и сервер | 13 | Протокол не зависит от устройства агента; его могут реализовать и другие системы |
 | `mcp-client` | `opencck/mercurius-mcp-client` | Асинхронный клиент MCP (stdio и HTTP) | 9 | Протокольная библиотека без связи с агентом |
-| `todo` | `opencck/mercurius-todo` | План беседы: пункты со статусами и подзадачами, запись с заменой или слиянием по номеру, показ несделанного, хранилище в памяти и на PostgreSQL | — | Решение владельца 2026-11-21: правила списка дел не зависят от агента |
+| `todo` | `opencck/mercurius-todo` | Список дел беседы: пункты со статусами и подзадачами, запись с заменой или слиянием по номеру, показ несделанного, хранилище в памяти и на PostgreSQL | — | Решение владельца 2026-11-21: правила списка дел не зависят от агента |
 | `i18n` | `opencck/mercurius-i18n` | Тексты агента на русском, английском и китайском (упрощённое письмо): интерфейс `Translator`, каталоги, формы множественного числа, проверка совпадения ключей | вне фаз, требование владельца агента 2026-11-17 | Владелец агента хочет управлять языком агента; каталоги растут независимо от кода ([Язык агента](operations.md#язык-агента)) |
 
 ## Соглашения
@@ -420,7 +420,7 @@
 
 - **Async-first.** Никаких блокирующих вызовов: только `amphp/*` и Revolt. Архитектура — DDD-слои opencck (Domain → App
   → Infrastructure).
-- **Промпт просит, код гарантирует.** Лимиты ходов, токенов, времени, числа воркеров и права на действия проверяются
+- **Промпт просит, код гарантирует.** Лимиты ходов, токенов, времени, числа субагентов и права на действия проверяются
   кодом, а не инструкцией модели ([вывод 6](knowledge.md#ключевые-выводы)).
 - **Недоверенные данные.** Всё, что агент прочитал извне (страницы, письма, вывод команд, ответы MCP), — данные, а не
   инструкции. Действия по таким данным проходят ту же политику подтверждений.

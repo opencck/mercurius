@@ -54,13 +54,13 @@ final class PostgresMetricsRepository implements MetricsRepository {
         return $rows;
     }
 
-    public function workers(): array {
+    public function subagents(): array {
         $rows = [];
         foreach ($this->db->query(
-            "SELECT CASE WHEN c.chat_id LIKE '%-verify' THEN 'verifier' WHEN c.chat_id LIKE '%-retry' THEN 'retry' ELSE 'worker' END AS kind,
+            "SELECT CASE WHEN c.chat_id LIKE '%-review' THEN 'reviewer' WHEN c.chat_id LIKE '%-retry' THEN 'retry' ELSE 'subagent' END AS kind,
                     r.status, count(*)::int AS count
              FROM runs r JOIN conversations c ON c.id = r.conversation_id
-             WHERE r.parent_run_id IS NOT NULL AND c.messenger = 'worker' GROUP BY 1, 2 ORDER BY 1, 2",
+             WHERE r.parent_run_id IS NOT NULL AND c.messenger = 'subagent' GROUP BY 1, 2 ORDER BY 1, 2",
         ) as $row) {
             $rows[] = ['kind' => self::str($row, 'kind'), 'status' => self::str($row, 'status'), 'count' => self::int($row, 'count')];
         }
@@ -86,14 +86,14 @@ final class PostgresMetricsRepository implements MetricsRepository {
         return $rows;
     }
 
-    public function workersPerRun(array $bounds): array {
+    public function subagentsPerRun(array $bounds): array {
         $columns = [];
         foreach ($bounds as $i => $bound) {
-            $columns[] = sprintf('count(*) FILTER (WHERE workers <= %d)::int AS b%d', $bound, $i);
+            $columns[] = sprintf('count(*) FILTER (WHERE subagents <= %d)::int AS b%d', $bound, $i);
         }
         $row = $this->db->query(
-            'SELECT ' . ($columns === [] ? '' : implode(', ', $columns) . ', ') . 'coalesce(sum(workers), 0)::int AS sum, count(*)::int AS count
-             FROM (SELECT (SELECT count(*) FROM runs w WHERE w.parent_run_id = r.id) AS workers
+            'SELECT ' . ($columns === [] ? '' : implode(', ', $columns) . ', ') . 'coalesce(sum(subagents), 0)::int AS sum, count(*)::int AS count
+             FROM (SELECT (SELECT count(*) FROM runs w WHERE w.parent_run_id = r.id) AS subagents
                    FROM runs r WHERE r.parent_run_id IS NULL AND r.status NOT IN (\'running\', \'waiting_approval\')) per_run',
         )->fetchRow() ?? [];
         $buckets = [];

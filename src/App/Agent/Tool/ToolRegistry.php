@@ -24,7 +24,7 @@ final class ToolRegistry {
      *
      * spec: brief/glossary.md#имена-хранения
      */
-    private const RENAMED = ['participants' => 'members', 'set_participant_policy' => 'set_member_policy', 'channel_post' => 'public_channel_post'];
+    private const RENAMED = ['participants' => 'members', 'set_participant_policy' => 'set_member_policy', 'channel_post' => 'public_channel_post', 'worker_report' => 'subagent_report'];
 
     /** The name a tool goes by now. */
     public static function current(string $name): string {
@@ -203,7 +203,7 @@ final class ToolRegistry {
             return $policy->tools !== [];
         }
         if ($tool instanceof RequestsAccess) {
-            // a worker cannot ask the owner (spec: brief/orchestration.md#часть-1--синхронное-делегирование)
+            // a subagent cannot ask the owner (spec: brief/orchestration.md#часть-1--синхронное-делегирование)
             return $policy->tools !== null && $policy->irreversible;
         }
         if ($tool instanceof ToolSearchTool) {
@@ -213,7 +213,7 @@ final class ToolRegistry {
         if (!isset($this->tools[$name]) && $policy->mcpOpen) {
             // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a connection of the run's context
             //       was approved by the owner of that context: whoever works in the place uses it, without a place on
-            //       their list; a narrowed run (a worker, the self-review, a visitor in the group) goes by its list
+            //       their list; a narrowed run (a subagent, the self-review, a visitor in the group) goes by its list
             return true;
         }
         return $policy->allowsTool($name);

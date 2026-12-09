@@ -8,7 +8,7 @@ use Amp\Postgres\PostgresLink;
 use DateTimeImmutable;
 use OpenCCK\Domain\Peer\A2aTask;
 use OpenCCK\Domain\Peer\AgentRequest;
-use OpenCCK\Domain\Peer\OutgoingTask;
+use OpenCCK\Domain\Peer\OutgoingA2aTask;
 use OpenCCK\Domain\Peer\Peer;
 use OpenCCK\Domain\Repository\PeerRepository;
 use UnexpectedValueException;
@@ -186,7 +186,7 @@ final class PostgresPeerRepository implements PeerRepository {
                 ? $tx->execute('UPDATE agent_keys SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0
                 : $tx->execute('UPDATE peers SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0;
             $rows += $tx->execute('UPDATE peer_hidden SET name = ? WHERE name = ?', [$new, $old])->getRowCount() ?? 0;
-            $rows += $tx->execute('UPDATE a2a_outgoing SET peer = ? WHERE peer = ?', [$new, $old])->getRowCount() ?? 0;
+            $rows += $tx->execute('UPDATE a2a_outgoing_tasks SET peer = ? WHERE peer = ?', [$new, $old])->getRowCount() ?? 0;
             $tx->commit();
             return $rows;
         } finally {
@@ -229,9 +229,9 @@ final class PostgresPeerRepository implements PeerRepository {
             : $this->db->execute('DELETE FROM peer_hidden WHERE name = ? RETURNING name', [$name]))->fetchRow() !== null;
     }
 
-    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $messenger, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask {
+    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $messenger, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingA2aTask {
         $row = $this->db->execute(
-            'INSERT INTO a2a_outgoing (peer, remote_id, member_id, messenger, chat_id, task, state, leader_run_id, context_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ' . self::OUT,
+            'INSERT INTO a2a_outgoing_tasks (peer, remote_id, member_id, messenger, chat_id, task, state, leader_run_id, context_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ' . self::OUT,
             [$peer, $remoteId, $memberId, $messenger, $chatId, $task, $state, $leaderRun, $contextId],
         )->fetchRow();
         return self::outRow($row ?? throw new UnexpectedValueException('Outgoing task was not created'));
@@ -239,25 +239,25 @@ final class PostgresPeerRepository implements PeerRepository {
 
     public function openOutgoing(int $limit): array {
         $found = [];
-        foreach ($this->db->execute('SELECT ' . self::OUT . ' FROM a2a_outgoing WHERE state IN ' . self::OPEN . ' ORDER BY polled_at NULLS FIRST, id LIMIT ?', [$limit]) as $row) {
+        foreach ($this->db->execute('SELECT ' . self::OUT . ' FROM a2a_outgoing_tasks WHERE state IN ' . self::OPEN . ' ORDER BY polled_at NULLS FIRST, id LIMIT ?', [$limit]) as $row) {
             $found[] = self::outRow($row);
         }
         return $found;
     }
 
-    public function findOutgoing(int $id): ?OutgoingTask {
-        $row = $this->db->execute('SELECT ' . self::OUT . ' FROM a2a_outgoing WHERE id = ?', [$id])->fetchRow();
+    public function findOutgoing(int $id): ?OutgoingA2aTask {
+        $row = $this->db->execute('SELECT ' . self::OUT . ' FROM a2a_outgoing_tasks WHERE id = ?', [$id])->fetchRow();
         return $row === null ? null : self::outRow($row);
     }
 
     public function markPolled(int $id): void {
-        $this->db->execute('UPDATE a2a_outgoing SET polled_at = now() WHERE id = ?', [$id]);
+        $this->db->execute('UPDATE a2a_outgoing_tasks SET polled_at = now() WHERE id = ?', [$id]);
     }
 
     public function staleOutgoing(int $seconds, int $limit): array {
         $found = [];
         foreach ($this->db->execute(
-            'SELECT ' . self::OUT . ' FROM a2a_outgoing WHERE state IN ' . self::OPEN . ' AND created_at < now() - make_interval(secs => ?) ORDER BY id LIMIT ?',
+            'SELECT ' . self::OUT . ' FROM a2a_outgoing_tasks WHERE state IN ' . self::OPEN . ' AND created_at < now() - make_interval(secs => ?) ORDER BY id LIMIT ?',
             [$seconds, $limit],
         ) as $row) {
             $found[] = self::outRow($row);
@@ -266,12 +266,12 @@ final class PostgresPeerRepository implements PeerRepository {
     }
 
     public function recordRemoteSpend(int $id, ?int $remoteRun, int $tokens, ?float $usd): void {
-        $this->db->execute('UPDATE a2a_outgoing SET remote_run = ?, remote_tokens = ?, remote_usd = ? WHERE id = ?', [$remoteRun, $tokens, $usd, $id]);
+        $this->db->execute('UPDATE a2a_outgoing_tasks SET remote_run = ?, remote_tokens = ?, remote_usd = ? WHERE id = ?', [$remoteRun, $tokens, $usd, $id]);
     }
 
     public function outgoingOfRun(int $runId): array {
         $found = [];
-        foreach ($this->db->execute('SELECT peer, remote_id, state, remote_run, remote_tokens, remote_usd FROM a2a_outgoing WHERE leader_run_id = ? ORDER BY id', [$runId]) as $row) {
+        foreach ($this->db->execute('SELECT peer, remote_id, state, remote_run, remote_tokens, remote_usd FROM a2a_outgoing_tasks WHERE leader_run_id = ? ORDER BY id', [$runId]) as $row) {
             $run = $row['remote_run'] ?? null;
             $tokens = $row['remote_tokens'] ?? 0;
             $usd = $row['remote_usd'] ?? null;
@@ -289,7 +289,7 @@ final class PostgresPeerRepository implements PeerRepository {
 
     public function finishOutgoing(int $id, string $state, ?string $result): bool {
         return $this->db->execute(
-            'UPDATE a2a_outgoing SET state = ?, result = ?, updated_at = now() WHERE id = ? AND state IN (?, ?) RETURNING id',
+            'UPDATE a2a_outgoing_tasks SET state = ?, result = ?, updated_at = now() WHERE id = ? AND state IN (?, ?) RETURNING id',
             [$state, $result, $id, A2aTask::SUBMITTED, A2aTask::WORKING],
         )->fetchRow() !== null;
     }
@@ -343,8 +343,8 @@ final class PostgresPeerRepository implements PeerRepository {
     }
 
     /** @param array<string, mixed> $row */
-    private static function outRow(array $row): OutgoingTask {
-        return new OutgoingTask(
+    private static function outRow(array $row): OutgoingA2aTask {
+        return new OutgoingA2aTask(
             self::int($row, 'id'),
             self::str($row, 'peer'),
             self::str($row, 'remote_id'),

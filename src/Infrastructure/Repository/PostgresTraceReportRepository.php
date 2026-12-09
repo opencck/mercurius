@@ -12,6 +12,31 @@ use function Mercurius\I18n\t;
 
 /** Spend comes from llm_calls (the provider's cost), runs from runs; one place for the owner's reports. */
 final class PostgresTraceReportRepository implements TraceReportRepository {
+    /**
+     * Delegation since a moment: top-level runs, those that delegated, subagent runs, cascades, reviewers, parts the
+     * reviewer rejected — by the same rule as the code: the first line that starts with a verdict, in the final answer
+     * of the reviewer — and background delegations.
+     */
+    private const DELEGATION = <<<'SQL'
+        SELECT
+            (SELECT count(*) FROM runs WHERE parent_run_id IS NULL AND created_at >= to_timestamp(?))::int AS top,
+            (SELECT count(DISTINCT parent_run_id) FROM runs WHERE parent_run_id IS NOT NULL AND created_at >= to_timestamp(?))::int AS delegating,
+            (SELECT count(*) FROM runs r JOIN conversations c ON c.id = r.conversation_id
+              WHERE r.parent_run_id IS NOT NULL AND c.messenger = 'subagent' AND c.chat_id NOT LIKE '%-review' AND c.chat_id NOT LIKE '%-retry'
+                AND r.created_at >= to_timestamp(?))::int AS subagents,
+            (SELECT count(*) FROM runs r JOIN conversations c ON c.id = r.conversation_id
+              WHERE r.parent_run_id IS NOT NULL AND c.messenger = 'subagent' AND c.chat_id LIKE '%-retry' AND r.created_at >= to_timestamp(?))::int AS cascades,
+            (SELECT count(*) FROM runs r JOIN conversations c ON c.id = r.conversation_id
+              WHERE r.parent_run_id IS NOT NULL AND c.messenger = 'subagent' AND c.chat_id LIKE '%-review' AND r.created_at >= to_timestamp(?))::int AS reviewers,
+            (SELECT count(*) FROM runs r JOIN conversations c ON c.id = r.conversation_id
+              WHERE r.parent_run_id IS NOT NULL AND c.messenger = 'subagent' AND c.chat_id LIKE '%-review' AND r.created_at >= to_timestamp(?)
+                AND (regexp_match(
+                      (SELECT m.content FROM messages m WHERE m.run_id = r.id AND m.role = 'assistant'
+                         AND (m.tool_calls IS NULL OR jsonb_array_length(m.tool_calls) = 0) ORDER BY m.id DESC LIMIT 1),
+                      '(^|\n)[\s*_]*[Vv][Ee][Rr][Dd][Ii][Cc][Tt][\s*_]*[:—–-][\s*_]*([A-Za-z]+)'))[2] IN ('rejected', 'Rejected', 'REJECTED'))::int AS rejected,
+            (SELECT count(*) FROM delegations WHERE created_at >= to_timestamp(?))::int AS background
+        SQL;
+
     public function __construct(private readonly PostgresLink $db) {}
 
     public function usageByModel(DateTimeImmutable $since): array {
@@ -201,15 +226,15 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
 
     public function delegation(DateTimeImmutable $since): array {
         $row = $this->db->execute(
-            t('repository.postgres_trace_report.select_select_count_from_runs'),
+            self::DELEGATION,
             array_fill(0, 7, $since->getTimestamp()),
         )->fetchRow() ?? [];
         return [
             'top' => self::int($row, 'top'),
             'delegating' => self::int($row, 'delegating'),
-            'workers' => self::int($row, 'workers'),
+            'subagents' => self::int($row, 'subagents'),
             'cascades' => self::int($row, 'cascades'),
-            'verifiers' => self::int($row, 'verifiers'),
+            'reviewers' => self::int($row, 'reviewers'),
             'rejected' => self::int($row, 'rejected'),
             'background' => self::int($row, 'background'),
         ];
@@ -245,13 +270,13 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
     public function delegationTokens(DateTimeImmutable $since): array {
         $row = $this->db->execute(
             'SELECT coalesce(sum(r.tokens_used), 0)::bigint AS orchestrator,
-                    coalesce(sum((SELECT sum(w.tokens_used) FROM runs w WHERE w.parent_run_id = r.id)), 0)::bigint AS workers
+                    coalesce(sum((SELECT sum(w.tokens_used) FROM runs w WHERE w.parent_run_id = r.id)), 0)::bigint AS subagents
              FROM runs r
              WHERE r.parent_run_id IS NULL AND r.created_at >= to_timestamp(?)
                AND EXISTS (SELECT 1 FROM runs w WHERE w.parent_run_id = r.id)',
             [$since->getTimestamp()],
         )->fetchRow() ?? [];
-        return ['orchestrator' => self::int($row, 'orchestrator'), 'workers' => self::int($row, 'workers')];
+        return ['orchestrator' => self::int($row, 'orchestrator'), 'subagents' => self::int($row, 'subagents')];
     }
 
     public function usageByPromptVersion(DateTimeImmutable $since): array {
@@ -274,14 +299,14 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
         foreach ($this->db->execute(
             'SELECT c.prompt_version AS version, count(*)::int AS top,
                     (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM runs w WHERE w.parent_run_id = r.id)))::int AS delegating,
-                    coalesce(sum((SELECT count(*) FROM runs w WHERE w.parent_run_id = r.id)), 0)::int AS workers,
+                    coalesce(sum((SELECT count(*) FROM runs w WHERE w.parent_run_id = r.id)), 0)::int AS subagents,
                     coalesce(sum((SELECT sum(l.cost_usd) FROM llm_calls l JOIN runs w ON w.id = l.run_id WHERE w.parent_run_id = r.id)), 0)::float8 AS cost
              FROM runs r JOIN conversations c ON c.id = r.conversation_id
              WHERE r.parent_run_id IS NULL AND r.created_at >= to_timestamp(?)
              GROUP BY c.prompt_version ORDER BY c.prompt_version DESC NULLS LAST',
             [$since->getTimestamp()],
         ) as $row) {
-            $rows[] = ['version' => self::version($row), 'top' => self::int($row, 'top'), 'delegating' => self::int($row, 'delegating'), 'workers' => self::int($row, 'workers'), 'cost' => self::float($row, 'cost')];
+            $rows[] = ['version' => self::version($row), 'top' => self::int($row, 'top'), 'delegating' => self::int($row, 'delegating'), 'subagents' => self::int($row, 'subagents'), 'cost' => self::float($row, 'cost')];
         }
         return $rows;
     }
@@ -291,7 +316,7 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
         return isset($row['version']) && is_int($row['version']) ? $row['version'] : null;
     }
 
-    public function workerModels(DateTimeImmutable $since): array {
+    public function subagentModels(DateTimeImmutable $since): array {
         $failures = "'" . implode("', '", \OpenCCK\Domain\Repository\ModelReliabilityRepository::FAILURES) . "'";
         $rows = [];
         foreach ($this->db->execute(

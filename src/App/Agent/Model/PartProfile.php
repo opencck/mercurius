@@ -7,9 +7,9 @@ namespace OpenCCK\App\Agent\Model;
 /**
  * What a part of a task needs from a model: scores 1–10 on fixed axes. A missing or non-numeric score is 1.
  *
- * spec: brief/models.md#профиль-задачи
+ * spec: brief/models.md#профиль-части
  */
-final class TaskProfile {
+final class PartProfile {
     public const AXES = ['text', 'reasoning', 'math', 'academic', 'code', 'agency', 'images', 'audio', 'context', 'error_cost', 'urgency'];
 
     /** @param array<string, int<1, 10>> $scores */

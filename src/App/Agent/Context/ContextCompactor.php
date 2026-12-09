@@ -142,10 +142,10 @@ final class ContextCompactor {
      * user messages of that part verbatim — the newest first to fit, each at most 2000 characters, all of them at
      * most a tenth of the window; null when nothing was compacted.
      */
-    private ?\OpenCCK\App\Agent\ConversationPlan $plan = null;
+    private ?\OpenCCK\App\Agent\ConversationTodoList $plan = null;
 
     /** spec: brief/agent-loop.md#список-дел-беседы — the plan as it is now goes next to the summary */
-    public function usePlan(\OpenCCK\App\Agent\ConversationPlan $plan): void {
+    public function usePlan(\OpenCCK\App\Agent\ConversationTodoList $plan): void {
         $this->plan = $plan;
     }
 

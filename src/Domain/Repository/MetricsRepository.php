@@ -22,8 +22,8 @@ interface MetricsRepository {
     /** @return list<array{outcome: string, count: int}> */
     public function approvals(): array;
 
-    /** @return list<array{kind: string, status: string, count: int}> worker runs: worker, retry or verifier, by status */
-    public function workers(): array;
+    /** @return list<array{kind: string, status: string, count: int}> subagent runs: subagent, retry or reviewer, by status */
+    public function subagents(): array;
 
     /**
      * Step durations by kind as a cumulative histogram over $bounds (seconds).
@@ -34,13 +34,13 @@ interface MetricsRepository {
     public function durations(array $bounds): array;
 
     /**
-     * How many worker runs each finished top-level run started, as a histogram: runs with at most each bound of
-     * workers, the total of workers and the number of runs.
+     * How many subagent runs each finished top-level run started, as a histogram: runs with at most each bound of
+     * subagents, the total of subagents and the number of runs.
      *
-     * spec: brief/operations.md#метрики-prometheus — workers per run
+     * spec: brief/operations.md#метрики-prometheus — subagents per run
      *
      * @param list<int> $bounds
      * @return array{buckets: list<int>, sum: int, count: int}
      */
-    public function workersPerRun(array $bounds): array;
+    public function subagentsPerRun(array $bounds): array;
 }

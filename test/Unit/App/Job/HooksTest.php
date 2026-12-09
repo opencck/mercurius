@@ -8,7 +8,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use DateTimeImmutable;
 use DateTimeZone;
 use OpenCCK\App\Job\HookReceiver;
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Job\Job;
@@ -29,7 +29,7 @@ final class HooksTest extends AsyncTestCase {
     private InMemoryJobRepository $jobs;
     private AgentStack $stack;
     private Member $agentOwner;
-    private JobScheduler $scheduler;
+    private Scheduler $scheduler;
     private Vault $vault;
 
     protected function setUp(): void {
@@ -42,11 +42,11 @@ final class HooksTest extends AsyncTestCase {
      * @param positive-int $tokens
      * @param array{int, int}|null $quiet
      */
-    private function scheduler(ScriptedLlm $llm, int $tokens = 100_000, ?array $quiet = null): JobScheduler {
+    private function scheduler(ScriptedLlm $llm, int $tokens = 100_000, ?array $quiet = null): Scheduler {
         $this->stack = new AgentStack($llm);
         $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
-        return $this->scheduler = new JobScheduler(
+        return $this->scheduler = new Scheduler(
             $this->jobs,
             $this->stack->loop,
             $this->stack->runs,

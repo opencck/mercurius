@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OpenCCK\Infrastructure\Repository;
 
 use Amp\Postgres\PostgresLink;
-use OpenCCK\Domain\Agent\Delegation;
-use OpenCCK\Domain\Agent\DelegationTask;
+use OpenCCK\Domain\Agent\BackgroundDelegation;
+use OpenCCK\Domain\Agent\BackgroundPart;
 use OpenCCK\Domain\Repository\DelegationRepository;
 use Throwable;
 use UnexpectedValueException;
@@ -17,11 +17,11 @@ use UnexpectedValueException;
 final class PostgresDelegationRepository implements DelegationRepository {
     private const COLUMNS = 'id, conversation_id, run_id, member_id, call_id, reserved, status, report, delivered_at IS NOT NULL AS delivered, '
         . 'floor(extract(epoch FROM deadline_at - now()))::integer AS seconds_left, stop_requested';
-    private const TASK_COLUMNS = 'delegation_id, position, task::text AS task, share, run_id, retry_run_id, report::text AS report, verify_run_id';
+    private const PART_COLUMNS = 'delegation_id, position, part::text AS part, share, run_id, retry_run_id, report::text AS report, review_run_id';
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function create(int $conversationId, int $runId, int $memberId, string $callId, int $reserved, array $tasks, int $seconds): Delegation {
+    public function create(int $conversationId, int $runId, int $memberId, string $callId, int $reserved, array $parts, int $seconds): BackgroundDelegation {
         $transaction = $this->db->beginTransaction();
         try {
             $row = $transaction->execute(
@@ -32,10 +32,10 @@ final class PostgresDelegationRepository implements DelegationRepository {
                 throw new UnexpectedValueException('Delegation was not created');
             }
             $delegation = self::delegation($row);
-            foreach ($tasks as $i => $task) {
+            foreach ($parts as $i => $part) {
                 $transaction->execute(
-                    'INSERT INTO delegation_tasks (delegation_id, position, task, share) VALUES (?, ?, ?::jsonb, ?)',
-                    [$delegation->id, $i + 1, json_encode($task['task'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $task['share']],
+                    'INSERT INTO delegation_parts (delegation_id, position, part, share) VALUES (?, ?, ?::jsonb, ?)',
+                    [$delegation->id, $i + 1, json_encode($part['part'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $part['share']],
                 );
             }
             $transaction->commit();
@@ -48,17 +48,17 @@ final class PostgresDelegationRepository implements DelegationRepository {
         }
     }
 
-    public function find(int $id): ?Delegation {
+    public function find(int $id): ?BackgroundDelegation {
         $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM delegations WHERE id = ?', [$id])->fetchRow();
         return $row === null ? null : self::delegation($row);
     }
 
-    public function tasks(int $delegationId): array {
-        $tasks = [];
-        foreach ($this->db->execute('SELECT ' . self::TASK_COLUMNS . ' FROM delegation_tasks WHERE delegation_id = ? ORDER BY position', [$delegationId]) as $row) {
-            $tasks[] = self::task($row);
+    public function parts(int $delegationId): array {
+        $parts = [];
+        foreach ($this->db->execute('SELECT ' . self::PART_COLUMNS . ' FROM delegation_parts WHERE delegation_id = ? ORDER BY position', [$delegationId]) as $row) {
+            $parts[] = self::part($row);
         }
-        return $tasks;
+        return $parts;
     }
 
     public function runningCount(int $memberId): int {
@@ -85,18 +85,18 @@ final class PostgresDelegationRepository implements DelegationRepository {
         return $delegations;
     }
 
-    public function setTaskRun(int $delegationId, int $position, int $attempt, int $runId): void {
+    public function setPartRun(int $delegationId, int $position, int $attempt, int $runId): void {
         $column = match ($attempt) {
             1 => 'run_id',
             2 => 'retry_run_id',
-            default => 'verify_run_id',
+            default => 'review_run_id',
         };
-        $this->db->execute("UPDATE delegation_tasks SET {$column} = ? WHERE delegation_id = ? AND position = ?", [$runId, $delegationId, $position]);
+        $this->db->execute("UPDATE delegation_parts SET {$column} = ? WHERE delegation_id = ? AND position = ?", [$runId, $delegationId, $position]);
     }
 
-    public function finishTask(int $delegationId, int $position, array $report): void {
+    public function finishPart(int $delegationId, int $position, array $report): void {
         $this->db->execute(
-            'UPDATE delegation_tasks SET report = ?::jsonb WHERE delegation_id = ? AND position = ?',
+            'UPDATE delegation_parts SET report = ?::jsonb WHERE delegation_id = ? AND position = ?',
             [json_encode($report, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $delegationId, $position],
         );
     }
@@ -122,13 +122,13 @@ final class PostgresDelegationRepository implements DelegationRepository {
     }
 
     public function ownsRun(int $runId): bool {
-        $row = $this->db->execute('SELECT 1 AS found FROM delegation_tasks WHERE run_id = ? OR retry_run_id = ? OR verify_run_id = ? LIMIT 1', [$runId, $runId, $runId])->fetchRow();
+        $row = $this->db->execute('SELECT 1 AS found FROM delegation_parts WHERE run_id = ? OR retry_run_id = ? OR review_run_id = ? LIMIT 1', [$runId, $runId, $runId])->fetchRow();
         return $row !== null;
     }
 
     /** @param array<string, mixed> $row */
-    private static function delegation(array $row): Delegation {
-        return new Delegation(
+    private static function delegation(array $row): BackgroundDelegation {
+        return new BackgroundDelegation(
             self::int($row, 'id'),
             self::int($row, 'conversation_id'),
             self::int($row, 'run_id'),
@@ -144,16 +144,16 @@ final class PostgresDelegationRepository implements DelegationRepository {
     }
 
     /** @param array<string, mixed> $row */
-    private static function task(array $row): DelegationTask {
-        return new DelegationTask(
+    private static function part(array $row): BackgroundPart {
+        return new BackgroundPart(
             self::int($row, 'delegation_id'),
             self::int($row, 'position'),
-            self::json(self::string($row, 'task')) ?? [],
+            self::json(self::string($row, 'part')) ?? [],
             self::int($row, 'share'),
             isset($row['run_id']) ? self::int($row, 'run_id') : null,
             isset($row['retry_run_id']) ? self::int($row, 'retry_run_id') : null,
             isset($row['report']) ? self::json(self::string($row, 'report')) : null,
-            isset($row['verify_run_id']) ? self::int($row, 'verify_run_id') : null,
+            isset($row['review_run_id']) ? self::int($row, 'review_run_id') : null,
         );
     }
 

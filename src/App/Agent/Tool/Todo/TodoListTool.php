@@ -65,7 +65,7 @@ final class TodoListTool implements Tool {
         ]);
     }
 
-    /** It changes only the conversation's own plan: nothing outside, no card, a worker and a reading run may keep one too. */
+    /** It changes only the conversation's own plan: nothing outside, no card, a subagent and a reading run may keep one too. */
     public function danger(array $args): DangerClass {
         return DangerClass::Read;
     }

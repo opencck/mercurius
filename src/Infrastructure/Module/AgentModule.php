@@ -6,7 +6,7 @@ namespace OpenCCK\Infrastructure\Module;
 
 use OpenCCK\App\Agent\ApprovalService;
 use OpenCCK\App\Agent\Delegation\BackgroundDelegations;
-use OpenCCK\App\Agent\RunScheduler;
+use OpenCCK\App\Agent\RunQueue;
 use OpenCCK\Infrastructure\API\AppModuleInterface;
 use Psr\Log\LoggerInterface;
 use Revolt\EventLoop;
@@ -18,14 +18,14 @@ use Throwable;
  * are closed at start, the rest by a timer.
  *
  * spec: brief/agent-loop.md#устойчивость
- * spec: brief/orchestration.md#часть-3--фоновое-делегирование — background workers go on after a restart
+ * spec: brief/orchestration.md#часть-3--фоновое-делегирование — background subagents go on after a restart
  * spec: brief/agent-loop.md#подтверждения-и-запреты — silence past the timeout is a denial
  */
 final class AgentModule implements AppModuleInterface {
     private ?string $timer = null;
 
     public function __construct(
-        private readonly RunScheduler $scheduler,
+        private readonly RunQueue $scheduler,
         private readonly LoggerInterface $logger,
         private readonly ?ApprovalService $approvals = null,
         private readonly float $expiryInterval = 30.0,
@@ -35,7 +35,7 @@ final class AgentModule implements AppModuleInterface {
     ) {}
 
     public function start(): void {
-        // Runs first, so a delivered report joins a resumed run instead of racing it; background workers are left
+        // Runs first, so a delivered report joins a resumed run instead of racing it; background subagents are left
         // to their delegations.
         // spec: brief/agent-loop.md#доставка-итогового-ответа — answers that did not reach their chat go out before new ones
         $this->deliveries?->recover();

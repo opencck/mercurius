@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Agent;
 
 /**
- * A background delegation: workers of one delegate_task call that outlive the orchestrator's run and a restart.
+ * A background delegation: subagents of one delegate_task call that outlive the orchestrator's run and a restart.
  *
  * spec: brief/orchestration.md#часть-3--фоновое-делегирование
  */
-final class Delegation {
+final class BackgroundDelegation {
     public const RUNNING = 'running';
     public const DONE = 'done';
     public const STOPPED = 'stopped';
@@ -17,14 +17,14 @@ final class Delegation {
     public function __construct(
         public readonly int $id,
         public readonly int $conversationId,
-        /** the orchestrator's run: the workers' tokens were reserved from its budget */
+        /** the orchestrator's run: the subagents' tokens were reserved from its budget */
         public readonly int $runId,
         public readonly int $memberId,
         public readonly string $callId,
         public readonly int $reserved,
         /** running, done, stopped */
         public readonly string $status,
-        /** the workers' report, once done */
+        /** the subagents' report, once done */
         public readonly ?string $report = null,
         public readonly bool $delivered = false,
         /** seconds to the deadline of the whole delegation; negative once it passed */

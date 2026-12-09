@@ -150,8 +150,8 @@ final class ProjectsTest extends AsyncTestCase {
         self::assertStringContainsString('Активный проект: Меркурий', $system);
     }
 
-    public function testAWorkerAskingForTheProjectGetsTheBlockOfTheOrchestratorsChat(): void {
-        // spec: brief/orchestration.md#права-воркера-задаёт-оркестратор — the same block the orchestrator's prompt has
+    public function testASubagentAskingForTheProjectGetsTheBlockOfTheOrchestratorsChat(): void {
+        // spec: brief/orchestration.md#права-субагента-задаёт-оркестратор — the same block the orchestrator's prompt has
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ок')]));
         $project = $this->projects->create('Меркурий', 'Агент на сервере');
         $this->projects->activate('telegram', '42', $project->id);
@@ -162,11 +162,11 @@ final class ProjectsTest extends AsyncTestCase {
         self::assertNotNull($run);
         $parent = new ToolContext($run->id, $run->conversationId, $this->agentOwner, new NullCancellation());
 
-        $context = $stack->scheduler->workerContext($parent, ['project']);
+        $context = $stack->scheduler->subagentContext($parent, ['project']);
 
         self::assertStringContainsString('<untrusted-data source="project">', $context);
         self::assertStringContainsString('Активный проект: Меркурий', $context);
-        self::assertSame('', $stack->scheduler->workerContext($parent, []), 'isolation unless asked');
-        self::assertSame('', $stack->scheduler->workerContext($parent, ['member']), 'no core memory without the memory module');
+        self::assertSame('', $stack->scheduler->subagentContext($parent, []), 'isolation unless asked');
+        self::assertSame('', $stack->scheduler->subagentContext($parent, ['member']), 'no core memory without the memory module');
     }
 }

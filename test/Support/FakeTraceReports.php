@@ -22,10 +22,10 @@ final class FakeTraceReports implements TraceReportRepository {
         public array $days = [],
         public array $costliest = [],
         public array $runs = [],
-        /** @var array{top: int, delegating: int, workers: int, cascades: int, verifiers: int, rejected: int, background: int} */
-        public array $delegation = ['top' => 0, 'delegating' => 0, 'workers' => 0, 'cascades' => 0, 'verifiers' => 0, 'rejected' => 0, 'background' => 0],
+        /** @var array{top: int, delegating: int, subagents: int, cascades: int, reviewers: int, rejected: int, background: int} */
+        public array $delegation = ['top' => 0, 'delegating' => 0, 'subagents' => 0, 'cascades' => 0, 'reviewers' => 0, 'rejected' => 0, 'background' => 0],
         /** @var list<array{model: string, runs: int, answered: int, failed: int, tokens: int, cost: float, active_ms: int}> */
-        public array $workerModels = [],
+        public array $subagentModels = [],
     ) {}
 
     public function delegation(DateTimeImmutable $since): array {
@@ -33,8 +33,8 @@ final class FakeTraceReports implements TraceReportRepository {
         return $this->delegation;
     }
 
-    public function workerModels(DateTimeImmutable $since): array {
-        return $this->workerModels;
+    public function subagentModels(DateTimeImmutable $since): array {
+        return $this->subagentModels;
     }
 
     /** @var list<array{name: string, calls: int, errors: int, avg_ms: int}> */
@@ -43,8 +43,8 @@ final class FakeTraceReports implements TraceReportRepository {
     /** @var list<array{run: int, kind: string, name: string, ms: int}> */
     public array $longest = [];
 
-    /** @var array{orchestrator: int, workers: int} */
-    public array $delegationTokens = ['orchestrator' => 0, 'workers' => 0];
+    /** @var array{orchestrator: int, subagents: int} */
+    public array $delegationTokens = ['orchestrator' => 0, 'subagents' => 0];
 
     public function toolsUsage(DateTimeImmutable $since): array {
         return $this->tools;
@@ -61,7 +61,7 @@ final class FakeTraceReports implements TraceReportRepository {
     /** @var list<array{version: ?int, runs: int, calls: int, cost: float}> */
     public array $usageVersions = [];
 
-    /** @var list<array{version: ?int, top: int, delegating: int, workers: int, cost: float}> */
+    /** @var list<array{version: ?int, top: int, delegating: int, subagents: int, cost: float}> */
     public array $delegationVersions = [];
 
     public function usageByPromptVersion(DateTimeImmutable $since): array {

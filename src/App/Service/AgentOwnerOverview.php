@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Service;
 
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Job\Job;
@@ -32,7 +32,7 @@ final class AgentOwnerOverview {
         private readonly JobRepository $jobs,
         private readonly PolicyService $policies,
         private readonly ApprovalRepository $approvals,
-        private readonly JobScheduler $scheduler,
+        private readonly Scheduler $scheduler,
         private readonly ?Vault $vault = null,
         /** @var (\Closure(string): list<string>)|null the names of the mailboxes of a context */
         private readonly ?\Closure $mailboxes = null,

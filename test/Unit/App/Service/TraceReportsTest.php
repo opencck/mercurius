@@ -107,8 +107,8 @@ final class TraceReportsTest extends AsyncTestCase {
     }
 
     public function testDelegationShowsHowTheAgentSplitsWork(): void {
-        $this->figures->delegation = ['top' => 20, 'delegating' => 5, 'workers' => 12, 'cascades' => 2, 'verifiers' => 3, 'rejected' => 1, 'background' => 4];
-        $this->figures->workerModels = [['model' => 'openrouter:openai/gpt-5.6-luna', 'runs' => 10, 'answered' => 9, 'failed' => 1, 'tokens' => 15000, 'cost' => 0.0123, 'active_ms' => 4200]];
+        $this->figures->delegation = ['top' => 20, 'delegating' => 5, 'subagents' => 12, 'cascades' => 2, 'reviewers' => 3, 'rejected' => 1, 'background' => 4];
+        $this->figures->subagentModels = [['model' => 'openrouter:openai/gpt-5.6-luna', 'runs' => 10, 'answered' => 9, 'failed' => 1, 'tokens' => 15000, 'cost' => 0.0123, 'active_ms' => 4200]];
 
         $this->stack->say('/delegation 7');
 
@@ -123,7 +123,7 @@ final class TraceReportsTest extends AsyncTestCase {
     public function testUsageAndDelegationAreSplitByThePromptVersion(): void {
         // spec: brief/operations.md#команды-и-отчёты-владельца-агента — /usage and /delegation by prompt_version
         $this->figures->usageVersions = [['version' => 3, 'runs' => 8, 'calls' => 30, 'cost' => 0.5], ['version' => null, 'runs' => 2, 'calls' => 4, 'cost' => 0.01]];
-        $this->figures->delegationVersions = [['version' => 3, 'top' => 8, 'delegating' => 2, 'workers' => 5, 'cost' => 0.2]];
+        $this->figures->delegationVersions = [['version' => 3, 'top' => 8, 'delegating' => 2, 'subagents' => 5, 'cost' => 0.2]];
 
         $this->stack->say('/usage 7');
         $usage = $this->lastText();
@@ -140,7 +140,7 @@ final class TraceReportsTest extends AsyncTestCase {
         // spec: brief/operations.md#команды-и-отчёты-владельца-агента — tools, the longest steps, the orchestrator's share of tokens
         $this->figures->tools = [['name' => 'web_read', 'calls' => 12, 'errors' => 3, 'avg_ms' => 2400]];
         $this->figures->longest = [['run' => 7, 'kind' => 'tool', 'name' => 'browser', 'ms' => 95_000]];
-        $this->figures->delegationTokens = ['orchestrator' => 30_000, 'workers' => 90_000];
+        $this->figures->delegationTokens = ['orchestrator' => 30_000, 'subagents' => 90_000];
 
         $this->stack->say('/usage 7');
         $usage = $this->lastText();
@@ -215,20 +215,20 @@ final class TraceReportsTest extends AsyncTestCase {
         self::assertStringContainsString('exit 1', $text);
     }
 
-    public function testTheStepsOfAWorkerGoUnderItsStep(): void {
+    public function testTheStepsOfASubagentGoUnderItsStep(): void {
         // spec: brief/operations.md#шаги-и-хранение — nested traces
         $run = $this->traces->openRun(42, 'openrouter:x/top');
-        $this->traces->record(new TraceSpan(42, $run, TraceSpan::WORKER, '#43', new DateTimeImmutable(), 2500, TraceSpan::OK, attrs: ['run' => 43, 'model' => 'openrouter:x/worker']));
+        $this->traces->record(new TraceSpan(42, $run, TraceSpan::SUBAGENT, '#43', new DateTimeImmutable(), 2500, TraceSpan::OK, attrs: ['run' => 43, 'model' => 'openrouter:x/subagent']));
         $this->traces->closeRun(42, TraceSpan::OK, 3000, null);
-        $worker = $this->traces->openRun(43, 'openrouter:x/worker');
-        $this->traces->record(new TraceSpan(43, $worker, TraceSpan::TOOL, 'web_read', new DateTimeImmutable(), 800, TraceSpan::OK));
+        $subagent = $this->traces->openRun(43, 'openrouter:x/subagent');
+        $this->traces->record(new TraceSpan(43, $subagent, TraceSpan::TOOL, 'web_read', new DateTimeImmutable(), 800, TraceSpan::OK));
         $this->traces->closeRun(43, TraceSpan::OK, 2500, null);
 
         $this->stack->say('/trace 42');
 
         $text = $this->lastText();
-        self::assertStringContainsString('worker #43', $text);
-        self::assertMatchesRegularExpression('/\n\s{4,}tool web_read/u', $text, 'the worker\'s steps are indented under it');
+        self::assertStringContainsString('subagent #43', $text);
+        self::assertMatchesRegularExpression('/\n\s{4,}tool web_read/u', $text, 'the subagent\'s steps are indented under it');
     }
 
     public function testTheTraceOfARunOfAFormerAgentOwnerIsNotShown(): void {

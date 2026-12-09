@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Support;
 use DateTimeImmutable;
 use OpenCCK\Domain\Peer\A2aTask;
 use OpenCCK\Domain\Peer\AgentRequest;
-use OpenCCK\Domain\Peer\OutgoingTask;
+use OpenCCK\Domain\Peer\OutgoingA2aTask;
 use OpenCCK\Domain\Peer\Peer;
 use OpenCCK\Domain\Repository\PeerRepository;
 
@@ -22,7 +22,7 @@ final class InMemoryPeerRepository implements PeerRepository {
     public array $touched = [];
     /** @var array<string, Peer> */
     public array $peers = [];
-    /** @var array<int, OutgoingTask> */
+    /** @var array<int, OutgoingA2aTask> */
     public array $outgoing = [];
     /** @var array<int, AgentRequest> */
     public array $requests = [];
@@ -215,7 +215,7 @@ final class InMemoryPeerRepository implements PeerRepository {
         }
         foreach ($this->outgoing as $id => $o) {
             if ($o->peer === $old) {
-                $this->outgoing[$id] = new OutgoingTask($o->id, $new, $o->remoteId, $o->memberId, $o->messenger, $o->chatId, $o->task, $o->state, $o->result, $o->leaderRun, $o->contextId);
+                $this->outgoing[$id] = new OutgoingA2aTask($o->id, $new, $o->remoteId, $o->memberId, $o->messenger, $o->chatId, $o->task, $o->state, $o->result, $o->leaderRun, $o->contextId);
                 $rows++;
             }
         }
@@ -257,20 +257,20 @@ final class InMemoryPeerRepository implements PeerRepository {
     /** @var array<int, int> when each outgoing task was read last */
     public array $polledAt = [];
 
-    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $messenger, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask {
+    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $messenger, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingA2aTask {
         $id = count($this->outgoing) + 1;
         $this->spend[$id] = ['leader' => $leaderRun, 'run' => null, 'tokens' => 0, 'usd' => null];
         $this->outgoingAt[$id] = time();
-        return $this->outgoing[$id] = new OutgoingTask($id, $peer, $remoteId, $memberId, $messenger, $chatId, $task, $state, null, $leaderRun, $contextId);
+        return $this->outgoing[$id] = new OutgoingA2aTask($id, $peer, $remoteId, $memberId, $messenger, $chatId, $task, $state, null, $leaderRun, $contextId);
     }
 
     public function openOutgoing(int $limit): array {
-        $open = array_values(array_filter($this->outgoing, static fn(OutgoingTask $o): bool => in_array($o->state, [A2aTask::SUBMITTED, A2aTask::WORKING], true)));
-        usort($open, fn(OutgoingTask $x, OutgoingTask $y): int => [$this->polledAt[$x->id] ?? 0, $x->id] <=> [$this->polledAt[$y->id] ?? 0, $y->id]);
+        $open = array_values(array_filter($this->outgoing, static fn(OutgoingA2aTask $o): bool => in_array($o->state, [A2aTask::SUBMITTED, A2aTask::WORKING], true)));
+        usort($open, fn(OutgoingA2aTask $x, OutgoingA2aTask $y): int => [$this->polledAt[$x->id] ?? 0, $x->id] <=> [$this->polledAt[$y->id] ?? 0, $y->id]);
         return array_slice($open, 0, $limit);
     }
 
-    public function findOutgoing(int $id): ?OutgoingTask {
+    public function findOutgoing(int $id): ?OutgoingA2aTask {
         return $this->outgoing[$id] ?? null;
     }
 
@@ -279,7 +279,7 @@ final class InMemoryPeerRepository implements PeerRepository {
     }
 
     public function staleOutgoing(int $seconds, int $limit): array {
-        $stale = array_filter($this->outgoing, fn(OutgoingTask $o): bool => in_array($o->state, [A2aTask::SUBMITTED, A2aTask::WORKING], true) && ($this->outgoingAt[$o->id] ?? time()) < time() - $seconds);
+        $stale = array_filter($this->outgoing, fn(OutgoingA2aTask $o): bool => in_array($o->state, [A2aTask::SUBMITTED, A2aTask::WORKING], true) && ($this->outgoingAt[$o->id] ?? time()) < time() - $seconds);
         return array_slice(array_values($stale), 0, $limit);
     }
 
@@ -303,7 +303,7 @@ final class InMemoryPeerRepository implements PeerRepository {
         if (!in_array($o->state, [A2aTask::SUBMITTED, A2aTask::WORKING], true)) {
             return false;
         }
-        $this->outgoing[$id] = new OutgoingTask($o->id, $o->peer, $o->remoteId, $o->memberId, $o->messenger, $o->chatId, $o->task, $state, $result, $o->leaderRun, $o->contextId);
+        $this->outgoing[$id] = new OutgoingA2aTask($o->id, $o->peer, $o->remoteId, $o->memberId, $o->messenger, $o->chatId, $o->task, $state, $result, $o->leaderRun, $o->contextId);
         return true;
     }
 }

@@ -57,12 +57,12 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * The agent loop: model → tool calls → results → model, until an answer or a limit. One iteration is a chain of
+ * The agent loop: model → tool calls → results → model, until an answer or a limit. One turn is a chain of
  * phases over one RunState; every stop has a named reason. State is saved after each step, so a run continues
  * after a restart.
  *
  * spec: brief/agent-loop.md#запуск-и-цикл, BRIEF.md#лимиты, BRIEF.md#устойчивость
- * ref: references/hermes-agent/agent/conversation_loop.py@e96221fa:L1648-L1807 (_run_conversation_turn) — iteration as
+ * ref: references/hermes-agent/agent/conversation_loop.py@e96221fa:L1648-L1807 (_run_conversation_turn) — a turn as
  *      phases with a verdict; we add a token budget reserved before each call and resume interrupted runs
  * ref: references/hermes-agent/agent/turn_tool_round.py@e96221fa:L49-L238 (run_tool_round) — validate, persist before
  *      execution, execute, guardrail
@@ -126,7 +126,7 @@ final class AgentLoop {
     private ?\OpenCCK\App\Agent\Tool\ToolSearch $toolSearch = null;
 
     /** spec: brief/agent-loop.md#список-дел-беседы — the plan next to the summary after compaction */
-    public function usePlan(ConversationPlan $plan): void {
+    public function usePlan(ConversationTodoList $plan): void {
         $this->compactor?->usePlan($plan);
     }
 
@@ -271,7 +271,7 @@ final class AgentLoop {
             $step = $this->prepareTurn($state);
             if ($step === null) {
                 $called = $this->callPhase($state);
-                $step = $called instanceof Step ? $called : ($called->hasToolCalls() ? $this->toolPhase($state, $called) : $this->answerPhase($state, $called));
+                $step = $called instanceof PhaseVerdict ? $called : ($called->hasToolCalls() ? $this->toolPhase($state, $called) : $this->answerPhase($state, $called));
             }
             if (!$step->goesOn) {
                 return $step->reason;
@@ -280,7 +280,7 @@ final class AgentLoop {
     }
 
     /** The ceiling of a group, steering messages, limits, spend and compaction before the call; null — go on. */
-    private function prepareTurn(RunState $state): ?Step {
+    private function prepareTurn(RunState $state): ?PhaseVerdict {
         // spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
         $ceiling = $this->cap === null ? null : ($this->cap)($state->run->id);
         if ($ceiling !== null) {
@@ -289,13 +289,13 @@ final class AgentLoop {
         $this->deliverInbox($state);
         $reason = $this->checkLimits($state);
         if ($reason !== null) {
-            return Step::stop($reason);
+            return PhaseVerdict::stop($reason);
         }
         // Before compaction: its summary call costs money too.
         $over = $this->spend?->exceeded($state->run->memberId, $state->policy->dailySpendUsd);
         if ($over !== null) {
             $this->logger->warning('Spend cap reached; the run stops', ['run' => $state->run->id, 'reason' => $over]);
-            return Step::stop(StopReason::SpendCap);
+            return PhaseVerdict::stop(StopReason::SpendCap);
         }
         if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), cancellation: $state->cancellation) === true) {
             $this->loadContext($state);
@@ -304,10 +304,10 @@ final class AgentLoop {
     }
 
     /** The model call with its budget; a failed call is repeated, compacted, switched to another model or stops the run. */
-    private function callPhase(RunState $state): ChatResponse|Step {
+    private function callPhase(RunState $state): ChatResponse|PhaseVerdict {
         $reserved = $this->reserve($state);
         if ($reserved === null) {
-            return Step::stop(StopReason::TokenBudget);
+            return PhaseVerdict::stop(StopReason::TokenBudget);
         }
         $left = ($state->run->limits->runTimeout * 1000 - $this->elapsedMs($state)) / 1000;
         $tools = $this->registry->definitions($state->policy);
@@ -322,29 +322,29 @@ final class AgentLoop {
         if ($response === null) {
             if ($this->elapsedMs($state) >= $state->run->limits->runTimeout * 1000) {
                 // The deadline cut the call off: a limit, with a summary, not a failure of the model.
-                return Step::stop(StopReason::Deadline);
+                return PhaseVerdict::stop(StopReason::Deadline);
             }
             // ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L313-L345 — a stream that broke after
             //      it began is a stub, not a verdict: nothing was saved yet, so the call is made once more
             // Before the first event the client already retried: only a break after it is repeated here.
             if ($state->streamBegan && in_array($state->lastError, [ErrorKind::Server, ErrorKind::Network, ErrorKind::Timeout], true) && !$state->streamRetried) {
                 $state->streamRetried = true;
-                return Step::next();
+                return PhaseVerdict::next();
             }
             // spec: brief/agent-loop.md#контекст-модели — the provider proved the context too long: compact once and ask again
             if ($state->lastError === ErrorKind::ContextLength && !$state->overflowRetried && $this->compactor !== null) {
                 $state->overflowRetried = true;
                 $this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation);
                 $this->loadContext($state);
-                return Step::next();
+                return PhaseVerdict::next();
             }
             // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — one switch per run to another model
             // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — not for a content filter: it judged the request, the
             //       model works; another model would only be asked to say the same
             if ($state->lastError !== ErrorKind::ContentFilter && $this->switchModel($state)) {
-                return Step::next();
+                return PhaseVerdict::next();
             }
-            return Step::stop(StopReason::ModelFailed);
+            return PhaseVerdict::stop(StopReason::ModelFailed);
         }
         $state->overflowRetried = false;
         $state->streamRetried = false;
@@ -352,26 +352,26 @@ final class AgentLoop {
     }
 
     /** An answer without tools: continued when cut, asked again when empty or when it reports an action in words. */
-    private function answerPhase(RunState $state, ChatResponse $response): Step {
+    private function answerPhase(RunState $state, ChatResponse $response): PhaseVerdict {
         // ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L313-L379 (_continue_text) — an answer
         //      cut off by the output limit is continued and stitched, up to 4 times
         // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — a cut answer with no text whose output did not go to reasoning
         //       was a tool call the stream dropped unfinished: it is asked again with a higher ceiling
         if ($response->finishReason === FinishReason::Length && trim($response->text) === '' && $state->partial === ''
             && $response->usage->reasoningTokens * 2 < $response->usage->outputTokens && $this->raiseCeiling($state)) {
-            return Step::next();
+            return PhaseVerdict::next();
         }
         // A cut answer with no text is an empty one: the output went to reasoning, a continuation would repeat it.
         if ($response->finishReason === FinishReason::Length && trim($response->text) !== '' && $state->continuations < self::MAX_CONTINUATIONS) {
             $state->continuations++;
             $state->partial .= $response->text;
-            return Step::next();
+            return PhaseVerdict::next();
         }
         $text = $state->partial . $response->text;
         // ref: references/hermes-agent/agent/turn_empty_response.py@e96221fa:L105-L155 (_retry_empty) — an empty
         //      answer is asked again with a hint, up to 3 times
         if (trim($text) === '' && $this->retryEmpty($state, $response)) {
-            return Step::next();
+            return PhaseVerdict::next();
         }
         $state->emptyStreak = [];
         $state->lessReasoning = false;
@@ -385,7 +385,7 @@ final class AgentLoop {
             $state->textAction = $text;
             $state->partial = '';
             $this->logger->notice('An action was written as text, not called', ['run' => $state->run->id]);
-            return Step::next();
+            return PhaseVerdict::next();
         }
         $state->textAction = null;
         // spec: brief/channels.md#группа — [SILENT] is for a turn with nothing to say: a run that acted (a
@@ -395,7 +395,7 @@ final class AgentLoop {
             $state->silenceAfterActions = true;
             $state->partial = '';
             $this->logger->notice('A silent answer after actions: asked to report', ['run' => $state->run->id]);
-            return Step::next();
+            return PhaseVerdict::next();
         }
         $state->silenceAfterActions = false;
         // spec: brief/agent-loop.md#знания-агента-о-себе — "no such ability" about itself only after self_info: a weak model
@@ -407,7 +407,7 @@ final class AgentLoop {
             $state->selfCheck = $text;
             $state->partial = '';
             $this->logger->notice('An ability was denied without self_info: asked to check', ['run' => $state->run->id]);
-            return Step::next();
+            return PhaseVerdict::next();
         }
         $state->selfCheck = null;
         // spec: brief/agent-loop.md#обещание-вернуться-позже — after this answer the run ends and nothing wakes the agent:
@@ -419,17 +419,17 @@ final class AgentLoop {
             $state->laterPromise = $text;
             $state->partial = '';
             $this->logger->notice('A promise to come back later without a job: shown back', ['run' => $state->run->id]);
-            return Step::next();
+            return PhaseVerdict::next();
         }
         $state->laterPromise = null;
         $state->partial = '';
         $state->finalText = $text;
         $this->saveAnswer($state, $text);
-        return Step::stop(StopReason::Answered);
+        return PhaseVerdict::stop(StopReason::Answered);
     }
 
     /** An answer with tool calls: validated, saved, run as a round; three turns without one valid call stop the run. */
-    private function toolPhase(RunState $state, ChatResponse $response): Step {
+    private function toolPhase(RunState $state, ChatResponse $response): PhaseVerdict {
         // A step with tools ends whatever answer was being continued or retried: the next answer starts clean.
         if ($state->partial !== '' || $state->emptyRetries > 0) {
             $this->logger->info('Model turned to tools mid-answer; the fragment is dropped', ['run' => $state->run->id]);
@@ -450,29 +450,29 @@ final class AgentLoop {
         $outcome = $this->validator->validate($response->toolCalls, $state->policy, $this->transcript->callIds($state->run->id));
         if ($outcome->truncated) {
             // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — cut-off arguments are asked again with a higher ceiling
-            return $this->raiseCeiling($state) ? Step::next() : Step::stop(StopReason::Truncated);
+            return $this->raiseCeiling($state) ? PhaseVerdict::next() : PhaseVerdict::stop(StopReason::Truncated);
         }
         $state->ceiling = null;
         $state->ceilingBoosts = 0;
 
         $calls = $this->round->prepare($state, $outcome->calls);
         if (!$this->round->persist($state, $response->text, $calls, $response->reasoning)) {
-            return Step::stop(StopReason::PersistFailed);
+            return PhaseVerdict::stop(StopReason::PersistFailed);
         }
         if (trim($response->text) !== '') {
             $state->observer->commentary($state->run, $response->text);
         }
         $reason = $this->round->execute($state, $calls);
         if ($reason !== null || $state->paused) {
-            return Step::stop($reason);
+            return PhaseVerdict::stop($reason);
         }
 
         $state->invalidTurns = $outcome->hasValid() ? 0 : $state->invalidTurns + 1;
         if ($state->invalidTurns >= 3) {
-            return Step::stop(StopReason::InvalidCalls);
+            return PhaseVerdict::stop(StopReason::InvalidCalls);
         }
         $this->flushTime($state);
-        return Step::next();
+        return PhaseVerdict::next();
     }
 
     /** Calls saved before a restart but never finished run first, so the transcript stays a valid sequence. */
@@ -493,7 +493,7 @@ final class AgentLoop {
     }
 
     /**
-     * Steering messages go in only here, between iterations, after the results of the last answer — so a
+     * Steering messages go in only here, between turns, after the results of the last answer — so a
      * call and its result are never split.
      *
      * ref: references/hermes-agent/agent/turn_iteration_prep.py@e96221fa:L175-L181, L284-L295 — /steer delivered after the

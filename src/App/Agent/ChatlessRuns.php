@@ -12,7 +12,7 @@ use OpenCCK\Domain\Agent\Run;
  *
  * spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов
  */
-interface JobRuns {
+interface ChatlessRuns {
     public function owns(Run $run): bool;
 
     /** $decided — after the owner's decision (the run is waiting); otherwise after a restart (the run is running). */

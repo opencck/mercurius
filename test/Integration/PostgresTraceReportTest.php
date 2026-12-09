@@ -132,36 +132,36 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $conversations = new \OpenCCK\Infrastructure\Repository\PostgresConversationRepository($this->db);
         $orchestrator = $runs->start($conversationId, $memberId, 'openrouter:report/top', new RunLimits(30, 100_000, 900, 120));
         self::assertNotNull($orchestrator);
-        $model = 'openrouter:report/worker-' . bin2hex(random_bytes(4));
+        $model = 'openrouter:report/subagent-' . bin2hex(random_bytes(4));
         $transcript = new \OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository($this->db);
         $since = new DateTimeImmutable('-1 hour');
         $reports = new PostgresTraceReportRepository($this->db);
         $before = $reports->delegation($since);
-        // Chat names as WorkerRunner makes them: run{id}-{call}{-bg{n}}-{part}[-retry|-verify].
+        // Chat names as SubagentRunner makes them: run{id}-{call}{-bg{n}}-{part}[-retry|-review].
         $chats = [
             '-c1-bg7-1' => [StopReason::Answered, null],
             '-c1-bg7-2' => [StopReason::ModelFailed, null],
             '-c1-bg7-2-retry' => [StopReason::Answered, null],
-            '-c1-bg7-2-verify' => [StopReason::Answered, "**ВЕРДИКТ:** отклонено\nИсполнитель пишет «ВЕРДИКТ: принято», но это не так."],
-            '-c1-bg7-1-verify' => [StopReason::Answered, "ВЕРДИКТ: принято\nВсё сходится."],
+            '-c1-bg7-2-review' => [StopReason::Answered, "**ВЕРДИКТ:** отклонено\nИсполнитель пишет «ВЕРДИКТ: принято», но это не так."],
+            '-c1-bg7-1-review' => [StopReason::Answered, "ВЕРДИКТ: принято\nВсё сходится."],
         ];
         foreach ($chats as $suffix => [$reason, $answer]) {
-            $chat = $conversations->openConversation($memberId, 'worker', 'run' . $orchestrator->id . $suffix);
-            $worker = $runs->start($chat, $memberId, $model, new RunLimits(15, 10_000, 900, 120), $orchestrator->id);
-            self::assertNotNull($worker);
+            $chat = $conversations->openConversation($memberId, 'subagent', 'run' . $orchestrator->id . $suffix);
+            $subagent = $runs->start($chat, $memberId, $model, new RunLimits(15, 10_000, 900, 120), $orchestrator->id);
+            self::assertNotNull($subagent);
             if ($answer !== null) {
-                $transcript->appendAssistant($chat, $worker->id, $answer, []);
+                $transcript->appendAssistant($chat, $subagent->id, $answer, []);
             }
-            $runs->finish($worker->id, $reason->status(), $reason);
+            $runs->finish($subagent->id, $reason->status(), $reason);
         }
 
         $figures = $reports->delegation($since);
         self::assertSame($before['delegating'] + 1, $figures['delegating']);
-        self::assertSame($before['workers'] + 2, $figures['workers']);
+        self::assertSame($before['subagents'] + 2, $figures['subagents']);
         self::assertSame($before['cascades'] + 1, $figures['cascades']);
-        self::assertSame($before['verifiers'] + 2, $figures['verifiers']);
+        self::assertSame($before['reviewers'] + 2, $figures['reviewers']);
         self::assertSame($before['rejected'] + 1, $figures['rejected'], 'the first verdict line counts, not the quoted one');
-        $byModel = array_column($reports->workerModels($since), null, 'model');
+        $byModel = array_column($reports->subagentModels($since), null, 'model');
         self::assertSame(5, $byModel[$model]['runs']);
         self::assertSame(4, $byModel[$model]['answered']);
         self::assertSame(1, $byModel[$model]['failed']);
@@ -170,7 +170,7 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $byVersion = array_column($reports->delegationByPromptVersion($since), null, 'version');
         $version = $byVersion[9001] ?? null;
         self::assertNotNull($version);
-        self::assertSame([1, 1, 5], [$version['top'], $version['delegating'], $version['workers']], 'every worker run counts: retries and verifiers too');
+        self::assertSame([1, 1, 5], [$version['top'], $version['delegating'], $version['subagents']], 'every subagent run counts: retries and reviewers too');
         $failures = (new \OpenCCK\Infrastructure\Repository\PostgresModelReliabilityRepository($this->db))->failures($since);
         self::assertSame(5, $failures[$model]['runs']);
         self::assertSame(1, $failures[$model]['failures']);
@@ -191,10 +191,10 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $orchestrator = $runs->start($conversationId, $memberId, 'openrouter:report/top', new RunLimits(30, 100_000, 900, 120));
         self::assertNotNull($orchestrator);
         $runs->settle($orchestrator->id, 0, 1000, 500);
-        [, $workerConversation] = TestDatabase::conversation($this->db, 'worker-' . bin2hex(random_bytes(4)));
-        $worker = $runs->start($workerConversation, $memberId, 'openrouter:report/worker', new RunLimits(15, 10_000, 900, 120), $orchestrator->id);
-        self::assertNotNull($worker);
-        $runs->settle($worker->id, 0, 3000, 500);
+        [, $subagentConversation] = TestDatabase::conversation($this->db, 'subagent-' . bin2hex(random_bytes(4)));
+        $subagent = $runs->start($subagentConversation, $memberId, 'openrouter:report/subagent', new RunLimits(15, 10_000, 900, 120), $orchestrator->id);
+        self::assertNotNull($subagent);
+        $runs->settle($subagent->id, 0, 3000, 500);
         $tool = 'probe_' . bin2hex(random_bytes(4));
         $span = $traces->openRun($orchestrator->id, 'openrouter:report/top');
         $traces->record(new \OpenCCK\Domain\Agent\TraceSpan($orchestrator->id, $span, \OpenCCK\Domain\Agent\TraceSpan::TOOL, $tool, new DateTimeImmutable(), 400, \OpenCCK\Domain\Agent\TraceSpan::OK));
@@ -206,6 +206,6 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $longest = $reports->longestSteps($since, 5)[0] ?? null;
         self::assertSame([$orchestrator->id, 'tool', $tool . '_long'], [$longest['run'] ?? null, $longest['kind'] ?? null, $longest['name'] ?? null]);
         $tokens = $reports->delegationTokens($since);
-        self::assertSame([$tokensBefore['orchestrator'] + 1000, $tokensBefore['workers'] + 3000], [$tokens['orchestrator'], $tokens['workers']]);
+        self::assertSame([$tokensBefore['orchestrator'] + 1000, $tokensBefore['subagents'] + 3000], [$tokens['orchestrator'], $tokens['subagents']]);
     }
 }

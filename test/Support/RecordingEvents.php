@@ -34,8 +34,8 @@ final class RecordingEvents implements AgentEvents {
         $this->approvalSeconds[] = $seconds;
     }
 
-    public function workerFinished(int $parentRunId, int $workerRunId, string $model, string $status, float $seconds): void {
-        $this->events[] = 'worker:' . $parentRunId . ':' . $workerRunId . ':' . $status;
+    public function subagentFinished(int $parentRunId, int $subagentRunId, string $model, string $status, float $seconds): void {
+        $this->events[] = 'subagent:' . $parentRunId . ':' . $subagentRunId . ':' . $status;
     }
 
     public function runFinished(int $runId, string $status, ?string $reason, int $activeMs): void {

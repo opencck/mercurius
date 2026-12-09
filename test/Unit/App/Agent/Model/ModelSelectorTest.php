@@ -9,7 +9,7 @@ use Mercurius\Llm\ModelCatalog\ModelInfo;
 use OpenCCK\App\Agent\Model\ModelRoles;
 use OpenCCK\App\Agent\Model\ModelSelector;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
-use OpenCCK\App\Agent\Model\TaskProfile;
+use OpenCCK\App\Agent\Model\PartProfile;
 use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Test\Support\InMemoryModelStores;
 use Psr\Log\NullLogger;
@@ -61,7 +61,7 @@ final class ModelSelectorTest extends AsyncTestCase {
     public function testSimplePartGetsTheCheapestModel(): void {
         $this->standard();
 
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['text' => 2]), true, 7);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['text' => 2]), true, 7);
 
         self::assertSame('openrouter:a/unscored', (string) $model, 'all scores ≤ 3: an unscored cheap model is fine');
         self::assertSame('profile', $this->stores->decisions[0]->method);
@@ -74,7 +74,7 @@ final class ModelSelectorTest extends AsyncTestCase {
             self::model('a/cheap', 0.1, 0.6, [24.0, 71.0, 42.0]),
         );
 
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['text' => 2]), false, 7);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['text' => 2]), false, 7);
 
         self::assertSame('openrouter:a/cheap', (string) $model, 'the cheapest model draws: it is not a model of text');
     }
@@ -82,7 +82,7 @@ final class ModelSelectorTest extends AsyncTestCase {
     public function testAgencyNeedsAnAgenticModel(): void {
         $this->standard();
 
-        [$model, $reason] = $this->selector()->choose(TaskProfile::fromArray(['agency' => 8]), true, 7);
+        [$model, $reason] = $this->selector()->choose(PartProfile::fromArray(['agency' => 8]), true, 7);
 
         self::assertSame('openrouter:a/agent', (string) $model);
         self::assertStringContainsString('агентность', $reason);
@@ -91,8 +91,8 @@ final class ModelSelectorTest extends AsyncTestCase {
     public function testErrorCostRaisesTheBar(): void {
         $this->standard();
 
-        [$plain] = $this->selector()->choose(TaskProfile::fromArray(['reasoning' => 8]), true, null);
-        [$careful] = $this->selector()->choose(TaskProfile::fromArray(['reasoning' => 8, 'error_cost' => 10]), true, null);
+        [$plain] = $this->selector()->choose(PartProfile::fromArray(['reasoning' => 8]), true, null);
+        [$careful] = $this->selector()->choose(PartProfile::fromArray(['reasoning' => 8, 'error_cost' => 10]), true, null);
 
         self::assertSame('openrouter:a/mid', (string) $plain);
         self::assertSame('openrouter:a/top', (string) $careful);
@@ -101,7 +101,7 @@ final class ModelSelectorTest extends AsyncTestCase {
     public function testImagesNeedAVisionModel(): void {
         $this->standard();
 
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['images' => 7]), true, null);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['images' => 7]), true, null);
 
         self::assertSame('openrouter:a/mid', (string) $model);
     }
@@ -109,13 +109,13 @@ final class ModelSelectorTest extends AsyncTestCase {
     public function testLargeContextNeedsALargeWindow(): void {
         $this->catalog(self::model('a/small', 0.1, 0.2, [30.0, 70.0, 40.0], window: 32_000), self::model('a/large', 0.3, 0.9, [30.0, 70.0, 40.0], window: 1_000_000));
 
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['context' => 7]), true, null);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['context' => 7]), true, null);
 
         self::assertSame('openrouter:a/large', (string) $model);
     }
 
     public function testEmptyCatalogFallsBackToTheStrongRole(): void {
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['reasoning' => 9]), true, null);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['reasoning' => 9]), true, null);
 
         self::assertSame((string) $this->roles->model(ModelRole::STRONG), (string) $model);
         self::assertSame('fallback', $this->stores->decisions[0]->method);
@@ -125,8 +125,8 @@ final class ModelSelectorTest extends AsyncTestCase {
     public function testCatalogWithoutIndicesFallsBackForDemandingWork(): void {
         $this->catalog(self::model('a/one', 0.1, 0.2, null), self::model('a/two', 0.2, 0.4, null));
 
-        [$model, $reason] = $this->selector()->choose(TaskProfile::fromArray(['reasoning' => 7]), true, null);
-        [$simple] = $this->selector()->choose(TaskProfile::fromArray(['text' => 2]), true, null);
+        [$model, $reason] = $this->selector()->choose(PartProfile::fromArray(['reasoning' => 7]), true, null);
+        [$simple] = $this->selector()->choose(PartProfile::fromArray(['text' => 2]), true, null);
 
         self::assertSame((string) $this->roles->model(ModelRole::STRONG), (string) $model);
         self::assertStringContainsString('нет оценок', $reason);
@@ -136,7 +136,7 @@ final class ModelSelectorTest extends AsyncTestCase {
     public function testCostOfErrorAloneRaisesEveryAxis(): void {
         $this->standard();
 
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['error_cost' => 10]), true, null);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['error_cost' => 10]), true, null);
 
         self::assertNotSame('openrouter:a/unscored', (string) $model);
         self::assertNotSame('openrouter:a/tiny', (string) $model);
@@ -150,7 +150,7 @@ final class ModelSelectorTest extends AsyncTestCase {
             self::model('a/pro', 15.0, 120.0, [50.0, 80.0, 60.0]),
         );
 
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['reasoning' => 10]), true, null);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['reasoning' => 10]), true, null);
 
         self::assertSame('openrouter:' . $strong, (string) $model);
     }
@@ -159,7 +159,7 @@ final class ModelSelectorTest extends AsyncTestCase {
         // :batch is served only by the Batch API, :free has its own limits: neither fits an interactive run.
         $this->catalog(self::model('a/top:batch', 0.05, 0.1, [50.0, 80.0, 60.0]), self::model('a/top', 0.1, 0.2, [50.0, 80.0, 60.0]));
 
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['reasoning' => 8]), true, null);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['reasoning' => 8]), true, null);
 
         self::assertSame('openrouter:a/top', (string) $model);
     }
@@ -169,8 +169,8 @@ final class ModelSelectorTest extends AsyncTestCase {
         $this->standard();
         $this->stores->markToolReliable('openrouter', ['a/tiny', 'a/cheap', 'a/mid', 'a/agent', 'a/top', 'a/notools']);
 
-        [$withTools] = $this->selector()->choose(TaskProfile::fromArray(['text' => 2]), true, 7);
-        [$withoutTools] = $this->selector()->choose(TaskProfile::fromArray(['text' => 2]), false, 7);
+        [$withTools] = $this->selector()->choose(PartProfile::fromArray(['text' => 2]), true, 7);
+        [$withoutTools] = $this->selector()->choose(PartProfile::fromArray(['text' => 2]), false, 7);
 
         self::assertSame('openrouter:a/tiny', (string) $withTools, 'a/unscored failed the share of good tool calls');
         self::assertContains((string) $withoutTools, ['openrouter:a/unscored', 'openrouter:a/notools'], 'a part without tools does not care');
@@ -195,7 +195,7 @@ final class ModelSelectorTest extends AsyncTestCase {
         };
         $selector = new ModelSelector($this->stores, $this->roles, $this->stores, new NullLogger(), $reliability);
 
-        [$model, $reason] = $selector->choose(TaskProfile::fromArray(['agency' => 8]), true, null);
+        [$model, $reason] = $selector->choose(PartProfile::fromArray(['agency' => 8]), true, null);
 
         // The bar stays where a/agent set it; the next model over it is a/top.
         self::assertSame('openrouter:a/top', (string) $model);
@@ -208,8 +208,8 @@ final class ModelSelectorTest extends AsyncTestCase {
         $roles = new ModelRoles($this->stores, $this->stores, ['openrouter', 'openai']);
         $selector = new ModelSelector($this->stores, $roles, $this->stores, new NullLogger());
 
-        [$model] = $selector->choose(TaskProfile::fromArray(['agency' => 8]), true, null);
-        [$without] = $this->selector()->choose(TaskProfile::fromArray(['agency' => 8]), true, null);
+        [$model] = $selector->choose(PartProfile::fromArray(['agency' => 8]), true, null);
+        [$without] = $this->selector()->choose(PartProfile::fromArray(['agency' => 8]), true, null);
 
         self::assertSame('openai:gpt-cheaper', (string) $model);
         self::assertStringStartsWith('openrouter:', (string) $without, 'no key, no OpenAI models');
@@ -228,7 +228,7 @@ final class ModelSelectorTest extends AsyncTestCase {
         $roles->seed();
         $roles->useRegistry($registry);
 
-        [$model] = (new ModelSelector($this->stores, $roles, $this->stores, new NullLogger()))->choose(TaskProfile::fromArray(['text' => 5]), true, null);
+        [$model] = (new ModelSelector($this->stores, $roles, $this->stores, new NullLogger()))->choose(PartProfile::fromArray(['text' => 5]), true, null);
 
         self::assertSame('peer-north:openrouter:a/cheap', (string) $model);
     }
@@ -238,7 +238,7 @@ final class ModelSelectorTest extends AsyncTestCase {
         $this->stores->replace('openai', [self::model('gpt-x', 0.1, 0.2, [40.0, 70.0, 50.0])]);
         $roles = new ModelRoles($this->stores, $this->stores, ['openrouter', 'openai']);
 
-        [$model] = (new ModelSelector($this->stores, $roles, $this->stores, new NullLogger()))->choose(TaskProfile::fromArray(['text' => 5]), true, null);
+        [$model] = (new ModelSelector($this->stores, $roles, $this->stores, new NullLogger()))->choose(PartProfile::fromArray(['text' => 5]), true, null);
 
         self::assertSame('openai:gpt-x', (string) $model);
     }
@@ -256,8 +256,8 @@ final class ModelSelectorTest extends AsyncTestCase {
         };
         $selector = new ModelSelector($this->stores, $this->roles, $this->stores, new NullLogger(), $reliability);
 
-        [$calm] = $selector->choose(TaskProfile::fromArray(['text' => 2]), true, null);
-        [$urgent, $reason] = $selector->choose(TaskProfile::fromArray(['text' => 2, 'urgency' => 8]), true, null);
+        [$calm] = $selector->choose(PartProfile::fromArray(['text' => 2]), true, null);
+        [$urgent, $reason] = $selector->choose(PartProfile::fromArray(['text' => 2, 'urgency' => 8]), true, null);
 
         self::assertSame('openrouter:a/unscored', (string) $calm, 'not urgent: the cheapest');
         self::assertNotSame('openrouter:a/unscored', (string) $urgent);
@@ -267,7 +267,7 @@ final class ModelSelectorTest extends AsyncTestCase {
     public function testZeroPricedModelIsSkipped(): void {
         $this->catalog(self::model('a/promo', 0.0, 0.0, [50.0, 80.0, 60.0]), self::model('a/paid', 0.1, 0.2, [30.0, 70.0, 40.0]));
 
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['text' => 2]), true, null);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['text' => 2]), true, null);
 
         self::assertSame('openrouter:a/paid', (string) $model);
     }
@@ -275,13 +275,13 @@ final class ModelSelectorTest extends AsyncTestCase {
     public function testEscalationRaisesTheRequirements(): void {
         $this->standard();
 
-        [$model] = $this->selector()->choose(TaskProfile::fromArray(['reasoning' => 8]), true, null, raise: 2);
+        [$model] = $this->selector()->choose(PartProfile::fromArray(['reasoning' => 8]), true, null, raise: 2);
 
         self::assertSame('openrouter:a/top', (string) $model);
     }
 
     public function testProfileIsClampedAndUnknownAxesIgnored(): void {
-        $profile = TaskProfile::fromArray(['code' => 42, 'reasoning' => -3, 'magic' => 9, 'text' => 'много']);
+        $profile = PartProfile::fromArray(['code' => 42, 'reasoning' => -3, 'magic' => 9, 'text' => 'много']);
 
         self::assertSame(10, $profile->score('code'));
         self::assertSame(1, $profile->score('reasoning'));
@@ -289,7 +289,7 @@ final class ModelSelectorTest extends AsyncTestCase {
     }
 
     public function testScoresAcceptNumbersInAnyForm(): void {
-        $profile = TaskProfile::fromArray(['code' => '7', 'reasoning' => 6.6, 'agency' => 5.0]);
+        $profile = PartProfile::fromArray(['code' => '7', 'reasoning' => 6.6, 'agency' => 5.0]);
 
         self::assertSame(7, $profile->score('code'));
         self::assertSame(7, $profile->score('reasoning'));
@@ -297,8 +297,8 @@ final class ModelSelectorTest extends AsyncTestCase {
     }
 
     public function testOnlyCapabilitiesMakeAProfileDemanding(): void {
-        self::assertFalse(TaskProfile::fromArray([])->demanding());
-        self::assertFalse(TaskProfile::fromArray(['error_cost' => 10, 'urgency' => 9])->demanding());
-        self::assertTrue(TaskProfile::fromArray(['images' => 6])->demanding());
+        self::assertFalse(PartProfile::fromArray([])->demanding());
+        self::assertFalse(PartProfile::fromArray(['error_cost' => 10, 'urgency' => 9])->demanding());
+        self::assertTrue(PartProfile::fromArray(['images' => 6])->demanding());
     }
 }

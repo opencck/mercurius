@@ -51,11 +51,5 @@
         "skills/context-compact": 4,
         "skills/memory-file": 4,
         "skills/skill-creator": 6
-    },
-    "G-11": {
-        "": 384,
-        "packages/i18n": 42,
-        "packages/todo": 1,
-        "services/media-video": 1
     }
 }

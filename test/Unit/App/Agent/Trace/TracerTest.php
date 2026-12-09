@@ -136,17 +136,17 @@ final class TracerTest extends AsyncTestCase {
         self::assertSame(TraceSpan::OK, $this->traces->spans($final->id)[0]->status);
     }
 
-    public function testAWorkerIsAStepOfItsOrchestrator(): void {
-        // spec: brief/operations.md#шаги-и-хранение — nested traces: a worker step points at the worker's run
+    public function testASubagentIsAStepOfItsOrchestrator(): void {
+        // spec: brief/operations.md#шаги-и-хранение — nested traces: a subagent step points at the subagent's run
         $orchestrator = $this->execute(new ScriptedLlm([self::priced('готово')]));
         $tracer = new Tracer($this->traces, $this->catalog, new NullLogger());
 
-        $tracer->workerFinished($orchestrator->id, 77, 'openrouter:x/worker', 'done', 2.5);
+        $tracer->subagentFinished($orchestrator->id, 77, 'openrouter:x/subagent', 'done', 2.5);
         $tracer->idle();
 
-        $worker = array_values(array_filter($this->traces->spans($orchestrator->id), static fn(TraceSpan $s): bool => $s->kind === TraceSpan::WORKER))[0] ?? null;
-        self::assertNotNull($worker);
-        self::assertSame(['#77', 2500, TraceSpan::OK, 77], [$worker->name, $worker->durationMs, $worker->status, $worker->attrs['run'] ?? null]);
+        $subagent = array_values(array_filter($this->traces->spans($orchestrator->id), static fn(TraceSpan $s): bool => $s->kind === TraceSpan::SUBAGENT))[0] ?? null;
+        self::assertNotNull($subagent);
+        self::assertSame(['#77', 2500, TraceSpan::OK, 77], [$subagent->name, $subagent->durationMs, $subagent->status, $subagent->attrs['run'] ?? null]);
     }
 
     public function testEstimatedCostFromTheCatalog(): void {

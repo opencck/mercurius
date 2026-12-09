@@ -8,7 +8,7 @@ use OpenCCK\Domain\Agent\EpisodeMessage;
 use OpenCCK\Domain\Agent\HistoryScope;
 
 /**
- * Past conversations as episodes: the messages themselves, searched by words. Workers' conversations and tool
+ * Past conversations as episodes: the messages themselves, searched by words. Subagents' conversations and tool
  * results are not searched.
  *
  * spec: brief/memory.md#как-сделано-эпизоды-и-поиск — layer 6

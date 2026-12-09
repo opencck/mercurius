@@ -19,7 +19,7 @@ use OpenCCK\Infrastructure\Logger\LoggerFactory;
 use Revolt\EventLoop;
 
 Dotenv::createImmutable(PATH_ROOT)->safeLoad();
-// spec: brief/architecture.md#как-сделано-каркас — files on a wide pool of workers, cycles collected on a timer
+// spec: brief/architecture.md#как-сделано-каркас — files on a wide pool of subagents, cycles collected on a timer
 \OpenCCK\Infrastructure\Host\LocalFiles::install();
 // spec: brief/operations.md#язык-агента — the memory package takes its texts from the agent's catalogs
 \Mercurius\Memory\Texts::translateWith(static fn(string $key): string => \Mercurius\I18n\t($key));

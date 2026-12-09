@@ -9,7 +9,7 @@ use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\MessageHandler;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\ApprovalService;
-use OpenCCK\App\Agent\RunScheduler;
+use OpenCCK\App\Agent\RunQueue;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Member;
@@ -46,7 +46,7 @@ final class ChatService implements MessageHandler {
     public function __construct(
         private readonly SenderResolver $senderResolver,
         private readonly ConversationRepository $conversations,
-        private readonly RunScheduler $scheduler,
+        private readonly RunQueue $scheduler,
         private readonly Messenger $messenger,
         private readonly ?ApprovalService $approvals = null,
         private readonly ?TraceReports $reports = null,

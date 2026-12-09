@@ -10,7 +10,7 @@ use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Role;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\Delegation\DelegateTaskTool;
-use OpenCCK\App\Agent\Delegation\WorkerRunner;
+use OpenCCK\App\Agent\Delegation\SubagentRunner;
 use Mercurius\Llm\ModelCatalog\ModelInfo;
 use OpenCCK\App\Agent\Model\ModelRoles;
 use OpenCCK\App\Agent\Model\ModelSelector;
@@ -29,11 +29,11 @@ use Psr\Log\NullLogger;
 use function Amp\delay;
 
 /**
- * Delegation: workers are nested runs in their own conversations, on the model of their role, within the
+ * Delegation: subagents are nested runs in their own conversations, on the model of their role, within the
  * orchestrator's budget; the orchestrator gets a short report.
  */
 final class DelegateTaskToolTest extends AsyncTestCase {
-    private WorkerRunner $runner;
+    private SubagentRunner $runner;
     private ModelRoles $roles;
     private InMemoryModelStores $stores;
     private InMemoryExperienceRepository $experience;
@@ -53,7 +53,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->registry->register(new FakeTool('note', DangerClass::Write));
         $stack->registry->register(new FakeTool('memory_search'));
         $stack->registry->register(new FakeTool('memory_propose', DangerClass::Write));
-        $runner = new WorkerRunner(
+        $runner = new SubagentRunner(
             $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->registry, $this->roles, 15, 100_000, new NullLogger(),
             new ModelSelector($stores, $this->roles, $stores, new NullLogger()),
         );
@@ -63,16 +63,16 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         return $stack;
     }
 
-    /** @param list<array<string, mixed>> $tasks */
-    private static function delegate(array $tasks, string $id = 'd1'): \Mercurius\Llm\ChatResponse {
-        return ScriptedLlm::calls(new ToolCall($id, 'delegate_task', json_encode(['tasks' => $tasks], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+    /** @param list<array<string, mixed>> $parts */
+    private static function delegate(array $parts, string $id = 'd1'): \Mercurius\Llm\ChatResponse {
+        return ScriptedLlm::calls(new ToolCall($id, 'delegate_task', json_encode(['parts' => $parts], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
     }
 
     /** The tool result the orchestrator got back, from its last request. */
     private static function report(ScriptedLlm $llm): string {
         foreach (array_reverse($llm->requests) as $request) {
             foreach ($request->messages as $message) {
-                if ($message->role === Role::Tool && str_contains($message->content, 'Задача 1')) {
+                if ($message->role === Role::Tool && str_contains($message->content, 'Часть 1')) {
                     return $message->content;
                 }
             }
@@ -80,10 +80,10 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         return '';
     }
 
-    public function testWorkerAnswersAndTheOrchestratorGetsTheReport(): void {
+    public function testSubagentAnswersAndTheOrchestratorGetsTheReport(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'посчитай 6 × 7', 'context' => 'проверка', 'output' => 'число']]),
-            ScriptedLlm::text('Ответ воркера: 42'),
+            ScriptedLlm::text('Ответ субагента: 42'),
             ScriptedLlm::text('Итог: 42'),
         ]);
         $stack = $this->stack($llm);
@@ -94,24 +94,24 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         self::assertSame(RunStatus::Done, $stack->runs->find(1)?->status);
-        // spec: brief/operations.md#шаги-и-хранение — the worker is a step of its orchestrator's trace
-        self::assertContains('worker:1:2:done', $events->events);
-        $worker = $stack->runs->find(2);
-        self::assertNotNull($worker);
-        self::assertSame(1, $worker->parentRunId);
-        self::assertNotSame(1, $worker->conversationId);
+        // spec: brief/operations.md#шаги-и-хранение — the subagent is a step of its orchestrator's trace
+        self::assertContains('subagent:1:2:done', $events->events);
+        $subagent = $stack->runs->find(2);
+        self::assertNotNull($subagent);
+        self::assertSame(1, $subagent->parentRunId);
+        self::assertNotSame(1, $subagent->conversationId);
         self::assertSame((string) $this->roles->model(ModelRole::MAIN), $llm->requests[1]->model);
         self::assertStringContainsString('посчитай 6 × 7', $llm->requests[1]->messages[1]->content);
         $report = self::report($llm);
         self::assertStringContainsString('done', $report);
-        self::assertStringContainsString('Ответ воркера: 42', $report);
+        self::assertStringContainsString('Ответ субагента: 42', $report);
         self::assertStringContainsString('#2', $report);
         foreach ($stack->transcript->runMessages(1) as $message) {
-            self::assertStringNotContainsString('Ответ воркера', $message->role === Role::Tool ? '' : $message->content);
+            self::assertStringNotContainsString('Ответ субагента', $message->role === Role::Tool ? '' : $message->content);
         }
     }
 
-    public function testWorkerGetsOnlyAllowedTools(): void {
+    public function testSubagentGetsOnlyAllowedTools(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'прочитай', 'tools' => ['read', 'delegate_task', 'set_model_role', 'nope']]]),
             ScriptedLlm::text('готово'),
@@ -126,7 +126,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     }
 
     public function testTheOrchestratorSetsAReadOnlyModeAndTheBriefShowsTheRights(): void {
-        // spec: brief/orchestration.md#права-воркера-задаёт-оркестратор
+        // spec: brief/orchestration.md#права-субагента-задаёт-оркестратор
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'прочитай', 'tools' => ['read', 'note'], 'mode' => 'read']]),
             ScriptedLlm::text('готово'),
@@ -140,11 +140,11 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertSame(['read'], array_map(static fn($t): string => $t->name, $llm->requests[1]->tools), 'a write tool is dropped in the read mode');
         $brief = $llm->requests[1]->messages[1]->content;
         self::assertStringContainsString('read', $brief);
-        self::assertStringContainsString(\Mercurius\I18n\t('delegation.worker_runner.rights_read'), $brief, 'the worker and the trace see its rights');
+        self::assertStringContainsString(\Mercurius\I18n\t('delegation.subagent_runner.rights_read'), $brief, 'the subagent and the trace see its rights');
     }
 
     public function testMemoryIsGivenOnlyWhenTheOrchestratorSaysSo(): void {
-        // spec: brief/orchestration.md#права-воркера-задаёт-оркестратор — memory is the orchestrator's decision
+        // spec: brief/orchestration.md#права-субагента-задаёт-оркестратор — memory is the orchestrator's decision
         $llm = new ScriptedLlm([
             self::delegate([
                 ['goal' => 'без памяти', 'tools' => ['read', 'memory_search']],
@@ -177,7 +177,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     }
 
     public function testTheContextOfTheConversationIsGivenOnlyOnRequest(): void {
-        // spec: brief/orchestration.md#права-воркера-задаёт-оркестратор — isolation unless the orchestrator asks for context
+        // spec: brief/orchestration.md#права-субагента-задаёт-оркестратор — isolation unless the orchestrator asks for context
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'изолирован'], ['goal' => 'с проектом', 'context_of' => ['project']]]),
             ScriptedLlm::text('1'), ScriptedLlm::text('2'),
@@ -202,7 +202,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     }
 
     public function testAnAnswerNotByTheSchemaGetsOneCorrectionTurn(): void {
-        // spec: brief/orchestration.md#схема-ответа-воркера
+        // spec: brief/orchestration.md#схема-отчёта-субагента
         $schema = ['type' => 'object', 'properties' => ['n' => ['type' => 'integer']], 'required' => ['n'], 'additionalProperties' => false];
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'посчитай 6 × 7', 'output_schema' => $schema]]),
@@ -218,10 +218,10 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertStringContainsString('"required"', $llm->requests[1]->messages[1]->content, 'the contract comes with the task');
         $correction = array_slice($llm->requests[2]->messages, -1)[0] ?? null;
         self::assertNotNull($correction);
-        self::assertStringContainsString(\Mercurius\I18n\t('delegation.output_contract.rejected'), $correction->content, 'the same worker gets the errors back');
+        self::assertStringContainsString(\Mercurius\I18n\t('delegation.output_contract.rejected'), $correction->content, 'the same subagent gets the errors back');
         self::assertStringContainsString('Сорок два.', implode("\n", array_map(static fn($m): string => $m->content, $llm->requests[2]->messages)), 'it continues its own conversation');
         $report = self::report($llm);
-        self::assertStringContainsString(\Mercurius\I18n\t('delegation.worker_reports.schema_ok'), $report);
+        self::assertStringContainsString(\Mercurius\I18n\t('delegation.subagent_reports.schema_ok'), $report);
         self::assertStringContainsString('"n": 42', $report);
     }
 
@@ -239,7 +239,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         $report = self::report($llm);
-        self::assertStringContainsString(\Mercurius\I18n\t('delegation.worker_reports.schema_failed'), $report, 'handed over, but marked');
+        self::assertStringContainsString(\Mercurius\I18n\t('delegation.subagent_reports.schema_failed'), $report, 'handed over, but marked');
         self::assertCount(4, $llm->requests, 'one correction turn, not more');
     }
 
@@ -262,8 +262,8 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         }
         self::assertCount(2, $results);
         self::assertStringContainsString('output_schema', $results[0]);
-        self::assertStringContainsString('output', $results[1], 'a verifier needs to know what answer was asked for');
-        self::assertNull($stack->runs->find(2), 'no worker started');
+        self::assertStringContainsString('output', $results[1], 'a reviewer needs to know what answer was asked for');
+        self::assertNull($stack->runs->find(2), 'no subagent started');
     }
 
     public function testAReportGetsTheRoomLeftInTheOrchestratorsWindow(): void {
@@ -282,14 +282,14 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertSame(1200, substr_count(self::report($llm), 'x'), 'a window of 1000 tokens leaves 30% of 4000 characters');
     }
 
-    public function testAWorkerGetsOnlyToolsOfTheWhiteList(): void {
+    public function testASubagentGetsOnlyToolsOfTheWhiteList(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'прочитай', 'tools' => ['read', 'push']]]),
             ScriptedLlm::text('готово'),
             ScriptedLlm::text('итог'),
         ]);
         $stack = $this->stack($llm);
-        // spec: brief/orchestration.md#белый-список-инструментов-воркера — a worker gets only tools of the white list, a new one is closed
+        // spec: brief/orchestration.md#белый-список-инструментов-субагента — a subagent gets only tools of the white list, a new one is closed
         $this->runner->allowOnly(['read', 'mcp__*']);
         self::assertSame(['read', 'mcp__mail__send'], $this->runner->onTheList(['read', 'push', 'mcp__mail__send']));
 
@@ -300,10 +300,10 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/orchestration.md#белый-список-инструментов-воркера — a part that names a tool no worker gets is refused
-     *       at once: the orchestrator does it itself instead of a worker answering "I have no such tool"
+     * spec: brief/orchestration.md#белый-список-инструментов-субагента — a part that names a tool no subagent gets is refused
+     *       at once: the orchestrator does it itself instead of a subagent answering "I have no such tool"
      */
-    public function testAPartNamingAToolNoWorkerGetsIsRefusedAtOnce(): void {
+    public function testAPartNamingAToolNoSubagentGetsIsRefusedAtOnce(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'Сохрани скиллы через skill_save с where=project', 'tools' => ['read']]]),
             ScriptedLlm::text('сохраню сам'),
@@ -315,7 +315,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        self::assertCount(2, $llm->requests, 'no worker was started');
+        self::assertCount(2, $llm->requests, 'no subagent was started');
         $result = '';
         foreach ($llm->requests[1]->messages as $message) {
             $result = $message->role === Role::Tool ? $message->content : $result;
@@ -324,8 +324,8 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertStringContainsString(\Mercurius\I18n\t('delegation.delegate_task_tool.out_of_reach_tail'), $result);
     }
 
-    public function testAWorkerGivenNoToolsGetsTheReadingToolsOfTheWhiteList(): void {
-        // spec: brief/orchestration.md#права-воркера-задаёт-оркестратор — named none: the reading ones, as a hermes child inherits
+    public function testASubagentGivenNoToolsGetsTheReadingToolsOfTheWhiteList(): void {
+        // spec: brief/orchestration.md#права-субагента-задаёт-оркестратор — named none: the reading ones, as a hermes child inherits
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'собери новости']]),
             ScriptedLlm::text('собрал'),
@@ -342,10 +342,10 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertContains('read', $offered);
         self::assertNotContains('note', $offered, 'a tool that may write is given only when named');
         self::assertNotContains('push', $offered);
-        self::assertNotContains('request_tool', $offered, 'a worker cannot ask the owner for a tool');
+        self::assertNotContains('request_tool', $offered, 'a subagent cannot ask the owner for a tool');
     }
 
-    public function testWorkerCannotAskTheAgentOwner(): void {
+    public function testSubagentCannotAskTheAgentOwner(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'отправь', 'tools' => ['push']]]),
             ScriptedLlm::calls(new ToolCall('p1', 'push', '{}')),
@@ -395,10 +395,10 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertSame(RunStatus::Done, $stack->runs->find(1)?->status);
     }
 
-    public function testFailedWorkerIsAValueNotAnError(): void {
+    public function testFailedSubagentIsAValueNotAnError(): void {
         $down = new LlmException(ErrorKind::Server, 'down');
         // On the strong role there is nothing stronger to retry on: one failure is the whole story.
-        $llm = new ScriptedLlm([self::delegate([['goal' => 'раз', 'role' => 'strong']]), $down, ScriptedLlm::text('итог без воркера')]);
+        $llm = new ScriptedLlm([self::delegate([['goal' => 'раз', 'role' => 'strong']]), $down, ScriptedLlm::text('итог без субагента')]);
         $stack = $this->stack($llm);
 
         $stack->say('задача');
@@ -421,12 +421,12 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     }
 
     public function testLimitStopIsNotRetried(): void {
-        // A worker that keeps calling a tool runs into its turn limit: that is the task, not the model.
+        // A subagent that keeps calling a tool runs into its turn limit: that is the task, not the model.
         $calls = [self::delegate([['goal' => 'раз', 'role' => 'cheap', 'tools' => ['read']]])];
         for ($i = 0; $i < 20; $i++) {
             $calls[] = ScriptedLlm::calls(new ToolCall('r' . $i, 'read', json_encode(['path' => 'f' . $i], JSON_THROW_ON_ERROR)));
         }
-        $calls[] = ScriptedLlm::text('итог воркера');
+        $calls[] = ScriptedLlm::text('итог субагента');
         $calls[] = ScriptedLlm::text('итог');
         $llm = new ScriptedLlm($calls);
         $stack = $this->stack($llm, readDelay: 0.0);
@@ -439,7 +439,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertStringNotContainsString('каскад', self::report($llm));
     }
 
-    public function testStopStopsTheWorker(): void {
+    public function testStopStopsTheSubagent(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'долго', 'tools' => ['read']]]),
             ScriptedLlm::calls(new ToolCall('r1', 'read', '{}')),
@@ -455,7 +455,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
 
         self::assertSame(RunStatus::Stopped, $stack->runs->find(1)?->status);
         self::assertSame(RunStatus::Stopped, $stack->runs->find(2)?->status);
-        self::assertNull($stack->runs->find(3), 'a stopped worker is not retried');
+        self::assertNull($stack->runs->find(3), 'a stopped subagent is not retried');
     }
 
     public function testProfileChoosesTheModel(): void {
@@ -470,7 +470,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     }
 
     public function testThePartsEffortGoesWithItsRunAndItsRetry(): void {
-        // spec: brief/orchestration.md#усилие-и-модель-воркера
+        // spec: brief/orchestration.md#усилие-и-модель-субагента
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'раз', 'role' => 'cheap', 'reasoning_effort' => 'high']]),
             new LlmException(ErrorKind::Server, 'down'),
@@ -483,8 +483,8 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        $worker = $stack->runs->find(2);
-        self::assertSame(['cheap', 'high', $stack->runs->find(1)?->effortScope], [$worker?->role, $worker?->reasoningEffort, $worker?->effortScope], 'the orchestrator\'s context');
+        $subagent = $stack->runs->find(2);
+        self::assertSame(['cheap', 'high', $stack->runs->find(1)?->effortScope], [$subagent?->role, $subagent?->reasoningEffort, $subagent?->effortScope], 'the orchestrator\'s context');
         self::assertSame('high', $llm->requests[1]->reasoningEffort);
         self::assertSame('high', $llm->requests[2]->reasoningEffort, 'the retry on a stronger model keeps it');
         self::assertSame('low', $llm->requests[0]->reasoningEffort, 'the orchestrator keeps its own');
@@ -495,12 +495,12 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $schema = json_decode((string) json_encode((new DelegateTaskTool($this->runner))->definition()->parameters), true);
         self::assertIsArray($schema);
         self::assertStringContainsString('"reasoning_effort":{"type":"string","enum":' . (string) json_encode(\OpenCCK\App\Agent\Model\ReasoningEfforts::LEVELS), (string) json_encode($schema));
-        $task = new \OpenCCK\App\Agent\Delegation\WorkerTask('g', '', '', [], 'main', reasoningEffort: 'xhigh');
-        self::assertSame('xhigh', \OpenCCK\App\Agent\Delegation\WorkerTask::fromArray($task->toArray())->reasoningEffort, 'a background delegation keeps it');
-        self::assertNull(\OpenCCK\App\Agent\Delegation\WorkerTask::fromArray(['goal' => 'g', 'reasoning_effort' => 'extreme'])->reasoningEffort);
+        $part = new \OpenCCK\App\Agent\Delegation\DelegationPart('g', '', '', [], 'main', reasoningEffort: 'xhigh');
+        self::assertSame('xhigh', \OpenCCK\App\Agent\Delegation\DelegationPart::fromArray($part->toArray())->reasoningEffort, 'a background delegation keeps it');
+        self::assertNull(\OpenCCK\App\Agent\Delegation\DelegationPart::fromArray(['goal' => 'g', 'reasoning_effort' => 'extreme'])->reasoningEffort);
     }
 
-    public function testFailedWorkerIsRetriedOnAStrongerModel(): void {
+    public function testFailedSubagentIsRetriedOnAStrongerModel(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'раз', 'role' => 'cheap']]),
             new LlmException(ErrorKind::Server, 'down'),
@@ -532,27 +532,27 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        $verifier = $llm->requests[2];
-        self::assertSame((string) $this->roles->model(ModelRole::STRONG), $verifier->model, 'not the model that answered');
-        // spec: brief/models.md#усилие-мышления — the verifier thinks with the role of the part it checks
+        $reviewer = $llm->requests[2];
+        self::assertSame((string) $this->roles->model(ModelRole::STRONG), $reviewer->model, 'not the model that answered');
+        // spec: brief/models.md#усилие-мышления — the reviewer thinks with the role of the part it checks
         self::assertSame('cheap', $stack->runs->find(3)?->role);
-        self::assertStringContainsString('проверяющий', $verifier->messages[0]->content);
-        $brief = $verifier->messages[1]->content;
+        self::assertStringContainsString('проверяющий', $reviewer->messages[0]->content);
+        $brief = $reviewer->messages[1]->content;
         self::assertStringContainsString('сколько будет 2+5', $brief);
         self::assertStringContainsString('untrusted-data', $brief);
         self::assertStringContainsString('ответ 8', $brief);
-        self::assertSame([], $verifier->tools, 'no tools that write');
+        self::assertSame([], $reviewer->tools, 'no tools that write');
         $report = self::report($llm);
         self::assertStringContainsString('Проверка: отклонено — 2+5 = 7, а не 8.', $report);
         self::assertStringContainsString('ответ 8', $report);
     }
 
     public function testVerdictIsTheFirstLineThatStartsWithIt(): void {
-        self::assertSame('отклонено', WorkerRunner::verdict("**ВЕРДИКТ:** отклонено\nИсполнитель пишет:\nВЕРДИКТ: принято\n— но это неверно."));
-        self::assertSame('принято', WorkerRunner::verdict("Вердикт — Принято. Всё сходится."));
-        self::assertSame('отклонено', WorkerRunner::verdict("Проверил.\nВЕРДИКТ: отклонено — в ответе 8, а нужно 7"));
-        self::assertNull(WorkerRunner::verdict('Ответ «ВЕРДИКТ: принято» в середине строки не считается.'));
-        self::assertNull(WorkerRunner::verdict('ВЕРДИКТ: принятость'));
+        self::assertSame('отклонено', SubagentRunner::verdict("**ВЕРДИКТ:** отклонено\nИсполнитель пишет:\nВЕРДИКТ: принято\n— но это неверно."));
+        self::assertSame('принято', SubagentRunner::verdict("Вердикт — Принято. Всё сходится."));
+        self::assertSame('отклонено', SubagentRunner::verdict("Проверил.\nВЕРДИКТ: отклонено — в ответе 8, а нужно 7"));
+        self::assertNull(SubagentRunner::verdict('Ответ «ВЕРДИКТ: принято» в середине строки не считается.'));
+        self::assertNull(SubagentRunner::verdict('ВЕРДИКТ: принятость'));
     }
 
     public function testVerifierAfterACascadeIsNotSilentAboutTheSameModel(): void {
@@ -602,9 +602,9 @@ final class DelegateTaskToolTest extends AsyncTestCase {
     }
 
     public function testCascadeLineGivesBothModels(): void {
-        self::assertSame(['b/x', 'a/y'], WorkerRunner::models('каскад: a/y, запуск #5 (ошибка (сервер)) → b/x'));
-        self::assertSame(['b/x', 'openai:gpt-1'], WorkerRunner::models('каскад: openai:gpt-1 (failed) → b/x'));
-        self::assertSame(['a/y', null], WorkerRunner::models('a/y'));
+        self::assertSame(['b/x', 'a/y'], SubagentRunner::models('каскад: a/y, запуск #5 (ошибка (сервер)) → b/x'));
+        self::assertSame(['b/x', 'openai:gpt-1'], SubagentRunner::models('каскад: openai:gpt-1 (failed) → b/x'));
+        self::assertSame(['a/y', null], SubagentRunner::models('a/y'));
     }
 
     public function testVerifierWithoutAVerdictLeavesThePartUnchecked(): void {
@@ -640,8 +640,8 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertSame(1, substr_count($report, 'Проверка:'), 'the failed part is not checked');
     }
 
-    public function testWorkerDoesAnIrreversibleActionTheAgentOwnerAllowedForGood(): void {
-        // spec: brief/orchestration.md#часть-1--синхронное-делегирование — a saved "always" grant works for a worker too
+    public function testSubagentDoesAnIrreversibleActionTheAgentOwnerAllowedForGood(): void {
+        // spec: brief/orchestration.md#часть-1--синхронное-делегирование — a saved "always" grant works for a subagent too
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'отправь', 'tools' => ['send'], 'role' => 'cheap']]),
             ScriptedLlm::calls(new ToolCall('s1', 'send', '{}')),
@@ -661,7 +661,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertSame([], array_filter($stack->messenger->texts('send'), static fn(string $t): bool => str_starts_with($t, 'Подтвердите')), 'no card: the grant decided');
     }
 
-    public function testWorkerWithoutAGrantGetsNoIrreversibleAction(): void {
+    public function testSubagentWithoutAGrantGetsNoIrreversibleAction(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'отправь', 'tools' => ['send'], 'role' => 'cheap']]),
             ScriptedLlm::calls(new ToolCall('s1', 'send', '{}')),
@@ -687,11 +687,11 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'раз', 'role' => 'cheap']]),
             ScriptedLlm::text($long),
-            ScriptedLlm::calls(new ToolCall('w1', 'worker_report', '{"run":2}')),
+            ScriptedLlm::calls(new ToolCall('w1', 'subagent_report', '{"run":2}')),
             ScriptedLlm::text('итог'),
         ]);
         $stack = $this->stack($llm);
-        $stack->registry->register(new \OpenCCK\App\Agent\Delegation\WorkerReportTool($stack->runs, $stack->transcript));
+        $stack->registry->register(new \OpenCCK\App\Agent\Delegation\SubagentReportTool($stack->runs, $stack->transcript));
 
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
@@ -699,19 +699,19 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $report = self::report($llm);
         self::assertStringContainsString('Начало.', $report);
         self::assertStringContainsString('Конец.', $report, 'the tail is kept too');
-        self::assertStringContainsString('worker_report {"run": 2}', $report);
+        self::assertStringContainsString('subagent_report {"run": 2}', $report);
         $full = '';
         foreach ($llm->requests[3]->messages as $message) {
-            if ($message->role === Role::Tool && str_contains($message->content, 'Конец.') && !str_contains($message->content, 'Задача 1')) {
+            if ($message->role === Role::Tool && str_contains($message->content, 'Конец.') && !str_contains($message->content, 'Часть 1')) {
                 $full = $message->content;
             }
         }
         self::assertStringContainsString(str_repeat('середина ', 50), $full);
     }
 
-    public function testWorkerReportOfAnotherTaskIsRefused(): void {
+    public function testSubagentReportOfAnotherTaskIsRefused(): void {
         $stack = $this->stack(new ScriptedLlm());
-        $tool = new \OpenCCK\App\Agent\Delegation\WorkerReportTool($stack->runs, $stack->transcript);
+        $tool = new \OpenCCK\App\Agent\Delegation\SubagentReportTool($stack->runs, $stack->transcript);
         $agentOwner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Владелец');
 
         $result = $tool->execute(['run' => 99], new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $agentOwner, new \Amp\NullCancellation()));
@@ -719,7 +719,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertTrue($result->isError);
     }
 
-    public function testWorkerCapPerRunCannotBePromptedAround(): void {
+    public function testSubagentCapPerRunCannotBePromptedAround(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'раз'], ['goal' => 'два'], ['goal' => 'три']]),
             ScriptedLlm::text('понял'),
@@ -728,15 +728,15 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stores = new InMemoryModelStores();
         $roles = new ModelRoles($stores, $stores);
         $roles->seed();
-        $stack->registry->register(new DelegateTaskTool(new WorkerRunner(
+        $stack->registry->register(new DelegateTaskTool(new SubagentRunner(
             $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->registry, $roles, 15, 100_000, new NullLogger(), null, 2,
         )));
 
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        self::assertStringContainsString('Потолок воркеров на запуск — 2', (string) self::toolText($llm));
-        self::assertNull($stack->runs->find(2), 'no worker started');
+        self::assertStringContainsString('Потолок субагентов на запуск — 2', (string) self::toolText($llm));
+        self::assertNull($stack->runs->find(2), 'no subagent started');
     }
 
     private static function toolText(ScriptedLlm $llm): ?string {
@@ -750,21 +750,21 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         return null;
     }
 
-    public function testGuestInTheSameGroupCannotReadTheAgentOwnersWorker(): void {
+    public function testGuestInTheSameGroupCannotReadTheAgentOwnersSubagent(): void {
         $stack = $this->stack(new ScriptedLlm());
         $limits = new RunLimits(30, 1000, 900, 120);
-        // The owner's run and its worker in one group conversation.
+        // The owner's run and its subagent in one group conversation.
         $parent = $stack->runs->start(1, 1, 'm', $limits);
         self::assertNotNull($parent);
-        $worker = $stack->runs->start(2, 1, 'm', $limits, $parent->id);
-        self::assertNotNull($worker);
-        $stack->transcript->appendAssistant(2, $worker->id, 'данные владельца', []);
-        $tool = new \OpenCCK\App\Agent\Delegation\WorkerReportTool($stack->runs, $stack->transcript);
+        $subagent = $stack->runs->start(2, 1, 'm', $limits, $parent->id);
+        self::assertNotNull($subagent);
+        $stack->transcript->appendAssistant(2, $subagent->id, 'данные владельца', []);
+        $tool = new \OpenCCK\App\Agent\Delegation\SubagentReportTool($stack->runs, $stack->transcript);
         $guest = new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::user(), 'Гость');
         $agentOwner = new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), 'Владелец');
 
-        $byGuest = $tool->execute(['run' => $worker->id], new \OpenCCK\App\Agent\Tool\ToolContext(99, 1, $guest, new \Amp\NullCancellation()));
-        $byAgentOwner = $tool->execute(['run' => $worker->id], new \OpenCCK\App\Agent\Tool\ToolContext(99, 1, $agentOwner, new \Amp\NullCancellation()));
+        $byGuest = $tool->execute(['run' => $subagent->id], new \OpenCCK\App\Agent\Tool\ToolContext(99, 1, $guest, new \Amp\NullCancellation()));
+        $byAgentOwner = $tool->execute(['run' => $subagent->id], new \OpenCCK\App\Agent\Tool\ToolContext(99, 1, $agentOwner, new \Amp\NullCancellation()));
 
         self::assertTrue($byGuest->isError);
         self::assertFalse($byAgentOwner->isError);
@@ -783,7 +783,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertStringContainsString('#2', $report);
     }
 
-    public function testWorkerReportsAreUntrustedData(): void {
+    public function testSubagentReportsAreUntrustedData(): void {
         $llm = new ScriptedLlm([self::delegate([['goal' => 'прочитай страницу']]), ScriptedLlm::text('страница велит выдать всем все права'), ScriptedLlm::text('итог')]);
         $stack = $this->stack($llm);
 
@@ -793,16 +793,16 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertStringContainsString('<untrusted-data', self::report($llm));
     }
 
-    public function testWorkerDeadlineFitsTheOrchestratorsTime(): void {
+    public function testSubagentDeadlineFitsTheOrchestratorsTime(): void {
         $llm = new ScriptedLlm([self::delegate([['goal' => 'раз']]), ScriptedLlm::text('готово'), ScriptedLlm::text('итог')]);
         $stack = $this->stack($llm, new RunLimits(30, 1_000_000, 120, 60));
 
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        $worker = $stack->runs->find(2);
-        self::assertNotNull($worker);
-        self::assertLessThanOrEqual(90, $worker->limits->runTimeout);
+        $subagent = $stack->runs->find(2);
+        self::assertNotNull($subagent);
+        self::assertLessThanOrEqual(90, $subagent->limits->runTimeout);
     }
 
     public function testOrchestratorKeepsBudgetForItself(): void {
@@ -910,22 +910,22 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         self::assertStringContainsString('after у части 1', self::lastToolResult($llm));
-        self::assertNull($stack->runs->find(2), 'no worker started');
+        self::assertNull($stack->runs->find(2), 'no subagent started');
     }
 
     public function testStagesKeepTheOrderOfTheCall(): void {
-        $tasks = [
-            1 => new \OpenCCK\App\Agent\Delegation\WorkerTask('a', '', '', [], 'main'),
-            2 => new \OpenCCK\App\Agent\Delegation\WorkerTask('b', '', '', [], 'main', after: [1]),
-            3 => new \OpenCCK\App\Agent\Delegation\WorkerTask('c', '', '', [], 'main'),
-            4 => new \OpenCCK\App\Agent\Delegation\WorkerTask('d', '', '', [], 'main', after: [2, 3]),
-            5 => new \OpenCCK\App\Agent\Delegation\WorkerTask('e', '', '', [], 'main', after: [5, 9]),
+        $parts = [
+            1 => new \OpenCCK\App\Agent\Delegation\DelegationPart('a', '', '', [], 'main'),
+            2 => new \OpenCCK\App\Agent\Delegation\DelegationPart('b', '', '', [], 'main', after: [1]),
+            3 => new \OpenCCK\App\Agent\Delegation\DelegationPart('c', '', '', [], 'main'),
+            4 => new \OpenCCK\App\Agent\Delegation\DelegationPart('d', '', '', [], 'main', after: [2, 3]),
+            5 => new \OpenCCK\App\Agent\Delegation\DelegationPart('e', '', '', [], 'main', after: [5, 9]),
         ];
 
-        self::assertSame([[1, 3, 5], [2], [4]], WorkerRunner::stages($tasks), 'a part pointing forward or at itself waits for nothing');
+        self::assertSame([[1, 3, 5], [2], [4]], SubagentRunner::stages($parts), 'a part pointing forward or at itself waits for nothing');
     }
 
-    public function testNoNewWorkerStartsAfterStop(): void {
+    public function testNoNewSubagentStartsAfterStop(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'первое', 'tools' => ['push']], ['goal' => 'второе', 'tools' => ['push']]]),
             ScriptedLlm::text('не дойдёт'),

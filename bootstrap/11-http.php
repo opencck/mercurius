@@ -37,7 +37,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Mercurius\Messenger\Deduplicator $deduplicator
  * @var Mercurius\Messenger\ChatDispatcher $dispatcher
  * @var OpenCCK\Infrastructure\Repository\PostgresJobRepository $jobRepository
- * @var OpenCCK\App\Job\JobScheduler $jobScheduler
+ * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Service\AccountLinks $accountLinks
  * @var list<string> $connectedMessengers
@@ -46,7 +46,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Mercurius\Messenger\Telegram\UpdateParser $parser
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\App\Agent\Tool\Messaging\Recipients $recipients
- * @var OpenCCK\App\Agent\RunScheduler $scheduler
+ * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\Infrastructure\Services\ServiceModules $serviceModules
  * @var OpenCCK\Infrastructure\Config\MediaSettings $mediaSettings
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
@@ -232,7 +232,7 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
 } else {
     $networkText = \Mercurius\I18n\t('agent.prompt_builder.instance_no_a2a');
 }
-$scheduler->useInstance(\Mercurius\I18n\t('agent.prompt_builder.self_info'));
+$runQueue->useInstance(\Mercurius\I18n\t('agent.prompt_builder.self_info'));
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/network.md#события-проекта-для-агентов — the agents of a project learn what is said in its chats
     // spec: brief/network.md#потоки-мест-для-агентов — and the streams of places the owner gives to agents
@@ -324,7 +324,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'permissions' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.permissions'),
     // spec: brief/scheduler.md#место-итога-задания — how jobs are set, moved and where their reports go
     'jobs' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.jobs'),
-    // spec: brief/orchestration.md#этапы-и-план — how long work is kept: the plan and the workers
+    // spec: brief/orchestration.md#этапы-и-план — how long work is kept: the plan and the subagents
     'work' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.work'),
     // spec: brief/servers.md#ключи-ssh-в-песочнице — how keys are made, brought and used; the caller's keys are read at the call
     'ssh_keys' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($sshKeys): string {
@@ -414,7 +414,7 @@ if ($telegram->enabled && $deviceHandler !== null && $machineServerKey !== null)
 }
 
 // spec: brief/scheduler.md#как-сделано-задания-по-событию-и-проекты — a signed event starts a job by event
-$routes[] = ['POST', '/hooks/{id:\d+}', new JobHookHandler(new HookReceiver($jobRepository, $jobScheduler, $vault, $members, $logger))];
+$routes[] = ['POST', '/hooks/{id:\d+}', new JobHookHandler(new HookReceiver($jobRepository, $scheduler, $vault, $members, $logger))];
 
 // Prometheus: GET /metrics behind METRICS_TOKEN; without the token the endpoint does not exist.
 /** @var (\Closure(): array{calls: list<array{state: string, error: ?string, calls: int, tokens: int}>, refusals: array<string, int>})|null $givenMetrics */

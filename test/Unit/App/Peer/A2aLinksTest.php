@@ -50,7 +50,7 @@ final class A2aLinksTest extends AsyncTestCase {
         $url = $addressless ? '' : 'https://' . $name . '.example';
         $requests = new \OpenCCK\App\Peer\AgentRequests($peers, $stack->members, $stack->messenger, $name, retryDelays: []);
         $server = new A2aServer($peers, $stack->members, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->policies, 'test/model', $url, $name, 'test', new NullLogger(), $key, $addressless ? '' : 'entrance', transport: 'ws', links: $links, requests: $requests, probe: $probe);
-        $stack->scheduler->useJobRuns($server);
+        $stack->scheduler->useChatlessRuns($server);
         $test = $this;
         $connect = function (string $wsUrl, string $token) use ($test): InProcessA2aTransport {
             $test->connects++;

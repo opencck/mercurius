@@ -57,7 +57,7 @@
 | [anthropic-building-effective-agents](../docs/notes/anthropic-building-effective-agents.md) | [статья](../docs/anthropic-building-effective-agents.md) | Определения workflow/agent, каталог из пяти паттернов workflow и автономного агента, три принципа | Первоисточник терминологии; концептуально, без кода и цифр |
 | [claude-cookbooks](../docs/notes/claude-cookbooks.md) | [репозиторий](../references/claude-cookbooks/) | Карта репозитория, разбор `patterns/agents/`, Agent SDK, Managed Agents, таблица «вопрос → файл» | Первоисточник с кодом; агентская часть (паттерны, Agent SDK, Managed Agents, память, компакция, стоимость) прочитана полностью, остальное обзорно |
 | [claude-cookbook-orchestrator-workers](../docs/notes/claude-cookbook-orchestrator-workers.md) | [статья](../docs/claude-cookbook-orchestrator-workers.md) | Веб-версия ноутбука orchestrator-workers | Вводный пример; в копии нет кода — код в [ноутбуке](../references/claude-cookbooks/patterns/agents/orchestrator_workers.ipynb) |
-| [swarms-orchestrator-worker-pattern](../docs/notes/swarms-orchestrator-worker-pattern.md) | [статья](../docs/swarms-orchestrator-worker-pattern.md) | `PhasedFanOutWorkflow`: план как валидируемый JSON, сотни воркеров, верификаторы | Глубоко, но про один продукт; блог вендора |
+| [swarms-orchestrator-worker-pattern](../docs/notes/swarms-orchestrator-worker-pattern.md) | [статья](../docs/swarms-orchestrator-worker-pattern.md) | `PhasedFanOutWorkflow`: план как валидируемый JSON, сотни субагентов, верификаторы | Глубоко, но про один продукт; блог вендора |
 | [backendbytes-multi-agent-orchestrator-backend](../docs/notes/backendbytes-multi-agent-orchestrator-backend.md) | [статья](../docs/backendbytes-multi-agent-orchestrator-backend.md) | Оркестратор как бэкенд-компонент на Go: девять листингов | Самая инженерная статья; концепция и цифры — из Anthropic |
 | [metacto-ai-agent-orchestration-patterns](../docs/notes/metacto-ai-agent-orchestration-patterns.md) | [статья](../docs/metacto-ai-agent-orchestration-patterns.md) | Четыре топологии, их отказы и ранние сигналы, пять вопросов для выбора | Обзор без своих данных и кода; явный маркетинг |
 | [microsoft-azure-ai-agent-design-patterns](../docs/notes/microsoft-azure-ai-agent-design-patterns.md) | [статья](../docs/microsoft-azure-ai-agent-design-patterns.md) | Пять паттернов Azure, «когда избегать», сквозные требования | Вендорское руководство; самый широкий охват, без кода и цифр |
@@ -98,8 +98,8 @@
 | Какую топологию выбрать | [metacto](../docs/notes/metacto-ai-agent-orchestration-patterns.md) (пять вопросов), [glukhov](../docs/notes/glukhov-multi-agent-orchestration-patterns.md) (decision framework), [claude-cookbooks](../docs/notes/claude-cookbooks.md) (агент / субагенты / workflow — `08_Dynamic_workflows`) |
 | Как реализовать orchestrator-workers на Python | [compilenrun](../docs/notes/compilenrun-agents-orchestrator-workers.md), минимальный вариант — [claude-cookbooks](../docs/notes/claude-cookbooks.md) (`orchestrator_workers.ipynb`, с перечнем его дефектов) |
 | Как реализовать на Go, с бюджетом, таймаутами, ретраями | [backendbytes](../docs/notes/backendbytes-multi-agent-orchestrator-backend.md) |
-| Как писать задание воркеру (brief) | [compilenrun](../docs/notes/compilenrun-agents-orchestrator-workers.md), [claude-cookbooks](../docs/notes/claude-cookbooks.md) (`prompts/research_lead_agent.md`, `CMA_plan_big_execute_small`) |
-| Как валидировать план до запуска, масштаб в сотни воркеров | [swarms](../docs/notes/swarms-orchestrator-worker-pattern.md) |
+| Как писать задание субагенту (brief) | [compilenrun](../docs/notes/compilenrun-agents-orchestrator-workers.md), [claude-cookbooks](../docs/notes/claude-cookbooks.md) (`prompts/research_lead_agent.md`, `CMA_plan_big_execute_small`) |
+| Как валидировать план до запуска, масштаб в сотни субагентов | [swarms](../docs/notes/swarms-orchestrator-worker-pattern.md) |
 | Как устроить верификацию и оценку | [claude-cookbooks](../docs/notes/claude-cookbooks.md) (outcome grader, evaluator-optimizer), [swarms](../docs/notes/swarms-orchestrator-worker-pattern.md) (верификаторы), [microsoft-azure](../docs/notes/microsoft-azure-ai-agent-design-patterns.md) (maker-checker) |
 | Как ломаются мультиагентные системы и по каким сигналам это видно | [metacto](../docs/notes/metacto-ai-agent-orchestration-patterns.md), [glukhov](../docs/notes/glukhov-multi-agent-orchestration-patterns.md) (MAST), [backendbytes](../docs/notes/backendbytes-multi-agent-orchestrator-backend.md) |
 | Сколько это стоит и как экономить | [backendbytes](../docs/notes/backendbytes-multi-agent-orchestrator-backend.md) (4× / 15×), [claude-cookbooks](../docs/notes/claude-cookbooks.md) (`CMA_plan_big_execute_small`, `cost_optimization`), [glukhov](../docs/notes/glukhov-multi-agent-orchestration-patterns.md) (множители по паттернам, без источников) |
@@ -179,15 +179,15 @@
    детерминированный код (workflow, план-данные). Orchestrator-worker планирует один раз до запуска, supervisor
    перепланирует после каждого шага — это разные паттерны с разной стоимостью (claude-cookbooks, metacto, swarms,
    compilenrun).
-4. **Ценность паттерна — изоляция контекста, а не параллелизм.** Воркер читает много и возвращает сжатую выжимку
+4. **Ценность паттерна — изоляция контекста, а не параллелизм.** Субагент читает много и возвращает сжатую выжимку
    (порядка 50K токенов на входе, 2K на выходе). Узкое место системы — контекст оркестратора, поэтому наверх идут сводки
    или структурированные результаты, а не транскрипты (backendbytes, vantaige, claude-cookbooks, glukhov).
-5. **Задание воркеру — весь его мир.** Воркер не видит разговора с пользователем. Brief должен содержать цель, контекст,
+5. **Задание субагенту — весь его мир.** Субагент не видит разговора с пользователем. Brief должен содержать цель, контекст,
    формат вывода, границы и инструменты; границы исключают дублирование работы (compilenrun, claude-cookbooks).
-6. **Промпт просит, код гарантирует.** Лимиты на число воркеров, ходов, раундов, токенов и время задаются в коде или на
-   платформе. Проверка бюджета в цикле диспетчеризации не работает — нужен атомарный резерв внутри воркера (compilenrun,
+6. **Промпт просит, код гарантирует.** Лимиты на число субагентов, ходов, раундов, токенов и время задаются в коде или на
+   платформе. Проверка бюджета в цикле диспетчеризации не работает — нужен атомарный резерв внутри субагента (compilenrun,
    backendbytes, swarms, claude-cookbooks).
-7. **Отказ воркера — значение, а не исключение.** Один упавший воркер не должен ронять запуск; результат возвращается
+7. **Отказ субагента — значение, а не исключение.** Один упавший субагент не должен ронять запуск; результат возвращается
    частичным, с явным перечнем пробелов. Ретраи — только для транзиентных ошибок и с ключом идемпотентности
    (backendbytes, swarms, compilenrun).
 8. **План лучше делать данными и проверять до запуска.** JSON со схемой и валидацией надёжнее XML с разбором
@@ -195,21 +195,21 @@
 9. **Верификация должна быть структурной.** Инструкция «перепроверь себя» под давлением контекста пропускается,
    отдельный проверяющий с чистым контекстом — нет. Проверяющий по умолчанию склонен одобрять, поэтому рубрика требует
    доказательств; проверяется только то, что в неё включено (claude-cookbooks, swarms, microsoft-azure, glukhov).
-10. **Синтез — не конкатенация.** Оркестратор должен разрешать противоречия между воркерами. В учебном ноутбуке cookbook
-    синтеза нет вовсе, и воркеры в его примере противоречат друг другу (vantaige, glukhov, compilenrun,
+10. **Синтез — не конкатенация.** Оркестратор должен разрешать противоречия между субагентами. В учебном ноутбуке cookbook
+    синтеза нет вовсе, и субагенты в его примере противоречат друг другу (vantaige, glukhov, compilenrun,
     claude-cookbook-orchestrator-workers).
 11. **Сильная модель — на план, проверку и синтез, дешёвая — на массовую работу.** В замере из cookbook 84–98% входных
-    токенов шли по ставке дешёвого воркера. У дробления есть оптимум: каждый поток несёт фиксированные накладные
+    токенов шли по ставке дешёвого субагента. У дробления есть оптимум: каждый поток несёт фиксированные накладные
     расходы, и слишком мелкая нарезка увеличивает счёт (claude-cookbooks, swarms, compilenrun, vantaige).
 12. **Стоимость высока и плохо сопоставима между источниками.** Данные Anthropic: около 4× токенов чата у одного агента
     и около 15× у мультиагентной системы. Множители glukhov (2–3× для orchestrator-worker) даны без источников и от
     другой базы (backendbytes, compilenrun, glukhov).
-13. **Параллельные воркеры безопасны на чтении.** Параллельные правки конфликтуют, общее изменяемое состояние —
-    антипаттерн (compilenrun, microsoft-azure). Vantaige при этом приводит «по воркеру на файл» как норму — см.
+13. **Параллельные субагенты безопасны на чтении.** Параллельные правки конфликтуют, общее изменяемое состояние —
+    антипаттерн (compilenrun, microsoft-azure). Vantaige при этом приводит «по субагенту на файл» как норму — см.
     [расхождения](#расхождения-между-источниками).
 14. **Инструменты важнее промпта.** Описания инструментов и их разграничение по ролям дают больше, чем длинный системный
     промпт; ограниченный набор инструментов — ещё и граница безопасности (anthropic, claude-cookbooks, microsoft-azure).
-15. **Наблюдаемость закладывается с первого дня.** Первым логируется план; дальше — span на каждого воркера, токены по
+15. **Наблюдаемость закладывается с первого дня.** Первым логируется план; дальше — span на каждого субагента, токены по
     агентам, доля токенов оркестратора как ранний сигнал перегруза (vantaige, backendbytes, metacto, glukhov).
 16. **Реальные системы комбинируют паттерны.** Топология, механизм исполнения (конечный автомат, durable execution) и
     транспорт (один процесс или A2A) — независимые решения (microsoft-azure, glukhov, metacto).
@@ -282,10 +282,10 @@
   пошаговым планированием.
 - **Синтез и обратная связь.** У Anthropic и Swarms оркестратор синтезирует результат; в cookbook синтеза нет.
   Compilenrun включает цикл «проверка → дополнительный раунд» в паттерн; vantaige настаивает на однонаправленном потоке.
-- **Масштаб.** Cookbook — 2–3 воркера последовательно; compilenrun — потолок 5; glukhov — переполнение контекста уже при
+- **Масштаб.** Cookbook — 2–3 субагента последовательно; compilenrun — потолок 5; glukhov — переполнение контекста уже при
   4+ и иерархия после 5; swarms — сотни параллельно (до 1000).
 - **Одноранговые передачи.** Metacto называет swarm самым опасным в эксплуатации (не более 2–5 агентов); Microsoft
   описывает handoff как штатный паттерн для поддержки клиентов.
 - **Фреймворки.** Anthropic советует начинать с прямых вызовов API; swarms и Microsoft продвигают готовые классы и платформы.
-- **Параллельная запись.** Vantaige допускает воркера на файл; compilenrun (со ссылкой на Cognition) предостерегает от
+- **Параллельная запись.** Vantaige допускает субагента на файл; compilenrun (со ссылкой на Cognition) предостерегает от
   параллельных правок.

@@ -82,7 +82,7 @@ final class InMemoryEpisodeRepository implements EpisodeRepository {
     private function visible(HistoryScope $scope): array {
         return array_values(array_filter(
             $this->messages,
-            static fn(EpisodeMessage $m): bool => in_array($m->role, ['user', 'assistant'], true) && $m->messenger !== 'worker' && $scope->allows($m->messenger, $m->chatId),
+            static fn(EpisodeMessage $m): bool => in_array($m->role, ['user', 'assistant'], true) && $m->messenger !== 'subagent' && $scope->allows($m->messenger, $m->chatId),
         ));
     }
 }

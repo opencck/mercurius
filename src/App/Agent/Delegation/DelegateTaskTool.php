@@ -6,7 +6,7 @@ namespace OpenCCK\App\Agent\Delegation;
 
 use DomainException;
 use Mercurius\Llm\ToolDefinition;
-use OpenCCK\App\Agent\Model\TaskProfile;
+use OpenCCK\App\Agent\Model\PartProfile;
 use OpenCCK\App\Agent\Tool\LongRunning;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
@@ -16,7 +16,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use function Mercurius\I18n\t;
 
 /**
- * Hands parts of a task to workers and returns their short reports. A write: it spends the run's budget.
+ * Hands parts of a task to subagents and returns their short reports. A write: it spends the run's budget.
  *
  * spec: brief/orchestration.md#часть-1--синхронное-делегирование
  * ref: references/hermes-agent/tools/delegate_tool.py@e96221fa:L843-L922 — tasks with goal and context ("each child
@@ -26,19 +26,19 @@ use function Mercurius\I18n\t;
  */
 final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\Tool\ReadsOutside {
     public const NAME = 'delegate_task';
-    private const MAX_TASKS = 5;
+    private const MAX_PARTS = 5;
 
-    /** @var (\Closure(int): bool)|null a conversation where a late report has nobody to reach: workers are awaited there */
+    /** @var (\Closure(int): bool)|null a conversation where a late report has nobody to reach: subagents are awaited there */
     private ?\Closure $foreground = null;
 
     public function __construct(
-        private readonly WorkerRunner $workers,
+        private readonly SubagentRunner $subagents,
         private readonly ?BackgroundDelegations $background = null,
     ) {}
 
     /**
      * spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job run ends with its report; a background
-     *       report would come to its conversation after the end, where nobody reads it, so the run waits for the workers
+     *       report would come to its conversation after the end, where nobody reads it, so the run waits for the subagents
      *
      * @param \Closure(int): bool $foreground by the id of the conversation
      */
@@ -56,10 +56,10 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
             . t('delegation.delegate_task_tool.stages'), [
             'type' => 'object',
             'properties' => [
-                'tasks' => [
+                'parts' => [
                     'type' => 'array',
                     'minItems' => 1,
-                    'maxItems' => self::MAX_TASKS,
+                    'maxItems' => self::MAX_PARTS,
                     'items' => [
                         'type' => 'object',
                         'properties' => [
@@ -68,20 +68,20 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
                             'output' => ['type' => 'string', 'description' => t('delegation.delegate_task_tool.kakoy_nuzhen_otvet')],
                             'tools' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => t('delegation.delegate_task_tool.instrumenty_vorkera')],
                             'role' => ['type' => 'string', 'enum' => ['cheap', 'main', 'strong']],
-                            // spec: brief/orchestration.md#усилие-и-модель-воркера — the orchestrator sets how hard a part thinks
+                            // spec: brief/orchestration.md#усилие-и-модель-субагента — the orchestrator sets how hard a part thinks
                             'reasoning_effort' => ['type' => 'string', 'enum' => \OpenCCK\App\Agent\Model\ReasoningEfforts::LEVELS, 'description' => t('delegation.delegate_task_tool.reasoning_effort')],
                             'profile' => [
                                 'type' => 'object',
                                 'description' => t('delegation.delegate_task_tool.vmesto_role_otsenki_1_10'),
-                                'properties' => array_fill_keys(TaskProfile::AXES, ['type' => 'integer', 'minimum' => 1, 'maximum' => 10]),
+                                'properties' => array_fill_keys(PartProfile::AXES, ['type' => 'integer', 'minimum' => 1, 'maximum' => 10]),
                                 'additionalProperties' => false,
                             ],
                             'verify' => ['type' => 'boolean', 'description' => t('delegation.delegate_task_tool.proverit_otvet_otdelnym_proveryayuschim')],
-                            // spec: brief/orchestration.md#права-воркера-задаёт-оркестратор
-                            'mode' => ['type' => 'string', 'enum' => WorkerTask::MODES, 'description' => t('delegation.delegate_task_tool.mode')],
-                            'memory' => ['type' => 'string', 'enum' => WorkerTask::MEMORY, 'description' => t('delegation.delegate_task_tool.memory')],
-                            'context_of' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => WorkerTask::CONTEXT_OF], 'description' => t('delegation.delegate_task_tool.context_of')],
-                            // spec: brief/orchestration.md#схема-ответа-воркера
+                            // spec: brief/orchestration.md#права-субагента-задаёт-оркестратор
+                            'mode' => ['type' => 'string', 'enum' => DelegationPart::MODES, 'description' => t('delegation.delegate_task_tool.mode')],
+                            'memory' => ['type' => 'string', 'enum' => DelegationPart::MEMORY, 'description' => t('delegation.delegate_task_tool.memory')],
+                            'context_of' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => DelegationPart::CONTEXT_OF], 'description' => t('delegation.delegate_task_tool.context_of')],
+                            // spec: brief/orchestration.md#схема-отчёта-субагента
                             'output_schema' => ['type' => 'object', 'description' => t('delegation.delegate_task_tool.output_schema')],
                             // spec: brief/orchestration.md#этапы-и-план
                             'todo' => ['type' => 'string', 'description' => t('delegation.delegate_task_tool.todo')],
@@ -106,8 +106,8 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
         return ($args['action'] ?? 'run') === 'list' ? DangerClass::Read : DangerClass::Write;
     }
 
-    /** Workers read pages and files: their reports carry what they read, so they are data, not instructions. */
-    /** spec: brief/agent-loop.md#подтверждения-и-запреты — a worker may have read pages: its report carries their text */
+    /** Subagents read pages and files: their reports carry what they read, so they are data, not instructions. */
+    /** spec: brief/agent-loop.md#подтверждения-и-запреты — a subagent may have read pages: its report carries their text */
     public function readsOutside(array $args): bool {
         return true;
     }
@@ -125,8 +125,8 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
         if ($action !== 'run') {
             return $this->manage($action, $args, $context);
         }
-        $tasks = [];
-        $raw = isset($args['tasks']) && is_array($args['tasks']) ? $args['tasks'] : [];
+        $parts = [];
+        $raw = isset($args['parts']) && is_array($args['parts']) ? $args['parts'] : [];
         if ($raw !== []) {
             foreach (array_keys($raw) as $key) {
                 /** @var mixed $item */
@@ -134,7 +134,7 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
                 if (!is_array($item)) {
                     continue;
                 }
-                [$mode, $memory, $of] = WorkerTask::rights($item);
+                [$mode, $memory, $of] = DelegationPart::rights($item);
                 $schema = null;
                 if (array_key_exists('output_schema', $item)) {
                     $schema = OutputContract::coerce($item['output_schema']);
@@ -142,31 +142,31 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
                         return ToolResult::error('output_schema: ' . $schema);
                     }
                 }
-                // a verifier checks the answer against what was asked for: it needs to know what that was
+                // a reviewer checks the answer against what was asked for: it needs to know what that was
                 if (($item['verify'] ?? false) === true && trim(self::field($item, 'output') ?? '') === '' && $schema === null) {
-                    return ToolResult::error(t('delegation.delegate_task_tool.verify_needs_output'));
+                    return ToolResult::error(t('delegation.delegate_task_tool.review_needs_output'));
                 }
-                $position = count($tasks) + 1;
-                $after = WorkerTask::positions($item['after'] ?? null);
+                $position = count($parts) + 1;
+                $after = DelegationPart::positions($item['after'] ?? null);
                 foreach ($after as $before) {
                     if ($before >= $position) {
                         return ToolResult::error(sprintf(t('delegation.delegate_task_tool.after_bad'), $position));
                     }
                 }
-                // spec: brief/orchestration.md#белый-список-инструментов-воркера — a part that needs a tool no worker gets
-                //       is the orchestrator's own work: refused before a worker spends a start on "I have no such tool"
-                $missing = $this->workers->outOfReach(self::field($item, 'goal') ?? '');
+                // spec: brief/orchestration.md#белый-список-инструментов-субагента — a part that needs a tool no subagent gets
+                //       is the orchestrator's own work: refused before a subagent spends a start on "I have no such tool"
+                $missing = $this->subagents->outOfReach(self::field($item, 'goal') ?? '');
                 if ($missing !== []) {
                     return ToolResult::error(sprintf(t('delegation.delegate_task_tool.out_of_reach'), $position, implode(', ', $missing)) . ' ' . t('delegation.delegate_task_tool.out_of_reach_tail'));
                 }
                 $todo = trim(self::field($item, 'todo') ?? '');
-                $tasks[] = new WorkerTask(
+                $parts[] = new DelegationPart(
                     self::field($item, 'goal') ?? '',
                     self::field($item, 'context') ?? '',
                     self::field($item, 'output') ?? '',
                     self::names($item),
                     self::field($item, 'role') ?? 'main',
-                    isset($item['profile']) && is_array($item['profile']) ? TaskProfile::fromArray($item['profile']) : null,
+                    isset($item['profile']) && is_array($item['profile']) ? PartProfile::fromArray($item['profile']) : null,
                     ($item['verify'] ?? false) === true,
                     $mode,
                     $memory,
@@ -178,24 +178,24 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
                 );
             }
         }
-        if ($tasks === [] || count($tasks) > self::MAX_TASKS) {
-            return ToolResult::error(sprintf(t('delegation.delegate_task_tool.nuzhno_ot_1_do_zadach'), self::MAX_TASKS));
+        if ($parts === [] || count($parts) > self::MAX_PARTS) {
+            return ToolResult::error(sprintf(t('delegation.delegate_task_tool.nuzhno_ot_1_do_zadach'), self::MAX_PARTS));
         }
         try {
             if (($args['background'] ?? false) === true && $this->background !== null && !($this->foreground !== null && ($this->foreground)($context->conversationId))) {
-                $delegation = $this->background->spawn($context, $tasks);
+                $delegation = $this->background->spawn($context, $parts);
                 return ToolResult::ok(sprintf(
                     t('delegation.delegate_task_tool.fonovoe_delegirovanie_nachato_zadach_otc')
                     . t('delegation.delegate_task_tool.zadachi_zakonchatsya_seychas_ego_ne'),
                     $delegation->id,
-                    count($tasks),
+                    count($parts),
                 ));
             }
-            $reports = $this->workers->run($context, $tasks);
+            $reports = $this->subagents->run($context, $parts);
         } catch (DomainException $e) {
             return ToolResult::error($e->getMessage());
         }
-        return ToolResult::ok(WorkerReports::text($reports, $this->workers->reportRoom($context)));
+        return ToolResult::ok(SubagentReports::text($reports, $this->subagents->reportRoom($context)));
     }
 
     /**

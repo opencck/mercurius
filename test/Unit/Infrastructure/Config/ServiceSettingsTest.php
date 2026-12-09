@@ -283,15 +283,15 @@ final class ServiceSettingsTest extends TestCase {
         self::assertSame('openai:gpt-6-luna', $settings->model);
     }
 
-    public function testSpendCapsAndWorkerCap(): void {
+    public function testSpendCapsAndSubagentCap(): void {
         $off = \OpenCCK\Infrastructure\Config\AgentSettings::fromEnv([]);
-        $set = \OpenCCK\Infrastructure\Config\AgentSettings::fromEnv(['AGENT_DAILY_SPEND_CAP' => '5', 'AGENT_MONTHLY_SPEND_CAP' => '50.5', 'AGENT_MAX_WORKERS_PER_RUN' => '4']);
+        $set = \OpenCCK\Infrastructure\Config\AgentSettings::fromEnv(['AGENT_DAILY_SPEND_CAP' => '5', 'AGENT_MONTHLY_SPEND_CAP' => '50.5', 'AGENT_MAX_SUBAGENTS_PER_RUN' => '4']);
 
         self::assertSame(0.0, $off->dailySpendCap, 'no cap until the owner sets one');
-        self::assertSame(10, $off->maxWorkersPerRun);
+        self::assertSame(10, $off->maxSubagentsPerRun);
         self::assertSame(5.0, $set->dailySpendCap);
         self::assertSame(50.5, $set->monthlySpendCap);
-        self::assertSame(4, $set->maxWorkersPerRun);
+        self::assertSame(4, $set->maxSubagentsPerRun);
     }
 
     public function testNegativeSpendCapIsRefused(): void {
@@ -357,8 +357,8 @@ final class ServiceSettingsTest extends TestCase {
         self::assertSame(28_800, $settings->runTimeout);
         self::assertSame(120, $settings->toolTimeout);
         self::assertSame(1800, $settings->approvalTimeout);
-        self::assertSame(375, $settings->workerMaxTurns);
-        self::assertSame(500_000, $settings->workerTokenBudget);
+        self::assertSame(375, $settings->subagentMaxTurns);
+        self::assertSame(500_000, $settings->subagentTokenBudget);
     }
 
     public function testApprovalTimeoutIsAtMostADay(): void {

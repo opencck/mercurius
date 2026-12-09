@@ -9,7 +9,7 @@ use Closure;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\App\Service\ProjectPolicies;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Agent\SandboxLimits;
@@ -70,7 +70,7 @@ final class ProjectArchive {
         private readonly ?Vault $vault = null,
         private readonly ?ProjectLinkRepository $links = null,
         private readonly ?ProjectPolicies $rights = null,
-        private readonly ?JobScheduler $scheduler = null,
+        private readonly ?Scheduler $scheduler = null,
     ) {}
 
     /**

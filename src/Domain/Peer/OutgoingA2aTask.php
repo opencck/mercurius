@@ -9,7 +9,7 @@ namespace OpenCCK\Domain\Peer;
  *
  * spec: brief/network.md#как-сделано-связь-двух-агентов
  */
-final class OutgoingTask {
+final class OutgoingA2aTask {
     public function __construct(
         public readonly int $id,
         public readonly string $peer,

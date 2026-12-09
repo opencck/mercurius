@@ -207,7 +207,7 @@ final class PeerPosts {
      * What questions need: the tasks, the runs and their words, the conversations of places, how a run is started and
      * how the asking agent learns its question was answered.
      *
-     * @param Closure(Member, IncomingMessage, int, bool, ?string): void $submit starts a run of the question, as RunScheduler::submitApart
+     * @param Closure(Member, IncomingMessage, int, bool, ?string): void $submit starts a run of the question, as RunQueue::submitApart
      * @param Closure(A2aTask, string): void $told tells the asking agent over its live connections
      */
     public function useAsks(PeerRepository $peers, RunRepository $runs, TranscriptRepository $transcript, ConversationRepository $conversations, Closure $submit, Closure $told): void {

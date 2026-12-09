@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Agent;
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\AgentLoop;
-use OpenCCK\App\Agent\RunScheduler;
+use OpenCCK\App\Agent\RunQueue;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Agent\StopReason;
@@ -39,14 +39,14 @@ final class RunSchedulerFailuresTest extends AsyncTestCase {
 
         self::assertSame(RunStatus::Failed, self::status($stack, 1));
         $edits = $stack->messenger->texts('edit');
-        self::assertSame(\Mercurius\I18n\t(RunScheduler::CRASHED), end($edits));
+        self::assertSame(\Mercurius\I18n\t(RunQueue::CRASHED), end($edits));
 
         $stack->transcript->beforeToolResult = null;
         $stack->say('ещё раз');
         $stack->scheduler->awaitIdle();
         self::assertSame(RunStatus::Done, self::status($stack, 2));
         $contents = array_map(static fn($m) => $m->content, array_slice($stack->llm->requests[1]->messages, 1));
-        self::assertSame(['задача', \Mercurius\I18n\t(RunScheduler::CRASHED), 'ещё раз'], $contents);
+        self::assertSame(['задача', \Mercurius\I18n\t(RunQueue::CRASHED), 'ещё раз'], $contents);
     }
 
     /** C1: /stop during the closing summary call stops the run instead of crashing it. */
@@ -125,7 +125,7 @@ final class RunSchedulerFailuresTest extends AsyncTestCase {
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        self::assertContains(\Mercurius\I18n\t(RunScheduler::NOT_STARTED), $stack->messenger->texts('send'));
+        self::assertContains(\Mercurius\I18n\t(RunQueue::NOT_STARTED), $stack->messenger->texts('send'));
     }
 
     /** I4: a message right after /stop starts a new run instead of vanishing into the stopped one. */

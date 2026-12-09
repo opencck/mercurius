@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Workers and background delegation, the run scheduler, the memory and its nightly consolidation.
+ * Subagents and background delegation, the run scheduler, the memory and its nightly consolidation.
  *
  * A part of the start of the agent: bootstrap/index.php includes the parts in order, in one scope. A part reads what the parts
  * before it made and leaves what it makes to the parts after it.
@@ -13,11 +13,11 @@ use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\ConversationAudience;
 use OpenCCK\App\Agent\Delegation\BackgroundDelegations;
 use OpenCCK\App\Agent\Delegation\DelegateTaskTool;
-use OpenCCK\App\Agent\Delegation\WorkerReportTool;
-use OpenCCK\App\Agent\Delegation\WorkerRunner;
+use OpenCCK\App\Agent\Delegation\SubagentReportTool;
+use OpenCCK\App\Agent\Delegation\SubagentRunner;
 use OpenCCK\App\Agent\MemoryCards;
 use OpenCCK\App\Agent\Model\ModelSelector;
-use OpenCCK\App\Agent\RunScheduler;
+use OpenCCK\App\Agent\RunQueue;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Agent\ModelRole;
@@ -68,17 +68,17 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
  * @var OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository $transcript
  */
 
-// Delegation: workers run through the same loop, so the tool is registered once the loop exists.
-$workers = new WorkerRunner($loop, $runs, $transcript, $conversations, $tools, $modelRoles, $agentSettings->workerMaxTurns, $agentSettings->workerTokenBudget, $logger, new ModelSelector($modelCatalog, $modelRoles, $routingDecisions, $logger, new PostgresModelReliabilityRepository($db)), $agentSettings->maxWorkersPerRun);
-// spec: brief/orchestration.md#белый-список-инструментов-воркера — a worker gets only tools of the white list
-$workers->allowOnly(explode(',', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_WORKER_TOOLS') ?? implode(',', WorkerRunner::ALLOWED)));
-$background = new BackgroundDelegations($workers, new PostgresDelegationRepository($db), $runs, $members, $policies, $logger);
-$delegateTask = new DelegateTaskTool($workers, $background);
-// spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job run waits for its workers: a late report has nobody to reach
-$delegateTask->foregroundIn(static fn(int $conversationId): bool => $conversations->meta($conversationId)?->messenger === \OpenCCK\App\Job\JobScheduler::MESSENGER);
+// Delegation: subagents run through the same loop, so the tool is registered once the loop exists.
+$subagents = new SubagentRunner($loop, $runs, $transcript, $conversations, $tools, $modelRoles, $agentSettings->subagentMaxTurns, $agentSettings->subagentTokenBudget, $logger, new ModelSelector($modelCatalog, $modelRoles, $routingDecisions, $logger, new PostgresModelReliabilityRepository($db)), $agentSettings->maxSubagentsPerRun);
+// spec: brief/orchestration.md#белый-список-инструментов-субагента — a subagent gets only tools of the white list
+$subagents->allowOnly(explode(',', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_SUBAGENT_TOOLS') ?? implode(',', SubagentRunner::ALLOWED)));
+$background = new BackgroundDelegations($subagents, new PostgresDelegationRepository($db), $runs, $members, $policies, $logger);
+$delegateTask = new DelegateTaskTool($subagents, $background);
+// spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job run waits for its subagents: a late report has nobody to reach
+$delegateTask->foregroundIn(static fn(int $conversationId): bool => $conversations->meta($conversationId)?->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER);
 $tools->register($delegateTask);
-$tools->register(new WorkerReportTool($runs, $transcript));
-$scheduler = new RunScheduler(
+$tools->register(new SubagentReportTool($runs, $transcript));
+$runQueue = new RunQueue(
     $loop,
     $runs,
     $transcript,
@@ -96,10 +96,10 @@ $scheduler = new RunScheduler(
     runMessages: $runMessages,
     answers: $deliveryRepository,
 );
-$scheduler->useApprovals($approvals);
-$scheduler->useBackground($background);
+$runQueue->useApprovals($approvals);
+$runQueue->useBackground($background);
 // spec: brief/models.md#списки-моделей-по-категориям — an open conversation leaves a model the owner took off the lists
-$scheduler->useModelLists(static function (string $model) use ($modelRoles): bool {
+$runQueue->useModelLists(static function (string $model) use ($modelRoles): bool {
     try {
         return $modelRoles->allowedText(\OpenCCK\Domain\Agent\ModelRef::parse($model));
     } catch (\InvalidArgumentException) {
@@ -164,15 +164,15 @@ $audience = new ConversationAudience($conversations, $agentOwnerDirectory->forme
     return $project !== null && $project->visibleTo($member) ? $project->id : null;
 });
 $memoryContext = new MemoryContext($memoryStore, $recall);
-$scheduler->useMemory($memoryContext, $audience);
+$runQueue->useMemory($memoryContext, $audience);
 // spec: brief/agent-loop.md#список-дел-беседы — the plan of a conversation for multistep work, kept by the package todo
 $todoStore = new \Mercurius\Todo\Infrastructure\PostgresTodoStore($db);
-$conversationPlan = new \OpenCCK\App\Agent\ConversationPlan($todoStore, $logger);
+$conversationPlan = new \OpenCCK\App\Agent\ConversationTodoList($todoStore, $logger);
 $tools->register(new \OpenCCK\App\Agent\Tool\Todo\TodoListTool($todoStore));
-$scheduler->usePlan($conversationPlan);
+$runQueue->usePlan($conversationPlan);
 $loop->usePlan($conversationPlan);
 // spec: brief/orchestration.md#этапы-и-план — a part named after a plan item moves it
-$workers->usePlans($todoStore);
+$subagents->usePlans($todoStore);
 // spec: brief/memory.md#файл-памяти-места — MEMORY.md at the root of the folder of the context: the member's own in their
 // private chat, the project's or the place's for everyone there; no sandbox — no file
 $contextMemory = null;
@@ -186,11 +186,11 @@ if ($sandbox !== null) {
         $projectRepository,
         static fn(): ?int => $agentOwnerDirectory->member()?->id,
     );
-    $scheduler->useMemoryFile(static function (\OpenCCK\Domain\Entity\Member $member) use ($contextMemory): string {
+    $runQueue->useMemoryFile(static function (\OpenCCK\Domain\Entity\Member $member) use ($contextMemory): string {
         $place = $contextMemory->personal($member);
         return $place === null ? '' : $contextMemory->read($place);
     }, $memorySettings->fileLimit);
-    $scheduler->usePlaceMemory(static function (\OpenCCK\Domain\Entity\Member $member, string $messenger, string $chatId, string $threadId, bool $private) use ($contextMemory): string {
+    $runQueue->usePlaceMemory(static function (\OpenCCK\Domain\Entity\Member $member, string $messenger, string $chatId, string $threadId, bool $private) use ($contextMemory): string {
         $place = $contextMemory->shared($member, $messenger, $chatId, $threadId, $private);
         return $place === null ? '' : $contextMemory->read($place);
     });
@@ -233,7 +233,7 @@ $factNudge = new \OpenCCK\App\Agent\FactNudge(
 if ($contextMemory !== null) {
     $factNudge->useMemoryFiles($contextMemory);
 }
-$scheduler->useAfterRun($factNudge->afterRun(...));
+$runQueue->useAfterRun($factNudge->afterRun(...));
 // spec: brief/memory.md#сообщение-об-изменении-правил — a change of the rules of a MEMORY.md is told when the owner keeps it on
 $rulesNotice = null;
 if ($contextMemory !== null) {
@@ -249,17 +249,17 @@ if ($contextMemory !== null) {
         $logger,
         $homeMessenger,
     );
-    $scheduler->useAfterRun($rulesNotice->afterRun(...));
+    $runQueue->useAfterRun($rulesNotice->afterRun(...));
 }
 // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — a forgotten fact also leaves the transcripts it was recalled into
 $experience = new PostgresExperienceRepository($db);
-$workers->useExperience($experience);
-// spec: brief/operations.md#шаги-и-хранение — a worker is a step of its orchestrator's trace
-$workers->useEvents($tracer);
-// spec: brief/orchestration.md#права-воркера-задаёт-оркестратор — the conversation's context only when the orchestrator asks
-$workers->useContext($scheduler->workerContext(...));
+$subagents->useExperience($experience);
+// spec: brief/operations.md#шаги-и-хранение — a subagent is a step of its orchestrator's trace
+$subagents->useEvents($tracer);
+// spec: brief/orchestration.md#права-субагента-задаёт-оркестратор — the conversation's context only when the orchestrator asks
+$subagents->useContext($runQueue->subagentContext(...));
 // spec: brief/orchestration.md#часть-1--синхронное-делегирование — reports share what is left of the orchestrator's window
-$workers->useWindow(static function (string $model) use ($modelCatalog, $llmSettings): int {
+$subagents->useWindow(static function (string $model) use ($modelCatalog, $llmSettings): int {
     try {
         return $modelCatalog->find(ModelRef::parse($model))->contextLength ?? $llmSettings->contextWindow;
     } catch (\InvalidArgumentException) {

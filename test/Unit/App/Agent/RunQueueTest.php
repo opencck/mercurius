@@ -20,7 +20,7 @@ use OpenCCK\Test\Support\ScriptedLlm;
 
 use function Amp\delay;
 
-final class RunSchedulerTest extends AsyncTestCase {
+final class RunQueueTest extends AsyncTestCase {
     public function testMessageStartsRunAndAnswerIsDelivered(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Привет!')]));
 
@@ -92,7 +92,7 @@ final class RunSchedulerTest extends AsyncTestCase {
         $stack->conversations->close($meta->messenger, $meta->chatId, $meta->threadId);
         $delivered = [];
 
-        $stack->scheduler->deliver($member, $run->conversationId, 'отчёт воркеров', static function (int $runId) use (&$delivered): void {
+        $stack->scheduler->deliver($member, $run->conversationId, 'отчёт субагентов', static function (int $runId) use (&$delivered): void {
             $delivered[] = $runId;
         });
         $stack->scheduler->awaitIdle();
@@ -156,20 +156,20 @@ final class RunSchedulerTest extends AsyncTestCase {
         $stack->transcript->startCall($run->id, 'c1');
     }
 
-    public function testWorkersAreNotResumed(): void {
+    public function testSubagentsAreNotResumed(): void {
         $stack = new AgentStack();
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
-        $conversation = $stack->conversations->openConversation($agentOwner->id, 'worker', 'run1-d1-1');
+        $conversation = $stack->conversations->openConversation($agentOwner->id, 'subagent', 'run1-d1-1');
         $parent = $stack->runs->start(1, $agentOwner->id, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120));
         self::assertNotNull($parent);
         $stack->runs->finish($parent->id, RunStatus::Stopped, \OpenCCK\Domain\Agent\StopReason::Stopped);
-        $worker = $stack->runs->start($conversation, $agentOwner->id, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(15, 1000, 840, 120), $parent->id);
-        self::assertNotNull($worker);
+        $subagent = $stack->runs->start($conversation, $agentOwner->id, 'm/x', new \OpenCCK\Domain\Agent\RunLimits(15, 1000, 840, 120), $parent->id);
+        self::assertNotNull($subagent);
 
         $stack->scheduler->resumeAll();
         $stack->scheduler->awaitIdle();
 
-        self::assertSame(RunStatus::Failed, $stack->runs->find($worker->id)?->status);
+        self::assertSame(RunStatus::Failed, $stack->runs->find($subagent->id)?->status);
         self::assertSame([], $stack->llm->requests);
         self::assertSame([], $stack->messenger->texts('send'));
     }

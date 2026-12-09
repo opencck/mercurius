@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Job\HookFilter;
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Job\Job;
 use OpenCCK\Domain\Job\Schedule;
@@ -34,7 +34,7 @@ final class JobManageTool implements Tool {
 
     public function __construct(
         private readonly JobRepository $jobs,
-        private readonly JobScheduler $scheduler,
+        private readonly Scheduler $scheduler,
         /** the projects jobs belong to; null — jobs belong to their members only */
         private readonly ?\OpenCCK\Domain\Repository\ProjectRepository $projects = null,
         /** the check of a job's text, as on creation; null — no editing */
@@ -415,7 +415,7 @@ final class JobManageTool implements Tool {
         return sprintf(t('tool.job_manage.finished'), $job->id, $job->title, $job->runs, mb_substr(trim(preg_replace('~\s+~u', ' ', $job->lastResult ?? '') ?? ''), 0, 600) ?: '—');
     }
 
-    public static function line(Job $job, JobScheduler $scheduler): string {
+    public static function line(Job $job, Scheduler $scheduler): string {
         try {
             $when = Schedule::parse($job->schedule)->describe();
         } catch (InvalidArgumentException) {
@@ -429,6 +429,6 @@ final class JobManageTool implements Tool {
             $job->status === Job::ACTIVE ? t('tool.job_manage.vklyucheno') : t('tool.job_manage.na_pauze'),
             $job->nextRunAt === null ? '—' : $job->nextRunAt->setTimezone($scheduler->zoneOf($job))->format('Y-m-d H:i T'),
             $job->runs,
-        ) . (JobScheduler::destination($job) === '' ? '' : ' · ' . JobScheduler::destination($job));
+        ) . (Scheduler::destination($job) === '' ? '' : ' · ' . Scheduler::destination($job));
     }
 }

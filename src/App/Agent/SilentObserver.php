@@ -7,7 +7,7 @@ namespace OpenCCK\App\Agent;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\StopReason;
 
-/** A run nobody watches in the chat: a worker reports to its orchestrator, not to the owner. */
+/** A run nobody watches in the chat: a subagent reports to its orchestrator, not to the owner. */
 final class SilentObserver implements RunObserver {
     public function toolStarted(Run $run, string $name, string $argsPreview): void {}
 

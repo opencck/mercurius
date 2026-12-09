@@ -241,7 +241,7 @@ final class ToolRound {
      *         ToolResult — do not run, this is the result
      */
     private function admit(RunState $state, ValidatedCall $call): bool|string|ToolResult {
-        // spec: brief/orchestration.md#часть-4--проверяющий-и-данные-трасс — the verifier reads; no grant lets it write
+        // spec: brief/orchestration.md#часть-4--проверяющий-и-данные-трасс — the reviewer reads; no grant lets it write
         if ($state->policy->readOnly && $call->executable() && $call->danger !== DangerClass::Read) {
             return ToolResult::error(t('agent.agent_loop.zdes_dostupno_tolko_chtenie_etot'));
         }
@@ -251,7 +251,7 @@ final class ToolRound {
         if ($ban !== null) {
             return ToolResult::error(sprintf(t('agent.bans.refused'), GrantKeys::label($ban->key)));
         }
-        // spec: brief/orchestration.md#часть-1--синхронное-делегирование — a worker cannot ask the owner: an irreversible
+        // spec: brief/orchestration.md#часть-1--синхронное-делегирование — a subagent cannot ask the owner: an irreversible
         //      action runs only by the owner's saved "always" grant, under the same rules as for the agent itself
         if (!$state->policy->irreversible && $call->executable() && $call->danger === DangerClass::Irreversible) {
             return $call->tool !== null && $call->args !== null && $this->grantFor($state, $call->tool, $call->args, $call->call->name)

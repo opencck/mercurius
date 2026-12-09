@@ -7,7 +7,7 @@ namespace OpenCCK\App\Service;
 use DateTimeImmutable;
 use OpenCCK\App\Agent\Tool\Projects\JobManageTool;
 use OpenCCK\App\Job\HookReceiver;
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Job\Job;
 use OpenCCK\Domain\Repository\JobRepository;
@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
 final class JobCommands {
     public function __construct(
         private readonly JobRepository $jobs,
-        private readonly JobScheduler $scheduler,
+        private readonly Scheduler $scheduler,
         private readonly Vault $vault,
         private readonly ?string $appUrl,
     ) {}

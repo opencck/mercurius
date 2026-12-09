@@ -10,7 +10,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\App\Job\MemberClock;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
@@ -64,7 +64,7 @@ final class MemberClockTest extends AsyncTestCase {
         $prefs->save($user->id, 'Asia/Bangkok', '22-7');
         $jobs = new InMemoryJobRepository();
         $clock = new MemberClock($prefs, new DateTimeZone('+03:00'), [23, 8]);
-        $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->messenger, 'test/model', new DateTimeZone('+03:00'), [23, 8], new NullLogger(), static fn(): DateTimeImmutable => $now, clock: $clock);
+        $scheduler = new Scheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->messenger, 'test/model', new DateTimeZone('+03:00'), [23, 8], new NullLogger(), static fn(): DateTimeImmutable => $now, clock: $clock);
         $jobs->create($user->id, 'telegram', '77', 'Сводка', 'Сделай сводку', 'daily:09:00', $now->modify('-1 minute'));
 
         self::assertSame('Asia/Bangkok', $scheduler->zone($user->id)->getName());

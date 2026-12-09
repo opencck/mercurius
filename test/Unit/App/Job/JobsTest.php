@@ -13,7 +13,7 @@ use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\Tool\Projects\JobCreateTool;
 use OpenCCK\App\Agent\Tool\Projects\JobManageTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
@@ -43,10 +43,10 @@ final class JobsTest extends AsyncTestCase {
     private array $pages = [];
 
     /** @param array{int, int}|null $quiet */
-    private function scheduler(ScriptedLlm $llm, ?array $quiet = null): JobScheduler {
+    private function scheduler(ScriptedLlm $llm, ?array $quiet = null): Scheduler {
         $this->stack = new AgentStack($llm);
         $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
-        return new JobScheduler(
+        return new Scheduler(
             $this->jobs,
             $this->stack->loop,
             $this->stack->runs,
@@ -438,7 +438,7 @@ description: Отчёт о диске таблицей
         ]));
         $deploy = new FakeTool('deploy', \OpenCCK\Domain\Agent\DangerClass::Irreversible);
         $this->stack->registry->register($deploy);
-        $this->stack->scheduler->useJobRuns($scheduler);
+        $this->stack->scheduler->useChatlessRuns($scheduler);
         $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Выкатка', 'Выкати прод', 'every:600', $this->now);
 
         $scheduler->tick(true);

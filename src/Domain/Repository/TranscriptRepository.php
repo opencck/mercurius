@@ -39,7 +39,7 @@ interface TranscriptRepository {
 
     /**
      * What a person sent themselves through a channel since a moment, newest first: lines that came with a message id
-     * of the channel, in their conversations outside groups. Lines of jobs, workers and neighbours have none.
+     * of the channel, in their conversations outside groups. Lines of jobs, subagents and neighbours have none.
      *
      * spec: brief/memory.md#консолидация-dreaming — machine text is no confirmation
      *

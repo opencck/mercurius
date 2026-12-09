@@ -12,7 +12,7 @@ use OpenCCK\Domain\Agent\StopReason;
  *
  * spec: brief/agent-loop.md#запуск-и-цикл
  */
-final class Step {
+final class PhaseVerdict {
     private function __construct(
         public readonly bool $goesOn,
         public readonly ?StopReason $reason,

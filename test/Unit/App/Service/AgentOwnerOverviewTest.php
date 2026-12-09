@@ -10,7 +10,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use OpenCCK\App\Agent\Tool\Projects\JobManageTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\App\Service\AgentOwnerOverview;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
@@ -37,7 +37,7 @@ final class AgentOwnerOverviewTest extends AsyncTestCase {
         $jobs = new InMemoryJobRepository();
         $job = $jobs->create($anna->id, 'telegram', '-100500', 'Проверка сайта', 'Проверь сайт', 'every:60', new DateTimeImmutable('+1 hour'), threadId: '4');
         $jobs->setProject($job->id, $project->id);
-        $scheduler = new JobScheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->messenger, 'test/model', new DateTimeZone('UTC'), null, new NullLogger());
+        $scheduler = new Scheduler($jobs, $stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->members, $stack->policies, $stack->registry, $stack->messenger, 'test/model', new DateTimeZone('UTC'), null, new NullLogger());
         $overview = new AgentOwnerOverview($stack->members, $projects, $jobs, $stack->policies, $stack->approvals, $scheduler);
 
         self::assertStringContainsString('Анна', $overview->show($agentOwner, ''));

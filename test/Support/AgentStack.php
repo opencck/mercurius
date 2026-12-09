@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\ApprovalService;
 use OpenCCK\App\Agent\CallbackRouter;
 use OpenCCK\App\Agent\Model\ModelRouter;
-use OpenCCK\App\Agent\RunScheduler;
+use OpenCCK\App\Agent\RunQueue;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Service\SenderResolver;
@@ -34,7 +34,7 @@ final class AgentStack {
     public readonly InMemoryLlmCallRepository $calls;
     public readonly ToolRegistry $registry;
     public readonly FakeMessenger $messenger;
-    public readonly RunScheduler $scheduler;
+    public readonly RunQueue $scheduler;
     public ChatService $chat;
     public readonly InMemoryApprovalRepository $approvals;
     public readonly ApprovalService $approvalService;
@@ -68,7 +68,7 @@ final class AgentStack {
         $this->approvalService->useRuns($this->runs);
         $loop = $this->loop = new AgentLoop($this->llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, approvals: $this->approvals, gate: $this->approvalService, budget: $budget);
         $this->policies = new PolicyService(new InMemoryPolicyRepository(), $limits);
-        $this->scheduler = new RunScheduler(
+        $this->scheduler = new RunQueue(
             $loop,
             $this->runs,
             $this->transcript,

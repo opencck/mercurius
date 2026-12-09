@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Infrastructure\Module;
 
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\Domain\Repository\JobRepository;
 use OpenCCK\Infrastructure\API\AppModuleInterface;
 use Psr\Log\LoggerInterface;
@@ -21,7 +21,7 @@ final class SchedulerModule implements AppModuleInterface {
     private ?string $timer = null;
 
     public function __construct(
-        private readonly JobScheduler $scheduler,
+        private readonly Scheduler $scheduler,
         private readonly JobRepository $jobs,
         private readonly LoggerInterface $logger,
         private readonly float $interval = 30.0,

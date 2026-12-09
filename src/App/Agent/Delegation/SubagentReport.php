@@ -6,8 +6,12 @@ namespace OpenCCK\App\Agent\Delegation;
 
 use OpenCCK\Domain\Agent\StopReason;
 
-/** What a worker did: a failure is a value here, not an exception. */
-final class WorkerReport {
+/**
+ * The subagent report: what a subagent did, for its orchestrator. A failure is a value here, not an exception.
+ *
+ * spec: brief/orchestration.md#схема-отчёта-субагента
+ */
+final class SubagentReport {
     public function __construct(
         public readonly int $index,
         public readonly ?int $runId,
@@ -22,7 +26,7 @@ final class WorkerReport {
         public readonly ?StopReason $stopReason = null,
         /** принято, отклонено, не проверено; null when the part was not to be checked */
         public readonly ?string $verdict = null,
-        /** the verifier's reasons */
+        /** the reviewer's reasons */
         public readonly ?string $verdictNote = null,
         /** @var list<string>|null what is wrong with the answer by its schema, [] — it holds; null — no schema */
         public readonly ?array $schemaErrors = null,
@@ -35,7 +39,7 @@ final class WorkerReport {
         return new self($this->index, $this->runId, $this->status, $this->model, $this->turns, $this->tokens, $this->summary, $this->reason, $this->stopReason, $this->verdict, $this->verdictNote, $errors, $this->startModel);
     }
 
-    /** The same report with the verifier's verdict and its spend added. */
+    /** The same report with the reviewer's verdict and its spend added. */
     public function withVerdict(string $verdict, ?string $note, int $tokens = 0): self {
         return new self($this->index, $this->runId, $this->status, $this->model, $this->turns, $this->tokens + $tokens, $this->summary, $this->reason, $this->stopReason, $verdict, $note, $this->schemaErrors, $this->startModel);
     }

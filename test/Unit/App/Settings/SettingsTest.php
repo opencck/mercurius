@@ -68,7 +68,7 @@ final class SettingsTest extends AsyncTestCase {
         self::assertStringContainsString('AGENT_TOKEN_BUDGET = 5000000 (по умолчанию)', $text);
         self::assertStringContainsString('AGENT_MAX_TURNS = 750 (по умолчанию)', $text);
         self::assertStringContainsString('AGENT_RUN_TIMEOUT = 28800 (по умолчанию)', $text);
-        self::assertStringContainsString('AGENT_WORKER_MAX_TURNS = 375 (по умолчанию)', $text);
+        self::assertStringContainsString('AGENT_SUBAGENT_MAX_TURNS = 375 (по умолчанию)', $text);
         self::assertStringContainsString('SEARXNG_URL = — (по умолчанию)', $text, 'a setting without a default stays empty');
     }
 
@@ -80,9 +80,9 @@ final class SettingsTest extends AsyncTestCase {
         self::assertSame((string) $agent->runTimeout, $defaults['AGENT_RUN_TIMEOUT']);
         self::assertSame((string) $agent->toolTimeout, $defaults['AGENT_TOOL_TIMEOUT']);
         self::assertSame((string) $agent->approvalTimeout, $defaults['AGENT_APPROVAL_TIMEOUT']);
-        self::assertSame((string) $agent->workerMaxTurns, $defaults['AGENT_WORKER_MAX_TURNS']);
-        self::assertSame((string) $agent->workerTokenBudget, $defaults['AGENT_WORKER_TOKEN_BUDGET']);
-        self::assertSame((string) $agent->maxWorkersPerRun, $defaults['AGENT_MAX_WORKERS_PER_RUN']);
+        self::assertSame((string) $agent->subagentMaxTurns, $defaults['AGENT_SUBAGENT_MAX_TURNS']);
+        self::assertSame((string) $agent->subagentTokenBudget, $defaults['AGENT_SUBAGENT_TOKEN_BUDGET']);
+        self::assertSame((string) $agent->maxSubagentsPerRun, $defaults['AGENT_MAX_SUBAGENTS_PER_RUN']);
         foreach (array_keys($defaults) as $key) {
             self::assertTrue(\OpenCCK\App\Settings\SettingsCatalog::has($key), $key);
         }

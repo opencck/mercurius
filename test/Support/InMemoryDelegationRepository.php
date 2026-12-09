@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Support;
 
-use OpenCCK\Domain\Agent\Delegation;
-use OpenCCK\Domain\Agent\DelegationTask;
+use OpenCCK\Domain\Agent\BackgroundDelegation;
+use OpenCCK\Domain\Agent\BackgroundPart;
 use OpenCCK\Domain\Repository\DelegationRepository;
 
 final class InMemoryDelegationRepository implements DelegationRepository {
-    /** @var array<int, Delegation> */
+    /** @var array<int, BackgroundDelegation> */
     public array $delegations = [];
-    /** @var array<int, array<int, DelegationTask>> delegation id => position => task */
-    public array $tasks = [];
+    /** @var array<int, array<int, BackgroundPart>> delegation id => position => part */
+    public array $parts = [];
     private int $nextId = 1;
     /** finishTask throws: a store that fails in the middle of a delegation */
     public bool $failFinishTask = false;
@@ -23,13 +23,13 @@ final class InMemoryDelegationRepository implements DelegationRepository {
     /** @var array<int, int> delegation id => run the report started */
     private array $deliveredRuns = [];
 
-    public function create(int $conversationId, int $runId, int $memberId, string $callId, int $reserved, array $tasks, int $seconds = 1800): Delegation {
+    public function create(int $conversationId, int $runId, int $memberId, string $callId, int $reserved, array $parts, int $seconds = 1800): BackgroundDelegation {
         $id = $this->nextId++;
         $this->deadlines[$id] = time() + $seconds;
-        $this->delegations[$id] = new Delegation($id, $conversationId, $runId, $memberId, $callId, $reserved, Delegation::RUNNING);
-        $this->tasks[$id] = [];
-        foreach ($tasks as $i => $task) {
-            $this->tasks[$id][$i + 1] = new DelegationTask($id, $i + 1, $task['task'], $task['share']);
+        $this->delegations[$id] = new BackgroundDelegation($id, $conversationId, $runId, $memberId, $callId, $reserved, BackgroundDelegation::RUNNING);
+        $this->parts[$id] = [];
+        foreach ($parts as $i => $part) {
+            $this->parts[$id][$i + 1] = new BackgroundPart($id, $i + 1, $part['part'], $part['share']);
         }
         return $this->view($this->delegations[$id]);
     }
@@ -39,8 +39,8 @@ final class InMemoryDelegationRepository implements DelegationRepository {
         $this->deadlines[$id] = time() - 1;
     }
 
-    private function view(Delegation $d): Delegation {
-        return new Delegation(
+    private function view(BackgroundDelegation $d): BackgroundDelegation {
+        return new BackgroundDelegation(
             $d->id,
             $d->conversationId,
             $d->runId,
@@ -55,68 +55,68 @@ final class InMemoryDelegationRepository implements DelegationRepository {
         );
     }
 
-    public function find(int $id): ?Delegation {
+    public function find(int $id): ?BackgroundDelegation {
         return isset($this->delegations[$id]) ? $this->view($this->delegations[$id]) : null;
     }
 
-    public function tasks(int $delegationId): array {
-        $tasks = $this->tasks[$delegationId] ?? [];
-        ksort($tasks);
-        return array_values($tasks);
+    public function parts(int $delegationId): array {
+        $parts = $this->parts[$delegationId] ?? [];
+        ksort($parts);
+        return array_values($parts);
     }
 
     public function runningCount(int $memberId): int {
-        return count(array_filter($this->running(), static fn(Delegation $d): bool => $d->memberId === $memberId));
+        return count(array_filter($this->running(), static fn(BackgroundDelegation $d): bool => $d->memberId === $memberId));
     }
 
     public function running(?int $conversationId = null): array {
         return array_values(array_map($this->view(...), array_filter(
             $this->delegations,
-            static fn(Delegation $d): bool => $d->status === Delegation::RUNNING && ($conversationId === null || $d->conversationId === $conversationId),
+            static fn(BackgroundDelegation $d): bool => $d->status === BackgroundDelegation::RUNNING && ($conversationId === null || $d->conversationId === $conversationId),
         )));
     }
 
     public function undelivered(): array {
         return array_values(array_map($this->view(...), array_filter(
             $this->delegations,
-            fn(Delegation $d): bool => $d->status === Delegation::DONE && !isset($this->deliveredRuns[$d->id]),
+            fn(BackgroundDelegation $d): bool => $d->status === BackgroundDelegation::DONE && !isset($this->deliveredRuns[$d->id]),
         )));
     }
 
-    public function setTaskRun(int $delegationId, int $position, int $attempt, int $runId): void {
-        $t = $this->tasks[$delegationId][$position] ?? null;
+    public function setPartRun(int $delegationId, int $position, int $attempt, int $runId): void {
+        $t = $this->parts[$delegationId][$position] ?? null;
         if ($t === null) {
             return;
         }
-        $this->tasks[$delegationId][$position] = new DelegationTask(
+        $this->parts[$delegationId][$position] = new BackgroundPart(
             $t->delegationId,
             $t->position,
-            $t->task,
+            $t->part,
             $t->share,
             $attempt === 1 ? $runId : $t->runId,
             $attempt === 2 ? $runId : $t->retryRunId,
             $t->report,
-            $attempt === 3 ? $runId : $t->verifyRunId,
+            $attempt === 3 ? $runId : $t->reviewRunId,
         );
     }
 
-    public function finishTask(int $delegationId, int $position, array $report): void {
+    public function finishPart(int $delegationId, int $position, array $report): void {
         if ($this->failFinishTask) {
             throw new \RuntimeException('store is down');
         }
-        $t = $this->tasks[$delegationId][$position] ?? null;
+        $t = $this->parts[$delegationId][$position] ?? null;
         if ($t === null) {
             return;
         }
-        $this->tasks[$delegationId][$position] = new DelegationTask($t->delegationId, $t->position, $t->task, $t->share, $t->runId, $t->retryRunId, $report, $t->verifyRunId);
+        $this->parts[$delegationId][$position] = new BackgroundPart($t->delegationId, $t->position, $t->part, $t->share, $t->runId, $t->retryRunId, $report, $t->reviewRunId);
     }
 
     public function finish(int $id, string $status, ?string $report): bool {
         $d = $this->delegations[$id] ?? null;
-        if ($d === null || $d->status !== Delegation::RUNNING) {
+        if ($d === null || $d->status !== BackgroundDelegation::RUNNING) {
             return false;
         }
-        $this->delegations[$id] = new Delegation($d->id, $d->conversationId, $d->runId, $d->memberId, $d->callId, $d->reserved, $status, $report);
+        $this->delegations[$id] = new BackgroundDelegation($d->id, $d->conversationId, $d->runId, $d->memberId, $d->callId, $d->reserved, $status, $report);
         return true;
     }
 
@@ -133,9 +133,9 @@ final class InMemoryDelegationRepository implements DelegationRepository {
     }
 
     public function ownsRun(int $runId): bool {
-        foreach ($this->tasks as $tasks) {
-            foreach ($tasks as $task) {
-                if ($task->runId === $runId || $task->retryRunId === $runId || $task->verifyRunId === $runId) {
+        foreach ($this->parts as $parts) {
+            foreach ($parts as $part) {
+                if ($part->runId === $runId || $part->retryRunId === $runId || $part->reviewRunId === $runId) {
                     return true;
                 }
             }

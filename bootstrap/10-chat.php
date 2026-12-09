@@ -89,7 +89,7 @@ use Mercurius\Memory\App\Proposals;
  * @var array{dir: string, commit: string}|null $imported
  * @var OpenCCK\Infrastructure\Repository\PostgresImprovementRepository $improvementRepository
  * @var OpenCCK\Infrastructure\Repository\PostgresJobRepository $jobRepository
- * @var OpenCCK\App\Job\JobScheduler $jobScheduler
+ * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var OpenCCK\Infrastructure\Repository\PostgresPlaceStreamRepository $placeStreams
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectPolicyRepository $projectPolicyStore
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository $projectPrefs
@@ -131,7 +131,7 @@ use Mercurius\Memory\App\Proposals;
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository|null $sshKeys
- * @var OpenCCK\App\Agent\RunScheduler $scheduler
+ * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\App\Server\SshEntries $sshEntries
  * @var Closure(string): list<string> $mailboxNames
  * @var OpenCCK\Infrastructure\Repository\PostgresSshHostKeyRepository $sshHostKeys
@@ -165,8 +165,8 @@ if ($contextMemory !== null) {
 $tools->register(new MemoryProposeTool($proposals, $memoryCards, $audience));
 $tools->register(new HistorySearchTool(new PostgresEpisodeRepository($db), $audience));
 $tools->register(new ExperienceSearchTool($experience, $audience));
-$background->useScheduler($scheduler);
-$approvals->onDecision($scheduler->resumeRun(...));
+$background->useScheduler($runQueue);
+$approvals->onDecision($runQueue->resumeRun(...));
 $visitors = new VisitorService($members, $messenger, $agentOwnerDirectory, $logger);
 // spec: brief/channels.md#группа — groups approved by the owner; the bot's name finds mentions
 try {
@@ -202,7 +202,7 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
     is_numeric($groupFreeTokens = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'GROUP_FREE_DAILY_TOKENS')) ? (int) $groupFreeTokens : 200000,
 );
 // spec: brief/channels.md#права-запуска-в-группе — a run in a group gets no more rights than the weakest one who spoke there
-$scheduler->useGroupSenders($groupGate->senders(...));
+$runQueue->useGroupSenders($groupGate->senders(...));
 // spec: brief/channels.md#группа — other bots are heard in groups (as visitors, by mention), the guard ends their loops;
 // members name the bots and visitors not to hear
 $groupGate->useBots(new \OpenCCK\App\Service\BotLoopGuard());
@@ -269,7 +269,7 @@ if ($givenUsage !== null) {
 $chat = new ChatService(
     new SenderResolver($members, $agentOwnerAccounts, visitors: $visitors),
     $conversations,
-    $scheduler,
+    $runQueue,
     $messenger,
     $approvals,
     $agentOwnerReports,
@@ -279,7 +279,7 @@ $chat = new ChatService(
     $serverCommands = new ServerCommands($vault, $sshEntries, $commandAudit, $sshHostKeys),
     new SkillCommands($skillLibrary, static fn(string $messenger, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($messenger, $chatId, $thread), $skillImporter, $checkpoints),
     new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
-    new JobCommands($jobRepository, $jobScheduler, $vault, $config->appUrl),
+    new JobCommands($jobRepository, $scheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
     new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...), static fn(): array => ['off' => $machinesOff, 'online' => count($machineHub->onlineMachineIds()), 'live' => count(array_filter($machineRepository->live(), static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->role === \OpenCCK\Domain\Machine\Machine::ROLE_MACHINE))]),
     new \OpenCCK\App\Service\SettingsCommands($settingsService, $restarter),
@@ -289,7 +289,7 @@ $chat = new ChatService(
     $runMessages,
     // spec: brief/internet.md#приём — files of messages go into the sandbox and are described to the agent; the files of
     // an answer to the agent's question go to the one who asked
-    new \OpenCCK\App\Service\RelayService($messageRelays, $members, $conversations, $scheduler, $messenger, $logger, $attachmentIntake = new \OpenCCK\App\Agent\Media\AttachmentIntake($messenger, $sandbox, $mediaSettings, $agentOwnerZone, logger: $logger, maxFile: $telegram->fileLimit, models: $mediaModels, prefs: $mediaPrefs, docs: $docsService), $policies),
+    new \OpenCCK\App\Service\RelayService($messageRelays, $members, $conversations, $runQueue, $messenger, $logger, $attachmentIntake = new \OpenCCK\App\Agent\Media\AttachmentIntake($messenger, $sandbox, $mediaSettings, $agentOwnerZone, logger: $logger, maxFile: $telegram->fileLimit, models: $mediaModels, prefs: $mediaPrefs, docs: $docsService), $policies),
     $attachmentIntake,
     $policies,
     new \OpenCCK\App\Service\ApiKeyCommands($apiKeys, $members),
@@ -329,7 +329,7 @@ $chat->useMirror($projectMirror);
 $tracer->onRunFinished(static function (int $run) use ($projectMirror): void {
     $projectMirror->finished($run);
 });
-$jobScheduler->useMirror($projectMirror->posted(...));
+$scheduler->useMirror($projectMirror->posted(...));
 // spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, members and periods of the owner's days
 $spendingReports = new TraceReports(new PostgresTraceReportRepository($db), $traces);
 if ($givenUsage !== null) {
@@ -556,7 +556,7 @@ if ($sandbox !== null) {
 // spec: brief/models.md#усилие-мышления — /effort
 $chat->useEffort($effortCommands, $conversations);
 // spec: brief/participants.md#обзор-владельца-агента
-$chat->useOverview(new \OpenCCK\App\Service\AgentOwnerOverview($members, $projectRepository, $jobRepository, $policies, $approvalStore, $jobScheduler, $vault, $mailboxNames, $placeStreams, $projectPolicies));
+$chat->useOverview(new \OpenCCK\App\Service\AgentOwnerOverview($members, $projectRepository, $jobRepository, $policies, $approvalStore, $scheduler, $vault, $mailboxNames, $placeStreams, $projectPolicies));
 $chat->useStreams(new \OpenCCK\App\Peer\StreamCommands($placeStreams, $members, $logger, $projectRepository));
 // spec: brief/participants.md#экспорт-и-импорт-проекта — a project moves to another instance as a sealed file
 // spec: brief/connections.md#регистрация-машины — /machine
@@ -583,7 +583,7 @@ $chat->useProjectArchives(new \OpenCCK\App\Export\ProjectArchiveCommands(
         $vault,
         $projectLinks,
         $projectPolicies,
-        $jobScheduler,
+        $scheduler,
     ))->useHomeMessenger($homeMessenger),
     $projectRepository,
     $messenger,

@@ -20,7 +20,7 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 - **技能和 MCP：** 带版本并经所有者批准的技能目录；从 GitHub 或压缩包导入其他智能体的普通 `SKILL.md` 技能及其文件；基于 HTTP 以及沙箱中 stdio 的 MCP 服务器，由智能体从仓库或压缩包自行安装，每个都按所有者批准的 `.mcp.json` 条目运行，密钥按名称引用；SSH 和邮件（IMAP/SMTP）是随附的 MCP。
 - **调度器和项目：** 按计划或签名 webhook 触发的任务、免打扰时段；带卡片、文件夹、技能和任务的项目。
 - **群组：** 在所有者批准的群组中工作（被提及时或自由参与）；每个话题就是一个项目的论坛；通过所有者的卡片在频道发帖。
-- **委派：** 上下文干净且拥有自己权限（读或写）的工作智能体、每个部分一个模型、针对高成本部分的验证器、后台工作。
+- **委派：** 上下文干净且拥有自己权限（读或写）的子智能体、每个部分一个模型、针对高成本部分的审核者、后台工作。
 - **思考强度与剩余额度：** 按角色设置思考强度（`LLM_<角色>_REASONING_EFFORT`），可用 `/effort` 在上下文中覆盖；委派的部分由智能体自行设置强度。订阅与密钥的剩余额度（OpenRouter、Kimi、Claude、Antigravity、ChatGPT）——智能体可查询，并显示在 `/usage` 中；不在订阅计划内的模型会暂时跳过。
 - **智能体网络：** Mercurius 实例之间通过 A2A 互相分配任务，以密钥相互识别：等待回答的调用、分给多个邻居再合并的部分、取消、截止时间、沿链路传递的花费。
 - **给邻居的模型：** 所有者把某个提供方的模型提供给一个智能体或角色（`/peer give`，或由智能体在所有者确认后操作）；接收方把它们视为提供方 `peer-<邻居>`，无需付费，由提供方付费，并用按天、周或月的上限加以约束。别名隐藏真实名称；图片、语音和视频同样可用；邻居处的花费显示在 `/usage` 和追踪中。
@@ -127,7 +127,7 @@ PHP 8.2+、AMPHP v3 / Revolt、[`opencck/server`](https://github.com/opencck)、
 | [`mercurius-i18n`](https://github.com/opencck/mercurius-i18n) | 智能体的俄语和英语文本：翻译器、目录、复数形式和一致性检查。 |
 | [`mercurius-mcp-client`](https://github.com/opencck/mercurius-mcp-client) | MCP 客户端：基于 Streamable HTTP 的 JSON-RPC、分页的工具和资源、工具结果中的文件。 |
 | [`mercurius-memory`](https://github.com/opencck/mercurius-memory) | 智能体的记忆：带版本和来源的事实、按键和 HRR 向量召回、由所有者裁决的提案、核心层、夜间整合；PostgreSQL 和内存存储及其迁移。 |
-| [`mercurius-todo`](https://github.com/opencck/mercurius-todo) | 对话计划：带状态和子任务的条目，按编号替换或合并，为上下文提供未完成的条目，内存与 PostgreSQL 存储。 |
+| [`mercurius-todo`](https://github.com/opencck/mercurius-todo) | 对话待办列表：带状态和子任务的条目，按编号替换或合并，为上下文提供未完成的条目，内存与 PostgreSQL 存储。 |
 | [`mercurius-peer`](https://github.com/opencck/mercurius-peer) | 基于 A2A 的智能体间通信：P-256 密钥和签名、客户端（证明其密钥的卡片、任务、取消、文件、邻居的模型）、带密钥握手的 WebSocket。 |
 
 模块——浏览器、媒体、邮件和本地 Bot API 服务器——列在[模块](#模块)中。仓库 [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) 为预留：它的代码目前仍在本仓库中（`src/CommandPolicy/`）。

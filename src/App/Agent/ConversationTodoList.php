@@ -21,7 +21,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/agent/conversation_compression.py@e96221fa:L2974-L3000 (_fold_todo_snapshot) — the live
  *      list folded in after compression; here also at the start of a run
  */
-final class ConversationPlan {
+final class ConversationTodoList {
     public function __construct(
         private readonly TodoStore $store,
         private readonly LoggerInterface $logger = new NullLogger(),

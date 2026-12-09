@@ -19,7 +19,7 @@ final class MetricsHandlerTest extends AsyncTestCase {
             /** @param \ArrayObject<int, true> $reads */
             public function __construct(private readonly \ArrayObject $reads) {}
 
-            public function workersPerRun(array $bounds): array {
+            public function subagentsPerRun(array $bounds): array {
                 $this->reads->append(true);
                 return ['buckets' => [4, 5, 6, 6, 7, 7], 'sum' => 9, 'count' => 7];
             }
@@ -40,8 +40,8 @@ final class MetricsHandlerTest extends AsyncTestCase {
                 return [['outcome' => 'denied', 'count' => 1]];
             }
 
-            public function workers(): array {
-                return [['kind' => 'verifier', 'status' => 'done', 'count' => 2]];
+            public function subagents(): array {
+                return [['kind' => 'reviewer', 'status' => 'done', 'count' => 2]];
             }
 
             public function durations(array $bounds): array {
@@ -76,7 +76,7 @@ final class MetricsHandlerTest extends AsyncTestCase {
         self::assertStringContainsString('mercurius_model_tokens_total{model="openrouter:z-ai/glm-5.3-flash",bucket="cache_read"} 300', $text);
         self::assertStringContainsString('mercurius_model_cost_usd_total{model="openrouter:z-ai/glm-5.3-flash"} 0.0123', $text);
         self::assertStringContainsString('mercurius_tool_calls_total{tool="run_command",status="error"} 2', $text);
-        self::assertStringContainsString('mercurius_workers_total{kind="verifier",status="done"} 2', $text);
+        self::assertStringContainsString('mercurius_subagents_total{kind="reviewer",status="done"} 2', $text);
         self::assertStringContainsString('mercurius_approvals_total{outcome="denied"} 1', $text);
         self::assertStringContainsString('mercurius_step_duration_seconds_bucket{kind="model",le="+Inf"} 3', $text);
         self::assertStringContainsString('mercurius_step_duration_seconds_sum{kind="model"} 4.5', $text);
@@ -93,15 +93,15 @@ final class MetricsHandlerTest extends AsyncTestCase {
         self::assertStringNotContainsString('mercurius_module_up', (new MetricsText(self::figures()))->render(), 'no modules, no gauge');
     }
 
-    public function testWorkersPerRunIsAHistogram(): void {
-        // spec: brief/operations.md#метрики-prometheus — how many workers a run starts
+    public function testSubagentsPerRunIsAHistogram(): void {
+        // spec: brief/operations.md#метрики-prometheus — how many subagents a run starts
         $text = (new MetricsText(self::figures()))->render();
 
-        self::assertStringContainsString("# TYPE mercurius_workers_per_run histogram\n", $text);
-        self::assertStringContainsString('mercurius_workers_per_run_bucket{le="0"} 4', $text);
-        self::assertStringContainsString('mercurius_workers_per_run_bucket{le="+Inf"} 7', $text);
-        self::assertStringContainsString('mercurius_workers_per_run_sum 9', $text);
-        self::assertStringContainsString('mercurius_workers_per_run_count 7', $text);
+        self::assertStringContainsString("# TYPE mercurius_subagents_per_run histogram\n", $text);
+        self::assertStringContainsString('mercurius_subagents_per_run_bucket{le="0"} 4', $text);
+        self::assertStringContainsString('mercurius_subagents_per_run_bucket{le="+Inf"} 7', $text);
+        self::assertStringContainsString('mercurius_subagents_per_run_sum 9', $text);
+        self::assertStringContainsString('mercurius_subagents_per_run_count 7', $text);
     }
 
     public function testTheAnswerIsKeptForThirtySeconds(): void {

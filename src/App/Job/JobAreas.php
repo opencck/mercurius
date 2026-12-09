@@ -44,6 +44,6 @@ final class JobAreas implements RunAreas {
     }
 
     private static function job(string $messenger, string $chat): ?int {
-        return $messenger === JobScheduler::MESSENGER && preg_match('~^job-(\d+)-\d+$~', $chat, $m) === 1 ? (int) $m[1] : null;
+        return $messenger === Scheduler::MESSENGER && preg_match('~^job-(\d+)-\d+$~', $chat, $m) === 1 ? (int) $m[1] : null;
     }
 }

@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Repository;
 use DateTimeImmutable;
 use OpenCCK\Domain\Peer\A2aTask;
 use OpenCCK\Domain\Peer\AgentRequest;
-use OpenCCK\Domain\Peer\OutgoingTask;
+use OpenCCK\Domain\Peer\OutgoingA2aTask;
 use OpenCCK\Domain\Peer\Peer;
 
 /**
@@ -111,9 +111,9 @@ interface PeerRepository {
     public function setHidden(string $name, bool $hidden): bool;
 
     /** @param int|null $leaderRun the run that gave the task, for its trace */
-    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $messenger, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingTask;
+    public function addOutgoing(string $peer, string $remoteId, int $memberId, string $messenger, string $chatId, string $task, string $state, ?int $leaderRun = null, string $contextId = ''): OutgoingA2aTask;
 
-    public function findOutgoing(int $id): ?OutgoingTask;
+    public function findOutgoing(int $id): ?OutgoingA2aTask;
 
     /** The task was read just now: the next pass reads others first. */
     public function markPolled(int $id): void;
@@ -121,7 +121,7 @@ interface PeerRepository {
     /**
      * Open tasks given more than $seconds ago.
      *
-     * @return list<OutgoingTask>
+     * @return list<OutgoingA2aTask>
      */
     public function staleOutgoing(int $seconds, int $limit): array;
 
@@ -131,7 +131,7 @@ interface PeerRepository {
     /** @return list<array{peer: string, remote: string, state: string, run: ?int, tokens: int, usd: ?float}> the tasks a run gave */
     public function outgoingOfRun(int $runId): array;
 
-    /** @return list<OutgoingTask> open tasks, the longest unread first */
+    /** @return list<OutgoingA2aTask> open tasks, the longest unread first */
     public function openOutgoing(int $limit): array;
 
     /** Ends an open task; false when it had ended already (a poll and a notice read it at once). */

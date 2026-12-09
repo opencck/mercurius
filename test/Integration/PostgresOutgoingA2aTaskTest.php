@@ -15,7 +15,7 @@ use PHPUnit\Framework\Assert;
  *
  * @group integration
  */
-final class PostgresOutgoingTaskTest extends AsyncTestCase {
+final class PostgresOutgoingA2aTaskTest extends AsyncTestCase {
     public function testATaskToAConnectedAgentIsKept(): void {
         $db = TestDatabase::connect();
         $row = $db->execute("INSERT INTO members (type, role) VALUES ('human', 'user') RETURNING id")->fetchRow();
@@ -26,7 +26,7 @@ final class PostgresOutgoingTaskTest extends AsyncTestCase {
         $out = (new PostgresPeerRepository($db))->addOutgoing($name, 'task-1', $member, 'telegram', '42', 'посчитай', 'TASK_STATE_SUBMITTED');
 
         self::assertSame($name, $out->peer);
-        $db->execute('DELETE FROM a2a_outgoing WHERE peer = ?', [$name]);
+        $db->execute('DELETE FROM a2a_outgoing_tasks WHERE peer = ?', [$name]);
         $db->execute('DELETE FROM members WHERE id = ?', [$member]);
         $db->close();
     }

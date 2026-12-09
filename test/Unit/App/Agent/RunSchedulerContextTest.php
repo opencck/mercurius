@@ -48,7 +48,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
         $sandbox->files[1]['.mercurius/skills/yt-audit/SKILL.md'] = "---\nname: yt-audit\ndescription: Аудит канала\n---\n\nШаги.";
         // a restart: what each conversation was told lives in memory only
-        (new \ReflectionProperty(\OpenCCK\App\Agent\RunScheduler::class, 'skillSnapshots'))->setValue($stack->scheduler, []);
+        (new \ReflectionProperty(\OpenCCK\App\Agent\RunQueue::class, 'skillSnapshots'))->setValue($stack->scheduler, []);
         $stack->say('что умеешь?');
         $stack->scheduler->awaitIdle();
         $stack->say('а ещё?');

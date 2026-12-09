@@ -8,7 +8,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use DateTimeImmutable;
 use DateTimeZone;
 use OpenCCK\App\Job\Initiative;
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\App\Job\ProactiveBudget;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Job\Job;
@@ -33,11 +33,11 @@ final class InitiativeTest extends AsyncTestCase {
         $this->jobs = new InMemoryJobRepository();
     }
 
-    private function scheduler(ScriptedLlm $llm, int $perDay): JobScheduler {
+    private function scheduler(ScriptedLlm $llm, int $perDay): Scheduler {
         $this->stack = new AgentStack($llm);
         $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $zone = new DateTimeZone('UTC');
-        return new JobScheduler(
+        return new Scheduler(
             $this->jobs, $this->stack->loop, $this->stack->runs, $this->stack->transcript, $this->stack->conversations,
             $this->stack->members, $this->stack->policies, $this->stack->registry, $this->stack->messenger, 'test/model',
             $zone, null, new NullLogger(), fn(): DateTimeImmutable => $this->now,

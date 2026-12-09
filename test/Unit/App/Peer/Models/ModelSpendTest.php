@@ -124,9 +124,9 @@ final class ModelSpendTest extends AsyncTestCase {
             public function models(): array { return []; }
             public function tools(): array { return []; }
             public function approvals(): array { return []; }
-            public function workers(): array { return []; }
+            public function subagents(): array { return []; }
             public function durations(array $bounds): array { return []; }
-            public function workersPerRun(array $bounds): array { return ['buckets' => [], 'sum' => 0, 'count' => 0]; }
+            public function subagentsPerRun(array $bounds): array { return ['buckets' => [], 'sum' => 0, 'count' => 0]; }
         };
         $given = static fn(): array => [
             'calls' => [['state' => 'completed', 'error' => null, 'calls' => 3, 'tokens' => 4200], ['state' => 'failed', 'error' => 'rate_limited', 'calls' => 1, 'tokens' => 0]],

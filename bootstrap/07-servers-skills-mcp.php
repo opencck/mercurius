@@ -47,7 +47,7 @@ use OpenCCK\Infrastructure\Repository\PostgresProjectRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\Infrastructure\Config\SandboxSettings $sandboxSettings
- * @var OpenCCK\App\Agent\RunScheduler $scheduler
+ * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Vault\Vault $vault
  * @var OpenCCK\Infrastructure\Config\VaultSettings $vaultSettings
@@ -119,7 +119,7 @@ if ($sandbox !== null) {
         }
     }));
 }
-$scheduler->useSkills($skillLibrary);
+$runQueue->useSkills($skillLibrary);
 // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills of the old layout move to .mercurius/skills at start, the old folder kept
 if ($sandbox !== null) {
     \Amp\async(static function () use ($sandbox, $members, $policies, $skillProjects, $agentOwnerDirectory, $logger): void {

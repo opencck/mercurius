@@ -33,7 +33,7 @@ final class Run {
         public readonly array $loopHistory = [],
         /** the role the run answers in (cheap, main, strong); null — main. spec: brief/models.md#усилие-мышления */
         public readonly ?string $role = null,
-        /** the effort the orchestrator gave the part of a worker; null — by the role */
+        /** the effort the orchestrator gave the part of a subagent; null — by the role */
         public readonly ?string $reasoningEffort = null,
         /** the context whose overrides of the effort apply ("owners", "project:12", "member:7"); null — none */
         public readonly ?string $effortScope = null,

@@ -163,7 +163,7 @@ final class TraceReports {
     }
 
     /**
-     * Named runs with their money and the total: the spend of a task is the sum of its runs, workers included.
+     * Named runs with their money and the total: the spend of a task is the sum of its runs, subagents included.
      *
      * spec: brief/operations.md#расход-что-знает-агент — the spend of a task is counted, never estimated
      *
@@ -214,7 +214,7 @@ final class TraceReports {
     }
 
     /**
-     * Whether delegation pays: how often the agent split tasks, how workers ended by model, what they cost.
+     * Whether delegation pays: how often the agent split tasks, how subagents ended by model, what they cost.
      *
      * spec: brief/orchestration.md#часть-4--проверяющий-и-данные-трасс — /delegation
      */
@@ -226,15 +226,15 @@ final class TraceReports {
             sprintf(t('service.trace_reports.delegirovanie_za_dn'), $days),
             '',
             sprintf(t('service.trace_reports.zapuskov_iz_nih_s_delegirovaniem'), $f['top'], $f['delegating'], self::share($f['delegating'], $f['top'])),
-            sprintf(t('service.trace_reports.vorkerov_povtorov_kaskada_fonovyh_delegi'), $f['workers'], $f['cascades'], $f['background']),
-            sprintf(t('service.trace_reports.proveryayuschih_otklonili_otvet'), $f['verifiers'], $f['rejected']),
+            sprintf(t('service.trace_reports.vorkerov_povtorov_kaskada_fonovyh_delegi'), $f['subagents'], $f['cascades'], $f['background']),
+            sprintf(t('service.trace_reports.proveryayuschih_otklonili_otvet'), $f['reviewers'], $f['rejected']),
         ];
         // spec: brief/operations.md#расход-что-знает-агент — how much of a delegating run the orchestrator itself spends
         $tokens = $this->figures->delegationTokens($since);
-        if ($tokens['orchestrator'] + $tokens['workers'] > 0) {
-            $lines[] = sprintf(t('service.trace_reports.orchestrator_share'), self::share($tokens['orchestrator'], $tokens['orchestrator'] + $tokens['workers']), self::n($tokens['orchestrator']), self::n($tokens['workers']));
+        if ($tokens['orchestrator'] + $tokens['subagents'] > 0) {
+            $lines[] = sprintf(t('service.trace_reports.orchestrator_share'), self::share($tokens['orchestrator'], $tokens['orchestrator'] + $tokens['subagents']), self::n($tokens['orchestrator']), self::n($tokens['subagents']));
         }
-        $models = $this->figures->workerModels($since);
+        $models = $this->figures->subagentModels($since);
         if ($models !== []) {
             $lines[] = '';
             $lines[] = t('service.trace_reports.zapuski_vorkerov_po_modelyam');
@@ -257,7 +257,7 @@ final class TraceReports {
             $lines[] = '';
             $lines[] = t('service.trace_reports.by_prompt_version');
             foreach ($versions as $row) {
-                $lines[] = sprintf(t('service.trace_reports.delegation_version_row'), self::version($row['version']), $row['top'], $row['delegating'], self::share($row['delegating'], $row['top']), $row['workers'], self::usd($row['cost']));
+                $lines[] = sprintf(t('service.trace_reports.delegation_version_row'), self::version($row['version']), $row['top'], $row['delegating'], self::share($row['delegating'], $row['top']), $row['subagents'], self::usd($row['cost']));
             }
         }
         return implode("\n", $lines);
@@ -282,8 +282,8 @@ final class TraceReports {
                 // spec: brief/operations.md#команды-и-отчёты-владельца-агента — numbered, so /trace <run> <step> can name one
                 $number++;
             }
-            // spec: brief/operations.md#шаги-и-хранение — nested traces: a worker's steps under its step, its spend in the sum
-            if ($span->kind === TraceSpan::WORKER) {
+            // spec: brief/operations.md#шаги-и-хранение — nested traces: a subagent's steps under its step, its spend in the sum
+            if ($span->kind === TraceSpan::SUBAGENT) {
                 $lines[] = $number . '. ' . sprintf('%s %s — %s, %s', $span->kind, $span->name, $span->status, self::seconds($span->durationMs ?? 0))
                     . (isset($span->attrs['model']) && is_string($span->attrs['model']) ? ', ' . $span->attrs['model'] : '');
                 $child = isset($span->attrs['run']) && is_int($span->attrs['run']) ? $span->attrs['run'] : null;

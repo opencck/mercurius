@@ -286,7 +286,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
 
     public function inbox(int $runId, string $content, ?string $externalId = null): void {
         $this->db->execute(
-            'INSERT INTO run_inbox (run_id, content, external_message_id) VALUES (?, ?, ?)',
+            'INSERT INTO steering_notes (run_id, content, external_message_id) VALUES (?, ?, ?)',
             [$runId, $content, $externalId],
         );
     }
@@ -295,7 +295,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         $messages = [];
         foreach ($this->db->execute(
             'WITH consumed AS (
-                UPDATE run_inbox SET consumed_at = now() WHERE run_id = ? AND consumed_at IS NULL RETURNING id, content
+                UPDATE steering_notes SET consumed_at = now() WHERE run_id = ? AND consumed_at IS NULL RETURNING id, content
              )
              SELECT content FROM consumed ORDER BY id',
             [$runId],

@@ -18,9 +18,9 @@ final class AgentSettings {
      * @param positive-int $runTimeout seconds per run, approval waits excluded
      * @param positive-int $toolTimeout seconds per tool call, at most 600
      * @param positive-int $approvalTimeout seconds the owner has to answer an approval card; silence is a denial
-     * @param positive-int $workerMaxTurns model calls of one worker
-     * @param positive-int $workerTokenBudget tokens of one worker at most, taken from the orchestrator's budget
-     * @param positive-int $maxWorkersPerRun worker runs (retries and verifiers included) one run may start
+     * @param positive-int $subagentMaxTurns model calls of one subagent
+     * @param positive-int $subagentTokenBudget tokens of one subagent at most, taken from the orchestrator's budget
+     * @param positive-int $maxSubagentsPerRun subagent runs (retries and reviewers included) one run may start
      * @param float $dailySpendCap USD a UTC day may cost over all runs; 0 — no cap
      * @param float $monthlySpendCap USD a UTC month may cost; 0 — no cap
      */
@@ -30,9 +30,9 @@ final class AgentSettings {
         public readonly int $runTimeout,
         public readonly int $toolTimeout,
         public readonly int $approvalTimeout,
-        public readonly int $workerMaxTurns,
-        public readonly int $workerTokenBudget,
-        public readonly int $maxWorkersPerRun = 10,
+        public readonly int $subagentMaxTurns,
+        public readonly int $subagentTokenBudget,
+        public readonly int $maxSubagentsPerRun = 10,
         public readonly float $dailySpendCap = 0.0,
         public readonly float $monthlySpendCap = 0.0,
     ) {}
@@ -43,15 +43,15 @@ final class AgentSettings {
      */
     public static function fromEnv(array $env): self {
         return new self(
-            // spec: brief/agent-loop.md#значения-по-умолчанию — 750 turns, 1 million tokens, 8 hours; a worker 375 turns
+            // spec: brief/agent-loop.md#значения-по-умолчанию — 750 turns, 1 million tokens, 8 hours; a subagent 375 turns
             maxTurns: Env::positiveInt($env, 'AGENT_MAX_TURNS', 750, 10_000),
             tokenBudget: Env::positiveInt($env, 'AGENT_TOKEN_BUDGET', 5_000_000, 50_000_000),
             runTimeout: Env::positiveInt($env, 'AGENT_RUN_TIMEOUT', 28_800, 86_400),
             toolTimeout: Env::positiveInt($env, 'AGENT_TOOL_TIMEOUT', 120, 600),
             approvalTimeout: Env::positiveInt($env, 'AGENT_APPROVAL_TIMEOUT', 1800, 86_400),
-            workerMaxTurns: Env::positiveInt($env, 'AGENT_WORKER_MAX_TURNS', 375, 5_000),
-            workerTokenBudget: Env::positiveInt($env, 'AGENT_WORKER_TOKEN_BUDGET', 500_000, 10_000_000),
-            maxWorkersPerRun: Env::positiveInt($env, 'AGENT_MAX_WORKERS_PER_RUN', 10, 100),
+            subagentMaxTurns: Env::positiveInt($env, 'AGENT_SUBAGENT_MAX_TURNS', 375, 5_000),
+            subagentTokenBudget: Env::positiveInt($env, 'AGENT_SUBAGENT_TOKEN_BUDGET', 500_000, 10_000_000),
+            maxSubagentsPerRun: Env::positiveInt($env, 'AGENT_MAX_SUBAGENTS_PER_RUN', 10, 100),
             dailySpendCap: self::usd($env, 'AGENT_DAILY_SPEND_CAP'),
             monthlySpendCap: self::usd($env, 'AGENT_MONTHLY_SPEND_CAP'),
         );

@@ -222,7 +222,7 @@ final class ContextCompactorTest extends AsyncTestCase {
             ['id' => '2', 'content' => 'Написать дайджест', 'status' => 'in_progress'],
         ]), 0);
         $compactor = $this->compactor();
-        $compactor->usePlan(new \OpenCCK\App\Agent\ConversationPlan($store));
+        $compactor->usePlan(new \OpenCCK\App\Agent\ConversationTodoList($store));
 
         $compactor->ensure($this->run, 'system', 40, 4000);
         $summary = (string) $compactor->summaryMessage(1);

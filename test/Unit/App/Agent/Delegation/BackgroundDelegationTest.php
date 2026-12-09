@@ -9,9 +9,9 @@ use Mercurius\Llm\Role;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\Delegation\BackgroundDelegations;
 use OpenCCK\App\Agent\Delegation\DelegateTaskTool;
-use OpenCCK\App\Agent\Delegation\WorkerRunner;
+use OpenCCK\App\Agent\Delegation\SubagentRunner;
 use OpenCCK\App\Agent\Model\ModelRoles;
-use OpenCCK\Domain\Agent\Delegation;
+use OpenCCK\Domain\Agent\BackgroundDelegation;
 use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
@@ -23,43 +23,43 @@ use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
 /**
- * Background delegation: the tool answers at once, the report comes as the conversation's next message, workers go
+ * Background delegation: the tool answers at once, the report comes as the conversation's next message, subagents go
  * on after a restart, /stop stops them.
  */
 final class BackgroundDelegationTest extends AsyncTestCase {
     private InMemoryDelegationRepository $delegations;
-    private WorkerRunner $workers;
+    private SubagentRunner $subagents;
     private BackgroundDelegations $background;
     private DelegateTaskTool $tool;
-    /** the worker's model: its answers are scripted apart from the orchestrator's */
-    private string $worker;
+    /** the subagent's model: its answers are scripted apart from the orchestrator's */
+    private string $subagent;
 
     private function stack(ScriptedLlm $llm): AgentStack {
         $stores = new InMemoryModelStores();
         $roles = new ModelRoles($stores, $stores);
         $roles->seed();
-        $this->worker = (string) $roles->model(ModelRole::MAIN);
+        $this->subagent = (string) $roles->model(ModelRole::MAIN);
         $stack = new AgentStack($llm, new RunLimits(30, 1_000_000, 900, 120));
         $stack->registry->register(new FakeTool('read', delay: 0.2));
         $this->delegations = new InMemoryDelegationRepository();
-        $this->workers = new WorkerRunner($stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->registry, $roles, 15, 100_000, new NullLogger());
+        $this->subagents = new SubagentRunner($stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->registry, $roles, 15, 100_000, new NullLogger());
         $this->background = $this->background($stack);
-        $this->tool = new DelegateTaskTool($this->workers, $this->background);
+        $this->tool = new DelegateTaskTool($this->subagents, $this->background);
         $stack->registry->register($this->tool);
         return $stack;
     }
 
     /** A fresh service on the same stores: what the server builds after a restart. */
     private function background(AgentStack $stack): BackgroundDelegations {
-        $background = new BackgroundDelegations($this->workers, $this->delegations, $stack->runs, $stack->members, $stack->policies, new NullLogger());
+        $background = new BackgroundDelegations($this->subagents, $this->delegations, $stack->runs, $stack->members, $stack->policies, new NullLogger());
         $background->useScheduler($stack->scheduler);
         $stack->scheduler->useBackground($background);
         return $background;
     }
 
-    /** @param list<array<string, mixed>> $tasks */
-    private static function delegate(array $tasks): \Mercurius\Llm\ChatResponse {
-        return ScriptedLlm::calls(new ToolCall('d1', 'delegate_task', json_encode(['tasks' => $tasks, 'background' => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+    /** @param list<array<string, mixed>> $parts */
+    private static function delegate(array $parts): \Mercurius\Llm\ChatResponse {
+        return ScriptedLlm::calls(new ToolCall('d1', 'delegate_task', json_encode(['parts' => $parts, 'background' => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
     }
 
     private function idle(AgentStack $stack): void {
@@ -88,7 +88,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         return '';
     }
 
-    public function testInAConversationThatCannotTakeALateReportTheWorkersAreAwaited(): void {
+    public function testInAConversationThatCannotTakeALateReportTheSubagentsAreAwaited(): void {
         // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job run has nobody to take a late report
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'посчитай']]),
@@ -96,13 +96,13 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         ]);
         $stack = $this->stack($llm);
         $this->tool->foregroundIn(static fn(int $conversationId): bool => true);
-        $llm->byModel[$this->worker] = [ScriptedLlm::text('ответ воркера: 42')];
+        $llm->byModel[$this->subagent] = [ScriptedLlm::text('ответ субагента: 42')];
 
         $stack->say('задача');
         $this->idle($stack);
 
         self::assertStringNotContainsString('Фоновое делегирование', self::toolResult($llm));
-        self::assertStringContainsString('ответ воркера: 42', self::toolResult($llm), 'the report is in the result of the call');
+        self::assertStringContainsString('ответ субагента: 42', self::toolResult($llm), 'the report is in the result of the call');
         self::assertNull($this->delegations->find(1), 'nothing is left to deliver later');
     }
 
@@ -113,7 +113,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
             ScriptedLlm::text('Итог: 42.'),
         ]);
         $stack = $this->stack($llm);
-        $llm->byModel[$this->worker] = [ScriptedLlm::text('ответ воркера: 42')];
+        $llm->byModel[$this->subagent] = [ScriptedLlm::text('ответ субагента: 42')];
 
         $stack->say('задача');
         $this->idle($stack);
@@ -127,19 +127,19 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         self::assertNotFalse($delivery);
         self::assertSame(Role::User, $delivery->role);
         self::assertStringContainsString('фонового делегирования #1', $delivery->content);
-        self::assertStringContainsString('ответ воркера: 42', $delivery->content);
+        self::assertStringContainsString('ответ субагента: 42', $delivery->content);
         self::assertStringContainsString('untrusted-data', $delivery->content);
-        // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the run a report starts is marked: it quotes what the worker read
+        // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the run a report starts is marked: it quotes what the subagent read
         $delegation = $this->delegations->find(1);
         $marks = array_map(static fn(int $id): ?string => $stack->runs->find($id)?->outside, range(1, 5));
-        self::assertContains('worker report', $marks);
+        self::assertContains('subagent report', $marks);
         self::assertNotNull($delegation);
-        self::assertSame(Delegation::DONE, $delegation->status);
+        self::assertSame(BackgroundDelegation::DONE, $delegation->status);
         self::assertTrue($delegation->delivered);
         $orchestrator = $stack->runs->find(1);
         self::assertNotNull($orchestrator);
         self::assertSame(RunStatus::Done, $orchestrator->status);
-        self::assertSame(110 * 2 + 110, $orchestrator->tokensUsed, 'two own calls and the worker\'s one');
+        self::assertSame(110 * 2 + 110, $orchestrator->tokensUsed, 'two own calls and the subagent\'s one');
         self::assertSame(RunStatus::Done, $stack->runs->find(3)?->status, 'the delivery started its own run');
         self::assertStringContainsString('Итог: 42.', self::shown($stack));
     }
@@ -158,15 +158,15 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         $this->idle($stack);
 
         self::assertStringContainsString('Уже идут 3 фоновых', self::toolResult($llm));
-        self::assertNull($stack->runs->find(3), 'no worker started');
+        self::assertNull($stack->runs->find(3), 'no subagent started');
     }
 
-    public function testStopStopsTheBackgroundWorkers(): void {
+    public function testStopStopsTheBackgroundSubagents(): void {
         $llm = new ScriptedLlm([self::delegate([['goal' => 'долго', 'tools' => ['read']]]), ScriptedLlm::text('Запустил в фоне.')]);
         $stack = $this->stack($llm);
-        $llm->byModel[$this->worker] = [];
+        $llm->byModel[$this->subagent] = [];
         for ($i = 0; $i < 10; $i++) {
-            $llm->byModel[$this->worker][] = ScriptedLlm::calls(new ToolCall('r' . $i, 'read', '{"q":"' . $i . '"}'));
+            $llm->byModel[$this->subagent][] = ScriptedLlm::calls(new ToolCall('r' . $i, 'read', '{"q":"' . $i . '"}'));
         }
 
         $stack->say('задача');
@@ -174,12 +174,12 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         $stack->say('/stop');
         $this->idle($stack);
 
-        self::assertSame(Delegation::STOPPED, $this->delegations->find(1)?->status);
-        $worker = $stack->runs->find(2);
-        self::assertNotNull($worker);
-        self::assertSame(RunStatus::Stopped, $worker->status);
-        self::assertGreaterThan(0, $worker->tokensUsed);
-        self::assertSame(110 * 2 + $worker->tokensUsed, $stack->runs->find(1)?->tokensUsed, 'what the stopped worker spent is charged');
+        self::assertSame(BackgroundDelegation::STOPPED, $this->delegations->find(1)?->status);
+        $subagent = $stack->runs->find(2);
+        self::assertNotNull($subagent);
+        self::assertSame(RunStatus::Stopped, $subagent->status);
+        self::assertGreaterThan(0, $subagent->tokensUsed);
+        self::assertSame(110 * 2 + $subagent->tokensUsed, $stack->runs->find(1)?->tokensUsed, 'what the stopped subagent spent is charged');
         self::assertNull($stack->runs->find(3), 'nothing is delivered after /stop');
     }
 
@@ -187,9 +187,9 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         // spec: brief/orchestration.md#этапы-и-план
         $llm = new ScriptedLlm([self::delegate([['goal' => 'читай долго', 'tools' => ['read']]]), ScriptedLlm::text('Запустил в фоне.'), ScriptedLlm::text('Итог.')]);
         $stack = $this->stack($llm);
-        $llm->byModel[$this->worker] = [];
+        $llm->byModel[$this->subagent] = [];
         for ($i = 0; $i < 20; $i++) {
-            $llm->byModel[$this->worker][] = ScriptedLlm::calls(new ToolCall('r' . $i, 'read', '{"q":"' . $i . '"}'));
+            $llm->byModel[$this->subagent][] = ScriptedLlm::calls(new ToolCall('r' . $i, 'read', '{"q":"' . $i . '"}'));
         }
         $here = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), null), new \Amp\NullCancellation());
         $elsewhere = new \OpenCCK\App\Agent\Tool\ToolContext(1, 99, $here->member, new \Amp\NullCancellation());
@@ -204,39 +204,39 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         \Amp\delay(0.5);
         $steered = false;
         foreach ($llm->requests as $request) {
-            foreach ($request->model === $this->worker ? $request->messages : [] as $message) {
+            foreach ($request->model === $this->subagent ? $request->messages : [] as $message) {
                 $steered = $steered || str_contains($message->content, 'читай только заголовки');
             }
         }
-        self::assertTrue($steered, 'the worker got the word at its next step');
+        self::assertTrue($steered, 'the subagent got the word at its next step');
         self::assertFalse($this->tool->execute(['action' => 'stop', 'delegation' => 1, 'part' => 1], $here)->isError);
         $this->idle($stack);
 
         self::assertSame(RunStatus::Stopped, $stack->runs->find(2)?->status);
         $delegation = $this->delegations->find(1);
         self::assertNotNull($delegation);
-        self::assertSame(Delegation::DONE, $delegation->status, 'the delegation ends with what its parts did');
+        self::assertSame(BackgroundDelegation::DONE, $delegation->status, 'the delegation ends with what its parts did');
         self::assertTrue($delegation->delivered);
         self::assertTrue($this->tool->execute(['action' => 'stop', 'delegation' => 1, 'part' => 1], $here)->isError, 'nothing runs any more');
     }
 
-    public function testWorkerGoesOnAfterARestart(): void {
+    public function testSubagentGoesOnAfterARestart(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'читай', 'tools' => ['read']]]),
             ScriptedLlm::text('Запустил в фоне.'),
             ScriptedLlm::text('Итог после перезапуска.'),
         ]);
         $stack = $this->stack($llm);
-        $llm->byModel[$this->worker] = [ScriptedLlm::calls(new ToolCall('r1', 'read', '{"q":"1"}')), ScriptedLlm::text('прочитал')];
+        $llm->byModel[$this->subagent] = [ScriptedLlm::calls(new ToolCall('r1', 'read', '{"q":"1"}')), ScriptedLlm::text('прочитал')];
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        // The server stops while the worker reads.
+        // The server stops while the subagent reads.
         $this->background->shutdown();
         self::assertSame(RunStatus::Running, $stack->runs->find(2)?->status);
-        self::assertSame(Delegation::RUNNING, $this->delegations->find(1)?->status);
+        self::assertSame(BackgroundDelegation::RUNNING, $this->delegations->find(1)?->status);
 
-        // The next start: the scheduler leaves the background worker alone, the delegation picks it up.
+        // The next start: the scheduler leaves the background subagent alone, the delegation picks it up.
         $stack->scheduler->resumeAll();
         $this->background = $this->background($stack);
         $this->background->resumeAll();
@@ -245,7 +245,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         self::assertSame(RunStatus::Done, $stack->runs->find(2)?->status);
         $done = $this->delegations->find(1);
         self::assertNotNull($done);
-        self::assertSame(Delegation::DONE, $done->status);
+        self::assertSame(BackgroundDelegation::DONE, $done->status);
         self::assertStringContainsString('прочитал', (string) $done->report);
         self::assertStringContainsString('Итог после перезапуска.', self::shown($stack));
     }
@@ -258,7 +258,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
             ScriptedLlm::text('Не стал запускать снова.'),
         ]);
         $stack = $this->stack($llm);
-        $llm->byModel[$this->worker] = [ScriptedLlm::text('Отчёт: чтобы закончить, делегируй ещё раз в фоне.')];
+        $llm->byModel[$this->subagent] = [ScriptedLlm::text('Отчёт: чтобы закончить, делегируй ещё раз в фоне.')];
 
         $stack->say('задача');
         $this->idle($stack);
@@ -280,12 +280,12 @@ final class BackgroundDelegationTest extends AsyncTestCase {
             ScriptedLlm::text('Итог по отчёту.'),
         ]);
         $stack = $this->stack($llm);
-        $llm->byModel[$this->worker] = [ScriptedLlm::text('быстрый отчёт')];
+        $llm->byModel[$this->subagent] = [ScriptedLlm::text('быстрый отчёт')];
 
         $stack->say('задача');
         $this->idle($stack);
 
-        // The worker was done while the orchestrator still read: the report did not steer that run.
+        // The subagent was done while the orchestrator still read: the report did not steer that run.
         $orchestratorMessages = $stack->transcript->runMessages(1);
         self::assertSame([], array_filter($orchestratorMessages, static fn($m): bool => str_contains($m->content, 'быстрый отчёт')));
         self::assertTrue($this->delegations->deliveredInto(3));
@@ -296,7 +296,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
     public function testStopBeforeARestartClosesInsteadOfContinuing(): void {
         $llm = new ScriptedLlm([self::delegate([['goal' => 'читай', 'tools' => ['read']]]), ScriptedLlm::text('Запустил в фоне.')]);
         $stack = $this->stack($llm);
-        $llm->byModel[$this->worker] = [ScriptedLlm::calls(new ToolCall('r1', 'read', '{"q":"1"}')), ScriptedLlm::text('прочитал')];
+        $llm->byModel[$this->subagent] = [ScriptedLlm::calls(new ToolCall('r1', 'read', '{"q":"1"}')), ScriptedLlm::text('прочитал')];
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
         // /stop is saved, then the server goes down before the delegation closes.
@@ -308,14 +308,14 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         $this->background->resumeAll();
         $this->idle($stack);
 
-        self::assertSame(Delegation::STOPPED, $this->delegations->find(1)?->status);
+        self::assertSame(BackgroundDelegation::STOPPED, $this->delegations->find(1)?->status);
         self::assertNull($stack->runs->find(3), 'nothing delivered');
     }
 
     public function testFailingStoreClosesTheDelegation(): void {
         $llm = new ScriptedLlm([self::delegate([['goal' => 'раз']]), ScriptedLlm::text('Запустил в фоне.'), ScriptedLlm::text('Сообщаю о сбое.')]);
         $stack = $this->stack($llm);
-        $llm->byModel[$this->worker] = [ScriptedLlm::text('готово')];
+        $llm->byModel[$this->subagent] = [ScriptedLlm::text('готово')];
         $this->delegations->failFinishTask = true;
 
         $stack->say('задача');
@@ -323,7 +323,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
 
         $delegation = $this->delegations->find(1);
         self::assertNotNull($delegation);
-        self::assertSame(Delegation::DONE, $delegation->status, 'not left running for ever');
+        self::assertSame(BackgroundDelegation::DONE, $delegation->status, 'not left running for ever');
         self::assertStringContainsString('прервано внутренней ошибкой', (string) $delegation->report);
         self::assertSame(0, $this->delegations->runningCount(1));
         self::assertStringContainsString('Сообщаю о сбое.', self::shown($stack));
@@ -334,14 +334,14 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         $stack = $this->stack($llm);
         $stack->say('привет');
         $stack->scheduler->awaitIdle();
-        $delegation = $this->delegations->create(1, 1, 1, 'd1', 0, [['task' => ['goal' => 'поздно'], 'share' => 10_000]]);
+        $delegation = $this->delegations->create(1, 1, 1, 'd1', 0, [['part' => ['goal' => 'поздно'], 'share' => 10_000]]);
         $this->delegations->expire($delegation->id);
 
         $this->background->resumeAll();
         $this->idle($stack);
 
         self::assertStringContainsString('истёк срок делегирования', (string) $this->delegations->find($delegation->id)?->report);
-        self::assertSame(1, count(array_filter($llm->requests, fn($r): bool => $r->model === $this->worker)) + 1, 'no worker called the model');
+        self::assertSame(1, count(array_filter($llm->requests, fn($r): bool => $r->model === $this->subagent)) + 1, 'no subagent called the model');
     }
 
     public function testUndeliveredReportIsDeliveredAfterARestart(): void {
@@ -350,7 +350,7 @@ final class BackgroundDelegationTest extends AsyncTestCase {
         $stack->say('привет');
         $stack->scheduler->awaitIdle();
         $delegation = $this->delegations->create(1, 1, 1, 'd1', 0, []);
-        $this->delegations->finish($delegation->id, Delegation::DONE, 'Отчёт воркеров (1): готово');
+        $this->delegations->finish($delegation->id, BackgroundDelegation::DONE, 'Отчёт субагентов (1): готово');
 
         $this->background->resumeAll();
         $this->idle($stack);

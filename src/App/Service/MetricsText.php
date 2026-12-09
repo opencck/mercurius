@@ -19,8 +19,22 @@ final class MetricsText {
     private const BUCKETS = ['input', 'output', 'cache_read', 'cache_write', 'reasoning'];
     private const ACTIVE = ['running', 'waiting_approval'];
 
-    /** workers a run may start: none, one, the parallel three, a full delegation and its retries */
-    private const WORKER_BOUNDS = [0, 1, 2, 3, 5, 10];
+    /** subagents a run may start: none, one, the parallel three, a full delegation and its retries */
+    /**
+     * The metrics of subagents by their name and, for one release, by the name they had: a dashboard that reads the
+     * old name keeps working until it is moved.
+     *
+     * spec: brief/glossary.md#имена-хранения
+     */
+    private const SUBAGENTS_TOTAL = [
+        'mercurius_subagents_total' => 'Subagent runs by kind (subagent, retry, reviewer) and status',
+        'mercurius_workers_total' => 'Deprecated name of mercurius_subagents_total',
+    ];
+    private const SUBAGENTS_PER_RUN = [
+        'mercurius_subagents_per_run' => 'Subagent runs started by each finished top-level run',
+        'mercurius_workers_per_run' => 'Deprecated name of mercurius_subagents_per_run',
+    ];
+    private const SUBAGENT_BOUNDS = [0, 1, 2, 3, 5, 10];
 
     public function __construct(
         private readonly MetricsRepository $figures,
@@ -71,9 +85,12 @@ final class MetricsText {
         foreach ($this->figures->approvals() as $row) {
             $out[] = self::line('mercurius_approvals_total', ['outcome' => $row['outcome']], $row['count']);
         }
-        self::head($out, 'mercurius_workers_total', 'counter', 'Worker runs by kind (worker, retry, verifier) and status');
-        foreach ($this->figures->workers() as $row) {
-            $out[] = self::line('mercurius_workers_total', ['kind' => $row['kind'], 'status' => $row['status']], $row['count']);
+        $subagentRuns = $this->figures->subagents();
+        foreach (self::SUBAGENTS_TOTAL as $name => $help) {
+            self::head($out, $name, 'counter', $help);
+            foreach ($subagentRuns as $row) {
+                $out[] = self::line($name, ['kind' => $row['kind'], 'status' => $row['status']], $row['count']);
+            }
         }
         self::head($out, 'mercurius_step_duration_seconds', 'histogram', 'Duration of run steps by kind');
         foreach ($this->figures->durations(self::BOUNDS) as $row) {
@@ -84,15 +101,17 @@ final class MetricsText {
             $out[] = self::line('mercurius_step_duration_seconds_sum', ['kind' => $row['kind']], $row['sum']);
             $out[] = self::line('mercurius_step_duration_seconds_count', ['kind' => $row['kind']], $row['count']);
         }
-        // spec: brief/operations.md#метрики-prometheus — how many workers a run starts
-        $workers = $this->figures->workersPerRun(self::WORKER_BOUNDS);
-        self::head($out, 'mercurius_workers_per_run', 'histogram', 'Worker runs started by each finished top-level run');
-        foreach (self::WORKER_BOUNDS as $i => $bound) {
-            $out[] = self::line('mercurius_workers_per_run_bucket', ['le' => (string) $bound], $workers['buckets'][$i] ?? 0);
+        // spec: brief/operations.md#метрики-prometheus — how many subagents a run starts
+        $subagents = $this->figures->subagentsPerRun(self::SUBAGENT_BOUNDS);
+        foreach (self::SUBAGENTS_PER_RUN as $name => $help) {
+            self::head($out, $name, 'histogram', $help);
+            foreach (self::SUBAGENT_BOUNDS as $i => $bound) {
+                $out[] = self::line($name . '_bucket', ['le' => (string) $bound], $subagents['buckets'][$i] ?? 0);
+            }
+            $out[] = self::line($name . '_bucket', ['le' => '+Inf'], $subagents['count']);
+            $out[] = self::line($name . '_sum', [], $subagents['sum']);
+            $out[] = self::line($name . '_count', [], $subagents['count']);
         }
-        $out[] = self::line('mercurius_workers_per_run_bucket', ['le' => '+Inf'], $workers['count']);
-        $out[] = self::line('mercurius_workers_per_run_sum', [], $workers['sum']);
-        $out[] = self::line('mercurius_workers_per_run_count', [], $workers['count']);
         // spec: brief/channels.md#здоровье-локального-сервера-bot-api — whether each module answers, the local Bot API among them
         $modules = $this->modules === null ? [] : ($this->modules)();
         if ($modules !== []) {

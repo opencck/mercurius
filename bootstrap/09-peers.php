@@ -32,7 +32,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
- * @var OpenCCK\App\Agent\RunScheduler $scheduler
+ * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Agent\Trace\Tracer $tracer
@@ -252,7 +252,7 @@ $a2aServer = !$vault->enabled() ? null : new \OpenCCK\App\Peer\A2aServer(
     sandbox: $sandbox,
     requests: $agentRequests,
     files: $a2aFiles,
-    // spec: brief/network.md#как-сделано-связь-двух-агентов — the cost of a task's run (its workers too) in USD goes to the leader's trace
+    // spec: brief/network.md#как-сделано-связь-двух-агентов — the cost of a task's run (its subagents too) in USD goes to the leader's trace
     costOf: static function (int $runId) use ($db): ?float {
         $row = $db->execute(
             'SELECT coalesce(sum(cost_usd), 0)::float8 AS usd FROM llm_calls WHERE run_id = ? OR run_id IN (SELECT id FROM runs WHERE parent_run_id = ?)',
@@ -263,7 +263,7 @@ $a2aServer = !$vault->enabled() ? null : new \OpenCCK\App\Peer\A2aServer(
     },
 );
 // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the answer of a neighbour marks the run that reads it
-$peerNetwork->onAnswered($scheduler->taint(...));
+$peerNetwork->onAnswered($runQueue->taint(...));
 // spec: brief/network.md#справочник-сети — who the agent knows and how to reach them, for the permission peers
 $peerDirectory = new \OpenCCK\App\Peer\PeerDirectory(
     $peerRepository,
@@ -327,7 +327,7 @@ $placeFiles = null;
 if ($a2aServer !== null) {
     $a2aServer->useListeners($agentListeners);
     $a2aServer->useDirectory($peerDirectory);
-    $scheduler->useJobRuns($a2aServer);
+    $runQueue->useChatlessRuns($a2aServer);
     $peerNetwork->onFinished($a2aServer->chainAnswered(...));
     // spec: brief/network.md#опознание-агентов-ключи-ecdsa — the extended card names the tools of the asking agent's own policy
     $a2aServer->useProjects($projectWatch);
@@ -378,9 +378,9 @@ if ($a2aServer !== null) {
         $runs,
         $transcript,
         $conversations,
-        static function (Member $sender, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($scheduler): void {
+        static function (Member $sender, \Mercurius\Messenger\IncomingMessage $message, int $conversation, bool $silence, ?string $outside) use ($runQueue): void {
             // spec: brief/network.md#сообщения-агента-в-места — a question is a run of its own, never a note in the run going there
-            $scheduler->submitApart($sender, $message, $conversation, $outside);
+            $runQueue->submitApart($sender, $message, $conversation, $outside);
         },
         $a2aServer->notifyTask(...),
     );

@@ -14,7 +14,7 @@ use Closure;
 use DateTimeImmutable;
 use Mercurius\Llm\Role as LlmRole;
 use OpenCCK\App\Agent\AgentLoop;
-use OpenCCK\App\Agent\JobRuns;
+use OpenCCK\App\Agent\ChatlessRuns;
 use OpenCCK\App\Agent\PromptBuilder;
 use OpenCCK\App\Agent\SilentObserver;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -24,7 +24,7 @@ use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Peer\A2aTask;
-use OpenCCK\Domain\Peer\OutgoingTask;
+use OpenCCK\Domain\Peer\OutgoingA2aTask;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\PeerRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -54,7 +54,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/plugins/platforms/a2a/security.py@e96221fa:L101-L130 (authenticate) — identity from the
  *      credential, never the body. Here the credential is a signature by the agent's key, the token only opens the entrance; answers are signed too, hermes does not sign them
  */
-final class A2aServer implements JobRuns {
+final class A2aServer implements ChatlessRuns {
     public const MESSENGER = 'a2a';
     public const MAX_DEPTH = 3;
     public const MAX_TURNS = 5;
@@ -981,7 +981,7 @@ final class A2aServer implements JobRuns {
      * ref: references/hermes-agent/plugins/platforms/a2a/adapter.py@e96221fa:L379-L396 (_watchdog_loop) — hermes has no
      *      chains; a task left waiting is failed by the same sweep of stale tasks here
      */
-    public function chainAnswered(OutgoingTask $out): void {
+    public function chainAnswered(OutgoingA2aTask $out): void {
         if ($out->leaderRun === null || $out->messenger !== self::MESSENGER) {
             return;
         }

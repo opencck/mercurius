@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Job\JobScheduler;
+use OpenCCK\App\Job\Scheduler;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Job\Schedule;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -33,7 +33,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
     public function __construct(
         private readonly JobRepository $jobs,
         private readonly ConversationRepository $conversations,
-        private readonly JobScheduler $scheduler,
+        private readonly Scheduler $scheduler,
         private readonly ContentScreen $screen,
         /** the runs, to see whether the one setting the job up had read outside data; null — not marked */
         private readonly ?\OpenCCK\Domain\Repository\RunRepository $runs = null,
