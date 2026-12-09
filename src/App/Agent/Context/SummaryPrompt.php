@@ -39,7 +39,7 @@ final class SummaryPrompt {
             return null;
         }
         try {
-            $body = trim(\OpenCCK\App\Skill\SkillBundle::fromFiles(\OpenCCK\App\Skill\BuiltinSkills::read($root), 'builtin:' . self::SKILL, '')->body);
+            $body = trim(\OpenCCK\App\Skill\ImportedSkill::fromFiles(\OpenCCK\App\Skill\BuiltinSkills::read($root), 'builtin:' . self::SKILL, '')->body);
         } catch (\InvalidArgumentException) {
             return null;
         }

@@ -23,7 +23,7 @@ final class BuiltinSkills {
     /** files of the repository, not of the skill */
     private const NOT_SKILL = ['README.md', 'README.ru.md', 'BRIEF.md', 'LICENSE', 'composer.json', 'composer.lock', 'package.json'];
 
-    /** @return array<string, SkillBundle> name => skill */
+    /** @return array<string, ImportedSkill> name => skill */
     public static function load(string $directory, LoggerInterface $logger = new NullLogger()): array {
         if (!is_dir($directory)) {
             return [];
@@ -36,7 +36,7 @@ final class BuiltinSkills {
                 continue;
             }
             try {
-                $bundle = SkillBundle::fromFiles(self::read($root), 'builtin:' . $entry, '');
+                $bundle = ImportedSkill::fromFiles(self::read($root), 'builtin:' . $entry, '');
             } catch (InvalidArgumentException $e) {
                 $logger->warning('Built-in skill is not a skill', ['skill' => $entry, 'error' => $e->getMessage()]);
                 continue;

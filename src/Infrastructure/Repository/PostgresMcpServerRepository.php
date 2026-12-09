@@ -7,7 +7,7 @@ namespace OpenCCK\Infrastructure\Repository;
 use Amp\Postgres\PostgresLink;
 use Amp\Sql\SqlQueryError;
 use DomainException;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\McpServerRepository;
 use UnexpectedValueException;
 
@@ -21,7 +21,7 @@ final class PostgresMcpServerRepository implements McpServerRepository {
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function add(string $context, string $name, string $url, ?string $secret): McpServer {
+    public function add(string $context, string $name, string $url, ?string $secret): McpConnection {
         try {
             $row = $this->db->execute('INSERT INTO mcp_connections (context, name, url, secret) VALUES (?, ?, ?, ?) RETURNING ' . self::COLUMNS, [$context, $name, $url, $secret])->fetchRow();
         } catch (SqlQueryError) {
@@ -30,12 +30,12 @@ final class PostgresMcpServerRepository implements McpServerRepository {
         return self::server($row ?? throw new UnexpectedValueException('MCP connection was not added'));
     }
 
-    public function find(string $context, string $name): ?McpServer {
+    public function find(string $context, string $name): ?McpConnection {
         $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM mcp_connections WHERE context = ? AND name = ?', [$context, $name])->fetchRow();
         return $row === null ? null : self::server($row);
     }
 
-    /** @return list<McpServer> */
+    /** @return list<McpConnection> */
     public function all(): array {
         $found = [];
         foreach ($this->db->query('SELECT ' . self::COLUMNS . ' FROM mcp_connections ORDER BY context, name') as $row) {
@@ -52,7 +52,7 @@ final class PostgresMcpServerRepository implements McpServerRepository {
         return $found;
     }
 
-    public function update(string $context, string $name, string $state, ?string $toolsHash, string $reason = '', ?float $nextTry = null): ?McpServer {
+    public function update(string $context, string $name, string $state, ?string $toolsHash, string $reason = '', ?float $nextTry = null): ?McpConnection {
         $row = $this->db->execute(
             'UPDATE mcp_connections SET state = ?, tools_hash = coalesce(?, tools_hash), reason = ?, next_try = to_timestamp(?::float8)
              WHERE context = ? AND name = ? RETURNING ' . self::COLUMNS,
@@ -61,17 +61,17 @@ final class PostgresMcpServerRepository implements McpServerRepository {
         return $row === null ? null : self::server($row);
     }
 
-    public function setFilter(string $context, string $name, ?string $include, string $exclude): ?McpServer {
+    public function setFilter(string $context, string $name, ?string $include, string $exclude): ?McpConnection {
         $row = $this->db->execute('UPDATE mcp_connections SET tools_include = ?, tools_exclude = ? WHERE context = ? AND name = ? RETURNING ' . self::COLUMNS, [$include, $exclude, $context, $name])->fetchRow();
         return $row === null ? null : self::server($row);
     }
 
-    public function setAddress(string $context, string $name, string $url, ?string $secret): ?McpServer {
+    public function setAddress(string $context, string $name, string $url, ?string $secret): ?McpConnection {
         $row = $this->db->execute('UPDATE mcp_connections SET url = ?, secret = ? WHERE context = ? AND name = ? RETURNING ' . self::COLUMNS, [$url, $secret, $context, $name])->fetchRow();
         return $row === null ? null : self::server($row);
     }
 
-    public function setEntry(string $context, string $name, array $entry): ?McpServer {
+    public function setEntry(string $context, string $name, array $entry): ?McpConnection {
         $row = $this->db->execute(
             'UPDATE mcp_connections SET entry = ?::jsonb WHERE context = ? AND name = ? RETURNING ' . self::COLUMNS,
             [json_encode($entry, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $context, $name],
@@ -88,7 +88,7 @@ final class PostgresMcpServerRepository implements McpServerRepository {
         $this->db->execute('UPDATE mcp_connections SET asked_hash = ? WHERE context = ? AND name = ?', [$entryHash, $context, $name]);
     }
 
-    public function setApproval(string $context, string $name, ?string $entryHash, ?int $by, ?array $entry = null): ?McpServer {
+    public function setApproval(string $context, string $name, ?string $entryHash, ?int $by, ?array $entry = null): ?McpConnection {
         $row = $this->db->execute(
             'UPDATE mcp_connections SET entry_hash = ?, approved_by = ?, approved_at = CASE WHEN ?::text IS NULL THEN NULL ELSE now() END, entry = ?::jsonb
              WHERE context = ? AND name = ? RETURNING ' . self::COLUMNS,
@@ -140,13 +140,13 @@ final class PostgresMcpServerRepository implements McpServerRepository {
     }
 
     /** @param array<string, mixed> $row */
-    private static function server(array $row): McpServer {
+    private static function server(array $row): McpConnection {
         $str = static fn(string $k): ?string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : null;
         $id = $row['id'] ?? null;
         if (!is_int($id) || $str('name') === null || $str('url') === null || $str('state') === null || $str('context') === null) {
             throw new UnexpectedValueException('Malformed MCP connection row');
         }
-        return new McpServer(
+        return new McpConnection(
             $id,
             (string) $str('name'),
             (string) $str('url'),

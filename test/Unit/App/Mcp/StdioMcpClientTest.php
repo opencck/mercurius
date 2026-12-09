@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Mcp;
 use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\Domain\Agent\SandboxLimits;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Infrastructure\Mcp\StdioMcpClient;
 use OpenCCK\Test\Support\FakeSandboxStreams;
 use RuntimeException;
@@ -38,8 +38,8 @@ final class StdioMcpClientTest extends AsyncTestCase {
         parent::tearDown();
     }
 
-    private static function server(?string $secret = null): McpServer {
-        return new McpServer(7, 'everything', 'stdio:npx -y @modelcontextprotocol/server-everything', $secret, McpServer::ACTIVE, null);
+    private static function server(?string $secret = null): McpConnection {
+        return new McpConnection(7, 'everything', 'stdio:npx -y @modelcontextprotocol/server-everything', $secret, McpConnection::ACTIVE, null);
     }
 
     public function testACallWithALongTimeoutIsWaitedForLonger(): void {
@@ -67,7 +67,7 @@ final class StdioMcpClientTest extends AsyncTestCase {
     public function testTheTokenGoesIntoTheNamedVariable(): void {
         $this->client->tools(self::server('gh-token:GITHUB_PERSONAL_ACCESS_TOKEN'), 'ghp_secret', new NullCancellation());
         $this->client->forget('everything');
-        $this->client->tools(new McpServer(8, 'other', 'stdio:node server.js', 'plain', McpServer::ACTIVE, null), 'tok', new NullCancellation());
+        $this->client->tools(new McpConnection(8, 'other', 'stdio:node server.js', 'plain', McpConnection::ACTIVE, null), 'tok', new NullCancellation());
         $this->client->forget('other');
 
         self::assertSame(['GITHUB_PERSONAL_ACCESS_TOKEN' => 'ghp_secret'], $this->sandbox->spawned[0][2]);

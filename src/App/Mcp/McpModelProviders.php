@@ -12,7 +12,7 @@ use Mercurius\Mcp\Models\McpModel;
 use Mercurius\Mcp\Models\ModelsContract;
 use OpenCCK\App\Agent\Model\OfferedModel;
 use OpenCCK\App\Agent\Model\ProviderRegistry;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\ModelCatalogRepository;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -41,7 +41,7 @@ final class McpModelProviders {
         private readonly ProviderRegistry $registry,
         private readonly ModelCatalogRepository $catalog,
         private readonly LoggerInterface $logger = new NullLogger(),
-        /** @var ?Closure(McpServer, self): ?\Mercurius\Llm\LlmClient makes the client of the chat models of a server */
+        /** @var ?Closure(McpConnection, self): ?\Mercurius\Llm\LlmClient makes the client of the chat models of a server */
         private readonly ?Closure $chatClient = null,
     ) {}
 
@@ -63,7 +63,7 @@ final class McpModelProviders {
      *
      * @param array<array-key, mixed> $tools
      */
-    public function mayOffer(McpServer $server, array $tools): bool {
+    public function mayOffer(McpConnection $server, array $tools): bool {
         if ($server->context !== self::CONTEXT) {
             return false;
         }
@@ -89,7 +89,7 @@ final class McpModelProviders {
      * @param Closure(string, array<string, mixed>, Cancellation): array<array-key, mixed> $call calls a tool of this server
      * @return ?string why the server may not be turned on (the name of its provider is taken); null — it may
      */
-    public function connected(McpServer $server, array $capabilities, array $tools, Closure $call, Cancellation $cancellation): ?string {
+    public function connected(McpConnection $server, array $capabilities, array $tools, Closure $call, Cancellation $cancellation): ?string {
         if ($server->context !== self::CONTEXT) {
             return null;
         }

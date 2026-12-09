@@ -151,8 +151,8 @@ final class DoctorTest extends AsyncTestCase {
 
     /** spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — doctor names connections that do not work */
     public function testConnectionsThatDoNotWorkAreNamed(): void {
-        $ok = new \OpenCCK\Domain\Mcp\McpServer(1, 'docs', 'https://a.example/mcp', null, \OpenCCK\Domain\Mcp\McpServer::CONNECTED, null, context: 'member:1');
-        $bad = new \OpenCCK\Domain\Mcp\McpServer(2, 'github', 'https://b.example/mcp', null, \OpenCCK\Domain\Mcp\McpServer::ERROR, null, 'Connection refused', context: 'project:3');
+        $ok = new \OpenCCK\Domain\Mcp\McpConnection(1, 'docs', 'https://a.example/mcp', null, \OpenCCK\Domain\Mcp\McpConnection::CONNECTED, null, context: 'member:1');
+        $bad = new \OpenCCK\Domain\Mcp\McpConnection(2, 'github', 'https://b.example/mcp', null, \OpenCCK\Domain\Mcp\McpConnection::ERROR, null, 'Connection refused', context: 'project:3');
         $doctor = new Doctor([], null, dirname(__DIR__, 4) . '/migrations', sys_get_temp_dir(), mcp: static fn(): array => [$ok, $bad]);
 
         $text = Doctor::render($doctor->run());

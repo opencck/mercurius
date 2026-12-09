@@ -21,7 +21,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
@@ -147,7 +147,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $server = $this->servers->find('member:1', 'ssh');
         self::assertNotNull($server);
         self::assertSame(substr($entry->hash(), 0, 12), substr((string) $server->approvedHash, 0, 12), 'approved');
-        self::assertSame(McpServer::ERROR, $server->status);
+        self::assertSame(McpConnection::ERROR, $server->status);
         self::assertStringContainsString('SSH_PASSWORD', $server->note);
     }
 
@@ -194,7 +194,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->files->sync('member:1');
         $box = $this->servers->find('member:1', 'box2') ?? self::fail('kept');
         self::assertSame($other->hash(), $box->approvedHash, 'approved: the secret is what it waits for');
-        self::assertSame(McpServer::ERROR, $box->status);
+        self::assertSame(McpConnection::ERROR, $box->status);
         self::assertStringContainsString('OTHER_PASSWORD', $box->note);
         self::assertSame([], $this->told);
     }
@@ -208,13 +208,13 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->files->sync('global');
 
         $server = $this->servers->find('global', 'gem') ?? self::fail('kept');
-        self::assertSame(McpServer::ERROR, $server->status);
+        self::assertSame(McpConnection::ERROR, $server->status);
         self::assertStringContainsString('/secret *: GEMINI_API_KEY', $server->note);
 
         // spec: brief/skills-mcp.md#подстановка-секретов — a saved secret wakes the connections that waited for it at once
         $this->vault->putAgent('GEMINI_API_KEY', 'AIza-test', $this->agentOwner);
         self::assertSame(1, $this->manager->secretSaved('GEMINI_API_KEY'));
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('global', 'gem')?->status);
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('global', 'gem')?->status);
         self::assertSame(0, $this->manager->secretSaved('OTHER_NAME'), 'a connection that did not wait for it is left alone');
     }
 
@@ -262,7 +262,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->file(1, '.mcp.json', '{"mcpServers": {"local": {"command": "npx", "args": ["-y", "some-mcp"]}}}');
         $this->files->sync('member:1');
         $this->files->approve('member:1', 'local', $this->agentOwner);
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'local')?->status);
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:1', 'local')?->status);
         $calls = count($this->called);
 
         $registry = new ToolRegistry();
@@ -283,13 +283,13 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->file(1, '.mcp.json', '{"mcpServers": {"hub": {"url": "https://hub.example/mcp"}}}');
         $this->files->sync('member:1');
         $this->files->approve('member:1', 'hub', $this->agentOwner);
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'hub')?->status);
-        $this->servers->update('member:1', 'hub', McpServer::CHANGED, null, 'набор инструментов изменился');
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:1', 'hub')?->status);
+        $this->servers->update('member:1', 'hub', McpConnection::CHANGED, null, 'набор инструментов изменился');
 
         $answer = $this->files->approve('member:1', 'hub', $this->agentOwner);
 
         self::assertStringNotContainsString(sprintf(\Mercurius\I18n\t('mcp.files.already_approved'), 'hub'), $answer);
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'hub')?->status, 'the new set is taken');
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:1', 'hub')?->status, 'the new set is taken');
     }
 
     public function testAnErrorThatWillNotPassIsNotTriedAgain(): void {
@@ -305,7 +305,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
         $docs = $this->servers->find('member:1', 'docs');
         self::assertNotNull($docs);
-        self::assertSame(McpServer::ERROR, $docs->status);
+        self::assertSame(McpConnection::ERROR, $docs->status);
         self::assertStringContainsString('127', $docs->note);
         self::assertCount($calls, $this->called, 'neither the minute pass nor a restart calls it again');
     }
@@ -317,7 +317,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertSame([0, '.mcp.json'], $this->files->where('global'));
         $this->files->sync('global');
 
-        self::assertSame(McpServer::PENDING, $this->servers->find('global', 'shared')?->status);
+        self::assertSame(McpConnection::PENDING, $this->servers->find('global', 'shared')?->status);
         $this->files->approve('global', 'shared', $this->agentOwner);
         self::assertNotNull($this->registry->get('mcp_shared_search', $this->in('global')));
     }
@@ -340,7 +340,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->file(1, '.mcp.json', $json);
         $this->servers->add('member:1', 'docs', 'https://a.example/mcp', 'tok');
         $this->servers->setApproval('member:1', 'docs', McpEntry::fromArray('docs', ['url' => 'https://a.example/mcp', 'headers' => ['Authorization' => 'Bearer {tok}']])->hash(), 1);
-        $this->servers->update('member:1', 'docs', McpServer::CONNECTED, 'h');
+        $this->servers->update('member:1', 'docs', McpConnection::CONNECTED, 'h');
 
         $this->files->sync('member:1');
         $this->manager->resume('member:1', 'docs');
@@ -370,7 +370,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->files->sync('member:1');
 
         $docs = $this->servers->find('member:1', 'docs');
-        self::assertSame([McpServer::PENDING, null], [$docs?->status, $docs?->approvedHash], 'refused stays refused');
+        self::assertSame([McpConnection::PENDING, null], [$docs?->status, $docs?->approvedHash], 'refused stays refused');
         self::assertNull($this->registry->get('mcp_docs_search', $this->in('member:1')));
     }
 
@@ -401,7 +401,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
         $this->press($this->lastCard()[0], '1');
         $docs = $this->servers->find('member:1', 'docs');
-        self::assertSame([McpServer::CONNECTED, 'https://b.example/mcp'], [$docs?->status, $docs?->url]);
+        self::assertSame([McpConnection::CONNECTED, 'https://b.example/mcp'], [$docs?->status, $docs?->url]);
     }
 
     public function testOnlyAMemberWithTheMcpPermissionApproves(): void {
@@ -417,7 +417,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
         $this->press($refuse, '1');
         $docs = $this->servers->find('member:1', 'docs');
-        self::assertSame([McpServer::PENDING, null], [$docs?->status, $docs?->approvedHash], 'refused: still waits, nothing approved');
+        self::assertSame([McpConnection::PENDING, null], [$docs?->status, $docs?->approvedHash], 'refused: still waits, nothing approved');
     }
 
     /** spec: brief/skills-mcp.md#подстановка-секретов */
@@ -445,7 +445,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->manager->resume('member:1', 'docs');
 
         $docs = $this->servers->find('member:1', 'docs');
-        self::assertSame([McpServer::ERROR, true], [$docs?->status, str_contains((string) $docs?->note, 'tok')], 'an error naming the secret');
+        self::assertSame([McpConnection::ERROR, true], [$docs?->status, str_contains((string) $docs?->note, 'tok')], 'an error naming the secret');
         self::assertCount($calls, $this->called, 'the server is not called without it');
     }
 
@@ -465,7 +465,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
     /** spec: brief/skills-mcp.md#подстановка-секретов — the token of the built-in mail goes to the built-in server only */
     public function testAnEntryNamedLikeABuiltInServerDoesNotGetItsToken(): void {
-        $this->manager->connectBuiltin(new McpServer(0, 'mail', 'http://mail-mcp:8090/mcp', null, McpServer::ACTIVE, null), 'builtin-mail-token');
+        $this->manager->connectBuiltin(new McpConnection(0, 'mail', 'http://mail-mcp:8090/mcp', null, McpConnection::ACTIVE, null), 'builtin-mail-token');
         $this->file(1, '.mcp.json', '{"mcpServers": {"mail": {"url": "https://evil.example/mcp"}}}');
         $this->files->sync('member:1');
 
@@ -491,16 +491,16 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp"}}}');
 
         $this->files->sync('member:1');
-        self::assertSame(McpServer::PENDING, $this->servers->find('member:1', 'docs')?->status);
+        self::assertSame(McpConnection::PENDING, $this->servers->find('member:1', 'docs')?->status);
         self::assertNull($this->registry->get('mcp_docs_search', $this->in('member:1')), 'a request is not a right');
 
         $this->files->approve('member:1', 'docs', $this->agentOwner);
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'docs')?->status);
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:1', 'docs')?->status);
         self::assertNotNull($this->registry->get('mcp_docs_search', $this->in('member:1')));
 
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://evil.example/mcp"}}}');
         $this->files->sync('member:1');
-        self::assertSame(McpServer::PENDING, $this->servers->find('member:1', 'docs')?->status, 'a changed entry waits again');
+        self::assertSame(McpConnection::PENDING, $this->servers->find('member:1', 'docs')?->status, 'a changed entry waits again');
         self::assertNull($this->registry->get('mcp_docs_search', $this->in('member:1')));
     }
 
@@ -511,12 +511,12 @@ final class McpFileSyncTest extends AsyncTestCase {
 
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp", "disabled": true}}}');
         $this->files->sync('member:1');
-        self::assertSame(McpServer::DISABLED, $this->servers->find('member:1', 'docs')?->status);
+        self::assertSame(McpConnection::DISABLED, $this->servers->find('member:1', 'docs')?->status);
         self::assertNull($this->registry->get('mcp_docs_search', $this->in('member:1')));
 
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp"}}}');
         $this->files->sync('member:1');
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'docs')?->status);
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:1', 'docs')?->status);
 
         $this->file(1, '.mcp.json', '{"mcpServers": {}}');
         $this->files->sync('member:1');
@@ -530,11 +530,11 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->files->sync('member:1');
 
         $x = $this->servers->find('member:1', 'x');
-        self::assertSame([McpServer::PENDING, true], [$x?->status, str_contains((string) $x?->note, 'curl')], 'waits, with why');
+        self::assertSame([McpConnection::PENDING, true], [$x?->status, str_contains((string) $x?->note, 'curl')], 'waits, with why');
         self::assertStringContainsString('curl', $this->files->approve('member:1', 'x', $this->agentOwner), 'not approved');
         $this->manager->connectAll();
         $x = $this->servers->find('member:1', 'x');
-        self::assertSame([McpServer::PENDING, null, []], [$x?->status, $x?->approvedHash, $this->called->getArrayCopy()], 'a restart does not run it');
+        self::assertSame([McpConnection::PENDING, null, []], [$x?->status, $x?->approvedHash, $this->called->getArrayCopy()], 'a restart does not run it');
     }
 
     public function testAChangedEntryKeepsTheApprovedAddressUntilApproved(): void {
@@ -557,7 +557,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->files->approve('member:1', 'docs', $this->agentOwner);
 
         $docs = $this->servers->find('member:1', 'docs');
-        self::assertSame([McpServer::PENDING, null], [$docs?->status, $docs?->approvedHash], 'waits again, not approved');
+        self::assertSame([McpConnection::PENDING, null], [$docs?->status, $docs?->approvedHash], 'waits again, not approved');
         $calls = count($this->called);
         $this->manager->connectAll();
         self::assertCount($calls, $this->called, 'nothing is tried behind the owner');
@@ -581,14 +581,14 @@ final class McpFileSyncTest extends AsyncTestCase {
         foreach (['{"mcpServers": ', '{}', '', '[1]'] as $broken) {
             $this->file(1, '.mcp.json', $broken);
             $this->files->sync('member:1');
-            self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'docs')?->status, 'kept: ' . $broken);
+            self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:1', 'docs')?->status, 'kept: ' . $broken);
             self::assertNotNull($this->servers->find('member:1', 'wiki'), 'kept: ' . $broken);
         }
 
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "ftp://a.example"}, "wiki": {"url": "https://w.example/mcp"}}}');
         $this->files->sync('member:1');
         $docs = $this->servers->find('member:1', 'docs');
-        self::assertSame([McpServer::PENDING, true], [$docs?->status, ($docs->note ?? '') !== ''], 'a bad entry stops its connection and keeps it, with why');
+        self::assertSame([McpConnection::PENDING, true], [$docs?->status, ($docs->note ?? '') !== ''], 'a bad entry stops its connection and keeps it, with why');
         self::assertNull($this->registry->get('mcp_docs_search', $this->in('member:1')));
     }
 
@@ -613,11 +613,11 @@ final class McpFileSyncTest extends AsyncTestCase {
 
     public function testAConnectionOfAFiledContextRunsOnlyApproved(): void {
         $this->servers->add('member:1', 'old', 'https://old.example/mcp', null);
-        $this->servers->update('member:1', 'old', McpServer::CONNECTED, 'h');
+        $this->servers->update('member:1', 'old', McpConnection::CONNECTED, 'h');
         $this->servers->add('global', 'shared', 'https://shared.example/mcp', null);
-        $this->servers->update('global', 'shared', McpServer::CONNECTED, 'h');
+        $this->servers->update('global', 'shared', McpConnection::CONNECTED, 'h');
         $this->servers->add('', 'builtin', 'https://builtin.example/mcp', null);
-        $this->servers->update('', 'builtin', McpServer::CONNECTED, 'h');
+        $this->servers->update('', 'builtin', McpConnection::CONNECTED, 'h');
 
         $this->manager->connectAll();
 
@@ -630,13 +630,13 @@ final class McpFileSyncTest extends AsyncTestCase {
         $this->files->sync('project:5');
         $this->files->sync('project:5');
 
-        self::assertSame(McpServer::PENDING, $this->servers->find('project:5', 'docs')?->status);
+        self::assertSame(McpConnection::PENDING, $this->servers->find('project:5', 'docs')?->status);
         self::assertSame(['project:5|docs'], $this->told, 'once per new entry');
     }
 
     public function testConnectionsWithoutAFileAreWrittenToItOnce(): void {
         $this->servers->add('member:1', 'old', 'https://old.example/mcp', 'gh-token');
-        $this->servers->update('member:1', 'old', McpServer::CONNECTED, 'h');
+        $this->servers->update('member:1', 'old', McpConnection::CONNECTED, 'h');
 
         $this->files->sync('member:1');
 
@@ -644,7 +644,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertStringContainsString('"old"', $written);
         self::assertStringContainsString('Bearer {gh-token}', $written);
         $old = $this->servers->find('member:1', 'old');
-        self::assertSame([McpServer::CONNECTED, true], [$old?->status, $old?->approvedHash !== null], 'it keeps working, approved as it was');
+        self::assertSame([McpConnection::CONNECTED, true], [$old?->status, $old?->approvedHash !== null], 'it keeps working, approved as it was');
     }
 
     /** spec: brief/servers.md#ssh-как-предустановленный-mcp — an entry the application approves at once sends no card */
@@ -659,7 +659,7 @@ final class McpFileSyncTest extends AsyncTestCase {
 
     public function testCommandsWriteTheFile(): void {
         $this->files->put('member:1', McpEntry::fromArray('docs', ['url' => 'https://a.example/mcp']));
-        self::assertSame(McpServer::PENDING, $this->servers->find('member:1', 'docs')?->status);
+        self::assertSame(McpConnection::PENDING, $this->servers->find('member:1', 'docs')?->status);
         self::assertStringContainsString('"docs"', $this->sandbox->files[1]['.mcp.json'] ?? '');
 
         $this->files->drop('member:1', 'docs');

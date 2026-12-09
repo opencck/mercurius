@@ -18,7 +18,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
 
 /**
@@ -42,7 +42,7 @@ final class MailToolsTest extends AsyncTestCase {
         foreach ([['member:5', 'work', 'mail.example.com'], ['member:5', 'lan', 'lan.local']] as [$context, $name, $host]) {
             $this->servers->add($context, $name, 'stdio:php', null);
             $this->servers->setApproval($context, $name, 'h', 5, ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=' . $host, '--user=g@example.com'], 'env' => []]);
-            $this->servers->update($context, $name, McpServer::CONNECTED, 't');
+            $this->servers->update($context, $name, McpConnection::CONNECTED, 't');
         }
     }
 

@@ -290,7 +290,7 @@ final class PeerModelAdmin {
     private function pays(string $provider): string {
         return match (true) {
             $this->registry->source($provider) === ProviderRegistry::PEER => sprintf(t('peer.models_admin.pays_peer'), $provider),
-            // spec: brief/internet.md#модуль-whisper-без-настройки — a module of this host costs no money
+            // spec: brief/internet.md#сервис-whisper-без-настройки — a module of this host costs no money
             $this->registry->source($provider) === ProviderRegistry::MODULE => sprintf(t('peer.models_admin.pays_module'), $provider),
             in_array($provider, ModelRef::SUBSCRIPTIONS, true) => sprintf(t('peer.models_admin.pays_subscription'), $provider),
             default => sprintf(t('peer.models_admin.pays_key'), $provider),

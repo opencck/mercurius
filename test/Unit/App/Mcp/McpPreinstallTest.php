@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Mcp;
 
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\App\Agent\Sandbox\CommandOutcome;
-use OpenCCK\App\Mcp\McpBundle;
+use OpenCCK\App\Mcp\PreinstalledMcp;
 use OpenCCK\App\Mcp\McpEntry;
 use OpenCCK\App\Mcp\McpInstaller;
 use OpenCCK\App\Mcp\McpPreinstall;
@@ -16,7 +16,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Mcp\McpInstall;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryMcpInstallRepository;
 use Psr\Log\NullLogger;
@@ -46,7 +46,7 @@ final class McpPreinstallTest extends AsyncTestCase {
             $this->installs,
             new McpSources($this->sandbox),
             $this->sandbox,
-            function (int $holder, McpServer $server): array {
+            function (int $holder, McpConnection $server): array {
                 $this->trials[] = [$holder, $server->url];
                 return [
                     ['name' => 'run', 'description' => 'Runs a command', 'schema' => ['type' => 'object'], 'annotations' => []],
@@ -67,8 +67,8 @@ final class McpPreinstallTest extends AsyncTestCase {
         return array_filter($this->sandbox->calls, static fn(string $c): bool => str_contains($c, 'cp -R')) !== [];
     }
 
-    private static function bundle(string $revision = '0a1b2c3d4e5f'): McpBundle {
-        return new McpBundle('ssh', 'https://github.com/opencck/mercurius-mcp-ssh', $revision, ['command' => 'php', 'args' => ['${INSTALL_DIR}/bin/ssh-mcp']]);
+    private static function bundle(string $revision = '0a1b2c3d4e5f'): PreinstalledMcp {
+        return new PreinstalledMcp('ssh', 'https://github.com/opencck/mercurius-mcp-ssh', $revision, ['command' => 'php', 'args' => ['${INSTALL_DIR}/bin/ssh-mcp']]);
     }
 
     public function testTheIndexOfTheImageNamesTheBundles(): void {
@@ -79,13 +79,13 @@ final class McpPreinstallTest extends AsyncTestCase {
             ['name' => 'gemini-api', 'package' => 'opencck/mercurius-mcp-gemini-api', 'revision' => 'b1ba559a8b83', 'plan' => ['entry' => ['command' => 'php']]],
         ], JSON_THROW_ON_ERROR);
 
-        $bundles = McpBundle::fromIndex($index);
+        $bundles = PreinstalledMcp::fromIndex($index);
 
         self::assertCount(2, $bundles, 'a bad name or revision is skipped');
         // spec: brief/skills-mcp.md#mcp-gemini-api — a folder with a hyphen is a bundle too
         self::assertSame('gemini-api', $bundles[1]->name);
         self::assertSame(['ssh', 'https://github.com/opencck/mercurius-mcp-ssh', '0a1b2c3d4e5f'], [$bundles[0]->name, $bundles[0]->source, $bundles[0]->revision]);
-        self::assertSame([], McpBundle::fromIndex('not json'));
+        self::assertSame([], PreinstalledMcp::fromIndex('not json'));
     }
 
     public function testABundleIsCopiedTriedAndPinnedWithNoCard(): void {

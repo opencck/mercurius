@@ -6,7 +6,7 @@ namespace OpenCCK\App\Mcp;
 
 use Closure;
 use InvalidArgumentException;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 
 use function Mercurius\I18n\t;
 
@@ -49,7 +49,7 @@ final class McpEntry {
      * @throws InvalidArgumentException what is wrong with the entry
      */
     public static function fromArray(string $name, array $entry): self {
-        if (preg_match(McpServer::NAME_PATTERN, $name) !== 1) {
+        if (preg_match(McpConnection::NAME_PATTERN, $name) !== 1) {
             throw new InvalidArgumentException(sprintf(t('mcp.file.bad_name'), mb_substr($name, 0, 40)));
         }
         $url = self::text($entry, 'url');

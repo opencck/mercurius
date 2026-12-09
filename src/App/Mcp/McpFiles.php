@@ -10,7 +10,7 @@ use InvalidArgumentException;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\McpServerRepository;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -187,7 +187,7 @@ final class McpFiles {
     }
 
     /** @return bool whether the entry waits for approval */
-    private function reconcile(string $context, McpEntry $entry, ?McpServer $server): bool {
+    private function reconcile(string $context, McpEntry $entry, ?McpConnection $server): bool {
         $problem = $this->guard->problem($entry);
         if ($server === null) {
             // a new entry is kept with its address and waits: nothing of it is called before the approval
@@ -213,25 +213,25 @@ final class McpFiles {
             $server = $this->servers->setAddress($context, $entry->name, $url, $secret) ?? $server;
         }
         if ($entry->disabled) {
-            if ($server->status !== McpServer::DISABLED) {
+            if ($server->status !== McpConnection::DISABLED) {
                 $this->manager->disable($context, $entry->name, t('mcp.files.off_in_file'));
             }
             return false;
         }
         // approved and as it was: on again, a clash of names tried again, an error left to its next try
         // (a changed set of tools waits for /mcp on, as before)
-        if (in_array($server->status, [McpServer::DISABLED, McpServer::PENDING, McpServer::NAMES], true)) {
+        if (in_array($server->status, [McpConnection::DISABLED, McpConnection::PENDING, McpConnection::NAMES], true)) {
             $this->manager->resume($context, $entry->name);
-        } elseif ($server->status === McpServer::ERROR && $server->nextTry === null) {
+        } elseif ($server->status === McpConnection::ERROR && $server->nextTry === null) {
             $this->manager->resume($context, $entry->name);
         }
         return false;
     }
 
     /** The connection waits with why: its tools out, nothing of it called. */
-    private function wait(string $context, McpServer $server, string $why): void {
-        if ($server->status !== McpServer::PENDING || $server->note !== $why) {
-            $this->manager->hold($context, $server->name, McpServer::PENDING, $why);
+    private function wait(string $context, McpConnection $server, string $why): void {
+        if ($server->status !== McpConnection::PENDING || $server->note !== $why) {
+            $this->manager->hold($context, $server->name, McpConnection::PENDING, $why);
         }
     }
 
@@ -239,7 +239,7 @@ final class McpFiles {
      * Connections kept before files existed: written to the context's file, and those approved by the old way (an
      * approved set of tools, no entry yet) approved as they were. A connection that waited keeps waiting.
      *
-     * @param array<string, McpServer> $connections
+     * @param array<string, McpConnection> $connections
      */
     private function adopt(string $context, array $connections): void {
         $entries = [];
@@ -258,7 +258,7 @@ final class McpFiles {
         }
         foreach ($entries as $name => $entry) {
             $server = $connections[$name];
-            if ($server->toolsHash !== null && $server->approvedHash === null && $server->status !== McpServer::PENDING) {
+            if ($server->toolsHash !== null && $server->approvedHash === null && $server->status !== McpConnection::PENDING) {
                 $this->servers->setApproval($context, $name, $entry->hash(), null, $entry->toArray());
             }
         }
@@ -266,8 +266,8 @@ final class McpFiles {
     }
 
     /** @throws InvalidArgumentException */
-    private static function entryOf(McpServer $server): McpEntry {
-        $disabled = $server->status === McpServer::DISABLED;
+    private static function entryOf(McpConnection $server): McpEntry {
+        $disabled = $server->status === McpConnection::DISABLED;
         if (str_starts_with($server->url, 'stdio:')) {
             $words = preg_split('~\s+~', trim(substr($server->url, 6))) ?: [];
             [$secret, $variable] = array_pad(explode(':', (string) $server->secret, 2), 2, 'MCP_TOKEN');
@@ -323,7 +323,7 @@ final class McpFiles {
             // the entry refused is the one approved: the approval is taken back, or the next reading would resume it
             $this->servers->setApproval($context, $name, null, null);
         }
-        $this->manager->hold($context, $name, McpServer::PENDING, sprintf(t('mcp.cards.refused_reason'), $by->displayName ?? (string) $by->id));
+        $this->manager->hold($context, $name, McpConnection::PENDING, sprintf(t('mcp.cards.refused_reason'), $by->displayName ?? (string) $by->id));
     }
 
     /**
@@ -353,7 +353,7 @@ final class McpFiles {
         $known = $this->servers->find($context, $name);
         // a server off because its tools changed has the same entry: /mcp on is the owner's yes to the new set, and it
         // goes on to the approval below (found on the main instance: «already approved», the server stayed off)
-        if ($known !== null && !$entry->disabled && $known->approvedHash !== null && hash_equals($known->approvedHash, $entry->hash()) && $known->status !== McpServer::CHANGED) {
+        if ($known !== null && !$entry->disabled && $known->approvedHash !== null && hash_equals($known->approvedHash, $entry->hash()) && $known->status !== McpConnection::CHANGED) {
             // approved already as it is: another press (a card read twice, an old card) changes nothing
             return sprintf(t('mcp.files.already_approved'), $name);
         }
@@ -375,11 +375,11 @@ final class McpFiles {
         $after = $this->servers->find($context, $name);
         // a missing secret is what the entry waits for, not a reason to refuse it: approved, in error with its name
         $missing = $this->manager->missingSecrets($context, $entry);
-        if ($after !== null && (in_array($after->status, [McpServer::CONNECTED, McpServer::NAMES], true) || $missing !== [])) {
+        if ($after !== null && (in_array($after->status, [McpConnection::CONNECTED, McpConnection::NAMES], true) || $missing !== [])) {
             $this->servers->setApproval($context, $name, $entry->hash(), $by->id, $entry->toArray());
         } elseif ($after !== null) {
             $this->servers->setApproval($context, $name, null, null);
-            $this->manager->hold($context, $name, McpServer::PENDING, mb_substr($answer, 0, 300));
+            $this->manager->hold($context, $name, McpConnection::PENDING, mb_substr($answer, 0, 300));
         }
         return $answer;
     }

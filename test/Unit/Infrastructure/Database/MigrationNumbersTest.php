@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
  * The migrations of the application and of its packages share one sequence of numbers: a number used twice stops the
  * start (MigrationSet refuses it), so it is caught here, before a server.
  *
- * spec: brief/architecture.md#пакеты-и-репозитории
+ * spec: brief/architecture.md#компоненты-и-репозитории
  */
 final class MigrationNumbersTest extends TestCase {
     public function testEveryNumberIsUsedOnce(): void {

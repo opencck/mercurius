@@ -33,10 +33,10 @@
 
 ## Запуск
 
-Нужен сервер с Docker и Docker Compose v2, около 4 ГБ памяти и 10 ГБ диска для ядра (модули — сверх этого), бот
+Нужен сервер с Docker и Docker Compose v2, около 4 ГБ памяти и 10 ГБ диска для ядра (модули поставки — сверх этого), бот
 Telegram от [@BotFather](https://t.me/BotFather) и ключ OpenRouter или OpenAI API.
 
-1. Клонировать код и сабмодули пакетов (референсы для запуска не нужны):
+1. Клонировать код и сабмодули компонентов (референсы для запуска не нужны):
    ```sh
    git clone https://github.com/opencck/mercurius.git && cd mercurius
    git submodule update --init --depth 1 packages/llm packages/connectors packages/messenger packages/messenger-slack packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/todo skills/skill-creator skills/memory-file skills/context-compact
@@ -48,22 +48,22 @@ Telegram от [@BotFather](https://t.me/BotFather) и ключ OpenRouter или
 3. `chmod 1777 storage/app storage/browser storage/whisper` — контейнеры пишут туда от своих пользователей. Затем
    `docker compose up -d --build`. Миграции базы применяются при старте; `docker compose ps` показывает `app`,
    `postgres` и `sandbox` в состоянии `healthy`.
-4. Написать боту. `/start` показывает команды; `/doctor` проверяет установку (ключи, миграции, песочницу, модули,
+4. Написать боту. `/start` показывает команды; `/doctor` проверяет установку (ключи, миграции, песочницу, сервисы,
    webhook, диск) и говорит, что исправить.
 
-### Модули
+### Модули поставки
 
-Тяжёлое и необязательное — модули: у каждого свой репозиторий, здесь он сабмодуль, сервис — в своём профиле compose,
+Тяжёлое и необязательное — модули поставки: у каждого свой репозиторий, здесь он сабмодуль, сервис — в своём профиле compose,
 по умолчанию выключен. Включается сабмодулем, профилем в `COMPOSE_PROFILES` и токеном в `.env`; инструмент у агента
 появляется, только пока сервис отвечает.
 
-| Модуль | Сабмодуль | Профиль | `.env` | Что получает агент |
+| Модуль поставки | Сабмодуль | Профиль | `.env` | Что получает агент |
 |---|---|---|---|---|
 | [`mercurius-browser`](https://github.com/opencck/mercurius-browser) | `services/browser` | `browser` | `BROWSER_TOKEN` | Chromium: страницы, нажатия, скрипты, скриншоты |
 | [`mercurius-media-video`](https://github.com/opencck/mercurius-media-video) | `services/media-video` | `media-video` | `MEDIA_VIDEO_TOKEN` | кадры и звук видео для моделей, которые видео не смотрят |
 | [`mercurius-media-docs`](https://github.com/opencck/mercurius-media-docs) | `services/media-docs` | `media-docs` | `MEDIA_DOCS_TOKEN` | текст офисных документов и PDF; новые docx, xlsx, pptx |
 | [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`, `CLAUDE_CODE_UID`, `CLAUDE_CODE_GID` | Claude по подписке владельца агента через официальный Claude Code: модели `claude:<модель>`. Вход — `/claude login` в личном чате владельца агента (или токен `claude setup-token` в `CLAUDE_CODE_OAUTH_TOKEN`), затем модели добавляются в списки категорий. Оплата сверх плана — отказ, пока её не разрешит `CLAUDE_CODE_EXTRA_USAGE` |
-| [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | распознавание речи на своей машине (faster-whisper); хватает профиля и токена: пока модуль отвечает, а модель речи не названа, речь распознаётся им |
+| [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | распознавание речи на своей машине (faster-whisper); хватает профиля и токена: пока сервис отвечает, а модель речи не названа, речь распознаётся им |
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | встроенный скилл: как агент держит `MEMORY.md` участника в пределе |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | встроенный скилл: шаблон резюме при сжатии беседы |
 | [`mercurius-skill-creator`](https://github.com/opencck/mercurius-skill-creator) | `skills/skill-creator` | — | — | встроенный скилл: как агент создаёт и дорабатывает свои скиллы (грузится при старте, без сервиса) |
@@ -82,7 +82,7 @@ docker compose up -d --build
 ### Обновление
 
 ```sh
-bin/update.sh    # сначала копия (неудачная останавливает обновление), git pull, сабмодули модулей, сборка и запуск
+bin/update.sh    # сначала копия (неудачная останавливает обновление), git pull, сабмодули модулей поставки, сборка и запуск
 ```
 
 То же вручную:
@@ -142,7 +142,7 @@ PHP 8.2+, AMPHP v3 / Revolt, [`opencck/server`](https://github.com/opencck), Pos
 | [`mercurius-todo`](https://github.com/opencck/mercurius-todo) | Список дел беседы: пункты со статусами и подзадачами, замена или слияние по номеру, несделанное для контекста, хранилища в памяти и на PostgreSQL. |
 | [`mercurius-peer`](https://github.com/opencck/mercurius-peer) | Связь агентов по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы, модели соседа), WebSocket с рукопожатием ключей. |
 
-Модули — браузер, медиа, почта и свой сервер Bot API — перечислены в разделе [Модули](#модули). Репозиторий [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) заведён, но код пока в основном репозитории (`src/CommandPolicy/`).
+Модули поставки — браузер, медиа, почта и свой сервер Bot API — перечислены в разделе [Модули поставки](#модули-поставки). Репозиторий [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) заведён, но код пока в основном репозитории (`src/CommandPolicy/`).
 
 ## Как устроен репозиторий
 
@@ -152,7 +152,7 @@ PHP 8.2+, AMPHP v3 / Revolt, [`opencck/server`](https://github.com/opencck), Pos
 | [`CLAUDE.md`](CLAUDE.md) | Правила работы над проектом с Claude Code |
 | `bootstrap/index.php`, `src/`, `migrations/`, `test/` | Агент: точка входа, код по слоям opencck, миграции базы, тесты |
 | `bootstrap/sandbox.php`, `src/Sandbox/` | Исполнитель песочницы |
-| `services/`, `mcp/` | Необязательные модули, каждый в своём репозитории и профиле compose: browser, media-video, media-docs, whisper, claude-code, telegram-bot-api; MCP из поставки: ssh, mail |
+| `services/`, `mcp/` | Необязательные модули поставки, каждый в своём репозитории и профиле compose: browser, media-video, media-docs, whisper, claude-code, telegram-bot-api; MCP из поставки: ssh, mail |
 | `bin/` | Резервная копия, восстановление, обновление и проверка установки |
 | `docs/`, `docs/notes/` | База знаний о построении автономных агентов: статьи и конспекты |
 | `references/` | Референсные репозитории — git-сабмодули |

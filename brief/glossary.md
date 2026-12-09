@@ -31,7 +31,7 @@
 | В6 | Что разрешено | пройдена 2026-12-09 |
 | В7 | Секреты и ключи | пройдена 2026-12-09 |
 | В8 | Где исполняются команды | пройдена 2026-12-09 |
-| В9 | Расширения | не начата |
+| В9 | Расширения | пройдена 2026-12-09 |
 | В10 | Модели и провайдеры | не начата |
 | В11 | Память | не начата |
 | В12 | Наблюдаемость, настройки, самоулучшение | не начата |
@@ -83,6 +83,7 @@
 | G-19 | «правила команд», `/permissions` | spec, ru, en | `[Пп]равил[а-яё]* команд\|/permissions\b` | |
 | G-20 | старые имена секретов, ключей и точек входа | spec, ru, en, code | `\b(?:MailEntries\|MailEntryTool\|ServerKey\|ApiKeys\|EnrollCodes\|MachineDoorKey\|WiderSecrets\|DeviceEntrance\|MiniAppEntrance\|SECRETS_KEY)\b` | |
 | G-21 | старые имена кода мест исполнения | code | `\b(?:SshTarget\|ProxyDoor\|ROLE_MACHINE\|ROLE_CHAT)\b\|Device\\Policy\b` | |
+| G-22 | старые имена кода модулей и расширений | code | `\b(?:ModuleReport\|SkillBundle\|McpBundle\|McpServer)\b` | |
 
 Правило G-90 — связь словаря с кодом: для строки сущности, чья волна пройдена, класс из колонки «Английское имя»
 (первое имя в обратных кавычках) существует в коде, а его докблок содержит `spec:`.
@@ -293,7 +294,7 @@
 | Э-2 | сервис | service (`ServiceModules` — без изменений; `ModuleReport` → `ServiceReport`) | Необязательный контейнер compose со своим API | [Модули: сервисы, MCP и скиллы](skills-mcp.md#модули-сервисы-mcp-и-скиллы) | `ServiceModules`, `NeedsService`, `ModuleReport` |
 | Э-3 | модуль приложения | app module | Фоновая часть приложения на opencck | [Infrastructure — модули и процессы](architecture.md#infrastructure--модули-и-процессы) | `AppModuleInterface`, `*Module` |
 | Э-4 | класс сервиса | service class | Класс прикладной логики |  | `App\Service\*` |
-| Э-5 | компонент | package | Библиотека Composer в `packages/` | [Пакеты и репозитории](architecture.md#пакеты-и-репозитории) | `packages/*` |
+| Э-5 | компонент | package | Библиотека Composer в `packages/` | [Пакеты и репозитории](architecture.md#компоненты-и-репозитории) | `packages/*` |
 | Э-6 | скилл | skill | Папка с `SKILL.md` и файлами рядом | [Скиллы и MCP](skills-mcp.md#скиллы-и-mcp) | `Skill` |
 | Э-7 | встроенный скилл | built-in skill | Скилл из `skills/`, доступный везде |  | `BuiltinSkills` |
 | Э-8 | принятый скилл | `ImportedSkill` | Скилл, принятый из архива или с GitHub |  | `SkillBundle` |

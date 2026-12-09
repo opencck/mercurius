@@ -57,7 +57,7 @@ final class ModelListEditor {
         foreach (ModelLists::OTHER as $category => $setting) {
             $models = $this->lists->other($category);
             $line = sprintf('%s — %s: %s', $category, $setting, $models === [] ? '—' : implode(', ', $models));
-            // spec: brief/internet.md#модуль-whisper-без-настройки — an empty list of speech while the module answers is
+            // spec: brief/internet.md#сервис-whisper-без-настройки — an empty list of speech while the module answers is
             //       the module recognising speech, not "no speech": the agent asked what it uses is not left to guess
             $local = $models === [] && $category === 'speech' && $this->localSpeech !== null ? ($this->localSpeech)() : null;
             if ($local !== null) {

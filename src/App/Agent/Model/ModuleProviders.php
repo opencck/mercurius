@@ -9,7 +9,7 @@ namespace OpenCCK\App\Agent\Model;
  * by `<module>:<model>`, given to peers like a model of any provider. While the module is down the provider stays
  * known and is not called.
  *
- * spec: brief/internet.md#модуль-whisper-без-настройки
+ * spec: brief/internet.md#сервис-whisper-без-настройки
  */
 final class ModuleProviders {
     /**

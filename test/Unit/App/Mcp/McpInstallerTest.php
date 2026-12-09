@@ -13,7 +13,7 @@ use OpenCCK\App\Mcp\McpSources;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryMcpInstallRepository;
 
@@ -47,7 +47,7 @@ final class McpInstallerTest extends AsyncTestCase {
             $this->installs,
             new McpSources($this->sandbox),
             $this->sandbox,
-            function (int $holder, McpServer $server): array {
+            function (int $holder, McpConnection $server): array {
                 $this->trials[] = [$holder, $server->url, $server->env];
                 return $this->tools;
             },

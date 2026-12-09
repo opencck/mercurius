@@ -15,5 +15,5 @@ interface SkillSource {
      * @throws InvalidArgumentException when the address has no skill or it breaks a limit
      * @throws \Amp\CancelledException when the caller stops waiting
      */
-    public function fetch(string $url, Cancellation $cancellation): SkillBundle;
+    public function fetch(string $url, Cancellation $cancellation): ImportedSkill;
 }

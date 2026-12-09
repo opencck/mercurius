@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Server;
 
 use Closure;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\McpServerRepository;
 use OpenCCK\Domain\Repository\SshHostKeyRepository;
 
@@ -29,7 +29,7 @@ final class SshEntries {
     ) {}
 
     /** The server of a connection that runs our MCP; null — another MCP, or no server named. */
-    public function target(McpServer $server): ?SshServer {
+    public function target(McpConnection $server): ?SshServer {
         $entry = $server->entry;
         if ($entry === null || $server->context === '' || !$this->ours($entry)) {
             return null;
@@ -139,7 +139,7 @@ final class SshEntries {
      *
      * @return list<string>
      */
-    public function keyArgs(McpServer $server): array {
+    public function keyArgs(McpConnection $server): array {
         $target = $this->target($server);
         if ($target === null) {
             return [];

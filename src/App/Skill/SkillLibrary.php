@@ -46,7 +46,7 @@ final class SkillLibrary {
     private const PER_PLACE = 40;
 
     /**
-     * @param array<string, SkillBundle> $builtin name => skill
+     * @param array<string, ImportedSkill> $builtin name => skill
      * @param Closure(int): ?SandboxLimits $limitsOf the sandbox limits of a member; null — they have no sandbox
      * @param Closure(): ?int $ownerId the agent's owner: the owner of projects without one
      */
@@ -80,11 +80,11 @@ final class SkillLibrary {
             return null;
         }
         try {
-            $raw = $this->sandbox->fetch($skill['owner'], $limits, $skill['dir'] . '/SKILL.md', SkillBundle::READ_BYTES, $cancellation);
+            $raw = $this->sandbox->fetch($skill['owner'], $limits, $skill['dir'] . '/SKILL.md', ImportedSkill::READ_BYTES, $cancellation);
         } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure) {
             return null;
         }
-        $origin = SkillBundle::origin($raw);
+        $origin = ImportedSkill::origin($raw);
         if ($origin['source'] === '') {
             return null;
         }
@@ -495,22 +495,22 @@ final class SkillLibrary {
         try {
             if ($file !== null) {
                 // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — each file of a folder skill passes the check when read
-                $text = $this->sandbox->fetch($skill['owner'], $limits, $skill['dir'] . '/' . $file, SkillBundle::READ_BYTES, $cancellation);
-                if (SkillGuard::blocks(SkillGuard::scan(SkillBundle::fromFiles(['SKILL.md' => "---\nname: x\n---\n", $file => $text], 'folder', '')))) {
+                $text = $this->sandbox->fetch($skill['owner'], $limits, $skill['dir'] . '/' . $file, ImportedSkill::READ_BYTES, $cancellation);
+                if (SkillGuard::blocks(SkillGuard::scan(ImportedSkill::fromFiles(['SKILL.md' => "---\nname: x\n---\n", $file => $text], 'folder', '')))) {
                     $this->logger->warning('A file of a folder skill is refused by the check', ['dir' => $skill['dir'], 'file' => $file]);
                     return null;
                 }
                 return ['text' => $text, 'files' => []];
             }
-            $raw = $this->sandbox->fetch($skill['owner'], $limits, $skill['dir'] . '/SKILL.md', SkillBundle::READ_BYTES, $cancellation);
+            $raw = $this->sandbox->fetch($skill['owner'], $limits, $skill['dir'] . '/SKILL.md', ImportedSkill::READ_BYTES, $cancellation);
             // ref: references/hermes-agent/agent/skill_utils.py@e96221fa:L511-L515 — skills of a folder are a way to
             //      inject instructions; hermes loads project ones only from trusted roots, here every folder skill is
             //      checked like an imported one when it is read, and a dangerous one is not given
-            if (SkillGuard::blocks(SkillGuard::scan(SkillBundle::fromFiles(['SKILL.md' => $raw], 'folder', '')))) {
+            if (SkillGuard::blocks(SkillGuard::scan(ImportedSkill::fromFiles(['SKILL.md' => $raw], 'folder', '')))) {
                 $this->logger->warning('A folder skill is refused by the check', ['dir' => $skill['dir']]);
                 return null;
             }
-            $text = SkillBundle::head($raw)['body'];
+            $text = ImportedSkill::head($raw)['body'];
             $files = [];
             foreach ($this->sandbox->list($skill['owner'], $limits, $skill['dir'], 3, $cancellation) as $entry) {
                 $path = $entry['path'];
@@ -580,7 +580,7 @@ final class SkillLibrary {
      * @param string $source who edits: skill_save, skill_import, /skill import — for the journal
      * @param string|null $from the address a skill was imported by: kept with its revision in SKILL.md for /skill update
      */
-    public function write(SkillBundle $bundle, array $target, Cancellation $cancellation, string $source = '', ?string $from = null): string {
+    public function write(ImportedSkill $bundle, array $target, Cancellation $cancellation, string $source = '', ?string $from = null): string {
         if ($this->sandbox === null) {
             throw new \RuntimeException('no sandbox');
         }
@@ -661,8 +661,8 @@ final class SkillLibrary {
             }
             $folder = strtolower($m[1]);
             try {
-                $raw = $this->sandbox->fetch($folderHolder, $limits, $dir . '/' . $m[1] . '/SKILL.md', SkillBundle::READ_BYTES, $cancellation);
-                $head = SkillBundle::head($raw);
+                $raw = $this->sandbox->fetch($folderHolder, $limits, $dir . '/' . $m[1] . '/SKILL.md', ImportedSkill::READ_BYTES, $cancellation);
+                $head = ImportedSkill::head($raw);
             } catch (Throwable $e) {
                 $this->logger->notice('A skill was not read', ['dir' => $dir . '/' . $m[1], 'error' => $e::class]);
                 continue;
@@ -670,7 +670,7 @@ final class SkillLibrary {
             // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the description goes into the prompt: a dangerous skill
             //       is not in the index at all
             try {
-                $blocked = SkillGuard::blocks(SkillGuard::scan(SkillBundle::fromFiles(['SKILL.md' => $raw], 'folder', '')));
+                $blocked = SkillGuard::blocks(SkillGuard::scan(ImportedSkill::fromFiles(['SKILL.md' => $raw], 'folder', '')));
             } catch (Throwable $e) {
                 // a file that is not a skill (spoiled by a direct write) is left out: it must not fail every run of the place
                 $this->logger->notice('A skill was not read', ['dir' => $dir . '/' . $m[1], 'error' => $e::class]);

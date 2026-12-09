@@ -15,7 +15,7 @@ use OpenCCK\App\Mcp\McpTool;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\SandboxLimits;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
@@ -26,7 +26,7 @@ use PHPUnit\Framework\TestCase;
  * Files between the agent's sandbox and an MCP server: a file the server returns lands in inbox/, a path the agent
  * names goes to the server as its content.
  *
- * spec: brief/skills-mcp.md#почта-встроенный-mcp-сервер — an attachment of a letter in the sandbox and files of a letter from it
+ * spec: brief/skills-mcp.md#почта-предустановленный-mcp — an attachment of a letter in the sandbox and files of a letter from it
  */
 final class McpFilesTest extends TestCase {
     /** @var list<array<string, mixed>> */
@@ -59,7 +59,7 @@ final class McpFilesTest extends TestCase {
                 return $this->answer;
             }
         };
-        $tool = new McpTool(new McpServer(1, 'mail', 'http://mail-mcp:8090/mcp', null, McpServer::ACTIVE, null), 'mail_x', 'mcp_mail_x', 'x', $schema, ['readOnlyHint' => true], $client, static fn(): ?string => null);
+        $tool = new McpTool(new McpConnection(1, 'mail', 'http://mail-mcp:8090/mcp', null, McpConnection::ACTIVE, null), 'mail_x', 'mcp_mail_x', 'x', $schema, ['readOnlyHint' => true], $client, static fn(): ?string => null);
         $tool->useSandbox($sandbox, new DateTimeZone('UTC'), static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-19 12:00', new DateTimeZone('UTC')));
         return $tool;
     }

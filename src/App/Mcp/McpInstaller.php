@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Mcp\McpInstall;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\McpInstallRepository;
 use RuntimeException;
 use Throwable;
@@ -44,7 +44,7 @@ final class McpInstaller {
     private array $bundled = [];
 
     /**
-     * @param Closure(int, McpServer): list<array{name: string, description: string, schema: array<array-key, mixed>, annotations: array<array-key, mixed>}> $trial
+     * @param Closure(int, McpConnection): list<array{name: string, description: string, schema: array<array-key, mixed>, annotations: array<array-key, mixed>}> $trial
      *        a start of the server as the install's user, its tools listed, the process closed
      * @param Closure(McpEntry, string): McpRendered $render the entry with the secrets of the context put in
      * @param Closure(string, McpEntry, Member): string $persist the entry written into the context's file and approved
@@ -88,7 +88,7 @@ final class McpInstaller {
      * @param array{name: string, args: list<string>, env: array<string, string>}|null $sample the entry's name, args after the code's own, env
      * @return string what was done, for the log
      */
-    public function preinstall(Member $agentOwner, McpBundle $bundle, ?array $sample): string {
+    public function preinstall(Member $agentOwner, PreinstalledMcp $bundle, ?array $sample): string {
         $install = $this->installs->find($bundle->name);
         if ($install !== null && !$bundle->sameSource($install->source)) {
             return 'the name is taken by ' . $install->source;
@@ -472,7 +472,7 @@ final class McpInstaller {
      *         the tools, or why the start failed
      */
     private function tryStart(McpInstall $install, McpRendered $rendered): array|string {
-        $server = (new McpServer(0, $install->name, 'stdio:', null, McpServer::ACTIVE, null, context: 'install'))
+        $server = (new McpConnection(0, $install->name, 'stdio:', null, McpConnection::ACTIVE, null, context: 'install'))
             ->withEndpoint($rendered->address, [], $rendered->env, hash('sha256', $rendered->address));
         try {
             return ($this->trial)($install->holder(), $server);

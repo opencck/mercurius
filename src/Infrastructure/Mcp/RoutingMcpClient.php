@@ -8,7 +8,7 @@ use Mercurius\Mcp\McpEndpoint;
 use Amp\Cancellation;
 use Mercurius\Mcp\McpClient;
 use OpenCCK\App\Mcp\McpSessions;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use RuntimeException;
 use SensitiveParameter;
 

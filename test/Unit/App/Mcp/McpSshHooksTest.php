@@ -20,7 +20,7 @@ use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
 use Psr\Log\NullLogger;
@@ -75,7 +75,7 @@ final class McpSshHooksTest extends AsyncTestCase {
     }
 
     public function testTheKeyArgumentsGoToTheProcessAndTheAnswerComesMasked(): void {
-        $this->manager->useSsh(static fn(McpServer $s): array => $s->name === 'base' ? ['--host-key=SHA256:k'] : [], null);
+        $this->manager->useSsh(static fn(McpConnection $s): array => $s->name === 'base' ? ['--host-key=SHA256:k'] : [], null);
         $this->manager->approve('member:1', 'base', new NullCancellation());
 
         [$text, $error, $structured] = $this->manager->call('member:1', 'base', 'run', ['command' => 'id'], new NullCancellation());
@@ -89,7 +89,7 @@ final class McpSshHooksTest extends AsyncTestCase {
     public function testTheToolsOfAnEntryAreWrappedByTheCore(): void {
         /** @var \ArrayObject<int, string> $wrapped */
         $wrapped = new \ArrayObject();
-        $this->manager->useSsh(null, static function (McpServer $server, McpTool $tool, string $remote) use ($wrapped): Tool {
+        $this->manager->useSsh(null, static function (McpConnection $server, McpTool $tool, string $remote) use ($wrapped): Tool {
             $wrapped->append($server->key() . ' ' . $remote);
             return $tool;
         });

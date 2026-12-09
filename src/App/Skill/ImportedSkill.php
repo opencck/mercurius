@@ -13,14 +13,14 @@ use function Mercurius\I18n\t;
  * An ordinary skill of another agent: SKILL.md (frontmatter with name and description, then the text) and the files
  * next to it — references/, scripts/ and others. Only UTF-8 text is kept; binary files are listed as skipped.
  *
- * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — ordinary SKILL.md skills of other agents work here
+ * spec: brief/skills-mcp.md#принятые-скиллы-импорт — ordinary SKILL.md skills of other agents work here
  * ref: references/hermes-agent/tools/skills_hub_github.py@e96221fa:L190-L205 (_skip_bundle_file, _tree_members) —
  *      dotfiles, bytecode and __pycache__ never ship; a path leaving the skill rejects the bundle
  * ref: references/hermes-agent/tools/skills_guard.py@e96221fa:L614-L615 — hermes caps 50 files, 256 KB a file, 5 MB in
  *      all; here no cap by default (a skill of 140 files was refused), the owner may cap the
  *      number of files with SKILL_MAX_FILES
  */
-final class SkillBundle {
+final class ImportedSkill {
     /** how much of a skill file the agent reads at once: a reading limit, not an import one */
     public const READ_BYTES = 256 * 1024;
 

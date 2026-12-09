@@ -39,7 +39,7 @@ final class Doctor {
         private readonly ?\OpenCCK\Domain\Repository\CommandAuditRepository $audit = null,
         /** @var (\Closure(): list<string>)|null the stored settings the catalog no longer has */
         private readonly ?\Closure $unknownSettings = null,
-        /** @var (\Closure(): list<\OpenCCK\Domain\Mcp\McpServer>)|null the MCP connections of every context */
+        /** @var (\Closure(): list<\OpenCCK\Domain\Mcp\McpConnection>)|null the MCP connections of every context */
         private readonly ?\Closure $mcp = null,
         /** @var (\Closure(): bool)|null whether Slack knows the bot token (auth.test); null — Slack is off */
         private readonly ?\Closure $slack = null,
@@ -102,11 +102,11 @@ final class Doctor {
         if ($all === []) {
             return [];
         }
-        $bad = array_values(array_filter($all, static fn(\OpenCCK\Domain\Mcp\McpServer $s): bool => in_array($s->status, [\OpenCCK\Domain\Mcp\McpServer::ERROR, \OpenCCK\Domain\Mcp\McpServer::CHANGED, \OpenCCK\Domain\Mcp\McpServer::NAMES], true)));
+        $bad = array_values(array_filter($all, static fn(\OpenCCK\Domain\Mcp\McpConnection $s): bool => in_array($s->status, [\OpenCCK\Domain\Mcp\McpConnection::ERROR, \OpenCCK\Domain\Mcp\McpConnection::CHANGED, \OpenCCK\Domain\Mcp\McpConnection::NAMES], true)));
         if ($bad === []) {
             return [[self::OK, 'mcp', sprintf(t('service.doctor.mcp_ok'), count($all))]];
         }
-        return [[self::WARN, 'mcp', implode('; ', array_map(static fn(\OpenCCK\Domain\Mcp\McpServer $s): string => sprintf(
+        return [[self::WARN, 'mcp', implode('; ', array_map(static fn(\OpenCCK\Domain\Mcp\McpConnection $s): string => sprintf(
             '%s (%s): %s%s',
             $s->name,
             $s->context,

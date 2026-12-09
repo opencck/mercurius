@@ -16,7 +16,7 @@ use function Mercurius\I18n\t;
  * agent already has (sent to the chat) — and checks it: a critical finding refuses the skill. Where it goes is the
  * caller's choice (the member's or the project's folder); the findings that do not refuse are returned to show.
  *
- * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a skill from git or an archive, in the folder of the member or the project
+ * spec: brief/skills-mcp.md#принятые-скиллы-импорт — a skill from git or an archive, in the folder of the member or the project
  */
 final class SkillImporter {
     /**
@@ -26,7 +26,7 @@ final class SkillImporter {
     public function __construct(private readonly array $sources, private readonly int $maxFiles = 0) {}
 
     /**
-     * @return array{SkillBundle, list<string>} the skill and what the check found
+     * @return array{ImportedSkill, list<string>} the skill and what the check found
      * @throws InvalidArgumentException with a reason the owner or the agent can read
      */
     public function fetch(string $url, Cancellation $cancellation, bool $agentOwnerSaidYes = false): array {
@@ -54,7 +54,7 @@ final class SkillImporter {
     /**
      * A skill in an archive the agent already has: sent to the chat or made in the sandbox.
      *
-     * @return array{SkillBundle, list<string>}
+     * @return array{ImportedSkill, list<string>}
      * @throws InvalidArgumentException
      */
     public function archive(string $bytes, string $fileName, bool $agentOwnerSaidYes = false): array {
@@ -69,12 +69,12 @@ final class SkillImporter {
      * @return list<string> the findings, worst first
      * @throws InvalidArgumentException when a finding refuses the skill
      */
-    private static function check(SkillBundle $bundle, bool $agentOwnerSaidYes = false): array {
+    private static function check(ImportedSkill $bundle, bool $agentOwnerSaidYes = false): array {
         $findings = SkillGuard::scan($bundle);
-        // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — one line a rule and a file, with its lines
+        // spec: brief/skills-mcp.md#принятые-скиллы-импорт — one line a rule and a file, with its lines
         $lines = SkillGuard::report($findings);
         if (SkillGuard::blocks($findings, $agentOwnerSaidYes)) {
-            // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a refusal the owner may lift says how to ask
+            // spec: brief/skills-mcp.md#принятые-скиллы-импорт — a refusal the owner may lift says how to ask
             throw new InvalidArgumentException(sprintf(t('skill.import.blocked'), $bundle->name, implode("\n", $lines))
                 . (!$agentOwnerSaidYes && SkillGuard::forceable($findings) ? "\n" . t('skill.import.forceable') : ''));
         }

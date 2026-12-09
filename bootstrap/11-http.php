@@ -265,8 +265,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'modules' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($serviceModules, $sleepModels, $settingsService, $sleepAuto, $mediaSettings): string {
         $states = $serviceModules->states();
         $speech = $mediaSettings->localSpeech();
-        return \Mercurius\I18n\t('self.modules') . "\n" . implode("\n", \OpenCCK\App\Service\ModuleReport::lines($states))
-            // spec: brief/internet.md#модуль-whisper-без-настройки — what the running module gives, said at the call
+        return \Mercurius\I18n\t('self.modules') . "\n" . implode("\n", \OpenCCK\App\Service\ServiceReport::lines($states))
+            // spec: brief/internet.md#сервис-whisper-без-настройки — what the running module gives, said at the call
             . ($speech === null ? '' : "\n" . sprintf(\Mercurius\I18n\t('self.modules.whisper'), $speech, implode(', ', $mediaSettings->models('speech'))))
             // spec: brief/memory.md#страж-потерь — sleep runs while a model is listed for it; the guard always
             . "\n" . ($sleepModels() === [] ? \Mercurius\I18n\t('self.modules.sleep_off') : sprintf(\Mercurius\I18n\t('self.modules.sleep_on'), implode(', ', $sleepModels()))
@@ -363,7 +363,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
 ]));
 // spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить — what the one the agent talks to lacks and how it could come
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\UnavailableToolsTool($tools, static fn(string $context): array => array_map(
-    static fn(\OpenCCK\Domain\Mcp\McpServer $s): array => ['name' => $s->name, 'status' => $s->status, 'note' => $s->note],
+    static fn(\OpenCCK\Domain\Mcp\McpConnection $s): array => ['name' => $s->name, 'status' => $s->status, 'note' => $s->note],
     $mcpServers->inContext($context),
 )));
 

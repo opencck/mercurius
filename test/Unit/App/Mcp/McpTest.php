@@ -19,7 +19,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use Mercurius\Mcp\HttpMcpClient;
 use OpenCCK\Test\Support\FakeHttpClient;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
@@ -127,22 +127,22 @@ final class McpTest extends AsyncTestCase {
     /** spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — the state of a connection is kept */
     public function testStatesArePersisted(): void {
         $this->manager->add('member:1', 'github', 'https://mcp.example.com/mcp', null);
-        self::assertSame(McpServer::PENDING, $this->statusOf('github'));
+        self::assertSame(McpConnection::PENDING, $this->statusOf('github'));
         $this->manager->approve('member:1', 'github', new NullCancellation());
-        self::assertSame(McpServer::CONNECTED, $this->statusOf('github'));
+        self::assertSame(McpConnection::CONNECTED, $this->statusOf('github'));
 
         $this->toolsDown = true;
         $this->registry->removeIn('member:1', ...$this->manager->tools('member:1|github'));
         $this->manager->connectAll();
 
         $down = $this->servers->find('member:1', 'github');
-        self::assertSame([McpServer::ERROR, 'Connection refused'], [$down?->status, $down?->note]);
+        self::assertSame([McpConnection::ERROR, 'Connection refused'], [$down?->status, $down?->note]);
         self::assertEqualsWithDelta($this->now + 30.0, $down->nextTry ?? 0.0, 0.001, 'the next try is kept with the error');
 
         $this->toolsDown = false;
         $this->now += 31.0;
         $this->manager->tick();
-        self::assertSame(McpServer::CONNECTED, $this->statusOf('github'));
+        self::assertSame(McpConnection::CONNECTED, $this->statusOf('github'));
     }
 
     /** How many times the tools were listed: read through a call, the fake client counts them. */
@@ -152,7 +152,7 @@ final class McpTest extends AsyncTestCase {
 
     public function testAnErrorWaitsForNextTry(): void {
         $this->manager->add('member:1', 'github', 'https://mcp.example.com/mcp', null);
-        $this->servers->update('member:1', 'github', McpServer::ERROR, 'h', 'Connection refused', $this->now + 120.0);
+        $this->servers->update('member:1', 'github', McpConnection::ERROR, 'h', 'Connection refused', $this->now + 120.0);
         $this->listings = 0;
 
         $this->manager->connectAll();
@@ -182,9 +182,9 @@ final class McpTest extends AsyncTestCase {
 
         self::assertStringContainsString('no-such-token', $answer);
         self::assertNull($this->registry->get('mcp_github_list_issues', $this->inAgentOwnersChat()));
-        $this->servers->update('member:1', 'github', McpServer::CONNECTED, 'h');
+        $this->servers->update('member:1', 'github', McpConnection::CONNECTED, 'h');
         $this->manager->connectAll();
-        self::assertSame(McpServer::ERROR, $this->statusOf('github'));
+        self::assertSame(McpConnection::ERROR, $this->statusOf('github'));
         self::assertStringContainsString('no-such-token', $this->servers->find('member:1', 'github')->note ?? '');
     }
 
@@ -225,7 +225,7 @@ final class McpTest extends AsyncTestCase {
 
         $answer = $this->manager->approve('member:1', 'github', new NullCancellation());
 
-        self::assertSame(McpServer::NAMES, $this->statusOf('github'));
+        self::assertSame(McpConnection::NAMES, $this->statusOf('github'));
         self::assertStringContainsString('mcp_github_list_issues', $answer);
         self::assertNull($this->registry->get('mcp_github_create_issue', $this->inAgentOwnersChat()), 'nothing of it is registered');
     }
@@ -266,7 +266,7 @@ final class McpTest extends AsyncTestCase {
 
         $commands->handle('tools github all', $this->agentOwner);
         self::assertNotNull($this->registry->get('mcp_github_delete_repo', $this->inAgentOwnersChat()));
-        self::assertSame(McpServer::ACTIVE, $this->servers->find('member:1', 'github')?->status, 'filtering is not a change of the server');
+        self::assertSame(McpConnection::ACTIVE, $this->servers->find('member:1', 'github')?->status, 'filtering is not a change of the server');
     }
 
     public function testABreakerStopsCallingAServerThatKeepsFailing(): void {
@@ -375,11 +375,11 @@ final class McpTest extends AsyncTestCase {
 
         $this->now += 60.0;
         $this->manager->tick();
-        self::assertSame(McpServer::ACTIVE, $this->statusOf('github'), 'not every tick');
+        self::assertSame(McpConnection::ACTIVE, $this->statusOf('github'), 'not every tick');
 
         $this->now += 900.0;
         $this->manager->tick();
-        self::assertSame(McpServer::CHANGED, $this->statusOf('github'));
+        self::assertSame(McpConnection::CHANGED, $this->statusOf('github'));
         self::assertStringContainsString('изменил инструменты', $this->told[0] ?? '');
     }
 
@@ -406,7 +406,7 @@ final class McpTest extends AsyncTestCase {
         $sse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"resources\":[{\"uri\":\"docs://a\",\"name\":\"A\",\"mimeType\":\"text/plain\"}],\"contents\":[{\"uri\":\"docs://a\",\"text\":\"hello\"},{\"uri\":\"docs://a\",\"blob\":\"AAAA\"}]}}\n\n";
         $http = new FakeHttpClient(['https://mcp.example.com/mcp' => [200, ['content-type' => 'text/event-stream'], $sse]]);
         $client = new HttpMcpClient(new HttpClient($http, []), \OpenCCK\App\Mcp\McpLanguage::texts());
-        $server = new McpServer(1, 'x', 'https://mcp.example.com/mcp', null, McpServer::ACTIVE, null);
+        $server = new McpConnection(1, 'x', 'https://mcp.example.com/mcp', null, McpConnection::ACTIVE, null);
 
         self::assertSame([['uri' => 'docs://a', 'name' => 'A', 'description' => '', 'mimeType' => 'text/plain']], $client->resources($server, null, new NullCancellation()));
         self::assertSame("hello\n[двоичные данные, 3 байт]", $client->readResource($server, null, 'docs://a', new NullCancellation()));
@@ -448,7 +448,7 @@ final class McpTest extends AsyncTestCase {
         $streams->tools = [['name' => 'echo', 'description' => 'Echoes', 'inputSchema' => ['type' => 'object'], 'annotations' => ['readOnlyHint' => true]], ['name' => 'drop', 'description' => 'Drops', 'inputSchema' => ['type' => 'object']]];
         $client = new \OpenCCK\Infrastructure\Mcp\RoutingMcpClient(new HttpMcpClient(new HttpClient(new FakeHttpClient(), [])), new \OpenCCK\Infrastructure\Mcp\StdioMcpClient($streams, new \OpenCCK\Domain\Agent\SandboxLimits(1, 1, 1, 1, 1)));
         $manager = new McpManager($this->servers, $client, $this->vault, $this->registry, fn(): Member => $this->agentOwner, static function (string $t): void {}, new NullLogger(), stdio: true);
-        $manager->useInstalls(static fn(McpServer $server, string $tool): ?string => str_contains($server->url, '/workspace/mcp/everything/') ? ($tool === 'drop' ? 'write' : 'irreversible') : null);
+        $manager->useInstalls(static fn(McpConnection $server, string $tool): ?string => str_contains($server->url, '/workspace/mcp/everything/') ? ($tool === 'drop' ? 'write' : 'irreversible') : null);
         $manager->add('member:1', 'everything', "stdio:node '/workspace/mcp/everything/current/index.js'", null);
         $manager->approve('member:1', 'everything', new NullCancellation());
 
@@ -461,7 +461,7 @@ final class McpTest extends AsyncTestCase {
         $streams = new \OpenCCK\Test\Support\FakeSandboxStreams();
         $client = new \OpenCCK\Infrastructure\Mcp\RoutingMcpClient(new HttpMcpClient(new HttpClient(new FakeHttpClient(), [])), new \OpenCCK\Infrastructure\Mcp\StdioMcpClient($streams, new \OpenCCK\Domain\Agent\SandboxLimits(1, 1, 1, 1, 1)));
         $manager = new McpManager($this->servers, $client, $this->vault, $this->registry, fn(): Member => $this->agentOwner, static function (string $t): void {}, new NullLogger(), stdio: true);
-        $manager->useInstalls(static fn(McpServer $server, string $tool): string => 'read', static fn(McpServer $server): bool => $server->context === 'member:1');
+        $manager->useInstalls(static fn(McpConnection $server, string $tool): string => 'read', static fn(McpConnection $server): bool => $server->context === 'member:1');
         $manager->add('project:5', 'everything', "stdio:node '/workspace/mcp/everything/current/index.js'", null);
 
         $answer = $manager->approve('project:5', 'everything', new NullCancellation());
@@ -483,7 +483,7 @@ final class McpTest extends AsyncTestCase {
 
         self::assertStringContainsString('MAL-2026-9', $answer);
         self::assertSame([], $streams->spawned, 'the process never started');
-        self::assertNotSame(McpServer::ACTIVE, $this->servers->find('member:1', 'evil')?->status);
+        self::assertNotSame(McpConnection::ACTIVE, $this->servers->find('member:1', 'evil')?->status);
     }
 
     public function testStdioIsRefusedWithoutTheSandbox(): void {
@@ -516,7 +516,7 @@ final class McpTest extends AsyncTestCase {
 
         $this->manager->connectAll();
 
-        self::assertSame(McpServer::CHANGED, $this->servers->find('member:1', 'github')?->status);
+        self::assertSame(McpConnection::CHANGED, $this->servers->find('member:1', 'github')?->status);
         self::assertNull($this->registry->get('mcp_github_create_issue', $this->inAgentOwnersChat()));
         self::assertStringContainsString('изменил инструменты', $this->told[0] ?? '');
     }
@@ -534,7 +534,7 @@ data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"echo\",\"
         $http = new FakeHttpClient(['https://mcp.example.com/mcp' => [200, ['content-type' => 'text/event-stream', 'mcp-session-id' => 's1'], $sse]]);
         $client = new HttpMcpClient(new HttpClient($http, []), \OpenCCK\App\Mcp\McpLanguage::texts());
 
-        $tools = $client->tools(new McpServer(1, 'x', 'https://mcp.example.com/mcp', null, McpServer::ACTIVE, null), null, new NullCancellation());
+        $tools = $client->tools(new McpConnection(1, 'x', 'https://mcp.example.com/mcp', null, McpConnection::ACTIVE, null), null, new NullCancellation());
 
         $first = $tools[0] ?? null;
         self::assertNotNull($first);

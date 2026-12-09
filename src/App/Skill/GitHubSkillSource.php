@@ -33,7 +33,7 @@ final class GitHubSkillSource implements SkillSource {
         return self::parse($url) !== null;
     }
 
-    public function fetch(string $url, Cancellation $cancellation): SkillBundle {
+    public function fetch(string $url, Cancellation $cancellation): ImportedSkill {
         [$repo, $ref, $dir] = self::parse($url) ?? throw new InvalidArgumentException(t('skill.import.bad_github'));
         $commit = $this->json(self::API . $repo . '/commits/' . rawurlencode($ref), $cancellation);
         /** @var mixed $sha */
@@ -73,12 +73,12 @@ final class GitHubSkillSource implements SkillSource {
             $base = sprintf('https://github.com/%s/tree/%s/%s', $repo, $ref, $prefix);
             throw new InvalidArgumentException(sprintf(t('skill.import.nested'), implode(', ', array_map(static fn(string $at): string => $base . $at, $nested))));
         }
-        SkillBundle::checkCount(count($paths), $this->maxFiles);
+        ImportedSkill::checkCount(count($paths), $this->maxFiles);
         $files = [];
         foreach ($paths as $path) {
             $files[substr($path, strlen($prefix))] = $this->body(self::RAW . $repo . '/' . $sha . '/' . implode('/', array_map('rawurlencode', explode('/', $path))), $cancellation);
         }
-        return SkillBundle::fromFiles($files, sprintf('https://github.com/%s/tree/%s%s', $repo, $sha, $dir === '' ? '' : '/' . $dir), $sha, $this->maxFiles);
+        return ImportedSkill::fromFiles($files, sprintf('https://github.com/%s/tree/%s%s', $repo, $sha, $dir === '' ? '' : '/' . $dir), $sha, $this->maxFiles);
     }
 
     /**

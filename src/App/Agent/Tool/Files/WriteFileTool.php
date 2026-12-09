@@ -81,7 +81,7 @@ final class WriteFileTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
             //       is not one would vanish from the index, so it is refused here and skill_save is named
             if (preg_match('~(?:^|/)\.mercurius/skills/([^/]+)/SKILL\.md$~', str_replace('\\', '/', $path), $m) === 1) {
                 try {
-                    $name = \OpenCCK\App\Skill\SkillBundle::fromFiles(['SKILL.md' => $content], 'folder', '')->name;
+                    $name = \OpenCCK\App\Skill\ImportedSkill::fromFiles(['SKILL.md' => $content], 'folder', '')->name;
                 } catch (\InvalidArgumentException $e) {
                     return ToolResult::error(sprintf(t('tool.write_file.not_a_skill'), $e->getMessage()));
                 }

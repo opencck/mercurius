@@ -19,7 +19,7 @@ use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
 use OpenCCK\Test\Support\InMemoryModelStores;
 use OpenCCK\Test\Support\InMemorySecretRepository;
@@ -126,7 +126,7 @@ final class McpModelProvidersTest extends AsyncTestCase {
         $this->servers->add('global', 'pics', 'https://pics.example/mcp', null);
         $this->manager->approve('global', 'pics', new NullCancellation());
         self::assertSame([], $this->registry->all(), 'no declaration — no provider');
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('global', 'pics')?->status, 'and the server works as before');
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('global', 'pics')?->status, 'and the server works as before');
     }
 
     public function testATakenNameKeepsTheServerOffAndAServerThatWentOffLeavesItsProviderUnavailable(): void {
@@ -135,7 +135,7 @@ final class McpModelProvidersTest extends AsyncTestCase {
 
         $this->manager->approve('global', 'pics', new NullCancellation());
 
-        self::assertSame(McpServer::NAMES, $this->servers->find('global', 'pics')?->status, 'the server is not turned on');
+        self::assertSame(McpConnection::NAMES, $this->servers->find('global', 'pics')?->status, 'the server is not turned on');
         self::assertSame([], $this->registry->available());
         self::assertStringContainsString('mcp-pics', implode("\n", $this->told->getArrayCopy()), 'the owners hear why');
 

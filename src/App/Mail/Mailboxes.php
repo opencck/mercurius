@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Mail;
 
 use Closure;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\McpServerRepository;
 
 use function Mercurius\I18n\t;
@@ -28,7 +28,7 @@ final class Mailboxes {
     ) {}
 
     /** The mailbox of a connection that runs our mail MCP; null — another MCP, or no mailbox named. */
-    public function target(McpServer $server): ?MailTarget {
+    public function target(McpConnection $server): ?MailTarget {
         $entry = $server->entry;
         if ($entry === null || $server->context === '' || ($entry['command'] ?? null) !== 'php') {
             return null;

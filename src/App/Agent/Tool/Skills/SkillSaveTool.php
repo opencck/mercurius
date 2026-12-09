@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Tool\Sandbox\ChangesSandbox;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Skill\SkillBundle;
+use OpenCCK\App\Skill\ImportedSkill;
 use OpenCCK\App\Skill\SkillGuard;
 use OpenCCK\App\Skill\SkillLibrary;
 use OpenCCK\Domain\Agent\DangerClass;
@@ -145,7 +145,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
      */
     private function save(array $raw, array $target, ToolContext $context): ToolResult {
         try {
-            $bundle = SkillBundle::fromFiles($raw, 'agent', '');
+            $bundle = ImportedSkill::fromFiles($raw, 'agent', '');
         } catch (InvalidArgumentException $e) {
             return ToolResult::error($e->getMessage());
         }
@@ -197,7 +197,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             return ToolResult::error(sprintf(t('tool.skill_save.no_header'), $path, $name));
         }
         try {
-            $named = SkillBundle::fromFiles(['SKILL.md' => $files['SKILL.md']], 'agent', '')->name;
+            $named = ImportedSkill::fromFiles(['SKILL.md' => $files['SKILL.md']], 'agent', '')->name;
         } catch (InvalidArgumentException $e) {
             return ToolResult::error($e->getMessage());
         }

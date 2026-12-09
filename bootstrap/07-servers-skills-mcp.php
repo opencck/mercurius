@@ -166,7 +166,7 @@ $skillLibrary->useMembers(static fn(\OpenCCK\Domain\Project\Project $project, \O
 $skillLibrary->useEdits(new \OpenCCK\Infrastructure\Repository\PostgresSkillEditRepository($db));
 $tools->register(new SkillViewTool($skillLibrary, $skillProjectOf, static fn(\OpenCCK\Domain\Entity\Member $sender): array => $skillProjects->all(20, \OpenCCK\Domain\Project\Project::scopeOf($sender))));
 $tools->register(new \OpenCCK\App\Agent\Tool\Skills\SkillSaveTool($skillLibrary, $skillProjectOf));
-// spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — ordinary SKILL.md skills of other agents, through the SSRF guard
+// spec: brief/skills-mcp.md#принятые-скиллы-импорт — ordinary SKILL.md skills of other agents, through the SSRF guard
 $skillHttp = HttpClients::guarded($addressGuard);
 // spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — no limit on a skill by default; the owner may cap its number of files
 $skillMaxFiles = max(0, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SKILL_MAX_FILES') ?? '0'));
@@ -216,7 +216,7 @@ $mcpManager = new McpManager(
 );
 // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — a server of the owners' file may offer models: a provider of them
 // the text models of such a server answer through its tool, called the way the core calls a tool of an approved entry
-$mcpModelProviders = new \OpenCCK\App\Mcp\McpModelProviders($providerRegistry, $modelCatalog, $logger, static function (\OpenCCK\Domain\Mcp\McpServer $server, \OpenCCK\App\Mcp\McpModelProviders $providers) use (&$mcpManager): \Mercurius\Llm\LlmClient {
+$mcpModelProviders = new \OpenCCK\App\Mcp\McpModelProviders($providerRegistry, $modelCatalog, $logger, static function (\OpenCCK\Domain\Mcp\McpConnection $server, \OpenCCK\App\Mcp\McpModelProviders $providers) use (&$mcpManager): \Mercurius\Llm\LlmClient {
     $name = \OpenCCK\App\Mcp\McpModelProviders::providerName($server->name);
     $entry = $server->name;
     return new \OpenCCK\Infrastructure\Llm\McpChatClient(
@@ -287,7 +287,7 @@ $mailContextOf = static function (int $conversationId, Member $sender) use ($ski
 };
 $mcpManager->useSsh(
     $sshEntries->keyArgs(...),
-    static function (\OpenCCK\Domain\Mcp\McpServer $server, \OpenCCK\App\Mcp\McpTool $tool, string $remote) use ($sshEntries, $serverConsole, $sshClassifier, $mailboxes, $addressGuard, $mailKeeper, $mailContextOf, $tools): \OpenCCK\App\Agent\Tool\Tool {
+    static function (\OpenCCK\Domain\Mcp\McpConnection $server, \OpenCCK\App\Mcp\McpTool $tool, string $remote) use ($sshEntries, $serverConsole, $sshClassifier, $mailboxes, $addressGuard, $mailKeeper, $mailContextOf, $tools): \OpenCCK\App\Agent\Tool\Tool {
         $target = $sshEntries->target($server);
         if ($target !== null) {
             return new \OpenCCK\App\Server\SshEntryTool($tool, $remote, $target, $serverConsole, $sshClassifier);
@@ -376,7 +376,7 @@ if ($sandbox !== null) {
         $mcpInstalls,
         new \OpenCCK\App\Mcp\McpSources($sandbox),
         $sandbox,
-        static fn(int $holder, \OpenCCK\Domain\Mcp\McpServer $server): array => $stdioMcp->trial($holder, $server, new \Amp\TimeoutCancellation(120)),
+        static fn(int $holder, \OpenCCK\Domain\Mcp\McpConnection $server): array => $stdioMcp->trial($holder, $server, new \Amp\TimeoutCancellation(120)),
         static fn(\OpenCCK\App\Mcp\McpEntry $entry, string $context): \OpenCCK\App\Mcp\McpRendered => $mcpSecrets->render($entry, $context),
         static function (string $context, \OpenCCK\App\Mcp\McpEntry $entry, Member $by) use ($mcpFiles): string {
             $mcpFiles->put($context, $entry);
@@ -397,14 +397,14 @@ if ($sandbox !== null) {
     $tools->register($mcpManageTool);
     // the tools of an entry that runs installed code get the classes its approver set (a tool not in the set is
     // irreversible), and such an entry runs only in a context the install is allowed to
-    $installOf = static fn(\OpenCCK\Domain\Mcp\McpServer $server): ?string => preg_match('~/workspace/mcp/([a-z0-9_]+)/~', $server->url, $m) === 1 ? $m[1] : null;
+    $installOf = static fn(\OpenCCK\Domain\Mcp\McpConnection $server): ?string => preg_match('~/workspace/mcp/([a-z0-9_]+)/~', $server->url, $m) === 1 ? $m[1] : null;
     $mcpManager->useInstalls(
-        static function (\OpenCCK\Domain\Mcp\McpServer $server, string $tool) use ($mcpInstalls, $installOf): ?string {
+        static function (\OpenCCK\Domain\Mcp\McpConnection $server, string $tool) use ($mcpInstalls, $installOf): ?string {
             $name = $installOf($server);
             $install = $name === null ? null : $mcpInstalls->find($name);
             return $install === null ? null : ($install->classes[$tool] ?? 'irreversible');
         },
-        static function (\OpenCCK\Domain\Mcp\McpServer $server) use ($mcpInstaller, $installOf): bool {
+        static function (\OpenCCK\Domain\Mcp\McpConnection $server) use ($mcpInstaller, $installOf): bool {
             $name = $installOf($server);
             return $name === null || $server->context === '' || $mcpInstaller->allowedIn($name, $server->context);
         },

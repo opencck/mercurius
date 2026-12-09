@@ -15,7 +15,7 @@ use OpenCCK\App\Agent\Sandbox\SandboxStreams;
 use Mercurius\Mcp\McpRpcClient;
 use OpenCCK\App\Mcp\McpSessions;
 use OpenCCK\Domain\Agent\SandboxLimits;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use RuntimeException;
@@ -132,7 +132,7 @@ final class StdioMcpClient extends McpRpcClient implements McpSessions {
      * @return list<array{name: string, description: string, schema: array<array-key, mixed>, annotations: array<array-key, mixed>}>
      * @throws RuntimeException
      */
-    public function trial(int $member, McpServer $server, Cancellation $cancellation): array {
+    public function trial(int $member, McpConnection $server, Cancellation $cancellation): array {
         $this->as[$server->key()] = $member;
         try {
             return $this->tools($server, null, $cancellation);
@@ -155,7 +155,7 @@ final class StdioMcpClient extends McpRpcClient implements McpSessions {
 
     protected function session(McpEndpoint $server, #[SensitiveParameter] ?string $token, Cancellation $cancellation): StdioSession {
         // a stdio server is one of this application: its number and secret name the user and the variable
-        if (!$server instanceof McpServer) {
+        if (!$server instanceof McpConnection) {
             throw new \RuntimeException('stdio needs a registered server');
         }
         $this->used[$server->key()] = microtime(true);
@@ -207,7 +207,7 @@ final class StdioMcpClient extends McpRpcClient implements McpSessions {
     }
 
     /** @throws RuntimeException */
-    private function open(McpServer $server, ?string $token): StdioSession {
+    private function open(McpConnection $server, ?string $token): StdioSession {
         $this->forget($server->key());
         $command = trim(substr($server->url, strlen(self::PREFIX)));
         $env = $server->renderedHash !== null ? $server->env : ($token === null ? [] : [self::envName($server->secret) => $token]);
@@ -233,7 +233,7 @@ final class StdioMcpClient extends McpRpcClient implements McpSessions {
     }
 
     /** What tells one start from another: the entry with its secrets put in, or the command of an older connection. */
-    private static function startedWith(McpServer $server): string {
+    private static function startedWith(McpConnection $server): string {
         return $server->renderedHash ?? $server->url;
     }
 }

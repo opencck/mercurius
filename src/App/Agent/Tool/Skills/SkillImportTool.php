@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  * sent to the chat (it lies in the sandbox, inbox/) — checks it and unpacks it into the member's or the active
  * project's folder of skills. The format is the same as of built-in skills: a directory with SKILL.md and files.
  *
- * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a skill from git or an archive, in the folder of the member or the project
+ * spec: brief/skills-mcp.md#принятые-скиллы-импорт — a skill from git or an archive, in the folder of the member or the project
  */
 final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \OpenCCK\App\Agent\Tool\GrantKeyed {
     public const NAME = 'skill_import';
@@ -59,7 +59,7 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
 
     public function danger(array $args): DangerClass {
         // spec: brief/agent-loop.md#раскладка-каталогов — a change of the owners' area waits for an owner's card
-        // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — force is a skill taken despite a finding: the owner's card
+        // spec: brief/skills-mcp.md#принятые-скиллы-импорт — force is a skill taken despite a finding: the owner's card
         return Args::string($args, 'where') === 'global' || self::forced($args) ? DangerClass::Irreversible : DangerClass::Write;
     }
 
@@ -116,7 +116,7 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
         $yes = self::forced($args) && $context->approved;
         try {
             if ($path !== null && $path !== '') {
-                // spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a skill sent to the chat as an archive lies in the sandbox (inbox/)
+                // spec: brief/skills-mcp.md#принятые-скиллы-импорт — a skill sent to the chat as an archive lies in the sandbox (inbox/)
                 $limits = $context->policy?->sandbox;
                 if ($this->sandbox === null || $limits === null) {
                     return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));

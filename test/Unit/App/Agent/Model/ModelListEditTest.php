@@ -193,7 +193,7 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertStringContainsString('qwen/qwen3.8-27b', $refused['groq:qwen/qwen3.8-27b'] ?? '', 'a model of the catalog that writes text does not hear');
     }
 
-    /** spec: brief/internet.md#модуль-whisper-без-настройки — an empty list of speech is not "no speech" while the module answers */
+    /** spec: brief/internet.md#сервис-whisper-без-настройки — an empty list of speech is not "no speech" while the module answers */
     public function testAnEmptySpeechListSaysTheWhisperModuleRecognisesSpeech(): void {
         $this->editor->useLocalSpeech(static fn(): string => 'custom:whisper/small');
         $speech = static fn(string $shown): array => array_values(array_filter(explode("\n", $shown), static fn(string $l): bool => str_starts_with($l, 'speech — ')));

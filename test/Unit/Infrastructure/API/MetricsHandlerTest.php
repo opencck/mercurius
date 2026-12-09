@@ -87,8 +87,9 @@ final class MetricsHandlerTest extends AsyncTestCase {
         // spec: brief/channels.md#здоровье-локального-сервера-bot-api — a hung local Bot API shows on the dashboard
         $text = (new MetricsText(self::figures(), static fn(): array => ['telegram-api' => false, 'browser' => true]))->render();
 
-        self::assertStringContainsString('# TYPE mercurius_module_up gauge', $text);
-        self::assertStringContainsString('mercurius_module_up{module="telegram-api"} 0', $text);
+        self::assertStringContainsString('# TYPE mercurius_service_up gauge', $text);
+        self::assertStringContainsString('mercurius_service_up{module="telegram-api"} 0', $text);
+        self::assertStringContainsString('mercurius_service_up{module="browser"} 1', $text);
         self::assertStringContainsString('mercurius_module_up{module="browser"} 1', $text);
         self::assertStringNotContainsString('mercurius_module_up', (new MetricsText(self::figures()))->render(), 'no modules, no gauge');
     }
@@ -128,7 +129,7 @@ final class MetricsHandlerTest extends AsyncTestCase {
 
     /** spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — the state of each connection as a metric */
     public function testEachConnectionHasItsState(): void {
-        $server = new \OpenCCK\Domain\Mcp\McpServer(1, 'github', 'https://b.example/mcp', null, \OpenCCK\Domain\Mcp\McpServer::ERROR, null, context: 'project:3');
+        $server = new \OpenCCK\Domain\Mcp\McpConnection(1, 'github', 'https://b.example/mcp', null, \OpenCCK\Domain\Mcp\McpConnection::ERROR, null, context: 'project:3');
         $text = (new MetricsText(self::figures(), null, static fn(): array => [$server]))->render();
 
         self::assertStringContainsString('mercurius_mcp_connection{context="project:3",name="github",state="error"} 1', $text);

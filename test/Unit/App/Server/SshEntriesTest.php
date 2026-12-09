@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Server;
 
 use OpenCCK\App\Server\SshEntries;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
 use OpenCCK\Test\Support\InMemorySshHostKeyRepository;
 use PHPUnit\Framework\TestCase;
@@ -27,7 +27,7 @@ final class SshEntriesTest extends TestCase {
     }
 
     /** @param list<string> $args */
-    private function entry(string $context, string $name, array $args, string $install = 'ssh', string $status = McpServer::CONNECTED): McpServer {
+    private function entry(string $context, string $name, array $args, string $install = 'ssh', string $status = McpConnection::CONNECTED): McpConnection {
         $entry = ['command' => 'php', 'args' => ["/workspace/mcp/$install/current/bin/ssh-mcp", ...$args], 'env' => ['SSH_PASSWORD' => '{PASS}']];
         $this->servers->add($context, $name, 'stdio:php', null);
         $this->servers->setApproval($context, $name, 'h', 1, $entry);
@@ -50,7 +50,7 @@ final class SshEntriesTest extends TestCase {
         $this->entry('project:2', 'base', ['--host=project', '--user=u']);
         $this->entry('member:1', 'mine', ['--host=mine', '--user=u']);
         $this->entry('member:3', 'other', ['--host=other', '--user=u']);
-        $this->entry('member:1', 'off', ['--host=off', '--user=u'], 'ssh', McpServer::DISABLED);
+        $this->entry('member:1', 'off', ['--host=off', '--user=u'], 'ssh', McpConnection::DISABLED);
 
         self::assertSame('project', $this->entries->find('base', 1, 'project:2')?->host);
         self::assertSame('mine', $this->entries->find('MINE', 1, 'project:2')?->host);

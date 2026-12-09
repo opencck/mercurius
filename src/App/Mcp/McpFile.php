@@ -6,7 +6,7 @@ namespace OpenCCK\App\Mcp;
 
 use InvalidArgumentException;
 use JsonException;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 
 use function Mercurius\I18n\t;
 
@@ -64,7 +64,7 @@ final class McpFile {
                 $entries[(string) $name] = McpEntry::fromArray((string) $name, is_array($entry) ? $entry : []);
             } catch (InvalidArgumentException $e) {
                 $errors[] = $e->getMessage();
-                if (preg_match(McpServer::NAME_PATTERN, (string) $name) === 1) {
+                if (preg_match(McpConnection::NAME_PATTERN, (string) $name) === 1) {
                     $bad[(string) $name] = $e->getMessage();
                 }
             }

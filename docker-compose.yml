@@ -122,7 +122,7 @@ services:
       CLAUDE_CODE_TOKEN: ${CLAUDE_CODE_TOKEN:-}
       CLAUDE_CODE_MAX_CONCURRENT: ${CLAUDE_CODE_MAX_CONCURRENT:-4}
       # one way out for the request to the API and for what the CLI sends by itself
-      # spec: brief/models.md#сеть-модуля-claude
+      # spec: brief/models.md#сеть-сервиса-claude
       VLESS_URI: ${VLESS_URI:-}
       CLAUDE_CODE_PROXY: ${CLAUDE_CODE_PROXY:-${DEFAULT_PROXY:-}}
     volumes:

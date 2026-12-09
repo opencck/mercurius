@@ -40,7 +40,7 @@ final class MetricsText {
         private readonly MetricsRepository $figures,
         /** @var (\Closure(): array<string, bool>)|null the modules set up and whether each answers now */
         private readonly ?\Closure $modules = null,
-        /** @var (\Closure(): list<\OpenCCK\Domain\Mcp\McpServer>)|null the MCP connections of every context */
+        /** @var (\Closure(): list<\OpenCCK\Domain\Mcp\McpConnection>)|null the MCP connections of every context */
         private readonly ?\Closure $mcp = null,
         /**
          * @var (\Closure(): array{calls: list<array{state: string, error: ?string, calls: int, tokens: int}>, refusals: array<string, int>})|null
@@ -115,9 +115,12 @@ final class MetricsText {
         // spec: brief/channels.md#здоровье-локального-сервера-bot-api — whether each module answers, the local Bot API among them
         $modules = $this->modules === null ? [] : ($this->modules)();
         if ($modules !== []) {
-            self::head($out, 'mercurius_module_up', 'gauge', 'Whether a module service answers its check now');
-            foreach ($modules as $name => $up) {
-                $out[] = self::line('mercurius_module_up', ['module' => $name], $up ? 1 : 0);
+            // the old name is served next to the new one for one release
+            foreach (['mercurius_service_up' => 'Whether a service answers its check now', 'mercurius_module_up' => 'Deprecated name of mercurius_service_up'] as $metric => $help) {
+                self::head($out, $metric, 'gauge', $help);
+                foreach ($modules as $name => $up) {
+                    $out[] = self::line($metric, ['module' => $name], $up ? 1 : 0);
+                }
             }
         }
         // spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — the state of each connection

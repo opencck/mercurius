@@ -64,14 +64,14 @@ final class McpPreinstall {
         return substr(hash('sha256', trim($outcome->stdout)), 0, 12);
     }
 
-    /** @return list<McpBundle>|null the MCPs the image carries, none when it has no index; null — the sandbox did not answer */
+    /** @return list<PreinstalledMcp>|null the MCPs the image carries, none when it has no index; null — the sandbox did not answer */
     public function bundles(): ?array {
         try {
-            $outcome = $this->sandbox->exec(0, McpSources::limits(), 'mcp-install', 'cat ' . McpBundle::INDEX, '.', 30, new NullCancellation());
+            $outcome = $this->sandbox->exec(0, McpSources::limits(), 'mcp-install', 'cat ' . PreinstalledMcp::INDEX, '.', 30, new NullCancellation());
         } catch (SandboxFailure) {
             return null;
         }
-        return $outcome->exitCode === 0 ? McpBundle::fromIndex($outcome->stdout) : [];
+        return $outcome->exitCode === 0 ? PreinstalledMcp::fromIndex($outcome->stdout) : [];
     }
 
     /** @return bool false — the sandbox did not answer, to try again later */
@@ -88,7 +88,7 @@ final class McpPreinstall {
             @unlink($this->restoredFlag);
             $this->logger->info('MCP installs restored from a copy: their dependencies are built again');
         }
-        $this->installer->useBundled(array_map(static fn(McpBundle $b): string => $b->name, $bundles));
+        $this->installer->useBundled(array_map(static fn(PreinstalledMcp $b): string => $b->name, $bundles));
         $agentOwner = ($this->agentOwner)();
         if ($bundles === [] || $agentOwner === null) {
             $this->logger->info('No MCP of the delivery was installed', ['bundles' => count($bundles), 'owner' => $agentOwner !== null]);

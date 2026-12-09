@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 use DomainException;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 
 /**
  * The connections to MCP servers, each in its context: a name is unique within its context.
@@ -15,26 +15,26 @@ use OpenCCK\Domain\Mcp\McpServer;
  */
 interface McpServerRepository {
     /** @throws DomainException when the name is taken in the context */
-    public function add(string $context, string $name, string $url, ?string $secret): McpServer;
+    public function add(string $context, string $name, string $url, ?string $secret): McpConnection;
 
-    public function find(string $context, string $name): ?McpServer;
+    public function find(string $context, string $name): ?McpConnection;
 
-    /** @return list<McpServer> every connection, by context and name */
+    /** @return list<McpConnection> every connection, by context and name */
     public function all(): array;
 
-    /** @return list<McpServer> the connections of one context, by name */
+    /** @return list<McpConnection> the connections of one context, by name */
     public function inContext(string $context): array;
 
     /**
      * A new state with why; a hash given is stored as the approved set of tools; $nextTry — when a connection in
      * error is tried again (unix time).
      */
-    public function update(string $context, string $name, string $state, ?string $toolsHash, string $reason = '', ?float $nextTry = null): ?McpServer;
+    public function update(string $context, string $name, string $state, ?string $toolsHash, string $reason = '', ?float $nextTry = null): ?McpConnection;
 
     public function remove(string $context, string $name): bool;
 
     /** Where the connection leads and its secret, as its .mcp.json entry says now. */
-    public function setAddress(string $context, string $name, string $url, ?string $secret): ?McpServer;
+    public function setAddress(string $context, string $name, string $url, ?string $secret): ?McpConnection;
 
     /**
      * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the approved entry is kept by its hash and who approved it
@@ -44,10 +44,10 @@ interface McpServerRepository {
      *
      * @param array<array-key, mixed> $entry
      */
-    public function setEntry(string $context, string $name, array $entry): ?McpServer;
+    public function setEntry(string $context, string $name, array $entry): ?McpConnection;
 
     /** @param array<array-key, mixed>|null $entry the approved entry itself, kept to call the server by it */
-    public function setApproval(string $context, string $name, ?string $entryHash, ?int $by, ?array $entry = null): ?McpServer;
+    public function setApproval(string $context, string $name, ?string $entryHash, ?int $by, ?array $entry = null): ?McpConnection;
 
     /**
      * The hash of the entry its card was sent for: a restart does not send it again.
@@ -59,7 +59,7 @@ interface McpServerRepository {
     public function setAsked(string $context, string $name, string $entryHash): void;
 
     /** @param string|null $include null — every tool; '' — none */
-    public function setFilter(string $context, string $name, ?string $include, string $exclude): ?McpServer;
+    public function setFilter(string $context, string $name, ?string $include, string $exclude): ?McpConnection;
 
     /**
      * The tools a server listed, kept with what they were listed by: an entry or a command.

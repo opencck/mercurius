@@ -13,7 +13,7 @@ use OpenCCK\Domain\Mcp\McpInstall;
  *
  * spec: brief/skills-mcp.md#предустановленные-mcp-ssh-и-mail
  */
-final class McpBundle {
+final class PreinstalledMcp {
     /** where the image keeps the MCPs of the delivery, and their index */
     public const DIR = '/opt/mercurius/mcp';
     public const INDEX = self::DIR . '/index.json';

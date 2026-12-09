@@ -221,7 +221,7 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame([], $this->http->requested);
     }
 
-    /** spec: brief/internet.md#модуль-whisper-без-настройки — the model of the module by the name of its provider */
+    /** spec: brief/internet.md#сервис-whisper-без-настройки — the model of the module by the name of its provider */
     public function testTheModelOfTheWhisperModuleIsHeardAtItsAddress(): void {
         $models = $this->models(['http://whisper:8000/v1/audio/transcriptions' => [200, [], '{"text":"Модуль слышит."}']]);
 

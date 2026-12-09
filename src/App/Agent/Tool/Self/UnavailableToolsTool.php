@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Service\ModuleReport;
+use OpenCCK\App\Service\ServiceReport;
 use OpenCCK\App\Service\PolicyService;
 use OpenCCK\Domain\Agent\DangerClass;
 
@@ -108,7 +108,7 @@ final class UnavailableToolsTool implements Tool, OfferedWithTools {
     private function how(string $why): string {
         if (str_starts_with($why, 'service:')) {
             $module = substr($why, 8);
-            return sprintf(t('tool.unavailable_tools.module_how'), $module, ModuleReport::KNOWN[$module] ?? '');
+            return sprintf(t('tool.unavailable_tools.module_how'), $module, ServiceReport::KNOWN[$module] ?? '');
         }
         return t('tool.unavailable_tools.model_how');
     }

@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\Domain\Agent\DangerClass;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use RuntimeException;
 
 use function Mercurius\I18n\t;
@@ -28,11 +28,11 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
     /**
      * @param array<array-key, mixed> $schema
      * @param array<array-key, mixed> $annotations
-     * @param Closure(): (string|null|array{McpServer, ?string, list<string>}) $token at call time: the bearer token of a
+     * @param Closure(): (string|null|array{McpConnection, ?string, list<string>}) $token at call time: the bearer token of a
      *        built-in server, or the connection with its secrets put in, the token and the values to mask
      */
     public function __construct(
-        private readonly McpServer $server,
+        private readonly McpConnection $server,
         private readonly string $remoteName,
         private readonly string $name,
         private readonly string $description,
@@ -54,7 +54,7 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
     /**
      * The sandbox of the members: a file the server returns is kept in inbox/, a path in files goes as content.
      *
-     * spec: brief/skills-mcp.md#почта-встроенный-mcp-сервер — an attachment of a letter in the sandbox, files of a letter from it
+     * spec: brief/skills-mcp.md#почта-предустановленный-mcp — an attachment of a letter in the sandbox, files of a letter from it
      *
      * @param (Closure(): \DateTimeImmutable)|null $now
      */
@@ -280,7 +280,7 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
         }
         $values = [];
         try {
-            /** @var string|null|array{McpServer, ?string, list<string>} $endpoint */
+            /** @var string|null|array{McpConnection, ?string, list<string>} $endpoint */
             $endpoint = ($this->token)();
             [$server, $token, $values] = is_array($endpoint) ? $endpoint : [$this->server, $endpoint, []];
             $server = $headers === null ? $server : $server->withHeaders($headers);

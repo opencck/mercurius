@@ -13,7 +13,7 @@ use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\McpServerRepository;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -50,7 +50,7 @@ final class McpManager {
     private ?McpSecrets $secrets = null;
     /** @var (Closure(string): bool)|null contexts whose connections come from a .mcp.json */
     private ?Closure $filed = null;
-    /** @var (Closure(McpServer, string): ?string)|null the approved class of a tool of an installed MCP; null — not one */
+    /** @var (Closure(McpConnection, string): ?string)|null the approved class of a tool of an installed MCP; null — not one */
     private ?Closure $installs = null;
 
     /**
@@ -97,7 +97,7 @@ final class McpManager {
     private array $down = [];
     private ?float $lastResync = null;
     private bool $ticking = false;
-    /** @var array<string, McpServer> built-in servers by name */
+    /** @var array<string, McpConnection> built-in servers by name */
     private array $builtinServers = [];
     private ?\OpenCCK\App\Agent\Sandbox\Sandbox $sandbox = null;
     private ?OsvCheck $osv = null;
@@ -106,15 +106,15 @@ final class McpManager {
     /**
      * spec: brief/skills-mcp.md#установка-и-обновление — the tools of an installed MCP get the classes its approver set
      *
-     * @param Closure(McpServer, string): ?string $classOf read, write or irreversible; null — not an installed MCP
-     * @param (Closure(McpServer): bool)|null $allowedIn whether the installed code may run in the connection's context
+     * @param Closure(McpConnection, string): ?string $classOf read, write or irreversible; null — not an installed MCP
+     * @param (Closure(McpConnection): bool)|null $allowedIn whether the installed code may run in the connection's context
      */
     public function useInstalls(Closure $classOf, ?Closure $allowedIn = null): void {
         $this->installs = $classOf;
         $this->allowedIn = $allowedIn;
     }
 
-    /** @var (Closure(McpServer): bool)|null whether a connection may run the installed code it names in its context */
+    /** @var (Closure(McpConnection): bool)|null whether a connection may run the installed code it names in its context */
     private ?Closure $allowedIn = null;
 
     /**
@@ -126,9 +126,9 @@ final class McpManager {
         $this->filed = $filed;
     }
 
-    /** @var (Closure(McpServer): list<string>)|null */
+    /** @var (Closure(McpConnection): list<string>)|null */
     private ?Closure $moreArgs = null;
-    /** @var (Closure(McpServer, McpTool, string): \OpenCCK\App\Agent\Tool\Tool)|null */
+    /** @var (Closure(McpConnection, McpTool, string): \OpenCCK\App\Agent\Tool\Tool)|null */
     private ?Closure $wrapAny = null;
 
     /**
@@ -137,8 +137,8 @@ final class McpManager {
      *
      * spec: brief/servers.md#ssh-как-предустановленный-mcp
      *
-     * @param (Closure(McpServer): list<string>)|null $moreArgs
-     * @param (Closure(McpServer, McpTool, string): \OpenCCK\App\Agent\Tool\Tool)|null $wrap the tool, wrapped or as it is
+     * @param (Closure(McpConnection): list<string>)|null $moreArgs
+     * @param (Closure(McpConnection, McpTool, string): \OpenCCK\App\Agent\Tool\Tool)|null $wrap the tool, wrapped or as it is
      */
     public function useSsh(?Closure $moreArgs, ?Closure $wrap): void {
         $this->moreArgs = $moreArgs;
@@ -209,7 +209,7 @@ final class McpManager {
     private ?\DateTimeZone $zone = null;
 
     /**
-     * spec: brief/skills-mcp.md#почта-встроенный-mcp-сервер — files of MCP tools go to and from the members' sandbox
+     * spec: brief/skills-mcp.md#почта-предустановленный-mcp — files of MCP tools go to and from the members' sandbox
      */
     public function useSandbox(\OpenCCK\App\Agent\Sandbox\Sandbox $sandbox, \DateTimeZone $zone): void {
         $this->sandbox = $sandbox;
@@ -229,9 +229,9 @@ final class McpManager {
      *
      * @param (\Closure(McpTool, string): \OpenCCK\App\Agent\Tool\Tool)|null $wrap
      *
-     * spec: brief/skills-mcp.md#почта-встроенный-mcp-сервер — the built-in mail server
+     * spec: brief/skills-mcp.md#почта-предустановленный-mcp — the built-in mail server
      */
-    public function connectBuiltin(McpServer $server, #[\SensitiveParameter] string $token, ?\Closure $wrap = null): void {
+    public function connectBuiltin(McpConnection $server, #[\SensitiveParameter] string $token, ?\Closure $wrap = null): void {
         $this->builtin[$server->name] = $token;
         if ($wrap !== null) {
             $this->wraps[$server->name] = $wrap;
@@ -253,7 +253,7 @@ final class McpManager {
                 continue;
             }
             // a connection in error keeps its next try across a restart: it waits instead of being tried at once
-            if ($server->status === McpServer::ERROR && $server->nextTry !== null && $server->nextTry > $this->now()) {
+            if ($server->status === McpConnection::ERROR && $server->nextTry !== null && $server->nextTry > $this->now()) {
                 $this->down[$server->key()] = [1, $server->nextTry];
                 continue;
             }
@@ -261,7 +261,7 @@ final class McpManager {
         }
     }
 
-    private function connect(McpServer $server): void {
+    private function connect(McpConnection $server): void {
         if ($this->fromCache($server)) {
             return;
         }
@@ -274,8 +274,8 @@ final class McpManager {
     }
 
     /** @throws DomainException */
-    public function add(string $context, string $name, string $url, ?string $secret): McpServer {
-        if (preg_match(McpServer::NAME_PATTERN, $name) !== 1) {
+    public function add(string $context, string $name, string $url, ?string $secret): McpConnection {
+        if (preg_match(McpConnection::NAME_PATTERN, $name) !== 1) {
             throw new DomainException(t('mcp.mcp_manager.imya_mcp_servera_strochnye_latinskie'));
         }
         $this->checkAddress($url);
@@ -320,7 +320,7 @@ final class McpManager {
             $count = $this->sync($server, true, $cancellation);
         } catch (DomainException $e) {
             // spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — not approved: an error with why
-            $this->servers->update($context, $name, McpServer::ERROR, null, mb_substr($e->getMessage(), 0, 300));
+            $this->servers->update($context, $name, McpConnection::ERROR, null, mb_substr($e->getMessage(), 0, 300));
             return $e->getMessage();
         }
         $taken = $this->taken[$server->key()] ?? [];
@@ -341,7 +341,7 @@ final class McpManager {
     public function secretSaved(string $name): int {
         $tried = 0;
         foreach ($this->servers->all() as $server) {
-            if ($server->status !== McpServer::ERROR || !$server->enabled() || $server->entry === null
+            if ($server->status !== McpConnection::ERROR || !$server->enabled() || $server->entry === null
                 || !str_contains(mb_strtolower((string) json_encode($server->entry, JSON_UNESCAPED_UNICODE)), '{' . mb_strtolower($name) . '}')) {
                 continue;
             }
@@ -364,7 +364,7 @@ final class McpManager {
         $this->forget($key);
         unset($this->down[$key]);
         $this->models?->off($key, $note);
-        return $this->servers->update($context, $name, McpServer::DISABLED, null, $note) !== null;
+        return $this->servers->update($context, $name, McpConnection::DISABLED, null, $note) !== null;
     }
 
     /**
@@ -373,9 +373,9 @@ final class McpManager {
      *
      * @param string|null $include null — every tool; '' — none
      */
-    public function filter(string $context, string $name, ?string $include, string $exclude, Cancellation $cancellation): McpServer {
+    public function filter(string $context, string $name, ?string $include, string $exclude, Cancellation $cancellation): McpConnection {
         $server = $this->servers->setFilter($context, $name, $include, $exclude) ?? throw new DomainException(sprintf(t('mcp.mcp_manager.mcp_servera_net'), $name));
-        if ($server->status === McpServer::CONNECTED) {
+        if ($server->status === McpConnection::CONNECTED) {
             $this->sync($server, false, $cancellation);
         }
         return $server;
@@ -537,7 +537,7 @@ final class McpManager {
     }
 
     /** A built-in server by its name, or a connection by context|name. */
-    private function byKey(string $key): ?McpServer {
+    private function byKey(string $key): ?McpConnection {
         if (isset($this->builtinServers[$key])) {
             return $this->builtinServers[$key];
         }
@@ -545,12 +545,12 @@ final class McpManager {
         return count($parts) === 2 ? $this->servers->find($parts[0], $parts[1]) : null;
     }
 
-    /** @return list<McpServer> servers whose tools are in the registry now */
+    /** @return list<McpConnection> servers whose tools are in the registry now */
     private function connected(): array {
         $connected = [];
         foreach (array_keys($this->registered) as $key) {
             $server = $this->byKey($key);
-            if ($server !== null && (isset($this->builtinServers[$key]) || $server->status === McpServer::CONNECTED)) {
+            if ($server !== null && (isset($this->builtinServers[$key]) || $server->status === McpConnection::CONNECTED)) {
                 $connected[] = $server;
             }
         }
@@ -562,14 +562,14 @@ final class McpManager {
      *
      * @throws DomainException
      */
-    private function connectedServer(?string $context, string $name): McpServer {
-        $reachable = array_values(array_filter($this->connected(), static fn(McpServer $s): bool => $s->context === '' || $s->context === $context));
+    private function connectedServer(?string $context, string $name): McpConnection {
+        $reachable = array_values(array_filter($this->connected(), static fn(McpConnection $s): bool => $s->context === '' || $s->context === $context));
         foreach ($reachable as $server) {
             if ($server->name === $name) {
                 return $server;
             }
         }
-        $names = array_map(static fn(McpServer $s): string => $s->name, $reachable);
+        $names = array_map(static fn(McpConnection $s): string => $s->name, $reachable);
         throw new DomainException(sprintf(t('mcp.mcp_manager.not_connected'), $name, $names === [] ? '—' : implode(', ', $names)));
     }
 
@@ -595,7 +595,7 @@ final class McpManager {
         return preg_match('~[(（]\D{0,8}127[)）]|NODE_MODULE_VERSION|ERR_DLOPEN_FAILED~u', $message) === 1;
     }
 
-    private function markDown(McpServer $server, int $tries, ?Throwable $why = null): void {
+    private function markDown(McpConnection $server, int $tries, ?Throwable $why = null): void {
         $this->models?->off($server->key(), $why === null ? '' : mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($why->getMessage()), 0, 300));
         // a built-in server has no switch for its owner: it keeps being tried
         if ($why !== null && $server->context !== '' && self::lasting($why, $tries)) {
@@ -603,7 +603,7 @@ final class McpManager {
             $reason = mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($why->getMessage()), 0, 300);
             // the next try is far away: neither a restart nor the minute pass over the file tries it; /mcp on or a
             // change of the entry does
-            $this->servers->update($server->context, $server->name, McpServer::ERROR, null, $reason, $this->now() + self::LASTING);
+            $this->servers->update($server->context, $server->name, McpConnection::ERROR, null, $reason, $this->now() + self::LASTING);
             // spec: brief/skills-mcp.md#установка-и-обновление — a native module built for another Node is fixed by a build
             $abi = preg_match('~NODE_MODULE_VERSION|ERR_DLOPEN_FAILED~', $why->getMessage()) === 1;
             ($this->tell)(sprintf(t('mcp.mcp_manager.lasting'), $server->name, $server->context, $reason, $server->name) . ($abi ? ' ' . sprintf(t('mcp.mcp_manager.abi_hint'), $server->name) : ''));
@@ -614,7 +614,7 @@ final class McpManager {
         $this->down[$server->key()] = [$tries, $next];
         if ($server->context !== '') {
             $reason = $why === null ? '' : mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($why->getMessage()), 0, 300);
-            $this->servers->update($server->context, $server->name, McpServer::ERROR, null, $reason, $next);
+            $this->servers->update($server->context, $server->name, McpConnection::ERROR, null, $reason, $next);
         }
     }
 
@@ -633,7 +633,7 @@ final class McpManager {
     }
 
     /** @return int how many tools were registered */
-    private function sync(McpServer $server, bool $approve, Cancellation $cancellation): int {
+    private function sync(McpConnection $server, bool $approve, Cancellation $cancellation): int {
         // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — a connection of a context with a file is called only
         //       by the address of its approved entry; nothing else of it reaches the network or starts a command
         if (!$approve && $server->approvedHash === null && $server->context !== '' && $this->filed !== null && ($this->filed)($server->context)) {
@@ -667,7 +667,7 @@ final class McpManager {
             $this->forget($server->key());
             $this->models?->off($server->key(), t('mcp.mcp_manager.nabor_instrumentov_izmenilsya'));
             if ($server->context !== '') {
-                $this->servers->update($server->context, $server->name, McpServer::CHANGED, null, t('mcp.mcp_manager.nabor_instrumentov_izmenilsya'));
+                $this->servers->update($server->context, $server->name, McpConnection::CHANGED, null, t('mcp.mcp_manager.nabor_instrumentov_izmenilsya'));
             }
             ($this->tell)(sprintf(t('mcp.mcp_manager.mcp_server_izmenil_instrumenty_imena'), $server->name, $server->name));
             return 0;
@@ -703,7 +703,7 @@ final class McpManager {
                 $this->unregister($server->key());
                 // the server stays off: its process goes too, as on every other way off
                 $this->forget($server->key());
-                $this->servers->update($server->context, $server->name, McpServer::NAMES, $approve ? $hash : null, $taken);
+                $this->servers->update($server->context, $server->name, McpConnection::NAMES, $approve ? $hash : null, $taken);
                 ($this->tell)($taken);
                 return 0;
             }
@@ -721,7 +721,7 @@ final class McpManager {
      * @param list<array{name: string, description: string, schema: array<array-key, mixed>, annotations: array<array-key, mixed>}> $cleaned
      * @return int how many were registered
      */
-    private function register(McpServer $server, array $cleaned, string $hash, bool $approve): int {
+    private function register(McpConnection $server, array $cleaned, string $hash, bool $approve): int {
         $this->unregister($server->key());
         $names = [];
         $taken = [];
@@ -763,11 +763,11 @@ final class McpManager {
             // spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — a connection whose tools would take
             //       names already taken in its context is not turned on while they are taken
             $this->unregister($server->key());
-            $this->servers->update($server->context, $server->name, McpServer::NAMES, $approve ? $hash : null, implode(', ', $taken));
+            $this->servers->update($server->context, $server->name, McpConnection::NAMES, $approve ? $hash : null, implode(', ', $taken));
             return 0;
         }
         if ($server->context !== '') {
-            $this->servers->update($server->context, $server->name, McpServer::CONNECTED, $approve ? $hash : null, '');
+            $this->servers->update($server->context, $server->name, McpConnection::CONNECTED, $approve ? $hash : null, '');
         }
         return count($names);
     }
@@ -778,7 +778,7 @@ final class McpManager {
     }
 
     /** A process of the sandbox: its tools are kept, so a start of the application does not start it. */
-    private static function cached(McpServer $server): bool {
+    private static function cached(McpConnection $server): bool {
         return $server->context !== '' && str_starts_with($server->url, 'stdio:');
     }
 
@@ -786,7 +786,7 @@ final class McpManager {
      * What the kept tools were listed by: the hash of the stored entry (the same while it is being approved and after),
      * or the command of a connection without one.
      */
-    private static function listedBy(McpServer $server): string {
+    private static function listedBy(McpConnection $server): string {
         if ($server->entry !== null) {
             try {
                 return McpEntry::fromArray($server->name, $server->entry)->hash();
@@ -805,7 +805,7 @@ final class McpManager {
      * ref: references/hermes-agent/tools/mcp_schema_cache.py@e96221fa:L27-L39 (config_fingerprint) — the cache is
      *      keyed by what defines the connection; here by the approved entry, and checked against the approved tools
      */
-    private function fromCache(McpServer $server): bool {
+    private function fromCache(McpConnection $server): bool {
         if (!self::cached($server) || $server->toolsHash === null) {
             return false;
         }
@@ -835,7 +835,7 @@ final class McpManager {
     }
 
     /** A stdio connection whose process is not running: listing its tools only to see them would start it. */
-    private function stopped(McpServer $server): bool {
+    private function stopped(McpConnection $server): bool {
         return str_starts_with($server->url, 'stdio:') && $this->client instanceof McpSessions && $this->client->idle($server->key());
     }
 
@@ -843,10 +843,10 @@ final class McpManager {
      * The endpoint of a call. The first call to tools taken from the cache lists them again from the started process:
      * a change of the package is caught as at start.
      *
-     * @return array{McpServer, ?string, list<string>}
+     * @return array{McpConnection, ?string, list<string>}
      * @throws DomainException
      */
-    private function endpointOnCall(McpServer $server): array {
+    private function endpointOnCall(McpConnection $server): array {
         if (isset($this->fromCache[$server->key()])) {
             // the package is asked before the call goes to it; a failed check leaves the next call to check again
             try {
@@ -881,10 +881,10 @@ final class McpManager {
      * ref: references/hermes-agent/tools/mcp_tool_config.py@e96221fa:L602-L621 (_require_rendered_remote) — a remote
      *      server is not called with its credential missing (a sure 401 read as a bad key); here a local one neither
      *
-     * @return array{McpServer, ?string, list<string>}
+     * @return array{McpConnection, ?string, list<string>}
      * @throws DomainException
      */
-    private function endpoint(McpServer $server): array {
+    private function endpoint(McpConnection $server): array {
         if ($server->context === '' || $server->entry === null || $this->secrets === null) {
             $token = $this->token($server);
             if ($token === null && $server->secret !== null && $server->context !== '') {
@@ -922,7 +922,7 @@ final class McpManager {
         return $values === [] ? $text : str_replace($values, '***', $text);
     }
 
-    private function token(McpServer $server): ?string {
+    private function token(McpConnection $server): ?string {
         // spec: brief/skills-mcp.md#подстановка-секретов — the token of a built-in server goes to it alone, never to a
         //       connection of a context that took its name
         if ($server->context === '' && isset($this->builtin[$server->name])) {

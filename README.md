@@ -34,7 +34,7 @@ Global skills of the agent in the owners' folder; MCPs from private repositories
 ## Running it
 
 You need a server with Docker and Docker Compose v2, about 4 GB of RAM and 10 GB of disk for the core (the optional
-modules add their own), a Telegram bot from [@BotFather](https://t.me/BotFather) and a key of OpenRouter or the OpenAI
+delivery modules add their own), a Telegram bot from [@BotFather](https://t.me/BotFather) and a key of OpenRouter or the OpenAI
 API.
 
 1. Clone the code and the package submodules (reference repositories are not needed to run it):
@@ -50,21 +50,21 @@ API.
    `docker compose up -d --build`. The app applies database migrations at start; `docker compose ps` shows `app`,
    `postgres` and `sandbox` as `healthy`.
 4. Write to your bot. `/start` lists the commands; `/doctor` checks the installation (keys, migrations, sandbox,
-   modules, webhook, disk) and says what to fix.
+   services, webhook, disk) and says what to fix.
 
-### Modules
+### Delivery modules
 
-Heavy and optional parts are modules: each lives in its own repository, is a submodule here and runs in its own
+Heavy and optional parts are delivery modules: each lives in its own repository, is a submodule here and runs in its own
 compose profile, off by default. Turn one on with its submodule, a profile in `COMPOSE_PROFILES` and its token in
 `.env`; the agent gets its tool only while the service answers.
 
-| Module | Submodule | Profile | `.env` | What the agent gets |
+| Delivery module | Submodule | Profile | `.env` | What the agent gets |
 |---|---|---|---|---|
 | [`mercurius-browser`](https://github.com/opencck/mercurius-browser) | `services/browser` | `browser` | `BROWSER_TOKEN` | Chromium: pages, clicks, scripts, screenshots |
 | [`mercurius-media-video`](https://github.com/opencck/mercurius-media-video) | `services/media-video` | `media-video` | `MEDIA_VIDEO_TOKEN` | frames and sound of a video for models that do not watch video |
 | [`mercurius-media-docs`](https://github.com/opencck/mercurius-media-docs) | `services/media-docs` | `media-docs` | `MEDIA_DOCS_TOKEN` | the text of office documents and PDF; new docx, xlsx, pptx |
 | [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`, `CLAUDE_CODE_UID`, `CLAUDE_CODE_GID` | Claude by the owner's subscription through the official Claude Code: models `claude:<model>`. Sign in with `/claude login` in the owner's private chat (or set `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`), then put the models into the category lists. Paid use beyond the plan is refused unless `CLAUDE_CODE_EXTRA_USAGE` allows it |
-| [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | speech to text on this host (faster-whisper); the profile and the token are enough: while the module answers and no speech model is named, speech is recognised by it |
+| [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | speech to text on this host (faster-whisper); the profile and the token are enough: while the service answers and no speech model is named, speech is recognised by it |
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | a built-in skill: how the agent keeps a member's `MEMORY.md` within its limit |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | a built-in skill: the template of the summary written when a conversation is compacted |
 | [`mercurius-skill-creator`](https://github.com/opencck/mercurius-skill-creator) | `skills/skill-creator` | — | — | a built-in skill: how the agent creates and improves its skills (loaded at the start, no service) |
@@ -83,7 +83,7 @@ docker compose up -d --build
 ### Updating
 
 ```sh
-bin/update.sh    # a backup first (a failed one stops the update), git pull, the module submodules, build and start
+bin/update.sh    # a backup first (a failed one stops the update), git pull, the submodules of the delivery modules, build and start
 ```
 
 The same by hand:
@@ -143,7 +143,7 @@ Components useful outside Mercurius live in their own repositories and are inclu
 | [`mercurius-todo`](https://github.com/opencck/mercurius-todo) | The todo list of a conversation: items with statuses and subtasks, replace or merge by id, the items still to do, stores in memory and on PostgreSQL. |
 | [`mercurius-peer`](https://github.com/opencck/mercurius-peer) | Agent-to-agent over A2A: P-256 keys and signatures, a client (a card that proves its key, tasks, cancelling, files, the models of a peer), a WebSocket with a handshake of keys. |
 
-Modules — the browser, media, mail and the local Bot API server — are listed in [Modules](#modules). The repository [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) is reserved: its code still lives in this repository (`src/CommandPolicy/`).
+Delivery modules — the browser, media, mail and the local Bot API server — are listed in [Delivery modules](#delivery-modules). The repository [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) is reserved: its code still lives in this repository (`src/CommandPolicy/`).
 
 ## Repository layout
 
@@ -153,7 +153,7 @@ Modules — the browser, media, mail and the local Bot API server — are listed
 | [`CLAUDE.md`](CLAUDE.md) | Working rules for development with Claude Code (in Russian) |
 | `bootstrap/index.php`, `src/`, `migrations/`, `test/` | The agent: entry point, code in opencck layers, database migrations, tests |
 | `bootstrap/sandbox.php`, `src/Sandbox/` | The sandbox executor |
-| `services/`, `mcp/` | Optional modules, each in its own repository and compose profile: browser, media-video, media-docs, whisper, claude-code, telegram-bot-api; MCPs of the delivery: ssh, mail |
+| `services/`, `mcp/` | Optional delivery modules, each in its own repository and compose profile: browser, media-video, media-docs, whisper, claude-code, telegram-bot-api; MCPs of the delivery: ssh, mail |
 | `bin/` | Backup, restore, update and the installation check |
 | `docs/`, `docs/notes/` | Knowledge base on building autonomous agents: articles and notes |
 | `references/` | Reference repositories as git submodules |

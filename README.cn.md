@@ -35,28 +35,28 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 
 ## 运行
 
-你需要一台装有 Docker 和 Docker Compose v2 的服务器，核心部分约需 4 GB 内存和 10 GB 磁盘（可选模块另有各自的需求），一个来自 [@BotFather](https://t.me/BotFather) 的 Telegram 机器人，以及一个 OpenRouter 或 OpenAI API 的密钥。
+你需要一台装有 Docker 和 Docker Compose v2 的服务器，核心部分约需 4 GB 内存和 10 GB 磁盘（可选的随附模块另有各自的需求），一个来自 [@BotFather](https://t.me/BotFather) 的 Telegram 机器人，以及一个 OpenRouter 或 OpenAI API 的密钥。
 
-1. 克隆代码和各包的子模块（运行不需要参考仓库）：
+1. 克隆代码和各组件的子模块（运行不需要参考仓库）：
    ```sh
    git clone https://github.com/opencck/mercurius.git && cd mercurius
    git submodule update --init --depth 1 packages/llm packages/connectors packages/messenger packages/messenger-slack packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/todo skills/skill-creator skills/memory-file skills/context-compact
    ```
 2. 将 `.env.example` 复制为 `.env`（权限 `600`）并填写：至少需要 `TELEGRAM_BOT_TOKEN`、`TELEGRAM_AGENT_OWNER_ID`（你的 Telegram 用户 id）、一个模型提供方的密钥（`OPENROUTER_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`、`MOONSHOT_API_KEY`、用于 Kimi Code 订阅的 `KIMI_CODE_API_KEY`，或 Hermes 列表中提供商的密钥，例如 `DEEPSEEK_API_KEY`、`XAI_API_KEY`、`ZAI_API_KEY`、`DASHSCOPE_API_KEY`、`GROQ_API_KEY`——完整列表见 `.env.example`）、`POSTGRES_PASSWORD`、`SANDBOX_TOKEN`（`openssl rand -hex 24`）。每个变量在文件中都有说明；大多数设置之后可以在对话中修改。没有 `APP_URL` 时，机器人使用长轮询，不需要公网地址；有它时则使用位于你的代理之后的 webhook。
 3. `chmod 1777 storage/app storage/browser storage/whisper`——容器以各自的用户身份向这些目录写入。然后执行 `docker compose up -d --build`。应用在启动时执行数据库迁移；`docker compose ps` 应显示 `app`、`postgres` 和 `sandbox` 为 `healthy`。
-4. 给你的机器人发消息。`/start` 列出各个命令；`/doctor` 检查安装情况（密钥、迁移、沙箱、模块、webhook、磁盘），并说明需要修复什么。
+4. 给你的机器人发消息。`/start` 列出各个命令；`/doctor` 检查安装情况（密钥、迁移、沙箱、服务、webhook、磁盘），并说明需要修复什么。
 
-### 模块
+### 随附模块
 
-较重且可选的部分是模块：每个模块位于自己的仓库，在这里是一个子模块，并在自己的 compose profile 中运行，默认关闭。启用一个模块需要：它的子模块、`COMPOSE_PROFILES` 中的一个 profile，以及 `.env` 中它的令牌；只有当服务有响应时，智能体才会获得相应的工具。
+较重且可选的部分是随附模块：每个随附模块位于自己的仓库，在这里是一个子模块，并在自己的 compose profile 中运行，默认关闭。启用一个随附模块需要：它的子模块、`COMPOSE_PROFILES` 中的一个 profile，以及 `.env` 中它的令牌；只有当服务有响应时，智能体才会获得相应的工具。
 
-| 模块 | 子模块 | Profile | `.env` | 智能体获得什么 |
+| 随附模块 | 子模块 | Profile | `.env` | 智能体获得什么 |
 |---|---|---|---|---|
 | [`mercurius-browser`](https://github.com/opencck/mercurius-browser) | `services/browser` | `browser` | `BROWSER_TOKEN` | Chromium：页面、点击、脚本、截图 |
 | [`mercurius-media-video`](https://github.com/opencck/mercurius-media-video) | `services/media-video` | `media-video` | `MEDIA_VIDEO_TOKEN` | 为无法观看视频的模型提供视频的帧和声音 |
 | [`mercurius-media-docs`](https://github.com/opencck/mercurius-media-docs) | `services/media-docs` | `media-docs` | `MEDIA_DOCS_TOKEN` | 办公文档和 PDF 的文本；新建 docx、xlsx、pptx |
 | [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`、`CLAUDE_CODE_UID`、`CLAUDE_CODE_GID` | 通过官方 Claude Code 使用所有者订阅的 Claude：模型 `claude:<模型>`。在所有者私聊中用 `/claude login` 登录（或把 `claude setup-token` 的令牌设为 `CLAUDE_CODE_OAUTH_TOKEN`），然后把模型加入类别列表。除非 `CLAUDE_CODE_EXTRA_USAGE` 允许，否则拒绝套餐外付费 |
-| [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | 在本机把语音转成文字（faster-whisper）；只需 profile 和令牌：模块可用且未指定语音模型时，由它识别语音 |
+| [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | 在本机把语音转成文字（faster-whisper）；只需 profile 和令牌：服务可用且未指定语音模型时，由它识别语音 |
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | 内置技能：智能体如何把成员的 `MEMORY.md` 保持在限额之内 |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | 内置技能：压缩对话时所写摘要的模板 |
 | [`mercurius-skill-creator`](https://github.com/opencck/mercurius-skill-creator) | `skills/skill-creator` | — | — | 内置技能：智能体如何创建和改进自己的技能（启动时加载，无服务） |
@@ -75,7 +75,7 @@ docker compose up -d --build
 ### 更新
 
 ```sh
-bin/update.sh    # a backup first (a failed one stops the update), git pull, the module submodules, build and start
+bin/update.sh    # a backup first (a failed one stops the update), git pull, the submodules of the delivery modules, build and start
 ```
 
 手动执行同样的步骤：
@@ -130,7 +130,7 @@ PHP 8.2+、AMPHP v3 / Revolt、[`opencck/server`](https://github.com/opencck)、
 | [`mercurius-todo`](https://github.com/opencck/mercurius-todo) | 对话待办列表：带状态和子任务的条目，按编号替换或合并，为上下文提供未完成的条目，内存与 PostgreSQL 存储。 |
 | [`mercurius-peer`](https://github.com/opencck/mercurius-peer) | 基于 A2A 的智能体间通信：P-256 密钥和签名、客户端（证明其密钥的卡片、任务、取消、文件、邻居的模型）、带密钥握手的 WebSocket。 |
 
-模块——浏览器、媒体、邮件和本地 Bot API 服务器——列在[模块](#模块)中。仓库 [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) 为预留：它的代码目前仍在本仓库中（`src/CommandPolicy/`）。
+随附模块——浏览器、媒体、邮件和本地 Bot API 服务器——列在[随附模块](#随附模块)中。仓库 [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) 为预留：它的代码目前仍在本仓库中（`src/CommandPolicy/`）。
 
 ## 仓库结构
 
@@ -140,7 +140,7 @@ PHP 8.2+、AMPHP v3 / Revolt、[`opencck/server`](https://github.com/opencck)、
 | [`CLAUDE.md`](CLAUDE.md) | 使用 Claude Code 开发的工作规则（俄文） |
 | `bootstrap/index.php`, `src/`, `migrations/`, `test/` | 智能体：入口点、按 opencck 分层组织的代码、数据库迁移、测试 |
 | `bootstrap/sandbox.php`, `src/Sandbox/` | 沙箱执行器 |
-| `services/`, `mcp/` | 可选模块，各自位于自己的仓库和 compose profile 中：browser、media-video、media-docs、whisper、claude-code、telegram-bot-api；随附的 MCP：ssh、mail |
+| `services/`, `mcp/` | 可选的随附模块，各自位于自己的仓库和 compose profile 中：browser、media-video、media-docs、whisper、claude-code、telegram-bot-api；随附的 MCP：ssh、mail |
 | `bin/` | 备份、恢复、更新和安装检查 |
 | `docs/`, `docs/notes/` | 关于构建自主智能体的知识库：文章和笔记 |
 | `references/` | 作为 git 子模块的参考仓库 |

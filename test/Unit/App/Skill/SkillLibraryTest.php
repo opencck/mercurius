@@ -16,7 +16,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Service\SkillCommands;
 use OpenCCK\App\Skill\ArchiveSkillSource;
 use OpenCCK\App\Skill\BuiltinSkills;
-use OpenCCK\App\Skill\SkillBundle;
+use OpenCCK\App\Skill\ImportedSkill;
 use OpenCCK\App\Skill\SkillImporter;
 use OpenCCK\App\Skill\SkillLibrary;
 use OpenCCK\Domain\Agent\MemberPolicy;
@@ -87,7 +87,7 @@ final class SkillLibraryTest extends AsyncTestCase {
 
     private function library(): SkillLibrary {
         $builtin = BuiltinSkills::load(dirname(__DIR__, 4) . '/skills');
-        $builtin['deploy'] = SkillBundle::fromFiles(['SKILL.md' => self::skill('deploy', 'Встроенная выкладка')], 'builtin:deploy', '');
+        $builtin['deploy'] = ImportedSkill::fromFiles(['SKILL.md' => self::skill('deploy', 'Встроенная выкладка')], 'builtin:deploy', '');
         return new SkillLibrary($builtin, $this->sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), static fn(): int => 1);
     }
 
@@ -315,7 +315,7 @@ final class SkillLibraryTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — the owner may take a skill despite a critical finding on a
+     * spec: brief/skills-mcp.md#принятые-скиллы-импорт — the owner may take a skill despite a critical finding on a
      *       card, except what never passes: planted instructions, hidden text, destruction, secrets sent out, a remote shell
      *       (decision of the owner: their own skill for a VPS read the .env of a project on the server)
      * ref: references/hermes-agent/tools/skills_guard.py@e96221fa:L988-L1001 (should_allow_install) — --force overrides a
@@ -498,8 +498,8 @@ final class SkillLibraryTest extends AsyncTestCase {
         $library->useEdits($edits);
         $target = $library->target($this->agentOwner, null, 'mine');
         self::assertNotNull($target);
-        $v1 = SkillBundle::fromFiles(['SKILL.md' => self::skill('notes', 'Заметки', 'Первая версия.')], 'agent', '');
-        $v2 = SkillBundle::fromFiles(['SKILL.md' => self::skill('notes', 'Заметки', 'Вторая версия.'), 'refs/a.md' => 'приложение'], 'agent', '');
+        $v1 = ImportedSkill::fromFiles(['SKILL.md' => self::skill('notes', 'Заметки', 'Первая версия.')], 'agent', '');
+        $v2 = ImportedSkill::fromFiles(['SKILL.md' => self::skill('notes', 'Заметки', 'Вторая версия.'), 'refs/a.md' => 'приложение'], 'agent', '');
         $library->write($v1, $target, new NullCancellation(), 'skill_save');
         $library->write($v2, $target, new NullCancellation(), 'skill_save');
 
@@ -524,8 +524,8 @@ final class SkillLibraryTest extends AsyncTestCase {
                 return str_starts_with($url, 'https://github.com/acme/');
             }
 
-            public function fetch(string $url, \Amp\Cancellation $cancellation): SkillBundle {
-                return SkillBundle::fromFiles(['SKILL.md' => "---
+            public function fetch(string $url, \Amp\Cancellation $cancellation): ImportedSkill {
+                return ImportedSkill::fromFiles(['SKILL.md' => "---
 name: weekly
 description: Отчёт
 ---

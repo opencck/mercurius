@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\App\Service;
 
-use OpenCCK\App\Service\ModuleReport;
+use OpenCCK\App\Service\ServiceReport;
 use PHPUnit\Framework\TestCase;
 
 use function Mercurius\I18n\t;
@@ -14,7 +14,7 @@ use function Mercurius\I18n\t;
  */
 final class ModuleReportTest extends TestCase {
     public function testAModuleThatIsOffIsNamedWithTheWayToSwitchItOn(): void {
-        $text = implode("\n", ModuleReport::lines(['browser' => true, 'media-docs' => false, 'extra' => true]));
+        $text = implode("\n", ServiceReport::lines(['browser' => true, 'media-docs' => false, 'extra' => true]));
 
         self::assertStringContainsString('- browser: ' . t('self.modules.up'), $text);
         self::assertStringContainsString('- media-docs: ' . t('self.modules.down'), $text);
@@ -28,9 +28,9 @@ final class ModuleReportTest extends TestCase {
     /** spec: brief/internet.md#монтаж-видео — the running media-video module gives the editing tool */
     public function testARunningMediaVideoNamesTheEditingTool(): void {
         $up = implode("
-", ModuleReport::lines(['media-video' => true]));
+", ServiceReport::lines(['media-video' => true]));
         $down = implode("
-", ModuleReport::lines(['media-video' => false]));
+", ServiceReport::lines(['media-video' => false]));
 
         self::assertStringContainsString('- media-video: ' . t('self.modules.up') . ' — ' . t('self.modules.media_video'), $up);
         self::assertStringContainsString('video_edit', $up);

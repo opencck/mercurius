@@ -10,7 +10,7 @@ use OpenCCK\App\Mcp\McpEntry;
 use OpenCCK\App\Mcp\McpEntryGuard;
 use OpenCCK\App\Mcp\McpFiles;
 use OpenCCK\App\Mcp\McpManager;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\McpServerRepository;
 
 use function Mercurius\I18n\t;
@@ -107,7 +107,7 @@ final class McpCommands {
         return sprintf(t('service.mcp_commands.instrumenty_mcp_servera'), $server->name, self::filterText($server));
     }
 
-    private static function filterText(McpServer $server): string {
+    private static function filterText(McpConnection $server): string {
         return match (true) {
             $server->include === '' => t('service.mcp_commands.ni_odnogo'),
             $server->include !== null => t('service.mcp_commands.tolko') . $server->include,
@@ -153,7 +153,7 @@ final class McpCommands {
         if ($all === []) {
             return t('service.mcp_commands.mcp_serverov_net_mcp_add');
         }
-        return t('service.mcp_commands.mcp_servery') . implode("\n", array_map(fn(McpServer $s): string => sprintf(
+        return t('service.mcp_commands.mcp_servery') . implode("\n", array_map(fn(McpConnection $s): string => sprintf(
             '%s — %s, %s%s%s',
             $s->name,
             $s->url,

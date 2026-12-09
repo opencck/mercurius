@@ -14,7 +14,7 @@ use function Mercurius\I18n\t;
  * spec: brief/agent-loop.md#знания-агента-о-себе — the state is counted at the call
  * spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — a module is switched on in .env by its profile and token
  */
-final class ModuleReport {
+final class ServiceReport {
     /** the modules of an installation: name (the compose profile) => the variable of .env with its token */
     public const KNOWN = [
         'browser' => 'BROWSER_TOKEN',
@@ -24,7 +24,7 @@ final class ModuleReport {
         'claude-code' => 'CLAUDE_CODE_TOKEN',
         // spec: brief/models.md#google-по-подписке — models of the owner's Google Antigravity plan
         'antigravity' => 'ANTIGRAVITY_TOKEN',
-        // spec: brief/internet.md#модуль-whisper-без-настройки — speech recognition on this host
+        // spec: brief/internet.md#сервис-whisper-без-настройки — speech recognition on this host
         'whisper' => 'WHISPER_TOKEN',
         // spec: brief/models.md#локальные-модели — local models of the owner, the provider llamacpp
         'llama' => 'LLAMA_TOKEN',

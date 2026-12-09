@@ -65,7 +65,7 @@ final class LiveMediaListsTest extends TestCase {
     }
 
     public function testTheWhisperModuleIsUsedWhileItAnswersAndNoModelOfSpeechIsNamed(): void {
-        // spec: brief/internet.md#модуль-whisper-без-настройки
+        // spec: brief/internet.md#сервис-whisper-без-настройки
         self::assertSame([], MediaSettings::fromEnv([])->models('speech'), 'no module: no speech');
 
         $settings = MediaSettings::fromEnv(['WHISPER_TOKEN' => 'a-token-of-the-module', 'WHISPER_MODEL' => 'turbo']);

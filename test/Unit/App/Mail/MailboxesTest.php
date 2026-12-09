@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Mail;
 
 use OpenCCK\App\Mail\Mailboxes;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Test\Support\InMemoryMcpServerRepository;
 use PHPUnit\Framework\TestCase;
 
@@ -24,10 +24,10 @@ final class MailEntriesTest extends TestCase {
     }
 
     /** @param list<string> $args */
-    private function entry(string $context, string $name, array $args, string $install = 'mail'): McpServer {
+    private function entry(string $context, string $name, array $args, string $install = 'mail'): McpConnection {
         $this->servers->add($context, $name, 'stdio:php', null);
         $this->servers->setApproval($context, $name, 'h', 1, ['command' => 'php', 'args' => ["/workspace/mcp/$install/current/bin/mail-mcp-stdio", ...$args], 'env' => ['MAIL_PASSWORD' => '{PASS}']]);
-        return $this->servers->update($context, $name, McpServer::CONNECTED, 't') ?? self::fail();
+        return $this->servers->update($context, $name, McpConnection::CONNECTED, 't') ?? self::fail();
     }
 
     public function testAnEntryOfOurMailIsAMailbox(): void {

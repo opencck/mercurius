@@ -14,7 +14,7 @@ final class McpInstall {
     /** the sandbox holder of an installed MCP is this plus its number: a user of its own, apart from people and processes */
     public const HOLDER_BASE = 800_000;
     /** the name of the install is the name of its entry in .mcp.json */
-    public const NAME_PATTERN = McpServer::NAME_PATTERN;
+    public const NAME_PATTERN = McpConnection::NAME_PATTERN;
     /**
      * the environments of an install restored from a copy: copies carry no dependencies, so the next start builds them
      * again (a bundle is copied from the image again)

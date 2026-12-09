@@ -632,7 +632,7 @@ final class MediaModels {
      * @return array{string, string, ?string}|string
      */
     private function target(string $ref): array|string {
-        // spec: brief/internet.md#модуль-whisper-без-настройки — whisper:<model> is the model of the module at its address
+        // spec: brief/internet.md#сервис-whisper-без-настройки — whisper:<model> is the model of the module at its address
         if (str_starts_with($ref, MediaSettings::WHISPER . ':')) {
             $ref = 'custom:' . MediaSettings::WHISPER . '/' . substr($ref, strlen(MediaSettings::WHISPER) + 1);
         }

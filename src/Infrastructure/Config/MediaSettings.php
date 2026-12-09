@@ -54,12 +54,12 @@ final class MediaSettings {
             }
             $endpoints[$name] = rtrim($url, '/');
         }
-        // spec: brief/internet.md#модуль-whisper-без-настройки — the whisper module of this installation is an endpoint
+        // spec: brief/internet.md#сервис-whisper-без-настройки — the whisper module of this installation is an endpoint
         //      by itself: its token in .env is all the owner sets
         $local = null;
         if (Env::raw($env, 'WHISPER_TOKEN') !== null) {
             $endpoints[self::WHISPER] ??= rtrim(Env::raw($env, 'WHISPER_URL') ?? 'http://whisper:8000', '/') . '/v1';
-            // the module is a provider of its model: whisper:<model> (spec: brief/internet.md#модуль-whisper-без-настройки)
+            // the module is a provider of its model: whisper:<model> (spec: brief/internet.md#сервис-whisper-без-настройки)
             $local = self::WHISPER . ':' . (Env::raw($env, 'WHISPER_MODEL') ?? 'small');
         }
         $models = [];
@@ -117,7 +117,7 @@ final class MediaSettings {
      * A module that runs is used: while the whisper module answers and the owner named no model of speech, speech is
      * recognised by it — on this host, for no tokens. A list the owner fills comes first.
      *
-     * spec: brief/internet.md#модуль-whisper-без-настройки
+     * spec: brief/internet.md#сервис-whisper-без-настройки
      *
      * @param \Closure(): bool $up
      */

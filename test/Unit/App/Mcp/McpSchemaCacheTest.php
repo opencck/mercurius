@@ -18,7 +18,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Infrastructure\Mcp\RoutingMcpClient;
 use OpenCCK\Infrastructure\Mcp\StdioMcpClient;
 use OpenCCK\Test\Support\FakeHttpClient;
@@ -72,7 +72,7 @@ final class McpSchemaCacheTest extends AsyncTestCase {
         $tool = $registry->get('mcp_everything_echo', $this->context());
         self::assertNotNull($tool, 'registered from the cache');
         self::assertSame([], $streams->spawned, 'no process at start');
-        self::assertSame(McpServer::CONNECTED, $this->servers->find('member:1', 'everything')?->status);
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:1', 'everything')?->status);
 
         $result = $tool->execute(['message' => 'hi'], new ToolContext(1, 1, $this->agentOwner, new NullCancellation()));
         self::assertStringContainsString('echo:', $result->content);
@@ -90,7 +90,7 @@ final class McpSchemaCacheTest extends AsyncTestCase {
         self::assertTrue($result?->isError, 'refused before it reaches the changed package');
         $calls = array_filter($streams->written, static fn(array $m): bool => ($m['method'] ?? null) === 'tools/call');
         self::assertSame([], $calls);
-        self::assertSame(McpServer::CHANGED, $this->servers->find('member:1', 'everything')?->status);
+        self::assertSame(McpConnection::CHANGED, $this->servers->find('member:1', 'everything')?->status);
         self::assertNull($registry->get('mcp_everything_echo', $this->context()), 'its tools are out until the owner looks');
     }
 

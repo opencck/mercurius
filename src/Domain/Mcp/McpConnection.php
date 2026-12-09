@@ -11,7 +11,7 @@ namespace OpenCCK\Domain\Mcp;
  * spec: brief/skills-mcp.md#mcp-серверы-подключение-и-доверие
  * spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — the context and the states of a connection
  */
-final class McpServer implements \Mercurius\Mcp\McpEndpoint {
+final class McpConnection implements \Mercurius\Mcp\McpEndpoint {
     public const DISABLED = 'disabled';
     public const PENDING = 'pending';
     public const CONNECTING = 'connecting';

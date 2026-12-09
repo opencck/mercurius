@@ -20,7 +20,7 @@ use function Mercurius\I18n\t;
  * is the skill; everything outside it is left out. The archive is read from memory or a temporary file and never
  * unpacked onto the disk, so a path inside it cannot reach anything.
  *
- * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт — a skill from git or an archive
+ * spec: brief/skills-mcp.md#принятые-скиллы-импорт — a skill from git or an archive
  */
 final class ArchiveSkillSource implements SkillSource {
     /** @param int $maxFiles the owner's cap on the files of a skill (SKILL_MAX_FILES); 0 — none */
@@ -30,7 +30,7 @@ final class ArchiveSkillSource implements SkillSource {
         return preg_match('~^https://\S+\.(?:zip|tar\.gz|tgz)(?:\?\S*)?$~i', trim($url)) === 1;
     }
 
-    public function fetch(string $url, Cancellation $cancellation): SkillBundle {
+    public function fetch(string $url, Cancellation $cancellation): ImportedSkill {
         $request = new Request(trim($url));
         // no size limit
         $request->setBodySizeLimit(0);
@@ -53,9 +53,9 @@ final class ArchiveSkillSource implements SkillSource {
      *
      * @throws InvalidArgumentException
      */
-    public static function bundle(string $bytes, string $name, string $source, int $maxFiles = 0): SkillBundle {
+    public static function bundle(string $bytes, string $name, string $source, int $maxFiles = 0): ImportedSkill {
         $entries = preg_match('~\.zip(?:\?|$)~i', $name) === 1 ? self::zip($bytes) : self::tar($bytes);
-        return SkillBundle::fromFiles(self::skillDirectory($entries), $source, hash('sha256', $bytes), $maxFiles);
+        return ImportedSkill::fromFiles(self::skillDirectory($entries), $source, hash('sha256', $bytes), $maxFiles);
     }
 
     /** @return array<string, string> */

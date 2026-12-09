@@ -9,7 +9,7 @@ use OpenCCK\App\Server\ServerConsole;
 use OpenCCK\App\Server\SshEntries;
 use OpenCCK\App\Server\SshServer;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
-use OpenCCK\Domain\Mcp\McpServer;
+use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Ssh\SshHostKey;
 use Psr\Log\NullLogger;
 
@@ -38,10 +38,10 @@ final class SshFixture {
     }
 
     /** @param list<string> $args */
-    public function entry(string $context, string $name, array $args): McpServer {
+    public function entry(string $context, string $name, array $args): McpConnection {
         $this->servers->add($context, $name, 'stdio:php', null);
         $this->servers->setApproval($context, $name, 'h', 1, ['command' => 'php', 'args' => ['/workspace/mcp/ssh/current/bin/ssh-mcp', ...$args], 'env' => ['SSH_PASSWORD' => '{PASS}']]);
-        return $this->servers->update($context, $name, McpServer::CONNECTED, 't') ?? throw new \LogicException('no entry');
+        return $this->servers->update($context, $name, McpConnection::CONNECTED, 't') ?? throw new \LogicException('no entry');
     }
 
     /** @param list<string> $confirmGroups */

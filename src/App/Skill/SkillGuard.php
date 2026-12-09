@@ -57,7 +57,7 @@ final class SkillGuard {
      * Critical findings the owner's yes does not lift: planted instructions, hidden text, destruction, secrets sent out,
      * a remote shell. The rest (a secrets file read, a credential store named) the owner may take on a card.
      *
-     * spec: brief/skills-mcp.md#скиллы-других-агентов-импорт
+     * spec: brief/skills-mcp.md#принятые-скиллы-импорт
      */
     public const NEVER = ['prompt_injection', 'invisible_unicode', 'destructive', 'env_exfil', 'dns_exfil', 'reverse_shell'];
 
@@ -65,7 +65,7 @@ final class SkillGuard {
     private const SEVERITY = ['critical' => 0, 'high' => 1, 'medium' => 2];
 
     /** @return list<array{id: string, severity: string, file: string, line: int, description: string}> worst first */
-    public static function scan(SkillBundle $bundle): array {
+    public static function scan(ImportedSkill $bundle): array {
         $findings = [];
         foreach (['SKILL.md' => $bundle->description . "\n" . $bundle->body] + $bundle->files as $file => $text) {
             foreach (explode("\n", $text) as $i => $line) {
@@ -135,7 +135,7 @@ final class SkillGuard {
     }
 
     /** The line in the file the owner opens: SKILL.md lost its header and blank lines on the way in. */
-    private static function lineOf(SkillBundle $bundle, string $file, int $index): int {
+    private static function lineOf(ImportedSkill $bundle, string $file, int $index): int {
         if ($file !== 'SKILL.md') {
             return $index + 1;
         }

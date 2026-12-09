@@ -129,7 +129,7 @@ if ($telegram->apiUrl !== null) {
 }
 $serviceModules->add(\OpenCCK\Infrastructure\Media\VideoService::MODULE, \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_URL') ?? 'http://media-video:8091', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_TOKEN'));
 $serviceModules->add(\OpenCCK\Infrastructure\Media\DocsService::MODULE, \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_DOCS_URL') ?? 'http://media-docs:8092', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_DOCS_TOKEN'));
-// spec: brief/internet.md#модуль-whisper-без-настройки — speech recognition on this host: used while it answers
+// spec: brief/internet.md#сервис-whisper-без-настройки — speech recognition on this host: used while it answers
 $whisperToken = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WHISPER_TOKEN');
 $serviceModules->add(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER, \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WHISPER_URL') ?? 'http://whisper:8000', $whisperToken);
 // spec: brief/models.md#локальные-модели — local models of the owner: /health of llama-server is 200 once the model is loaded
@@ -214,7 +214,7 @@ $tools->register($requestTool);
 $mediaSettings = \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv($_ENV);
 $mediaSettings->useLocal(static fn(): bool => $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER));
 $modelListEditor->useLocalSpeech($mediaSettings->localSpeech(...));
-// spec: brief/internet.md#модуль-whisper-без-настройки — the module is a provider of its model while it answers: seen in
+// spec: brief/internet.md#сервис-whisper-без-настройки — the module is a provider of its model while it answers: seen in
 //       the list of providers and given to peers like any model
 $syncModuleProviders = static function () use ($providerRegistry, $mediaSettings, $serviceModules): void {
     \OpenCCK\App\Agent\Model\ModuleProviders::sync($providerRegistry, \OpenCCK\Infrastructure\Config\MediaSettings::WHISPER, $mediaSettings->localModel(), $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER), \Mercurius\I18n\t('model.registry.whisper_about'));
