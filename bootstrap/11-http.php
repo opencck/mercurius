@@ -146,7 +146,7 @@ if ($deviceHandler !== null) {
     )];
 }
 
-// spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — the entrance /mcp for clients of MCP in a browser:
+// spec: brief/network.md#включение-входа-mcp — the entrance /mcp for clients of MCP in a browser:
 //       on unless MCP_HTTP=off, with the entrances of A2A (an address and the token the sign-in asks for)
 $mcpHttpUrl = null;
 if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpOAuth::switchedOn(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MCP_HTTP') ?? '')) {
@@ -236,7 +236,7 @@ $runQueue->useInstance(\Mercurius\I18n\t('agent.prompt_builder.self_info'));
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/network.md#события-проекта-для-агентов — the agents of a project learn what is said in its chats
     // spec: brief/network.md#потоки-мест-для-агентов — and the streams of places the owner gives to agents
-    // spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — whether the entrance /mcp is on, and where
+    // spec: brief/network.md#включение-входа-mcp — whether the entrance /mcp is on, and where
     'network' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => $networkText . "\n\n" . \Mercurius\I18n\t('self.project_events') . \Mercurius\I18n\t('self.streams') . \Mercurius\I18n\t('self.places') .\Mercurius\I18n\t('self.peer_directory') . \Mercurius\I18n\t('self.peer_models')
         . ($mcpHttpUrl !== null ? sprintf(\Mercurius\I18n\t('self.mcp_http'), $mcpHttpUrl) : \Mercurius\I18n\t('self.mcp_http_off')),
     'channels' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($config, $recipients, $accountLinks, $connectedMessengers): string {
@@ -282,7 +282,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'projects' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.projects') . \Mercurius\I18n\t('self.project_stream'),
     // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — how to log in and which profile is used
     'browser' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.browser'),
-    // spec: brief/models.md#списки-моделей-по-категориям — the categories of models and what the owner allowed in each, as of now
+    // spec: brief/models.md#что-агент-знает-о-списках — the categories of models and what the owner allowed in each, as of now
     'models' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($modelLists, $modelRoles, $sleepModels, $effortCommands, $conversations): string {
         $parts = [];
         foreach (\OpenCCK\App\Agent\Model\ModelLists::TEXT as $role => $setting) {
@@ -349,7 +349,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'proxy' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \OpenCCK\Infrastructure\Proxy\DoorSettings::about($_ENV),
     // spec: brief/agent-loop.md#ресурсы-сервера-и-песочницы — the server and the sandbox of the one who asks, at the call
     'resources' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => (new \OpenCCK\App\Agent\Tool\Self\ResourcesTopic(new \OpenCCK\Infrastructure\Host\HostResources('/proc', '/sys/fs/cgroup', dirname(__DIR__) . '/storage'), $sandbox))->text($c),
-    // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — how an entry is written and approved; the connections of
+    // spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — how an entry is written and approved; the connections of
     //       the caller's context and their states are read at the call
     'mcp' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($mcpServers, $mcpManager): string {
         $context = $c->policy->mcpContext ?? \OpenCCK\Domain\Agent\WorkContext::member($c->member->id);
@@ -372,9 +372,9 @@ $wsApiGateway = new \OpenCCK\App\Api\WsApiGateway($wsMessenger, $wsApiKeys, stat
     $dispatcher->dispatchCallback($c);
 }, (new \OpenCCK\App\Api\WsApiLists($projectRepository))(...));
 $wsApiSocket = new \OpenCCK\Infrastructure\API\Handler\WsApiSocketHandler($wsApiGateway);
-// spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients of /connect/ws ride the same gateway
+// spec: brief/connections.md#клиент-как-мессенджер-и-устройство — desktop clients of /connect/ws ride the same gateway
 $deviceChat->useGateway($wsApiGateway);
-// spec: brief/connections.md#клиент-для-рабочего-стола — a card for an owner whose client is closed goes to a messenger
+// spec: brief/connections.md#вход-клиента-без-мессенджеров — a card for an owner whose client is closed goes to a messenger
 $agentOwnerDirectory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $wsApiGateway->online($memberId));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(

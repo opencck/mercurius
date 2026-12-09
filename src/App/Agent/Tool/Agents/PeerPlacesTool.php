@@ -52,7 +52,7 @@ final class PeerPlacesTool implements Tool {
     }
 
     /**
-     * spec: brief/agent-loop.md#подтверждения-и-запреты — the places and answers of a peer are outside text
+     * spec: brief/agent-loop.md#внешние-данные-не-тратят-разрешений — the places and answers of a peer are outside text
      *
      * @param array<string, mixed> $args
      */

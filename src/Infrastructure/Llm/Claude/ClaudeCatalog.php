@@ -13,7 +13,7 @@ use Mercurius\Llm\ModelCatalog\ModelInfo;
  * the choice of a model it costs zero, like the ChatGPT subscription; what the same tokens would cost by the price
  * list is an estimate in the trace, not a bill.
  *
- * spec: brief/models.md#claude-по-подписке
+ * spec: brief/models.md#модели-цена-и-одновременные-вызовы-claude
  */
 final class ClaudeCatalog {
     /** @param Closure(): list<ModelInfo> $models the models of the module with the prices of the price list */

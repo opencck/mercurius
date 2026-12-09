@@ -153,7 +153,7 @@ $skillProjectOf = static function (int $conversationId, ?string $name, \OpenCCK\
     $here = $meta === null ? null : $skillProjects->active($meta->messenger, $meta->chatId, $meta->threadId);
     if ($name !== null && trim($name) !== '') {
         // the project of this chat counts when named, whoever writes: the library then says the writer has no right in
-        // it, instead of "no project here" (found on F: a member without a level named the topic's project)
+        // it, instead of "no project here" (a member without a level who names the topic's project learns the real reason)
         return $skillProjects->byName(trim($name), \OpenCCK\Domain\Project\Project::scopeOf($sender))
             ?? ($here !== null && mb_strtolower($here->name) === mb_strtolower(trim($name)) ? $here : null);
     }
@@ -329,7 +329,7 @@ $mcpManager->useOsv(new \OpenCCK\App\Mcp\OsvCheck(HttpClients::create(), $logger
 if ($sandbox !== null) {
     $mcpManager->useSandbox($sandbox, new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00'));
 }
-// spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — .mcp.json of each member and project: read at start, once a
+// spec: brief/skills-mcp.md#как-сделано-чтение-файла-и-одобрение — .mcp.json of each member and project: read at start, once a
 //       minute and at once after a write; an entry works only while its hash is the approved one
 $mcpFiles = null;
 $mcpCards = null;
@@ -359,7 +359,7 @@ if ($sandbox !== null) {
         },
         $logger,
     );
-    // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the owners approve an entry from its card
+    // spec: brief/skills-mcp.md#как-сделано-секреты-и-карточка-записи — the owners approve an entry from its card
     $mcpCards = new \OpenCCK\App\Mcp\McpEntryCards(
         $messenger,
         $agentOwnerDirectory,
@@ -389,7 +389,7 @@ if ($sandbox !== null) {
         $mcpFiles->accept($context, $entry, $by);
     });
     $tools->register(new \OpenCCK\App\Mcp\McpInstallTool($mcpInstaller, $sandbox));
-    // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the agent writes an entry, its card approves it
+    // spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — the agent writes an entry, its card approves it
     $mcpManageTool = new \OpenCCK\App\Mcp\McpManageTool($mcpInstaller);
     $mcpManageTool->useConnections($mcpServers);
     $mcpManageTool->useEntries(static fn(string $context, string $name, array $entry, Member $sender): array => $mcpFiles->request($context, $name, $entry, $sender));
@@ -466,7 +466,7 @@ if ($sandbox !== null) {
         }
         return $contexts;
     };
-    // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — there a server runs only by its approved entry
+    // spec: brief/skills-mcp.md#как-сделано-чтение-файла-и-одобрение — there a server runs only by its approved entry
     $mcpManager->useFiles($mcpFiles->keeps(...));
     // a slow sandbox may hold a pass past the next minute: passes never overlap, and one context failing stops no other
     /** @var \ArrayObject<string, true> $mcpSyncing */

@@ -32,7 +32,7 @@ use function Mercurius\I18n\t;
  * The lists of models by category change in the dialog: the agent edits them at the owner's word, a text list works
  * at once, and a model the owner names for a role joins its list instead of being refused.
  *
- * spec: brief/models.md#списки-моделей-по-категориям
+ * spec: brief/models.md#кто-меняет-списки
  */
 final class ModelListEditTest extends AsyncTestCase {
     private InMemoryModelStores $catalog;
@@ -114,7 +114,7 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame(['openrouter:author/c'], array_map('strval', $this->lists->of(ModelRole::MAIN)), '/set too works without /restart');
     }
 
-    /** spec: brief/models.md#списки-моделей-по-категориям — the search takes a model of OpenRouter only; another one left it with no search */
+    /** spec: brief/models.md#список-поиска — the search takes a model of OpenRouter only; another one left it with no search */
     public function testAModelOfAnMcpStandsOnlyInACategoryItsKindFits(): void {
         // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
         $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry();
@@ -252,7 +252,7 @@ final class ModelListEditTest extends AsyncTestCase {
     }
 
     public function testAChangeOfATextListSaysWhichModelTheRoleTakesNow(): void {
-        // spec: brief/models.md#списки-моделей-по-категориям — seen live: the agent put a model first in the list and told
+        // spec: brief/models.md#модель-роли-внутри-списка — seen live: the agent put a model first in the list and told
         //       the owner it is now the main one, while the role kept the model it had
         $said = $this->editor->change($this->agentOwner, ModelRole::MAIN, 'set', ['author/b', 'author/a']);
 
@@ -363,7 +363,7 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'add', 'category' => 'main', 'models' => ['author/b']], new ToolContext(9, 2, $guest, new NullCancellation()))->isError);
     }
 
-    /** spec: brief/models.md#категории-моделей — a model of OpenRouter stands where what it makes is taken */
+    /** spec: brief/models.md#что-выдаёт-модель — a model of OpenRouter stands where what it makes is taken */
     public function testAModelOfMediaStandsOnlyInTheCategoryOfWhatItMakes(): void {
         $this->catalog->replace('openrouter', [
             self::info('author/a'),

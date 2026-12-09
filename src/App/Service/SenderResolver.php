@@ -13,7 +13,7 @@ use OpenCCK\Domain\Repository\MemberRepository;
  * and created on first contact. A visitor writing in a private chat becomes a pending visitor shown to the owner;
  * without the visitor service, or in a group, a visitor is refused.
  *
- * spec: brief/participants.md#участники-люди-и-агенты
+ * spec: brief/participants.md#новый-посетитель
  */
 final class SenderResolver {
     public function __construct(

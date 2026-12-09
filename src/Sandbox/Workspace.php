@@ -12,7 +12,7 @@ use function Mercurius\I18n\t;
  * resolve() is the first line of defence (lexical); the second is the kernel, because every operation runs as
  * the member's user and homes are 0700.
  *
- * spec: brief/agent-loop.md#песочница — a home and a Unix user per member
+ * spec: brief/agent-loop.md#участники-и-лимиты-в-песочнице — a home and a Unix user per member
  * spec: brief/agent-loop.md#раскладка-каталогов — the owners' area is the root
  */
 final class Workspace {

@@ -248,7 +248,7 @@ final class AttachmentIntake {
     }
 
     /**
-     * spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — an office document or PDF is read by the media-docs module, in a child
+     * spec: brief/skills-mcp.md#как-сделано-вынесенные-модули — an office document or PDF is read by the media-docs module, in a child
      * process with limits there; without the module the file is only kept
      */
     private function extract(string $name, string $bytes, ?string $path, Cancellation $cancellation): string {

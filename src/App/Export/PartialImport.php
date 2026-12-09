@@ -61,7 +61,7 @@ final class PartialImport {
     }
 
     /**
-     * The archive owner's skills into the sandbox folder of $owner.
+     * The skills of the archive's member into the sandbox folder of the member $memberId.
      *
      * @return list<string> the names of the skills written
      */

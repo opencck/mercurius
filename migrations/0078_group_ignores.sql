@@ -1,5 +1,5 @@
 -- Bots and visitors a group's participants asked the agent not to hear in that group: a user id or a @name.
--- spec: brief/channels.md#группа
+-- spec: brief/channels.md#боты-в-группе-и-кого-не-слушать
 CREATE TABLE group_ignores (
     channel text NOT NULL,
     chat_id text NOT NULL,

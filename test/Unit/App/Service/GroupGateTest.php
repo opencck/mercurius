@@ -125,7 +125,7 @@ final class GroupGateTest extends AsyncTestCase {
     }
 
     public function testABotIsAVisitorAnsweredOnlyWhenAddressedAndNotForEver(): void {
-        // spec: brief/channels.md#группа — another bot is a visitor; it must address the agent, and the guard ends a loop of bots
+        // spec: brief/channels.md#боты-в-группе-и-кого-не-слушать — another bot is a visitor; it must address the agent, and the guard ends a loop of bots
         $this->stack(new ScriptedLlm([]));
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':f');
@@ -147,7 +147,7 @@ final class GroupGateTest extends AsyncTestCase {
     }
 
     public function testAMemberNamesWhomTheAgentIgnoresInTheGroup(): void {
-        // spec: brief/channels.md#группа — members name bots and visitors the agent does not hear in a group
+        // spec: brief/channels.md#боты-в-группе-и-кого-не-слушать — members name bots and visitors the agent does not hear in a group
         $this->stack(new ScriptedLlm([]));
         $this->say('первое');
         $this->press('gr:' . self::GROUP . ':f');
@@ -206,7 +206,7 @@ final class GroupGateTest extends AsyncTestCase {
     }
 
     public function testWhatTheSenderAlreadyToldTheAgentIsNotRepeatedInTheTalk(): void {
-        // spec: brief/channels.md#группа — the talk is what the group said without asking the agent: the words a person
+        // spec: brief/channels.md#разговор-группы — the talk is what the group said without asking the agent: the words a person
         //      addressed to it are a turn of their conversation already
         $this->stack(new ScriptedLlm([ScriptedLlm::text('a'), ScriptedLlm::text('b')]));
         $talk = new \OpenCCK\Infrastructure\Repository\InMemoryGroupTalkRepository();
@@ -569,7 +569,7 @@ final class GroupGateTest extends AsyncTestCase {
     }
 
     public function testAnAgentThatActedInAFreeGroupReportsInsteadOfStayingSilent(): void {
-        // spec: brief/channels.md#группа — silence is for a turn with nothing to say, not for one that acted
+        // spec: brief/channels.md#на-что-агент-отвечает-и-когда-молчит — silence is for a turn with nothing to say, not for one that acted
         $this->stack(new ScriptedLlm([
             ScriptedLlm::calls(new \Mercurius\Llm\ToolCall('c1', 'skill_setup', '{}')),
             ScriptedLlm::text('[SILENT]'),
@@ -697,7 +697,7 @@ final class GroupGateTest extends AsyncTestCase {
     }
 
     public function testTheCardSaysWhatTheBotNeedsToSeeTheGroupAndAFreeChoiceIsWarned(): void {
-        // spec: brief/channels.md#группа — in the privacy mode a member bot gets only what is addressed to it
+        // spec: brief/channels.md#одобрение-группы-и-права-бота — in the privacy mode a member bot gets only what is addressed to it
         $this->stack(new ScriptedLlm([]));
         $this->stack->messenger->rights = new \Mercurius\Messenger\BotRights('member', false, false, false);
         $this->membership('member');
@@ -733,7 +733,7 @@ final class GroupGateTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/channels.md#группа — in a topic the bot opened every message answers the bot: Telegram gives the
+     * spec: brief/channels.md#на-что-агент-отвечает-и-когда-молчит — in a topic the bot opened every message answers the bot: Telegram gives the
      * root of the topic as the replied message, and its author is the bot
      */
     public function testAMessageInATopicTheBotOpenedIsAddressedToIt(): void {

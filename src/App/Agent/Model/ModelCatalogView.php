@@ -202,7 +202,7 @@ final class ModelCatalogView {
         }
         $parts[] = 'in: ' . ($model->inputModalities === [] ? 'text' : implode(',', $model->inputModalities));
         if (!$model->writesText() || count($model->outputModalities) > 1) {
-            // spec: brief/models.md#категории-моделей — a model of media says which category it is for
+            // spec: brief/models.md#что-выдаёт-модель — a model of media says which category it is for
             $category = OutputCategory::of($model);
             $parts[] = 'out: ' . implode(',', $model->outputModalities) . ($category === null ? '' : ' → ' . $category);
         }

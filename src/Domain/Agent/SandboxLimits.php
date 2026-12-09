@@ -9,7 +9,7 @@ use InvalidArgumentException;
 /**
  * A member's share of the sandbox.
  *
- * spec: brief/agent-loop.md#песочница — per-member limits inside one sandbox
+ * spec: brief/agent-loop.md#участники-и-лимиты-в-песочнице — per-member limits inside one sandbox
  */
 final class SandboxLimits {
     /** @var positive-int size of the member's directory */

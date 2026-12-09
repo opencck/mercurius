@@ -210,8 +210,8 @@ final class AgentLoopTest extends AsyncTestCase {
 
     /**
      * spec: brief/agent-loop.md#обещание-вернуться-позже — an answer that promises to come back later, with nothing set to
-     * wake the agent, is shown back once: wait now, set a job, or do not promise (found on F: «through a few minutes I
-     * will check the balance» and no run ever came)
+     * wake the agent, is shown back once: wait now, set a job, or do not promise (otherwise «through a few minutes I
+     * will check the balance» is said and no run ever comes)
      */
     public function testAPromiseToComeBackLaterWithoutAJobIsShownBack(): void {
         $job = new FakeTool('job_create', DangerClass::Write);
@@ -332,8 +332,8 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame('Да: /owner <номер участника>.', $this->observer->final);
         $nudged = array_filter($llm->requests[1]->messages, static fn(Message $m): bool => str_contains($m->content, 'self_info'));
         self::assertNotEmpty($nudged, 'the second call carries the reminder');
-        // found on D: the reminder rode on every later call of the run, and the model wrote «my answer was wrong» after
-        // each step; once the model acts on it, it is not shown again
+        // a reminder riding on every later call of the run makes the model write «my answer was wrong» after each
+        // step; once the model acts on it, it is not shown again
         self::assertNotContains(\Mercurius\I18n\t('agent.agent_loop.self_check'), array_map(static fn(Message $m): string => $m->content, $llm->requests[2]->messages));
     }
 
@@ -604,8 +604,8 @@ final class AgentLoopTest extends AsyncTestCase {
 
     /**
      * spec: brief/agent-loop.md#страницы-браузера-в-истории — the pages the run left open go into its note: a later run
-     * knows where the work stopped (found on F: the clip was ready on the page of the generation, a later run looked for
-     * it in the general feed and said it was not there)
+     * knows where the work stopped (otherwise a clip ready on the page of the generation is looked for in the general
+     * feed by a later run and reported missing)
      */
     public function testThePagesTheRunLeftOpenGoIntoItsNote(): void {
         $pages = ['https://syntx.ai/ru/video/kling', 'https://syntx.ai/ru/video/kling/6b0b?token=sk-ant-api03-' . str_repeat('x', 90), 'https://mail.example/inbox'];

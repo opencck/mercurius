@@ -15,7 +15,6 @@ use OpenCCK\Test\Support\InMemorySshHostKeyRepository;
  * The owner trusts the host key they saw on the card, and no other: a key that changed while the card waited is not
  * pinned by a press on the old card. A changed key is a warning with a way to forget the trusted one.
  *
- * spec: brief/servers.md#серверы-и-сеть
  * spec: brief/servers.md#ssh-как-предустановленный-mcp — the host key of an entry, kept in the database by the entry
  */
 final class HostKeyCardsTest extends AsyncTestCase {

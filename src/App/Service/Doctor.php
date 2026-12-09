@@ -205,7 +205,7 @@ final class Doctor {
             // spec: brief/models.md#провайдеры-по-списку-hermes — a key of another provider of the profiles is enough too
             default => self::anyKey($raw) ?? [self::FAIL, t('service.doctor.modeli'), t('service.doctor.nuzhen_openrouter_api_key_ili')],
         };
-        // spec: brief/models.md#kimi-ключ-api-и-подписка — a key of the subscription starts with sk-kimi- and answers 401 on
+        // spec: brief/models.md#проверка-ключей-и-состояние-kimi — a key of the subscription starts with sk-kimi- and answers 401 on
         // the platform
         // ref: references/hermes-agent/hermes_cli/auth_zai_kimi.py@e96221f:L22-L33 (_resolve_kimi_base_url) — the prefix
         //      of a key of Kimi Code
@@ -342,10 +342,10 @@ final class Doctor {
         foreach ([
             t('service.doctor.sandbox') => ['SANDBOX_TOKEN', Env::raw($this->env, 'SANDBOX_URL') ?? 'http://sandbox:9000'],
             t('service.doctor.browser') => ['BROWSER_TOKEN', Env::raw($this->env, 'BROWSER_URL') ?? 'http://browser:3000'],
-            // spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — modules in their compose profiles
+            // spec: brief/skills-mcp.md#сервис-профиль-и-инструмент — modules in their compose profiles
             'media-video' => ['MEDIA_VIDEO_TOKEN', Env::raw($this->env, 'MEDIA_VIDEO_URL') ?? 'http://media-video:8091'],
             'media-docs' => ['MEDIA_DOCS_TOKEN', Env::raw($this->env, 'MEDIA_DOCS_URL') ?? 'http://media-docs:8092'],
-            // spec: brief/models.md#claude-по-подписке — healthy is the CLI found and new enough; the sign-in and the route are said
+            // spec: brief/models.md#сервис-claude-code-и-шлюз-допуска — healthy is the CLI found and new enough; the sign-in and the route are said
             'claude-code' => ['CLAUDE_CODE_TOKEN', Env::raw($this->env, 'CLAUDE_CODE_URL') ?? 'http://claude-code:8094'],
             // spec: brief/models.md#google-по-подписке — the same words of health: the CLI, the sign-in, the route
             'antigravity' => ['ANTIGRAVITY_TOKEN', Env::raw($this->env, 'ANTIGRAVITY_URL') ?? 'http://antigravity:8095'],

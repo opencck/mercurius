@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Tool\ToolResult;
  * What happens in a run, told to whoever listens (tracing, metrics). The loop only tells; it does not trace itself.
  * A listener must not throw and must not slow the run down noticeably.
  *
- * spec: brief/architecture.md#как-устроено-приложение-на-opencck — tracing subscribes to events instead of living in the loop
+ * spec: brief/architecture.md#app--сценарии — tracing subscribes to events instead of living in the loop
  * spec: brief/operations.md#команды-и-отчёты-владельца-агента
  */
 interface RunEvents {

@@ -20,7 +20,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/skills-mcp.md#mcp-серверы-подключение-и-доверие — managed from the channel
  * spec: brief/participants.md#свои-роли — by whoever has the permission mcp
- * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the commands write the context's .mcp.json; on approves
+ * spec: brief/skills-mcp.md#как-сделано-команды-mcp — the commands write the context's .mcp.json; on approves
  *       the entry the file holds
  */
 final class McpCommands {
@@ -76,7 +76,7 @@ final class McpCommands {
      * Another context is managed by its own: a member's by that member, a project's by its owner; an owner of the agent
      * manages every one. Its connections take secrets from the vault of the context's owner, so this is that vault too.
      *
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
+     * spec: brief/skills-mcp.md#как-сделано-команды-mcp
      */
     private function mayManage(string $context, \OpenCCK\Domain\Entity\Member $sender): bool {
         if ($sender->isAgentOwner()) {

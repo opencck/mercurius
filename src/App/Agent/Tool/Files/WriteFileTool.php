@@ -21,7 +21,7 @@ final class WriteFileTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
     private ?\Closure $mcpChanged = null;
 
     /**
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — a written .mcp.json is checked as an MCP file and its
+     * spec: brief/skills-mcp.md#проверка-записи — a written .mcp.json is checked as an MCP file and its
      *       context reads it at once
      *
      * \param \Closure(int, string): void $changed

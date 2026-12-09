@@ -15,7 +15,7 @@ use function Mercurius\I18n\t;
  * by `command`, `args` and `env`; `"disabled": true` turns it off. Its hash — of the entry without the switch, before
  * secrets are put in — is what an approval stands for.
  *
- * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
+ * spec: brief/skills-mcp.md#одобрение-записи
  * ref: references/hermes-agent/hermes_cli/mcp_config.py@e96221fa:L683-L692 — an entry of hermes is the same url/headers
  *      or command/args/env; its tools.include/exclude and enabled live in the entry. Here the format is Claude Code's
  *      (owner's decision): the switch is `disabled`, the filters of tools stay in the store and are not approved again

@@ -95,7 +95,7 @@ final class LoopGuardTest extends TestCase {
     }
 
     public function testTheSameClickAmongFreshScreenshotsIsStopped(): void {
-        // found on F: a click at one point, then a screenshot and a look with new file names, thirty times over
+        // a click at one point, then a screenshot and a look with new file names can go on thirty times over
         $guard = new LoopGuard();
         $click = LoopGuard::signature('browser', ['action' => 'click', 'x' => 776, 'y' => 154], 'the same page');
         $verdicts = [];

@@ -65,7 +65,7 @@ final class LanguageTest extends TestCase {
     }
 
     public function testRussianStaysTheDefault(): void {
-        self::assertStringStartsWith('Ты — Меркурий', CorePrompt::text());
+        self::assertStringStartsWith('Ты — Меркуриус', CorePrompt::text());
         self::assertSame('публикация, правка', (new PublicChannel('telegram', '-1', 'Блог', true, true, false, true))->rights());
         self::assertTrue(class_exists(SettingsService::class));
     }

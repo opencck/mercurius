@@ -168,7 +168,7 @@ $tools->register(new ExperienceSearchTool($experience, $audience));
 $background->useScheduler($runQueue);
 $approvals->onDecision($runQueue->resumeRun(...));
 $visitors = new VisitorService($members, $messenger, $agentOwnerDirectory, $logger);
-// spec: brief/channels.md#группа — groups approved by the owner; the bot's name finds mentions
+// spec: brief/channels.md#одобрение-группы-и-права-бота — groups approved by the owner; the bot's name finds mentions
 try {
     // Telegram off: no bot, no name to look up
     $me = $telegramApi?->getMe() ?? [];
@@ -189,7 +189,7 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
     $runMessages,
     $visitors,
     new \OpenCCK\Infrastructure\Repository\PostgresGroupTalkRepository($db),
-    // spec: brief/channels.md#группа — tokens the runs of a group spent since midnight UTC
+    // spec: brief/channels.md#расход-свободного-режима — tokens the runs of a group spent since midnight UTC
     static function (string $messenger, string $chatId) use ($db): int {
         $row = $db->execute(
             "SELECT coalesce(sum(r.tokens_used), 0)::bigint AS spent FROM runs r JOIN conversations c ON c.id = r.conversation_id
@@ -203,14 +203,14 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
 );
 // spec: brief/channels.md#права-запуска-в-группе — a run in a group gets no more rights than the weakest one who spoke there
 $runQueue->useGroupSenders($groupGate->senders(...));
-// spec: brief/channels.md#группа — other bots are heard in groups (as visitors, by mention), the guard ends their loops;
+// spec: brief/channels.md#боты-в-группе-и-кого-не-слушать — other bots are heard in groups (as visitors, by mention), the guard ends their loops;
 // members name the bots and visitors not to hear
 $groupGate->useBots(new \OpenCCK\App\Service\BotLoopGuard());
 $groupIgnores = new \OpenCCK\Infrastructure\Repository\PostgresGroupIgnoreRepository($db);
 $groupGate->useIgnores($groupIgnores);
 $groupGate->useFeed($placeFeed);
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\GroupIgnoreTool($groupIgnores, $conversations, $groupRepository));
-// spec: brief/channels.md#группа — the owner sees the groups with the bot's rights there, asks a group again and deletes
+// spec: brief/channels.md#одобрение-группы-и-права-бота — the owner sees the groups with the bot's rights there, asks a group again and deletes
 //       a topic on request
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\GroupsTool($groupRepository, $groupGate, $messenger, $projectRepository));
 // spec: brief/channels.md#личные-сообщения-участникам — personal messages to members, their answers come back to who asked

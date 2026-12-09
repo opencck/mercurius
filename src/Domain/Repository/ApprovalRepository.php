@@ -13,7 +13,7 @@ use OpenCCK\Domain\Agent\GrantRequest;
 /**
  * Approvals and saved grants.
  *
- * spec: brief/agent-loop.md#подтверждения-и-запреты
+ * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
  */
 interface ApprovalRepository {
     public function create(int $runId, string $callId, int $memberId, string $tool, string $summary, ?string $grantKey, DateTimeImmutable $expiresAt): Approval;

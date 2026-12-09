@@ -123,7 +123,7 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
         if ($vision === [] && $speech === []) {
             return self::notSet('video');
         }
-        // spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — frames and sound come from the media-video module, not the sandbox
+        // spec: brief/skills-mcp.md#как-сделано-вынесенные-модули — frames and sound come from the media-video module, not the sandbox
         if ($this->video === null || !$this->video->up()) {
             return ToolResult::error(t('tool.media.no_video_module'));
         }
@@ -152,7 +152,7 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
         $limit = $this->prefs->settings->textLimit;
         $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
         if (in_array($extension, DocsService::KINDS, true)) {
-            // spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — office documents and PDF are read by the media-docs module
+            // spec: brief/skills-mcp.md#как-сделано-вынесенные-модули — office documents and PDF are read by the media-docs module
             if ($this->docs === null || !$this->docs->up()) {
                 return ToolResult::error(t('media.intake.no_docs_module'));
             }

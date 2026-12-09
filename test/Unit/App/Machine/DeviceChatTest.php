@@ -31,7 +31,7 @@ use function Amp\delay;
  * A desktop client that came in over /connect/ws talks to the agent through the same WebSocket API as a client with a
  * key: frames of the agent come as `chat.frame`, frames of the client go as `chat.send`.
  *
- * spec: brief/connections.md#клиент-для-рабочего-стола
+ * spec: brief/connections.md#вход-клиента-без-мессенджеров
  */
 final class DeviceChatTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;

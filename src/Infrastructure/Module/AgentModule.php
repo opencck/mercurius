@@ -19,7 +19,7 @@ use Throwable;
  *
  * spec: brief/agent-loop.md#устойчивость
  * spec: brief/orchestration.md#часть-3--фоновое-делегирование — background subagents go on after a restart
- * spec: brief/agent-loop.md#подтверждения-и-запреты — silence past the timeout is a denial
+ * spec: brief/agent-loop.md#приостановленный-вызов-и-исход — silence past the timeout is a denial
  */
 final class AgentModule implements AppModuleInterface {
     private ?string $timer = null;

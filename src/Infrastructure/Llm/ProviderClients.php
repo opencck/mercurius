@@ -70,7 +70,7 @@ final class ProviderClients {
             [$client, $catalog] = match ($name) {
                 ModelRef::OPENROUTER => [
                     new OpenRouterClient($http, $key, appName: 'Mercurius', appUrl: $appUrl),
-                    // spec: brief/models.md#категории-моделей — the models of speech, pictures and video stand in the
+                    // spec: brief/models.md#что-выдаёт-модель — the models of speech, pictures and video stand in the
                     // catalog too, with what they output: the agent finds them for their categories
                     static fn(?\Amp\Cancellation $c = null): array => (new OpenRouterCatalog($http, $key))->fetch($c, everyOutput: true),
                 ],
@@ -96,7 +96,7 @@ final class ProviderClients {
                     new VertexClient($http, VertexAccount::fromJson($http, $key), $settings->vertexProject, $settings->vertexRegion),
                     (new VertexCatalog($reference))->fetch(...),
                 ],
-                // spec: brief/models.md#kimi-ключ-api-и-подписка — the platform by the token, the subscription by a key of its console
+                // spec: brief/models.md#провайдеры-kimi-платформа-и-подписка — the platform by the token, the subscription by a key of its console
                 ModelRef::MOONSHOT => [
                     MoonshotClient::platform($http, $key, $version, $settings->moonshotBaseUrl),
                     (new MoonshotCatalog($http, $key, $version, $reference, $settings->moonshotBaseUrl))->fetch(...),

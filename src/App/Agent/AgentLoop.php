@@ -388,7 +388,7 @@ final class AgentLoop {
             return PhaseVerdict::next();
         }
         $state->textAction = null;
-        // spec: brief/channels.md#группа — [SILENT] is for a turn with nothing to say: a run that acted (a
+        // spec: brief/channels.md#на-что-агент-отвечает-и-когда-молчит — [SILENT] is for a turn with nothing to say: a run that acted (a
         //      skill set up, a file written) tells what it did and what failed, once asked
         if (!$state->silenceRetried && str_starts_with(ltrim($text), '[SILENT]') && $this->actionsNote($state->run->id, $state->policy) !== '') {
             $state->silenceRetried = true;
@@ -440,8 +440,8 @@ final class AgentLoop {
         $state->emptyStreak = [];
         $state->lessReasoning = false;
         // a reminder (a denial without self_info, an action in text, silence after actions) is for the next call only:
-        // the model acted on it, so it is not carried into every later call of the run (seen on D: «my answer was wrong»
-        // after each step)
+        // the model acted on it, so it is not carried into every later call of the run (otherwise the model repeats «my
+        // answer was wrong» after each step)
         $state->selfCheck = null;
         $state->textAction = null;
         $state->silenceAfterActions = false;

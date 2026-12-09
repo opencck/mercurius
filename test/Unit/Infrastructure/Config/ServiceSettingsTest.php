@@ -159,7 +159,7 @@ final class ServiceSettingsTest extends TestCase {
     }
 
     public function testAKeyOfKimiAloneIsEnough(): void {
-        // spec: brief/models.md#kimi-ключ-api-и-подписка
+        // spec: brief/models.md#провайдеры-kimi-платформа-и-подписка
         $platform = LlmSettings::fromEnv(['MOONSHOT_API_KEY' => 'sk-platform-secret']);
         $subscription = LlmSettings::fromEnv(['KIMI_CODE_API_KEY' => 'sk-kimi-secret', 'KIMI_CODE_BASE_URL' => 'https://api.kimi.com/coding/v1/']);
 
@@ -323,7 +323,7 @@ final class ServiceSettingsTest extends TestCase {
         $settings = LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k']);
 
         self::assertSame(131072, $settings->contextWindow);
-        // spec: brief/models.md#списки-моделей-по-категориям — no model is built in: the starting one serves the auxiliary calls
+        // spec: brief/models.md#пустая-категория-и-модели-по-умолчанию — no model is built in: the starting one serves the auxiliary calls
         self::assertSame($settings->model, $settings->cheapModel);
         self::assertSame('author/cheap', LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k', 'LLM_CHEAP_MODEL' => 'author/cheap'])->cheapModel);
         self::assertSame(16384, LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k', 'LLM_CONTEXT_WINDOW' => '16384'])->contextWindow);

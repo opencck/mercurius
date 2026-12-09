@@ -185,7 +185,7 @@ final class MessengerRunObserver implements RunObserver {
     /**
      * The status message a waiting run left says the decision came: «waiting for the owner» does not stay forever.
      *
-     * spec: brief/agent-loop.md#подтверждения-и-запреты
+     * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
      */
     public function settled(string $text): void {
         if ($this->stream !== null) {
@@ -218,7 +218,7 @@ final class MessengerRunObserver implements RunObserver {
     }
 
     private function finish(Run $run, string $finalText, ?StopReason $reason): void {
-        // spec: brief/channels.md#группа — in a free group the agent may stay silent
+        // spec: brief/channels.md#на-что-агент-отвечает-и-когда-молчит — in a free group the agent may stay silent
         // ref: references/hermes-agent/gateway/response_filters.py@e96221fa:L241-L256 (silence_allowed) — only a turn nobody
         //      waits for may vanish; someone who asked gets a visible answer
         if ($reason === StopReason::Answered && str_starts_with(ltrim($finalText), '[SILENT]') && !$this->silenceAllowed) {

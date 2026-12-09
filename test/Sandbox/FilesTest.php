@@ -21,7 +21,7 @@ final class FilesTest extends SandboxTestCase {
 
     /**
      * spec: brief/channels.md#личные-сообщения-участникам — a file larger than any read window goes in and out whole as a
-     *       stream, as the member, and a fetch over its limit is refused before reading (found on F: a video of 7.8 MB)
+     *       stream, as the member, and a fetch over its limit is refused before reading (such as a video of 7.8 MB)
      */
     public function testALargeFileGoesInAndOutAsAStream(): void {
         $bytes = random_bytes(30 * 1024 * 1024);

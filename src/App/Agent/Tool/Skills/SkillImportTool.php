@@ -89,7 +89,7 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
             : 'skill_import';
     }
 
-    /** spec: brief/agent-loop.md#подтверждения-и-запреты — a skill of another agent is outside text */
+    /** spec: brief/agent-loop.md#внешние-данные-не-тратят-разрешений — a skill of another agent is outside text */
     public function readsOutside(array $args): bool {
         return true;
     }

@@ -35,7 +35,7 @@ final class RunSchedulerContextTest extends AsyncTestCase {
     /**
      * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — the prompt keeps the index it was opened
      *       with; a skill saved later is told by a note even after a restart emptied the memory of what was told
-     *       (found on F: eleven skills saved a day after the topic's conversation opened were never seen in it)
+     *       (otherwise skills saved a day after the topic's conversation opened are never seen in it)
      */
     public function testASkillSavedLaterIsToldAfterARestartToo(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));

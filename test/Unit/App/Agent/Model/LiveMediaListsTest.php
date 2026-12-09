@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * The lists of the search and of media work at once, like the text lists: a model the owner names is used without a
  * restart, and a tool of a category is offered while the category has a model.
  *
- * spec: brief/models.md#списки-моделей-по-категориям
+ * spec: brief/models.md#когда-список-начинает-действовать
  */
 final class LiveMediaListsTest extends TestCase {
     public function testAMediaListIsReadAtEachUse(): void {

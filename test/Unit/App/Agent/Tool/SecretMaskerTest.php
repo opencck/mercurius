@@ -164,8 +164,8 @@ final class SecretMaskerTest extends TestCase {
     }
 
     /**
-     * Code of a skill is not a secret: a session middleware, a scope operator, «basic get/set» (found on D: the skill
-     * amphp was refused for ten such lines).
+     * Code of a skill is not a secret: a session middleware, a scope operator, «basic get/set» (otherwise a skill
+     * like amphp is refused for ten such lines).
      * ref: references/hermes-agent/agent/redact.py@e96221fa:L1774-L1781 (_BEARER_RESIDUE_RE) — a scheme word takes only a
      *      token-shaped value; L360, L370 — session counts only as session_key or session_token
      */
@@ -183,28 +183,28 @@ final class SecretMaskerTest extends TestCase {
             'DB_PASSWORD=${DB_PASSWORD}',
             'token: $API_TOKEN',
             '`File\read/write/exists/getSize/openFile/listFiles/deleteDirectory/createDirectoryRecursively`',
-            // found on the main instance: a skill for YouTube was refused three times for these lines
+            // lines of a real skill for YouTube that must not be taken for secrets
             '- 401 invalid_grant → токен протух: удалите `~/.youtube_token.json` и снова запустите `python3 auth.py`.',
             'TOKEN = os.path.expanduser("~/.youtube_token.json")',
             'api_key = os.environ["YT_KEY"]',
-            // found on F: a skill for YouTube Shorts was refused five times for these lines
+            // a skill for YouTube Shorts must not be refused for these lines
             'YT_CLIENT_ID=... YT_CLIENT_SECRET=... YT_REFRESH_TOKEN=... \\',
             'curl -i -X POST "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status" -H "Authorization: Bearer $ACCESS_TOKEN"',
             '    "auth_uri": "https://accounts.google.com/o/oauth2/auth",',
             'AUTH = "https://accounts.google.com/o/oauth2/v2/auth"',
             'creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"], token_uri="https://oauth2.googleapis.com/token")',
             'meta: { auth: true }',
-            // found on D: a skill for PHP was refused for a find command
+            // a find command in a skill for PHP is not a password
             "- Синтаксис всех файлов: `find src -name '*.php' -print0 | xargs -0 -n1 php -l`",
             'find . -path ./vendor -prune -o -perm -u+x -print',
             'mkdir -parents x; docker run -publish 80:80 nginx',
-            // found on D: a skill for Docker Compose was refused three times
+            // lines of a skill for Docker Compose that name passwords but hold none
             '      DATABASE_PASSWORD: ${DB_PASSWORD в .env}',
             "    secrets:\n      - db_password",
             '6. Переменные: пароли — только в `.env` через `env_file:` имена — в `.env.example`.',
-            // found on D: a design token of CSS in a skill for Tailwind
+            // a design token of CSS in a skill for Tailwind
             '- Размер шрифта, растущий с экраном: токен `--text-hero: clamp(2rem, 5vw, 4rem);`',
-            // found in the owner's skill for a VPS proxy
+            // lines of a skill for a VPS proxy
             '    max_tokens=2048,',
             '`--password=...` (plus `--port`, default 22). Both are valid.',
             'Both --key and --password are valid auth methods',

@@ -37,7 +37,7 @@ interface McpServerRepository {
     public function setAddress(string $context, string $name, string $url, ?string $secret): ?McpConnection;
 
     /**
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the approved entry is kept by its hash and who approved it
+     * spec: brief/skills-mcp.md#как-сделано-чтение-файла-и-одобрение — the approved entry is kept by its hash and who approved it
      */
     /**
      * Keeps the approved entry of a connection approved before entries were kept; the approval itself stays.
@@ -52,7 +52,7 @@ interface McpServerRepository {
     /**
      * The hash of the entry its card was sent for: a restart does not send it again.
      *
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
+     * spec: brief/skills-mcp.md#карточки-образцы-и-умолчания
      */
     public function asked(string $context, string $name): ?string;
 

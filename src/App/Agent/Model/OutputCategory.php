@@ -11,7 +11,7 @@ use Mercurius\Llm\ModelCatalog\ModelInfo;
  * video — film, a text heard in audio — speech. A model of OpenRouter put in one of these categories must output its
  * kind: a model of video generation in the category of video understanding would never be called right.
  *
- * spec: brief/models.md#категории-моделей
+ * spec: brief/models.md#что-выдаёт-модель
  */
 final class OutputCategory {
     /** the category => what its models output */

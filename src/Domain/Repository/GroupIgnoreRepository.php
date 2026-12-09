@@ -8,7 +8,7 @@ namespace OpenCCK\Domain\Repository;
  * Bots and visitors the agent does not hear in a group, named by its members: a user id or a name without @, in
  * lower case.
  *
- * spec: brief/channels.md#группа
+ * spec: brief/channels.md#боты-в-группе-и-кого-не-слушать
  */
 interface GroupIgnoreRepository {
     public function add(string $messenger, string $chatId, string $sender, ?int $by): void;

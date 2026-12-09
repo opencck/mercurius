@@ -43,7 +43,7 @@ final class WebSearchTool implements Tool, ReadsOutside, \OpenCCK\App\Agent\Tool
      * From here on the search is taken at each use: the search in order and each provider by name, as the settings
      * are now. The model of the search is the owner's list, and a list changed in the dialog works without a restart.
      *
-     * spec: brief/models.md#списки-моделей-по-категориям — the list of the search works at once
+     * spec: brief/models.md#когда-список-начинает-действовать — the list of the search works at once
      *
      * @param \Closure(): array{?SearchProvider, array<string, SearchProvider>} $live
      */
@@ -57,7 +57,7 @@ final class WebSearchTool implements Tool, ReadsOutside, \OpenCCK\App\Agent\Tool
         }
     }
 
-    /** spec: brief/models.md#категории-моделей — the search is offered only while there is one to ask */
+    /** spec: brief/models.md#пустая-категория-и-провайдер-модели — the search is offered only while there is one to ask */
     public function available(): bool {
         $this->refresh();
         return $this->search !== null;
@@ -104,7 +104,7 @@ final class WebSearchTool implements Tool, ReadsOutside, \OpenCCK\App\Agent\Tool
         return DangerClass::Read;
     }
 
-    /** spec: brief/agent-loop.md#подтверждения-и-запреты — search results are written by others */
+    /** spec: brief/agent-loop.md#внешние-данные-не-тратят-разрешений — search results are written by others */
     public function readsOutside(array $args): bool {
         return true;
     }

@@ -63,7 +63,7 @@ final class RoleChangeTest extends AsyncTestCase {
     }
 
     public function testAConversationWhoseModelLeftTheListsMovesAtItsNextRun(): void {
-        // spec: brief/models.md#списки-моделей-по-категориям — seen live: the owner replaced the lists, the open conversation
+        // spec: brief/models.md#беседа-после-смены-списков — seen live: the owner replaced the lists, the open conversation
         //       went on with the model that was in none of them
         $classifier = new RequestClassifier(new ScriptedLlm(), fn(): string => (string) $this->roles->model(ModelRole::CHEAP), new NullLogger());
         $router = new ModelRouter($classifier, $this->roles, $this->stores, $this->stores, 131072, new NullLogger());

@@ -22,7 +22,7 @@ use function Mercurius\I18n\t;
  * which layer, and approve or refuse it. A press decides the entry the card showed: one changed meanwhile has a card
  * of its own. Only a member with the permission mcp decides.
  *
- * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the card of an entry; the approval is the consent to its secrets
+ * spec: brief/skills-mcp.md#как-сделано-секреты-и-карточка-записи — the card of an entry; the approval is the consent to its secrets
  */
 final class McpEntryCards implements CallbackHandler {
     public const PREFIX = 'mc';

@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
  * (an administrator, or the privacy mode off) and may manage topics; and a group asked again: the decision is forgotten
  * and a new card comes, so the owner changes the mode or sends the bot away.
  *
- * spec: brief/channels.md#группа
+ * spec: brief/channels.md#одобрение-группы-и-права-бота
  */
 final class GroupsTool implements Tool, GrantKeyed {
     public const NAME = 'groups';

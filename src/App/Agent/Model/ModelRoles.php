@@ -39,7 +39,7 @@ final class ModelRoles {
     /**
      * Whether the model may answer in a conversation at all: it is in one of the owner's text lists.
      *
-     * spec: brief/models.md#списки-моделей-по-категориям — a model in no list is never called
+     * spec: brief/models.md#модель-роли-внутри-списка — a model in no list is never called
      */
     public function allowedText(ModelRef $model): bool {
         return $this->lists === null || $this->lists->allowsText($model);
@@ -104,7 +104,7 @@ final class ModelRoles {
     public function model(string $role): ModelRef {
         $row = $this->roles->all()[$role] ?? null;
         if ($this->lists !== null) {
-            // spec: brief/models.md#списки-моделей-по-категориям — the model of a role is one of its list: the one chosen, while
+            // spec: brief/models.md#модель-роли-внутри-списка — the model of a role is one of its list: the one chosen, while
             //       it is still there, else the first of the list
             $role = isset(ModelLists::TEXT[$role]) ? $role : ModelRole::MAIN;
             $row = $this->roles->all()[$role] ?? null;
@@ -183,7 +183,7 @@ final class ModelRoles {
      * in the list of the role or its provider has no key — the model that answers instead, with a note of what is gone.
      * The table keeps the old record; a report that printed it named a model that is never called.
      *
-     * spec: brief/models.md#списки-моделей-по-категориям — the model of a role is one of its list
+     * spec: brief/models.md#модель-роли-внутри-списка — the model of a role is one of its list
      *
      * @return array<string, ModelRole>
      */
@@ -224,7 +224,7 @@ final class ModelRoles {
      * pictures, speech, video, a text heard in audio — or read what it understands. The models of the other providers,
      * of MCP and of the owner's endpoints are checked where they are called.
      *
-     * spec: brief/models.md#категории-моделей
+     * spec: brief/models.md#что-выдаёт-модель
      *
      * @throws DomainException with what fits instead
      */
@@ -284,7 +284,7 @@ final class ModelRoles {
      * a provider goes to the paid one. Two words of the name must agree (`claude` and `sonnet`), so a subscription is
      * not offered for every model of its maker.
      *
-     * spec: brief/models.md#списки-моделей-по-категориям
+     * spec: brief/models.md#модель-роли-внутри-списка
      *
      * @return list<string> provider:model, the closest first; empty for a model of a subscription itself
      */
@@ -347,7 +347,7 @@ final class ModelRoles {
      * A model the owner names for a role joins the list of that role through this; without it a model outside the
      * list is refused to everyone.
      *
-     * spec: brief/models.md#списки-моделей-по-категориям
+     * spec: brief/models.md#кто-меняет-списки
      *
      * @param \Closure(string, string, Member): void $widen the role, the model, who asked
      */
@@ -371,7 +371,7 @@ final class ModelRoles {
             throw new DomainException(sprintf(t('model.model_roles.modeli_net_v_kataloge_provaydera'), $ref->model, $ref->provider)
                 . ($alike === [] ? '' : ' ' . sprintf(t('model.model_roles.alike'), implode(', ', $alike))));
         }
-        // spec: brief/models.md#категории-моделей — a model of speech, pictures or video answers in no conversation
+        // spec: brief/models.md#что-выдаёт-модель — a model of speech, pictures or video answers in no conversation
         if (!$info->writesText()) {
             throw new DomainException(sprintf(t('model.model_roles.not_text'), $ref, implode(', ', $info->outputModalities), OutputCategory::of($info) ?? '—'));
         }
@@ -396,7 +396,7 @@ final class ModelRoles {
             throw new DomainException(t('model.model_roles.model_ukazyvaetsya_kak_provayder_identif'));
         }
         $this->check($role, $ref);
-        // spec: brief/models.md#списки-моделей-по-категориям — the agent chooses among the models the owner allowed for
+        // spec: brief/models.md#кто-меняет-списки — the agent chooses among the models the owner allowed for
         //       the role; a model the owner names for a role joins its list, from anyone else it is refused
         if ($this->lists !== null && !$this->lists->allows($role, $ref)) {
             if ($by->isAgentOwner() && $this->widen !== null && isset(ModelLists::TEXT[$role])) {

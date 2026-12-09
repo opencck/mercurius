@@ -50,7 +50,7 @@ final class BrowserToolTest extends AsyncTestCase {
 
     /**
      * spec: brief/internet.md#скачивание-из-браузера — a file the page gave (a video made on a site the agent signed in to)
-     *       lands in the sandbox, to be sent on (found on F: «Download» pressed, the file stayed in the browser's profile)
+     *       lands in the sandbox, to be sent on (otherwise after «Download» the file stays in the browser's profile)
      */
     public function testADownloadOfThePageLandsInTheSandbox(): void {
         $http = new FakeHttpClient([
@@ -77,8 +77,8 @@ final class BrowserToolTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/internet.md#загрузка-файла-в-браузер — a file of the sandbox goes into a field of the page (found on F: a
-     *       reference picture for a generator could not be given, the agent pressed «upload» thirty times)
+     * spec: brief/internet.md#загрузка-файла-в-браузер — a file of the sandbox goes into a field of the page (otherwise a
+     *       reference picture for a generator cannot be given, and the agent presses «upload» thirty times)
      */
     public function testAFileOfTheSandboxIsUploadedIntoThePage(): void {
         $page = json_encode(['url' => 'https://syntx.ai/ru/image/banana', 'title' => 'Banana', 'text' => 'smith.png загружен', 'elements' => [], 'uploaded' => 'smith.png', 'size' => 8], JSON_THROW_ON_ERROR);
@@ -118,7 +118,7 @@ final class BrowserToolTest extends AsyncTestCase {
 
     /**
      * spec: brief/internet.md#загрузка-файла-в-браузер — the name the site sees can be chosen, and a page that did not
-     *       change after an upload is told (found on F: a site silently dropped a file)
+     *       change after an upload is told (a site can silently drop a file)
      */
     public function testAnUploadTakesANameAndTellsAPageThatDidNotChange(): void {
         $page = json_encode(['url' => 'https://syntx.ai/ru/video/kling', 'title' => 'Kling', 'text' => '0/10', 'elements' => [], 'uploaded' => 'frame2-b.jpg', 'size' => 8, 'unchanged' => true], JSON_THROW_ON_ERROR);
@@ -349,7 +349,7 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'select', 'ref' => 1], self::context())->isError);
         self::assertCount(2, $http->bodies, 'nothing was sent to the page without its text');
 
-        // a field with no number (found on F: the prompt of a site): the text goes to where the cursor stands
+        // a field with no number (such as the prompt of a site): the text goes to where the cursor stands
         self::assertFalse($tool->execute(['action' => 'type', 'text' => 'промпт'], self::context())->isError);
         self::assertStringNotContainsString('"ref"', $http->bodies[2]);
     }
@@ -391,8 +391,8 @@ final class BrowserToolTest extends AsyncTestCase {
 
     /**
      * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — a conversation with another agent is not a chat of the
-     *       messenger: the screenshot stays in the sandbox (found on F: every screenshot of an A2A task went to Telegram
-     *       as «chat not found»)
+     *       messenger: the screenshot stays in the sandbox (otherwise every screenshot of an A2A task goes to Telegram
+     *       and fails as «chat not found»)
      */
     public function testAScreenshotInATaskOfAnotherAgentIsKeptNotSentToTheMessenger(): void {
         $http = new FakeHttpClient(['http://browser:3000/screenshot' => [200, [], json_encode(['url' => 'https://syntx.ai/', 'png' => base64_encode('SHOT')], JSON_THROW_ON_ERROR)]]);
@@ -463,7 +463,7 @@ final class BrowserToolTest extends AsyncTestCase {
 
     /**
      * spec: brief/internet.md#скрипты-браузера — a run in a project works in the project's folder: its script is read
-     *       there, where the agent wrote it (found on F: «not a file» for a script the agent had just written)
+     *       there, where the agent wrote it (otherwise «not a file» for a script the agent has just written)
      */
     public function testAScriptOfAProjectRunIsReadFromTheFolderOfTheRun(): void {
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();

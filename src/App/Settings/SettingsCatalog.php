@@ -82,7 +82,7 @@ final class SettingsCatalog {
         'VERTEX_CREDENTIALS' => ['models', self::SECRET, 'settings.about.vertex_credentials'],
         'VERTEX_PROJECT_ID' => ['models', self::TEXT, 'settings.about.vertex_project_id'],
         'VERTEX_REGION' => ['models', self::TEXT, 'settings.about.vertex_region'],
-        // spec: brief/models.md#kimi-ключ-api-и-подписка
+        // spec: brief/models.md#провайдеры-kimi-платформа-и-подписка
         'MOONSHOT_API_KEY' => ['models', self::SECRET, 'settings.about.moonshot_api_key'],
         'MOONSHOT_BASE_URL' => ['models', self::TEXT, 'settings.about.moonshot_base_url'],
         'KIMI_CODE_API_KEY' => ['models', self::SECRET, 'settings.about.kimi_code_api_key'],
@@ -136,7 +136,7 @@ final class SettingsCatalog {
         'CLAUDE_CODE_EXTRA_USAGE_RESERVE_PERCENT' => ['models', self::TEXT, 'settings.about.claude_code_extra_usage_reserve_percent'],
         'LLM_MODEL' => ['models', self::TEXT, 'settings.about.llm_model'],
         'LLM_CHEAP_MODEL' => ['models', self::TEXT, 'settings.about.llm_cheap_model'],
-        // spec: brief/models.md#списки-моделей-по-категориям — the lists the agent chooses a model from
+        // spec: brief/models.md#кто-меняет-списки — the lists the agent chooses a model from
         'LLM_CHEAP_MODELS' => ['models', self::TEXT, 'settings.about.llm_cheap_models'],
         'LLM_MAIN_MODELS' => ['models', self::TEXT, 'settings.about.llm_main_models'],
         'LLM_STRONG_MODELS' => ['models', self::TEXT, 'settings.about.llm_strong_models'],

@@ -11,7 +11,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
  * The sandbox as the core sees it: every call names the member and their limits. Paths are relative to the
  * member's home or absolute inside it.
  *
- * spec: brief/agent-loop.md#песочница
+ * spec: brief/agent-loop.md#участники-и-лимиты-в-песочнице
  */
 interface Sandbox {
     /**

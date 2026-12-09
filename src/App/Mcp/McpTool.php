@@ -226,7 +226,7 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
         };
     }
 
-    /** spec: brief/agent-loop.md#подтверждения-и-запреты — mail and other services bring text written by others */
+    /** spec: brief/agent-loop.md#внешние-данные-не-тратят-разрешений — mail and other services bring text written by others */
     public function readsOutside(array $args): bool {
         return true;
     }

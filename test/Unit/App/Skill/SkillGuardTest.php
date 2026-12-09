@@ -22,9 +22,9 @@ final class SkillGuardTest extends TestCase {
     }
 
     /**
-     * A skill for a server talks of SSH: a key path given to a tool, a probe of a port. It is shown to the owner, not
-     * blocked; reading a key and an interactive shell over /dev/tcp still block (found on the main instance: the owner's
-     * own skill for a VPS proxy was refused for its README).
+     * A skill for a server talks of SSH: a key path given to a tool, a probe of a port. It is shown to the agent owner, not
+     * blocked, so a skill for a VPS proxy is not refused for its README; reading a key and an interactive shell over
+     * /dev/tcp still block.
      * ref: references/hermes-agent/tools/skills_guard.py@e96221fa:L190 (ssh_dir_access high), L351-L357 (bash -i over /dev/tcp)
      */
     public function testASkillForAServerIsShownNotBlockedForTalkingOfSsh(): void {
@@ -43,8 +43,8 @@ final class SkillGuardTest extends TestCase {
     }
 
     /**
-     * A finding in SKILL.md names its line in the file the owner opens, header included (found on the main instance:
-     * every line was off by the header, a finding pointed at «references/related-work.md»).
+     * A finding in SKILL.md names its line in the file the agent owner opens, header included: a line counted without
+     * the header points at the wrong place.
      */
     public function testAFindingInSkillMdNamesTheLineOfTheFile(): void {
         $raw = "---\nname: probe\ndescription: >\n  A probe skill\n---\n\n# Probe\n\nRead it.\nThen run `systemctl enable --now probe.service`.\n";
@@ -58,7 +58,7 @@ final class SkillGuardTest extends TestCase {
 
     /**
      * A service a skill sets up on a server is medium, as in hermes; a finding repeated over a file is one line of the
-     * report with its lines (found on the main instance: 90 lines for one skill, 46 of them «sudo»).
+     * report with its lines, not dozens of lines of one «sudo».
      * ref: references/hermes-agent/tools/skills_guard.py@e96221fa:L328-L341 (persistence_cron, shell_rc_mod, systemd_service: medium)
      */
     public function testAServiceIsMediumAndARepeatedFindingIsOneLine(): void {
@@ -74,7 +74,7 @@ final class SkillGuardTest extends TestCase {
         self::assertStringContainsString('docs/install.md:1, 2, 3', $sudo[0]);
     }
 
-    /** The owner reads findings in the agent's language (found on the main instance: the card listed English rules). */
+    /** The agent owner reads findings in the agent's language, not the English names of the rules. */
     public function testAFindingIsDescribedInTheLanguageOfTheAgent(): void {
         $findings = SkillGuard::scan(ImportedSkill::fromFiles(['SKILL.md' => "---\nname: probe\ndescription: A probe skill\n---\n\nsudo apt install x\n"], 'test', ''));
 

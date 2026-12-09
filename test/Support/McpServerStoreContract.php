@@ -28,7 +28,7 @@ abstract class McpServerStoreContract extends TestCase {
         $store->add('project:1', 'docs', 'https://c.example/mcp', null);
     }
 
-    /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — which entry its card was sent for is kept */
+    /** spec: brief/skills-mcp.md#карточки-образцы-и-умолчания — which entry its card was sent for is kept */
     public function testTheEntryAskedForIsKept(): void {
         $store = $this->store();
         $store->add('member:3', 'asked_docs', 'https://a.example/mcp', null);

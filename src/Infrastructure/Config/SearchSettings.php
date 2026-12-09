@@ -122,7 +122,7 @@ final class SearchSettings {
                 'searxng' => ($url = Env::raw($env, 'SEARXNG_URL')) === null ? [] : [new SearxngProvider($http, $url)],
                 'brave' => ($key = Env::raw($env, 'BRAVE_SEARCH_API_KEY')) === null ? [] : [new BraveProvider($http, $key)],
                 'tavily' => ($key = Env::raw($env, 'TAVILY_API_KEY')) === null ? [] : [new TavilyProvider($http, $key)],
-                // spec: brief/models.md#списки-моделей-по-категориям — the search has no model until the owner names one
+                // spec: brief/models.md#пустая-категория-и-модели-по-умолчанию — the search has no model until the owner names one
                 'model', 'openrouter' => self::models($env, $http, $keys),
                 default => throw ConfigException::invalid('SEARCH_PROVIDERS', 'a list of ' . implode(', ', self::NAMES)),
             };

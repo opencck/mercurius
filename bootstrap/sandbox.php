@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Sandbox executor: runs inside the sandbox container as root with a minimal set of capabilities and does every
 // member operation as that member's Unix user. Listens on the sandbox network only (compose).
-// spec: brief/agent-loop.md#песочница
+// spec: brief/agent-loop.md#исполнитель
 
 use Amp\Http\Server\DefaultErrorHandler;
 use Amp\Http\Server\SocketHttpServer;
@@ -39,7 +39,7 @@ $runner = new CommandRunner($workspace, $users, $files);
 $files->attach($runner);
 $streams = new Streams($runner, $users, $workspace);
 $forwards = new \OpenCCK\Sandbox\Forwards($runner, $users, $workspace);
-// spec: brief/agent-loop.md#песочница — a long-lived process nobody touched for half an hour is killed
+// spec: brief/agent-loop.md#потоковый-api-исполнителя — a long-lived process nobody touched for half an hour is killed
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(60, static function () use ($streams, $forwards, $logger): void {
     $forwards->reap();
     $reaped = $streams->reap();

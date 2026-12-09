@@ -179,7 +179,7 @@ final class VisitorServiceTest extends AsyncTestCase {
         self::assertFalse($this->stack->approvals->hasGrant(1, 'git-push:origin'));
         self::assertSame('Отозвано.', $this->stack->messenger->answers[0][1]);
         self::assertSame([], $this->stack->llm->requests);
-        // spec: brief/agent-loop.md#подтверждения-и-запреты — the list is updated after a revoke
+        // spec: brief/agent-loop.md#список-разрешений — the list is updated after a revoke
         $edited = $this->stack->messenger->texts('edit');
         self::assertNotSame([], $edited, 'the message of the list changes');
         self::assertStringNotContainsString('git-push:origin', (string) end($edited));

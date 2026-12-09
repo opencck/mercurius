@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * The agent calls only the models the owner listed: a new installation has the starting model in the three text lists
  * and nothing elsewhere; within a list the agent chooses itself.
  *
- * spec: brief/models.md#списки-моделей-по-категориям
+ * spec: brief/models.md#модель-роли-внутри-списка
  */
 final class ModelListsTest extends TestCase {
     public function testANewInstallationHasOnlyTheStartingModel(): void {

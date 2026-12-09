@@ -332,7 +332,7 @@ final class MediaModels {
     /**
      * Pictures drawn by an image model of OpenRouter; the cost OpenRouter reports is recorded like any call.
      *
-     * spec: brief/models.md#категории-моделей — image generation
+     * spec: brief/models.md#генерация-картинок — image generation
      */
     public function draw(string $ref, string $prompt, ?string $aspectRatio, MediaCall $call): MediaDrawing {
         if (self::ofRegistry($ref)) {

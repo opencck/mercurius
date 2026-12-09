@@ -9,8 +9,8 @@ use OpenCCK\Sandbox\Files;
 use PHPUnit\Framework\TestCase;
 
 /**
- * spec: brief/agent-loop.md#песочница — a file read from the sandbox comes back whole up to the size a read allows
- *       (found on F: a video of 7.8 MB came back as broken base64 — the read window held 8 MB of base64, about 6 MB)
+ * spec: brief/agent-loop.md#файлы-между-ядром-песочницей-и-чатом — a file read from the sandbox comes back whole up to the size a read allows
+ *       (otherwise a video of 7.8 MB comes back as broken base64: a read window of 8 MB of base64 holds about 6 MB)
  */
 final class FilesLimitsTest extends TestCase {
     public function testTheReadWindowHoldsTheBase64OfTheLargestFileARead(): void {

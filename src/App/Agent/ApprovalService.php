@@ -37,7 +37,7 @@ use function Mercurius\I18n\t;
  * an atomic decision, then the card is edited and the run resumes. Silence past the timeout is a denial; so is a
  * text from the owner while the run waits, with that text as the reason.
  *
- * spec: brief/agent-loop.md#подтверждения-и-запреты
+ * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
  * ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L3844-L3861 (_send_exec_approval_prompt),
  *      L4347-L4389 (_handle_exec_approval_callback) — short id in the button, decide first then edit the card,
  *      "already decided" for a second press; the approval lives in the database here, not in process memory
@@ -133,7 +133,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             (new DateTimeImmutable(sprintf('+%d seconds', $this->timeoutSeconds)))->setTimezone(new \DateTimeZone('UTC'))->format('H:i'),
         );
         if ($run->outside !== null) {
-            // spec: brief/agent-loop.md#подтверждения-и-запреты — the owner sees why a grant was not used and what may have steered the agent
+            // spec: brief/agent-loop.md#внешние-данные-не-тратят-разрешений — the owner sees why a grant was not used and what may have steered the agent
             $text .= sprintf(t('agent.approval_service.outside_note'), \OpenCCK\App\Service\MessageMeta::inline($run->outside));
         }
         // spec: brief/agent-loop.md#разрешения-навсегда — three terms: this once, this conversation, for good; the button

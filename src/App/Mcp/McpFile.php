@@ -15,7 +15,7 @@ use function Mercurius\I18n\t;
  * file that is not such an object at all (cut in the middle of a write, emptied, not JSON) is broken: it says nothing
  * of its entries, so nothing is taken out because of it.
  *
- * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the format of Claude Code
+ * spec: brief/skills-mcp.md#формат-файла — the format of Claude Code
  */
 final class McpFile {
     public const NAME = '.mcp.json';

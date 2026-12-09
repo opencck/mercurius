@@ -83,7 +83,7 @@ final class HostKeyCards implements CallbackHandler {
             return;
         }
         $trust = $match[2] === 'a';
-        // spec: brief/servers.md#серверы-и-сеть — the press decides the key the card showed: a key that came
+        // spec: brief/servers.md#ssh-как-предустановленный-mcp — the press decides the key the card showed: a key that came
         //       in its place while the card waited has a card of its own
         $pending = $row?->pending;
         $decided = $pending !== null && hash_equals(self::tag($pending), $match[3]) ? $this->keys->decide($id, $trust, $pending) : null;

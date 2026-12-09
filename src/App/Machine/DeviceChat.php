@@ -25,7 +25,7 @@ use WeakMap;
  * device sends its frames with the request `chat.send`. Same member, same rights, same private chat. Every frame
  * of the device checks that the device is still active and its member too.
  *
- * spec: brief/connections.md#клиент-для-рабочего-стола
+ * spec: brief/connections.md#вход-клиента-без-мессенджеров
  */
 final class DeviceChat {
     /** methods of the chat role: `chat.send` (device → server), `chat.frame` (server → device) */

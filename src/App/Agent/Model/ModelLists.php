@@ -17,7 +17,7 @@ use OpenCCK\Infrastructure\Config\Env;
  * models an empty text category is the starting model of the settings, as before. Read live, the lists follow the
  * settings without a restart.
  *
- * spec: brief/models.md#списки-моделей-по-категориям
+ * spec: brief/models.md#пустая-категория-и-модели-по-умолчанию
  * spec: brief/models.md#запасные-модели
  */
 final class ModelLists {
@@ -69,7 +69,7 @@ final class ModelLists {
     /**
      * Lists read from the settings as they are now, again after REREAD seconds or after forget().
      *
-     * spec: brief/models.md#списки-моделей-по-категориям — a list changed in the dialog works at once
+     * spec: brief/models.md#когда-список-начинает-действовать — a list changed in the dialog works at once
      *
      * @param Closure(string): ?string $read
      * @param non-empty-string $start

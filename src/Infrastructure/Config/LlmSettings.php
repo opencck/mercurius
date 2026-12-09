@@ -17,7 +17,7 @@ use SensitiveParameter;
 /**
  * Model provider settings: the key of each provider of {@see ProviderProfile}, the route, the default models. The route is VLESS when VLESS_URI is set, direct otherwise.
  *
- * spec: brief/decisions.md#решения — route to the model through VLESS_URI
+ * spec: brief/decisions.md#продукт-и-архитектура — route to the model through VLESS_URI
  */
 final class LlmSettings {
     private const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -107,7 +107,7 @@ final class LlmSettings {
                 throw ConfigException::invalid('VERTEX_CREDENTIALS', $problem);
             }
         }
-        // spec: brief/models.md#kimi-ключ-api-и-подписка — the key goes only to an address of Kimi itself
+        // spec: brief/models.md#провайдеры-kimi-платформа-и-подписка — the key goes only to an address of Kimi itself
         $moonshotBaseUrl = self::knownAddress($env, 'MOONSHOT_BASE_URL', MoonshotClient::PLATFORM_URLS);
         $kimiCodeBaseUrl = self::knownAddress($env, 'KIMI_CODE_BASE_URL', MoonshotClient::KIMI_CODE_URLS);
         // spec: brief/models.md#провайдеры-по-списку-hermes — the address of each provider is one it knows
@@ -161,7 +161,7 @@ final class LlmSettings {
             maxTokens: Env::positiveInt($env, 'LLM_MAX_TOKENS', 16384, 200_000),
             historyLimit: Env::positiveInt($env, 'LLM_HISTORY_LIMIT', 40, 1000),
             contextWindow: $window,
-            // spec: brief/models.md#списки-моделей-по-категориям — no model of its own by default: the starting model serves
+            // spec: brief/models.md#пустая-категория-и-модели-по-умолчанию — no model of its own by default: the starting model serves
             cheapModel: self::model($env, 'LLM_CHEAP_MODEL', $model, [...$providers, ...$own->names()]),
             bedrockRegion: $region,
             vertexProject: $vertexProject,

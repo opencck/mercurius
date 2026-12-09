@@ -25,7 +25,7 @@ final class SearchSettingsTest extends AsyncTestCase {
         self::assertSame('searxng>openrouter', $search?->name());
         self::assertSame(['brave'], $skipped);
 
-        // spec: brief/models.md#списки-моделей-по-категориям — the search has no model until the owner names one
+        // spec: brief/models.md#пустая-категория-и-модели-по-умолчанию — the search has no model until the owner names one
         [$none, $skippedNone] = SearchSettings::build([], $http, ['openrouter' => 'sk-or']);
         self::assertNull($none, 'a key alone is not a search: no model was named');
         self::assertSame(['model'], $skippedNone, 'the slot of the models is the default');

@@ -25,7 +25,7 @@ use function Mercurius\I18n\t;
  * Who is in the system: people and agents with their number, role, status and current rights. The owner asks "what
  * can I change for Sergey" — the agent finds him here, then changes his rights by the number.
  *
- * spec: brief/participants.md#участники-люди-и-агенты — the owner manages members in the dialog
+ * spec: brief/participants.md#роли-и-распределение-прав — the owner manages members in the dialog
  */
 final class MembersTool implements Tool, GrantKeyed {
     /**
@@ -145,7 +145,7 @@ final class MembersTool implements Tool, GrantKeyed {
      * What a member may do, decided by the owner in the dialog — also without the card: someone seen in a group
      * gets rights before they write to the bot, and a lost card does not leave them waiting.
      *
-     * spec: brief/participants.md#участники-люди-и-агенты — roles are the owner's decision
+     * spec: brief/participants.md#роли-и-распределение-прав — roles are the owner's decision
      */
     private function decide(Member $sender, ?int $id, string $query, string $role): ToolResult {
         if (in_array($role, Role::agentOwnerRoles(), true)) {

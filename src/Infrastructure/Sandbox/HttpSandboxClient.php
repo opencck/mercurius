@@ -27,7 +27,7 @@ use function Mercurius\I18n\t;
  * Talks to the sandbox executor over the sandbox network with a bearer token. Cancelling an exec also asks the
  * executor to kill the command.
  *
- * spec: brief/agent-loop.md#песочница — executor behind a token
+ * spec: brief/agent-loop.md#исполнитель — executor behind a token
  */
 final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts {
     private const FILE_TIMEOUT = 60;
@@ -104,7 +104,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
     }
 
     /**
-     * spec: brief/agent-loop.md#песочница — a made file goes as it is, by the stream: base64 inside JSON took the
+     * spec: brief/agent-loop.md#файлы-между-ядром-песочницей-и-чатом — a made file goes as it is, by the stream: base64 inside JSON took the
      * executor past its memory on a video of tens of MB, and it fell
      */
     public function put(int $memberId, SandboxLimits $limits, string $path, string $bytes, Cancellation $cancellation): void {
@@ -112,7 +112,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
     }
 
     /**
-     * spec: brief/agent-loop.md#песочница — a file is read by the stream: the executor keeps no copy of it in memory, the
+     * spec: brief/agent-loop.md#файлы-между-ядром-песочницей-и-чатом — a file is read by the stream: the executor keeps no copy of it in memory, the
      * bytes are gathered here
      */
     public function fetch(int $memberId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {

@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Agent;
 /**
  * A paused tool call waiting for the owner. The id is short and goes into the button data.
  *
- * spec: brief/agent-loop.md#подтверждения-и-запреты
+ * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
  */
 final class Approval {
     public function __construct(

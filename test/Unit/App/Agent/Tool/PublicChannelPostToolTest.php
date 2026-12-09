@@ -70,7 +70,7 @@ final class PublicChannelPostToolTest extends AsyncTestCase {
         self::assertStringContainsString('«Старый» (-1003): недоступен', $list);
     }
 
-    /** spec: brief/channels.md#мессенджеры-общая-модель — a refusal names the messenger of the channel */
+    /** spec: brief/channels.md#возможности-мессенджера — a refusal names the messenger of the channel */
     public function testARefusalNamesTheMessengerOfTheChannel(): void {
         $this->chat->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Forbidden, 'no');
 

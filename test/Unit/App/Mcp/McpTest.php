@@ -188,7 +188,7 @@ final class McpTest extends AsyncTestCase {
         self::assertStringContainsString('no-such-token', $this->servers->find('member:1', 'github')->note ?? '');
     }
 
-    /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — a holder of mcp works in another context by its prefix */
+    /** spec: brief/skills-mcp.md#как-сделано-команды-mcp — a holder of mcp works in another context by its prefix */
     public function testAnotherContextIsNamedByItsPrefix(): void {
         $commands = $this->commands($this->manager);
 
@@ -199,7 +199,7 @@ final class McpTest extends AsyncTestCase {
         self::assertStringContainsString('docs', $commands->handle('member:9:', $this->agentOwner), 'the list of that context');
     }
 
-    /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — another's context only for the owners of the agent */
+    /** spec: brief/skills-mcp.md#как-сделано-команды-mcp — another's context only for the owners of the agent */
     public function testAnotherContextIsOnlyForItsAgentOwnerOrTheAgentOwnersOfTheAgent(): void {
         $commands = $this->commands($this->manager);
         $user = new \OpenCCK\Domain\Entity\Member(3, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::user(), 'User');

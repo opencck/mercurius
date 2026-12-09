@@ -11,7 +11,7 @@ use function Mercurius\I18n\t;
  * sight), control characters are visible marks (a carriage return or an escape cannot overwrite what is shown), and a
  * long command keeps its beginning and its end with the number of characters left out between them.
  *
- * spec: brief/agent-loop.md#подтверждения-и-запреты
+ * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
  */
 final class CardText {
     private const HEAD = 1200;

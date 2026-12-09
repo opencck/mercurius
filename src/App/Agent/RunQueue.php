@@ -420,7 +420,7 @@ final class RunQueue {
         $this->audience()->remember($conversationId, $message->isPrivateChat);
         // A run being stopped takes no more steering: the message waits and starts the next run.
         $run = isset($this->stopping[$conversationId]) ? null : $this->runs->active($conversationId);
-        // spec: brief/agent-loop.md#подтверждения-и-запреты — a text from the owner while the run waits is a denial with that reason
+        // spec: brief/agent-loop.md#приостановленный-вызов-и-исход — a text from the owner while the run waits is a denial with that reason
         if ($run !== null && $run->status === RunStatus::WaitingApproval && $member->isAgentOwner() && $this->approvals?->denyPending($run->id, $text, t('agent.run_scheduler.otkazano_vladelets_otvetil_tekstom'), $member->id) === true) {
             $this->resumeRun($run->id);
             return;
@@ -972,7 +972,7 @@ final class RunQueue {
             $this->logger->warning('Conversation model has no provider key; the default one is used', ['conversation' => $conversationId, 'model' => $model]);
             $model = $this->model;
         }
-        // spec: brief/models.md#списки-моделей-по-категориям — a model in no list is never called: when the owner changed the
+        // spec: brief/models.md#беседа-после-смены-списков — a model in no list is never called: when the owner changed the
         //       lists and the model of an open conversation left them, its next run is routed anew
         if ($meta->systemPrompt !== null && $this->router !== null && $this->listed !== null && !($this->listed)($model)) {
             $next = (string) $this->router->choose($conversationId, $text);

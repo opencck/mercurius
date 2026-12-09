@@ -23,7 +23,7 @@ final class CommandRunnerTest extends SandboxTestCase {
     }
 
     public function testAddressSpaceIsLimitedOnlyWhenSet(): void {
-        // spec: brief/agent-loop.md#песочница — no address-space limit by default: WebAssembly in Node reserves ~10 GB of addresses
+        // spec: brief/agent-loop.md#участники-и-лимиты-в-песочнице — no address-space limit by default: WebAssembly in Node reserves ~10 GB of addresses
         $none = new \OpenCCK\Domain\Agent\SandboxLimits(1024 ** 3, 64, 60, 0, 2);
         self::assertSame("unlimited
 ", $this->sh(7, 'ulimit -v', limits: $none)->stdout);
@@ -60,7 +60,7 @@ final class CommandRunnerTest extends SandboxTestCase {
     }
 
     public function testTheTextOfACommandIsNotInTheArgumentsOtherUsersSee(): void {
-        // spec: brief/agent-loop.md#песочница — the command goes to the shell on stdin, not as an argument
+        // spec: brief/agent-loop.md#исполнитель — the command goes to the shell on stdin, not as an argument
         $result = $this->sh(7, 'echo marker-of-the-command; tr "\0" " " < /proc/$$/cmdline');
         self::assertSame(0, $result->exitCode, $result->stderr);
         [$said, $cmdline] = explode("\n", $result->stdout, 2) + [1 => ''];
@@ -74,7 +74,7 @@ final class CommandRunnerTest extends SandboxTestCase {
     }
 
     public function testAMemberDoesNotSeeTheProcessesOfOthers(): void {
-        // spec: brief/agent-loop.md#песочница — /proc with hidepid: the executor and other members are hidden
+        // spec: brief/agent-loop.md#mcp-в-песочнице-и-скрытые-процессы — /proc with hidepid: the executor and other members are hidden
         $result = $this->sh(7, '[ -d /proc/1 ] && echo SEES || echo HIDDEN');
         self::assertSame("HIDDEN\n", $result->stdout);
     }

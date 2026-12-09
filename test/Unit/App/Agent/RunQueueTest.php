@@ -51,8 +51,8 @@ final class RunQueueTest extends AsyncTestCase {
 
     /**
      * spec: brief/network.md#сообщения-агента-в-места — a question of an agent is a run of its own: it does not join the
-     *       run of someone else going in the place (found on F: «nothing to generate» of the agent's question came into
-     *       the owner's run and the owner's request was left undone)
+     *       run of someone else going in the place (otherwise «nothing to generate» of the agent's question lands in the
+     *       agent owner's run and the agent owner's request is left undone)
      */
     public function testAQuestionOfAnAgentWaitsAndStartsARunOfItsOwn(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}')), ScriptedLlm::text('сделал'), ScriptedLlm::text('ответ агенту')]));

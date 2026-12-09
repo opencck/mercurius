@@ -14,9 +14,10 @@ namespace OpenCCK\Test\Tools;
 final class GlossaryCheck {
     /**
      * files never judged: the glossary itself and the tests of this check (they quote the forbidden words on purpose),
-     * the history of the schema, foreign and temporary files
+     * the history of the schema (the migrations and the test that starts from the schema before them), foreign and
+     * temporary files
      */
-    private const SKIPPED = '~^(?:references|docs|plans|graphify-out|\.claude)/|(?:^|/)(?:vendor|node_modules|migrations)/|^ROADMAP_|^brief/glossary\.md$|^test/Unit/Tools/~';
+    private const SKIPPED = '~^(?:references|docs|plans|graphify-out|\.claude)/|(?:^|/)(?:vendor|node_modules|migrations)/|^ROADMAP_|^brief/glossary\.md$|^test/Unit/Tools/|^test/Integration/UpgradeTest\.php$~';
     private const CODE = '~\.(?:php|go|ts|vue|js|py)$~';
 
     /** @return list<GlossaryRule> */
@@ -34,25 +35,34 @@ final class GlossaryCheck {
     }
 
     /**
-     * The lines where the rule finds its word, with how many times.
+     * The lines where the rule finds its word, with how many times. A word at the end of a line sees the next line, so a
+     * qualifier wrapped onto it still counts; the match itself is counted on the line where it starts.
      *
      * @return array<int, int> line number (from 1) => matches
      */
     public static function matches(GlossaryRule $rule, string $text): array {
+        $lines = preg_split('~\R~u', $text) ?: [];
+        $except = $rule->except;
+        if ($except !== null) {
+            $lines = array_map(static fn(string $l): string => (string) preg_replace('~' . $except . '~u', '', $l), $lines);
+        }
         $found = [];
-        foreach (preg_split('~\R~u', $text) ?: [] as $i => $line) {
-            if ($rule->except !== null) {
-                $line = (string) preg_replace('~' . $rule->except . '~u', '', $line);
-            }
-            $n = preg_match_all('~' . $rule->pattern . '~u', $line);
-            if (is_int($n) && $n > 0) {
+        foreach ($lines as $i => $line) {
+            $joined = $line . "\n" . ($lines[$i + 1] ?? '');
+            preg_match_all('~' . $rule->pattern . '~u', $joined, $m, PREG_OFFSET_CAPTURE);
+            $n = count(array_filter($m[0], static fn(array $hit): bool => $hit[1] < strlen($line)));
+            if ($n > 0) {
                 $found[$i + 1] = $n;
             }
         }
         return $found;
     }
 
-    /** What a file is to the rules: spec, ru, en, code; null — it is not judged. The path is from the main repository. */
+    /**
+     * What a file is to the rules: spec, journal, ru, en, code; null — it is not judged. The path is from the main
+     * repository. A journal (the history and the journal of the components) records the old names of the code as facts,
+     * so only the rules of words look into it.
+     */
     public static function scope(string $path): ?string {
         $path = str_replace('\\', '/', $path);
         if (preg_match(self::SKIPPED, $path) === 1) {
@@ -60,6 +70,9 @@ final class GlossaryCheck {
         }
         if (preg_match('~^packages/i18n/lang/(\w+)\.php$~', $path, $m) === 1) {
             return in_array($m[1], ['ru', 'en'], true) ? $m[1] : null;
+        }
+        if ($path === 'brief/history.md' || $path === 'packages/README.md') {
+            return 'journal';
         }
         if (preg_match('~^brief/.+\.md$|(?:^|/)(?:BRIEF|CLAUDE|README(?:\.\w+)?)\.md$~', $path) === 1) {
             return 'spec';

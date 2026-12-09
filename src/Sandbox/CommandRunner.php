@@ -14,7 +14,7 @@ use function Mercurius\I18n\t;
  * address space), setpriv drops to the member's uid with no supplementary groups, env -i leaves only a minimal
  * environment, setsid gives the command its own session so a timeout kills everything it started.
  *
- * spec: brief/agent-loop.md#песочница — commands as the member, limits, clean environment, kill on timeout
+ * spec: brief/agent-loop.md#участники-и-лимиты-в-песочнице — commands as the member, limits, clean environment, kill on timeout
  * ref: references/hermes-agent/tools/environments/docker.py@e96221fa:L328-L410 (_BASE_SECURITY_ARGS,
  *      _build_security_args) — least privilege; hermes isolates per container, we isolate per Unix user inside one
  */
@@ -115,7 +115,7 @@ final class CommandRunner implements Runner {
      * What the shell of the wrapper reads first: the command up to a NUL, then the stdin of the command itself. The
      * command is not an argument: arguments of every process are seen by other users in /proc.
      *
-     * spec: brief/agent-loop.md#песочница — the command goes to the shell on stdin
+     * spec: brief/agent-loop.md#исполнитель — the command goes to the shell on stdin
      * @throws SandboxError a command with a NUL in it
      */
     public static function input(string $command, ?string $stdin = null): string {

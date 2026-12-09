@@ -74,7 +74,7 @@ final class ProviderProfile {
             ModelRole::STRONG => $p . 'gemini-4-carbon',
             ModelRole::MEDIA => $p . 'gemini-3.8-flash',
         ];
-        // spec: brief/models.md#kimi-ключ-api-и-подписка — K3.1 Pro above, K3 for the cheap and the media role; the K2 models
+        // spec: brief/models.md#каталог-и-роли-моделей-kimi — K3.1 Pro above, K3 for the cheap and the media role; the K2 models
         // of the platform leave at the end of December 2026
         $moonshot = [
             ModelRole::CHEAP => 'moonshot:kimi-k3',

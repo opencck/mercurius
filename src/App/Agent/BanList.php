@@ -55,7 +55,7 @@ final class BanList implements CallbackHandler {
         $this->messenger->send(new OutgoingMessage($chatId, $this->set($sender, $parts), $replyTo, disableLinkPreview: true));
     }
 
-    /** @param list<string> $parts the words of the command: an scope, then what */
+    /** @param list<string> $parts the words of the command: a scope, then what */
     private function set(Member $sender, array $parts): string {
         $kind = strtolower($parts[0] ?? '');
         // the old word of the command, accepted for one release

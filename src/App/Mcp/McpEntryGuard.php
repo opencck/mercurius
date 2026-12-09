@@ -11,7 +11,7 @@ use function Mercurius\I18n\t;
  * that writes where a backdoor is kept. Not a whitelist — npx, uvx, scripts stay legal; the border is the approval
  * by hash and the sandbox.
  *
- * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the check of an entry, when it is saved and when it runs
+ * spec: brief/skills-mcp.md#проверка-записи — the check of an entry, when it is saved and when it runs
  * ref: references/hermes-agent/hermes_cli/mcp_security.py@e96221fa:L15-L45 (patterns), L59-L80 (wrappers),
  *      L285-L314 (_shell_and_script), L335-L379 (validate_mcp_server_entry) — the two shell rules and the wrappers are
  *      taken; instead of hermes' table of wrapper options a shell is looked for in every word after a wrapper, which

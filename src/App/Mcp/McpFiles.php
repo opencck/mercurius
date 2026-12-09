@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
  * turned off or taken out stops its connection; a file that cannot be read changes nothing. Commands write the file
  * themselves and the reading follows at once.
  *
- * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
+ * spec: brief/skills-mcp.md#как-сделано-чтение-файла-и-одобрение
  * ref: references/hermes-agent/tools/mcp_tool_config.py@e96221fa:L660-L687 (_filter_suspicious_mcp_servers) — the entry
  *      is checked again before it runs; here the approval by hash comes first, the check sorts out what cannot run
  */
@@ -151,7 +151,7 @@ final class McpFiles {
             return [];
         }
         if ($file === false || $file->broken) {
-            // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — a file not read says nothing of its entries
+            // spec: brief/skills-mcp.md#как-сделано-чтение-файла-и-одобрение — a file not read says nothing of its entries
             $this->logger->notice('A .mcp.json is not read; its connections stay as they are', ['context' => $context, 'errors' => $file === false ? [] : $file->errors]);
             return [];
         }
@@ -179,7 +179,7 @@ final class McpFiles {
             }
         }
         foreach (array_keys($connections) as $name) {
-            // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — an entry taken out of the file turns it off
+            // spec: brief/skills-mcp.md#как-сделано-чтение-файла-и-одобрение — an entry taken out of the file turns it off
             $this->manager->remove($context, $name);
         }
         $this->tellAbout($context, $waiting);
@@ -288,7 +288,7 @@ final class McpFiles {
     /**
      * Each entry that waits gets one card, and a changed one a card of its own.
      *
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — a new or changed entry waits for approval; the owners hear of it
+     * spec: brief/skills-mcp.md#карточки-образцы-и-умолчания — a new or changed entry waits for approval; the owners hear of it
      *
      * @param array<string, McpEntry> $waiting
      */
@@ -331,7 +331,7 @@ final class McpFiles {
      * only when that worked its hash becomes the approved one. A refusal (a package with an advisory, no answer, a
      * secret missing) leaves nothing approved: the connection waits, with why.
      *
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the hash of the approved entry and who approved it
+     * spec: brief/skills-mcp.md#как-сделано-чтение-файла-и-одобрение — the hash of the approved entry and who approved it
      */
     public function approve(string $context, string $name, Member $by, ?string $expected = null): string {
         $file = $this->load($context);
@@ -351,8 +351,8 @@ final class McpFiles {
             return $problem;
         }
         $known = $this->servers->find($context, $name);
-        // a server off because its tools changed has the same entry: /mcp on is the owner's yes to the new set, and it
-        // goes on to the approval below (found on the main instance: «already approved», the server stayed off)
+        // a server off because its tools changed has the same entry: /mcp on is the agent owner's yes to the new set, and it
+        // goes on to the approval below; otherwise the answer is «already approved» and the server stays off
         if ($known !== null && !$entry->disabled && $known->approvedHash !== null && hash_equals($known->approvedHash, $entry->hash()) && $known->status !== McpConnection::CHANGED) {
             // approved already as it is: another press (a card read twice, an old card) changes nothing
             return sprintf(t('mcp.files.already_approved'), $name);
@@ -394,7 +394,7 @@ final class McpFiles {
      * The agent writes an entry into the file of a context — of the caller, of a project they own, the owners' for an
      * owner of the agent — and it waits for its card, as any new or changed entry.
      *
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
+     * spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений
      *
      * @param array<array-key, mixed> $raw the entry: command, args, env with {SECRET} names, or url and headers
      * @return array{bool, string} whether it was written, and what happened, for the model
@@ -429,7 +429,7 @@ final class McpFiles {
      * The agent takes an entry out of the file of a context by the same right it writes one; its connection goes with
      * the next reading of the file. The install, if the entry ran one, stays.
      *
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
+     * spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений
      *
      * @return array{bool, string} whether it was taken out, and what happened, for the model
      */

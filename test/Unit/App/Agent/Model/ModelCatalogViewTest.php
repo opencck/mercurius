@@ -155,7 +155,7 @@ final class ModelCatalogViewTest extends TestCase {
         }
     }
 
-    /** spec: brief/models.md#категории-моделей — the models of speech, pictures and video are found by what they make */
+    /** spec: brief/models.md#что-выдаёт-модель — the models of speech, pictures and video are found by what they make */
     public function testTheCatalogIsSearchedByWhatAModelMakes(): void {
         $this->catalog->replace('openrouter', [
             ...$this->catalog->models('openrouter'),

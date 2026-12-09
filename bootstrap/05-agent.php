@@ -109,7 +109,7 @@ $roleCatalog->load();
 $policies = new PolicyService(new PostgresPolicyRepository($db), $agentSettings->agentOwnerLimits(), $sandboxSettings->agentOwnerLimits(), $roleCatalog->template(...));
 $addressGuard = new AddressGuard();
 $tools = new ToolRegistry();
-// spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — module services from .env; a tool of a module only while its service is up,
+// spec: brief/skills-mcp.md#как-приложение-видит-сервисы — module services from .env; a tool of a module only while its service is up,
 // checked at start and once a minute
 // spec: brief/channels.md#здоровье-локального-сервера-bot-api — the local Bot API is a module checked by its bot; after a fall
 //       of two minutes or more the owner hears that buttons and messages of that time may not have arrived
@@ -134,7 +134,7 @@ $whisperToken = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WHISPER_TOKEN');
 $serviceModules->add(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER, \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WHISPER_URL') ?? 'http://whisper:8000', $whisperToken);
 // spec: brief/models.md#локальные-модели — local models of the owner: /health of llama-server is 200 once the model is loaded
 $serviceModules->add('llama', rtrim((string) preg_replace('~/v1/?$~', '', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'LLAMA_URL') ?? 'http://llama:8080'), '/'), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'LLAMA_TOKEN'));
-// spec: brief/models.md#claude-по-подписке — the module of the Claude subscription: its health is the health of the CLI
+// spec: brief/models.md#сервис-claude-code-и-шлюз-допуска — the module of the Claude subscription: its health is the health of the CLI
 $serviceModules->add(\OpenCCK\Infrastructure\Llm\Claude\ClaudeSubscription::MODULE, $claudeUrl, $claudeToken);
 // spec: brief/models.md#google-по-подписке — the module of the Google Antigravity plan: its health is the health of the CLI
 $serviceModules->add(\OpenCCK\Infrastructure\Llm\Antigravity\AntigravitySubscription::MODULE, $antigravityUrl, $antigravityToken);
@@ -146,7 +146,7 @@ $tools->withServices($serviceModules->up(...));
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(60, static function () use ($serviceModules): void {
     $serviceModules->check();
 }));
-// spec: brief/agent-loop.md#подтверждения-и-запреты — a host the owner allowed is dialled through a guard that lets it alone in
+// spec: brief/agent-loop.md#владелец-агента-решает-обо-всём — a host the owner allowed is dialled through a guard that lets it alone in
 $guardedClient = static fn(AddressGuard $guard): \Amp\Http\Client\HttpClient => HttpClients::guarded($guard);
 // spec: brief/servers.md#вход-по-логину-и-паролю — cookies of http_request live with the project of the conversation,
 //       else with the member, like browser profiles
@@ -183,7 +183,7 @@ if ($searchSkipped !== []) {
 }
 $webSearchTool = new WebSearchTool($webSearch, $searchEach, array_map('\Mercurius\I18n\t', \OpenCCK\Infrastructure\Config\SearchSettings::ABOUT));
 $webSearchTool->useAccounting($llmCalls, $runs);
-// spec: brief/models.md#списки-моделей-по-категориям — the list of the search works at once: the search is built again when
+// spec: brief/models.md#когда-список-начинает-действовать — the list of the search works at once: the search is built again when
 //      the list changes, and the tool is offered while there is a search
 $webSearchTool->follow(static function () use ($modelLists, $modelHttp, $searchKeys, &$webSearch, &$searchEach): array {
     /** @var ?string $built the list the search was built for */
@@ -221,7 +221,7 @@ $syncModuleProviders = static function () use ($providerRegistry, $mediaSettings
 };
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(5, $syncModuleProviders));
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(15, $syncModuleProviders));
-// spec: brief/models.md#списки-моделей-по-категориям — the lists of media work at once
+// spec: brief/models.md#когда-список-начинает-действовать — the lists of media work at once
 $mediaSettings->follow(static fn(string $kind): array => $modelLists->other($kind));
 $mediaPrefs = new \OpenCCK\App\Agent\Media\MediaPrefs(new \OpenCCK\Infrastructure\Repository\PostgresMediaPrefRepository($db), $mediaSettings);
 $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaPrefsTool($mediaPrefs));
@@ -231,7 +231,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Agents\MembersTool($members, $polic
     return $peerRepository?->keys() ?? [];
 }, $agentOwnerPrivateChat));
 $tools->register(new SetModelRoleTool($modelRoles, $providerPauses));
-// spec: brief/models.md#списки-моделей-по-категориям — the agent changes the lists of models at the owner's word
+// spec: brief/models.md#кто-меняет-списки — the agent changes the lists of models at the owner's word
 // spec: brief/models.md#каталог-провайдеров-для-агента — and reads what they are chosen from
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\ModelListTool($modelListEditor, new \OpenCCK\App\Agent\Model\ModelCatalogView($modelCatalog, $modelRoles->builtin(...), $providerPauses, $providerRegistry, static function () use ($modelLists): array {
     $placed = [];
@@ -265,7 +265,7 @@ if ($sandbox !== null && $checkpoints !== null) {
     $sshKeys = new \OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository($db);
     $tools->register($gitTool = new \OpenCCK\App\Agent\Tool\Sandbox\GitTool($sandbox, $sandbox, $vault, $agentSettings->toolTimeout, $sshKeys));
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\SshKeyTool($sandbox, $sandbox, $sshKeys, $vault));
-    // spec: brief/agent-loop.md#песочница — a file the agent made goes to the chat it was asked in
+    // spec: brief/agent-loop.md#файлы-между-ядром-песочницей-и-чатом — a file the agent made goes to the chat it was asked in
     // spec: brief/internet.md#между-агентами — in a task of another agent a file goes with the answer
     $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendFileTool($sandbox, $messenger, $conversations, $recipients, static function (int $runId, string $name, string $bytes) use (&$a2aServer): bool {
         return $a2aServer instanceof \OpenCCK\App\Peer\A2aServer && $a2aServer->answerFile($runId, $name, $bytes);
@@ -381,7 +381,7 @@ if ($sandbox !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaTool($sandbox, $mediaModels, $mediaPrefs, $videoService, $docsService));
     // spec: brief/models.md#генерация-речи — a speech in WAV becomes a voice message (Ogg/Opus) while media-video works
     $mediaModels->useOpus(static fn(string $wav, \Amp\Cancellation $c): ?string => $videoService->up() ? $videoService->audio($wav, 'ogg', $c) : null);
-    // spec: brief/models.md#категории-моделей — the image category: offered only while it has a model (asked at each request)
+    // spec: brief/models.md#генерация-картинок — the image category: offered only while it has a model (asked at each request)
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\ImageGenerateTool($sandbox, $mediaModels, $mediaSettings));
     // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — speech and video by the models of providers of MCP, while their
     //      category has one
@@ -390,7 +390,7 @@ if ($sandbox !== null) {
     // spec: brief/internet.md#монтаж-видео — video editing by the media-video module, while it runs; the limits are the module's
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\VideoEditTool($sandbox, $videoService,
         max(1, min(2000, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_MAX_MB') ?? 25))) * 1_000_000, $videoTimeout));
-    // spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — new docx, xlsx, pptx by the media-docs module, while it runs
+    // spec: brief/skills-mcp.md#как-сделано-вынесенные-модули — new docx, xlsx, pptx by the media-docs module, while it runs
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\DocumentsTool($sandbox, $docsService));
     // files that came in are kept MEDIA_INBOX_DAYS: once a day the older days' folders of inbox/ go
     $inboxCleaner = new \OpenCCK\App\Agent\Media\InboxCleaner($members, $policies, $sandbox, $mediaSettings, $logger);

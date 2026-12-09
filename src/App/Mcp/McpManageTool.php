@@ -30,7 +30,7 @@ final class McpManageTool implements Tool, GrantKeyed {
     private ?\Closure $entries = null;
 
     /**
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — an entry is written into the file of a context and
+     * spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — an entry is written into the file of a context and
      *       waits for its card
      *
      * @param \Closure(string, string, array<array-key, mixed>, \OpenCCK\Domain\Entity\Member): array{bool, string} $entries context, name, entry, who — whether it was written and the answer
@@ -42,7 +42,7 @@ final class McpManageTool implements Tool, GrantKeyed {
     private ?\OpenCCK\Domain\Repository\McpServerRepository $connections = null;
 
     /**
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — list shows the connections of this chat's context and,
+     * spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — list shows the connections of this chat's context and,
      *       to an owner, of the owners' one: the state and why one fails (a missing secret, an entry waiting for a card),
      *       so the agent tells the owner what to do instead of guessing
      */
@@ -69,7 +69,7 @@ final class McpManageTool implements Tool, GrantKeyed {
     private ?\Closure $removal = null;
 
     /**
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — an entry goes out of its file by the right it came in
+     * spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — an entry goes out of its file by the right it came in
      *
      * @param \Closure(string, string, \OpenCCK\Domain\Entity\Member): array{bool, string} $removal context, name, who — whether it was taken out and the answer
      */
@@ -133,7 +133,7 @@ final class McpManageTool implements Tool, GrantKeyed {
             return new ToolResult($answer, !$removed);
         }
         if (Args::string($args, 'action') === 'entry') {
-            // spec: brief/skills-mcp.md#устанавливаемые-mcp — a member writes an entry of an allowed MCP with their own secrets
+            // spec: brief/skills-mcp.md#одобрение-записи — a member writes an entry of an allowed MCP with their own secrets
             $entry = isset($args['entry']) && is_array($args['entry']) ? $args['entry'] : null;
             if ($this->entries === null || $entry === null) {
                 return ToolResult::error(t('tool.mcp_manage.entry_needed'));

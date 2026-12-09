@@ -24,8 +24,8 @@ use function Mercurius\I18n\t;
  * Handles one incoming message: checks who writes, answers commands, and hands everything else to the run scheduler.
  * It returns at once, so the chat queue is never held by a running task and /stop always gets through.
  *
- * spec: brief/participants.md#участники-люди-и-агенты — a visitor waits for the owner; a refused one is refused
- * spec: brief/agent-loop.md#подтверждения-и-запреты — control commands bypass a busy conversation
+ * spec: brief/participants.md#новый-посетитель — a visitor waits for the owner; a refused one is refused
+ * spec: brief/agent-loop.md#приостановленный-вызов-и-исход — control commands bypass a busy conversation
  */
 final class ChatService implements MessageHandler {
     // spec: brief/operations.md#язык-агента — the texts live in the mercurius-i18n catalogs; these are their keys
@@ -400,7 +400,7 @@ final class ChatService implements MessageHandler {
             $this->mirror->heard($message);
         }
         if (!$message->isPrivateChat && $this->groups !== null) {
-            // spec: brief/channels.md#группа — a group decides who is answered and when
+            // spec: brief/channels.md#на-что-агент-отвечает-и-когда-молчит — a group decides who is answered and when
             $routed = $this->groups->route($message);
             if ($routed === null) {
                 return;
@@ -883,7 +883,7 @@ final class ChatService implements MessageHandler {
         //      their files said, not by the message they answer (the header below quotes it), not by a forwarded text
         $own = $own !== null ? SecretMasker::mask($own) : (MessageMeta::forwarded($message) ? '' : $message->text);
         if ($message->isPrivateChat) {
-            // spec: brief/channels.md#группа — the agent sees what a message answers
+            // spec: brief/channels.md#разговор-группы — the agent sees what a message answers
             $header = MessageMeta::header($message, $this->botId, run: $this->runOfReply($message));
             if ($header !== '') {
                 $message = self::withText($message, $header . "\n" . $message->text);

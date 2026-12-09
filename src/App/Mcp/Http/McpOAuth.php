@@ -98,7 +98,7 @@ final class McpOAuth {
     /**
      * Whether the setting MCP_HTTP leaves the entrance on: on unless it says off.
      *
-     * spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — on by default
+     * spec: brief/network.md#включение-входа-mcp — on by default
      */
     public static function switchedOn(string $setting): bool {
         return strtolower(trim($setting)) !== 'off';

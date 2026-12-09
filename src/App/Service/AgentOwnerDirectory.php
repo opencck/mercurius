@@ -50,7 +50,7 @@ final class AgentOwnerDirectory {
     }
 
     /**
-     * spec: brief/connections.md#клиент-для-рабочего-стола — a client shows only what comes while it is open: a card for
+     * spec: brief/connections.md#вход-клиента-без-мессенджеров — a client shows only what comes while it is open: a card for
      *       an owner whose client is closed goes to the messenger they have, not into a chat nobody reads
      *
      * @param \Closure(string, int): bool $reach whether the owner is reachable in that channel right now

@@ -22,7 +22,7 @@ use function Mercurius\I18n\t;
  * state lives in files. Commands that act outside (git push, ssh, uploads) become irreversible with approvals.
  *
  * spec: brief/agent-loop.md#инструменты — run_command
- * spec: brief/agent-loop.md#песочница — each command independent, cwd as an argument
+ * spec: brief/agent-loop.md#исполнитель — each command independent, cwd as an argument
  * spec: brief/agent-loop.md#секреты-маскирование-и-вызовы-с-секретом — a secret goes into a command as a variable of
  *       its environment, never into its text; the call is a card with the secrets and the command, the output masked
  * ref: references/hermes-agent/tools/mcp_tool_config.py@e96221fa:L199-L246 (_build_safe_env) — a credential reaches a

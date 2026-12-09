@@ -68,7 +68,7 @@ final class McpInstallToolTest extends TestCase {
         self::assertSame('mcp-allow:template project:5', $manage->grantKey(['action' => 'allow', 'name' => 'template', 'context' => 'project:5']));
     }
 
-    /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the agent sees the state of the connections and why one fails */
+    /** spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — the agent sees the state of the connections and why one fails */
     public function testTheListShowsTheConnectionsOfThisContextAndOfTheAgentOwners(): void {
         $sandbox = new FakeSandbox();
         $manage = new \OpenCCK\App\Mcp\McpManageTool(new McpInstaller(new InMemoryMcpInstallRepository(), new McpSources($sandbox), $sandbox, static fn(): array => [], static fn(\OpenCCK\App\Mcp\McpEntry $e, string $c): \OpenCCK\App\Mcp\McpRendered => $e->render(static fn(): ?string => null), static fn(): string => ''));
@@ -88,7 +88,7 @@ final class McpInstallToolTest extends TestCase {
         self::assertStringNotContainsString('other', $listed, 'another member\'s connections are not shown');
     }
 
-    /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — an entry not written is an error, not data to read past */
+    /** spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — an entry not written is an error, not data to read past */
     public function testAnEntryNotWrittenIsAnError(): void {
         $sandbox = new FakeSandbox();
         $manage = new \OpenCCK\App\Mcp\McpManageTool(new McpInstaller(new InMemoryMcpInstallRepository(), new McpSources($sandbox), $sandbox, static fn(): array => [], static fn(\OpenCCK\App\Mcp\McpEntry $e, string $c): \OpenCCK\App\Mcp\McpRendered => $e->render(static fn(): ?string => null), static fn(): string => ''));
@@ -109,7 +109,7 @@ final class McpInstallToolTest extends TestCase {
         self::assertStringContainsString('member:1', $elsewhere->content);
     }
 
-    /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — an entry is taken out of its file, not uninstalled */
+    /** spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — an entry is taken out of its file, not uninstalled */
     public function testAnEntryIsTakenOutOfTheFileOfItsContext(): void {
         $sandbox = new FakeSandbox();
         $manage = new \OpenCCK\App\Mcp\McpManageTool(new McpInstaller(new InMemoryMcpInstallRepository(), new McpSources($sandbox), $sandbox, static fn(): array => [], static fn(\OpenCCK\App\Mcp\McpEntry $e, string $c): \OpenCCK\App\Mcp\McpRendered => $e->render(static fn(): ?string => null), static fn(): string => ''));

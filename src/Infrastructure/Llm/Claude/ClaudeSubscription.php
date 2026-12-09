@@ -23,7 +23,7 @@ use Throwable;
  * application never holds it; a token of `claude setup-token`, when the owner set one, goes with each request and is
  * kept by the service for that request only.
  *
- * spec: brief/models.md#claude-по-подписке
+ * spec: brief/models.md#сервис-claude-code-и-шлюз-допуска
  * spec: brief/models.md#вход-в-подписку-claude
  */
 final class ClaudeSubscription {

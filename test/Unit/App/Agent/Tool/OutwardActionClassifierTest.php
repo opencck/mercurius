@@ -95,15 +95,15 @@ final class OutwardActionClassifierTest extends TestCase {
     }
 
     /**
-     * A grep pattern is data, not a command: the names of outward programs in it act nowhere (found on D: a check of
-     * skills for dangerous lines was refused for the words in its own pattern).
+     * A grep pattern is data, not a command: the names of outward programs in it act nowhere (otherwise a check of
+     * skills for dangerous lines is refused for the words in its own pattern).
      */
     public function testAGrepPatternIsDataNotACommand(): void {
         $classifier = new OutwardActionClassifier();
         $check = 'for s in a b; do grep "^description" skills/$s/SKILL.md | python3 -c "import sys;print(len(sys.stdin.read()))"; done; grep -rnE "curl|wget|ssh|rm -rf|cat \\.env|token" skills/a';
         self::assertSame(DangerClass::Write, $classifier->classify($check)->danger);
         self::assertSame(DangerClass::Write, $classifier->classify("grep -n -e 'git push' notes.md")->danger);
-        // found on D: a backtick inside single quotes runs nothing, the word «git» in the text of sed is no push
+        // a backtick inside single quotes runs nothing, the word «git» in the text of sed is no push
         self::assertSame(DangerClass::Write, $classifier->classify("cd skills/python && sed -i 's/Файл `.env` не читай, в git не добавляй/Файл .env не выводи/' SKILL.md")->danger);
         self::assertSame(DangerClass::Irreversible, $classifier->classify("bash -c 'git push origin master'")->danger, 'code given to a shell still counts');
         self::assertSame(DangerClass::Irreversible, $classifier->classify("echo `git push`")->danger, 'a backtick outside quotes runs');

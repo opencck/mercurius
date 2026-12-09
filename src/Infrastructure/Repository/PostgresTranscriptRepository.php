@@ -38,7 +38,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
      * The reasoning kept with a turn: at most 64 KB, cut on a character; a cut one is still a reasoning, and Kimi only
      * needs it present.
      *
-     * spec: brief/models.md#kimi-ключ-api-и-подписка
+     * spec: brief/models.md#мышление-и-рассуждение-kimi
      */
     public static function reasoning(string $reasoning): string {
         return strlen($reasoning) > self::MAX_REASONING_BYTES ? mb_strcut($reasoning, 0, self::MAX_REASONING_BYTES, 'UTF-8') : $reasoning;
@@ -54,7 +54,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         try {
             $transaction->execute(
                 "INSERT INTO messages (conversation_id, run_id, role, content, tool_calls, reasoning) VALUES (?, ?, 'assistant', ?, ?::jsonb, ?)",
-                // spec: brief/models.md#kimi-ключ-api-и-подписка — only a turn with tool calls needs its reasoning back
+                // spec: brief/models.md#мышление-и-рассуждение-kimi — only a turn with tool calls needs its reasoning back
                 [$conversationId, $runId, $text, $toolCalls, $calls === [] || $reasoning === '' ? null : self::reasoning($reasoning)],
             );
             foreach ($calls as $call) {

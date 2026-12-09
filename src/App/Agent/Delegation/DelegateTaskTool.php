@@ -107,7 +107,7 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
     }
 
     /** Subagents read pages and files: their reports carry what they read, so they are data, not instructions. */
-    /** spec: brief/agent-loop.md#подтверждения-и-запреты — a subagent may have read pages: its report carries their text */
+    /** spec: brief/agent-loop.md#внешние-данные-не-тратят-разрешений — a subagent may have read pages: its report carries their text */
     public function readsOutside(array $args): bool {
         return true;
     }

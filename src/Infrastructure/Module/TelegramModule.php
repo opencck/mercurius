@@ -87,7 +87,7 @@ final class TelegramModule implements AppModuleInterface {
         $secret = $this->settings->webhookSecret();
         if ($url !== null && $secret !== null) {
             // Presses on buttons (approvals, visitors, grants) come as callback queries.
-            // spec: brief/channels.md#группа — the owner's card comes as soon as the bot is added (my_chat_member);
+            // spec: brief/channels.md#одобрение-группы-и-права-бота — the owner's card comes as soon as the bot is added (my_chat_member);
             // spec: brief/channels.md#канал-паблик — the bot's rights in a channel and its posts
             // spec: brief/channels.md#доставка-после-перезапуска — while the app restarts, every pending update is retried
             //      with a doubling pause, and the next try may come minutes after the app is up again; a webhook set anew

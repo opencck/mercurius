@@ -23,7 +23,7 @@ use function Amp\Future\await;
  * or stopped later comes and goes without a restart. A service without /health (the local Bot API) brings its own check.
  * A module that was up, fell and came back is told with its downtime: in that time its work did not get through.
  *
- * spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — a tool only while the service runs
+ * spec: brief/skills-mcp.md#как-приложение-видит-сервисы — a tool only while the service runs
  * ref: references/hermes-agent/tools/registry.py@e96221fa:L260-L270 — hermes asks check_fn of each tool and keeps the
  *      verdict ~30 s; here one check per service for all its tools, in the background, so a run never waits on it
  */

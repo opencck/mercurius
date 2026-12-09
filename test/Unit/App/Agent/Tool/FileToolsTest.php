@@ -65,7 +65,7 @@ final class FileToolsTest extends TestCase {
         self::assertSame(['list 7 . 1'], $this->sandbox->calls);
     }
 
-    /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the file is checked when it is written and read at once */
+    /** spec: brief/skills-mcp.md#проверка-записи — the file is checked when it is written and read at once */
     public function testAnMcpFileIsCheckedWhenWrittenAndReadAtOnce(): void {
         /** @var \ArrayObject<int, array{int, string}> $changed */
         $changed = new \ArrayObject();

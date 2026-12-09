@@ -10,7 +10,7 @@ use OpenCCK\App\Mcp\McpFile;
 use PHPUnit\Framework\TestCase;
 
 /**
- * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
+ * spec: brief/skills-mcp.md#формат-файла
  */
 final class McpFileTest extends TestCase {
     public function testTheFourKindsOfEntriesAreRead(): void {
@@ -93,7 +93,7 @@ final class McpFileTest extends TestCase {
     }
 
     /**
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the check of an entry, at writing and at reading
+     * spec: brief/skills-mcp.md#проверка-записи — the check of an entry, at writing and at reading
      */
     public function testTheGuardRefusesShellsThatReachOutOrPersist(): void {
         $guard = new McpEntryGuard();

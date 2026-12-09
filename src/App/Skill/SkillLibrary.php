@@ -36,7 +36,7 @@ use function Mercurius\I18n\t;
 final class SkillLibrary {
     /** spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the layout of skills */
     public const MINE = '.mercurius/skills';
-    /** where the member's skills were before 2026-11-19; SkillFolders moves them */
+    /** where the member's skills were in the old layout; SkillFolders moves them */
     public const LEGACY_MINE = 'skills';
     /** the holder of the owners' area: the global skills lie in its root */
     public const AGENT_OWNERS = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::AGENT_OWNERS_AREA;

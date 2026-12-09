@@ -308,7 +308,7 @@ final class McpOAuthTest extends TestCase {
     }
 
     public function testTheEntranceIsOnUnlessTurnedOff(): void {
-        // spec: brief/network.md#вход-mcp-по-http-oauth-с-подписью-ключом — on by default, MCP_HTTP=off turns it off
+        // spec: brief/network.md#включение-входа-mcp — on by default, MCP_HTTP=off turns it off
         self::assertTrue(McpOAuth::switchedOn(''));
         self::assertTrue(McpOAuth::switchedOn('on'));
         self::assertFalse(McpOAuth::switchedOn('off'));

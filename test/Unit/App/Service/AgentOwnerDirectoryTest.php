@@ -66,7 +66,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
         self::assertSame(['ws:p' . $agentOwner->id], $directory->chatIds());
     }
 
-    /** spec: brief/connections.md#клиент-для-рабочего-стола — cards follow the owner to the desktop client they wrote from last */
+    /** spec: brief/connections.md#вход-клиента-без-мессенджеров — cards follow the owner to the desktop client they wrote from last */
     public function testCardsGoToTheDesktopClientTheAgentOwnerWroteFromLast(): void {
         \OpenCCK\App\Service\HomeMessenger::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();
@@ -82,7 +82,7 @@ final class AgentOwnerDirectoryTest extends AsyncTestCase {
         self::assertTrue($directory->isAgentOwnerAccount('p' . $agentOwner->id), 'and a press from there is the owner\'s');
     }
 
-    /** spec: brief/connections.md#клиент-для-рабочего-стола — a client that is closed shows no card: it goes to the messenger */
+    /** spec: brief/connections.md#вход-клиента-без-мессенджеров — a client that is closed shows no card: it goes to the messenger */
     public function testACardSkipsAClientThatIsClosedButStaysWhenThereIsNothingElse(): void {
         \OpenCCK\App\Service\HomeMessenger::usePrefixes(['ws' => 'ws:']);
         $members = new InMemoryMemberRepository();

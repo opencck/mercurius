@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Entity;
 /**
  * The type of a member: a person or another agent.
  *
- * spec: brief/participants.md#участники-люди-и-агенты
+ * spec: brief/participants.md#кто-такой-участник
  */
 enum MemberType: string {
     case Human = 'human';

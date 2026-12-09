@@ -34,7 +34,7 @@ final class ToolRegistry {
     /**
      * Tools of module services are offered only while their service is up.
      *
-     * spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы
+     * spec: brief/skills-mcp.md#как-приложение-видит-сервисы
      * @param \Closure(string): bool $up
      */
     public function withServices(\Closure $up): void {
@@ -190,7 +190,7 @@ final class ToolRegistry {
             $why[] = 'service:' . $tool->service();
         }
         if ($tool instanceof Available && !$tool->available()) {
-            // spec: brief/models.md#категории-моделей — a tool of an empty category is not offered
+            // spec: brief/models.md#пустая-категория-и-провайдер-модели — a tool of an empty category is not offered
             $why[] = 'model';
         }
         return $why;

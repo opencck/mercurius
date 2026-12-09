@@ -20,7 +20,7 @@ use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
 
 /**
- * spec: brief/channels.md#группа — the owner sees the groups with what the bot may do there, and asks a group again:
+ * spec: brief/channels.md#одобрение-группы-и-права-бота — the owner sees the groups with what the bot may do there, and asks a group again:
  * the decision is forgotten and a new card comes
  */
 final class GroupsToolTest extends AsyncTestCase {

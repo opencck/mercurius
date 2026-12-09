@@ -98,7 +98,7 @@ $runQueue = new RunQueue(
 );
 $runQueue->useApprovals($approvals);
 $runQueue->useBackground($background);
-// spec: brief/models.md#списки-моделей-по-категориям — an open conversation leaves a model the owner took off the lists
+// spec: brief/models.md#беседа-после-смены-списков — an open conversation leaves a model the owner took off the lists
 $runQueue->useModelLists(static function (string $model) use ($modelRoles): bool {
     try {
         return $modelRoles->allowedText(\OpenCCK\Domain\Agent\ModelRef::parse($model));
@@ -297,7 +297,7 @@ $sleepAuto = static function () use ($settingsService): array {
 $memoryCards->useAlways(static function (\OpenCCK\Domain\Entity\Member $agentOwner, string $kind) use ($settingsService, $sleepAuto): void {
     $settingsService->set($agentOwner, 'MEMORY_SLEEP_AUTO', implode(',', array_values(array_unique([...$sleepAuto(), $kind]))));
 });
-// spec: brief/models.md#списки-моделей-по-категориям — sleep runs while the owner lists a model for it, read at each pass
+// spec: brief/models.md#пустая-категория-и-модели-по-умолчанию — sleep runs while the owner lists a model for it, read at each pass
 $sleepModels = static function () use ($settingsService): array {
     $list = $settingsService->current('MEMORY_SLEEP_MODELS') ?? '';
     return array_values(array_filter(array_map('trim', explode(',', $list)), static fn(string $m): bool => $m !== ''));

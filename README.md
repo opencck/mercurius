@@ -4,32 +4,32 @@
 
 Mercurius is an autonomous personal agent. You run it on your own server with Docker Compose and talk to it through a Telegram bot. It is meant to help with any kind of work: searching the web, working with servers over SSH, writing code and running software projects, planning, research and testing.
 
-**Status:** runs on the owner's server and on four test instances. The development and the finishing work after a review and a security audit are done; their outcome, the decisions and what still waits for the owner are in [`brief/history.md`](brief/history.md) (in Russian).
+**Status:** runs on the agent owner's server and on four test instances. The development and the finishing work after a review and a security audit are done; their outcome, the decisions and what still waits for the agent owner are in [`brief/history.md`](brief/history.md) (in Russian).
 
 ## What works now
 
 - **Telegram:** webhook or long polling, streamed answers, Markdown, long messages split up, files and buttons. The agent sees message numbers, the message a reply answers and the run that wrote its own messages.
 - **Agent loop:** tools, limits on turns, tokens and time enforced in code, runs that survive a restart, context compaction, model roles chosen per request (OpenRouter and the OpenAI API).
-- **Approvals:** irreversible actions (`git push`, `ssh`, uploads, non-GET HTTP, posts in a channel, a request carrying a secret) wait for the owner's card; "allow always" saves a grant for that exact action and target.
+- **Approvals:** irreversible actions (`git push`, `ssh`, uploads, non-GET HTTP, posts in a channel, a request carrying a secret) wait for the agent owner's card; "allow always" saves a grant for that exact action and target.
 - **Members:** visitors wait for the decision of the agent owner (also visitors seen in a group); each member has their own tools, limits, projects and memory.
 - **Memory:** layers of facts with sources, search by meaning, `/memory`, `/forget`, nightly consolidation.
 - **Servers:** a vault of secrets, a registry of servers, SSH with a command policy and a log, routes through VLESS.
 - **Internet:** web search through SearXNG, Brave, Tavily or a model with web search; reading pages and documents; a browser in its own container.
-- **Skills and MCP:** a skill catalog with versions and the owner's approval; ordinary `SKILL.md` skills of other agents imported from GitHub or an archive with their files; MCP servers over HTTP and stdio in the sandbox, installed by the agent from a repository or an archive, each run by an entry of `.mcp.json` the owner approved, with secrets by name; SSH and mail (IMAP/SMTP) as MCPs that ship with it.
-- **Scheduler and projects:** jobs by a schedule or a signed webhook, quiet hours; projects with a card, a folder, skills and jobs.
-- **Groups:** work in groups the owner approves (on mention or freely); a forum where each topic is a project; posts in a channel through the owner's card.
+- **Skills and MCP:** a skill catalog with versions and the agent owner's approval; ordinary `SKILL.md` skills of other agents imported from GitHub or an archive with their files; MCP servers over HTTP and stdio in the sandbox, installed by the agent from a repository or an archive, each run by an entry of `.mcp.json` the agent owner approved, with secrets by name; SSH and mail (IMAP/SMTP) as MCPs that ship with it.
+- **Scheduler and projects:** jobs by a schedule or a signed webhook, quiet hours; projects with a brief, a folder, skills and jobs.
+- **Groups:** work in groups the agent owner approves (on mention or freely); a forum where each topic is a project; posts in a channel through the agent owner's card.
 - **Delegation:** subagents with a clean context and their own rights (read or write), a model per part, a reviewer for costly parts, background work.
 - **Reasoning effort and quotas:** reasoning effort by model role (`LLM_<ROLE>_REASONING_EFFORT`), overridden in a context with `/effort`; the agent sets the reasoning effort of a delegated part itself. What is left on the subscriptions and keys (OpenRouter, Kimi, Claude, Antigravity, ChatGPT) — for the agent and in `/usage`; a model outside the plan of a subscription is passed over for a while.
 - **Agent network:** Mercurius instances give each other tasks over A2A, known by their keys: a call that waits for the answer, parts given to several peers and merged, cancelling, deadlines, the spend carried along the chain.
-- **Shared models:** the owner shares the models of a provider with a peer or a role (`/peer share`, or the agent with the owner's confirmation); the taker sees them as the provider `peer-<peer>` and pays nothing, the sharer pays and holds it with a limit per day, week or month. Aliases hide the real names; images, speech and video go too; the spend at the peer shows in `/usage` and the trace.
-- **WebSocket API:** a second channel: `GET /api/ws` with `Authorization: Bearer <key>`; the agent owner issues keys to members with `/apikey new <member>`; JSON frames of messages, buttons and files.
-- **Self-improvement:** the agent reviews its own traces, proposes notes to its prompt and changes of model roles; a change passes the evaluation set and the owner's card, and can be rolled back (`/prompt`, `/models`, `/proposals`).
+- **Shared models:** the agent owner shares the models of a provider with a peer or a role (`/peer share`, or the agent with the agent owner's confirmation); the taker sees them as the provider `peer-<peer>` and pays nothing, the sharer pays and holds it with a limit per day, week or month. Aliases hide the real names; images, speech and video go too; the spend at the peer shows in `/usage` and the trace.
+- **WebSocket API:** one more messenger: `GET /api/ws` with `Authorization: Bearer <key>`; the agent owner issues keys to members with `/apikey new <member>`; JSON frames of messages, buttons and files.
+- **Self-improvement:** the agent reviews its own traces, proposes notes to its prompt and changes of model roles; a change passes the evaluation set and the agent owner's card, and can be rolled back (`/prompt`, `/models`, `/proposals`).
 - **Export and import:** `/export <password>` packs the whole agent (database, data, member folders, settings) into an archive sealed by the password; `/import` replaces an agent with an archive, or takes only its memory or its skills.
 - **Operation:** settings in the dialog (`/settings`, `/set`, `/restart`), the agent's language (`AGENT_LANGUAGE`, Russian by default), traces and spend, Prometheus metrics, backup and restore (`bin/backup.sh`, `bin/restore.sh`), update with one command (`bin/update.sh`), a health check (`/doctor`), an evaluation set.
 
 ## Planned
 
-Global skills of the agent in the owners' folder; MCPs from private repositories over SSH; OAuth sign-in to external MCP servers. Open questions are in [`brief/decisions.md`](brief/decisions.md).
+Global skills of the agent in the agent owners' shared folder; MCPs from private repositories over SSH; OAuth sign-in to external MCP servers. Open questions are in [`brief/decisions.md`](brief/decisions.md).
 
 ## Running it
 
@@ -49,7 +49,7 @@ API.
 3. `chmod 1777 storage/app storage/browser storage/whisper` — the containers write there as their own users. Then
    `docker compose up -d --build`. The app applies database migrations at start; `docker compose ps` shows `app`,
    `postgres` and `sandbox` as `healthy`.
-4. Write to your bot. `/start` lists the commands; `/doctor` checks the installation (keys, migrations, sandbox,
+4. Write to your bot. `/start` lists the commands; `/doctor` checks the instance (keys, migrations, sandbox,
    services, webhook, disk) and says what to fix.
 
 ### Delivery modules
@@ -63,7 +63,7 @@ compose profile, off by default. Turn one on with its submodule, a profile in `C
 | [`mercurius-browser`](https://github.com/opencck/mercurius-browser) | `services/browser` | `browser` | `BROWSER_TOKEN` | Chromium: pages, clicks, scripts, screenshots |
 | [`mercurius-media-video`](https://github.com/opencck/mercurius-media-video) | `services/media-video` | `media-video` | `MEDIA_VIDEO_TOKEN` | frames and sound of a video for models that do not watch video |
 | [`mercurius-media-docs`](https://github.com/opencck/mercurius-media-docs) | `services/media-docs` | `media-docs` | `MEDIA_DOCS_TOKEN` | the text of office documents and PDF; new docx, xlsx, pptx |
-| [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`, `CLAUDE_CODE_UID`, `CLAUDE_CODE_GID` | Claude by the owner's subscription through the official Claude Code: models `claude:<model>`. Sign in with `/claude login` in the owner's private chat (or set `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`), then put the models into the category lists. Paid use beyond the plan is refused unless `CLAUDE_CODE_EXTRA_USAGE` allows it |
+| [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`, `CLAUDE_CODE_UID`, `CLAUDE_CODE_GID` | Claude by the agent owner's subscription through the official Claude Code: models `claude:<model>`. Sign in with `/claude login` in the agent owner's private chat (or set `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`), then put the models into the category lists. Paid use beyond the plan is refused unless `CLAUDE_CODE_EXTRA_USAGE` allows it |
 | [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | speech to text on this host (faster-whisper); the profile and the token are enough: while the service answers and no speech model is named, speech is recognised by it |
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | a built-in skill: how the agent keeps a member's `MEMORY.md` within its limit |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | a built-in skill: the template of the summary written when a conversation is compacted |
@@ -135,11 +135,11 @@ Components useful outside Mercurius live in their own repositories and are inclu
 |------------|---------|
 | [`mercurius-llm`](https://github.com/opencck/mercurius-llm) | A unified interface for calling large language models: messages, tools, streaming, token and cost accounting, errors and retries. |
 | [`mercurius-connectors`](https://github.com/opencck/mercurius-connectors) | Outbound connection routes as an Amp `SocketConnector` factory: direct, HTTP CONNECT proxy, SOCKS5, VLESS (via `amphp/vless`) and chains of them. |
-| [`mercurius-messenger`](https://github.com/opencck/mercurius-messenger) | A unified messaging channel interface with a normalized message model, and a Telegram Bot API adapter (webhook and long polling, groups, forum topics, channel posts). |
+| [`mercurius-messenger`](https://github.com/opencck/mercurius-messenger) | A unified messenger interface with a normalized message model, and a Telegram Bot API adapter (webhook and long polling, groups, forum topics, channel posts). |
 | [`mercurius-search`](https://github.com/opencck/mercurius-search) | Web search behind one interface: SearXNG, Brave, Tavily and a model with web search, with fallback and a cache. |
 | [`mercurius-i18n`](https://github.com/opencck/mercurius-i18n) | The texts of the agent in Russian and English: a translator, catalogs, plural forms and a parity check. |
 | [`mercurius-mcp-client`](https://github.com/opencck/mercurius-mcp-client) | An MCP client: JSON-RPC over Streamable HTTP, tools and resources by pages, files in tool results. |
-| [`mercurius-memory`](https://github.com/opencck/mercurius-memory) | Memory for agents: facts with versions and provenance, recall by keys and HRR vectors, proposals the owner decides, a core layer, nightly consolidation; PostgreSQL and in-memory stores with their migrations. |
+| [`mercurius-memory`](https://github.com/opencck/mercurius-memory) | Memory for agents: facts with versions and provenance, recall by keys and HRR vectors, proposals the agent owner decides, a core layer, nightly consolidation; PostgreSQL and in-memory stores with their migrations. |
 | [`mercurius-todo`](https://github.com/opencck/mercurius-todo) | The todo list of a conversation: items with statuses and subtasks, replace or merge by id, the items still to do, stores in memory and on PostgreSQL. |
 | [`mercurius-peer`](https://github.com/opencck/mercurius-peer) | Agent-to-agent over A2A: P-256 keys and signatures, a client (a card that proves its key, tasks, cancelling, files, the models of a peer), a WebSocket with a handshake of keys. |
 

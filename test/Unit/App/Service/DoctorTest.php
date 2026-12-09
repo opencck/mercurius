@@ -122,7 +122,7 @@ final class DoctorTest extends AsyncTestCase {
     }
 
     public function testKeysOfKimiAreNamedAndASwappedOneIsCaught(): void {
-        // spec: brief/models.md#kimi-ключ-api-и-подписка — keys of the platform and of the subscription do not mix
+        // spec: brief/models.md#проверка-ключей-и-состояние-kimi — keys of the platform and of the subscription do not mix
         $right = self::results(['KIMI_CODE_API_KEY' => 'sk-kimi-abc']);
         $swapped = self::results(['MOONSHOT_API_KEY' => 'sk-kimi-abc', 'KIMI_CODE_API_KEY' => 'sk-platform']);
 

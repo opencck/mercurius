@@ -12,7 +12,7 @@ use function Mercurius\I18n\t;
  * for one that does not exist.
  *
  * spec: brief/agent-loop.md#знания-агента-о-себе — the state is counted at the call
- * spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы — a module is switched on in .env by its profile and token
+ * spec: brief/skills-mcp.md#сервис-профиль-и-инструмент — a module is switched on in .env by its profile and token
  */
 final class ServiceReport {
     /** the modules of an installation: name (the compose profile) => the variable of .env with its token */
@@ -20,7 +20,7 @@ final class ServiceReport {
         'browser' => 'BROWSER_TOKEN',
         'media-video' => 'MEDIA_VIDEO_TOKEN',
         'media-docs' => 'MEDIA_DOCS_TOKEN',
-        // spec: brief/models.md#claude-по-подписке — Claude by the owner's subscription
+        // spec: brief/models.md#сервис-claude-code-и-шлюз-допуска — Claude by the owner's subscription
         'claude-code' => 'CLAUDE_CODE_TOKEN',
         // spec: brief/models.md#google-по-подписке — models of the owner's Google Antigravity plan
         'antigravity' => 'ANTIGRAVITY_TOKEN',

@@ -385,7 +385,7 @@ final class McpManager {
      * Takes a connection's tools out and puts it into a state with why, without removing it: an entry changed and waits
      * for approval, or cannot run.
      *
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — a new or changed entry gives no tools until approved
+     * spec: brief/skills-mcp.md#одобрение-записи — a new or changed entry gives no tools until approved
      */
     public function hold(string $context, string $name, string $state, string $reason): void {
         $key = $context . '|' . $name;
@@ -634,7 +634,7 @@ final class McpManager {
 
     /** @return int how many tools were registered */
     private function sync(McpConnection $server, bool $approve, Cancellation $cancellation): int {
-        // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — a connection of a context with a file is called only
+        // spec: brief/skills-mcp.md#как-сделано-чтение-файла-и-одобрение — a connection of a context with a file is called only
         //       by the address of its approved entry; nothing else of it reaches the network or starts a command
         if (!$approve && $server->approvedHash === null && $server->context !== '' && $this->filed !== null && ($this->filed)($server->context)) {
             throw new DomainException(sprintf(t('mcp.mcp_manager.not_approved'), $server->name));

@@ -143,13 +143,13 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
     public function grantKey(array $args): ?string {
         $secrets = self::secrets($args);
         if ($secrets !== []) {
-            // spec: brief/servers.md#серверы-и-сеть — a grant binds the secrets to one host, as hermes binds a credential to hosts
+            // spec: brief/servers.md#секрет-в-http-запросе — a grant binds the secrets to one host, as hermes binds a credential to hosts
             $host = parse_url(Args::string($args, 'url') ?? '', PHP_URL_HOST);
             return is_string($host) && $host !== '' ? sprintf('http-secret:%s %s', implode(',', $secrets), strtolower($host)) : null;
         }
         $method = self::method($args);
         if (in_array($method, ['GET', 'HEAD'], true)) {
-            // spec: brief/agent-loop.md#подтверждения-и-запреты — reading an internal address is granted per host
+            // spec: brief/agent-loop.md#владелец-агента-решает-обо-всём — reading an internal address is granted per host
             $internal = $this->internalHost($args);
             return $internal === null ? null : 'addr:' . $internal;
         }

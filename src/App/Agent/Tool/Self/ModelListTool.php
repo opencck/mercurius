@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
  *
  * It also reads what the lists are chosen from: the providers the agent has and the catalog of each.
  *
- * spec: brief/models.md#списки-моделей-по-категориям
+ * spec: brief/models.md#кто-меняет-списки
  * spec: brief/models.md#каталог-провайдеров-для-агента
  */
 final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant {

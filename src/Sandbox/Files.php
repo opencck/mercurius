@@ -13,7 +13,7 @@ use function Mercurius\I18n\t;
  * File operations as the member's user: the kernel enforces the home boundary (homes are 0700), so a symlink
  * to another home or a root-only file fails like it would for the member. Only the size check runs as root.
  *
- * spec: brief/agent-loop.md#песочница — paths only inside the member's home; size checked before writing
+ * spec: brief/agent-loop.md#исполнитель — paths only inside the member's home; size checked before writing
  */
 final class Files implements FileStore {
     private const LIST_LIMIT = 500;
@@ -21,7 +21,7 @@ final class Files implements FileStore {
     public const FETCH_MAX = 25_000_000;
     /**
      * Head and tail of the output a read keeps: together they hold the base64 of FETCH_MAX. A window of 4 MB + 4 MB
-     * cut the middle out of a 7.8 MB video and the base64 came back broken (found on F).
+     * would cut the middle out of a 7.8 MB video, and its base64 would come back broken.
      */
     public const READ_WINDOW = 16_700_000;
     // Below the read window, so a file read for replace always comes back whole.
@@ -62,7 +62,7 @@ final class Files implements FileStore {
     /**
      * The whole file as bytes, read as the member: the shell gives it in base64 so binary files come whole.
      *
-     * spec: brief/agent-loop.md#песочница — a file the agent made goes to the chat
+     * spec: brief/agent-loop.md#файлы-между-ядром-песочницей-и-чатом — a file the agent made goes to the chat
      */
     public function fetch(int $memberId, SandboxLimits $limits, string $path, int $maxBytes): string {
         $file = $this->workspace->resolve($memberId, $path);

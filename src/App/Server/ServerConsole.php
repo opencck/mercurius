@@ -85,7 +85,7 @@ final class ServerConsole {
 
     /**
      * @param bool $approved the owner allowed this very call (a card or a saved grant): only then a command of the "never"
-     *                       list runs — spec: brief/agent-loop.md#подтверждения-и-запреты, the owner decides even about those
+     *                       list runs — spec: brief/agent-loop.md#владелец-агента-решает-обо-всём, the owner decides even about those
      * @param string|null $context the context of the run: its entries first, then the caller's own
      * @param string|null $stdin what the command reads: data, never a reason to classify it otherwise
      * @return array{bool, string} success and the text for the model (already masked)

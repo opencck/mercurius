@@ -28,7 +28,7 @@ final class McpConnection implements \Mercurius\Mcp\McpEndpoint {
      * The name of an entry and of an install: lower-case letters, digits, `_` and `-`, as repositories and packages
      * of MCP servers are named. It becomes a part of a path and of tool names, where all of these are allowed.
      *
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи
+     * spec: brief/skills-mcp.md#формат-файла
      */
     public const NAME_PATTERN = '~^[a-z0-9][a-z0-9_-]{0,23}$~';
 

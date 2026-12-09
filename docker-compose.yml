@@ -75,7 +75,7 @@ services:
   # Optional module media-video (COMPOSE_PROFILES=media-video, MEDIA_VIDEO_TOKEN): ffmpeg behind a small API, the frames
   # and the sound of a video for the media tool when no video model is set, and video editing (the tool video_edit).
   # Its own repository, a submodule.
-  # spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы
+  # spec: brief/skills-mcp.md#состав-модулей-поставки
   media-video:
     profiles: ["media-video"]
     build:
@@ -106,7 +106,7 @@ services:
   # Optional module claude-code (COMPOSE_PROFILES=claude-code, CLAUDE_CODE_TOKEN, CLAUDE_CODE_URL): Claude by the owner's
   # subscription — the official Claude Code as a one-shot client of a model call. Its own repository, a submodule. The
   # sign-in of the CLI lives in storage/claude-code; the container runs as CLAUDE_CODE_UID so that folder stays 700.
-  # spec: brief/models.md#claude-по-подписке
+  # spec: brief/models.md#сервис-claude-code-и-шлюз-допуска
   claude-code:
     profiles: ["claude-code"]
     build:
@@ -186,7 +186,7 @@ services:
   # speech to text on this host, faster-whisper behind an OpenAI-compatible /v1/audio/transcriptions — voice messages
   # go to no provider and spend no tokens. The model is downloaded once to storage/whisper. The profile and the token
   # are all it takes: while the module answers and MEDIA_SPEECH_MODELS is empty, the agent recognises speech by it.
-  # spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы
+  # spec: brief/skills-mcp.md#состав-модулей-поставки
   whisper:
     profiles: ["whisper"]
     build:
@@ -254,7 +254,7 @@ services:
       - internal
   # Optional module media-docs (COMPOSE_PROFILES=media-docs, MEDIA_DOCS_TOKEN): the text of office documents and PDF,
   # and new docx, xlsx, pptx; each file is parsed in a child process with limits. Its own repository, a submodule.
-  # spec: brief/skills-mcp.md#модули-сервисы-mcp-и-скиллы
+  # spec: brief/skills-mcp.md#состав-модулей-поставки
   media-docs:
     profiles: ["media-docs"]
     build:
@@ -405,7 +405,7 @@ services:
 
   # Sandbox: commands and files of the agent, one Unix user per participant. No core secrets, no database,
   # no web network; root with a minimal capability set, every operation runs as the participant.
-  # spec: brief/agent-loop.md#песочница
+  # spec: brief/agent-loop.md#контейнер-и-сеть-песочницы
   sandbox:
     build:
       context: .
@@ -428,7 +428,7 @@ services:
       - DAC_OVERRIDE
       - FOWNER
       - KILL
-      # spec: brief/agent-loop.md#песочница — /proc is remounted with hidepid at start: participants do not
+      # spec: brief/agent-loop.md#mcp-в-песочнице-и-скрытые-процессы — /proc is remounted with hidepid at start: members do not
       # see each other's processes; commands run without capabilities (setpriv, no-new-privileges)
       - SYS_ADMIN
     security_opt:
@@ -498,7 +498,7 @@ services:
       - DAC_OVERRIDE
       - FOWNER
       - KILL
-      # spec: brief/agent-loop.md#песочница — /proc is remounted with hidepid at start: participants do not
+      # spec: brief/agent-loop.md#mcp-в-песочнице-и-скрытые-процессы — /proc is remounted with hidepid at start: members do not
       # see each other's processes; commands run without capabilities (setpriv, no-new-privileges)
       - SYS_ADMIN
     security_opt:
@@ -514,7 +514,7 @@ networks:
   # The app and the browser only.
   browser:
   # A fixed subnet. The sandbox may reach the host and the LAN (owner's decision): no firewall rule is set for it.
-  # spec: brief/agent-loop.md#песочница
+  # spec: brief/agent-loop.md#контейнер-и-сеть-песочницы
   sandbox:
     ipam:
       config:

@@ -14,7 +14,7 @@ use OpenCCK\Domain\Agent\ProviderProfile;
  * own models (OpenAI-compatible), which kinds are processed at once, and the thresholds.
  *
  * spec: brief/internet.md#модели-вложений — models are not set by default; a reference like a text model's, plus custom:
- * spec: brief/models.md#категории-моделей — a category is a list of models, or none
+ * spec: brief/models.md#пустая-категория-и-провайдер-модели — a category is a list of models, or none
  */
 final class MediaSettings {
     public const KINDS = ['vision', 'video', 'speech', 'image'];
@@ -176,7 +176,7 @@ final class MediaSettings {
      * From here on the lists of models are read at each use: a model the owner names in the dialog works without a
      * restart. A name the kind cannot use is left out, so one slip does not take the whole category away.
      *
-     * spec: brief/models.md#списки-моделей-по-категориям — the lists of media work at once
+     * spec: brief/models.md#когда-список-начинает-действовать — the lists of media work at once
      *
      * @param \Closure(string): list<string> $now the kind => its list now
      */

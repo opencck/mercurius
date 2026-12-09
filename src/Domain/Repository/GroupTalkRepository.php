@@ -22,7 +22,7 @@ interface GroupTalkRepository {
     /**
      * The latest line of this author reached the agent as a turn of their conversation there.
      *
-     * spec: brief/channels.md#группа — the talk is what was said without asking the agent
+     * spec: brief/channels.md#разговор-группы — the talk is what was said without asking the agent
      */
     public function delivered(string $messenger, string $chatId, string $threadId, string $userId): void;
 

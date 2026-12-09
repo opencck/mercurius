@@ -13,7 +13,7 @@ use function Mercurius\I18n\t;
  * What the agent knows about a message besides its text: its number, the forum topic, and the message it answers
  * (author and a piece of its text). The owner asked "which message am I replying to?" and the agent could not tell.
  *
- * spec: brief/channels.md#группа — the agent sees where and to what a message answers
+ * spec: brief/channels.md#разговор-группы — the agent sees where and to what a message answers
  * spec: brief/channels.md#входящее-сообщение-без-сырых-полей — read from the fields the channel normalized, not the raw update
  * ref: references/hermes-agent/gateway/inbound_reply_context.py@e96221fa:L60-L81 (reply_pointer) — the whole replied-to
  * text, not a preview, and "your previous message" for a reply to the agent; it goes into the turn's message, never the

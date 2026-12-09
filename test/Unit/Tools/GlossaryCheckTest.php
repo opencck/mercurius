@@ -67,6 +67,13 @@ final class GlossaryCheckTest extends TestCase {
         self::assertSame([3 => 1, 4 => 1], GlossaryCheck::matches($rule, $text));
     }
 
+    public function testAQualifierOnTheNextLineCounts(): void {
+        $rule = GlossaryCheck::rules(self::GLOSSARY)[0];
+        $text = "не выше политики владельца\nпроекта; владелец\nменяет";
+
+        self::assertSame([2 => 1], GlossaryCheck::matches($rule, $text));
+    }
+
     public function testEveryOccurrenceOnALineIsCounted(): void {
         $rule = GlossaryCheck::rules(self::GLOSSARY)[1];
 
@@ -79,6 +86,8 @@ final class GlossaryCheckTest extends TestCase {
         self::assertSame('spec', GlossaryCheck::scope('packages/peer/BRIEF.md'));
         self::assertSame('spec', GlossaryCheck::scope('services/web/README.ru.md'));
         self::assertSame('spec', GlossaryCheck::scope('CLAUDE.md'));
+        self::assertSame('journal', GlossaryCheck::scope('brief/history.md'));
+        self::assertSame('journal', GlossaryCheck::scope('packages/README.md'));
         self::assertSame('ru', GlossaryCheck::scope('packages/i18n/lang/ru.php'));
         self::assertSame('en', GlossaryCheck::scope('packages/i18n/lang/en.php'));
         self::assertNull(GlossaryCheck::scope('packages/i18n/lang/zh.php'));
@@ -93,6 +102,7 @@ final class GlossaryCheckTest extends TestCase {
             'packages/memory/migrations/0016_memory_facts.sql', 'docs/notes/hermes-agent.md', 'references/x/a.php',
             'vendor/a/b.php', 'clients/desktop/node_modules/x/index.js', 'plans/x.md', 'ROADMAP_REFACTORING.md',
             'graphify-out/GRAPH_REPORT.md', '.claude/skills/x/SKILL.md', 'composer.lock', 'test/Unit/Tools/GlossaryCheckTest.php',
+            'test/Integration/UpgradeTest.php',
         ] as $path) {
             self::assertNull(GlossaryCheck::scope($path), $path);
         }
@@ -105,7 +115,7 @@ final class GlossaryCheckTest extends TestCase {
     }
 
     public function testAClassInForceMustExistAndPointToTheSpecification(): void {
-        $classes = ['Member' => "/**\n * A participant.\n *\n * spec: brief/participants.md#участники-люди-и-агенты — who writes\n */", 'MemberKind' => '/** Human or agent. */'];
+        $classes = ['Member' => "/**\n * A participant.\n *\n * spec: brief/participants.md#кто-такой-участник — who writes\n */", 'MemberKind' => '/** Human or agent. */'];
 
         self::assertSame(
             ['Л-7: no class MemberType'],

@@ -135,7 +135,7 @@ final class Vault {
     /**
      * The value an entry of .mcp.json gets by a name, from the narrowest layer of its context that has it: the
      * project, the owner of the context (of the project, or the member of a personal context), the agent. A wider
-     * layer counts only when the context inherits it ($owner, $agent). Null — no layer has it. Only code that calls
+     * layer counts only when the context inherits it ($withProjectOwner, $agent). Null — no layer has it. Only code that calls
      * the server asks; the value is remembered for masking.
      *
      * spec: brief/skills-mcp.md#подстановка-секретов

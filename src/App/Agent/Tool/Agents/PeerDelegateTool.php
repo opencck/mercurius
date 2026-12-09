@@ -56,7 +56,7 @@ final class PeerDelegateTool implements Tool, ReadsOutside {
         return Args::string($args, 'peer') === null ? DangerClass::Read : DangerClass::Write;
     }
 
-    /** spec: brief/agent-loop.md#подтверждения-и-запреты — the answer of another agent is outside text */
+    /** spec: brief/agent-loop.md#внешние-данные-не-тратят-разрешений — the answer of another agent is outside text */
     public function readsOutside(array $args): bool {
         return true;
     }

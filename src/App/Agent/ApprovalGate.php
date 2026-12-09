@@ -12,7 +12,7 @@ use OpenCCK\Domain\Entity\Member;
  * Asks the owner about an irreversible call: records the pending approval and shows the card. The loop pauses
  * the run afterwards; the owner's decision resumes it.
  *
- * spec: brief/agent-loop.md#подтверждения-и-запреты — a paused tool call, the owner answers through the channel
+ * spec: brief/agent-loop.md#приостановленный-вызов-и-исход — a paused tool call, the owner answers through the channel
  */
 interface ApprovalGate {
     /** @param ?Member $decider the member who decides instead of the owner: the card goes to their private chat */

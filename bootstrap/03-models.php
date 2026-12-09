@@ -104,7 +104,7 @@ if ($vault->enabled() && $llmSettings->key(\OpenCCK\Domain\Agent\ModelRef::KILOC
     $catalogSources[\OpenCCK\Domain\Agent\ModelRef::KILOCODE] = $kiloClient->models(...);
     $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::KILOCODE;
 }
-// spec: brief/models.md#claude-по-подписке — the owner's Claude subscription: claude:<model>, served by the module
+// spec: brief/models.md#сервис-claude-code-и-шлюз-допуска — the owner's Claude subscription: claude:<model>, served by the module
 // claude-code (the official Claude Code behind a relay). Without the token of the module there is no provider claude:.
 // The models go into work only when the owner puts them into the lists of the categories: no roles by default.
 $claudeSubscription = null;
@@ -179,8 +179,8 @@ $providerRegistry = new \OpenCCK\App\Agent\Model\ProviderRegistry(array_values(a
 $llm = new ProviderRouter($clients, $modelCatalog, $providerPauses, $providerRegistry);
 $routingDecisions = new PostgresRoutingDecisionRepository($db);
 // spec: brief/agent-loop.md#модели — a change of the model of a role reaches the open conversations of that role
-// spec: brief/models.md#списки-моделей-по-категориям — the agent calls only the models the owner listed
-// spec: brief/models.md#списки-моделей-по-категориям — read live: a list changed in the dialog works at once
+// spec: brief/models.md#модель-роли-внутри-списка — the agent calls only the models the owner listed
+// spec: brief/models.md#когда-список-начинает-действовать — read live: a list changed in the dialog works at once
 $modelLists = \OpenCCK\App\Agent\Model\ModelLists::live(static fn(string $setting): ?string => $settingsService->current($setting), $llmSettings->model);
 $modelRoles = new ModelRoles(new PostgresModelRoleRepository($db), $modelCatalog, $modelProviders, new \OpenCCK\App\Agent\Model\RoleConversations(new PostgresConversationRepository($db), $routingDecisions, $logger, new \OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository($db)), $modelLists);
 $modelRoles->useRegistry($providerRegistry);

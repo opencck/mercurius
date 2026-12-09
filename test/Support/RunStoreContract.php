@@ -197,7 +197,7 @@ abstract class RunStoreContract extends AsyncTestCase {
     }
 
     public function testTheReasoningOfATurnWithCallsComesBackWithTheHistory(): void {
-        // spec: brief/models.md#kimi-ключ-api-и-подписка — Kimi wants the reasoning of a turn with tool calls back
+        // spec: brief/models.md#мышление-и-рассуждение-kimi — Kimi wants the reasoning of a turn with tool calls back
         $id = $this->startRun();
         $this->transcript->appendAssistant($this->conversationId, $id, '', [self::call('r1', 0, DangerClass::Read)], 'I should look');
         $this->transcript->appendAssistant($this->conversationId, $id, '', [self::call('r2', 0, DangerClass::Read)]);

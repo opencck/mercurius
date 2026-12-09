@@ -50,7 +50,7 @@ final class HttpSandboxClientTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/agent-loop.md#песочница — a made file goes as it is, by the stream: a video of tens of MB in base64
+     * spec: brief/agent-loop.md#файлы-между-ядром-песочницей-и-чатом — a made file goes as it is, by the stream: a video of tens of MB in base64
      * inside JSON took the executor past its memory and it fell
      */
     public function testAPutFileGoesAsRawBytesByTheStream(): void {
@@ -65,7 +65,7 @@ final class HttpSandboxClientTest extends AsyncTestCase {
         self::assertSame(['member_id' => 7, 'call_id' => '', 'limits' => ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1], 'path' => 'video/a.mp4'], json_decode((string) $this->http->calls[0], true));
     }
 
-    /** spec: brief/agent-loop.md#песочница — a file is read by the stream too, not as base64 inside JSON */
+    /** spec: brief/agent-loop.md#файлы-между-ядром-песочницей-и-чатом — a file is read by the stream too, not as base64 inside JSON */
     public function testAFetchedFileComesAsRawBytesByTheStream(): void {
         $client = $this->client(static fn(string $path): array => $path === '/stream/fetch' ? [200, "\x00\x01mp4"] : [404, '{"ok":false,"error":"no"}']);
 

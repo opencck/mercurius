@@ -265,7 +265,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $this->stack->press('ap:1:a');
         $this->stack->scheduler->awaitIdle();
 
-        // spec: brief/agent-loop.md#подтверждения-и-запреты — «waiting for the owner» does not stay after the decision
+        // spec: brief/agent-loop.md#приостановленный-вызов-и-исход — «waiting for the owner» does not stay after the decision
         $after = array_slice($this->stack->messenger->texts('edit'), $edits);
         self::assertContains('Решение владельца агента получено — продолжаю.', $after);
     }

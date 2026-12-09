@@ -18,7 +18,7 @@ use function Mercurius\I18n\t;
  * owner's word. A model of a text category is checked as for a role; the lists are settings, so a text list works at
  * once and the others after a restart, as their settings do.
  *
- * spec: brief/models.md#списки-моделей-по-категориям
+ * spec: brief/models.md#кто-меняет-списки
  */
 final class ModelListEditor {
     public const ACTIONS = ['add', 'remove', 'set'];
@@ -154,7 +154,7 @@ final class ModelListEditor {
             }
         }
         $chat = $this->checkMcp($category, $action, $asked);
-        // spec: brief/models.md#категории-моделей — a model of OpenRouter makes what its category takes
+        // spec: brief/models.md#что-выдаёт-модель — a model of OpenRouter makes what its category takes
         if ($action !== 'remove' && in_array($category, ['vision', 'image', 'speech', 'voice', 'video', 'film'], true)) {
             foreach ($asked as $model) {
                 $this->roles->checkMedia($category, $model);
@@ -188,7 +188,7 @@ final class ModelListEditor {
         $said = $this->settings->set($sender, $setting, implode(',', $next));
         $this->lists->forget();
         if ($text) {
-            // spec: brief/models.md#списки-моделей-по-категориям — the order of a list does not choose the model of the role:
+            // spec: brief/models.md#модель-роли-внутри-списка — the order of a list does not choose the model of the role:
             //      the answer says which one the role takes now, so nobody tells the owner a guess
             $said .= "
 " . sprintf(t('model.lists.role_now'), $category, (string) $this->roles->model($category));

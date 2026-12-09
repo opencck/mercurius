@@ -209,7 +209,7 @@ final class SkillLibraryTest extends AsyncTestCase {
 
         $refused = $save->execute(['name' => 'x', 'description' => 'x', 'body' => 'x', 'where' => 'project', 'project' => 'Сайт'], $this->context($this->user));
         self::assertTrue($refused->isError, 'only the project\'s owner writes its skills');
-        // found on F: the refusal said "no project here, or you are not its owner" and the agent could not tell which
+        // a refusal of "no project here, or you are not its owner" leaves the agent unable to tell which
         self::assertStringContainsString('«Сайт»', $refused->content, 'the project is there: the refusal is about the right to write');
         self::assertStringContainsString('where=mine', $refused->content);
         self::assertFalse($save->execute(['name' => 'mine', 'description' => 'Своё', 'body' => 'Текст'], $this->context($this->user))->isError);
@@ -253,8 +253,8 @@ final class SkillLibraryTest extends AsyncTestCase {
     }
 
     /**
-     * Each refusal names what is wrong (found on the main instance: a job left out the description, heard «the name of a
-     * skill is lower-case Latin letters…» and renamed the skill four times an hour).
+     * Each refusal names what is wrong: a refusal about the name when the description is missing sends a
+     * job renaming the skill again and again.
      */
     public function testARefusalNamesWhatIsMissing(): void {
         $save = new SkillSaveTool($this->library(), $this->projectOf());

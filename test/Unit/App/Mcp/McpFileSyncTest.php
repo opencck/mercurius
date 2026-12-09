@@ -28,7 +28,7 @@ use OpenCCK\Test\Support\InMemorySecretRepository;
 use Psr\Log\NullLogger;
 
 /**
- * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the file is a request, not a right
+ * spec: brief/skills-mcp.md#одобрение-записи — the file is a request, not a right
  */
 final class McpFileSyncTest extends AsyncTestCase {
     private FakeSandbox $sandbox;
@@ -152,7 +152,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     }
 
     public function testAWaitingEntryGetsOneCardEvenAcrossARestart(): void {
-        // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — each entry that waits gets one card
+        // spec: brief/skills-mcp.md#карточки-образцы-и-умолчания — each entry that waits gets one card
         $this->sandbox->files[1]['.mcp.json'] = json_encode(['mcpServers' => ['docs' => ['url' => 'https://docs.example.com/mcp']]], JSON_THROW_ON_ERROR);
         $this->files->sync('member:1');
         self::assertSame(['member:1|docs'], $this->told);
@@ -175,7 +175,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     }
 
     public function testAnEntryApprovedWithoutItsSecretStaysApprovedAndAnotherPressChangesNothing(): void {
-        // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — a missing secret is an error with its name, not a
+        // spec: brief/skills-mcp.md#карточки-образцы-и-умолчания — a missing secret is an error with its name, not a
         //       refusal: a press on a card does not take the approval back and send new cards
         $entry = McpEntry::fromArray('mailbox', ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=mail.example.com'], 'env' => ['MAIL_PASSWORD' => '{MAIL_PASSWORD}']]);
         $this->files->accept('member:1', $entry, $this->agentOwner);
@@ -219,7 +219,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     }
 
     public function testTheAgentWritesAnEntryThatWaitsForItsCardOnlyInAContextOfTheCaller(): void {
-        // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the agent writes an entry, its card approves it
+        // spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — the agent writes an entry, its card approves it
         $raw = ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=mail.example.com', '--user=me@example.com'], 'env' => ['MAIL_PASSWORD' => '{mail-admin}']];
         $member = new Member(4, MemberType::Human, Role::user(), 'Аня');
 
@@ -242,7 +242,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     }
 
     public function testTheAgentTakesAnEntryOutOnlyOfAFileOfTheCaller(): void {
-        // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — an entry goes out by the same right it came in
+        // spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — an entry goes out by the same right it came in
         $raw = ['command' => 'php', 'args' => ['/workspace/mcp/mail/current/bin/mail-mcp-stdio', '--host=mail.example.com']];
         $this->files->request('member:1', 'work', $raw, $this->agentOwner);
         $member = new Member(4, MemberType::Human, Role::user(), 'Аня');
@@ -276,8 +276,8 @@ final class McpFileSyncTest extends AsyncTestCase {
 
     /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a refused login is not tried again */
     /**
-     * spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the entry is the same, its tools changed: /mcp on approves
-     *       the new set (found on the main instance: «already approved, nothing changes», and the server stayed off)
+     * spec: brief/skills-mcp.md#одобрение-записи — the entry is the same, its tools changed: /mcp on approves
+     *       the new set, instead of «already approved, nothing changes» with the server left off
      */
     public function testAServerWhoseToolsChangedIsApprovedAgainThoughItsEntryIsTheSame(): void {
         $this->file(1, '.mcp.json', '{"mcpServers": {"hub": {"url": "https://hub.example/mcp"}}}');
@@ -310,7 +310,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertCount($calls, $this->called, 'neither the minute pass nor a restart calls it again');
     }
 
-    /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the owners' context keeps its file in the root */
+    /** spec: brief/skills-mcp.md#как-сделано-чтение-файла-и-одобрение — the owners' context keeps its file in the root */
     public function testTheAgentOwnersContextReadsTheFileInTheRoot(): void {
         $this->file(0, '.mcp.json', '{"mcpServers": {"shared": {"url": "https://a.example/mcp"}}}');
 
@@ -374,7 +374,7 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertNull($this->registry->get('mcp_docs_search', $this->in('member:1')));
     }
 
-    /** spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — the card names the secrets and their layers */
+    /** spec: brief/skills-mcp.md#как-сделано-секреты-и-карточка-записи — the card names the secrets and their layers */
     public function testANewEntryBringsACardWithItsSecrets(): void {
         $this->vault->put('tok', 'token', 'secret-value-1', $this->agentOwner);
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"command": "npx", "args": ["--key={tok}"], "env": {"OTHER": "{gone}"}}}}');

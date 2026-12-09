@@ -28,7 +28,7 @@ use function Mercurius\I18n\t;
  * user or an admin, or refuse. Until the owner decides, the visitor gets a short notice and the model is not called.
  * Once let in, the visitor is told so; a refusal is not announced.
  *
- * spec: brief/participants.md#участники-люди-и-агенты — an unknown writer is shown to the owner, who decides
+ * spec: brief/participants.md#новый-посетитель — an unknown writer is shown to the owner, who decides
  * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — hermes lets a visitor in only after the owner
  *      approves a one-time code in the server CLI; here the owner decides with a button in their own chat instead, so
  *      there is no code to leak or guess, and the decision is taken once in the database
@@ -67,7 +67,7 @@ final class VisitorService implements CallbackHandler {
      *
      * @param string|null $group the title of the group the visitor wrote in; null — a private chat
      * @param string|null $groupChat the chat of that group: after a few visitors of one group the next ones share a
-     *                               summary card (spec: brief/channels.md#группа — one card of visitors in a big group)
+     *                               summary card (spec: brief/channels.md#посетители-и-авторы — one card of visitors in a big group)
      */
     public function admit(IncomingMessage $message, ?string $group = null, ?string $groupChat = null): Member {
         $visitor = $this->members->createVisitor($message->messenger, $message->userId, $message->displayName ?? $message->userName);

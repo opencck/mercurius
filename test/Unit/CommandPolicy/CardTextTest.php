@@ -8,7 +8,7 @@ use OpenCCK\CommandPolicy\CardText;
 use PHPUnit\Framework\TestCase;
 
 /**
- * spec: brief/agent-loop.md#подтверждения-и-запреты — the card shows what will run, not its harmless beginning
+ * spec: brief/agent-loop.md#приостановленный-вызов-и-исход — the card shows what will run, not its harmless beginning
  */
 final class CardTextTest extends TestCase {
     public function testPaddingCannotHideTheEnd(): void {

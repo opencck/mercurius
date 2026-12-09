@@ -74,7 +74,7 @@ if ($connectRelease === null) {
 }
 
 $deviceHandler = null;
-// spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients (role "chat"); the gateway comes in 11-http
+// spec: brief/connections.md#клиент-как-мессенджер-и-устройство — desktop clients (role "chat"); the gateway comes in 11-http
 $deviceChat = new \OpenCCK\App\Machine\DeviceChat($members, $machineRepository, $logger);
 if ($machineServerKey !== null && $config->appUrl !== null) {
     $deviceEndpoint = new DeviceEndpoint(

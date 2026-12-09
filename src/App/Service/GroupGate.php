@@ -30,7 +30,7 @@ use function Mercurius\I18n\t;
  * /command@bot — or, in the free mode, decides itself and may stay silent ([SILENT]). Other messages are kept as the
  * recent talk of the group and given to the next run as data. Visitors are not answered; other bots are not seen.
  *
- * spec: brief/channels.md#группа — approved by the owner
+ * spec: brief/channels.md#одобрение-группы-и-права-бота — approved by the owner
  * ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L5760-L5800 (_should_process_message) —
  *      mention, reply to the bot and a command addressed to it; L5183-L5187, L5550-L5570 — unmentioned talk observed
  *      without running the agent; gateway/response_filters.py@e96221fa:L242-L256 — silence allowed in a free chat.
@@ -53,7 +53,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     private ?BotLoopGuard $bots = null;
     private ?\OpenCCK\Domain\Repository\GroupIgnoreRepository $ignores = null;
 
-    /** spec: brief/channels.md#группа — messages of other bots come, and the guard keeps two bots from talking without end */
+    /** spec: brief/channels.md#боты-в-группе-и-кого-не-слушать — messages of other bots come, and the guard keeps two bots from talking without end */
     public function useBots(BotLoopGuard $bots): void {
         $this->bots = $bots;
     }
@@ -92,7 +92,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $this->feed = $feed;
     }
 
-    /** spec: brief/channels.md#группа — bots and visitors the members of a group asked not to hear */
+    /** spec: brief/channels.md#боты-в-группе-и-кого-не-слушать — bots and visitors the members of a group asked not to hear */
     public function useIgnores(\OpenCCK\Domain\Repository\GroupIgnoreRepository $ignores): void {
         $this->ignores = $ignores;
     }
@@ -161,14 +161,14 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             $this->topicOpened($message, $message->topicOpened);
             return null;
         }
-        // spec: brief/channels.md#группа — a bot or a visitor the members named is not heard, not even in the talk
+        // spec: brief/channels.md#боты-в-группе-и-кого-не-слушать — a bot or a visitor the members named is not heard, not even in the talk
         if ($this->ignores?->ignored($message->messenger, $message->chatId, $message->userId, $message->userName) === true) {
             return null;
         }
         // spec: brief/network.md#чтение-мест-агентами — the feed keeps what the group says, asked or not
         $this->feed?->heard($message);
         $sender = ($message->displayName ?? $message->userName ?? $message->userId);
-        // spec: brief/channels.md#группа — the talk of a topic is its own and survives a restart
+        // spec: brief/channels.md#разговор-группы — the talk of a topic is its own and survives a restart
         // spec: brief/channels.md#slack-каналы-и-треды — a message that opens its own thread (a top-level message of a Slack
         //      channel) is the main line of the channel for the talk: it hears what was said there and is heard by the next
         //      one; its conversation is still its thread
@@ -184,7 +184,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             return null;
         }
         if ($this->visitors !== null && $this->members->findByMessengerAccount($message->messenger, $message->userId) === null) {
-            // spec: brief/channels.md#группа — the owner can give a group member rights before they write to the bot
+            // spec: brief/channels.md#посетители-и-авторы — the owner can give a group member rights before they write to the bot
             $this->visitors->admit($message, $group->title, $message->chatId);
             return null;
         }
@@ -207,7 +207,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             return null;
         }
         $member = $this->members->findByMessengerAccount($message->messenger, $message->userId);
-        // spec: brief/channels.md#группа — over its daily tokens a free group gets answers only when it asks; the owner pays for the
+        // spec: brief/channels.md#расход-свободного-режима — over its daily tokens a free group gets answers only when it asks; the owner pays for the
         //      agent, so their words are answered past the limit
         if (!$addressed && $member?->isAgentOwner() !== true && $this->overDailyTokens($message, $group)) {
             return null;
@@ -309,7 +309,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
         $this->messenger->answerCallback($callback->callbackId, $outcome);
         $this->groups->setCard($messenger, $chatId, null);
-        // spec: brief/channels.md#группа — free needs the bot to see the talk: the owner is told at once when it does not
+        // spec: brief/channels.md#одобрение-группы-и-права-бота — free needs the bot to see the talk: the owner is told at once when it does not
         if ($mode === Group::FREE && $this->messenger instanceof RightsMessenger && $this->messenger->rights($chatId)?->seesAll() === false) {
             $outcome .= ' ' . t('service.group_gate.free_but_hidden');
         }
@@ -362,7 +362,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     /**
      * Tells the owner once a day that the group reached its limit, with buttons to raise it or lift it for good.
      *
-     * spec: brief/channels.md#группа — the owner decides the limit of a group
+     * spec: brief/channels.md#расход-свободного-режима — the owner decides the limit of a group
      */
     private function warnLimit(Group $group, int $spent, int $limit): void {
         $today = (new \DateTimeImmutable())->format('Y-m-d');
@@ -479,7 +479,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      * The owner asks about a group again: the decision is forgotten, the bot keeps silent there until the new card is
      * pressed. A card still waiting goes: one group, one card.
      *
-     * spec: brief/channels.md#группа
+     * spec: brief/channels.md#одобрение-группы-и-права-бота
      */
     public function ask(string $messenger, string $chatId): ?Group {
         $before = $this->groups->find($messenger, $chatId);
@@ -503,7 +503,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      * What the bot needs in the group and lacks: to see every message (an administrator, or the privacy mode off) and to
      * manage topics; when the rights are not known — what is needed.
      *
-     * spec: brief/channels.md#группа
+     * spec: brief/channels.md#одобрение-группы-и-права-бота
      */
     private function rightsNote(string $messenger, string $chatId): string {
         // the note speaks of the rights of an administrator of Telegram and of its topics: other messengers have neither

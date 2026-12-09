@@ -56,7 +56,7 @@ final class SendFileToolTest extends AsyncTestCase {
     /**
      * spec: brief/channels.md#личные-сообщения-участникам — a file goes from the sandbox to the channel as a stream, up to
      *       the limit of the channel's server (50 MB of the cloud Bot API, 2000 MB of a local one), never whole in memory
-     *       (found on F: a video of 7.8 MB was refused, the agent compressed it believing in a limit of 5 MB)
+     *       (otherwise a video of 7.8 MB is refused, and the agent compresses it believing in a limit of 5 MB)
      */
     public function testAFileGoesAsAStreamUpToTheLimitOfTheChannel(): void {
         $this->sandbox->files[7]['video/clip.mp4'] = str_repeat('v', 120);

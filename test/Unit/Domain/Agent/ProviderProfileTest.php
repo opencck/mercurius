@@ -42,7 +42,7 @@ final class ProviderProfileTest extends TestCase {
         foreach (ProviderProfile::all() as $name => $profile) {
             self::assertSame($profile->billing() === Billing::Subscription, in_array($name, ModelRef::SUBSCRIPTIONS, true), 'the subscriptions of ModelRef follow the table: ' . $name);
         }
-        // spec: brief/models.md#kimi-ключ-api-и-подписка
+        // spec: brief/models.md#провайдеры-kimi-платформа-и-подписка
         self::assertSame('MOONSHOT_API_KEY', ProviderProfile::of('moonshot')?->keyEnv);
         self::assertSame('KIMI_CODE_API_KEY', ProviderProfile::of('kimi')?->keyEnv, 'the subscription has a key of its console');
         // spec: brief/models.md#провайдеры-gemini-и-vertex
