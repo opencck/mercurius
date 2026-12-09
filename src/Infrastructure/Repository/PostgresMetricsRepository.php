@@ -40,7 +40,7 @@ final class PostgresMetricsRepository implements MetricsRepository {
 
     public function tools(): array {
         $rows = [];
-        foreach ($this->db->query("SELECT name, status, count(*)::int AS count FROM trace_spans WHERE kind = 'tool' GROUP BY 1, 2 ORDER BY 1, 2") as $row) {
+        foreach ($this->db->query("SELECT name, status, count(*)::int AS count FROM trace_steps WHERE kind = 'tool' GROUP BY 1, 2 ORDER BY 1, 2") as $row) {
             $rows[] = ['tool' => self::str($row, 'name'), 'status' => self::str($row, 'status'), 'count' => self::int($row, 'count')];
         }
         return $rows;
@@ -75,7 +75,7 @@ final class PostgresMetricsRepository implements MetricsRepository {
         $rows = [];
         foreach ($this->db->query(
             'SELECT kind, ' . implode(', ', $columns) . ', coalesce(sum(duration_ms), 0)::float8 / 1000 AS sum, count(*)::int AS count
-             FROM trace_spans WHERE duration_ms IS NOT NULL GROUP BY kind ORDER BY kind',
+             FROM trace_steps WHERE duration_ms IS NOT NULL GROUP BY kind ORDER BY kind',
         ) as $row) {
             $buckets = [];
             foreach (array_keys($bounds) as $i) {

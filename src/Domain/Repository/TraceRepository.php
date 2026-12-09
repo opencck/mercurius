@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 use DateTimeImmutable;
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\Domain\Agent\TraceStep;
 
 interface TraceRepository {
     /** The step of the run itself; a run resumed after a restart gets the same one back. */
@@ -14,7 +14,7 @@ interface TraceRepository {
     public function closeRun(int $runId, string $status, int $durationMs, ?string $error): void;
 
     /** Saves a finished step; returns its id. */
-    public function record(TraceSpan $span): int;
+    public function record(TraceStep $span): int;
 
     /**
      * Full request and response of a step, already masked.
@@ -36,6 +36,6 @@ interface TraceRepository {
 
     public function purgePayloads(DateTimeImmutable $before): int;
 
-    /** @return list<TraceSpan> steps of the run in order */
+    /** @return list<TraceStep> steps of the run in order */
     public function spans(int $runId): array;
 }

@@ -14,7 +14,7 @@ use Mercurius\Llm\Usage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\Domain\Agent\ModelRef;
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\Domain\Agent\TraceStep;
 use OpenCCK\Domain\Repository\ModelCatalogRepository;
 use OpenCCK\Domain\Repository\TraceRepository;
 use Psr\Log\LoggerInterface;
@@ -33,7 +33,7 @@ use function Amp\async;
  * ref: references/hermes-agent/agent/usage_pricing.py@e96221fa:L739 (estimate_usage_cost) — cost with a status:
  *      the provider's figure, an estimate from catalog prices, or unknown
  */
-final class Tracer implements AgentEvents {
+final class Tracer implements RunEvents {
     /** Writes waiting for the database; beyond this, new ones are dropped rather than held in memory. */
     private const QUEUE_LIMIT = 500;
 
@@ -80,14 +80,14 @@ final class Tracer implements AgentEvents {
             $model = (string) ModelRef::parse($request->model);
             $usage = $response === null ? new Usage() : $response->usage;
             [$cost, $costStatus] = $this->cost($model, $usage);
-            $id = $this->traces->record(new TraceSpan(
+            $id = $this->traces->record(new TraceStep(
                 runId: $runId,
                 parentId: $this->runSpan($runId, $model),
-                kind: $purpose === 'compaction' ? TraceSpan::COMPACTION : TraceSpan::MODEL,
+                kind: $purpose === 'compaction' ? TraceStep::COMPACTION : TraceStep::MODEL,
                 name: $model,
                 startedAt: $startedAt,
                 durationMs: self::ms($seconds),
-                status: $error === null ? TraceSpan::OK : ($error === 'cancelled' ? TraceSpan::CANCELLED : TraceSpan::ERROR),
+                status: $error === null ? TraceStep::OK : ($error === 'cancelled' ? TraceStep::CANCELLED : TraceStep::ERROR),
                 inputTokens: max(0, $usage->inputTokens),
                 outputTokens: max(0, $usage->outputTokens),
                 cacheReadTokens: max(0, $usage->cacheReadTokens),
@@ -107,14 +107,14 @@ final class Tracer implements AgentEvents {
     public function toolFinished(int $runId, string $name, ?array $args, ToolResult $result, float $seconds): void {
         $startedAt = self::startedAt($seconds);
         $this->safely(function () use ($runId, $name, $args, $result, $seconds, $startedAt): void {
-            $this->traces->record(new TraceSpan(
+            $this->traces->record(new TraceStep(
                 runId: $runId,
                 parentId: $this->runSpan($runId, ''),
-                kind: TraceSpan::TOOL,
+                kind: TraceStep::TOOL,
                 name: $name,
                 startedAt: $startedAt,
                 durationMs: self::ms($seconds),
-                status: $result->isError ? TraceSpan::ERROR : TraceSpan::OK,
+                status: $result->isError ? TraceStep::ERROR : TraceStep::OK,
                 error: $result->isError ? SecretMasker::mask(mb_substr($result->content, 0, 300)) : null,
                 attrs: [
                     'args' => $args === null ? null : mb_substr(self::json(SecretMasker::maskArgs($args)), 0, 500),
@@ -127,14 +127,14 @@ final class Tracer implements AgentEvents {
     public function approvalDecided(int $runId, string $tool, string $outcome, float $seconds): void {
         $startedAt = self::startedAt($seconds);
         $this->safely(function () use ($runId, $tool, $outcome, $seconds, $startedAt): void {
-            $this->traces->record(new TraceSpan(
+            $this->traces->record(new TraceStep(
                 runId: $runId,
                 parentId: $this->runSpan($runId, ''),
-                kind: TraceSpan::APPROVAL,
+                kind: TraceStep::APPROVAL,
                 name: $tool,
                 startedAt: $startedAt,
                 durationMs: self::ms($seconds),
-                status: $outcome === 'approved' ? TraceSpan::OK : TraceSpan::CANCELLED,
+                status: $outcome === 'approved' ? TraceStep::OK : TraceStep::CANCELLED,
                 attrs: ['outcome' => $outcome],
             ));
         });
@@ -143,14 +143,14 @@ final class Tracer implements AgentEvents {
     public function subagentFinished(int $parentRunId, int $subagentRunId, string $model, string $status, float $seconds): void {
         $startedAt = self::startedAt($seconds);
         $this->safely(function () use ($parentRunId, $subagentRunId, $model, $status, $seconds, $startedAt): void {
-            $this->traces->record(new TraceSpan(
+            $this->traces->record(new TraceStep(
                 runId: $parentRunId,
                 parentId: $this->runSpan($parentRunId, ''),
-                kind: TraceSpan::SUBAGENT,
+                kind: TraceStep::SUBAGENT,
                 name: '#' . $subagentRunId,
                 startedAt: $startedAt,
                 durationMs: self::ms($seconds),
-                status: $status === 'done' ? TraceSpan::OK : ($status === 'stopped' ? TraceSpan::CANCELLED : TraceSpan::ERROR),
+                status: $status === 'done' ? TraceStep::OK : ($status === 'stopped' ? TraceStep::CANCELLED : TraceStep::ERROR),
                 attrs: ['run' => $subagentRunId, 'model' => $model, 'status' => $status],
             ));
         });
@@ -158,7 +158,7 @@ final class Tracer implements AgentEvents {
 
     public function runFinished(int $runId, string $status, ?string $reason, int $activeMs): void {
         $this->safely(function () use ($runId, $status, $reason, $activeMs): void {
-            $this->traces->closeRun($runId, $status === 'done' ? TraceSpan::OK : ($status === 'stopped' ? TraceSpan::CANCELLED : TraceSpan::ERROR), $activeMs, $reason);
+            $this->traces->closeRun($runId, $status === 'done' ? TraceStep::OK : ($status === 'stopped' ? TraceStep::CANCELLED : TraceStep::ERROR), $activeMs, $reason);
             unset($this->runSpans[$runId]);
         });
         unset($this->sent[$runId]);
@@ -195,10 +195,10 @@ final class Tracer implements AgentEvents {
         if ($usage->costUsd !== null) {
             // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — only OpenRouter reports a cost; for the others the
             // model router puts in an estimate from catalog prices
-            return [$usage->costUsd, TraceSpan::costStatusOf($model, $usage->costUsd)];
+            return [$usage->costUsd, TraceStep::costStatusOf($model, $usage->costUsd)];
         }
         $estimate = $this->catalog->find($ref)?->estimateCost($usage);
-        return $estimate === null ? [null, TraceSpan::COST_UNKNOWN] : [$estimate, TraceSpan::COST_ESTIMATED];
+        return $estimate === null ? [null, TraceStep::COST_UNKNOWN] : [$estimate, TraceStep::COST_ESTIMATED];
     }
 
     /** @return array<string, mixed> */

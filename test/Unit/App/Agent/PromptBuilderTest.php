@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Agent;
 
 use DateTimeImmutable;
 use OpenCCK\App\Agent\PromptBuilder;
-use OpenCCK\App\Service\SystemPrompt;
+use OpenCCK\App\Service\CorePrompt;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
@@ -16,7 +16,7 @@ final class PromptBuilderTest extends TestCase {
     public function testConstantPartComesFirstThenContext(): void {
         $prompt = PromptBuilder::system(new Member(1, MemberType::Human, Role::admin(), 'Сергей'), new DateTimeImmutable('2026-11-16 10:00:00+00:00'));
 
-        self::assertStringStartsWith(SystemPrompt::text(), $prompt);
+        self::assertStringStartsWith(CorePrompt::text(), $prompt);
         self::assertStringContainsString('Собеседник: Сергей, владелец агента.', $prompt);
         self::assertStringContainsString('Диалог начат: 2026-11-16 10:00 UTC.', $prompt);
     }
@@ -28,9 +28,9 @@ final class PromptBuilderTest extends TestCase {
     }
 
     public function testRulesNoLongerDenyTools(): void {
-        self::assertStringNotContainsString('нет инструментов', SystemPrompt::text());
-        self::assertStringContainsString('<untrusted-data', SystemPrompt::text());
-        self::assertStringContainsString('Если инструмент не вызывался, действия не было.', SystemPrompt::text(), 'no reported step without a tool');
+        self::assertStringNotContainsString('нет инструментов', CorePrompt::text());
+        self::assertStringContainsString('<untrusted-data', CorePrompt::text());
+        self::assertStringContainsString('Если инструмент не вызывался, действия не было.', CorePrompt::text(), 'no reported step without a tool');
     }
 
     public function testAConversationOfTheWebsocketApiIsNamedSo(): void {

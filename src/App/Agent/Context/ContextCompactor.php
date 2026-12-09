@@ -15,8 +15,8 @@ use Mercurius\Llm\Message;
 use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\Usage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
-use OpenCCK\App\Agent\Trace\AgentEvents;
-use OpenCCK\App\Agent\Trace\NullEvents;
+use OpenCCK\App\Agent\Trace\RunEvents;
+use OpenCCK\App\Agent\Trace\NullRunEvents;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\TranscriptEntry;
 use OpenCCK\Domain\Entity\LlmCall;
@@ -72,7 +72,7 @@ final class ContextCompactor {
         ?Closure $clock = null,
         private readonly ?Closure $windowOf = null,
         private readonly ?Closure $cheapModelOf = null,
-        private readonly AgentEvents $events = new NullEvents(),
+        private readonly RunEvents $events = new NullRunEvents(),
         private readonly ?Closure $limitsOf = null,
         private readonly ?string $instructions = null,
     ) {

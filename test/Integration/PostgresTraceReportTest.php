@@ -197,9 +197,9 @@ final class PostgresTraceReportTest extends AsyncTestCase {
         $runs->settle($subagent->id, 0, 3000, 500);
         $tool = 'probe_' . bin2hex(random_bytes(4));
         $span = $traces->openRun($orchestrator->id, 'openrouter:report/top');
-        $traces->record(new \OpenCCK\Domain\Agent\TraceSpan($orchestrator->id, $span, \OpenCCK\Domain\Agent\TraceSpan::TOOL, $tool, new DateTimeImmutable(), 400, \OpenCCK\Domain\Agent\TraceSpan::OK));
-        $traces->record(new \OpenCCK\Domain\Agent\TraceSpan($orchestrator->id, $span, \OpenCCK\Domain\Agent\TraceSpan::TOOL, $tool, new DateTimeImmutable(), 600, \OpenCCK\Domain\Agent\TraceSpan::ERROR, error: 'нет'));
-        $traces->record(new \OpenCCK\Domain\Agent\TraceSpan($orchestrator->id, $span, \OpenCCK\Domain\Agent\TraceSpan::TOOL, $tool . '_long', new DateTimeImmutable(), 86_000_000, \OpenCCK\Domain\Agent\TraceSpan::OK));
+        $traces->record(new \OpenCCK\Domain\Agent\TraceStep($orchestrator->id, $span, \OpenCCK\Domain\Agent\TraceStep::TOOL, $tool, new DateTimeImmutable(), 400, \OpenCCK\Domain\Agent\TraceStep::OK));
+        $traces->record(new \OpenCCK\Domain\Agent\TraceStep($orchestrator->id, $span, \OpenCCK\Domain\Agent\TraceStep::TOOL, $tool, new DateTimeImmutable(), 600, \OpenCCK\Domain\Agent\TraceStep::ERROR, error: 'нет'));
+        $traces->record(new \OpenCCK\Domain\Agent\TraceStep($orchestrator->id, $span, \OpenCCK\Domain\Agent\TraceStep::TOOL, $tool . '_long', new DateTimeImmutable(), 86_000_000, \OpenCCK\Domain\Agent\TraceStep::OK));
 
         $byTool = array_column($reports->toolsUsage($since), null, 'name');
         self::assertSame([2, 1, 500], [$byTool[$tool]['calls'] ?? null, $byTool[$tool]['errors'] ?? null, $byTool[$tool]['avg_ms'] ?? null]);

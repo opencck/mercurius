@@ -27,7 +27,7 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 - **WebSocket API：** 第二个通道：带 `Authorization: Bearer <key>` 的 `GET /api/ws`；所有者用 `/apikey new <member>` 向成员签发密钥；消息、按钮和文件的 JSON 帧。
 - **自我改进：** 智能体回顾自己的轨迹，提出对其提示词的补充和模型角色的变更；变更需通过评估集和所有者的卡片，并且可以回滚（`/prompt`、`/models`、`/proposals`）。
 - **导出和导入：** `/export <password>` 把整个智能体（数据库、数据、成员文件夹、设置）打包成由密码加密的归档；`/import` 用归档替换一个智能体，或只取其记忆或技能。
-- **运维：** 在对话中修改设置（`/settings`、`/set`、`/restart`）、智能体的语言（`AGENT_LANGUAGE`，默认为俄语）、轨迹和花费、Prometheus 指标、备份和恢复（`bin/backup.sh`、`bin/restore.sh`）、一条命令完成更新（`bin/update.sh`）、安装检查（`/doctor`）、评估集。
+- **运维：** 在对话中修改设置（`/settings`、`/set`、`/restart`）、智能体的语言（`AGENT_LANGUAGE`，默认为俄语）、轨迹和花费、Prometheus 指标、备份和恢复（`bin/backup.sh`、`bin/restore.sh`）、一条命令完成更新（`bin/update.sh`）、实例检查（`/doctor`）、评估集。
 
 ## 计划中
 
@@ -141,7 +141,7 @@ PHP 8.2+、AMPHP v3 / Revolt、[`opencck/server`](https://github.com/opencck)、
 | `bootstrap/index.php`, `src/`, `migrations/`, `test/` | 智能体：入口点、按 opencck 分层组织的代码、数据库迁移、测试 |
 | `bootstrap/sandbox.php`, `src/Sandbox/` | 沙箱执行器 |
 | `services/`, `mcp/` | 可选的随附模块，各自位于自己的仓库和 compose profile 中：browser、media-video、media-docs、whisper、claude-code、telegram-bot-api；随附的 MCP：ssh、mail |
-| `bin/` | 备份、恢复、更新和安装检查 |
+| `bin/` | 备份、恢复、更新和实例检查 |
 | `docs/`, `docs/notes/` | 关于构建自主智能体的知识库：文章和笔记 |
 | `references/` | 作为 git 子模块的参考仓库 |
 

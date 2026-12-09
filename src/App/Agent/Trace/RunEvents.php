@@ -15,7 +15,7 @@ use OpenCCK\App\Agent\Tool\ToolResult;
  * spec: brief/architecture.md#как-устроено-приложение-на-opencck — tracing subscribes to events instead of living in the loop
  * spec: brief/operations.md#команды-и-отчёты-владельца-агента
  */
-interface AgentEvents {
+interface RunEvents {
     /** A run starts or resumes after a restart. */
     public function runStarted(int $runId, string $model): void;
 

@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\Infrastructure\Module;
 
 use Amp\PHPUnit\AsyncTestCase;
 use DateTimeImmutable;
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\Domain\Agent\TraceStep;
 use OpenCCK\Infrastructure\Module\TraceRetentionModule;
 use OpenCCK\Test\Support\InMemoryTraceRepository;
 use Psr\Log\NullLogger;
@@ -17,8 +17,8 @@ final class TraceRetentionModuleTest extends AsyncTestCase {
     public function testOldPayloadsArePurged(): void {
         $traces = new InMemoryTraceRepository();
         $run = $traces->openRun(1, 'm');
-        $old = $traces->record(new TraceSpan(1, $run, TraceSpan::MODEL, 'm', new DateTimeImmutable(), 1, TraceSpan::OK));
-        $fresh = $traces->record(new TraceSpan(1, $run, TraceSpan::MODEL, 'm', new DateTimeImmutable(), 1, TraceSpan::OK));
+        $old = $traces->record(new TraceStep(1, $run, TraceStep::MODEL, 'm', new DateTimeImmutable(), 1, TraceStep::OK));
+        $fresh = $traces->record(new TraceStep(1, $run, TraceStep::MODEL, 'm', new DateTimeImmutable(), 1, TraceStep::OK));
         $traces->payload($old, ['a' => 1], ['b' => 2]);
         $traces->payload($fresh, ['a' => 1], ['b' => 2]);
         $traces->payloads[$old]['at'] = new DateTimeImmutable('-15 days');

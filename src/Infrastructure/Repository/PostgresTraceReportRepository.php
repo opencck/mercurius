@@ -246,7 +246,7 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
         foreach ($this->db->execute(
             "SELECT name, count(*)::int AS calls, (count(*) FILTER (WHERE status = 'error'))::int AS errors,
                     coalesce(avg(duration_ms), 0)::int AS avg_ms
-             FROM trace_spans WHERE kind = 'tool' AND started_at >= to_timestamp(?)
+             FROM trace_steps WHERE kind = 'tool' AND started_at >= to_timestamp(?)
              GROUP BY name ORDER BY calls DESC, name LIMIT 30",
             [$since->getTimestamp()],
         ) as $row) {
@@ -258,7 +258,7 @@ final class PostgresTraceReportRepository implements TraceReportRepository {
     public function longestSteps(DateTimeImmutable $since, int $limit): array {
         $rows = [];
         foreach ($this->db->execute(
-            "SELECT run_id, kind, name, duration_ms FROM trace_spans
+            "SELECT run_id, kind, name, duration_ms FROM trace_steps
              WHERE kind <> 'run' AND duration_ms IS NOT NULL AND started_at >= to_timestamp(?)
              ORDER BY duration_ms DESC, id LIMIT ?",
             [$since->getTimestamp(), max(1, $limit)],

@@ -7,28 +7,28 @@ namespace OpenCCK\Test\Unit\App\Service;
 use Amp\PHPUnit\AsyncTestCase;
 use DateTimeImmutable;
 use OpenCCK\App\Service\ChatService;
-use OpenCCK\App\Service\TraceReports;
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\App\Service\RunReports;
+use OpenCCK\Domain\Agent\TraceStep;
 use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Test\Support\AgentStack;
-use OpenCCK\Test\Support\FakeTraceReports;
+use OpenCCK\Test\Support\FakeRunReports;
 use OpenCCK\Test\Support\InMemoryTraceRepository;
 
 /**
  * Spend and run reports for the owner: /usage, /runs, /trace.
  */
 final class TraceReportsTest extends AsyncTestCase {
-    private FakeTraceReports $figures;
+    private FakeRunReports $figures;
     private InMemoryTraceRepository $traces;
     private AgentStack $stack;
 
     protected function setUp(): void {
         parent::setUp();
-        $this->figures = new FakeTraceReports(
+        $this->figures = new FakeRunReports(
             models: [
                 ['model' => 'openrouter:anthropic/claude-opus-5', 'calls' => 3, 'input' => 9000, 'output' => 2100, 'cost' => 0.0975],
                 ['model' => 'openrouter:z-ai/glm-5.3-flash', 'calls' => 40, 'input' => 120000, 'output' => 8000, 'cost' => 0.0221],
@@ -38,18 +38,18 @@ final class TraceReportsTest extends AsyncTestCase {
             runs: [['id' => 42, 'status' => 'done', 'reason' => 'answered', 'model' => 'openrouter:anthropic/claude-opus-5', 'turns' => 1, 'tokens' => 3391, 'active_ms' => 21000, 'cost' => 0.0305, 'started' => '2026-11-16 19:04']],
         );
         $this->traces = new InMemoryTraceRepository();
-        $this->stack = new AgentStack(reports: new TraceReports($this->figures, $this->traces));
+        $this->stack = new AgentStack(reports: new RunReports($this->figures, $this->traces));
         $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     public function testTheListOfRunsNamesTheOtherModelsThatCostMoney(): void {
         // spec: brief/operations.md#расход-что-знает-агент — the main model may be free while the search and the vision cost:
         //       the line of a run names them, so its money is not put on the main model
-        $figures = new FakeTraceReports(runs: [[
+        $figures = new FakeRunReports(runs: [[
             'id' => 692, 'status' => 'done', 'reason' => 'answered', 'model' => 'openrouter:nvidia/free-model', 'turns' => 4, 'tokens' => 132554, 'active_ms' => 31000, 'cost' => 0.0227, 'started' => '2026-11-20 15:03',
             'helpers' => [['model' => 'openrouter:openai/search-model', 'tokens' => 9122, 'cost' => 0.0223], ['model' => 'openrouter:anthropic/vision-model', 'tokens' => 2035, 'cost' => 0.0004]],
         ]]);
-        $text = (new TraceReports($figures, new InMemoryTraceRepository()))->runs(10);
+        $text = (new RunReports($figures, new InMemoryTraceRepository()))->runs(10);
 
         self::assertStringContainsString('openrouter:nvidia/free-model', $text);
         self::assertStringContainsString('openrouter:openai/search-model', $text);
@@ -168,10 +168,10 @@ final class TraceReportsTest extends AsyncTestCase {
     public function testAStepGivesItsPromptAndAnswerAsAFile(): void {
         // spec: brief/operations.md#команды-и-отчёты-владельца-агента — /trace <run> <step>: the payload of the step
         $run = $this->traces->openRun(42, 'openrouter:x/model');
-        $this->traces->record(new TraceSpan(42, $run, TraceSpan::TOOL, 'web_read', new DateTimeImmutable(), 300, TraceSpan::OK));
-        $model = $this->traces->record(new TraceSpan(42, $run, TraceSpan::MODEL, 'openrouter:x/model', new DateTimeImmutable(), 1200, TraceSpan::OK));
+        $this->traces->record(new TraceStep(42, $run, TraceStep::TOOL, 'web_read', new DateTimeImmutable(), 300, TraceStep::OK));
+        $model = $this->traces->record(new TraceStep(42, $run, TraceStep::MODEL, 'openrouter:x/model', new DateTimeImmutable(), 1200, TraceStep::OK));
         $this->traces->payload($model, ['messages' => [['role' => 'user', 'content' => 'вопрос']]], ['text' => 'ответ']);
-        $this->traces->closeRun(42, TraceSpan::OK, 1600, null);
+        $this->traces->closeRun(42, TraceStep::OK, 1600, null);
 
         $this->stack->say('/trace 42');
         $trace = $this->lastText();
@@ -200,9 +200,9 @@ final class TraceReportsTest extends AsyncTestCase {
 
     public function testTraceShowsTheChainOfSteps(): void {
         $run = $this->traces->openRun(42, 'openrouter:x/model');
-        $this->traces->record(new TraceSpan(42, $run, TraceSpan::MODEL, 'openrouter:x/model', new DateTimeImmutable(), 1200, TraceSpan::OK, 1000, 100, 200, costUsd: 0.002, costStatus: TraceSpan::COST_ACTUAL));
-        $this->traces->record(new TraceSpan(42, $run, TraceSpan::TOOL, 'run_command', new DateTimeImmutable(), 300, TraceSpan::ERROR, error: 'exit 1'));
-        $this->traces->closeRun(42, TraceSpan::OK, 1600, null);
+        $this->traces->record(new TraceStep(42, $run, TraceStep::MODEL, 'openrouter:x/model', new DateTimeImmutable(), 1200, TraceStep::OK, 1000, 100, 200, costUsd: 0.002, costStatus: TraceStep::COST_ACTUAL));
+        $this->traces->record(new TraceStep(42, $run, TraceStep::TOOL, 'run_command', new DateTimeImmutable(), 300, TraceStep::ERROR, error: 'exit 1'));
+        $this->traces->closeRun(42, TraceStep::OK, 1600, null);
 
         $this->stack->say('/trace 42');
 
@@ -218,11 +218,11 @@ final class TraceReportsTest extends AsyncTestCase {
     public function testTheStepsOfASubagentGoUnderItsStep(): void {
         // spec: brief/operations.md#шаги-и-хранение — nested traces
         $run = $this->traces->openRun(42, 'openrouter:x/top');
-        $this->traces->record(new TraceSpan(42, $run, TraceSpan::SUBAGENT, '#43', new DateTimeImmutable(), 2500, TraceSpan::OK, attrs: ['run' => 43, 'model' => 'openrouter:x/subagent']));
-        $this->traces->closeRun(42, TraceSpan::OK, 3000, null);
+        $this->traces->record(new TraceStep(42, $run, TraceStep::SUBAGENT, '#43', new DateTimeImmutable(), 2500, TraceStep::OK, attrs: ['run' => 43, 'model' => 'openrouter:x/subagent']));
+        $this->traces->closeRun(42, TraceStep::OK, 3000, null);
         $subagent = $this->traces->openRun(43, 'openrouter:x/subagent');
-        $this->traces->record(new TraceSpan(43, $subagent, TraceSpan::TOOL, 'web_read', new DateTimeImmutable(), 800, TraceSpan::OK));
-        $this->traces->closeRun(43, TraceSpan::OK, 2500, null);
+        $this->traces->record(new TraceStep(43, $subagent, TraceStep::TOOL, 'web_read', new DateTimeImmutable(), 800, TraceStep::OK));
+        $this->traces->closeRun(43, TraceStep::OK, 2500, null);
 
         $this->stack->say('/trace 42');
 
@@ -233,23 +233,23 @@ final class TraceReportsTest extends AsyncTestCase {
 
     public function testTheTraceOfARunOfAFormerAgentOwnerIsNotShown(): void {
         $this->traces->openRun(43, 'openrouter:x/model');
-        $this->traces->closeRun(43, TraceSpan::OK, 100, null);
-        $reports = new TraceReports($this->figures, $this->traces, hiddenRun: static fn(int $runId): bool => $runId === 43);
+        $this->traces->closeRun(43, TraceStep::OK, 100, null);
+        $reports = new RunReports($this->figures, $this->traces, hiddenRun: static fn(int $runId): bool => $runId === 43);
 
         // spec: brief/participants.md#несколько-пользователей — the private chats of a former owner stay theirs
         self::assertNull($reports->trace(43));
-        self::assertNotNull((new TraceReports($this->figures, $this->traces))->trace(43), 'shown without the rule');
+        self::assertNotNull((new RunReports($this->figures, $this->traces))->trace(43), 'shown without the rule');
     }
 
     public function testTheTraceOfATaskFromAPeerNamesTheLeader(): void {
         // spec: brief/network.md#вызов-и-раздача-соседям — the leader's run and the task it works on, on the peer's side
         $this->traces->openRun(44, 'openrouter:x/model');
-        $this->traces->closeRun(44, TraceSpan::OK, 100, null);
+        $this->traces->closeRun(44, TraceStep::OK, 100, null);
         $peers = new \OpenCCK\Test\Support\InMemoryPeerRepository();
         $peers->createTask('task-x', 5, 'ctx', 'msg', 'TASK_STATE_WORKING', 1, ['a'], 812, 'task-up');
         $peers->updateTask('task-x', 'TASK_STATE_COMPLETED', 44, null);
 
-        $trace = (string) (new TraceReports($this->figures, $this->traces, $peers))->trace(44);
+        $trace = (string) (new RunReports($this->figures, $this->traces, $peers))->trace(44);
 
         self::assertStringContainsString('task-x', $trace);
         self::assertStringContainsString('#812', $trace);
@@ -259,7 +259,7 @@ final class TraceReportsTest extends AsyncTestCase {
     public function testTheTraceSaysWhyTheModelWasChosen(): void {
         // spec: brief/models.md#надёжность-инструментов-и-решения-о-модели — every decision about the model is shown in /trace
         $this->traces->openRun(44, 'openrouter:x/model');
-        $this->traces->closeRun(44, TraceSpan::OK, 100, null);
+        $this->traces->closeRun(44, TraceStep::OK, 100, null);
         $this->figures->decisions[44] = [['method' => 'profile', 'class' => 'profile', 'model' => 'openrouter:x/model', 'reason' => 'needs code, cheapest of three']];
 
         $this->stack->say('/trace 44');
@@ -270,13 +270,13 @@ final class TraceReportsTest extends AsyncTestCase {
     public function testUnknownTraceSaysSo(): void {
         $this->stack->say('/trace 999');
 
-        self::assertSame(\Mercurius\I18n\t(TraceReports::NO_RUN), $this->lastText());
+        self::assertSame(\Mercurius\I18n\t(RunReports::NO_RUN), $this->lastText());
     }
 
     public function testLongTraceGoesAsAFile(): void {
         $run = $this->traces->openRun(42, 'openrouter:x/model');
         for ($i = 0; $i < 150; $i++) {
-            $this->traces->record(new TraceSpan(42, $run, TraceSpan::TOOL, 'read_file', new DateTimeImmutable(), 10, TraceSpan::OK));
+            $this->traces->record(new TraceStep(42, $run, TraceStep::TOOL, 'read_file', new DateTimeImmutable(), 10, TraceStep::OK));
         }
 
         $this->stack->say('/trace 42');
@@ -308,14 +308,14 @@ final class TraceReportsTest extends AsyncTestCase {
             $this->stack->members->put(new Member(5, MemberType::Human, Role::of('analyst'), 'Аналитик', MemberStatus::Active), 'telegram', '55');
             $this->stack->chat->useRunVisibility(static fn(int $runId, Member $viewer): bool => $runId !== 42);
             $this->traces->openRun(42, 'openrouter:x/model');
-            $this->traces->closeRun(42, TraceSpan::OK, 100, null);
+            $this->traces->closeRun(42, TraceStep::OK, 100, null);
             $this->traces->openRun(43, 'openrouter:x/model');
-            $this->traces->closeRun(43, TraceSpan::OK, 100, null);
+            $this->traces->closeRun(43, TraceStep::OK, 100, null);
 
             $this->stack->say('/runs', '55');
             self::assertStringContainsString('#42', $this->lastText());
             $this->stack->say('/trace 42', '55');
-            self::assertSame(\Mercurius\I18n\t(TraceReports::NO_RUN), $this->lastText(), 'a private chat of another');
+            self::assertSame(\Mercurius\I18n\t(RunReports::NO_RUN), $this->lastText(), 'a private chat of another');
             $this->stack->say('/trace 43', '55');
             self::assertStringContainsString('Запуск #43', $this->lastText());
         } finally {

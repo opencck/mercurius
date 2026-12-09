@@ -12,7 +12,7 @@ use DateTimeImmutable;
  * spec: brief/operations.md#команды-и-отчёты-владельца-агента
  * ref: docs/notes/hermes-agent.md#учёт-токенов-и-стоимости — four token buckets and reasoning, cost with how sure it is
  */
-final class TraceSpan {
+final class TraceStep {
     public const RUN = 'run';
     public const MODEL = 'model';
     public const TOOL = 'tool';

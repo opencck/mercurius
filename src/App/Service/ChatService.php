@@ -55,7 +55,7 @@ final class ChatService implements MessageHandler {
         private readonly RunQueue $scheduler,
         private readonly Messenger $messenger,
         private readonly ?ApprovalService $approvals = null,
-        private readonly ?TraceReports $reports = null,
+        private readonly ?RunReports $reports = null,
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly ?MemoryCommands $memory = null,
         private readonly ?ProjectCommands $projects = null,
@@ -969,7 +969,7 @@ final class ChatService implements MessageHandler {
                 $this->messenger->sendFile($message->chatId, sprintf('trace-%d-%d.json', $run, (int) $words[1]), $payload['json'], t('service.chat.otchet_tselikom'));
                 return;
             }
-            $this->reply($message, $payload['note'] ?? \Mercurius\I18n\t(TraceReports::NO_RUN));
+            $this->reply($message, $payload['note'] ?? \Mercurius\I18n\t(RunReports::NO_RUN));
             return;
         }
         $text = match ($command) {
@@ -981,7 +981,7 @@ final class ChatService implements MessageHandler {
             '/delegation' => $this->reports->delegation(ctype_digit($argument) ? (int) $argument : 14),
             // the trace of a run in another one's private chat is the owner's to see
             default => ctype_digit($argument) && ($member->isAgentOwner() || $this->runVisible === null || ($this->runVisible)((int) $argument, $member)) ? $this->reports->trace((int) $argument) : null,
-        } ?? \Mercurius\I18n\t(TraceReports::NO_RUN);
+        } ?? \Mercurius\I18n\t(RunReports::NO_RUN);
         if (mb_strlen($text) > self::REPORT_LIMIT) {
             $this->messenger->sendFile($message->chatId, sprintf('%s-%s.txt', ltrim($command, '/'), $argument === '' ? 'report' : $argument), $text, t('service.chat.otchet_tselikom'));
             return;

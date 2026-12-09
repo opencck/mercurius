@@ -14,10 +14,10 @@ use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Delegation\BackgroundDelegations;
 use OpenCCK\App\Agent\Model\ModelRouter;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
-use OpenCCK\App\Agent\Trace\AgentEvents;
-use OpenCCK\App\Agent\Trace\NullEvents;
+use OpenCCK\App\Agent\Trace\RunEvents;
+use OpenCCK\App\Agent\Trace\NullRunEvents;
 use OpenCCK\App\Service\PolicyService;
-use OpenCCK\App\Service\SystemPrompt;
+use OpenCCK\App\Service\CorePrompt;
 use OpenCCK\App\Skill\SkillLibrary;
 use OpenCCK\Domain\Agent\ConversationMeta;
 use OpenCCK\Domain\Agent\DangerClass;
@@ -120,7 +120,7 @@ final class RunQueue {
         private readonly float $quietCap = 30.0,
         private readonly float $editInterval = 1.5,
         private readonly ?ModelRouter $router = null,
-        private readonly AgentEvents $events = new NullEvents(),
+        private readonly RunEvents $events = new NullRunEvents(),
         /** @var list<string>|(\Closure(): list<string>) providers known now, answering or not; empty — not checked */
         private readonly array|\Closure $providers = [],
         /** remembers which run wrote each message, so a reply names its run */
@@ -998,7 +998,7 @@ final class RunQueue {
                 }
             }
             $notes = $this->notes();
-            $this->conversations->setMeta($conversationId, PromptBuilder::system($member, new DateTimeImmutable(), $this->core($member, $conversationId), $this->project($member, $meta->messenger, $meta->chatId, $meta->threadId), $skills, $meta->messenger, $notes, $this->instance, $this->rules($member, $conversationId)), $model, SystemPrompt::VERSION);
+            $this->conversations->setMeta($conversationId, PromptBuilder::system($member, new DateTimeImmutable(), $this->core($member, $conversationId), $this->project($member, $meta->messenger, $meta->chatId, $meta->threadId), $skills, $meta->messenger, $notes, $this->instance, $this->rules($member, $conversationId)), $model, CorePrompt::VERSION);
             $model = $this->conversations->meta($conversationId)->model ?? $model;
         }
         $policy = $this->policyIn($conversationId, $member);

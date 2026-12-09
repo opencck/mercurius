@@ -417,8 +417,8 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertSame(1500, $spent[0]['tokens'], 'the follower\'s tokens');
 
         $trace = new \OpenCCK\Test\Support\InMemoryTraceRepository();
-        $trace->spans[] = new \OpenCCK\Domain\Agent\TraceSpan(41, null, \OpenCCK\Domain\Agent\TraceSpan::RUN, 'agent', new \DateTimeImmutable(), 10, 'ok', costUsd: 0.01);
-        $text = (string) (new \OpenCCK\App\Service\TraceReports(new \OpenCCK\Test\Support\FakeTraceReports(), $trace, $leaderPeers))->trace(41);
+        $trace->spans[] = new \OpenCCK\Domain\Agent\TraceStep(41, null, \OpenCCK\Domain\Agent\TraceStep::RUN, 'agent', new \DateTimeImmutable(), 10, 'ok', costUsd: 0.01);
+        $text = (string) (new \OpenCCK\App\Service\RunReports(new \OpenCCK\Test\Support\FakeRunReports(), $trace, $leaderPeers))->trace(41);
         self::assertStringContainsString('follower', $text);
         self::assertStringContainsString('#' . $spent[0]['run'], $text, 'the remote run number');
         self::assertStringContainsString('1500', $text);

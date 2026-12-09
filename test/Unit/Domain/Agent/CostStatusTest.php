@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\Domain\Agent;
 
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\Domain\Agent\TraceStep;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -15,15 +15,15 @@ use PHPUnit\Framework\TestCase;
  */
 final class CostStatusTest extends TestCase {
     public function testTheProviderTellsWhetherACostIsReportedOrEstimated(): void {
-        self::assertSame(TraceSpan::COST_ACTUAL, TraceSpan::costStatusOf('z-ai/glm-5.3', 0.01));
-        self::assertSame(TraceSpan::COST_ACTUAL, TraceSpan::costStatusOf('openrouter:z-ai/glm-5.3', 0.01));
-        self::assertSame(TraceSpan::COST_ESTIMATED, TraceSpan::costStatusOf('openai:gpt-5.5', 0.01));
-        self::assertSame(TraceSpan::COST_UNKNOWN, TraceSpan::costStatusOf('openai:gpt-5.5', null));
+        self::assertSame(TraceStep::COST_ACTUAL, TraceStep::costStatusOf('z-ai/glm-5.3', 0.01));
+        self::assertSame(TraceStep::COST_ACTUAL, TraceStep::costStatusOf('openrouter:z-ai/glm-5.3', 0.01));
+        self::assertSame(TraceStep::COST_ESTIMATED, TraceStep::costStatusOf('openai:gpt-5.5', 0.01));
+        self::assertSame(TraceStep::COST_UNKNOWN, TraceStep::costStatusOf('openai:gpt-5.5', null));
     }
 
     /** spec: brief/network.md#принимающая-сторона — a peer's model costs nothing here: its cost is the peer's */
     public function testAModelOfAPeerHasItsOwnStatus(): void {
-        self::assertSame(TraceSpan::COST_PEER, TraceSpan::costStatusOf('peer-north:openrouter:a/opus', 0.0));
-        self::assertSame(TraceSpan::COST_PEER, TraceSpan::costStatusOf('peer-north:opus', null));
+        self::assertSame(TraceStep::COST_PEER, TraceStep::costStatusOf('peer-north:openrouter:a/opus', 0.0));
+        self::assertSame(TraceStep::COST_PEER, TraceStep::costStatusOf('peer-north:opus', null));
     }
 }

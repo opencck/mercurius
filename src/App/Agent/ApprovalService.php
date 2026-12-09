@@ -14,8 +14,8 @@ use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\ValidatedCall;
-use OpenCCK\App\Agent\Trace\AgentEvents;
-use OpenCCK\App\Agent\Trace\NullEvents;
+use OpenCCK\App\Agent\Trace\RunEvents;
+use OpenCCK\App\Agent\Trace\NullRunEvents;
 use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Agent\Approval;
 use OpenCCK\Domain\Agent\ApprovalStatus;
@@ -61,7 +61,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         private readonly AgentOwnerDirectory|string $agentOwnerChatId,
         private readonly int $timeoutSeconds,
         private readonly LoggerInterface $logger = new NullLogger(),
-        private readonly AgentEvents $events = new NullEvents(),
+        private readonly RunEvents $events = new NullRunEvents(),
     ) {}
 
     private ?string $memberMessenger = null;

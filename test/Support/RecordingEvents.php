@@ -7,10 +7,10 @@ namespace OpenCCK\Test\Support;
 use Mercurius\Llm\ChatRequest;
 use Mercurius\Llm\ChatResponse;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Agent\Trace\AgentEvents;
+use OpenCCK\App\Agent\Trace\RunEvents;
 
 /** Remembers the events of runs, as "kind:run id:detail". */
-final class RecordingEvents implements AgentEvents {
+final class RecordingEvents implements RunEvents {
     /** @var list<string> */
     public array $events = [];
 

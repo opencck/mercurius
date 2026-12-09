@@ -189,7 +189,7 @@ final class SettingsCatalog {
         'QUIET_HOURS' => ['time', self::TEXT, 'settings.about.quiet_hours'],
         'INITIATIVE_SCHEDULE' => ['time', self::TEXT, 'settings.about.initiative_schedule'],
         'INITIATIVE_PER_DAY' => ['time', self::INT, 'settings.about.initiative_per_day'],
-        'SELF_REVIEW_SCHEDULE' => ['time', self::TEXT, 'settings.about.self_review_schedule'],
+        'TRACE_REVIEW_SCHEDULE' => ['time', self::TEXT, 'settings.about.self_review_schedule'],
         'EVAL_JUDGE_MODEL' => ['models', self::TEXT, 'settings.about.eval_judge_model'],
         'EVAL_RUNS' => ['models', self::INT, 'settings.about.eval_runs'],
         'MEMORY_CHECK_HOUR' => ['memory', self::INT, 'settings.about.memory_check_hour'],

@@ -19,7 +19,7 @@ use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\Domain\Agent\TraceStep;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
@@ -76,7 +76,7 @@ final class TracerTest extends AsyncTestCase {
 
     /** @return list<string> */
     private function kinds(int $runId): array {
-        return array_map(static fn(TraceSpan $s): string => $s->kind . ':' . $s->name, $this->traces->spans($runId));
+        return array_map(static fn(TraceStep $s): string => $s->kind . ':' . $s->name, $this->traces->spans($runId));
     }
 
     public function testRunHasAChainOfSteps(): void {
@@ -85,14 +85,14 @@ final class TracerTest extends AsyncTestCase {
         self::assertSame(RunStatus::Done, $final->status);
         self::assertSame(['run:openrouter:x/model', 'model:openrouter:x/model', 'tool:read', 'model:openrouter:x/model'], $this->kinds($final->id));
         $spans = $this->traces->spans($final->id);
-        self::assertSame(TraceSpan::OK, $spans[0]->status);
+        self::assertSame(TraceStep::OK, $spans[0]->status);
         self::assertNotNull($spans[0]->durationMs);
         self::assertSame($spans[0]->id, $spans[1]->parentId);
         self::assertSame(1000, $spans[1]->inputTokens);
         self::assertSame(200, $spans[1]->cacheReadTokens);
-        self::assertSame(TraceSpan::COST_ACTUAL, $spans[1]->costStatus);
+        self::assertSame(TraceStep::COST_ACTUAL, $spans[1]->costStatus);
         self::assertEqualsWithDelta(0.0021, $spans[1]->costUsd, 0.0000001);
-        self::assertSame(TraceSpan::OK, $spans[2]->status);
+        self::assertSame(TraceStep::OK, $spans[2]->status);
     }
 
     public function testPayloadsAreMasked(): void {
@@ -133,7 +133,7 @@ final class TracerTest extends AsyncTestCase {
         $tracer->approvalDecided($final->id, 'push', 'denied', 1.0);
         $tracer->idle();
 
-        self::assertSame(TraceSpan::OK, $this->traces->spans($final->id)[0]->status);
+        self::assertSame(TraceStep::OK, $this->traces->spans($final->id)[0]->status);
     }
 
     public function testASubagentIsAStepOfItsOrchestrator(): void {
@@ -144,9 +144,9 @@ final class TracerTest extends AsyncTestCase {
         $tracer->subagentFinished($orchestrator->id, 77, 'openrouter:x/subagent', 'done', 2.5);
         $tracer->idle();
 
-        $subagent = array_values(array_filter($this->traces->spans($orchestrator->id), static fn(TraceSpan $s): bool => $s->kind === TraceSpan::SUBAGENT))[0] ?? null;
+        $subagent = array_values(array_filter($this->traces->spans($orchestrator->id), static fn(TraceStep $s): bool => $s->kind === TraceStep::SUBAGENT))[0] ?? null;
         self::assertNotNull($subagent);
-        self::assertSame(['#77', 2500, TraceSpan::OK, 77], [$subagent->name, $subagent->durationMs, $subagent->status, $subagent->attrs['run'] ?? null]);
+        self::assertSame(['#77', 2500, TraceStep::OK, 77], [$subagent->name, $subagent->durationMs, $subagent->status, $subagent->attrs['run'] ?? null]);
     }
 
     public function testEstimatedCostFromTheCatalog(): void {
@@ -156,7 +156,7 @@ final class TracerTest extends AsyncTestCase {
         $final = $this->execute(new ScriptedLlm([$unpriced]));
 
         $model = $this->traces->spans($final->id)[1];
-        self::assertSame(TraceSpan::COST_ESTIMATED, $model->costStatus);
+        self::assertSame(TraceStep::COST_ESTIMATED, $model->costStatus);
         self::assertEqualsWithDelta(0.0012, $model->costUsd, 0.0000001);
     }
 

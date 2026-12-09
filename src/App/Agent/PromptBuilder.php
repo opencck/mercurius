@@ -7,7 +7,7 @@ namespace OpenCCK\App\Agent;
 use DateTimeImmutable;
 use DateTimeZone;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
-use OpenCCK\App\Service\SystemPrompt;
+use OpenCCK\App\Service\CorePrompt;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
@@ -42,7 +42,7 @@ final class PromptBuilder {
             'reader' => t('agent.prompt_builder.posetitel_tolko_razgovor_bez_instrumento'),
             default => $member->role->value,
         });
-        return SystemPrompt::text() . (trim($notes) === '' ? '' : "\n\n" . t('agent.prompt_builder.notes') . "\n" . trim($notes))
+        return CorePrompt::text() . (trim($notes) === '' ? '' : "\n\n" . t('agent.prompt_builder.notes') . "\n" . trim($notes))
             . ($rules === '' ? '' : "\n\n" . $rules) . "\n\n" . sprintf(
             t('agent.prompt_builder.kontekst_sobesednik_dialog_nachat'),
             $name,

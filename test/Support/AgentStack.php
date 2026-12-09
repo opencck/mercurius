@@ -17,9 +17,9 @@ use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Service\SenderResolver;
 use OpenCCK\App\Service\ChatService;
 use OpenCCK\App\Service\PolicyService;
-use OpenCCK\App\Agent\Trace\AgentEvents;
-use OpenCCK\App\Agent\Trace\NullEvents;
-use OpenCCK\App\Service\TraceReports;
+use OpenCCK\App\Agent\Trace\RunEvents;
+use OpenCCK\App\Agent\Trace\NullRunEvents;
+use OpenCCK\App\Service\RunReports;
 use OpenCCK\App\Service\VisitorService;
 use OpenCCK\Domain\Agent\RunLimits;
 
@@ -52,8 +52,8 @@ final class AgentStack {
         float $quietDebounce = 0.0,
         int $maxMessageLength = 4096,
         ?ModelRouter $router = null,
-        ?TraceReports $reports = null,
-        AgentEvents $events = new NullEvents(),
+        ?RunReports $reports = null,
+        RunEvents $events = new NullRunEvents(),
         ?\OpenCCK\App\Agent\Tool\ResultBudget $budget = null,
     ) {
         $this->runs = new InMemoryRunRepository();

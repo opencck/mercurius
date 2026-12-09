@@ -22,7 +22,7 @@ final class PostgresLlmCallRepository implements LlmCallRepository, SpendReposit
                 $call->conversationId, $call->purpose, $call->model, $call->finishReason, $call->errorKind,
                 $call->inputTokens, $call->outputTokens, $call->cacheReadTokens, $call->cacheWriteTokens,
                 $call->reasoningTokens, $call->costUsd, $call->durationMs, $call->runId,
-                \OpenCCK\Domain\Agent\TraceSpan::costStatusOf($call->model, $call->costUsd),
+                \OpenCCK\Domain\Agent\TraceStep::costStatusOf($call->model, $call->costUsd),
                 $call->remoteUsd, $call->remoteTokens,
             ],
         );

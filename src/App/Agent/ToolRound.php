@@ -17,7 +17,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Agent\Tool\ValidatedCall;
-use OpenCCK\App\Agent\Trace\AgentEvents;
+use OpenCCK\App\Agent\Trace\RunEvents;
 use OpenCCK\Domain\Agent\ApprovalStatus;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\RunStatus;
@@ -56,7 +56,7 @@ final class ToolRound {
         private readonly LoggerInterface $logger,
         private readonly ?ApprovalRepository $approvals,
         private readonly ?ApprovalGate $gate,
-        private readonly AgentEvents $events,
+        private readonly RunEvents $events,
     ) {
         $this->planner = new BatchPlanner();
     }

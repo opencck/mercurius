@@ -17,7 +17,7 @@ declare(strict_types=1);
 use Dotenv\Dotenv;
 use Mercurius\Llm\OpenRouter\OpenRouterClient;
 use Mercurius\Llm\RetryingClient;
-use OpenCCK\App\Service\SystemPrompt;
+use OpenCCK\App\Service\CorePrompt;
 use OpenCCK\Infrastructure\Config\LlmSettings;
 use OpenCCK\Infrastructure\Http\HttpClients;
 use OpenCCK\App\Eval\EvalReport;
@@ -61,7 +61,7 @@ if (($path = $option('baseline')) !== null) {
     $baseline = is_array($decoded) ? $decoded : null;
 }
 
-$report = ['prompt_version' => SystemPrompt::VERSION, 'judge' => $judge, 'runs' => $runs, 'tasks' => count($tasks), 'at' => date(DATE_ATOM), 'models' => []];
+$report = ['prompt_version' => CorePrompt::VERSION, 'judge' => $judge, 'runs' => $runs, 'tasks' => count($tasks), 'at' => date(DATE_ATOM), 'models' => []];
 $regressed = false;
 foreach ($models as $model) {
     $results = [];

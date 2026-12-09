@@ -25,7 +25,7 @@ Mercurius is an autonomous personal agent. You run it on your own server with Do
 - **WebSocket API:** a second channel: `GET /api/ws` with `Authorization: Bearer <key>`; the agent owner issues keys to members with `/apikey new <member>`; JSON frames of messages, buttons and files.
 - **Self-improvement:** the agent reviews its own traces, proposes notes to its prompt and changes of model roles; a change passes the evaluation set and the owner's card, and can be rolled back (`/prompt`, `/models`, `/proposals`).
 - **Export and import:** `/export <password>` packs the whole agent (database, data, member folders, settings) into an archive sealed by the password; `/import` replaces an agent with an archive, or takes only its memory or its skills.
-- **Operation:** settings in the dialog (`/settings`, `/set`, `/restart`), the agent's language (`AGENT_LANGUAGE`, Russian by default), traces and spend, Prometheus metrics, backup and restore (`bin/backup.sh`, `bin/restore.sh`), update with one command (`bin/update.sh`), an installation check (`/doctor`), an evaluation set.
+- **Operation:** settings in the dialog (`/settings`, `/set`, `/restart`), the agent's language (`AGENT_LANGUAGE`, Russian by default), traces and spend, Prometheus metrics, backup and restore (`bin/backup.sh`, `bin/restore.sh`), update with one command (`bin/update.sh`), a health check (`/doctor`), an evaluation set.
 
 ## Planned
 
@@ -154,7 +154,7 @@ Delivery modules — the browser, media, mail and the local Bot API server — a
 | `bootstrap/index.php`, `src/`, `migrations/`, `test/` | The agent: entry point, code in opencck layers, database migrations, tests |
 | `bootstrap/sandbox.php`, `src/Sandbox/` | The sandbox executor |
 | `services/`, `mcp/` | Optional delivery modules, each in its own repository and compose profile: browser, media-video, media-docs, whisper, claude-code, telegram-bot-api; MCPs of the delivery: ssh, mail |
-| `bin/` | Backup, restore, update and the installation check |
+| `bin/` | Backup, restore, update and the health check |
 | `docs/`, `docs/notes/` | Knowledge base on building autonomous agents: articles and notes |
 | `references/` | Reference repositories as git submodules |
 

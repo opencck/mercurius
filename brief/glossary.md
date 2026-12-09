@@ -34,7 +34,7 @@
 | В9 | Расширения | пройдена 2026-12-09 |
 | В10 | Модели и провайдеры | пройдена 2026-12-09 |
 | В11 | Память | пройдена 2026-12-09 |
-| В12 | Наблюдаемость, настройки, самоулучшение | не начата |
+| В12 | Наблюдаемость, настройки, самоулучшение | пройдена 2026-12-09 |
 
 ## Слова, которые не пишутся без уточнения
 
@@ -86,6 +86,7 @@
 | G-22 | старые имена кода модулей и расширений | code | `\b(?:ModuleReport\|SkillBundle\|McpBundle\|McpServer)\b` | |
 | G-23 | старые имена кода моделей и провайдеров | code | `\b(?:CodexAccount\|CopilotAccount\|GrokAccount\|KiloAccount\|MiniMaxAccount\|AccountQuotas\|LlmCallRecord)\b\|Llm\\Role\b` | |
 | G-24 | старые имена кода памяти | code | `\b(?:EpisodeMessage\|MemoryPlace\|SummaryPrompt\|MemoryAliasTool\|PostgresAliasStore\|InMemoryAliasStore)\b\|memory_aliases\b` | |
+| G-25 | старые имена кода наблюдаемости | code | `\b(?:TraceSpan\|AgentEvents\|NullEvents\|TraceReports\|SELF_REVIEW_SCHEDULE\|trace_spans)\b\|\bSystemPrompt::` | |
 
 Правило G-90 — связь словаря с кодом: для строки сущности, чья волна пройдена, класс из колонки «Английское имя»
 (первое имя в обратных кавычках) существует в коде, а его докблок содержит `spec:`.
@@ -365,7 +366,7 @@
 | № | Русское имя | Английское имя | Что это | Где описано | Сейчас в коде |
 |---|---|---|---|---|---|
 | Н-1 | трасса | trace | Запись того, что происходило в запуске | [Трассировка и метрики](operations.md#трассировка-и-метрики) | `Tracer`, `trace_spans` |
-| Н-2 | шаг трассы | trace step (`TraceStep`; сейчас `TraceSpan`) | Один отрезок трассы: вызов модели, инструмент | [Трассировка и метрики](operations.md#трассировка-и-метрики) | `TraceSpan` |
+| Н-2 | шаг трассы | trace step (`TraceStep`, таблица `trace_steps`) | Один отрезок трассы: вызов модели, инструмент | [Трассировка и метрики](operations.md#трассировка-и-метрики) | `TraceSpan` |
 | Н-3 | событие запуска | `RunEvents` | Событие запуска, на которое подписаны наблюдатели |  | `AgentEvents`, `NullEvents` |
 | Н-4 | наблюдатель запуска | `RunObserver` | Тот, кто показывает ход запуска в чате |  | `RunObserver`, `ChannelRunObserver`, `SilentObserver` |
 | Н-5 | расход | spend | Деньги и токены, потраченные на модели |  | `SpendQuery`, `SpendGuard`, `spending`, `/usage` |
@@ -373,8 +374,8 @@
 | Н-7 | метрика | metric | Числа для Prometheus |  | `MetricsText`, `/metrics` |
 | Н-8 | журнал приложения | log | Журнал приложения |  | logger |
 | Н-9 | настройка агента | setting | Значение, которое меняется в диалоге (`/set`) | [Настройки агента](operations.md#настройки-агента) | `SettingsService`, `SettingsCatalog`, `settings` |
-| Н-10 | конфигурация | config (`RunLimitsConfig`, `…Config`) | Значения из `.env`, прочитанные при старте |  | `AgentSettings` и другие `*Settings` |
-| Н-11 | предпочтения участника; предпочтения проекта | member prefs; project prefs (`MemberPrefs`; `ProjectPrefs`) | Пояс и тихие часы участника или проекта |  | `participant_prefs`, `project_prefs`, `my_preferences` |
+| Н-10 | конфигурация | config (`AgentSettings` и другие `…Settings`) | Значения из `.env`, прочитанные при старте |  | `AgentSettings` и другие `*Settings` |
+| Н-11 | предпочтения участника; предпочтения проекта | member prefs; project prefs | Пояс и тихие часы участника или проекта |  | `participant_prefs`, `project_prefs`, `my_preferences` |
 | Н-12 | системный промпт | system prompt | Весь системный текст запроса к модели |  | `PromptBuilder` |
 | Н-13 | ядро промпта | `CorePrompt` | Неизменная часть системного промпта |  | `SystemPrompt` |
 | Н-14 | раздел справки о себе | self-info section | Раздел справки, которую агент читает о себе по требованию | [Знания агента о себе](agent-loop.md#знания-агента-о-себе) | `self_info`, `topic`, `self.*` |

@@ -15,7 +15,7 @@ use OpenCCK\App\Agent\PromptBuilder;
 use OpenCCK\App\Agent\SilentObserver;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
-use OpenCCK\App\Service\SystemPrompt;
+use OpenCCK\App\Service\CorePrompt;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
@@ -80,7 +80,7 @@ final class EvalRunner {
         // a conversation of its own every time: no history of an earlier run of the task gets in
         $chat = $task->id . '-' . bin2hex(random_bytes(4));
         $conversation = $conversations->openConversation($agentOwner->id, 'eval', $chat);
-        $conversations->setMeta($conversation, PromptBuilder::system($agentOwner, new DateTimeImmutable(), notes: $promptNotes), $model, SystemPrompt::VERSION);
+        $conversations->setMeta($conversation, PromptBuilder::system($agentOwner, new DateTimeImmutable(), notes: $promptNotes), $model, CorePrompt::VERSION);
         $run = $runs->start($conversation, $agentOwner->id, $model, $limits) ?? throw new \RuntimeException('run did not start');
         $transcript->appendUser($conversation, $run->id, $task->prompt);
         try {

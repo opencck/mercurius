@@ -9,7 +9,7 @@ use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
-use OpenCCK\App\Service\TraceReports;
+use OpenCCK\App\Service\RunReports;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Repository\RunRepository;
 
@@ -25,7 +25,7 @@ final class SpendingTool implements Tool {
     public const NAME = 'spending';
 
     public function __construct(
-        private readonly TraceReports $reports,
+        private readonly RunReports $reports,
         private readonly RunRepository $runs,
         /** finds the run that wrote a message of the chat */
         private readonly ?\OpenCCK\Domain\Repository\RunMessageRepository $messages = null,

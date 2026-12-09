@@ -8,11 +8,11 @@ use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\App\Agent\Tool\Self\SpendingTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
-use OpenCCK\App\Service\TraceReports;
+use OpenCCK\App\Service\RunReports;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
-use OpenCCK\Test\Support\FakeTraceReports;
+use OpenCCK\Test\Support\FakeRunReports;
 use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemoryRunRepository;
 use OpenCCK\Test\Support\InMemoryTraceRepository;
@@ -36,7 +36,7 @@ final class SpendingToolTest extends AsyncTestCase {
         $conversation = $conversations->openConversation($agentOwner->id, 'telegram', '42');
         $messages = new \OpenCCK\Test\Support\InMemoryRunMessageRepository();
         $messages->record($old->id, 'telegram', '42', '295');
-        $tool = new SpendingTool(new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository()), $runs, $messages, $conversations);
+        $tool = new SpendingTool(new RunReports(new FakeRunReports(), new InMemoryTraceRepository()), $runs, $messages, $conversations);
         $context = new ToolContext($now->id, $conversation, $agentOwner, new NullCancellation());
 
         $found = $tool->execute(['message_id' => 295], $context);
@@ -48,7 +48,7 @@ final class SpendingToolTest extends AsyncTestCase {
         // spec: brief/models.md#остатки-подписок-и-ключей
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
-        $tool = new SpendingTool(new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository()), new InMemoryRunRepository());
+        $tool = new SpendingTool(new RunReports(new FakeRunReports(), new InMemoryTraceRepository()), new InMemoryRunRepository());
         $tool->useQuotas(new \OpenCCK\App\Agent\Model\ProviderQuotas(['openrouter' => static fn(\Amp\Cancellation $c): array => ['баланс $12.50']], ['openai']));
         $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
@@ -64,10 +64,10 @@ final class SpendingToolTest extends AsyncTestCase {
         // spec: brief/operations.md#расход-что-знает-агент — the spend of a task is counted from its runs, never estimated
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
-        $figures = new FakeTraceReports();
+        $figures = new FakeRunReports();
         $row = static fn(int $id, float $cost): array => ['id' => $id, 'status' => 'done', 'reason' => 'answered', 'model' => 'openrouter:z-ai/glm-5.3-flash', 'turns' => 3, 'tokens' => 100_000, 'active_ms' => 5000, 'cost' => $cost, 'started' => '2026-11-19 15:34'];
         $figures->runs = [$row(653, 0.0104), $row(652, 0.0119), $row(646, 0.0319), $row(645, 0.0)];
-        $tool = new SpendingTool(new TraceReports($figures, new InMemoryTraceRepository()), new InMemoryRunRepository());
+        $tool = new SpendingTool(new RunReports($figures, new InMemoryTraceRepository()), new InMemoryRunRepository());
         $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         $result = $tool->execute(['action' => 'runs', 'run_ids' => [646, 652, 653]], $context);
@@ -94,7 +94,7 @@ final class SpendingToolTest extends AsyncTestCase {
         self::assertNotNull($theirs);
         $runs->settle($mine->id, 0, 3391, 0);
         $runs->settle($mine->id, 0, 1200, 0);
-        $tool = new SpendingTool(new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository()), $runs);
+        $tool = new SpendingTool(new RunReports(new FakeRunReports(), new InMemoryTraceRepository()), $runs);
 
         $now = $tool->execute([], new ToolContext($mine->id, 1, $agentOwner, new NullCancellation()))->content;
         self::assertStringContainsString('Запуск #' . $mine->id . ' идёт сейчас: потрачено 4591 токенов за 2 вызовов модели', $now);
@@ -105,7 +105,7 @@ final class SpendingToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'days'], $context)->isError, 'overall spend is the owner\'s');
     }
 
-    /** @return array{SpendingTool, FakeTraceReports, \OpenCCK\Domain\Entity\Member, \OpenCCK\Domain\Entity\Member, int} */
+    /** @return array{SpendingTool, FakeRunReports, \OpenCCK\Domain\Entity\Member, \OpenCCK\Domain\Entity\Member, int} */
     private static function spendTool(): array {
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Сергей');
@@ -113,12 +113,12 @@ final class SpendingToolTest extends AsyncTestCase {
         $user = $members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? $visitor;
         $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $topic = $conversations->openConversation($agentOwner->id, 'telegram', '-100500', '119');
-        $figures = new FakeTraceReports();
+        $figures = new FakeRunReports();
         $figures->breakdown = [
             ['chat' => 'Mercurius', 'chatId' => '-100500', 'thread' => '119', 'project' => 'OpenWRT', 'person' => null, 'label' => '', 'calls' => 10, 'input' => 300_000, 'output' => 7_000, 'cost' => 0.0221],
             ['chat' => null, 'chatId' => '42', 'thread' => '', 'project' => null, 'person' => 'Сергей', 'label' => '', 'calls' => 3, 'input' => 9_000, 'output' => 500, 'cost' => 0.5],
         ];
-        $tool = new SpendingTool(new TraceReports($figures, new InMemoryTraceRepository()), new InMemoryRunRepository(), null, $conversations, $members, 'Europe/Moscow');
+        $tool = new SpendingTool(new RunReports($figures, new InMemoryTraceRepository()), new InMemoryRunRepository(), null, $conversations, $members, 'Europe/Moscow');
         return [$tool, $figures, $agentOwner, $user, $topic];
     }
 

@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use OpenCCK\Domain\Repository\TraceReportRepository;
 
 /** Fixed report rows; records the period asked for. */
-final class FakeTraceReports implements TraceReportRepository {
+final class FakeRunReports implements TraceReportRepository {
     public ?DateTimeImmutable $since = null;
 
     /**

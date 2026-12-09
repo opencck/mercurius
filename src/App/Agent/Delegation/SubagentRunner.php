@@ -185,14 +185,14 @@ final class SubagentRunner {
         $this->context = $context;
     }
 
-    private ?\OpenCCK\App\Agent\Trace\AgentEvents $events = null;
+    private ?\OpenCCK\App\Agent\Trace\RunEvents $events = null;
 
     /**
      * Who hears that a subagent ended: the trace writes it as a step of the orchestrator.
      *
      * spec: brief/operations.md#шаги-и-хранение — nested traces
      */
-    public function useEvents(\OpenCCK\App\Agent\Trace\AgentEvents $events): void {
+    public function useEvents(\OpenCCK\App\Agent\Trace\RunEvents $events): void {
         $this->events = $events;
     }
 

@@ -29,7 +29,7 @@ use OpenCCK\App\Service\MemoryCommands;
 use OpenCCK\App\Service\ProjectCommands;
 use OpenCCK\App\Service\ServerCommands;
 use OpenCCK\App\Service\SkillCommands;
-use OpenCCK\App\Service\TraceReports;
+use OpenCCK\App\Service\RunReports;
 use OpenCCK\App\Service\VisitorService;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Infrastructure\Http\HttpClients;
@@ -262,7 +262,7 @@ $wsApiKeys = new \OpenCCK\App\Api\WsApiKeys(new \OpenCCK\Infrastructure\Reposito
  * @var \OpenCCK\App\Peer\Models\PeerModelProviders|null $peerModelProviders
  * @var \OpenCCK\App\Peer\Models\PeerModelAdmin|null $peerModelAdmin
  */
-$agentOwnerReports = new TraceReports(new PostgresTraceReportRepository($db), $traces, $peerRepository, static fn(int $runId): bool => $agentOwnerDirectory->isFormerAgentOwner($runs->find($runId)?->memberId));
+$agentOwnerReports = new RunReports(new PostgresTraceReportRepository($db), $traces, $peerRepository, static fn(int $runId): bool => $agentOwnerDirectory->isFormerAgentOwner($runs->find($runId)?->memberId));
 if ($givenUsage !== null) {
     $agentOwnerReports->useGiven($givenUsage);
 }
@@ -331,7 +331,7 @@ $tracer->onRunFinished(static function (int $run) use ($projectMirror): void {
 });
 $scheduler->useMirror($projectMirror->posted(...));
 // spec: brief/operations.md#расход-что-знает-агент — spend by topics, projects, members and periods of the owner's days
-$spendingReports = new TraceReports(new PostgresTraceReportRepository($db), $traces);
+$spendingReports = new RunReports(new PostgresTraceReportRepository($db), $traces);
 if ($givenUsage !== null) {
     $spendingReports->useGiven($givenUsage);
 }
@@ -369,7 +369,7 @@ $improvements = new \OpenCCK\App\Improve\Improvements(
     $promptNotes,
     $messenger,
     $agentOwnerDirectory,
-    // spec: brief/self-improvement.md#ворота-изменения-промпта — the owner may switch off the check of a prompt change by the set
+    // spec: brief/self-improvement.md#ворота-промпта —the owner may switch off the check of a prompt change by the set
     \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'IMPROVE_GATE') === '0'
         ? static fn(string $current, string $candidate): \OpenCCK\App\Improve\GateVerdict => new \OpenCCK\App\Improve\GateVerdict(true, \Mercurius\I18n\t('improve.gate_off'))
         : $promptGate(...),
@@ -596,8 +596,8 @@ $chat->useRunVisibility(static function (int $runId, Member $viewer) use ($runs,
     $meta = $run === null ? null : $conversations->meta($run->conversationId);
     return $run !== null && $meta !== null && ($run->memberId === $viewer->id || \OpenCCK\App\Service\PlaceKind::shared($meta->chatId));
 });
-if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $agentOwnerZone, title: 'self-review', promptKey: 'job.self_review.prompt'))->sync($apiAgentOwner, $homeMessenger, $agentOwnerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SELF_REVIEW_SCHEDULE') ?? '')) {
-    $logger->warning('SELF_REVIEW_SCHEDULE is not a schedule (daily:HH:MM, every:<minutes>, weekly:...)');
+if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $agentOwnerZone, title: 'self-review', promptKey: 'job.self_review.prompt'))->sync($apiAgentOwner, $homeMessenger, $agentOwnerDirectory->chatId(), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'TRACE_REVIEW_SCHEDULE') ?? '')) {
+    $logger->warning('TRACE_REVIEW_SCHEDULE is not a schedule (daily:HH:MM, every:<minutes>, weekly:...)');
 }
 $presses = new CallbackRouter($messenger, $agentOwnerDirectory, [\OpenCCK\App\Improve\Improvements::PREFIX => $improvements, 'ap' => $approvals, 'pg' => $approvals, 'gn' => $approvals, \OpenCCK\App\Agent\BanList::PREFIX => $banList, 'pv' => $visitors, \OpenCCK\App\Peer\AgentKnocks::PREFIX => $agentKnocks, \OpenCCK\App\Machine\MachineCards::PREFIX => $machineCards, 'gr' => $groupGate, MemoryCards::PREFIX => $memoryCards, MemoryCards::FORGET => $memoryCards, ...($rulesNotice === null ? [] : [\OpenCCK\App\Agent\MemoryRulesNotice::PREFIX => $rulesNotice]), HostKeyCards::PREFIX => $hostKeyCards, ...($mcpCards === null ? [] : [\OpenCCK\App\Mcp\McpEntryCards::PREFIX => $mcpCards]), \OpenCCK\App\Mcp\McpElicitations::PREFIX => $mcpElicitations, \OpenCCK\App\Service\AgentOwnershipTransfer::PREFIX => $agentOwnership, \OpenCCK\App\Service\ProjectTransfers::PREFIX => $projectTransfers, \OpenCCK\App\Service\ContextCommands::PREFIX => $contextCommands, \OpenCCK\App\Service\AccountLinks::PREFIX => $accountLinks, \OpenCCK\App\Agent\RunFeedback::PREFIX => new \OpenCCK\App\Agent\RunFeedback($runs, $members, $runFeedbackStore, $messenger, $logger)], ['p' . $apiAgentOwner->id], [\OpenCCK\App\Agent\RunFeedback::PREFIX, MemoryCards::PREFIX, \OpenCCK\App\Mcp\McpElicitations::PREFIX, 'pv', \OpenCCK\App\Agent\BanList::PREFIX, \OpenCCK\App\Service\ProjectTransfers::PREFIX, \OpenCCK\App\Agent\MemoryRulesNotice::PREFIX, \OpenCCK\App\Service\ContextCommands::PREFIX]);
 

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Support;
 
 use DateTimeImmutable;
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\Domain\Agent\TraceStep;
 use OpenCCK\Domain\Repository\TraceRepository;
 use RuntimeException;
 
 final class InMemoryTraceRepository implements TraceRepository {
-    /** @var array<int, TraceSpan> */
+    /** @var array<int, TraceStep> */
     public array $spans = [];
     /** @var array<int, array{request: array<array-key, mixed>, response: array<array-key, mixed>, at: DateTimeImmutable}> */
     public array $payloads = [];
@@ -21,26 +21,26 @@ final class InMemoryTraceRepository implements TraceRepository {
     public function openRun(int $runId, string $name): int {
         $this->check();
         foreach ($this->spans as $span) {
-            if ($span->runId === $runId && $span->kind === TraceSpan::RUN) {
+            if ($span->runId === $runId && $span->kind === TraceStep::RUN) {
                 return (int) $span->id;
             }
         }
-        return $this->record(new TraceSpan($runId, null, TraceSpan::RUN, $name, new DateTimeImmutable(), null, TraceSpan::RUNNING));
+        return $this->record(new TraceStep($runId, null, TraceStep::RUN, $name, new DateTimeImmutable(), null, TraceStep::RUNNING));
     }
 
     public function closeRun(int $runId, string $status, int $durationMs, ?string $error): void {
         $this->check();
         foreach ($this->spans as $id => $s) {
-            if ($s->runId === $runId && $s->kind === TraceSpan::RUN) {
-                $this->spans[$id] = new TraceSpan($s->runId, null, $s->kind, $s->name, $s->startedAt, $durationMs, $status, error: $error, id: $id);
+            if ($s->runId === $runId && $s->kind === TraceStep::RUN) {
+                $this->spans[$id] = new TraceStep($s->runId, null, $s->kind, $s->name, $s->startedAt, $durationMs, $status, error: $error, id: $id);
             }
         }
     }
 
-    public function record(TraceSpan $span): int {
+    public function record(TraceStep $span): int {
         $this->check();
         $id = $this->next++;
-        $this->spans[$id] = new TraceSpan(
+        $this->spans[$id] = new TraceStep(
             $span->runId, $span->parentId, $span->kind, $span->name, $span->startedAt, $span->durationMs, $span->status,
             $span->inputTokens, $span->outputTokens, $span->cacheReadTokens, $span->cacheWriteTokens, $span->reasoningTokens,
             $span->costUsd, $span->costStatus, $span->error, $span->attrs, $id,
@@ -90,7 +90,7 @@ final class InMemoryTraceRepository implements TraceRepository {
     }
 
     public function spans(int $runId): array {
-        return array_values(array_filter($this->spans, static fn(TraceSpan $s): bool => $s->runId === $runId));
+        return array_values(array_filter($this->spans, static fn(TraceStep $s): bool => $s->runId === $runId));
     }
 
     private function check(): void {

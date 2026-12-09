@@ -9,7 +9,7 @@ use Mercurius\Llm\ChatResponse;
 use OpenCCK\App\Agent\Tool\ToolResult;
 
 /** Nobody listens. */
-final class NullEvents implements AgentEvents {
+final class NullRunEvents implements RunEvents {
     public function runStarted(int $runId, string $model): void {}
 
     public function modelCalled(int $runId, string $purpose, ChatRequest $request, ?ChatResponse $response, ?string $error, float $seconds): void {}

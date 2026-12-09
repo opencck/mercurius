@@ -6,7 +6,7 @@ namespace OpenCCK\Infrastructure\Repository;
 
 use Amp\Postgres\PostgresLink;
 use DateTimeImmutable;
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\Domain\Agent\TraceStep;
 use OpenCCK\Domain\Repository\TraceRepository;
 use UnexpectedValueException;
 
@@ -19,8 +19,8 @@ final class PostgresTraceRepository implements TraceRepository {
 
     public function openRun(int $runId, string $name): int {
         $row = $this->db->execute(
-            "INSERT INTO trace_spans (run_id, kind, name, started_at, status) VALUES (?, 'run', ?, now(), 'running')
-             ON CONFLICT (run_id) WHERE kind = 'run' DO UPDATE SET name = trace_spans.name
+            "INSERT INTO trace_steps (run_id, kind, name, started_at, status) VALUES (?, 'run', ?, now(), 'running')
+             ON CONFLICT (run_id) WHERE kind = 'run' DO UPDATE SET name = trace_steps.name
              RETURNING id",
             [$runId, mb_substr($name, 0, 200)],
         )->fetchRow();
@@ -29,14 +29,14 @@ final class PostgresTraceRepository implements TraceRepository {
 
     public function closeRun(int $runId, string $status, int $durationMs, ?string $error): void {
         $this->db->execute(
-            "UPDATE trace_spans SET status = ?, duration_ms = ?, error = ? WHERE run_id = ? AND kind = 'run'",
+            "UPDATE trace_steps SET status = ?, duration_ms = ?, error = ? WHERE run_id = ? AND kind = 'run'",
             [$status, $durationMs, $error, $runId],
         );
     }
 
-    public function record(TraceSpan $span): int {
+    public function record(TraceStep $span): int {
         $row = $this->db->execute(
-            'INSERT INTO trace_spans (run_id, parent_id, kind, name, started_at, duration_ms, status, input_tokens, output_tokens,
+            'INSERT INTO trace_steps (run_id, parent_id, kind, name, started_at, duration_ms, status, input_tokens, output_tokens,
                 cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, cost_status, error, attrs)
              VALUES (?, ?, ?, ?, to_timestamp(?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb) RETURNING id',
             [
@@ -53,14 +53,14 @@ final class PostgresTraceRepository implements TraceRepository {
     public function payload(int $spanId, array $request, array $response): void {
         $flags = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
         $this->db->execute(
-            'INSERT INTO trace_payloads (span_id, request, response) VALUES (?, ?::jsonb, ?::jsonb)
-             ON CONFLICT (span_id) DO UPDATE SET request = EXCLUDED.request, response = EXCLUDED.response',
+            'INSERT INTO trace_payloads (step_id, request, response) VALUES (?, ?::jsonb, ?::jsonb)
+             ON CONFLICT (step_id) DO UPDATE SET request = EXCLUDED.request, response = EXCLUDED.response',
             [$spanId, json_encode($request, $flags), json_encode($response, $flags)],
         );
     }
 
     public function payloadOf(int $spanId): ?array {
-        $row = $this->db->execute('SELECT request::text AS request, response::text AS response FROM trace_payloads WHERE span_id = ?', [$spanId])->fetchRow();
+        $row = $this->db->execute('SELECT request::text AS request, response::text AS response FROM trace_payloads WHERE step_id = ?', [$spanId])->fetchRow();
         if ($row === null) {
             return null;
         }
@@ -94,21 +94,21 @@ final class PostgresTraceRepository implements TraceRepository {
 
     public function spans(int $runId): array {
         $spans = [];
-        foreach ($this->db->execute('SELECT ' . self::COLUMNS . ' FROM trace_spans WHERE run_id = ? ORDER BY id', [$runId]) as $row) {
+        foreach ($this->db->execute('SELECT ' . self::COLUMNS . ' FROM trace_steps WHERE run_id = ? ORDER BY id', [$runId]) as $row) {
             $spans[] = self::span($row);
         }
         return $spans;
     }
 
     /** @param array<string, mixed> $row */
-    private static function span(array $row): TraceSpan {
+    private static function span(array $row): TraceStep {
         $kind = $row['kind'] ?? null;
         $name = $row['name'] ?? null;
         $status = $row['status'] ?? null;
         $costStatus = $row['cost_status'] ?? null;
         $started = $row['started'] ?? null;
         if (!is_string($kind) || !is_string($name) || !is_string($status) || !is_string($costStatus) || !is_float($started)) {
-            throw new UnexpectedValueException('Malformed trace_spans row');
+            throw new UnexpectedValueException('Malformed trace_steps row');
         }
         $attrs = [];
         $decoded = self::json($row['attrs'] ?? null);
@@ -119,7 +119,7 @@ final class PostgresTraceRepository implements TraceRepository {
                 $attrs[$key] = $value;
             }
         }
-        return new TraceSpan(
+        return new TraceStep(
             self::int($row['run_id'] ?? null),
             self::nullableInt($row, 'parent_id'),
             $kind,

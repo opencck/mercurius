@@ -8,7 +8,10 @@ use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\StopReason;
 
 /**
- * What the channel shows while a run works: the current step, the streamed answer, the final text.
+ * The observer of a run: what the messenger shows while a run works — the current step, the streamed answer, the
+ * final text.
+ *
+ * spec: brief/agent-loop.md#сообщения-в-мессенджере
  */
 interface RunObserver {
     public function toolStarted(Run $run, string $name, string $argsPreview): void;

@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App;
 use Mercurius\I18n\CatalogTranslator;
 use Mercurius\I18n\Catalogs;
 use Mercurius\I18n\Lang;
-use OpenCCK\App\Service\SystemPrompt;
+use OpenCCK\App\Service\CorePrompt;
 use OpenCCK\App\Settings\SettingsService;
 use OpenCCK\Domain\Group\PublicChannel;
 use PHPUnit\Framework\TestCase;
@@ -47,7 +47,7 @@ final class LanguageTest extends TestCase {
     public function testAnEnglishAgentSpeaksEnglish(): void {
         Lang::use(new CatalogTranslator('en', Catalogs::bundled()));
 
-        $prompt = SystemPrompt::text();
+        $prompt = CorePrompt::text();
         self::assertStringContainsString('Mercurius', $prompt);
         self::assertDoesNotMatchRegularExpression('/[А-Яа-яЁё]/u', $prompt);
         self::assertDoesNotMatchRegularExpression('/[А-Яа-яЁё]/u', (new PublicChannel('telegram', '-1', 'Blog', true, true, true, true))->rights());
@@ -58,14 +58,14 @@ final class LanguageTest extends TestCase {
         // spec: brief/operations.md#язык-агента — the third language of the interface
         Lang::use(new CatalogTranslator('zh', Catalogs::bundled()));
 
-        $prompt = SystemPrompt::text();
+        $prompt = CorePrompt::text();
         self::assertMatchesRegularExpression('/\p{Han}/u', $prompt);
         self::assertDoesNotMatchRegularExpression('/[А-Яа-яЁё]/u', $prompt);
         self::assertMatchesRegularExpression('/\p{Han}/u', \Mercurius\I18n\t('chat.greeting'));
     }
 
     public function testRussianStaysTheDefault(): void {
-        self::assertStringStartsWith('Ты — Меркурий', SystemPrompt::text());
+        self::assertStringStartsWith('Ты — Меркурий', CorePrompt::text());
         self::assertSame('публикация, правка', (new PublicChannel('telegram', '-1', 'Блог', true, true, false, true))->rights());
         self::assertTrue(class_exists(SettingsService::class));
     }

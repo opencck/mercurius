@@ -319,7 +319,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/memory.md#словари — where memory keeps what, and the owner's table of words as it is now
     'memory' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.memory') . "\n\n"
         . \Mercurius\I18n\t('self.memory.aliases') . "\n" . $memoryAliases->list(),
-    'version' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => sprintf(\Mercurius\I18n\t('self.version'), $version, \OpenCCK\App\Service\SystemPrompt::VERSION),
+    'version' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => sprintf(\Mercurius\I18n\t('self.version'), $version, \OpenCCK\App\Service\CorePrompt::VERSION),
     // spec: brief/agent-loop.md#запреты — the terms of grants, the grants of areas and the bans, on demand
     'permissions' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.permissions'),
     // spec: brief/scheduler.md#место-итога-задания — how jobs are set, moved and where their reports go

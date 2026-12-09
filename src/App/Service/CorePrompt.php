@@ -15,7 +15,7 @@ use function Mercurius\I18n\t;
  *      tool in the same answer, never report a step that no tool did; hermes gates it by model family (glm among
  *      them), here it is for every model: the prompt is fixed per conversation, and the rule costs a few lines
  */
-final class SystemPrompt {
+final class CorePrompt {
     public const VERSION = 12;
 
     public static function text(): string {

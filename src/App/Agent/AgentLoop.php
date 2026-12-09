@@ -26,9 +26,9 @@ use OpenCCK\App\Agent\Tool\ToolCallValidator;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\App\Agent\Tool\ValidatedCall;
-use OpenCCK\App\Agent\Trace\AgentEvents;
-use OpenCCK\App\Agent\Trace\NullEvents;
-use OpenCCK\App\Service\SystemPrompt;
+use OpenCCK\App\Agent\Trace\RunEvents;
+use OpenCCK\App\Agent\Trace\NullRunEvents;
+use OpenCCK\App\Service\CorePrompt;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\EffortScope;
 use OpenCCK\Domain\Agent\ModelRef;
@@ -183,7 +183,7 @@ final class AgentLoop {
         private readonly ?ApprovalRepository $approvals = null,
         private readonly ?ApprovalGate $gate = null,
         private readonly ?ContextCompactor $compactor = null,
-        private readonly AgentEvents $events = new NullEvents(),
+        private readonly RunEvents $events = new NullRunEvents(),
         private readonly ?FallbackModels $fallback = null,
         private readonly ?SpendGuard $spend = null,
         /** how much of the window tool results may take; null — by the default window of 131072 tokens */
@@ -208,7 +208,7 @@ final class AgentLoop {
             $member,
             $observer,
             $cancellation,
-            $meta->systemPrompt ?? SystemPrompt::text(),
+            $meta->systemPrompt ?? CorePrompt::text(),
             [],
             ($this->clock)(),
         );

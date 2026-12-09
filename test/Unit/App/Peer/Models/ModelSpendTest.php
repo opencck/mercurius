@@ -11,11 +11,11 @@ use OpenCCK\App\Agent\Model\ProviderQuotas;
 use OpenCCK\App\Agent\SpendGuard;
 use OpenCCK\App\Agent\Trace\Tracer;
 use OpenCCK\App\Peer\Models\PeerModelProviders;
-use OpenCCK\App\Service\TraceReports;
+use OpenCCK\App\Service\RunReports;
 use OpenCCK\Domain\Agent\SpendQuery;
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\Domain\Agent\TraceStep;
 use OpenCCK\Domain\Entity\LlmCall;
-use OpenCCK\Test\Support\FakeTraceReports;
+use OpenCCK\Test\Support\FakeRunReports;
 use OpenCCK\Test\Support\InMemoryLlmCallRepository;
 use OpenCCK\Test\Support\InMemoryTraceRepository;
 use Psr\Log\NullLogger;
@@ -38,9 +38,9 @@ final class ModelSpendTest extends AsyncTestCase {
 
     public function testRemoteIsShownEvenWhenZero(): void {
         $row = ['calls' => 2, 'input' => 1000, 'output' => 500, 'cost' => 0.0, 'remoteTokens' => 1500, 'remote' => 0.0];
-        $figures = new FakeTraceReports(models: [['model' => 'peer-bob:glm', ...$row]]);
+        $figures = new FakeRunReports(models: [['model' => 'peer-bob:glm', ...$row]]);
         $figures->breakdown = [['chat' => null, 'chatId' => null, 'thread' => '', 'project' => null, 'person' => null, 'label' => 'peer-bob:glm', ...$row]];
-        $reports = new TraceReports($figures, new InMemoryTraceRepository());
+        $reports = new RunReports($figures, new InMemoryTraceRepository());
         $part = sprintf(t('service.trace_reports.remote_part'), '1 500', '$0.0000');
 
         self::assertStringContainsString($part, $reports->usage(1));
@@ -48,17 +48,17 @@ final class ModelSpendTest extends AsyncTestCase {
     }
 
     public function testOwnModelHasNoRemotePart(): void {
-        $figures = new FakeTraceReports(models: [['model' => 'openrouter:x/y', 'calls' => 1, 'input' => 10, 'output' => 5, 'cost' => 0.01]]);
+        $figures = new FakeRunReports(models: [['model' => 'openrouter:x/y', 'calls' => 1, 'input' => 10, 'output' => 5, 'cost' => 0.01]]);
 
-        $text = (new TraceReports($figures, new InMemoryTraceRepository()))->usage(1);
+        $text = (new RunReports($figures, new InMemoryTraceRepository()))->usage(1);
 
         self::assertStringNotContainsString(explode('%', t('service.trace_reports.remote_part'))[0], $text);
     }
 
     public function testUnreadableRemoteUsageIsMarked(): void {
-        $figures = new FakeTraceReports(models: [['model' => 'peer-bob:glm', 'calls' => 1, 'input' => 10, 'output' => 5, 'cost' => 0.0, 'remoteTokens' => 15, 'remote' => null]]);
+        $figures = new FakeRunReports(models: [['model' => 'peer-bob:glm', 'calls' => 1, 'input' => 10, 'output' => 5, 'cost' => 0.0, 'remoteTokens' => 15, 'remote' => null]]);
 
-        $text = (new TraceReports($figures, new InMemoryTraceRepository()))->usage(1);
+        $text = (new RunReports($figures, new InMemoryTraceRepository()))->usage(1);
 
         self::assertStringContainsString(sprintf(t('service.trace_reports.remote_part'), '15', '?'), $text);
     }
@@ -70,7 +70,7 @@ final class ModelSpendTest extends AsyncTestCase {
         $tracer->modelCalled(7, 'agent', new \Mercurius\Llm\ChatRequest('peer-bob:glm', []), new \Mercurius\Llm\ChatResponse('ok', [], \Mercurius\Llm\FinishReason::Stop, $usage, 'peer-bob:glm', 'g1'), null, 1.0);
         $tracer->idle();
 
-        $text = (new TraceReports(new FakeTraceReports(), $traces))->trace(7) ?? '';
+        $text = (new RunReports(new FakeRunReports(), $traces))->trace(7) ?? '';
 
         self::assertStringContainsString('$0.0000', $text);
         self::assertStringContainsString(sprintf(t('service.trace_reports.remote_step'), '$0.2500'), $text);
@@ -104,7 +104,7 @@ final class ModelSpendTest extends AsyncTestCase {
     }
 
     public function testGivenToPeersSection(): void {
-        $reports = new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository());
+        $reports = new RunReports(new FakeRunReports(), new InMemoryTraceRepository());
         $since = null;
         $reports->useGiven(static function (DateTimeImmutable $from) use (&$since): array {
             $since = $from;
@@ -143,7 +143,7 @@ final class ModelSpendTest extends AsyncTestCase {
     }
 
     public function testNoGivenSectionWithoutCalls(): void {
-        $reports = new TraceReports(new FakeTraceReports(), new InMemoryTraceRepository());
+        $reports = new RunReports(new FakeRunReports(), new InMemoryTraceRepository());
         $reports->useGiven(static fn(DateTimeImmutable $from): array => []);
 
         self::assertStringNotContainsString(t('service.trace_reports.given_head'), $reports->usage(7));

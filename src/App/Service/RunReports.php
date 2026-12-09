@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Service;
 
 use DateTimeImmutable;
-use OpenCCK\Domain\Agent\TraceSpan;
+use OpenCCK\Domain\Agent\TraceStep;
 use OpenCCK\Domain\Repository\TraceReportRepository;
 use OpenCCK\Domain\Repository\TraceRepository;
 
@@ -17,7 +17,7 @@ use function Mercurius\I18n\t;
  * spec: brief/operations.md#команды-и-отчёты-владельца-агента — /usage, /runs, /trace
  * spec: brief/orchestration.md#часть-4--проверяющий-и-данные-трасс — /delegation
  */
-final class TraceReports {
+final class RunReports {
     public const NO_RUN = 'service.trace_reports.no_run';
 
     public function __construct(
@@ -278,17 +278,17 @@ final class TraceReports {
         $number = 0;
         foreach ($spans as $span) {
             $cost += $span->costUsd ?? 0.0;
-            if ($span->kind !== TraceSpan::RUN) {
+            if ($span->kind !== TraceStep::RUN) {
                 // spec: brief/operations.md#команды-и-отчёты-владельца-агента — numbered, so /trace <run> <step> can name one
                 $number++;
             }
             // spec: brief/operations.md#шаги-и-хранение — nested traces: a subagent's steps under its step, its spend in the sum
-            if ($span->kind === TraceSpan::SUBAGENT) {
+            if ($span->kind === TraceStep::SUBAGENT) {
                 $lines[] = $number . '. ' . sprintf('%s %s — %s, %s', $span->kind, $span->name, $span->status, self::seconds($span->durationMs ?? 0))
                     . (isset($span->attrs['model']) && is_string($span->attrs['model']) ? ', ' . $span->attrs['model'] : '');
                 $child = isset($span->attrs['run']) && is_int($span->attrs['run']) ? $span->attrs['run'] : null;
                 foreach ($child === null ? [] : $this->traces->spans($child) as $step) {
-                    if ($step->kind === TraceSpan::RUN) {
+                    if ($step->kind === TraceStep::RUN) {
                         continue;
                     }
                     $cost += $step->costUsd ?? 0.0;
@@ -296,7 +296,7 @@ final class TraceReports {
                 }
                 continue;
             }
-            if ($span->kind === TraceSpan::RUN) {
+            if ($span->kind === TraceStep::RUN) {
                 // spec: brief/models.md#надёжность-инструментов-и-решения-о-модели — why this model: every decision taken for the run
                 $why = array_map(static fn(array $d): string => sprintf(t('service.trace_reports.model_chosen'), $d['model'], $d['method'], $d['reason']), $this->figures->decisions($runId));
                 array_unshift($lines, sprintf(t('service.trace_reports.zapusk'), $runId, $span->name, $span->status, $span->durationMs === null ? t('service.trace_reports.idet') : self::seconds($span->durationMs)), ...$why, ...['']);
@@ -331,7 +331,7 @@ final class TraceReports {
         if ($this->hiddenRun !== null && ($this->hiddenRun)($runId)) {
             return null;
         }
-        $steps = array_values(array_filter($this->traces->spans($runId), static fn(TraceSpan $s): bool => $s->kind !== TraceSpan::RUN));
+        $steps = array_values(array_filter($this->traces->spans($runId), static fn(TraceStep $s): bool => $s->kind !== TraceStep::RUN));
         $span = $steps[$step - 1] ?? null;
         if ($span === null) {
             return null;
@@ -345,15 +345,15 @@ final class TraceReports {
     }
 
     /** One step: kind, name, status, time, tokens, cost and error. */
-    private static function step(TraceSpan $span): string {
+    private static function step(TraceStep $span): string {
         $line = sprintf('%s %s — %s, %s', $span->kind, $span->name, $span->status, self::seconds($span->durationMs ?? 0));
         if ($span->inputTokens > 0 || $span->outputTokens > 0) {
             $line .= sprintf(t('service.trace_reports.vhod_kesh_vyhod'), $span->inputTokens, $span->cacheReadTokens, $span->outputTokens);
         }
         if ($span->costUsd !== null) {
-            $line .= ', ' . self::usd($span->costUsd) . ($span->costStatus === TraceSpan::COST_ESTIMATED ? t('service.trace_reports.otsenka') : '');
+            $line .= ', ' . self::usd($span->costUsd) . ($span->costStatus === TraceStep::COST_ESTIMATED ? t('service.trace_reports.otsenka') : '');
         }
-        if ($span->costStatus === TraceSpan::COST_PEER) {
+        if ($span->costStatus === TraceStep::COST_PEER) {
             // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what the call cost the peer, beside the 0 it cost here
             $remote = $span->attrs['remote_usd'] ?? null;
             $line .= sprintf(t('service.trace_reports.remote_step'), is_float($remote) || is_int($remote) ? self::usd((float) $remote) : '?');
