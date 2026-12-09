@@ -6,7 +6,7 @@ namespace OpenCCK\App\Machine;
 
 use Closure;
 use Mercurius\Device\MethodNotFound;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use Mercurius\Messenger\Websocket\Connection;
@@ -29,10 +29,10 @@ use WeakMap;
  */
 final class DeviceChat {
     /** methods of the chat role: `chat.send` (device → server), `chat.frame` (server → device) */
-    public const SEND = Machine::ROLE_CHAT . '.send';
-    public const FRAME = Machine::ROLE_CHAT . '.frame';
+    public const SEND = Machine::TYPE_CHAT . '.send';
+    public const FRAME = Machine::TYPE_CHAT . '.frame';
     /** a frame that would not fit one text message of the device protocol is cut down */
-    private const MAX_FRAME = Policy::MAX_TEXT - 4096;
+    private const MAX_FRAME = LinkParams::MAX_TEXT - 4096;
 
     /** @var WeakMap<Session, WsApiSession> */
     private WeakMap $open;
@@ -95,7 +95,7 @@ final class DeviceChat {
 
     private function alive(int $deviceId): bool {
         $device = $this->machines->byId($deviceId);
-        if ($device === null || $device->status !== Machine::ACTIVE || $device->role !== Machine::ROLE_CHAT) {
+        if ($device === null || $device->status !== Machine::ACTIVE || $device->type !== Machine::TYPE_CHAT) {
             return false;
         }
         return $this->members->find($device->memberId)?->status === MemberStatus::Active;

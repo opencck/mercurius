@@ -29,7 +29,7 @@ final class SshEntries {
     ) {}
 
     /** The server of a connection that runs our MCP; null — another MCP, or no server named. */
-    public function target(McpServer $server): ?SshTarget {
+    public function target(McpServer $server): ?SshServer {
         $entry = $server->entry;
         if ($entry === null || $server->context === '' || !$this->ours($entry)) {
             return null;
@@ -47,7 +47,7 @@ final class SshEntries {
             return null;
         }
         $jumpHost = ($values['jump-host'] ?? '') === '' ? null : $values['jump-host'];
-        return new SshTarget(
+        return new SshServer(
             $server->key(),
             $server->context,
             $server->name,
@@ -79,7 +79,7 @@ final class SshEntries {
      * The entry a call names: in the context of the run first, then among the caller's own — the servers a member keeps
      * in their file follow them into a project's chat, as the registry of servers did. `context|name` names it exactly.
      */
-    public function find(string $name, int $memberId, ?string $context): ?SshTarget {
+    public function find(string $name, int $memberId, ?string $context): ?SshServer {
         $name = mb_strtolower(trim($name));
         foreach ($this->visible($memberId, $context) as $target) {
             if ($target->name === $name || $target->key === $name) {
@@ -89,7 +89,7 @@ final class SshEntries {
         return null;
     }
 
-    /** @return list<SshTarget> the entries a member reaches from a run: of its context, then their own */
+    /** @return list<SshServer> the entries a member reaches from a run: of its context, then their own */
     public function visible(int $memberId, ?string $context): array {
         $own = \OpenCCK\Domain\Agent\WorkContext::member($memberId);
         $found = [];
@@ -104,7 +104,7 @@ final class SshEntries {
         return $found;
     }
 
-    /** @return list<SshTarget> every SSH entry of our MCP that is on, whoever keeps it */
+    /** @return list<SshServer> every SSH entry of our MCP that is on, whoever keeps it */
     public function all(): array {
         $found = [];
         foreach ($this->servers->all() as $server) {
@@ -116,7 +116,7 @@ final class SshEntries {
         return $found;
     }
 
-    /** @return list<SshTarget> every entry with this name, whoever keeps it: a read on any of a confirmed group waits */
+    /** @return list<SshServer> every entry with this name, whoever keeps it: a read on any of a confirmed group waits */
     public function named(string $name): array {
         $name = mb_strtolower(trim($name));
         $found = [];

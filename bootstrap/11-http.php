@@ -136,7 +136,7 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
 // spec: brief/connections.md#рукопожатие-и-опознание-устройства — the entrance of machines: a text message up to 1 MiB,
 //       a binary one up to a frame of the policy; the server pings every 10 s, three unanswered — closed
 if ($deviceHandler !== null) {
-    $deviceParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: \Mercurius\Device\Policy::MAX_TEXT + \Mercurius\Device\Frame::HEADER, frameSizeLimit: \Mercurius\Device\Policy::MAX_TEXT + \Mercurius\Device\Frame::HEADER);
+    $deviceParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: \Mercurius\Device\LinkParams::MAX_TEXT + \Mercurius\Device\Frame::HEADER, frameSizeLimit: \Mercurius\Device\LinkParams::MAX_TEXT + \Mercurius\Device\Frame::HEADER);
     $routes[] = ['GET', '/connect/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
         $http,
         $logger,
@@ -421,7 +421,7 @@ $routes[] = ['POST', '/hooks/{id:\d+}', new JobHookHandler(new HookReceiver($job
 $routes[] = ['GET', '/metrics', new MetricsHandler(new MetricsText(new PostgresMetricsRepository($db), $serviceModules->states(...), $mcpServers->all(...), $givenMetrics, static function () use ($machineRepository, $machineHub): array {
     $status = [];
     foreach ($machineRepository->live() as $m) {
-        if ($m->role !== \OpenCCK\Domain\Machine\Machine::ROLE_MACHINE) {
+        if ($m->type !== \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE) {
             continue;
         }
         $status[$m->status] = ($status[$m->status] ?? 0) + 1;

@@ -46,7 +46,7 @@ $machineHub = new MachineHub();
 $machineCards = new MachineCards($machineRepository, $machineHub, $members, $messenger, $agentOwnerDirectory, $logger);
 $machineCommands = new MachineCommands($machineRepository, $machineHub);
 $enrollCode = new EnrollCode($machineRepository);
-$devicePolicy = new \Mercurius\Device\Policy();
+$linkParams = new \Mercurius\Device\LinkParams();
 
 // spec: brief/connections.md#регистрация-машины — the entrance is there only with the agent's address (the audience of
 //       the signatures) and the vault (the server's key lives there); otherwise the tool and self_info say why
@@ -83,7 +83,7 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         $machineHub,
         $machineServerKey,
         \Mercurius\Device\Handshake::audience($config->appUrl),
-        $devicePolicy,
+        $linkParams,
         static fn(int $id): bool => $members->find($id)?->isAgentOwner() ?? false,
         $machineCards->pending(...),
         $machineCards->enrolled(...),
@@ -91,7 +91,7 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         release: $connectRelease,
         chat: $deviceChat,
     );
-    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEndpoint, $machineHub, new HandshakeLimiter(), $devicePolicy, $logger, chat: $deviceChat);
+    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEndpoint, $machineHub, new HandshakeLimiter(), $linkParams, $logger, chat: $deviceChat);
 }
 
 // spec: brief/connections.md#сеть-через-машину — the SOCKS5 door of the sandbox to the network of machines, with

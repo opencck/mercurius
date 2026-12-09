@@ -279,7 +279,7 @@ final class ServerCommands {
         if ($all === []) {
             return t('service.server_commands.serverov_v_reestre_net_poprosite');
         }
-        return t('service.server_commands.servery') . implode("\n", array_map(fn(\OpenCCK\App\Server\SshTarget $s): string => sprintf(
+        return t('service.server_commands.servery') . implode("\n", array_map(fn(\OpenCCK\App\Server\SshServer $s): string => sprintf(
             '%s (%s) — %s@%s (%s)%s',
             $s->name,
             $s->context,

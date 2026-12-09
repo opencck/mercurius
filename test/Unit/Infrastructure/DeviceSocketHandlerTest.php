@@ -13,7 +13,7 @@ use Amp\Websocket\Client\WebsocketHandshake;
 use Amp\Websocket\Server\Websocket;
 use Mercurius\Device\DeviceKey;
 use Mercurius\Device\Handshake;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
@@ -88,20 +88,20 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
                 }
             }, clientFactory: new \Amp\Websocket\Server\Rfc6455ClientFactory(
                 heartbeatQueue: new \Amp\Websocket\PeriodicHeartbeatQueue(heartbeatPeriod: 10, queuedPingLimit: 3),
-                parserFactory: new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: Policy::MAX_TEXT + \Mercurius\Device\Frame::HEADER, frameSizeLimit: Policy::MAX_TEXT + \Mercurius\Device\Frame::HEADER),
+                parserFactory: new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: LinkParams::MAX_TEXT + \Mercurius\Device\Frame::HEADER, frameSizeLimit: LinkParams::MAX_TEXT + \Mercurius\Device\Frame::HEADER),
             )),
             new DefaultErrorHandler(),
         );
         $address = $this->http->getServers()[0]->getAddress();
         self::assertInstanceOf(InternetAddress::class, $address);
         $base = 'http://127.0.0.1:' . $address->getPort();
-        $entrance = new DeviceEndpoint($machines, $codes, $this->hub, $instanceKey, Handshake::audience($base), new Policy(),
+        $entrance = new DeviceEndpoint($machines, $codes, $this->hub, $instanceKey, Handshake::audience($base), new LinkParams(),
             static fn(int $id): bool => $id === $agentOwner->id, static fn(Machine $m) => null, static fn(Machine $m) => null, new NullLogger(), chat: $chat);
-        $acceptor->inner = $client->inner = new DeviceSocketHandler($entrance, $this->hub, new HandshakeLimiter(), new Policy(), new NullLogger(), chat: $chat);
+        $acceptor->inner = $client->inner = new DeviceSocketHandler($entrance, $this->hub, new HandshakeLimiter(), new LinkParams(), new NullLogger(), chat: $chat);
 
         $ws = connect((new WebsocketHandshake('ws://127.0.0.1:' . $address->getPort() . '/connect/ws'))->withHeader('Sec-WebSocket-Protocol', Handshake::SUBPROTOCOL));
         $device = DeviceKey::generate();
-        $ready = $this->signIn($ws, $device, $instanceKey, Handshake::audience($base), $codes->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::ROLE_CHAT));
+        $ready = $this->signIn($ws, $device, $instanceKey, Handshake::audience($base), $codes->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::TYPE_CHAT));
         self::assertSame('ready', $ready['type'] ?? null);
         self::assertIsString($ready['device'] ?? null);
         $id = (int) $ready['device'];

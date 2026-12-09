@@ -62,7 +62,7 @@ if (!$vault->enabled()) {
 }
 $instanceKey = InstanceKey::load($vault, $agentOwner)->fingerprint();
 try {
-    $code = (new EnrollCode(new PostgresMachineRepository($db)))->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::ROLE_CHAT);
+    $code = (new EnrollCode(new PostgresMachineRepository($db)))->issue($agentOwner->id, null, 'ws:p' . $agentOwner->id, null, Machine::TYPE_CHAT);
 } catch (\OverflowException) {
     fwrite(STDERR, "too many live codes: wait until they expire\n");
     exit(1);

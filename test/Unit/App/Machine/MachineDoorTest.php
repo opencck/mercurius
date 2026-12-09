@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Machine;
 
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Connectors\Socks5Connector;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use OpenCCK\App\Machine\MachineDoor;
@@ -49,11 +49,11 @@ final class MachineDoorTest extends AsyncTestCase {
         $this->hub = new MachineHub();
         $members = new InMemoryMemberRepository();
         $this->agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
-        $this->machine = $this->machines->add($this->agentOwner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $this->machine = $this->machines->add($this->agentOwner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         [$server, $device] = MemoryDeviceTransport::pair();
-        $session = new Session($server, new Policy(), static fn() => null);
+        $session = new Session($server, new LinkParams(), static fn() => null);
         // the machine echoes what comes, as a server only it sees would
-        $fake = new Session($device, new Policy(), function (string $method, mixed $params, Session $s): mixed {
+        $fake = new Session($device, new LinkParams(), function (string $method, mixed $params, Session $s): mixed {
             self::assertSame('net.dial', $method);
             self::assertIsArray($params);
             self::assertIsString($params['host']);
@@ -166,7 +166,7 @@ final class MachineDoorTest extends AsyncTestCase {
     }
 
     public function testAMemberWhoLeftTheProjectIsRefused(): void {
-        $project = $this->machines->add($this->agentOwner->id, 5, 'lab', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('c', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $project = $this->machines->add($this->agentOwner->id, 5, 'lab', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('c', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $this->net->allow($project->id, 'project:5', 'db.corp', 5432, null);
         $password = bin2hex(random_bytes(16));
         $id = $this->net->addKey(hash('sha256', $password), $this->agentOwner->id, 'project:5', $project->id, DoorCredentials::ROUTE, null, null, 'x', null);
@@ -202,7 +202,7 @@ final class MachineDoorTest extends AsyncTestCase {
         $this->door = new MachineDoor($this->net, $this->machines, $this->hub, $members, $this->audit, new NullLogger(), static fn(int $p, int $project): bool => $project === 5);
         $address = (string) $this->door->listen('127.0.0.1:0');
         $this->port = (int) substr($address, (int) strrpos($address, ':') + 1);
-        $lab = $this->machines->add($this->agentOwner->id, 5, 'lab', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('d', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $lab = $this->machines->add($this->agentOwner->id, 5, 'lab', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('d', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'lab', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $this->hub->attach($lab->id, $this->session);
         $this->net->allow($lab->id, 'project:5', 'db.corp', 5432, null);
         $password = bin2hex(random_bytes(16));

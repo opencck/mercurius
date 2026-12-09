@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Machine;
 
 use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\Session;
 use OpenCCK\App\Agent\GrantKeys;
 use OpenCCK\App\Agent\Tool\Machines\MachineNetTool;
@@ -64,10 +64,10 @@ final class MachineNetToolTest extends AsyncTestCase {
     }
 
     private function machine(Member $holder): Machine {
-        $m = $this->machines->add($holder->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $m = $this->machines->add($holder->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         [$server, $device] = MemoryDeviceTransport::pair();
-        $session = new Session($server, new Policy(), static fn() => null);
-        $fake = new Session($device, new Policy(), static fn() => []);
+        $session = new Session($server, new LinkParams(), static fn() => null);
+        $fake = new Session($device, new LinkParams(), static fn() => []);
         async($session->run(...))->ignore();
         async($fake->run(...))->ignore();
         $this->hub->attach($m->id, $session);

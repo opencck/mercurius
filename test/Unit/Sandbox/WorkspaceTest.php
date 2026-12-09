@@ -67,7 +67,7 @@ final class WorkspaceTest extends TestCase {
     /** @dataProvider escapes */
     public function testResolveRejectsEscape(string $path): void {
         $this->expectException(SandboxError::class);
-        $this->expectExceptionMessage('вне рабочего каталога');
+        $this->expectExceptionMessage('вне папки участника');
         (new Workspace())->resolve(7, $path);
     }
 

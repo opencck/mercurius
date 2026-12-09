@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Unit\App\Machine;
 
 use Amp\PHPUnit\AsyncTestCase;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use Mercurius\Messenger\IncomingCallback;
@@ -69,14 +69,14 @@ final class DeviceChatTest extends AsyncTestCase {
     }
 
     private function device(int $member = 0): Machine {
-        return $this->machines->add($member === 0 ? $this->agentOwner->id : $member, null, 'desk', Machine::ROLE_CHAT, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'me'], Machine::ACTIVE, 'ws:p1', null);
+        return $this->machines->add($member === 0 ? $this->agentOwner->id : $member, null, 'desk', Machine::TYPE_CHAT, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'me'], Machine::ACTIVE, 'ws:p1', null);
     }
 
     /** @return array{Session, Session} [the server side, the device side] */
     private function link(Machine $device): array {
         [$serverEnd, $deviceEnd] = MemoryDeviceTransport::pair();
-        $server = new Session($serverEnd, new Policy(), $this->chat->handler($device));
-        $client = new Session($deviceEnd, new Policy(), function (string $method, mixed $params, Session $s): mixed {
+        $server = new Session($serverEnd, new LinkParams(), $this->chat->handler($device));
+        $client = new Session($deviceEnd, new LinkParams(), function (string $method, mixed $params, Session $s): mixed {
             $this->heard[] = [$method, $params];
             return null;
         });

@@ -113,9 +113,9 @@ final class MiniAppEndpoint {
             $this->logger->notice('Mini App sign-in of an unknown person refused', ['telegram' => $userId]);
             return [403, ['error' => 'unknown']];
         }
-        $this->machines->dropCodes($person->id, Machine::ROLE_CHAT, self::SOURCE);
+        $this->machines->dropCodes($person->id, Machine::TYPE_CHAT, self::SOURCE);
         try {
-            $code = $this->codes->issue($person->id, null, 'ws:p' . $person->id, null, Machine::ROLE_CHAT, $fingerprint, self::SOURCE);
+            $code = $this->codes->issue($person->id, null, 'ws:p' . $person->id, null, Machine::TYPE_CHAT, $fingerprint, self::SOURCE);
         } catch (\OverflowException) {
             return [429, ['error' => 'too_many']];
         }

@@ -42,7 +42,7 @@ use function Amp\Socket\listen;
  * ref: references/amphp-vless/src/Server/ProxyServer.php@065417f:L102-L160 (listen) — a ceiling of connections and a
  *      time limit for the negotiation
  */
-final class ProxyDoor {
+final class SandboxDoor {
     private const MAX_CONNECTIONS = 256;
     private const HEAD_BYTES = 16384;
     private const NEGOTIATION_SECONDS = 15.0;

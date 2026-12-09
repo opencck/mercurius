@@ -19,7 +19,7 @@
         "": 3
     },
     "G-09": {
-        "": 86,
+        "": 84,
         "clients/connect": 5,
         "clients/desktop": 2,
         "clients/ui": 4,
@@ -62,7 +62,7 @@
         "": 5
     },
     "G-20": {
-        "": 2,
+        "": 4,
         "clients/connect": 9
     }
 }

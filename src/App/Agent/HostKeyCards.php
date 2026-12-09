@@ -9,7 +9,7 @@ use Mercurius\Messenger\CallbackHandler;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
-use OpenCCK\App\Server\SshTarget;
+use OpenCCK\App\Server\SshServer;
 use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\Domain\Repository\SshHostKeyRepository;
 use OpenCCK\Domain\Ssh\SshHostKey;
@@ -36,7 +36,7 @@ final class HostKeyCards implements CallbackHandler {
      * @param SshHostKey $row the address the key was seen at
      * @param bool $jump the key is of the server in between
      */
-    public function ask(SshTarget $target, SshHostKey $row, string $fingerprint, bool $changed, bool $jump): void {
+    public function ask(SshServer $target, SshHostKey $row, string $fingerprint, bool $changed, bool $jump): void {
         $user = $jump ? (string) $target->jumpUser : $target->user;
         $login = $user . '@' . $row->address;
         if ($changed) {

@@ -31,7 +31,7 @@ final class MachinesToolTest extends TestCase {
     }
 
     private function add(string $host, ?int $project, string $status = Machine::ACTIVE): Machine {
-        return $this->machines->add($this->agentOwner->id, $project, 'm' . random_int(1, 1_000_000), Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => $host, 'user' => 'me'], $status, '42', null);
+        return $this->machines->add($this->agentOwner->id, $project, 'm' . random_int(1, 1_000_000), Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => $host, 'user' => 'me'], $status, '42', null);
     }
 
     private function listIn(string $context): string {

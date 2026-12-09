@@ -26,12 +26,12 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 - **给邻居的模型：** 所有者把某个提供方的模型提供给一个邻居或角色（`/peer share`，或由智能体在所有者确认后操作）；接收方把它们视为提供方 `peer-<邻居>`，无需付费，由提供方付费，并用按天、周或月的上限加以约束。别名隐藏真实名称；图片、语音和视频同样可用；邻居处的花费显示在 `/usage` 和追踪中。
 - **WebSocket API：** 第二个通道：带 `Authorization: Bearer <key>` 的 `GET /api/ws`；所有者用 `/apikey new <member>` 向成员签发密钥；消息、按钮和文件的 JSON 帧。
 - **自我改进：** 智能体回顾自己的轨迹，提出对其提示词的补充和模型角色的变更；变更需通过评估集和所有者的卡片，并且可以回滚（`/prompt`、`/models`、`/proposals`）。
-- **导出和导入：** `/export <password>` 把整个智能体（数据库、数据、工作文件夹、设置）打包成由密码加密的归档；`/import` 用归档替换一个智能体，或只取其记忆或技能。
+- **导出和导入：** `/export <password>` 把整个智能体（数据库、数据、成员文件夹、设置）打包成由密码加密的归档；`/import` 用归档替换一个智能体，或只取其记忆或技能。
 - **运维：** 在对话中修改设置（`/settings`、`/set`、`/restart`）、智能体的语言（`AGENT_LANGUAGE`，默认为俄语）、轨迹和花费、Prometheus 指标、备份和恢复（`bin/backup.sh`、`bin/restore.sh`）、一条命令完成更新（`bin/update.sh`）、安装检查（`/doctor`）、评估集。
 
 ## 计划中
 
-所有者公共区域中的智能体全局技能；通过 SSH 从私有仓库安装 MCP；通过 OAuth 登录外部 MCP 服务器。未决问题见 [`brief/decisions.md`](brief/decisions.md)。
+所有者公共文件夹中的智能体全局技能；通过 SSH 从私有仓库安装 MCP；通过 OAuth 登录外部 MCP 服务器。未决问题见 [`brief/decisions.md`](brief/decisions.md)。
 
 ## 运行
 

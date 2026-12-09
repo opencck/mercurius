@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\Sandbox;
 
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Connectors\Socks5Connector;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\Session;
 use OpenCCK\App\Machine\MachineDoor;
 use OpenCCK\App\Machine\MachineHub;
@@ -38,11 +38,11 @@ final class ForwardRelayTest extends AsyncTestCase {
         $machines = new InMemoryMachineRepository();
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
-        $machine = $machines->add($agentOwner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('b', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $machine = $machines->add($agentOwner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('b', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $hub = new MachineHub();
         [$server, $device] = MemoryDeviceTransport::pair();
-        $session = new Session($server, new Policy(), static fn() => null);
-        $fake = new Session($device, new Policy(), static function (string $method, mixed $params, Session $s): mixed {
+        $session = new Session($server, new LinkParams(), static fn() => null);
+        $fake = new Session($device, new LinkParams(), static function (string $method, mixed $params, Session $s): mixed {
             self::assertIsArray($params);
             self::assertIsInt($params['stream']);
             $stream = $s->openStream($params['stream']);

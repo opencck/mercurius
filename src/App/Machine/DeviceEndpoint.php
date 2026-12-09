@@ -11,7 +11,7 @@ use Mercurius\Device\Transport;
 use Mercurius\Device\DeviceKey;
 use Mercurius\Device\Handshake;
 use Mercurius\Device\MethodNotFound;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\ProtocolError;
 use Mercurius\Device\Session;
 use OpenCCK\Domain\Machine\Machine;
@@ -42,7 +42,7 @@ final class DeviceEndpoint {
         private readonly MachineHub $hub,
         private readonly DeviceKey $instanceKey,
         private readonly string $audience,
-        private readonly Policy $policy,
+        private readonly LinkParams $policy,
         private readonly Closure $isAgentOwner,
         private readonly Closure $onPending,
         private readonly Closure $onEnrolled,
@@ -91,7 +91,7 @@ final class DeviceEndpoint {
             if ($machine === null) {
                 // spec: brief/connections.md#вход-клиента-без-мессенджеров — a desktop client comes with a desktop
                 //       code only, and only when the server serves chat devices; a code of one kind never lets the other in
-                if ($hello->role === Machine::ROLE_CHAT && $this->chat === null) {
+                if ($hello->role === Machine::TYPE_CHAT && $this->chat === null) {
                     return $this->deny($transport, 'role', 'this role cannot connect here', Session::CLOSE_DENIED, $address, $hello->fingerprint);
                 }
                 // the limit of waiting machines is checked before the code is spent: a refusal leaves the code usable
@@ -108,14 +108,14 @@ final class DeviceEndpoint {
                 $new = true;
             } elseif ($machine->status === Machine::REVOKED) {
                 return $this->deny($transport, 'revoked', 'this machine was disconnected: ask the agent for a new connect command', Session::CLOSE_DENIED, $address, $hello->fingerprint);
-            } elseif ($machine->role !== $hello->role) {
+            } elseif ($machine->type !== $hello->role) {
                 return $this->deny($transport, 'role', 'this key is registered with another role', Session::CLOSE_DENIED, $address, $hello->fingerprint);
             }
             $chat = $this->chat;
-            $session = new Session($transport, $this->policy, $machine->role === Machine::ROLE_CHAT && $chat !== null ? $chat->handler($machine) : static function (string $method, mixed $params, Session $s): mixed {
+            $session = new Session($transport, $this->policy, $machine->type === Machine::TYPE_CHAT && $chat !== null ? $chat->handler($machine) : static function (string $method, mixed $params, Session $s): mixed {
                 throw new MethodNotFound();
             });
-            if (!$this->hub->attach($machine->id, $session, $machine->role === Machine::ROLE_CHAT)) {
+            if (!$this->hub->attach($machine->id, $session, $machine->type === Machine::TYPE_CHAT)) {
                 return $this->deny($transport, 'linked', 'this machine is already connected', Session::CLOSE_LINKED, $address, $hello->fingerprint);
             }
             // revoked between the lookup and now: the place is not kept

@@ -31,7 +31,7 @@ final class SshEntryTool implements Tool, GrantKeyed, WideGrant {
     public function __construct(
         private readonly Tool $inner,
         private readonly string $remote,
-        private readonly SshTarget $target,
+        private readonly SshServer $target,
         private readonly ServerConsole $console,
         private readonly SshCommandClassifier $classifier,
     ) {}

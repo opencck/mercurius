@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Machine;
 
 use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use OpenCCK\App\Agent\Tool\Machines\MachineRunTool;
@@ -63,11 +63,11 @@ final class MachineRunToolTest extends AsyncTestCase {
     }
 
     private function machine(Member $holder, ?int $project = null, string $name = 'desk', bool $online = true): Machine {
-        $m = $this->machines->add($holder->id, $project, $name, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => $name, 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $m = $this->machines->add($holder->id, $project, $name, Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => $name, 'user' => 'u'], Machine::ACTIVE, '42', null);
         if ($online) {
             [$server, $device] = MemoryDeviceTransport::pair();
-            $session = new Session($server, new Policy(), static fn() => null);
-            $machine = new Session($device, new Policy(), function (string $method, mixed $params): mixed {
+            $session = new Session($server, new LinkParams(), static fn() => null);
+            $machine = new Session($device, new LinkParams(), function (string $method, mixed $params): mixed {
                 $this->asked[] = [$method, $params];
                 return $method === 'exec' ? ($this->answer)($params) : null;
             });

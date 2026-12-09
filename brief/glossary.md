@@ -30,7 +30,7 @@
 | В5 | Агенты и сеть агентов | пройдена 2026-12-09 |
 | В6 | Что разрешено | пройдена 2026-12-09 |
 | В7 | Секреты и ключи | пройдена 2026-12-09 |
-| В8 | Где исполняются команды | не начата |
+| В8 | Где исполняются команды | пройдена 2026-12-09 |
 | В9 | Расширения | не начата |
 | В10 | Модели и провайдеры | не начата |
 | В11 | Память | не начата |
@@ -82,6 +82,7 @@
 | G-18 | старые префиксы ключей и имена кода разрешений | code | `\b(?:Permission::Admit\|ProjectPolicies\|RunAreas\|JobAreas)\b\|CommandPolicy\\Classification\|['"](?:area\|owners-area\|ssh-never\|machine-never\|file-write-never):` | |
 | G-19 | «правила команд», `/permissions` | spec, ru, en | `[Пп]равил[а-яё]* команд\|/permissions\b` | |
 | G-20 | старые имена секретов, ключей и точек входа | spec, ru, en, code | `\b(?:MailEntries\|MailEntryTool\|ServerKey\|ApiKeys\|EnrollCodes\|MachineDoorKey\|WiderSecrets\|DeviceEntrance\|MiniAppEntrance\|SECRETS_KEY)\b` | |
+| G-21 | старые имена кода мест исполнения | code | `\b(?:SshTarget\|ProxyDoor\|ROLE_MACHINE\|ROLE_CHAT)\b\|Device\\Policy\b` | |
 
 Правило G-90 — связь словаря с кодом: для строки сущности, чья волна пройдена, класс из колонки «Английское имя»
 (первое имя в обратных кавычках) существует в коде, а его докблок содержит `spec:`.
@@ -266,14 +267,14 @@
 |---|---|---|---|---|---|
 | О-1 | песочница | sandbox | Отдельный контейнер, где агент исполняет команды | [Песочница](agent-loop.md#песочница) | `Sandbox` |
 | О-2 | исполнитель песочницы | executor | Программа внутри песочницы, которая исполняет команды |  | `ExecutorServer`, `OpenCCK\Sandbox\*` |
-| О-3 | папка участника; папка проекта; папка контекста | folder (`MemberFolder`, `ProjectFolder`) | Папка участника или проекта в песочнице | [Раскладка каталогов](agent-loop.md#раскладка-каталогов) | home, working folder, `ProjectFolders`, `FolderTree` |
+| О-3 | папка участника; папка проекта; папка контекста | folder (папки проектов — `ProjectFolders`) | Папка участника или проекта в песочнице | [Раскладка каталогов](agent-loop.md#раскладка-каталогов) | home, working folder, `ProjectFolders`, `FolderTree` |
 | О-4 | том песочницы | workspace | Том песочницы со всеми папками |  | `Workspace`, `/workspace` |
 | О-5 | общая папка владельцев агента | owners' folder | Папка, общая для владельцев агента |  | `area: "owners"`, `owners-area:` |
 | О-6 | снимок папки | checkpoint | Сохранённое состояние папки, к которому можно вернуться | [Снимки рабочего каталога](scheduler.md#снимки-рабочего-каталога) | `Checkpoints`, `checkpoint` |
 | О-7 | скриншот | screenshot | Изображение экрана или страницы |  | screenshot |
 | О-8 | машина | machine | Компьютер участника, на котором агент исполняет команды | [Подключённые машины](connections.md#подключённые-машины) | `Machine`, `machines` (роль `machine`) |
 | О-9 | устройство | device | Всё, что входит по ключу устройства: машина или клиент для рабочего стола |  | `Device*`, `packages/device` |
-| О-10 | тип устройства | device type (`DeviceType`; сейчас `DeviceKind`) | Чем устройство служит: машиной или окном чата |  | `role` machine / chat |
+| О-10 | тип устройства | device type (`Machine::TYPE_MACHINE`, `Machine::TYPE_CHAT`; колонка `type`) | Чем устройство служит: машиной или окном чата |  | `role` machine / chat |
 | О-11 | клиент машины | connect client | Программа на машине участника |  | client |
 | О-12 | клиент для рабочего стола | desktop client | Программа с окном чата | [Клиент для рабочего стола](connections.md#клиент-для-рабочего-стола) | desktop |
 | О-13 | сервер SSH | `SshServer` | Сервер участника, куда агент ходит по SSH | [SSH как предустановленный MCP](servers.md#ssh-как-предустановленный-mcp) | `SshTarget`, `ServerConsole`, `ServersTool`, `App\Server` |
@@ -281,7 +282,7 @@
 | О-15 | дверь песочницы | `SandboxDoor` | Выход команд песочницы в сеть через прокси | [Прокси для команд песочницы](agent-loop.md#прокси-для-команд-песочницы) | `ProxyDoor`, `DoorSettings`, `SANDBOX_PROXY` |
 | О-16 | дверь машины | `MachineDoor` | SOCKS-адрес, через который сеть идёт через машину | [Сеть через машину](connections.md#сеть-через-машину) | `MachineDoor`, `machine_doors` |
 | О-17 | направление; маршрут машины; проброс | direction; machine route; forward | Куда через машину можно ходить и как | [Сеть через машину](connections.md#сеть-через-машину) | `machine_directions`, `route`, `forward` |
-| О-18 | локальная политика клиента | client local policy (`ClientLocalPolicy`) | Правила на машине, которые сервер не меняет | [Видимость и локальная политика](connections.md#видимость-и-локальная-политика) | `policy.json` |
+| О-18 | локальная политика клиента | client local policy (`policy.json` клиента) | Правила на машине, которые сервер не меняет | [Видимость и локальная политика](connections.md#видимость-и-локальная-политика) | `policy.json` |
 | О-19 | параметры связи | `LinkParams` | Параметры связи: пинг, окно, размер кадра |  | `Mercurius\Device\Policy`, поле `policy` |
 
 ### Расширения (В9)

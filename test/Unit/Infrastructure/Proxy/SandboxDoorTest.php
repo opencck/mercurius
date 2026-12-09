@@ -12,7 +12,7 @@ use Amp\Socket\ResourceServerSocket;
 use Amp\Socket\Socket;
 use Amp\Socket\SocketAddress;
 use Amp\Socket\SocketConnector;
-use OpenCCK\Infrastructure\Proxy\ProxyDoor;
+use OpenCCK\Infrastructure\Proxy\SandboxDoor;
 use Psr\Log\NullLogger;
 
 use function Amp\async;
@@ -25,7 +25,7 @@ use function Amp\Socket\socketConnector;
  * The door of the installation's way out: an HTTP and a SOCKS5 proxy in front of a route.
  */
 final class ProxyDoorTest extends AsyncTestCase {
-    private ProxyDoor $door;
+    private SandboxDoor $door;
     private ResourceServerSocket $site;
     /** @var list<string> what the site was sent */
     private array $seen = [];
@@ -43,7 +43,7 @@ final class ProxyDoorTest extends AsyncTestCase {
                 return $this->direct->connect($uri, $context, $cancellation);
             }
         };
-        $this->door = new ProxyDoor($route, new NullLogger());
+        $this->door = new SandboxDoor($route, new NullLogger());
         $site = listen('127.0.0.1:0');
         $this->site = $site;
         async(function () use ($site): void {
@@ -98,7 +98,7 @@ final class ProxyDoorTest extends AsyncTestCase {
 
     public function testAPlainRequestGoesToAnHttpProxyAsItIs(): void {
         // the site of the test stands for the owner's HTTP proxy
-        $door = new ProxyDoor(socketConnector(), new NullLogger(), '127.0.0.1:' . $this->sitePort(), 'Basic b3duZXI6cGFzcw==');
+        $door = new SandboxDoor(socketConnector(), new NullLogger(), '127.0.0.1:' . $this->sitePort(), 'Basic b3duZXI6cGFzcw==');
         $client = connect($door->http('127.0.0.1:0'));
         $client->write("GET http://far.example/page?x=1 HTTP/1.1\r\nHost: far.example\r\nProxy-Authorization: Basic Y2xpZW50\r\nAccept: */*\r\n\r\n");
 

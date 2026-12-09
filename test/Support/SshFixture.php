@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Support;
 use Amp\Cancellation;
 use OpenCCK\App\Server\ServerConsole;
 use OpenCCK\App\Server\SshEntries;
-use OpenCCK\App\Server\SshTarget;
+use OpenCCK\App\Server\SshServer;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Mcp\McpServer;
 use OpenCCK\Domain\Ssh\SshHostKey;
@@ -24,7 +24,7 @@ final class SshFixture {
     public readonly SshEntries $entries;
     /** @var list<array{string, array<string, mixed>}> the entry and the arguments of each call */
     public array $calls = [];
-    /** @var list<array{SshTarget, SshHostKey, string, bool, bool}> */
+    /** @var list<array{SshServer, SshHostKey, string, bool, bool}> */
     public array $asked = [];
     /** @var array{string, bool, array<array-key, mixed>|null} */
     public array $answer = ['exit 0', false, ['exit' => 0, 'stdout' => "ok\n", 'stderr' => '', 'cut' => false]];
@@ -50,7 +50,7 @@ final class SshFixture {
             $this->entries,
             new SshCommandClassifier(),
             $this->audit,
-            function (SshTarget $target, array $args, Cancellation $cancellation): array {
+            function (SshServer $target, array $args, Cancellation $cancellation): array {
                 $this->calls[] = [$target->key, $args];
                 if ($this->failure !== null) {
                     throw $this->failure;
@@ -58,7 +58,7 @@ final class SshFixture {
                 return $this->answer;
             },
             $this->keys,
-            function (SshTarget $target, SshHostKey $row, string $fingerprint, bool $changed, bool $jump): void {
+            function (SshServer $target, SshHostKey $row, string $fingerprint, bool $changed, bool $jump): void {
                 $this->asked[] = [$target, $row, $fingerprint, $changed, $jump];
             },
             new NullLogger(),

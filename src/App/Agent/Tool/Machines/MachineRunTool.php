@@ -154,7 +154,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
-        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->memberId !== Args::int($args, 'holder')) {
+        if ($machine === null || $machine->type !== Machine::TYPE_MACHINE || $machine->memberId !== Args::int($args, 'holder')) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
         [$ok, $text] = $this->console->run($context->member, $context->runId, $machine, [

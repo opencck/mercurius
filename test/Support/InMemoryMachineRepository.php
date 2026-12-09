@@ -14,14 +14,14 @@ final class InMemoryMachineRepository implements MachineRepository {
     private array $codes = [];
     private int $next = 0;
 
-    public function add(int $memberId, ?int $projectId, string $name, string $role, string $fingerprint, string $publicKey, array $info, string $status, string $chatId, ?string $threadId): Machine {
+    public function add(int $memberId, ?int $projectId, string $name, string $type, string $fingerprint, string $publicKey, array $info, string $status, string $chatId, ?string $threadId): Machine {
         foreach ($this->machines as $m) {
             if ($m->fingerprint === $fingerprint) {
                 throw new \RuntimeException('fingerprint taken');
             }
         }
         $id = ++$this->next;
-        return $this->machines[$id] = new Machine($id, $memberId, $projectId, $name, $role, $fingerprint, $publicKey, $info, [], $status, $chatId, $threadId, '', null);
+        return $this->machines[$id] = new Machine($id, $memberId, $projectId, $name, $type, $fingerprint, $publicKey, $info, [], $status, $chatId, $threadId, '', null);
     }
 
     public function byFingerprint(string $fingerprint): ?Machine {
@@ -38,7 +38,7 @@ final class InMemoryMachineRepository implements MachineRepository {
     }
 
     public function inContext(int $memberId, ?int $projectId): array {
-        return array_values(array_filter($this->machines, static fn(Machine $m): bool => $m->status !== Machine::REVOKED && $m->role === Machine::ROLE_MACHINE && ($projectId === null ? $m->memberId === $memberId && $m->projectId === null : $m->projectId === $projectId)));
+        return array_values(array_filter($this->machines, static fn(Machine $m): bool => $m->status !== Machine::REVOKED && $m->type === Machine::TYPE_MACHINE && ($projectId === null ? $m->memberId === $memberId && $m->projectId === null : $m->projectId === $projectId)));
     }
 
     public function live(): array {
@@ -49,7 +49,7 @@ final class InMemoryMachineRepository implements MachineRepository {
      * @param array{name?: string, status?: string, client?: string, info?: array{os: string, arch: string, host: string, user: string}, capabilities?: list<string>, lastSeenAt?: int} $c
      */
     private function with(Machine $m, array $c): Machine {
-        return new Machine($m->id, $m->memberId, $m->projectId, $c['name'] ?? $m->name, $m->role, $m->fingerprint, $m->publicKey, $c['info'] ?? $m->info, $c['capabilities'] ?? $m->capabilities, $c['status'] ?? $m->status, $m->chatId, $m->threadId, $c['client'] ?? $m->client, $c['lastSeenAt'] ?? $m->lastSeenAt);
+        return new Machine($m->id, $m->memberId, $m->projectId, $c['name'] ?? $m->name, $m->type, $m->fingerprint, $m->publicKey, $c['info'] ?? $m->info, $c['capabilities'] ?? $m->capabilities, $c['status'] ?? $m->status, $m->chatId, $m->threadId, $c['client'] ?? $m->client, $c['lastSeenAt'] ?? $m->lastSeenAt);
     }
 
     public function setStatus(int $id, string $status, ?int $by = null): bool {
@@ -83,33 +83,33 @@ final class InMemoryMachineRepository implements MachineRepository {
         return count(array_filter($this->machines, static fn(Machine $m): bool => $m->memberId === $memberId && $m->status === Machine::PENDING));
     }
 
-    public function addCode(string $hash, int $memberId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void {
-        $this->codes[$hash] = ['memberId' => $memberId, 'projectId' => $projectId, 'chatId' => $chatId, 'threadId' => $threadId, 'expires' => time() + $ttlSeconds, 'used' => false, 'role' => $role, 'fingerprint' => $fingerprint, 'source' => $source];
+    public function addCode(string $hash, int $memberId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void {
+        $this->codes[$hash] = ['memberId' => $memberId, 'projectId' => $projectId, 'chatId' => $chatId, 'threadId' => $threadId, 'expires' => time() + $ttlSeconds, 'used' => false, 'role' => $type, 'fingerprint' => $fingerprint, 'source' => $source];
     }
 
-    public function peekCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int {
+    public function peekCode(string $hash, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null): ?int {
         $c = $this->codes[$hash] ?? null;
-        if ($c === null || $c['used'] || $c['expires'] <= time() || $c['role'] !== $role || ($c['fingerprint'] !== null && $c['fingerprint'] !== $fingerprint)) {
+        if ($c === null || $c['used'] || $c['expires'] <= time() || $c['role'] !== $type || ($c['fingerprint'] !== null && $c['fingerprint'] !== $fingerprint)) {
             return null;
         }
         return $c['memberId'];
     }
 
-    public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array {
+    public function spendCode(string $hash, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null): ?array {
         $c = $this->codes[$hash] ?? null;
-        if ($c === null || $c['used'] || $c['expires'] <= time() || $c['role'] !== $role || ($c['fingerprint'] !== null && $c['fingerprint'] !== $fingerprint)) {
+        if ($c === null || $c['used'] || $c['expires'] <= time() || $c['role'] !== $type || ($c['fingerprint'] !== null && $c['fingerprint'] !== $fingerprint)) {
             return null;
         }
         $this->codes[$hash]['used'] = true;
         return ['memberId' => $c['memberId'], 'projectId' => $c['projectId'], 'chatId' => $c['chatId'], 'threadId' => $c['threadId']];
     }
 
-    public function dropCodes(int $memberId, string $role, string $source): void {
-        $this->codes = array_filter($this->codes, static fn(array $c): bool => !($c['memberId'] === $memberId && $c['role'] === $role && $c['source'] === $source && !$c['used']));
+    public function dropCodes(int $memberId, string $type, string $source): void {
+        $this->codes = array_filter($this->codes, static fn(array $c): bool => !($c['memberId'] === $memberId && $c['role'] === $type && $c['source'] === $source && !$c['used']));
     }
 
-    public function liveCodesOf(int $memberId, string $role = Machine::ROLE_MACHINE): int {
+    public function liveCodesOf(int $memberId, string $type = Machine::TYPE_MACHINE): int {
         $now = time();
-        return count(array_filter($this->codes, static fn(array $c): bool => $c['memberId'] === $memberId && $c['role'] === $role && !$c['used'] && $c['expires'] > $now));
+        return count(array_filter($this->codes, static fn(array $c): bool => $c['memberId'] === $memberId && $c['role'] === $type && !$c['used'] && $c['expires'] > $now));
     }
 }

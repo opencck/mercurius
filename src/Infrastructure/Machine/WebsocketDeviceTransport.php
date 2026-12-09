@@ -11,7 +11,7 @@ use Amp\Websocket\WebsocketClient;
 use Mercurius\Device\Transport;
 use Mercurius\Device\Frame;
 use Mercurius\Device\Handshake;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Throwable;
 
 use function Amp\async;
@@ -31,7 +31,7 @@ final class WebsocketDeviceTransport implements Transport {
 
     public function __construct(
         private readonly WebsocketClient $socket,
-        private readonly Policy $policy,
+        private readonly LinkParams $policy,
         private readonly float $sendTimeout = 10.0,
         /** says why a connection was dropped while reading: the class and text of the failure, never the data */
         private readonly ?\Psr\Log\LoggerInterface $logger = null,
@@ -64,7 +64,7 @@ final class WebsocketDeviceTransport implements Transport {
             $binary = $message->isBinary();
             $limit = $this->received++ < self::HANDSHAKE_MESSAGES
                 ? Handshake::MAX_MESSAGE
-                : ($binary ? Frame::HEADER + $this->policy->frame : Policy::MAX_TEXT);
+                : ($binary ? Frame::HEADER + $this->policy->frame : LinkParams::MAX_TEXT);
             return [$binary, $message->buffer($cancellation, $limit)];
         } catch (CancelledException $e) {
             throw $e;

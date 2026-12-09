@@ -13,7 +13,7 @@ use OpenCCK\Domain\Machine\Machine;
  */
 interface MachineRepository {
     /** @param array{os: string, arch: string, host: string, user: string} $info */
-    public function add(int $memberId, ?int $projectId, string $name, string $role, string $fingerprint, string $publicKey, array $info, string $status, string $chatId, ?string $threadId): Machine;
+    public function add(int $memberId, ?int $projectId, string $name, string $type, string $fingerprint, string $publicKey, array $info, string $status, string $chatId, ?string $threadId): Machine;
 
     public function byFingerprint(string $fingerprint): ?Machine;
 
@@ -47,11 +47,11 @@ interface MachineRepository {
     public function pendingOf(int $memberId): int;
 
     /**
-     * @param string $role the kind of device the code registers: Machine::ROLE_MACHINE or ROLE_CHAT
+     * @param string $type the kind of device the code registers: Machine::TYPE_MACHINE or TYPE_CHAT
      * @param string|null $fingerprint the one device key the code lets in; null — any
      * @param string $source where the code came from: server (the command), chat, miniapp
      */
-    public function addCode(string $hash, int $memberId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void;
+    public function addCode(string $hash, int $memberId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void;
 
     /**
      * Spends a code that is neither spent nor expired, in one step: of two connections with the same code one wins.
@@ -59,14 +59,14 @@ interface MachineRepository {
      *
      * @return array{memberId: int, projectId: ?int, chatId: string, threadId: ?string}|null
      */
-    public function spendCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array;
+    public function spendCode(string $hash, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null): ?array;
 
     /** The member a live code was issued to, without spending it; null — no such code for this role and key. */
-    public function peekCode(string $hash, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int;
+    public function peekCode(string $hash, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null): ?int;
 
     /** Drops the codes of a member from one source that are not spent yet: a new Mini App code replaces the old. */
-    public function dropCodes(int $memberId, string $role, string $source): void;
+    public function dropCodes(int $memberId, string $type, string $source): void;
 
     /** codes of a member for this kind of device, neither spent nor expired */
-    public function liveCodesOf(int $memberId, string $role = Machine::ROLE_MACHINE): int;
+    public function liveCodesOf(int $memberId, string $type = Machine::TYPE_MACHINE): int;
 }

@@ -79,8 +79,8 @@ final class MiniAppEntranceTest extends TestCase {
         self::assertSame('SHA256:' . str_repeat('5', 64), $body['server_key']);
         self::assertFalse($body['owner']);
         self::assertIsString($body['code']);
-        self::assertNull($codes->spend($body['code'], Machine::ROLE_CHAT, DeviceKey::generate()->fingerprint()), 'another key cannot use it');
-        self::assertSame($person->id, $codes->spend($body['code'], Machine::ROLE_CHAT, $key->fingerprint())['memberId'] ?? null);
+        self::assertNull($codes->spend($body['code'], Machine::TYPE_CHAT, DeviceKey::generate()->fingerprint()), 'another key cannot use it');
+        self::assertSame($person->id, $codes->spend($body['code'], Machine::TYPE_CHAT, $key->fingerprint())['memberId'] ?? null);
     }
 
     public function testAForgedOrChangedSignatureIsRefused(): void {
@@ -120,7 +120,7 @@ final class MiniAppEntranceTest extends TestCase {
         $first = $this->ask(self::sign(['auth_date' => (string) self::SIGNED_AT, 'query_id' => 'a', 'user' => '{"id":279058397,"first_name":"V"}']))[1]['code'];
         $this->ask(self::sign(['auth_date' => (string) self::SIGNED_AT, 'query_id' => 'b', 'user' => '{"id":279058397,"first_name":"V"}']));
         self::assertIsString($first);
-        self::assertNull((new EnrollCode($this->machines))->spend($first, Machine::ROLE_CHAT));
+        self::assertNull((new EnrollCode($this->machines))->spend($first, Machine::TYPE_CHAT));
     }
 
     public function testRequestsAreLimitedPerAddress(): void {

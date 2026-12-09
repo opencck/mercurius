@@ -281,7 +281,7 @@ $chat = new ChatService(
     new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
     new JobCommands($jobRepository, $scheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
-    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...), static fn(): array => ['off' => $machinesOff, 'online' => count($machineHub->onlineMachineIds()), 'live' => count(array_filter($machineRepository->live(), static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->role === \OpenCCK\Domain\Machine\Machine::ROLE_MACHINE))]),
+    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...), static fn(): array => ['off' => $machinesOff, 'online' => count($machineHub->onlineMachineIds()), 'live' => count(array_filter($machineRepository->live(), static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->type === \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE))]),
     new \OpenCCK\App\Service\SettingsCommands($settingsService, $restarter),
     new \OpenCCK\App\Service\PeerCommands($peerNetwork, $peerRepository, $peerModelAdmin),
     $groupGate,

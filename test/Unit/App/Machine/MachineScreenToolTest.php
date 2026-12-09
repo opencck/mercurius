@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Machine;
 
 use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use OpenCCK\App\Agent\GrantKeys;
@@ -71,10 +71,10 @@ final class MachineScreenToolTest extends AsyncTestCase {
     }
 
     private function machine(Member $holder): Machine {
-        $m = $this->machines->add($holder->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $m = $this->machines->add($holder->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         [$server, $device] = MemoryDeviceTransport::pair();
-        $session = new Session($server, new Policy(), static fn() => null);
-        $fake = new Session($device, new Policy(), function (string $method, mixed $params, Session $s): mixed {
+        $session = new Session($server, new LinkParams(), static fn() => null);
+        $fake = new Session($device, new LinkParams(), function (string $method, mixed $params, Session $s): mixed {
             $this->asked[] = [$method, $params];
             self::assertIsArray($params);
             if ($method === 'screen.act') {

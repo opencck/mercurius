@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Machine;
 
 use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use OpenCCK\App\Agent\GrantKeys;
@@ -63,10 +63,10 @@ final class MachineFileToolTest extends AsyncTestCase {
     }
 
     private function machine(Member $holder, ?int $project = null): Machine {
-        $m = $this->machines->add($holder->id, $project, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $m = $this->machines->add($holder->id, $project, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         [$server, $device] = MemoryDeviceTransport::pair();
-        $session = new Session($server, new Policy(), static fn() => null);
-        $fake = new Session($device, new Policy(), fn(string $method, mixed $params, Session $s): mixed => $this->device($method, $params, $s));
+        $session = new Session($server, new LinkParams(), static fn() => null);
+        $fake = new Session($device, new LinkParams(), fn(string $method, mixed $params, Session $s): mixed => $this->device($method, $params, $s));
         async($session->run(...))->ignore();
         async($fake->run(...))->ignore();
         $this->hub->attach($m->id, $session);

@@ -24,16 +24,16 @@ final class EnrollCode {
 
     /** @throws \OverflowException the member already holds as many live codes as allowed */
     /**
-     * @param string $role the device the code registers; a desktop code lives 10 minutes
+     * @param string $type the device the code registers; a desktop code lives 10 minutes
      *        (spec: brief/connections.md#вход-клиента-без-мессенджеров)
      */
-    public function issue(int $memberId, ?int $projectId, string $chatId, ?string $threadId, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null, string $source = 'server'): string {
+    public function issue(int $memberId, ?int $projectId, string $chatId, ?string $threadId, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null, string $source = 'server'): string {
         // spec: brief/connections.md#вход-клиента-без-мессенджеров — each kind of device has its own quota
-        if ($this->machines->liveCodesOf($memberId, $role) >= self::MAX_LIVE) {
+        if ($this->machines->liveCodesOf($memberId, $type) >= self::MAX_LIVE) {
             throw new \OverflowException('too many live connect codes');
         }
         $code = self::base32(random_bytes(20));
-        $this->machines->addCode(self::hash($code), $memberId, $projectId, $chatId, $threadId, $role === Machine::ROLE_CHAT ? self::TTL_CHAT : self::TTL, $role, $fingerprint, $source);
+        $this->machines->addCode(self::hash($code), $memberId, $projectId, $chatId, $threadId, $type === Machine::TYPE_CHAT ? self::TTL_CHAT : self::TTL, $type, $fingerprint, $source);
         return $code;
     }
 
@@ -41,16 +41,16 @@ final class EnrollCode {
      * @param string|null $fingerprint the key of the device that brings the code: a code bound to another key is no good
      * @return array{memberId: int, projectId: ?int, chatId: string, threadId: ?string}|null
      */
-    public function spend(string $code, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?array {
+    public function spend(string $code, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null): ?array {
         if (preg_match('/^[A-Z2-7]{32}$/', $code) !== 1) {
             return null;
         }
-        return $this->machines->spendCode(self::hash($code), $role, $fingerprint);
+        return $this->machines->spendCode(self::hash($code), $type, $fingerprint);
     }
 
     /** The member a code was issued to, the code left as it is. */
-    public function holder(string $code, string $role = Machine::ROLE_MACHINE, ?string $fingerprint = null): ?int {
-        return $this->machines->peekCode(self::hash($code), $role, $fingerprint);
+    public function holder(string $code, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null): ?int {
+        return $this->machines->peekCode(self::hash($code), $type, $fingerprint);
     }
 
     private static function hash(string $code): string {

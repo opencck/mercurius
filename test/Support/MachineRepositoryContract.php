@@ -24,7 +24,7 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
     /** a value unique to the run */
     protected string $salt;
 
-    private function add(int $member, ?int $project, string $name, string $status = Machine::ACTIVE, string $role = Machine::ROLE_MACHINE): Machine {
+    private function add(int $member, ?int $project, string $name, string $status = Machine::ACTIVE, string $role = Machine::TYPE_MACHINE): Machine {
         return $this->machines->add($member, $project, $name . $this->salt, $role, 'SHA256:' . bin2hex(random_bytes(32)), "-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----\n", ['os' => 'linux', 'arch' => 'amd64', 'host' => 'box', 'user' => 'me'], $status, 'chat-1', null);
     }
 
@@ -35,7 +35,7 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         self::assertSame($m->id, $this->machines->byFingerprint($m->fingerprint)?->id);
         $found = $this->machines->byId($m->id);
         self::assertNotNull($found);
-        self::assertSame(['laptop' . $this->salt, Machine::ACTIVE, Machine::ROLE_MACHINE, 'linux', 'chat-1', null], [$found->name, $found->status, $found->role, $found->info['os'], $found->chatId, $found->projectId]);
+        self::assertSame(['laptop' . $this->salt, Machine::ACTIVE, Machine::TYPE_MACHINE, 'linux', 'chat-1', null], [$found->name, $found->status, $found->type, $found->info['os'], $found->chatId, $found->projectId]);
         self::assertNull($this->machines->byFingerprint('SHA256:' . bin2hex(random_bytes(32))));
     }
 
@@ -64,7 +64,7 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
     }
 
     public function testADesktopDeviceIsNotAMachineOfTheTools(): void {
-        $desk = $this->add($this->first, null, 'desk', Machine::ACTIVE, Machine::ROLE_CHAT);
+        $desk = $this->add($this->first, null, 'desk', Machine::ACTIVE, Machine::TYPE_CHAT);
 
         self::assertNotContains($desk->id, self::ids($this->machines->inContext($this->first, null)), 'tools do not see it');
         self::assertContains($desk->id, self::ids($this->machines->live()), 'the list of devices does');
@@ -72,35 +72,35 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
 
     public function testACodeServesOnlyItsRole(): void {
         $hash = hash('sha256', 'role code' . $this->salt);
-        $this->machines->addCode($hash, $this->first, null, 'ws:p1', null, 600, Machine::ROLE_CHAT);
+        $this->machines->addCode($hash, $this->first, null, 'ws:p1', null, 600, Machine::TYPE_CHAT);
 
-        self::assertNull($this->machines->spendCode($hash, Machine::ROLE_MACHINE), 'a machine cannot take a desktop code');
-        self::assertSame(1, $this->machines->liveCodesOf($this->first, Machine::ROLE_CHAT));
-        self::assertSame(0, $this->machines->liveCodesOf($this->first, Machine::ROLE_MACHINE) - $this->machines->liveCodesOf($this->first), 'counted apart');
-        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT)['memberId'] ?? null, 'and it is still there for the desktop');
+        self::assertNull($this->machines->spendCode($hash, Machine::TYPE_MACHINE), 'a machine cannot take a desktop code');
+        self::assertSame(1, $this->machines->liveCodesOf($this->first, Machine::TYPE_CHAT));
+        self::assertSame(0, $this->machines->liveCodesOf($this->first, Machine::TYPE_MACHINE) - $this->machines->liveCodesOf($this->first), 'counted apart');
+        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::TYPE_CHAT)['memberId'] ?? null, 'and it is still there for the desktop');
     }
 
     public function testACodeBoundToAKeyServesOnlyThatKey(): void {
         $hash = hash('sha256', 'bound code' . $this->salt);
-        $this->machines->addCode($hash, $this->first, null, 'ws:p1', null, 600, Machine::ROLE_CHAT, 'SHA256:aaaa', 'miniapp');
+        $this->machines->addCode($hash, $this->first, null, 'ws:p1', null, 600, Machine::TYPE_CHAT, 'SHA256:aaaa', 'miniapp');
 
-        self::assertNull($this->machines->spendCode($hash, Machine::ROLE_CHAT, 'SHA256:bbbb'), 'another key');
-        self::assertNull($this->machines->peekCode($hash, Machine::ROLE_CHAT, 'SHA256:bbbb'), 'nor is it shown to another key');
-        self::assertSame($this->first, $this->machines->peekCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa'), 'a look does not spend it');
-        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa')['memberId'] ?? null);
-        self::assertNull($this->machines->peekCode($hash, Machine::ROLE_CHAT, 'SHA256:aaaa'), 'a spent code is gone');
+        self::assertNull($this->machines->spendCode($hash, Machine::TYPE_CHAT, 'SHA256:bbbb'), 'another key');
+        self::assertNull($this->machines->peekCode($hash, Machine::TYPE_CHAT, 'SHA256:bbbb'), 'nor is it shown to another key');
+        self::assertSame($this->first, $this->machines->peekCode($hash, Machine::TYPE_CHAT, 'SHA256:aaaa'), 'a look does not spend it');
+        self::assertSame($this->first, $this->machines->spendCode($hash, Machine::TYPE_CHAT, 'SHA256:aaaa')['memberId'] ?? null);
+        self::assertNull($this->machines->peekCode($hash, Machine::TYPE_CHAT, 'SHA256:aaaa'), 'a spent code is gone');
     }
 
     public function testEarlierCodesOfASourceAreDropped(): void {
         $old = hash('sha256', 'old miniapp' . $this->salt);
         $server = hash('sha256', 'server code' . $this->salt);
-        $this->machines->addCode($old, $this->second, null, 'ws:p2', null, 600, Machine::ROLE_CHAT, 'SHA256:aaaa', 'miniapp');
-        $this->machines->addCode($server, $this->second, null, 'ws:p2', null, 600, Machine::ROLE_CHAT);
+        $this->machines->addCode($old, $this->second, null, 'ws:p2', null, 600, Machine::TYPE_CHAT, 'SHA256:aaaa', 'miniapp');
+        $this->machines->addCode($server, $this->second, null, 'ws:p2', null, 600, Machine::TYPE_CHAT);
 
-        $this->machines->dropCodes($this->second, Machine::ROLE_CHAT, 'miniapp');
+        $this->machines->dropCodes($this->second, Machine::TYPE_CHAT, 'miniapp');
 
-        self::assertNull($this->machines->spendCode($old, Machine::ROLE_CHAT, 'SHA256:aaaa'));
-        self::assertNotNull($this->machines->spendCode($server, Machine::ROLE_CHAT), 'a code of the server command stays');
+        self::assertNull($this->machines->spendCode($old, Machine::TYPE_CHAT, 'SHA256:aaaa'));
+        self::assertNotNull($this->machines->spendCode($server, Machine::TYPE_CHAT), 'a code of the server command stays');
     }
 
     public function testStatusMovesForwardOnly(): void {

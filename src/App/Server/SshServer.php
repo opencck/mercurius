@@ -10,7 +10,7 @@ namespace OpenCCK\App\Server;
  *
  * spec: brief/servers.md#ssh-как-предустановленный-mcp — host, port, login, group and route are fields of the entry
  */
-final class SshTarget {
+final class SshServer {
     public function __construct(
         /** context|name, as the connection is known */
         public readonly string $key,

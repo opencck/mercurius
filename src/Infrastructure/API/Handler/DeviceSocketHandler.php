@@ -13,7 +13,7 @@ use Amp\Websocket\Server\WebsocketAcceptor;
 use Amp\Websocket\Server\WebsocketClientHandler;
 use Amp\Websocket\WebsocketClient;
 use Mercurius\Device\Handshake;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\ProtocolError;
 use OpenCCK\App\Machine\DeviceChat;
 use OpenCCK\App\Machine\DeviceEndpoint;
@@ -35,7 +35,7 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
         private readonly DeviceEndpoint $entrance,
         private readonly MachineHub $hub,
         private readonly HandshakeLimiter $limiter,
-        private readonly Policy $policy,
+        private readonly LinkParams $policy,
         private readonly LoggerInterface $logger,
         private readonly Rfc6455Acceptor $upgrade = new Rfc6455Acceptor(),
         /** serves desktop clients (role "chat") once they are in */
@@ -75,11 +75,11 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
             return;
         }
         [$machine, $session] = $admitted;
-        $chat = $machine->role === Machine::ROLE_CHAT ? $this->chat : null;
+        $chat = $machine->type === Machine::TYPE_CHAT ? $this->chat : null;
         try {
             // a member's desktop client waiting for the owner stays connected unserved; the owner's approval
             // closes it, and it comes back served
-            if ($machine->role === Machine::ROLE_CHAT && $machine->status === Machine::ACTIVE && ($chat === null || !$chat->open($machine, $session))) {
+            if ($machine->type === Machine::TYPE_CHAT && $machine->status === Machine::ACTIVE && ($chat === null || !$chat->open($machine, $session))) {
                 // spec: brief/connections.md#клиент-для-рабочего-стола — not served (no gateway, the member
                 //       is no longer active): the device does not stay connected doing nothing
                 $session->close();

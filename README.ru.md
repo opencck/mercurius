@@ -24,12 +24,12 @@
 - **Модели соседям:** владелец агента предоставляет соседу или роли модели провайдера (`/peer share` или сам агент с подтверждением владельца агента); принимающий видит их провайдером `peer-<сосед>` и ничего не платит, платит отдающий и держит это пределом на день, неделю или месяц. Псевдонимы скрывают настоящие имена; картинки, речь и видео тоже идут; расход у соседа виден в `/usage` и трассе.
 - **WebSocket API:** второй канал: `GET /api/ws` с `Authorization: Bearer <ключ>`; ключи участникам выдаёт владелец агента командой `/apikey new <участник>`; JSON-кадры сообщений, кнопок и файлов.
 - **Самоулучшение:** агент разбирает свои трассы, предлагает заметки к промпту и смену ролей моделей; изменение проходит набор проверочных задач и карточку владельца агента и откатывается (`/prompt`, `/models`, `/proposals`).
-- **Экспорт и импорт:** `/export <пароль>` собирает агента целиком (база, данные, рабочие каталоги, настройки) в архив, запечатанный паролем; `/import` заменяет агента архивом или берёт из него только память или только скиллы.
+- **Экспорт и импорт:** `/export <пароль>` собирает агента целиком (база, данные, папки участников, настройки) в архив, запечатанный паролем; `/import` заменяет агента архивом или берёт из него только память или только скиллы.
 - **Обслуживание:** настройки в диалоге (`/settings`, `/set`, `/restart`), язык агента (`AGENT_LANGUAGE`, по умолчанию русский), трассы и расход, метрики Prometheus, резервная копия и восстановление (`bin/backup.sh`, `bin/restore.sh`), обновление одной командой (`bin/update.sh`), проверка установки (`/doctor`), набор проверочных задач.
 
 ## Планы
 
-Глобальные скиллы агента в общей области владельцев агента; MCP из приватных репозиториев по SSH; вход во внешние MCP-серверы через OAuth. Открытые вопросы — в [`brief/decisions.md`](brief/decisions.md).
+Глобальные скиллы агента в общей папке владельцев агента; MCP из приватных репозиториев по SSH; вход во внешние MCP-серверы через OAuth. Открытые вопросы — в [`brief/decisions.md`](brief/decisions.md).
 
 ## Запуск
 
@@ -67,7 +67,7 @@ Telegram от [@BotFather](https://t.me/BotFather) и ключ OpenRouter или
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | встроенный скилл: как агент держит `MEMORY.md` участника в пределе |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | встроенный скилл: шаблон резюме при сжатии беседы |
 | [`mercurius-skill-creator`](https://github.com/opencck/mercurius-skill-creator) | `skills/skill-creator` | — | — | встроенный скилл: как агент создаёт и дорабатывает свои скиллы (грузится при старте, без сервиса) |
-| [`mercurius-mcp-ssh`](https://github.com/opencck/mercurius-mcp-ssh) | `mcp/ssh` | — | — | MCP из поставки, ставится в песочницу при старте: SSH-сервер — запись `.mcp.json` |
+| [`mercurius-mcp-ssh`](https://github.com/opencck/mercurius-mcp-ssh) | `mcp/ssh` | — | — | MCP из поставки, ставится в песочницу при старте: сервер SSH — запись `.mcp.json` |
 | [`mercurius-mail-mcp`](https://github.com/opencck/mercurius-mail-mcp) | `mcp/mail` | — | — | MCP из поставки, ставится в песочницу при старте: почтовый ящик (IMAP и SMTP) — запись `.mcp.json` |
 | [`mercurius-telegram-bot-api`](https://github.com/opencck/mercurius-telegram-bot-api) | `services/telegram-bot-api` | `telegram-api` | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_API_URL` | файлы до 2000 МБ в Telegram |
 
@@ -144,7 +144,7 @@ PHP 8.2+, AMPHP v3 / Revolt, [`opencck/server`](https://github.com/opencck), Pos
 
 Модули — браузер, медиа, почта и свой сервер Bot API — перечислены в разделе [Модули](#модули). Репозиторий [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) заведён, но код пока в основном репозитории (`src/CommandPolicy/`).
 
-## Устройство репозитория
+## Как устроен репозиторий
 
 | Путь | Содержимое |
 |------|------------|

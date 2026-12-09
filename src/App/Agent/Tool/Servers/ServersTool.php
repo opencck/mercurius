@@ -9,7 +9,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Server\SshEntries;
-use OpenCCK\App\Server\SshTarget;
+use OpenCCK\App\Server\SshServer;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Repository\SshHostKeyRepository;
 
@@ -50,7 +50,7 @@ final class ServersTool implements Tool {
         if ($all === []) {
             return ToolResult::ok(t('tool.servers.serverov_v_reestre_net_dobavit'));
         }
-        return ToolResult::ok(implode("\n", array_map(fn(SshTarget $s): string => sprintf(
+        return ToolResult::ok(implode("\n", array_map(fn(SshServer $s): string => sprintf(
             t('tool.servers.line'),
             $s->name,
             $s->user,
@@ -62,7 +62,7 @@ final class ServersTool implements Tool {
         ), $all)));
     }
 
-    private function state(SshTarget $s): string {
+    private function state(SshServer $s): string {
         $row = $this->keys->of($s->key, $s->address());
         return $row?->hostKey !== null ? t('tool.servers.podtverzhden') : ($row?->pending !== null ? t('tool.servers.zhdet_podtverzhdeniya_vladeltsa') : t('tool.servers.esche_ne_videli'));
     }

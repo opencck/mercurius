@@ -76,7 +76,7 @@ $serverConsole = new ServerConsole(
     $sshEntries,
     new SshCommandClassifier($sshNeverOff),
     $commandAudit,
-    static function (\OpenCCK\App\Server\SshTarget $target, array $args, \Amp\Cancellation $cancellation) use (&$mcpManager): array {
+    static function (\OpenCCK\App\Server\SshServer $target, array $args, \Amp\Cancellation $cancellation) use (&$mcpManager): array {
         if (!$mcpManager instanceof McpManager) {
             throw new \DomainException('MCP is not ready');
         }

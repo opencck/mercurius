@@ -14,7 +14,7 @@ use Mercurius\Connectors\Route;
 use Mercurius\Connectors\RouteFactory;
 use Mercurius\Connectors\RouteType;
 use OpenCCK\Infrastructure\Proxy\DoorSettings;
-use OpenCCK\Infrastructure\Proxy\ProxyDoor;
+use OpenCCK\Infrastructure\Proxy\SandboxDoor;
 use Psr\Log\AbstractLogger;
 
 use function Amp\trapSignal;
@@ -39,7 +39,7 @@ try {
     $route = Route::parse($proxy);
     // an HTTP proxy gets plain requests as they are: such proxies commonly tunnel only to 443
     $http = $route->type() === RouteType::Http;
-    $door = new ProxyDoor(
+    $door = new SandboxDoor(
         RouteFactory::fromRoute($route),
         $logger,
         $http ? $route->authority() : null,

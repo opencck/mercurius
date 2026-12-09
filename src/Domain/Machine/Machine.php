@@ -17,8 +17,8 @@ final class Machine {
     /** for good: it comes back only with a new code */
     public const REVOKED = 'revoked';
 
-    public const ROLE_MACHINE = 'machine';
-    public const ROLE_CHAT = 'chat';
+    public const TYPE_MACHINE = 'machine';
+    public const TYPE_CHAT = 'chat';
 
     /**
      * @param array{os: string, arch: string, host: string, user: string} $info what the machine said about itself — text of the machine
@@ -29,7 +29,7 @@ final class Machine {
         public readonly int $memberId,
         public readonly ?int $projectId,
         public readonly string $name,
-        public readonly string $role,
+        public readonly string $type,
         public readonly string $fingerprint,
         public readonly string $publicKey,
         public readonly array $info,

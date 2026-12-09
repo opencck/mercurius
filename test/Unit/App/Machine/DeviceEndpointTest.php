@@ -8,7 +8,7 @@ use Amp\Future;
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Device\DeviceKey;
 use Mercurius\Device\Handshake;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use OpenCCK\App\Machine\DeviceChat;
 use OpenCCK\App\Machine\DeviceEndpoint;
 use OpenCCK\App\Machine\EnrollCode;
@@ -67,7 +67,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
             $this->hub,
             self::server(),
             self::AUDIENCE,
-            new Policy(),
+            new LinkParams(),
             static fn(int $member): bool => $member === self::AGENT_OWNER,
             function (Machine $m): void {
                 $this->pending[] = $m;
@@ -143,13 +143,13 @@ final class DeviceEntranceTest extends AsyncTestCase {
     }
 
     public function testADesktopCodeLetsTheDesktopIn(): void {
-        $code = $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT);
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::TYPE_CHAT);
         [$out, $admitted] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $code, 'client' => 'mercurius-desktop/0.1.0']);
 
         self::assertSame('ready', $out['type']);
         self::assertSame('active', $out['status']);
         $m = self::machine($admitted);
-        self::assertSame([Machine::ROLE_CHAT, Machine::ACTIVE, self::AGENT_OWNER], [$m->role, $m->status, $m->memberId]);
+        self::assertSame([Machine::TYPE_CHAT, Machine::ACTIVE, self::AGENT_OWNER], [$m->type, $m->status, $m->memberId]);
         self::assertSame([], $this->pending);
         self::assertSame([$m->id], $this->hub->onlineIds());
         self::assertSame([], $this->hub->onlineMachineIds(), 'a desktop does not switch on the machine tools');
@@ -157,7 +157,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
 
     public function testAMembersOwnDesktopWaitsForTheAgentOwner(): void {
         $key = DeviceKey::generate();
-        $code = $this->codes->issue(self::MEMBER, null, 'ws:p2', null, Machine::ROLE_CHAT, $key->fingerprint(), 'miniapp');
+        $code = $this->codes->issue(self::MEMBER, null, 'ws:p2', null, Machine::TYPE_CHAT, $key->fingerprint(), 'miniapp');
         [$out, $admitted] = $this->connect($key, ['role' => 'chat', 'enroll' => $code]);
 
         self::assertSame(['ready', 'pending'], [$out['type'], $out['status'] ?? null]);
@@ -166,14 +166,14 @@ final class DeviceEntranceTest extends AsyncTestCase {
     }
 
     public function testACodeBoundToAnotherKeyDoesNotLetThisOneIn(): void {
-        $code = $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT, DeviceKey::generate()->fingerprint(), 'miniapp');
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::TYPE_CHAT, DeviceKey::generate()->fingerprint(), 'miniapp');
         [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $code]);
         self::assertSame('enroll', $out['code']);
     }
 
     public function testWithoutTheChatServiceADesktopIsRefused(): void {
         $this->servesChat = false;
-        [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::ROLE_CHAT)]);
+        [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::TYPE_CHAT)]);
         self::assertSame('role', $out['code']);
     }
 
@@ -243,7 +243,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
 
         [$out] = $this->connect(DeviceKey::generate(), ['role' => 'chat', 'enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'c', null)]);
         self::assertSame('enroll', $out['code'], 'a machine code does not let a desktop in');
-        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'c', null, Machine::ROLE_CHAT)]);
+        [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'c', null, Machine::TYPE_CHAT)]);
         self::assertSame('enroll', $out['code'], 'a desktop code does not let a machine in');
 
         [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'c', null)], 'https://other.example');
@@ -252,7 +252,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
 
     public function testPendingMachinesOfAMemberAreCapped(): void {
         for ($i = 0; $i < DeviceEndpoint::MAX_PENDING; $i++) {
-            $this->repo->add(self::MEMBER, null, 'm' . $i, Machine::ROLE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], Machine::PENDING, 'c', null);
+            $this->repo->add(self::MEMBER, null, 'm' . $i, Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], Machine::PENDING, 'c', null);
         }
         $code = $this->codes->issue(self::MEMBER, null, 'c', null);
         [$out] = $this->connect(DeviceKey::generate(), ['enroll' => $code]);

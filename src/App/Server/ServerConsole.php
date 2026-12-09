@@ -36,15 +36,15 @@ final class ServerConsole {
     /** what our MCP answers for a key it was not given: the fingerprint, new or changed, and whose — the jump's */
     private const UNKNOWN_KEY = '~^UNKNOWN_HOST_KEY (SHA256:[A-Za-z0-9+/=]+) (new|changed)( jump)?~';
 
-    /** @var Closure(SshTarget, array<string, mixed>, Cancellation): array{string, bool, array<array-key, mixed>|null} */
+    /** @var Closure(SshServer, array<string, mixed>, Cancellation): array{string, bool, array<array-key, mixed>|null} */
     private readonly Closure $call;
-    /** @var Closure(SshTarget, SshHostKey, string, bool, bool): void */
+    /** @var Closure(SshServer, SshHostKey, string, bool, bool): void */
     private readonly Closure $askHostKey;
 
     /**
-     * @param Closure(SshTarget, array<string, mixed>, Cancellation): array{string, bool, array<array-key, mixed>|null} $call
+     * @param Closure(SshServer, array<string, mixed>, Cancellation): array{string, bool, array<array-key, mixed>|null} $call
      *        the tool `run` of the entry's process: its text, whether it is an error, its structured content
-     * @param Closure(SshTarget, SshHostKey, string, bool, bool): void $askHostKey tells the owner about a key to trust:
+     * @param Closure(SshServer, SshHostKey, string, bool, bool): void $askHostKey tells the owner about a key to trust:
      *        the entry, the row of its address, the fingerprint, whether it changed, whether it is of the jump
      * @param list<string> $confirmGroups groups of servers where even a read waits for the owner
      */
@@ -79,7 +79,7 @@ final class ServerConsole {
     }
 
     /** The entry a call names, as the caller reaches it from the run; null — none. */
-    public function target(string $serverName, Member $member, ?string $context): ?SshTarget {
+    public function target(string $serverName, Member $member, ?string $context): ?SshServer {
         return $this->entries->find($serverName, $member->id, $context);
     }
 
@@ -127,7 +127,7 @@ final class ServerConsole {
      * @param array<string, mixed> $args
      * @return array{bool, string}
      */
-    private function go(SshTarget $target, array $record, array $args, int $timeout, Cancellation $cancellation, bool $exitDecides): array {
+    private function go(SshServer $target, array $record, array $args, int $timeout, Cancellation $cancellation, bool $exitDecides): array {
         try {
             $this->audit->append(['event' => 'start'] + $record);
         } catch (Throwable $e) {
@@ -156,7 +156,7 @@ final class ServerConsole {
      * @throws UnknownHostKey
      * @throws RemoteFailure
      */
-    private function remote(SshTarget $target, array $args, Cancellation $cancellation, int $started): RemoteResult {
+    private function remote(SshServer $target, array $args, Cancellation $cancellation, int $started): RemoteResult {
         try {
             [$text, $error, $structured] = ($this->call)($target, $args, $cancellation);
         } catch (DomainException $e) {
@@ -184,7 +184,7 @@ final class ServerConsole {
     }
 
     /** A key not trusted: a new one waits for the owner's card, a changed one is a warning with a way to forget it. */
-    private function unknownKey(SshTarget $target, UnknownHostKey $e): string {
+    private function unknownKey(SshServer $target, UnknownHostKey $e): string {
         $jump = $e->server === 'jump';
         $address = $jump ? ($target->jumpAddress() ?? $target->address()) : $target->address();
         $name = $jump ? sprintf('%s (%s)', $target->name, $address) : $target->name;
@@ -200,7 +200,7 @@ final class ServerConsole {
     }
 
     /** @return array{member: ?int, run: ?int, server: string, command: string, class: string, exit: ?int, ms: ?int, error: ?string} */
-    private static function record(Member $member, ?int $runId, SshTarget $target, string $command, string $class): array {
+    private static function record(Member $member, ?int $runId, SshServer $target, string $command, string $class): array {
         return ['member' => $member->id, 'run' => $runId, 'server' => $target->key, 'command' => $command, 'class' => $class, 'exit' => null, 'ms' => null, 'error' => null];
     }
 

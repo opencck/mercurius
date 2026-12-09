@@ -6,7 +6,7 @@ namespace OpenCCK\Test\Unit\App\Machine;
 
 use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use OpenCCK\App\Machine\MachineFailure;
@@ -40,11 +40,11 @@ final class MachineFilesTest extends AsyncTestCase {
         parent::setUp();
         $this->hub = new MachineHub();
         $agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
-        $this->machine = (new InMemoryMachineRepository())->add($agentOwner->id, null, 'desk', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $this->machine = (new InMemoryMachineRepository())->add($agentOwner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $this->files = new MachineFiles($this->hub, new NullLogger());
         [$server, $device] = MemoryDeviceTransport::pair();
-        $session = new Session($server, new Policy(), static fn() => null);
-        $fake = new Session($device, new Policy(), fn(string $method, mixed $params, Session $s): mixed => $this->device($method, $params, $s));
+        $session = new Session($server, new LinkParams(), static fn() => null);
+        $fake = new Session($device, new LinkParams(), fn(string $method, mixed $params, Session $s): mixed => $this->device($method, $params, $s));
         async($session->run(...))->ignore();
         async($fake->run(...))->ignore();
         $this->hub->attach($this->machine->id, $session);

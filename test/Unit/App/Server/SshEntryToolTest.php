@@ -11,7 +11,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Server\SshEntryTool;
-use OpenCCK\App\Server\SshTarget;
+use OpenCCK\App\Server\SshServer;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\MemberPolicy;
@@ -27,7 +27,7 @@ use OpenCCK\Test\Support\SshFixture;
  */
 final class SshEntryToolTest extends AsyncTestCase {
     private SshFixture $ssh;
-    private SshTarget $target;
+    private SshServer $target;
     private Member $agentOwner;
 
     protected function setUp(): void {

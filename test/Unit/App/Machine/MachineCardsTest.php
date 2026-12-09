@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\App\Machine;
 
-use Mercurius\Device\Policy;
+use Mercurius\Device\LinkParams;
 use Mercurius\Device\Session;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\ParseMode;
@@ -48,7 +48,7 @@ final class MachineCardsTest extends TestCase {
     }
 
     private function machine(string $status): Machine {
-        return $this->machines->add($this->roman->id, null, 'laptop', Machine::ROLE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'key', ['os' => 'linux', 'arch' => 'amd64', 'host' => self::HOST, 'user' => 'roman'], $status, '77', null);
+        return $this->machines->add($this->roman->id, null, 'laptop', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'key', ['os' => 'linux', 'arch' => 'amd64', 'host' => self::HOST, 'user' => 'roman'], $status, '77', null);
     }
 
     private function press(string $data, string $userId, string $messageId = '500'): void {
@@ -57,7 +57,7 @@ final class MachineCardsTest extends TestCase {
 
     private function online(Machine $m): Session {
         [$entrance] = MemoryDeviceTransport::pair();
-        $session = new Session($entrance, new Policy(), static fn() => null);
+        $session = new Session($entrance, new LinkParams(), static fn() => null);
         self::assertTrue($this->hub->attach($m->id, $session));
         return $session;
     }
@@ -90,7 +90,7 @@ final class MachineCardsTest extends TestCase {
 
     /** spec: brief/connections.md#вход-клиента-без-мессенджеров — an approved desktop client reconnects and is served */
     public function testAllowingADesktopClientMakesItReconnect(): void {
-        $m = $this->machines->add($this->roman->id, null, 'phone', Machine::ROLE_CHAT, 'SHA256:' . str_repeat('b', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::PENDING, 'ws:p2', null);
+        $m = $this->machines->add($this->roman->id, null, 'phone', Machine::TYPE_CHAT, 'SHA256:' . str_repeat('b', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::PENDING, 'ws:p2', null);
         $session = $this->online($m);
 
         $this->press('ma:' . $m->id . ':a', '42');
@@ -140,8 +140,8 @@ final class MachineCardsTest extends TestCase {
     }
 
     public function testTheWebAppIsNamedAsSuchAndNotAsADesktopClient(): void {
-        $web = $this->machines->add($this->roman->id, null, 'web', Machine::ROLE_CHAT, 'SHA256:' . str_repeat('c', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::ACTIVE, 'ws:p2', null);
-        $desktop = $this->machines->add($this->roman->id, null, 'pc', Machine::ROLE_CHAT, 'SHA256:' . str_repeat('d', 64), 'key', ['os' => 'linux', 'arch' => 'x64', 'host' => self::HOST, 'user' => 'roman'], Machine::ACTIVE, 'ws:p2', null);
+        $web = $this->machines->add($this->roman->id, null, 'web', Machine::TYPE_CHAT, 'SHA256:' . str_repeat('c', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::ACTIVE, 'ws:p2', null);
+        $desktop = $this->machines->add($this->roman->id, null, 'pc', Machine::TYPE_CHAT, 'SHA256:' . str_repeat('d', 64), 'key', ['os' => 'linux', 'arch' => 'x64', 'host' => self::HOST, 'user' => 'roman'], Machine::ACTIVE, 'ws:p2', null);
 
         self::assertStringStartsWith(sprintf('%d. web — %s;', $web->id, t('machine.web')), MachineCards::line($web, true));
         self::assertStringNotContainsString(t('machine.desktop'), MachineCards::line($web, true));

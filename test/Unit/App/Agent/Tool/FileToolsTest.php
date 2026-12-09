@@ -104,7 +104,7 @@ final class FileToolsTest extends TestCase {
 
         $run = new RunCommandTool($this->sandbox, 120);
         self::assertNotSame($run->grantKey(['command' => 'rm -rf build']), $run->grantKey(['command' => 'rm -rf build', 'area' => 'owners']), 'a grant in one\'s folder is not a grant in the owners\' area');
-        self::assertStringContainsString('общей области владельцев', $run->describe(['command' => 'rm -rf build', 'area' => 'owners']));
+        self::assertStringContainsString('общей папке владельцев', $run->describe(['command' => 'rm -rf build', 'area' => 'owners']));
 
         // spec: brief/agent-loop.md#разрешения-навсегда — a grant of any call or of an area does not reach the owners' area
         foreach ([[$run, 'run_command', ['command' => 'rm -rf build', 'area' => 'owners']], [$write, 'write_file', ['path' => 'a.md', 'content' => 'x', 'area' => 'owners']], [new \OpenCCK\App\Agent\Tool\Sandbox\GitTool($this->sandbox, $this->sandbox, new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32)), 120), 'git', ['args' => ['commit', '-m', 'x'], 'area' => 'owners']]] as [$tool, $name, $args]) {
@@ -244,7 +244,7 @@ description: Дайджест
     public function testOverQuotaIsMarked(): void {
         $this->sandbox->outcome = new CommandOutcome(0, '', '', false, true, 5);
 
-        self::assertStringContainsString('Рабочий каталог превысил лимит — освободи место.', (new RunCommandTool($this->sandbox, 120))->execute(['command' => 'x'], self::context())->content);
+        self::assertStringContainsString('Папка участника превысила лимит — освободи место.', (new RunCommandTool($this->sandbox, 120))->execute(['command' => 'x'], self::context())->content);
     }
 
     public function testNoSandboxPolicyIsAnError(): void {

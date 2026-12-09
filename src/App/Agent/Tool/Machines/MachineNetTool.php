@@ -165,7 +165,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
     public function execute(array $args, ToolContext $context): ToolResult {
         $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
         $ctx = Args::string($args, 'context') ?? '';
-        if ($machine === null || $machine->role !== Machine::ROLE_MACHINE || $machine->memberId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE || !MachineDoor::inContext($machine, $ctx)) {
+        if ($machine === null || $machine->type !== Machine::TYPE_MACHINE || $machine->memberId !== Args::int($args, 'holder') || $machine->status !== Machine::ACTIVE || !MachineDoor::inContext($machine, $ctx)) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
         $host = Args::string($args, 'host') ?? '';

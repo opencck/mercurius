@@ -24,12 +24,12 @@ Mercurius is an autonomous personal agent. You run it on your own server with Do
 - **Shared models:** the owner shares the models of a provider with a peer or a role (`/peer share`, or the agent with the owner's confirmation); the taker sees them as the provider `peer-<peer>` and pays nothing, the sharer pays and holds it with a limit per day, week or month. Aliases hide the real names; images, speech and video go too; the spend at the peer shows in `/usage` and the trace.
 - **WebSocket API:** a second channel: `GET /api/ws` with `Authorization: Bearer <key>`; the agent owner issues keys to members with `/apikey new <member>`; JSON frames of messages, buttons and files.
 - **Self-improvement:** the agent reviews its own traces, proposes notes to its prompt and changes of model roles; a change passes the evaluation set and the owner's card, and can be rolled back (`/prompt`, `/models`, `/proposals`).
-- **Export and import:** `/export <password>` packs the whole agent (database, data, working folders, settings) into an archive sealed by the password; `/import` replaces an agent with an archive, or takes only its memory or its skills.
+- **Export and import:** `/export <password>` packs the whole agent (database, data, member folders, settings) into an archive sealed by the password; `/import` replaces an agent with an archive, or takes only its memory or its skills.
 - **Operation:** settings in the dialog (`/settings`, `/set`, `/restart`), the agent's language (`AGENT_LANGUAGE`, Russian by default), traces and spend, Prometheus metrics, backup and restore (`bin/backup.sh`, `bin/restore.sh`), update with one command (`bin/update.sh`), an installation check (`/doctor`), an evaluation set.
 
 ## Planned
 
-Global skills of the agent in the owners' area; MCPs from private repositories over SSH; OAuth sign-in to external MCP servers. Open questions are in [`brief/decisions.md`](brief/decisions.md).
+Global skills of the agent in the owners' folder; MCPs from private repositories over SSH; OAuth sign-in to external MCP servers. Open questions are in [`brief/decisions.md`](brief/decisions.md).
 
 ## Running it
 
