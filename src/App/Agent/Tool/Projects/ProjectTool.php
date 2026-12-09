@@ -19,7 +19,7 @@ use OpenCCK\Domain\Repository\ProjectRepository;
 use function Mercurius\I18n\t;
 
 /**
- * Projects of the owner: the list, or one project with its card, folder, jobs and the caller's relation to it.
+ * Projects of the owner: the list, or one project with its brief, folder, jobs and the caller's relation to it.
  *
  * spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the other projects on request
  */
@@ -86,7 +86,7 @@ final class ProjectTool implements Tool {
         }
         $parts = [sprintf('%s — %s', $project->name, ProjectContext::status($project->status))];
         $parts[] = t('tool.project.tsel_2') . ($project->goal === '' ? t('tool.project.ne_zadana') : $project->goal);
-        $parts[] = t('tool.project.kartochka') . ($project->card === '' ? t('tool.project.pusto') : $project->card);
+        $parts[] = t('tool.project.brief') . ($project->brief === '' ? t('tool.project.pusto') : $project->brief);
         $relation = $this->projects->relation($project->id, $context->member->id);
         if ($relation !== null) {
             $parts[] = t('tool.project.otnoshenie_sobesednika') . $relation;

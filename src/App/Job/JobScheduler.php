@@ -470,7 +470,7 @@ final class JobScheduler implements JobRuns {
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a job of a project gets the project's
         //       connections, any other job its member's own
         // spec: brief/self-improvement.md#самоулучшение — the self-review has its white list and no connections
-        $basePolicy = $job->title === 'self-review' ? $basePolicy->withMcpContext(null) : $basePolicy->withMcpContext($project !== null ? 'project:' . $project->id : 'member:' . $member->id, open: true, holder: $project === null ? null : $this->holders?->forProject($project));
+        $basePolicy = $job->title === 'self-review' ? $basePolicy->withMcpContext(null) : $basePolicy->withMcpContext($project !== null ? \OpenCCK\Domain\Agent\WorkContext::project($project->id) : \OpenCCK\Domain\Agent\WorkContext::member($member->id), open: true, holder: $project === null ? null : $this->holders?->forProject($project));
         $tools = array_values(array_diff($this->registry->names($basePolicy), self::JOB_TOOLS));
         if ($job->title === 'self-review') {
             $tools = array_values(array_intersect($tools, self::SELF_REVIEW_TOOLS));

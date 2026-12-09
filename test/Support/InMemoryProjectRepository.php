@@ -44,12 +44,12 @@ final class InMemoryProjectRepository implements ProjectRepository {
         if ($ownerId !== null) {
             unset($this->members[$projectId][$ownerId]);
         }
-        return $this->projects[$projectId] = new Project($p->id, $p->name, $p->goal, $p->status, $p->card, time(), $ownerId, $p->skill);
+        return $this->projects[$projectId] = new Project($p->id, $p->name, $p->goal, $p->status, $p->brief, time(), $ownerId, $p->skill);
     }
 
     public function isEmpty(int $projectId): bool {
         $p = $this->projects[$projectId] ?? null;
-        return $p !== null && $p->goal === '' && $p->card === '' && $p->skill === '';
+        return $p !== null && $p->goal === '' && $p->brief === '' && $p->skill === '';
     }
 
     public function absorb(int $projectId, int $emptyId): void {
@@ -152,15 +152,15 @@ final class InMemoryProjectRepository implements ProjectRepository {
                 throw new DomainException(sprintf('Проект «%s» уже есть.', $name));
             }
         }
-        return $this->projects[$id] = new Project($p->id, $name, $p->goal, $p->status, $p->card, time(), $p->ownerId, $p->skill);
+        return $this->projects[$id] = new Project($p->id, $name, $p->goal, $p->status, $p->brief, time(), $p->ownerId, $p->skill);
     }
 
-    public function update(int $id, ?string $goal, ?string $status, ?string $card): ?Project {
+    public function update(int $id, ?string $goal, ?string $status, ?string $brief): ?Project {
         $p = $this->projects[$id] ?? null;
         if ($p === null) {
             return null;
         }
-        return $this->projects[$id] = new Project($p->id, $p->name, $goal ?? $p->goal, $status ?? $p->status, $card ?? $p->card, time(), $p->ownerId, $p->skill);
+        return $this->projects[$id] = new Project($p->id, $p->name, $goal ?? $p->goal, $status ?? $p->status, $brief ?? $p->brief, time(), $p->ownerId, $p->skill);
     }
 
     public function relation(int $projectId, int $memberId): ?string {

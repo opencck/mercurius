@@ -62,10 +62,10 @@ final class McpEntryCards implements CallbackHandler {
         }
         [, $action, $tag, $context, $name] = $m;
         // a card sent before the global context had its name carries the old word
-        $context = $context === \OpenCCK\Domain\Agent\GlobalContext::OLD_NAME ? \OpenCCK\Domain\Agent\GlobalContext::NAME : $context;
+        $context = $context === \OpenCCK\Domain\Agent\WorkContext::OLD_GLOBAL ? \OpenCCK\Domain\Agent\WorkContext::GLOBAL : $context;
         $presser = ($this->presser)($callback);
         // an entry of the owners' context gets the agent's secrets: an owner of the agent decides on it
-        if ($presser === null || !$presser->role->may(Permission::Mcp) || ($context === \OpenCCK\Domain\Agent\GlobalContext::NAME && !$presser->isAgentOwner())) {
+        if ($presser === null || !$presser->role->may(Permission::Mcp) || ($context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL && !$presser->isAgentOwner())) {
             $this->messenger->answerCallback($callback->callbackId, t('mcp.cards.no_right'));
             return;
         }

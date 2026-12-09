@@ -15,7 +15,7 @@ use function Mercurius\I18n\t;
  */
 final class ConversationContext {
     public const PERSONAL = 'personal';
-    public const GLOBAL = \OpenCCK\Domain\Agent\GlobalContext::NAME;
+    public const GLOBAL = \OpenCCK\Domain\Agent\WorkContext::GLOBAL;
     public const PROJECT = 'project';
 
     private function __construct(
@@ -40,7 +40,7 @@ final class ConversationContext {
     public function context(): ?string {
         return match ($this->kind) {
             self::GLOBAL => self::GLOBAL,
-            self::PROJECT => 'project:' . ($this->project->id ?? 0),
+            self::PROJECT => \OpenCCK\Domain\Agent\WorkContext::project($this->project->id ?? 0),
             default => null,
         };
     }

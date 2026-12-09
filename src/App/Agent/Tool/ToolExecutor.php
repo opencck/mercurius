@@ -105,7 +105,7 @@ final class ToolExecutor {
      * Makes a result small for the budget of the turn: its file and a preview, or a cut to the preview when there is
      * no sandbox.
      *
-     * spec: brief/agent-loop.md#контекст — the results of a turn fit 30% of the window
+     * spec: brief/agent-loop.md#контекст-модели — the results of a turn fit 30% of the window
      */
     public function shrink(string $content, ToolContext $context): string {
         return $this->spill($content, $context, $this->previewChars) ?? $this->truncate($content, $this->previewChars);

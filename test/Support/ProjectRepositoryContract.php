@@ -32,7 +32,7 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
         $this->projects->update($project->id, null, Project::PAUSED, 'Bitrix, PHP 8.3');
         $updated = $this->projects->find($project->id);
 
-        self::assertSame(['Магазин', Project::PAUSED, 'Bitrix, PHP 8.3'], [$updated?->goal, $updated?->status, $updated?->card]);
+        self::assertSame(['Магазин', Project::PAUSED, 'Bitrix, PHP 8.3'], [$updated?->goal, $updated?->status, $updated?->brief]);
         self::assertNull($this->projects->update($project->id + 1000, 'x', null, null));
     }
 

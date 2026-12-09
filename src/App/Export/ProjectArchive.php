@@ -30,7 +30,7 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * A project packed to move to another instance: its card, folder (skills, files, MEMORY.md), jobs, rights, bans,
+ * A project packed to move to another instance: its brief, folder (skills, files, MEMORY.md), jobs, rights, bans,
  * grants of its area, clock, subscriptions, the names of its mailboxes and secrets — never their values, the browser
  * profiles or the chats it is bound to. Sealed by a password like the archive of an agent.
  *
@@ -84,7 +84,7 @@ final class ProjectArchive {
             'name' => $project->name,
             'goal' => $project->goal,
             'status' => $project->status,
-            'card' => $project->card,
+            'brief' => $project->brief,
             'policy' => $this->policies->find($project->id),
             'prefs' => $this->prefs->get($project->id),
             'bans' => array_values(array_map(
@@ -149,7 +149,7 @@ final class ProjectArchive {
         }
         $project = $this->projects->create(mb_substr($name, 0, Project::NAME_MAX), mb_substr(self::text($m, 'goal'), 0, Project::GOAL_MAX), $scope);
         $status = self::text($m, 'status');
-        $this->projects->update($project->id, null, in_array($status, Project::STATUSES, true) ? $status : null, mb_substr(self::text($m, 'card'), 0, Project::CARD_MAX));
+        $this->projects->update($project->id, null, in_array($status, Project::STATUSES, true) ? $status : null, mb_substr(self::text($m, 'brief'), 0, Project::BRIEF_MAX));
         $area = 'project:' . $project->id;
         if (is_array($m['policy'] ?? null)) {
             /** @var array<string, mixed> $policy */

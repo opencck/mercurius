@@ -283,7 +283,7 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
             $layers = $this->layers;
             if ($value === null && $layers !== null) {
                 $in = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId, $context->member);
-                $value = $layers($name, $in === null ? 'member:' . $context->member->id : 'project:' . $in);
+                $value = $layers($name, $in === null ? \OpenCCK\Domain\Agent\WorkContext::member($context->member->id) : \OpenCCK\Domain\Agent\WorkContext::project($in));
             }
             if ($value === null) {
                 $names = $this->vault === null ? [] : array_column($this->vault->names($context->member), 'name');

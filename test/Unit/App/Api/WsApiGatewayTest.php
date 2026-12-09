@@ -9,7 +9,7 @@ use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
-use OpenCCK\App\Api\ApiGateway;
+use OpenCCK\App\Api\WsApiGateway;
 use OpenCCK\App\Api\ApiKeys;
 use OpenCCK\App\Service\ApiKeyCommands;
 use OpenCCK\Domain\Entity\Member;
@@ -25,7 +25,7 @@ use OpenCCK\Test\Support\RecordingConnection;
  *
  * spec: brief/operations.md#второй-мессенджер-websocket-api
  */
-final class ApiGatewayTest extends AsyncTestCase {
+final class WsApiGatewayTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
     private ApiKeys $keys;
     private Member $agentOwner;
@@ -41,8 +41,8 @@ final class ApiGatewayTest extends AsyncTestCase {
         $this->keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
     }
 
-    private function gateway(WebsocketMessenger $messenger): ApiGateway {
-        return new ApiGateway($messenger, $this->keys, fn(IncomingMessage $m) => $this->messages[] = $m, fn(IncomingCallback $c) => $this->presses[] = $c);
+    private function gateway(WebsocketMessenger $messenger): WsApiGateway {
+        return new WsApiGateway($messenger, $this->keys, fn(IncomingMessage $m) => $this->messages[] = $m, fn(IncomingCallback $c) => $this->presses[] = $c);
     }
 
     public function testAKeyIsShownOnceAndOnlyItsHashIsKept(): void {

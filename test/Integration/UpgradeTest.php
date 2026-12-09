@@ -65,7 +65,7 @@ final class UpgradeTest extends AsyncTestCase {
         self::assertSame('Владелец', $members->find($agentOwner)?->displayName);
         $project = (new PostgresProjectRepository($db))->byName('Меркурий');
         self::assertNotNull($project);
-        self::assertSame('PHP 8.2', $project->card);
+        self::assertSame('PHP 8.2', $project->brief);
         self::assertSame('', $project->skill, 'a new column has its default');
         self::assertNull($project->ownerId, 'old projects stay the owner\'s');
         self::assertSame(2, $db->execute('SELECT count(*) AS n FROM messages WHERE conversation_id = ?', [$conversation])->fetchRow()['n'] ?? null);

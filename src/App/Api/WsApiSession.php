@@ -8,7 +8,7 @@ use Mercurius\Messenger\Websocket\Connection;
 use OpenCCK\Domain\Entity\Member;
 
 /** One open connection of the WebSocket API: whose it is, its chat and the key that detaches it. */
-final class ApiSession {
+final class WsApiSession {
     public function __construct(
         public readonly Member $member,
         public readonly string $chatId,

@@ -40,11 +40,11 @@ final class McpCommands {
      *       context of the one who writes, member:<id>
      */
     public function handle(string $argument, \OpenCCK\Domain\Entity\Member $sender): string {
-        $context = 'member:' . $sender->id;
+        $context = \OpenCCK\Domain\Agent\WorkContext::member($sender->id);
         // another context: /mcp project:<number>: … or /mcp member:<number>: …
         if (preg_match('~^\s*((?:project|member):\d+|global|owners):\s*(.*)$~s', $argument, $m) === 1) {
             // the old word of the global context is still understood in a command
-            $context = $m[1] === \OpenCCK\Domain\Agent\GlobalContext::OLD_NAME ? \OpenCCK\Domain\Agent\GlobalContext::NAME : $m[1];
+            $context = $m[1] === \OpenCCK\Domain\Agent\WorkContext::OLD_GLOBAL ? \OpenCCK\Domain\Agent\WorkContext::GLOBAL : $m[1];
             $argument = $m[2];
             if (!$this->mayManage($context, $sender)) {
                 return t('service.mcp_commands.not_yours');
@@ -83,7 +83,7 @@ final class McpCommands {
             return true;
         }
         [$kind, $id] = array_pad(explode(':', $context, 2), 2, '');
-        if ($kind === \OpenCCK\Domain\Agent\GlobalContext::NAME) {
+        if ($kind === \OpenCCK\Domain\Agent\WorkContext::GLOBAL) {
             // the global context is the agent owners' alone
             return false;
         }

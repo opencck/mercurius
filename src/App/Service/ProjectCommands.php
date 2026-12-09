@@ -46,7 +46,7 @@ final class ProjectCommands {
             return SecretMasker::mask(implode("\n\n", array_filter([
                 sprintf(t('service.project_commands.proekt_chata'), $project->name, ProjectContext::status($project->status)),
                 $project->goal === '' ? '' : t('service.project_commands.tsel') . $project->goal,
-                $project->card === '' ? '' : t('service.project_commands.kartochka') . $project->card,
+                $project->brief === '' ? '' : t('service.project_commands.brief') . $project->brief,
             ], static fn(string $part): bool => $part !== '')));
         }
         if ($name === '-') {
@@ -67,6 +67,6 @@ final class ProjectCommands {
             }
         }
         $this->projects->activate($messenger, $chatId, $project->id, $threadId);
-        return sprintf(t('service.project_commands.proekt_etogo_chata_kartochka_i'), $created ? t('service.project_commands.zaveden_proekt') : '', $project->name);
+        return sprintf(t('service.project_commands.active_project_set'), $created ? t('service.project_commands.zaveden_proekt') : '', $project->name);
     }
 }

@@ -8,9 +8,9 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
-use OpenCCK\App\Api\ApiGateway;
+use OpenCCK\App\Api\WsApiGateway;
 use OpenCCK\App\Api\ApiKeys;
-use OpenCCK\App\Api\ApiLists;
+use OpenCCK\App\Api\WsApiLists;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
@@ -23,10 +23,10 @@ use OpenCCK\Test\Support\RecordingConnection;
  * spec: brief/operations.md#второй-мессенджер-websocket-api — a client asks for the projects and chats of its member
  *       and sees only what the member may
  */
-final class ApiListsTest extends AsyncTestCase {
+final class WsApiListsTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
     private InMemoryProjectRepository $projects;
-    private ApiGateway $gateway;
+    private WsApiGateway $gateway;
     private Member $agentOwner;
     private Member $roman;
 
@@ -38,7 +38,7 @@ final class ApiListsTest extends AsyncTestCase {
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
         $this->projects = new InMemoryProjectRepository();
         $keys = new ApiKeys(new InMemoryApiKeyRepository(), $this->members);
-        $this->gateway = new ApiGateway(new WebsocketMessenger(), $keys, static fn(IncomingMessage $m) => null, static fn(IncomingCallback $c) => null, (new ApiLists($this->projects))(...));
+        $this->gateway = new WsApiGateway(new WebsocketMessenger(), $keys, static fn(IncomingMessage $m) => null, static fn(IncomingCallback $c) => null, (new WsApiLists($this->projects))(...));
     }
 
     /** @return array<string, mixed> the answer to one frame */

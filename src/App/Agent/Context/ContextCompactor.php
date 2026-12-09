@@ -34,7 +34,7 @@ use function Mercurius\I18n\t;
  * outside the protected tail are cut to 200 characters. If that is not enough, the middle is summarised by the cheap
  * model. Nothing is deleted: shortened texts and the summary live next to the originals.
  *
- * spec: brief/agent-loop.md#контекст
+ * spec: brief/agent-loop.md#контекст-модели
  * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3277 (_prune_old_tool_results) — prune long tool
  *      results outside the tail first, without a model; hermes drops the text, we keep 200 characters and the path
  *      of a spilled result
@@ -203,7 +203,7 @@ final class ContextCompactor {
             if ($summary === '') {
                 return null;
             }
-            // spec: brief/agent-loop.md#контекст — the identifiers of the compacted part stay word for word
+            // spec: brief/agent-loop.md#контекст-модели — the identifiers of the compacted part stay word for word
             $anchors = AnchorIndex::build($text);
             return $anchors === '' ? $summary : $summary . "\n\n" . $anchors;
         } catch (CancelledException $e) {

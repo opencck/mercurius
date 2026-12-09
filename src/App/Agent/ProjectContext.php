@@ -13,11 +13,11 @@ use OpenCCK\Domain\Repository\ProjectRepository;
 use function Mercurius\I18n\t;
 
 /**
- * The project a chat works on, for the prompt of a new conversation: its card, the relation of whoever writes, its
+ * The active project of a chat, for the prompt of a new conversation: its brief, the relation of whoever writes, its
  * open tasks — within a budget of its own. The chat was bound to the project by the owner, so its audience may see the
- * card; a visitor gets nothing.
+ * brief; a visitor gets nothing.
  *
- * spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the active project's card and relation
+ * spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the active project's brief and relation
  *       in context, a change of the active project is a boundary of the snapshot
  */
 final class ProjectContext {
@@ -68,7 +68,7 @@ final class ProjectContext {
             return '';
         }
         $project = $this->projects->active($messenger, $chatId, $threadId);
-        // spec: brief/participants.md#доступ-к-проектам-и-передача — the card goes to the owner of the project and to its members
+        // spec: brief/participants.md#доступ-к-проектам-и-передача — the brief goes to the owner of the project and to its members
         if ($project !== null && $project->levelOf($member, $this->projects->memberLevel($project->id, $member->id)) === null) {
             return '';
         }
@@ -79,8 +79,8 @@ final class ProjectContext {
         if ($project->goal !== '') {
             $parts[] = t('agent.project_context.tsel') . $project->goal;
         }
-        if ($project->card !== '') {
-            $parts[] = t('agent.project_context.kartochka') . $project->card;
+        if ($project->brief !== '') {
+            $parts[] = t('agent.project_context.brief') . $project->brief;
         }
         $relation = $this->projects->relation($project->id, $member->id);
         if ($relation !== null) {

@@ -436,7 +436,7 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertCount(1, $save->calls);
     }
 
-    /** spec: brief/agent-loop.md#контекст — an action of a connection of the run's context is an action too */
+    /** spec: brief/agent-loop.md#контекст-модели — an action of a connection of the run's context is an action too */
     public function testAnActionOfAContextConnectionIsNotDoubted(): void {
         $create = new FakeTool('mcp_github_create_issue', DangerClass::Write);
         $this->registry->registerIn('member:1', $create);
@@ -1083,7 +1083,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $stack->say('прочитай восемь файлов');
         $stack->scheduler->awaitIdle();
 
-        // spec: brief/agent-loop.md#контекст — the results of a turn take at most 30% of the window
+        // spec: brief/agent-loop.md#контекст-модели — the results of a turn take at most 30% of the window
         $tools = array_filter($stack->llm->requests[1]->messages, static fn($m): bool => $m->role === \Mercurius\Llm\Role::Tool);
         self::assertCount(8, $tools);
         self::assertLessThanOrEqual(16_000, array_sum(array_map(static fn($m): int => mb_strlen($m->content), $tools)));
@@ -1100,7 +1100,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $stack->say('прочитай дважды');
         $stack->scheduler->awaitIdle();
 
-        // spec: brief/agent-loop.md#контекст — the same long result again is a reference, not a copy
+        // spec: brief/agent-loop.md#контекст-модели — the same long result again is a reference, not a copy
         $tools = array_values(array_filter($stack->llm->requests[2]->messages, static fn($m): bool => $m->role === \Mercurius\Llm\Role::Tool));
         self::assertCount(2, $tools);
         self::assertStringContainsString('тот же длинный текст', $tools[0]->content);

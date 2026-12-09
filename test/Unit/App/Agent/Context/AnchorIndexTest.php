@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * The exact identifiers of the compacted part stay word for word: a summary may retell, the index may not.
  *
- * spec: brief/agent-loop.md#контекст
+ * spec: brief/agent-loop.md#контекст-модели
  */
 final class AnchorIndexTest extends TestCase {
     public function testIdentifiersOfTheTextAreCollectedOnceWithTheirCount(): void {

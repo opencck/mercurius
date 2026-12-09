@@ -16,7 +16,7 @@ use OpenCCK\Domain\Repository\ProjectRepository;
  * spec: brief/operations.md#второй-мессенджер-websocket-api
  * ref: src/App/Peer/PeerPlaceAccesses.php — the places of a project for an agent of the network; here for a member
  */
-final class ApiLists {
+final class WsApiLists {
     private const LIMIT = 200;
 
     public function __construct(private readonly ProjectRepository $projects) {}

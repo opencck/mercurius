@@ -10,8 +10,8 @@ use Mercurius\Device\Policy;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use Mercurius\Messenger\Websocket\Connection;
-use OpenCCK\App\Api\ApiGateway;
-use OpenCCK\App\Api\ApiSession;
+use OpenCCK\App\Api\WsApiGateway;
+use OpenCCK\App\Api\WsApiSession;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
@@ -34,22 +34,22 @@ final class DeviceChat {
     /** a frame that would not fit one text message of the device protocol is cut down */
     private const MAX_FRAME = Policy::MAX_TEXT - 4096;
 
-    /** @var WeakMap<Session, ApiSession> */
+    /** @var WeakMap<Session, WsApiSession> */
     private WeakMap $open;
-    private ?ApiGateway $gateway = null;
+    private ?WsApiGateway $gateway = null;
 
     public function __construct(
         private readonly MemberRepository $members,
         private readonly MachineRepository $machines,
         private readonly LoggerInterface $logger,
     ) {
-        /** @var WeakMap<Session, ApiSession> $open */
+        /** @var WeakMap<Session, WsApiSession> $open */
         $open = new WeakMap();
         $this->open = $open;
     }
 
     /** The gateway is made after the entrance; until then desktop clients are not served. */
-    public function useGateway(ApiGateway $gateway): void {
+    public function useGateway(WsApiGateway $gateway): void {
         $this->gateway = $gateway;
     }
 

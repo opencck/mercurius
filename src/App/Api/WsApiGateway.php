@@ -13,18 +13,18 @@ use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\Domain\Entity\Member;
 
 /**
- * The WebSocket API between a connection and the agent: a member who came with a key gets their own private chat
- * (`ws:p<id>`) and an identity in the channel, so the agent sees the same member with the same rights as in
- * Telegram; their frames go to the same queues as messages and presses of Telegram.
+ * The WebSocket API — the entrance for clients without a messenger — between a connection and the agent: a member who
+ * came with a key gets their own private chat (`ws:p<id>`) and an account in the messenger, so the agent sees the same
+ * member with the same rights as in Telegram; their frames go to the same queues as messages and presses of Telegram.
  *
  * spec: brief/operations.md#второй-мессенджер-websocket-api
  */
-final class ApiGateway {
+final class WsApiGateway {
     /**
      * @param Closure(IncomingMessage): mixed $messages
      * @param Closure(IncomingCallback): mixed $presses
      */
-    /** @var array<int, ApiSession> open connections by their number */
+    /** @var array<int, WsApiSession> open connections by their number */
     private array $sessions = [];
     private int $next = 1;
 
@@ -43,17 +43,17 @@ final class ApiGateway {
      * @param int $apiKey the number of the key the connection came with: a revoke of that key closes it
      * @param (Closure(): void)|null $close closes the connection
      */
-    public function open(Member $member, Connection $connection, int $apiKey = 0, ?Closure $close = null): ApiSession {
+    public function open(Member $member, Connection $connection, int $apiKey = 0, ?Closure $close = null): WsApiSession {
         $userId = 'p' . $member->id;
         $this->keys->members()->bindMessengerAccount($member->id, WebsocketMessenger::NAME, $userId);
         $chatId = WebsocketMessenger::PREFIX . $userId;
-        $session = new ApiSession($member, $chatId, $userId, $this->messenger->attach($chatId, $connection), $connection, $apiKey, $close);
+        $session = new WsApiSession($member, $chatId, $userId, $this->messenger->attach($chatId, $connection), $connection, $apiKey, $close);
         $this->sessions[$this->next++] = $session;
         return $session;
     }
 
     /** One frame of the client; a frame that is not a message or a press gets an error frame back. */
-    public function frame(ApiSession $session, string $frame): void {
+    public function frame(WsApiSession $session, string $frame): void {
         // spec: brief/operations.md#второй-мессенджер-websocket-api — the key and the member are checked on every frame:
         //       a revoked key or a member who is no longer active is not heard, the connection closes
         if ($session->apiKey !== 0 && !$this->keys->alive($session->apiKey, $session->member->id)) {
@@ -106,7 +106,7 @@ final class ApiGateway {
         return false;
     }
 
-    public function close(ApiSession $session): void {
+    public function close(WsApiSession $session): void {
         $this->messenger->detach($session->chatId, $session->key);
         foreach ($this->sessions as $id => $open) {
             if ($open === $session) {
@@ -124,7 +124,7 @@ final class ApiGateway {
         }
     }
 
-    private function end(ApiSession $session): void {
+    private function end(WsApiSession $session): void {
         if (!in_array($session, $this->sessions, true)) {
             return;
         }

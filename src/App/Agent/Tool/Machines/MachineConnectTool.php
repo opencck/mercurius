@@ -74,7 +74,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
      */
     public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array {
         $context = $policy->mcpContext;
-        $context = $context !== null && str_starts_with($context, 'project:') ? $context : 'member:' . $member->id;
+        $context = $context !== null && str_starts_with($context, 'project:') ? $context : \OpenCCK\Domain\Agent\WorkContext::member($member->id);
         return ['context' => $context] + $args;
     }
 

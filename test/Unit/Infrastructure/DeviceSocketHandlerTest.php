@@ -17,7 +17,7 @@ use Mercurius\Device\Policy;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
-use OpenCCK\App\Api\ApiGateway;
+use OpenCCK\App\Api\WsApiGateway;
 use OpenCCK\App\Api\ApiKeys;
 use OpenCCK\App\Machine\DeviceChat;
 use OpenCCK\App\Machine\DeviceEntrance;
@@ -62,7 +62,7 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
         $wsMessenger = new WebsocketMessenger();
         // something waits in the private chat before the device connects, as the news of its sign-in does
         $wsMessenger->send(new \Mercurius\Messenger\OutgoingMessage('ws:p' . $agentOwner->id, 'waiting'));
-        $chat->useGateway(new ApiGateway(
+        $chat->useGateway(new WsApiGateway(
             $wsMessenger,
             new ApiKeys(new InMemoryApiKeyRepository(), $members),
             function (IncomingMessage $m): void {

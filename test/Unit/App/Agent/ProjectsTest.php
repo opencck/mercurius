@@ -65,7 +65,7 @@ final class ProjectsTest extends AsyncTestCase {
         foreach (['create', 'goal', 'status', 'relation'] as $action) {
             self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => $action]), $action);
         }
-        foreach (['card', 'activate'] as $action) {
+        foreach (['brief', 'activate'] as $action) {
             self::assertSame(DangerClass::Write, $tool->danger(['action' => $action]), $action);
         }
     }
@@ -75,20 +75,20 @@ final class ProjectsTest extends AsyncTestCase {
         $this->edit(['action' => 'create', 'project' => 'Меркурий', 'text' => 'Агент на сервере']);
         $this->edit(['action' => 'activate', 'project' => 'Меркурий']);
 
-        self::assertFalse($this->edit(['action' => 'card', 'text' => 'PHP 8.2, AMPHP, PostgreSQL'])->isError);
+        self::assertFalse($this->edit(['action' => 'brief', 'text' => 'PHP 8.2, AMPHP, PostgreSQL'])->isError);
         self::assertTrue($this->edit(['action' => 'add_task', 'text' => 'Память'])->isError, 'there is no such action');
 
         $project = $this->projects->byName('меркурий');
         self::assertNotNull($project);
-        self::assertSame('PHP 8.2, AMPHP, PostgreSQL', $project->card);
+        self::assertSame('PHP 8.2, AMPHP, PostgreSQL', $project->brief);
         self::assertNotContains('add_task', ProjectEditTool::ACTIONS);
     }
 
     public function testSecretsAndUnknownProjectsAreRefused(): void {
         $this->edit(['action' => 'create', 'project' => 'А', 'text' => '']);
 
-        self::assertTrue($this->edit(['action' => 'card', 'project' => 'А', 'text' => 'ключ sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef'])->isError);
-        self::assertTrue($this->edit(['action' => 'card', 'text' => 'без проекта'])->isError, 'no project named, none bound to the chat');
+        self::assertTrue($this->edit(['action' => 'brief', 'project' => 'А', 'text' => 'ключ sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef'])->isError);
+        self::assertTrue($this->edit(['action' => 'brief', 'text' => 'без проекта'])->isError, 'no project named, none bound to the chat');
         self::assertTrue($this->edit(['action' => 'create', 'project' => 'а', 'text' => ''])->isError);
     }
 
@@ -116,9 +116,9 @@ final class ProjectsTest extends AsyncTestCase {
         $commands = new ProjectCommands($this->projects);
 
         self::assertStringContainsString('Проектов пока нет', $commands->list('telegram', '42'));
-        self::assertStringContainsString('Заведён проект. «Сайт» — проект этого чата', $commands->project('telegram', '42', ' Сайт'));
+        self::assertStringContainsString('Заведён проект. «Сайт» — активный проект этого чата', $commands->project('telegram', '42', ' Сайт'));
         self::assertStringContainsString('▶ Сайт — идёт', $commands->list('telegram', '42'));
-        self::assertStringContainsString('Проект чата: Сайт', $commands->project('telegram', '42', ''));
+        self::assertStringContainsString('Активный проект: Сайт', $commands->project('telegram', '42', ''));
         self::assertStringNotContainsString('Заведён', $commands->project('telegram', '43', 'сайт'));
         $commands->project('telegram', '42', '-');
         self::assertNull($this->projects->active('telegram', '42'));
@@ -133,7 +133,7 @@ final class ProjectsTest extends AsyncTestCase {
         $list = (new ProjectTool($this->projects, $this->conversations))->execute([], new ToolContext(1, $this->conversation, $this->agentOwner, new NullCancellation()))->content;
 
         self::assertStringContainsString('Альфа — идёт; цель: Поддержка сайта', $list);
-        self::assertStringContainsString('Бета — на паузе (проект этого чата)', $list);
+        self::assertStringContainsString('Бета — на паузе (активный проект этого чата)', $list);
     }
 
     public function testANewConversationOfTheChatGetsTheProjectInItsPrompt(): void {

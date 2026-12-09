@@ -334,7 +334,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/skills-mcp.md#подстановка-секретов — the layers of secrets and how a project gets them; in a project its
     //       secret names and what it inherits are read at the call, never values
     'secrets' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($vault, $secretInheritance): string {
-        $context = $c->policy->mcpContext ?? 'member:' . $c->member->id;
+        $context = $c->policy->mcpContext ?? \OpenCCK\Domain\Agent\WorkContext::member($c->member->id);
         if (preg_match('~^project:(\d+)$~', $context, $m) !== 1) {
             return \Mercurius\I18n\t('self.secrets');
         }
@@ -352,7 +352,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/skills-mcp.md#файл-mcpjson-и-одобрение-записи — how an entry is written and approved; the connections of
     //       the caller's context and their states are read at the call
     'mcp' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($mcpServers, $mcpManager): string {
-        $context = $c->policy->mcpContext ?? 'member:' . $c->member->id;
+        $context = $c->policy->mcpContext ?? \OpenCCK\Domain\Agent\WorkContext::member($c->member->id);
         $lines = [];
         foreach ($mcpServers->inContext($context) as $server) {
             $tools = count($mcpManager->tools($server->key()));
@@ -368,20 +368,20 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\UnavailableToolsTool($tools, s
 )));
 
 // spec: brief/operations.md#второй-мессенджер-websocket-api — members with a key talk to the agent over WebSocket
-$apiGateway = new \OpenCCK\App\Api\ApiGateway($wsMessenger, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
+$wsApiGateway = new \OpenCCK\App\Api\WsApiGateway($wsMessenger, $apiKeys, static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m), static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
     $dispatcher->dispatchCallback($c);
-}, (new \OpenCCK\App\Api\ApiLists($projectRepository))(...));
-$apiSocket = new \OpenCCK\Infrastructure\API\Handler\ApiSocketHandler($apiGateway);
+}, (new \OpenCCK\App\Api\WsApiLists($projectRepository))(...));
+$wsApiSocket = new \OpenCCK\Infrastructure\API\Handler\WsApiSocketHandler($wsApiGateway);
 // spec: brief/connections.md#клиент-для-рабочего-стола — desktop clients of /connect/ws ride the same gateway
-$deviceChat->useGateway($apiGateway);
+$deviceChat->useGateway($wsApiGateway);
 // spec: brief/connections.md#клиент-для-рабочего-стола — a card for an owner whose client is closed goes to a messenger
-$agentOwnerDirectory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $apiGateway->online($memberId));
+$agentOwnerDirectory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $wsApiGateway->online($memberId));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
     $http,
     $logger,
-    $apiSocket,
-    $apiSocket,
+    $wsApiSocket,
+    $wsApiSocket,
     clientFactory: new \Amp\Websocket\Server\Rfc6455ClientFactory(heartbeatQueue: new \Amp\Websocket\PeriodicHeartbeatQueue(heartbeatPeriod: 10, queuedPingLimit: 3), parserFactory: $apiParser),
 )];
 

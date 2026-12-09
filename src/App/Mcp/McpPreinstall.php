@@ -95,7 +95,7 @@ final class McpPreinstall {
             return true;
         }
         // a clean install is a new base: an instance in use that merely had no MCP is not one
-        $clean = $this->installs->all() === [] && !($this->hasEntries)('member:' . $agentOwner->id) && ($this->fresh === null || ($this->fresh)());
+        $clean = $this->installs->all() === [] && !($this->hasEntries)(\OpenCCK\Domain\Agent\WorkContext::member($agentOwner->id)) && ($this->fresh === null || ($this->fresh)());
         // spec: brief/skills-mcp.md#установка-и-обновление — other environments in the image: the dependencies are built again
         $environment = $this->environment();
         foreach ($environment === null ? [] : $this->installer->rebuildChanged($environment) as [$by, $name, $failed]) {

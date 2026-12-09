@@ -96,7 +96,7 @@ final class ProjectArchiveTest extends AsyncTestCase {
 
         $moved = $projectsB->byName('Новости (импорт)', null);
         self::assertNotNull($moved, 'a taken name gets a mark');
-        self::assertSame(['дайджест', 'Карточка'], [$moved->goal, $moved->card]);
+        self::assertSame(['дайджест', 'Карточка'], [$moved->goal, $moved->brief]);
         self::assertSame(['tools' => ['web_read'], 'max_turns' => 10], $policiesB->find($moved->id));
         self::assertSame(['timezone' => 'Asia/Bangkok', 'quiet' => '22-8'], $prefsB->get($moved->id));
         self::assertSame(['tool:ssh_run'], array_map(static fn(\OpenCCK\Domain\Agent\Ban $b): string => $b->key, array_values(array_filter($approvalsB->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->area === 'project:' . $moved->id))));

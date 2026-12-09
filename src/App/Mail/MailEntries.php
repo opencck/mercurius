@@ -72,8 +72,8 @@ final class MailEntries {
      * then the only one of the caller's own. Several and no name — the answer lists them: a mailbox is not guessed.
      */
     public function pick(int $memberId, ?string $context, ?string $name): MailTarget|string {
-        $ofContext = $context === null || $context === 'member:' . $memberId ? [] : $this->of($context);
-        $own = $this->of('member:' . $memberId);
+        $ofContext = $context === null || $context === \OpenCCK\Domain\Agent\WorkContext::member($memberId) ? [] : $this->of($context);
+        $own = $this->of(\OpenCCK\Domain\Agent\WorkContext::member($memberId));
         $name = mb_strtolower(trim($name ?? ''));
         if ($name !== '') {
             foreach ([...$ofContext, ...$own] as $box) {

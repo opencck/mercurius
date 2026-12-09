@@ -115,8 +115,8 @@ final class ServerCommands {
         }
         $parts = preg_split('~\s+~', trim($rest)) ?: [];
         // another member's context is named by number, and only by an owner of the agent
-        $other = $member->isAgentOwner() && isset($parts[3]) && ctype_digit($parts[3]) ? (string) (int) $parts[3] : (string) $member->id;
-        $context = $project === null ? 'member:' . $other : 'project:' . $project->id;
+        $other = $member->isAgentOwner() && isset($parts[3]) && ctype_digit($parts[3]) ? (int) $parts[3] : $member->id;
+        $context = $project === null ? \OpenCCK\Domain\Agent\WorkContext::member($other) : \OpenCCK\Domain\Agent\WorkContext::project($project->id);
         if (count($parts) === 1) {
             return $this->inheritState($context, $project);
         }

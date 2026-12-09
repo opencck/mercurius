@@ -187,7 +187,7 @@ $projectEditTool->useRemoval(
     $projectFolders,
     static fn(): ?int => $members->agentOwner()?->id,
     static function (int $projectId) use ($mcpServers, $mcpManager): void {
-        foreach ($mcpServers->inContext('project:' . $projectId) as $server) {
+        foreach ($mcpServers->inContext(\OpenCCK\Domain\Agent\WorkContext::project($projectId)) as $server) {
             $mcpManager->remove($server->context, $server->name);
         }
     },

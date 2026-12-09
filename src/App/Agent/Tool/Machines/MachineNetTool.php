@@ -106,7 +106,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
         }
         $place = $policy->mcpContext ?? '';
         $project = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
-        $args['context'] = $project === null ? 'member:' . $member->id : 'project:' . $project;
+        $args['context'] = $project === null ? \OpenCCK\Domain\Agent\WorkContext::member($member->id) : \OpenCCK\Domain\Agent\WorkContext::project($project);
         $args['project'] = $project;
         return $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
     }

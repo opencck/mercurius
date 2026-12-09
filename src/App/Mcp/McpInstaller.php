@@ -112,7 +112,7 @@ final class McpInstaller {
         } catch (DomainException | SandboxFailure | InvalidArgumentException $e) {
             return 'not copied: ' . $e->getMessage();
         }
-        $tools = $this->tryStart($install, ($this->render)($trial, 'member:' . $agentOwner->id));
+        $tools = $this->tryStart($install, ($this->render)($trial, \OpenCCK\Domain\Agent\WorkContext::member($agentOwner->id)));
         if (is_string($tools)) {
             return $tools;
         }
@@ -133,9 +133,9 @@ final class McpInstaller {
             try {
                 $own = McpEntry::fromArray($sample['name'], ['command' => $entry->command, 'args' => [...$entry->args, ...$sample['args']], 'env' => $sample['env']]);
                 if ($this->accept !== null) {
-                    ($this->accept)('member:' . $agentOwner->id, $own, $agentOwner);
+                    ($this->accept)(\OpenCCK\Domain\Agent\WorkContext::member($agentOwner->id), $own, $agentOwner);
                 } else {
-                    ($this->persist)('member:' . $agentOwner->id, $own, $agentOwner);
+                    ($this->persist)(\OpenCCK\Domain\Agent\WorkContext::member($agentOwner->id), $own, $agentOwner);
                 }
             } catch (Throwable $e) {
                 return 'installed ' . $revision . '; the sample entry was not written: ' . $e->getMessage();
@@ -315,9 +315,9 @@ final class McpInstaller {
         } catch (InvalidArgumentException $e) {
             return $e->getMessage();
         }
-        $rendered = ($this->render)($trial, 'member:' . $install->installedBy);
+        $rendered = ($this->render)($trial, \OpenCCK\Domain\Agent\WorkContext::member($install->installedBy));
         if ($rendered->missing !== []) {
-            return sprintf(t('mcp.install.secrets_missing'), implode(', ', $rendered->missing), 'member:' . $install->installedBy);
+            return sprintf(t('mcp.install.secrets_missing'), implode(', ', $rendered->missing), \OpenCCK\Domain\Agent\WorkContext::member($install->installedBy));
         }
         $tools = $this->tryStart($install, $rendered);
         if (is_string($tools)) {
@@ -333,7 +333,7 @@ final class McpInstaller {
         }
         /** @var array<string, mixed> $entry */
         $entry = $install->entry;
-        $this->pending[$name] = ['context' => 'member:' . $install->installedBy, 'revision' => $fetched->revision, 'entry' => $entry, 'tools' => $tools, 'by' => $sender->id, 'steps' => $install->steps, 'update' => true];
+        $this->pending[$name] = ['context' => \OpenCCK\Domain\Agent\WorkContext::member($install->installedBy), 'revision' => $fetched->revision, 'entry' => $entry, 'tools' => $tools, 'by' => $sender->id, 'steps' => $install->steps, 'update' => true];
         return t('mcp.install.update_changed') . "\n" . $this->toApprove($name, $fetched->revision, $tools);
     }
 
@@ -440,7 +440,7 @@ final class McpInstaller {
      */
     public function allowedIn(string $name, string $context): bool {
         $install = $this->installs->find($name);
-        return $install === null || $context === \OpenCCK\Domain\Agent\GlobalContext::NAME || $context === 'member:' . $install->installedBy || in_array($context, $this->installs->contexts($name), true);
+        return $install === null || $context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL || $context === \OpenCCK\Domain\Agent\WorkContext::member($install->installedBy) || in_array($context, $this->installs->contexts($name), true);
     }
 
     /**

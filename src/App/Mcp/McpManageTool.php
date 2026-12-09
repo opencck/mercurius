@@ -56,7 +56,7 @@ final class McpManageTool implements Tool, GrantKeyed {
             return '';
         }
         $lines = [];
-        foreach (array_unique([$here, ...($sender->isAgentOwner() ? [\OpenCCK\Domain\Agent\GlobalContext::NAME] : [])]) as $context) {
+        foreach (array_unique([$here, ...($sender->isAgentOwner() ? [\OpenCCK\Domain\Agent\WorkContext::GLOBAL] : [])]) as $context) {
             foreach ($this->connections->inContext($context) as $server) {
                 $note = trim($server->note);
                 $lines[] = sprintf('- %s: %s — %s%s', $context, $server->name, $server->status, $note === '' ? '' : ': ' . mb_substr($note, 0, 300));
@@ -122,9 +122,9 @@ final class McpManageTool implements Tool, GrantKeyed {
     public function execute(array $args, ToolContext $context): ToolResult {
         $sender = $context->member;
         // mine — the caller's own file, whatever project the chat is in
-        $here = $context->policy->mcpContext ?? 'member:' . $sender->id;
+        $here = $context->policy->mcpContext ?? \OpenCCK\Domain\Agent\WorkContext::member($sender->id);
         $where = Args::string($args, 'context') ?? $here;
-        $where = $where === 'mine' ? 'member:' . $sender->id : $where;
+        $where = $where === 'mine' ? \OpenCCK\Domain\Agent\WorkContext::member($sender->id) : $where;
         if (Args::string($args, 'action') === 'remove_entry') {
             if ($this->removal === null) {
                 return ToolResult::error(t('tool.mcp_manage.entry_needed'));

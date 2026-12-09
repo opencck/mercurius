@@ -91,7 +91,7 @@ final class SshEntries {
 
     /** @return list<SshTarget> the entries a member reaches from a run: of its context, then their own */
     public function visible(int $memberId, ?string $context): array {
-        $own = 'member:' . $memberId;
+        $own = \OpenCCK\Domain\Agent\WorkContext::member($memberId);
         $found = [];
         foreach (array_values(array_unique(array_filter([$context, $own]))) as $at) {
             foreach ($this->servers->inContext($at) as $server) {

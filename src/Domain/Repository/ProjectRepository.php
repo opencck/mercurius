@@ -59,7 +59,7 @@ interface ProjectRepository {
      */
     public function setProjectOwner(int $projectId, ?int $ownerId): ?Project;
 
-    /** Whether a project holds nothing yet: no goal, card or skill. */
+    /** Whether a project holds nothing yet: no goal, brief or skill. */
     public function isEmpty(int $projectId): bool;
 
     /**
@@ -96,7 +96,7 @@ interface ProjectRepository {
     public function settle(int $transferId, string $status): bool;
 
     /** Changes what is given; null leaves a field as it is. */
-    public function update(int $id, ?string $goal, ?string $status, ?string $card): ?Project;
+    public function update(int $id, ?string $goal, ?string $status, ?string $brief): ?Project;
 
     /**
      * A new name of a project; null when there is no such project.

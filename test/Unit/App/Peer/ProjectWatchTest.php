@@ -132,7 +132,7 @@ final class ProjectWatchTest extends AsyncTestCase {
     /** spec: brief/network.md#сообщения-агента-в-места — ListPlaces answers with the places of the agent */
     public function testListPlacesAnswersWithThePlacesOfTheAgent(): void {
         $server = $this->server();
-        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, self::errorOf($this->call($server, $this->agent, 'ListPlaces'))['code'], 'no places without AgentPlaces');
+        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, self::errorOf($this->call($server, $this->agent, 'ListPlaces'))['code'], 'no places without PeerPlaceAccesses');
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
         $server->useAgentPlaces(new \OpenCCK\App\Peer\PeerPlaceAccesses(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->messengers, static fn(string $messenger): bool => $messenger === 'telegram'));
 
@@ -143,7 +143,7 @@ final class ProjectWatchTest extends AsyncTestCase {
     /** spec: brief/network.md#сообщения-агента-в-места — PostMessage posts into a place or says why not */
     public function testPostMessageAnswersOrRefuses(): void {
         $server = $this->server();
-        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, self::errorOf($this->call($server, $this->agent, 'PostMessage'))['code'], 'no posting without AgentPosts');
+        self::assertSame(A2aServer::ERR_METHOD_NOT_FOUND, self::errorOf($this->call($server, $this->agent, 'PostMessage'))['code'], 'no posting without PeerPosts');
         $this->projects->activate('telegram', '-100600', $this->project->id, '3');
         $places = new \OpenCCK\App\Peer\PeerPlaceAccesses(new \OpenCCK\Test\Support\InMemoryPlaceStreamRepository(), $this->projects, $this->messengers, static fn(string $messenger): bool => $messenger === 'telegram');
         $events = new ProjectEvents($this->stack->runs, $this->stack->conversations, $this->stack->transcript, $this->projects, $this->stack->members, static fn(): bool => true);

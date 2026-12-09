@@ -903,7 +903,7 @@ final class McpManager {
         if ($rendered->missing !== []) {
             // spec: brief/skills-mcp.md#подстановка-секретов — the owners' file takes only secrets of the agent: its own
             //       words, short, so the kept reason (300 characters) names the command whole
-            throw new DomainException($server->context === \OpenCCK\Domain\Agent\GlobalContext::NAME
+            throw new DomainException($server->context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL
                 ? sprintf(t('mcp.mcp_manager.secret_missing_owners'), implode(', ', $rendered->missing), $server->name, $rendered->missing[0])
                 : sprintf(t('mcp.mcp_manager.secret_missing'), implode(', ', $rendered->missing), $server->name));
         }

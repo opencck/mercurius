@@ -46,7 +46,7 @@ final class MultiUserTest extends AsyncTestCase {
         // A chat bound to the owner's project gives the user nothing of it.
         $projects->activate('telegram', '7', 1);
         self::assertSame('', (new ProjectContext($projects))->block($user, 'telegram', '7'));
-        self::assertTrue($edit->execute(['action' => 'card', 'text' => 'чужое'], $asUser)->isError);
+        self::assertTrue($edit->execute(['action' => 'brief', 'text' => 'чужое'], $asUser)->isError);
     }
 
     public function testLayerOneIsKeptPerMember(): void {

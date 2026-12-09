@@ -7,7 +7,7 @@ namespace OpenCCK\App\Agent\Context;
 /**
  * Token sizes of compaction, all derived from the model's window.
  *
- * spec: brief/agent-loop.md#контекст — threshold 75% of the window, 50% from 512K
+ * spec: brief/agent-loop.md#контекст-модели — threshold 75% of the window, 50% from 512K
  * spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — a place may hold less than the window and compact at its own percent
  * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L828-L829, L3390-L3391 — summary budget: 20% of
  *      what is compacted, at least 2000 tokens, at most the configured maximum (min(5% of the window, 12000))

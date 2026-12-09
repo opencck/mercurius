@@ -59,7 +59,7 @@ final class McpFiles {
      */
     public function where(string $context): ?array {
         // spec: brief/agent-loop.md#раскладка-каталогов — the owners' context keeps its file in the root
-        if ($context === \OpenCCK\Domain\Agent\GlobalContext::NAME) {
+        if ($context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL) {
             return [self::AGENT_OWNERS_AREA, McpFile::NAME];
         }
         if (preg_match('~^member:(\d+)$~', $context, $m) === 1) {

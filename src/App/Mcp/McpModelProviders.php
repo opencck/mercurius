@@ -30,7 +30,7 @@ use function Mercurius\I18n\t;
  * spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
  */
 final class McpModelProviders {
-    public const CONTEXT = \OpenCCK\Domain\Agent\GlobalContext::NAME;
+    public const CONTEXT = \OpenCCK\Domain\Agent\WorkContext::GLOBAL;
     public const PREFIX = 'mcp-';
 
     private ?McpManager $manager = null;

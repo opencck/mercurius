@@ -58,7 +58,7 @@
 | `PeerModule` | Соединения с соседями, которые держатся открытыми |
 
 Обработчики HTTP (`src/Infrastructure/API/Handler/`): `TelegramWebhookHandler`, `A2aHandler`, `A2aSocketHandler`,
-`A2aFilesHandler`, `ApiSocketHandler`, `JobHookHandler`, `MetricsHandler`, `HealthHandler`.
+`A2aFilesHandler`, `WsApiSocketHandler`, `JobHookHandler`, `MetricsHandler`, `HealthHandler`.
 
 - **`amphp/parallel` не используется:** по замеру тяжёлых по процессору мест нет (решение в доработках цикла).
 - **Песочница исполнения** — сервис compose `sandbox` (`bootstrap/sandbox.php`, `src/Sandbox/`), образ из основного
@@ -212,7 +212,7 @@
 
 ### Как сделано: сжатие контекста
 
-Сжатие контекста — [«Контекст»](agent-loop.md#контекст); проверено на сервере 2026-11-16.
+Сжатие контекста — [«Контекст модели»](agent-loop.md#контекст-модели); проверено на сервере 2026-11-16.
 
 - **Код:** `ContextCompactor`, `ContextBudget`, `SummaryPrompt` (`App/Agent/Context`), миграция `0005_context_compaction`.
   Состояние — у диалога: `conversations.summary` (только тело резюме), `summary_upto` (id последнего сжатого

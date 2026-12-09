@@ -331,7 +331,7 @@ final class AgentLoop {
                 $state->streamRetried = true;
                 return Step::next();
             }
-            // spec: brief/agent-loop.md#контекст — the provider proved the context too long: compact once and ask again
+            // spec: brief/agent-loop.md#контекст-модели — the provider proved the context too long: compact once and ask again
             if ($state->lastError === ErrorKind::ContextLength && !$state->overflowRetried && $this->compactor !== null) {
                 $state->overflowRetried = true;
                 $this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation);
@@ -909,7 +909,7 @@ final class AgentLoop {
      * What the run did, kept with its answer. Later runs see earlier ones without their tool rounds, so without this note
      * the model doubts its own actions and repeats them (a message sent twice, a card shown twice). Reads are left out.
      *
-     * spec: brief/agent-loop.md#контекст — history of earlier runs without tool rounds, with the actions they made
+     * spec: brief/agent-loop.md#контекст-модели — history of earlier runs without tool rounds, with the actions they made
      */
     private function actionsNote(int $runId, ?MemberPolicy $policy = null): string {
         $calls = [];

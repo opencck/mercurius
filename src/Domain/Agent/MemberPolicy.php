@@ -57,7 +57,7 @@ final class MemberPolicy {
      */
     public function withMcpContext(?string $context, bool $open = false, ?int $holder = null): self {
         $holder ??= match (true) {
-            $context === GlobalContext::NAME => 0,
+            $context === WorkContext::GLOBAL => 0,
             $context !== null && preg_match('/^member:(\d+)$/', $context, $m) === 1 => (int) $m[1],
             default => null,
         };

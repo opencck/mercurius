@@ -171,7 +171,7 @@ final class ToolRound {
             }
             /** @var array<int, ToolResult> $results */
             $results = await($futures);
-            // spec: brief/agent-loop.md#контекст — the results of a turn take at most 30% of the window:
+            // spec: brief/agent-loop.md#контекст-модели — the results of a turn take at most 30% of the window:
             //       the largest are spilled to a file (else cut) until the turn fits
             $room = new ResultBudget($this->budget->perResult, max(1, $this->budget->perTurn - $turnUsed));
             $contents = array_map(static fn(ToolResult $r): string => $r->content, $results);
@@ -209,7 +209,7 @@ final class ToolRound {
                 if ($verdict !== GuardVerdict::Ok && !LoopGuard::isPoll($call->call->name)) {
                     $state->withheld[$call->call->name] = true;
                 }
-                // spec: brief/agent-loop.md#контекст — the same long result again is a reference to the first
+                // spec: brief/agent-loop.md#контекст-модели — the same long result again is a reference to the first
                 if (!$result->isError && mb_strlen($result->content) >= self::SAME_RESULT_MIN) {
                     $hash = hash('sha256', $result->content);
                     $first = $state->seenResults[$hash] ?? null;

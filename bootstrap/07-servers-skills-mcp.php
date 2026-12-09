@@ -200,7 +200,7 @@ $mcpManager = new McpManager(
             if ($agentOwner === null) {
                 return $agentOwnerDirectory->member();
             }
-            $context = 'member:' . $agentOwner;
+            $context = \OpenCCK\Domain\Agent\WorkContext::member($agentOwner);
         }
         if (!str_starts_with($context, 'member:')) {
             return $agentOwnerDirectory->member();
@@ -235,7 +235,7 @@ $mcpElicitations = new \OpenCCK\App\Mcp\McpElicitations(
     static function (string $context) use ($members, $skillProjects, $messenger): ?array {
         if (preg_match('~^project:(\d+)$~', $context, $m) === 1) {
             $agentOwner = $skillProjects->find((int) $m[1])?->ownerId;
-            $context = $agentOwner === null ? \OpenCCK\Domain\Agent\GlobalContext::NAME : 'member:' . $agentOwner;
+            $context = $agentOwner === null ? \OpenCCK\Domain\Agent\WorkContext::GLOBAL : \OpenCCK\Domain\Agent\WorkContext::member($agentOwner);
         }
         if (preg_match('~^member:(\d+)$~', $context, $m) === 1) {
             $chat = $members->externalId((int) $m[1], $messenger->name());
@@ -254,7 +254,7 @@ if ($stdioMcp !== null) {
 $stdioMcp?->useElicitation(static function (string $key, array $params, \Amp\Cancellation $session) use ($mcpElicitations): array {
     // a connection of a context is context|name; a built-in server has no context: the owners answer for it
     $parts = explode('|', $key, 2);
-    return count($parts) === 2 ? $mcpElicitations->ask($parts[0], $parts[1], $params, $session) : $mcpElicitations->ask(\OpenCCK\Domain\Agent\GlobalContext::NAME, $key, $params, $session);
+    return count($parts) === 2 ? $mcpElicitations->ask($parts[0], $parts[1], $params, $session) : $mcpElicitations->ask(\OpenCCK\Domain\Agent\WorkContext::GLOBAL, $key, $params, $session);
 });
 $mcpSecrets = new \OpenCCK\App\Mcp\McpSecrets(
     $vault,
@@ -283,7 +283,7 @@ $mailKeeper = static function (string $context) use ($members, $skillProjects, $
 // the mailbox of a project is for those who may write in it; elsewhere a chat has no project's mailbox
 $mailContextOf = static function (int $conversationId, Member $sender) use ($skillProjectOf, $skillProjects): ?string {
     $project = $skillProjectOf($conversationId, null, $sender);
-    return $project !== null && $project->levelOf($sender, $skillProjects->memberLevel($project->id, $sender->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true ? 'project:' . $project->id : null;
+    return $project !== null && $project->levelOf($sender, $skillProjects->memberLevel($project->id, $sender->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true ? \OpenCCK\Domain\Agent\WorkContext::project($project->id) : null;
 };
 $mcpManager->useSsh(
     $sshEntries->keyArgs(...),
@@ -316,7 +316,7 @@ $httpRequestTool?->useLayers($mcpSecrets->outside(...));
  */
 $widerSecret = static function (string $name, \OpenCCK\App\Agent\Tool\ToolContext $c) use ($mcpSecrets, $secretProjectOf): ?string {
     $project = $secretProjectOf($c->conversationId, $c->member);
-    return $mcpSecrets->outside($name, $project === null ? 'member:' . $c->member->id : 'project:' . $project);
+    return $mcpSecrets->outside($name, $project === null ? \OpenCCK\Domain\Agent\WorkContext::member($c->member->id) : \OpenCCK\Domain\Agent\WorkContext::project($project));
 };
 $gitTool?->useWiderSecrets($widerSecret);
 $browserTool?->useWiderSecrets($widerSecret);
@@ -455,14 +455,14 @@ if ($sandbox !== null) {
         }
     }));
     $mcpContexts = static function () use ($members, $skillProjects): array {
-        $contexts = [\OpenCCK\Domain\Agent\GlobalContext::NAME];
+        $contexts = [\OpenCCK\Domain\Agent\WorkContext::GLOBAL];
         foreach ($members->all() as $member) {
             if ($member->status === \OpenCCK\Domain\Entity\MemberStatus::Active) {
-                $contexts[] = 'member:' . $member->id;
+                $contexts[] = \OpenCCK\Domain\Agent\WorkContext::member($member->id);
             }
         }
         foreach ($skillProjects->all(1000) as $project) {
-            $contexts[] = 'project:' . $project->id;
+            $contexts[] = \OpenCCK\Domain\Agent\WorkContext::project($project->id);
         }
         return $contexts;
     };
@@ -513,12 +513,12 @@ if ($sandbox !== null) {
                 $member = (int) $m[1];
                 $path = $m[2];
             } else {
-                \Amp\async(static fn() => $mcpFiles->sync(\OpenCCK\Domain\Agent\GlobalContext::NAME))->ignore();
+                \Amp\async(static fn() => $mcpFiles->sync(\OpenCCK\Domain\Agent\WorkContext::GLOBAL))->ignore();
                 return;
             }
         }
         $path = preg_replace('~^/workspace/p\d+/~', '', $path) ?? $path;
-        $context = preg_match('~^projects/(\d+)/\.mcp\.json$~', $path, $m) === 1 ? 'project:' . $m[1] : 'member:' . $member;
+        $context = preg_match('~^projects/(\d+)/\.mcp\.json$~', $path, $m) === 1 ? \OpenCCK\Domain\Agent\WorkContext::project($m[1]) : \OpenCCK\Domain\Agent\WorkContext::member($member);
         \Amp\async(static fn() => $mcpFiles->sync($context))->ignore();
     });
 } else {

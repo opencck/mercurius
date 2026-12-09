@@ -15,7 +15,7 @@ use UnexpectedValueException;
 use function Mercurius\I18n\t;
 
 final class PostgresProjectRepository implements ProjectRepository {
-    private const PROJECT = 'id, name, goal, status, card, extract(epoch FROM updated_at)::bigint AS updated, owner_id, skill';
+    private const PROJECT = 'id, name, goal, status, brief, extract(epoch FROM updated_at)::bigint AS updated, owner_id, skill';
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -89,7 +89,7 @@ final class PostgresProjectRepository implements ProjectRepository {
 
     public function isEmpty(int $projectId): bool {
         $row = $this->db->execute(
-            "SELECT 1 FROM projects p WHERE p.id = ? AND p.goal = '' AND p.card = '' AND p.skill = ''",
+            "SELECT 1 FROM projects p WHERE p.id = ? AND p.goal = '' AND p.brief = '' AND p.skill = ''",
             [$projectId],
         )->fetchRow();
         return $row !== null;
@@ -166,10 +166,10 @@ final class PostgresProjectRepository implements ProjectRepository {
         return $found;
     }
 
-    public function update(int $id, ?string $goal, ?string $status, ?string $card): ?Project {
+    public function update(int $id, ?string $goal, ?string $status, ?string $brief): ?Project {
         $row = $this->db->execute(
-            'UPDATE projects SET goal = coalesce(?, goal), status = coalesce(?, status), card = coalesce(?, card), updated_at = now() WHERE id = ? RETURNING ' . self::PROJECT,
-            [$goal, $status, $card, $id],
+            'UPDATE projects SET goal = coalesce(?, goal), status = coalesce(?, status), brief = coalesce(?, brief), updated_at = now() WHERE id = ? RETURNING ' . self::PROJECT,
+            [$goal, $status, $brief, $id],
         )->fetchRow();
         return $row === null ? null : self::project($row);
     }
@@ -194,7 +194,7 @@ final class PostgresProjectRepository implements ProjectRepository {
         //       conversation first; a group and a topic only by the binding of the chat
         if (!\OpenCCK\App\Service\PlaceKind::shared($chatId, $threadId)) {
             $row = $this->db->execute(
-                "SELECT p.id, p.name, p.goal, p.status, p.card, extract(epoch FROM p.updated_at)::bigint AS updated, p.owner_id, p.skill
+                "SELECT p.id, p.name, p.goal, p.status, p.brief, extract(epoch FROM p.updated_at)::bigint AS updated, p.owner_id, p.skill
                  FROM conversations c JOIN projects p ON c.context = 'project:' || p.id
                  WHERE c.messenger = ? AND c.chat_id = ? AND c.thread_id = '' AND c.closed_at IS NULL",
                 [$messenger, $chatId],
@@ -205,7 +205,7 @@ final class PostgresProjectRepository implements ProjectRepository {
         }
         // owner_id too: without it a member's own project looked like the owner's and was hidden from them
         $row = $this->db->execute(
-            'SELECT p.id, p.name, p.goal, p.status, p.card, extract(epoch FROM p.updated_at)::bigint AS updated, p.owner_id, p.skill
+            'SELECT p.id, p.name, p.goal, p.status, p.brief, extract(epoch FROM p.updated_at)::bigint AS updated, p.owner_id, p.skill
              FROM project_places c JOIN projects p ON p.id = c.project_id WHERE c.messenger = ? AND c.chat_id = ? AND c.thread_id = ?',
             [$messenger, $chatId, $threadId],
         )->fetchRow();
@@ -243,7 +243,7 @@ final class PostgresProjectRepository implements ProjectRepository {
 
     /** @param array<string, mixed> $row */
     private static function project(array $row): Project {
-        return new Project(self::int($row, 'id'), self::str($row, 'name'), self::str($row, 'goal'), self::str($row, 'status'), self::str($row, 'card'), self::int($row, 'updated'), isset($row['owner_id']) && is_int($row['owner_id']) ? $row['owner_id'] : null, self::str($row, 'skill'));
+        return new Project(self::int($row, 'id'), self::str($row, 'name'), self::str($row, 'goal'), self::str($row, 'status'), self::str($row, 'brief'), self::int($row, 'updated'), isset($row['owner_id']) && is_int($row['owner_id']) ? $row['owner_id'] : null, self::str($row, 'skill'));
     }
 
     /** @param array<string, mixed> $row */

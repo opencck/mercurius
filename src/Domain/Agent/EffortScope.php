@@ -11,7 +11,7 @@ namespace OpenCCK\Domain\Agent;
  * spec: brief/models.md#усилие-мышления
  */
 final class EffortScope {
-    public const GLOBAL = GlobalContext::NAME;
+    public const GLOBAL = WorkContext::GLOBAL;
     public const PROJECT = 'project';
     public const MEMBER = 'member';
 

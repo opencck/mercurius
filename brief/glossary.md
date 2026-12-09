@@ -25,7 +25,7 @@
 |---|---|---|
 | В1 | Люди и роли | пройдена 2026-12-08 |
 | В2 | Места, мессенджеры, сообщения | пройдена 2026-12-08 |
-| В3 | Проекты, контексты и прочее | не начата |
+| В3 | Проекты, контексты и прочее | пройдена 2026-12-09 |
 | В4 | Работа: запуски, задания, делегирование | не начата |
 | В5 | Агенты и сеть агентов | не начата |
 | В6 | Что разрешено | не начата |
@@ -74,7 +74,9 @@
 | G-10 | `MemberKind` | code | `\bMemberKind\b` | |
 | G-11 | «воркер», `Worker*` | spec, ru, code | `[Вв]оркер\|\bWorker(?:Runner\|Task\|Reports?\|ReportTool)\b` | |
 | G-12 | «визитка» | spec, ru | `[Вв]изитк` | |
-| G-13 | старые имена мессенджера, места и паблика | code | `(?:ChatKinds?\|ConversationPlaces?\|ProjectChannels\|AgentPlaces?\|AgentPosts\|StreamingChannel\|HomeChannel\|OffChannel\|FakeChannel\|ChannelRegistry\|ChannelLimits\|ChannelRunObserver\|TelegramChannel\|SlackChannel)\|HOME_CHANNEL` | |
+| G-13 | старые имена мессенджера, места и паблика | code | `\b(?:ChatKinds?\|ConversationPlaces?\|ProjectChannels\|AgentPlaces?\|AgentPosts\|StreamingChannel\|HomeChannel\|OffChannel\|FakeChannel\|ChannelRegistry\|ChannelLimits\|ChannelRunObserver\|TelegramChannel\|SlackChannel)\b\|HOME_CHANNEL` | |
+| G-14 | «карточка проекта» — описание проекта | spec, ru | `[Кк]арточк[а-яё]* (?:активного )?проекта?(?![а-яё])` | |
+| G-15 | старые имена кода проектов и контекстов | code | `\bGlobalContext\b\|\bApi(?:Gateway\|Session\|Lists\|SocketHandler)\b\|\bCARD_MAX\b\|project->card\b` | |
 
 Правило G-90 — связь словаря с кодом: для строки сущности, чья волна пройдена, класс из колонки «Английское имя»
 (первое имя в обратных кавычках) существует в коде, а его докблок содержит `spec:`.
@@ -218,7 +220,7 @@
 | П-9 | одобрение | `EntryApproval` (MCP); `ProposalDecision` (память) | Решение человека о состоянии объекта, а не о вызове |  | `approved_at`, approve, accept |
 | П-10 | сопряжение | pairing (`pair…`; сейчас `admit…`) | Решение пустить незнакомца, машину или агента |  | `admit`, `Permission::Admit` |
 | П-11 | карточка решения | `DecisionCard` | Сообщение с кнопками, по которому человек принимает решение |  | `*Cards`, `card_chat_id`, `owner_cards` |
-| П-12 | описание проекта | project brief | Текст о проекте, который идёт в контекст |  | `projects.card` |
+| П-12 | описание проекта | project brief | Текст о проекте, который идёт в контекст |  | `projects.card`, `Project::$card` |
 | П-13 | уровень доступа к проекту | `ProjectLevel` | Что участнику проекта можно: читать, писать, всё | [Доступ к проектам и передача](participants.md#доступ-к-проектам-и-передача) | `ProjectLevel`, `project_members.access` |
 | П-14 | класс опасности | `DangerClass` | Чтение, запись или необратимое действие |  | `DangerClass`, `Guard\Classification` |
 | П-15 | класс команды | `CommandClass` | Оценка команды оболочки классификатором |  | `CommandPolicy\Classification` (read / change / privileged / never) |
@@ -380,12 +382,12 @@
 | Т-1 | проект | project | Именованная работа участника со своим описанием, папкой, скиллами, заданиями, секретами и местами | [Планировщик и проекты](scheduler.md#планировщик-и-проекты) | `Project`, `projects` |
 | Т-2 | активный проект | active project | Проект, к которому привязано место текущей беседы |  | `active`, `activate`, `chat_projects` |
 | Т-3 | контекст работы | work context (`WorkContext`; `RunContext` уже занят журналом) | От чьего имени и в чьих границах идёт запуск: участник, проект или владельцы агента; определяет папку, секреты, MCP и файл памяти | [Папка контекста](agent-loop.md#папка-контекста) | `context` (`mcp_connections.context`, `secret_inheritance.context`), `ToolContext` |
-| Т-4 | контекст модели | model context | Текст, который уходит модели в одном запросе |  | context window, `ContextBudget`, `ContextLimits`, `CONTEXT_MAX_TOKENS` |
+| Т-4 | контекст модели | model context | Текст, который уходит модели в одном запросе | [Контекст модели](agent-loop.md#контекст-модели) | context window, `ContextBudget`, `ContextLimits`, `CONTEXT_MAX_TOKENS` |
 | Т-5 | ресурсы проекта | project resources | Что принадлежит проекту: папка, скиллы, задания, секреты, почтовые ящики, MCP | [Ресурсы проекта](participants.md#ресурсы-проекта) | `ResourcesTopic` |
 | Т-6 | профиль браузера | browser profile | Сохранённое состояние браузера со входами — участника или проекта | [Входы в браузере и профиль проекта](internet.md#входы-в-браузере-и-профиль-проекта) | browser profile, `storage/browser` |
 | Т-7 | вызов инструмента | tool call | Одно обращение модели к инструменту и его исход |  | `tool_calls`, `StoredToolCall`, `ToolCallStatus`, `Mercurius\Llm\ToolCall` |
 | Т-8 | отзыв о запуске | run feedback | Оценка ответа запуска участником (?) |  | `RunFeedback`, `run_feedback`, `fb:` |
-| Т-9 | WebSocket API | WebSocket API (`WsApi…`) | Программный вход для клиентов без мессенджера | brief/operations.md | `ApiGateway`, `ApiSession`, `/api/ws`, `WebsocketChannel` |
+| Т-9 | WebSocket API | WebSocket API (`WsApiGateway`, `WsApiSession`, `WsApiLists`) | Программный вход для клиентов без мессенджера | brief/operations.md | `ApiGateway`, `ApiSession`, `/api/ws`, `WebsocketChannel` |
 | Т-10 | проверка экземпляра | health check | Проверка, что экземпляр и его части работают | [Поставка и обслуживание](operations.md#поставка-и-обслуживание) | `Doctor`, `HealthService`, `HealthReport`, `/doctor`, `/health` |
 
 ## Имена хранения

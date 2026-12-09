@@ -320,8 +320,8 @@
   ([События проекта для агентов](#события-проекта-для-агентов)) приходит только подписанным агентам.
   `UnsubscribeProject {project}` — перестать. Агенты, которые работали с проектами до этого решения, подписаны
   миграцией.
-- **Рабочий проект.** `SubscribeProject {project, work: true}` или `project_edit activate` из задачи агента делает
-  проект рабочим: эта и следующие задачи агента идут в нём — с профилем браузера, ящиком, секретами, скиллами,
+- **Активный проект агента.** `SubscribeProject {project, work: true}` или `project_edit activate` из задачи агента делает
+  проект активным: эта и следующие задачи агента идут в нём — с профилем браузера, ящиком, секретами, скиллами,
   файлами и памятью проекта, как в чате проекта. Выбор держится за агентом, пока он не выйдет
   (`project_edit deactivate`, `UnsubscribeProject`) или пока у него не заберут доступ. Вход — это и подписка.
 - **Задача в названном проекте.** `SendMessage` с `message.metadata.project` (имя или номер) выполняется в этом
@@ -1012,7 +1012,7 @@ Telegram агенту не отдаётся, знак не меняется пр
 | Группа | Инструменты | Методы A2A |
 |---|---|---|
 | Агент | `agent_card`, `message_send` (с ожиданием итога или без), `task_get`, `task_cancel`, `file_get` | карточка, `SendMessage`, `GetTask`, `CancelTask`, `GetFile`, `/a2a/files` |
-| Проекты | `projects`, `project_subscribe` (с `work` — рабочий проект), `project_unsubscribe` | `ListProjects`, `SubscribeProject`, `UnsubscribeProject` |
+| Проекты | `projects`, `project_subscribe` (с `work` — активный проект), `project_unsubscribe` | `ListProjects`, `SubscribeProject`, `UnsubscribeProject` |
 | Места | `streams`, `stream_subscribe`, `stream_unsubscribe`, `places`, `post`, `ask` (итог — `task_get`), `place_read`, `place_file` ([чтение мест](#чтение-мест-агентами)) | `ListStreams`, `SubscribeStream`, `UnsubscribeStream`, `ListPlaces`, `PostMessage`, `AskMessage`, `ReadPlace`, `GetPlaceFile` |
 | События | `events` (курсор, предел) | уведомления `ProjectEvent`, `PlaceEvent`, `TaskStatusUpdate`, `ModelsChanged` |
 | Сеть | `peers` | `ListPeers` |

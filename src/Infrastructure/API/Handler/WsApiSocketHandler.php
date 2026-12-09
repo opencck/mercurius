@@ -11,7 +11,7 @@ use Amp\Websocket\Server\WebsocketAcceptor;
 use Amp\Websocket\Server\WebsocketClientHandler;
 use Amp\Websocket\WebsocketClient;
 use Mercurius\Messenger\Websocket\Connection;
-use OpenCCK\App\Api\ApiGateway;
+use OpenCCK\App\Api\WsApiGateway;
 use Throwable;
 
 /**
@@ -20,9 +20,9 @@ use Throwable;
  *
  * spec: brief/operations.md#второй-мессенджер-websocket-api
  */
-final class ApiSocketHandler implements WebsocketAcceptor, WebsocketClientHandler {
+final class WsApiSocketHandler implements WebsocketAcceptor, WebsocketClientHandler {
     public function __construct(
-        private readonly ApiGateway $gateway,
+        private readonly WsApiGateway $gateway,
         private readonly Rfc6455Acceptor $upgrade = new Rfc6455Acceptor(),
     ) {}
 

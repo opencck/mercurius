@@ -71,7 +71,7 @@ final class AgentOwnerOverview {
         foreach ($own as $project) {
             $projectJobs = $this->jobs->ofProjects([$project->id]);
             $secrets = array_map(static fn(array $s): string => $s['name'] . '→' . $s['site'], $this->vault?->projectNames($project->id) ?? []);
-            $mail = $this->mailboxes === null ? [] : ($this->mailboxes)('project:' . $project->id);
+            $mail = $this->mailboxes === null ? [] : ($this->mailboxes)(\OpenCCK\Domain\Agent\WorkContext::project($project->id));
             $parts[] = sprintf(t('overview.project'), $project->name, $project->id, $this->rights === null ? '—' : $this->rights->describe($project))
                 . "\n  " . t('overview.jobs') . ($projectJobs === [] ? ' —' : "\n" . implode("\n", array_map(fn(Job $j): string => '    ' . \OpenCCK\App\Agent\Tool\Projects\JobManageTool::line($j, $this->scheduler), $projectJobs)))
                 . "\n  " . sprintf(t('overview.project_rest'), $secrets === [] ? '—' : implode(', ', $secrets), $mail === [] ? '—' : implode(', ', $mail), count(array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->area === 'project:' . $project->id)));
@@ -79,7 +79,7 @@ final class AgentOwnerOverview {
         $grants = $this->approvals->grants($sender->id);
         $bans = array_filter($this->approvals->bans(), static fn(\OpenCCK\Domain\Agent\Ban $b): bool => $b->memberId === $sender->id);
         $secrets = array_column($this->vault?->names($sender) ?? [], 'name');
-        $mail = $this->mailboxes === null ? [] : ($this->mailboxes)('member:' . $sender->id);
+        $mail = $this->mailboxes === null ? [] : ($this->mailboxes)(\OpenCCK\Domain\Agent\WorkContext::member($sender->id));
         $streams = array_map(static fn(\OpenCCK\Domain\Peer\PlaceStream $s): string => $s->title . ($s->subscribed ? ' ✓' : ''), $this->streams?->of($sender->id) ?? []);
         $parts[] = sprintf(
             t('overview.rest'),

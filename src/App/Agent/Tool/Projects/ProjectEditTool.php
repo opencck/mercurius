@@ -21,19 +21,19 @@ use OpenCCK\Domain\Repository\ProjectRepository;
 use function Mercurius\I18n\t;
 
 /**
- * Keeps projects: the agent writes the card and the tasks itself; a new project, its goal or status, and a
+ * Keeps projects: the agent writes the brief and the tasks itself; a new project, its goal or status, and a
  * member's relation to it wait for the owner — those calls are irreversible, so the owner gets a card.
  *
- * spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the agent keeps the card, the goal and the status
+ * spec: brief/memory.md#проекты-и-отношение-участника-к-проекту — the agent keeps the brief, the goal and the status
  *       change with the owner's confirmation; a relation goes through the owner too and only from the member's
  *       own words
  */
 final class ProjectEditTool implements Tool, GrantKeyed {
     public const NAME = 'project_edit';
-    public const ACTIONS = ['create', 'rename', 'goal', 'status', 'card', 'relation', 'activate', 'deactivate', 'share', 'unshare', 'members', 'transfer', 'accept', 'decline', 'rights', 'grant_tool', 'revoke_tool', 'set_limit', 'timezone', 'quiet', 'sleep', 'context', 'delete', 'inherit'];
+    public const ACTIONS = ['create', 'rename', 'goal', 'status', 'brief', 'relation', 'activate', 'deactivate', 'share', 'unshare', 'members', 'transfer', 'accept', 'decline', 'rights', 'grant_tool', 'revoke_tool', 'set_limit', 'timezone', 'quiet', 'sleep', 'context', 'delete', 'inherit'];
     /** the least level an action needs; share and unshare are their own project's business, so no card of the agent owner */
     private const NEEDS = [
-        'rename' => ProjectLevel::Write, 'goal' => ProjectLevel::Write, 'status' => ProjectLevel::Write, 'card' => ProjectLevel::Write,
+        'rename' => ProjectLevel::Write, 'goal' => ProjectLevel::Write, 'status' => ProjectLevel::Write, 'brief' => ProjectLevel::Write,
         'relation' => ProjectLevel::Read, 'activate' => ProjectLevel::Read, 'members' => ProjectLevel::Read,
         'share' => ProjectLevel::Full, 'unshare' => ProjectLevel::Read, 'transfer' => ProjectLevel::Owner,
         // spec: brief/participants.md#права-проекта — members see the rights, only the owner of the project changes them
@@ -273,7 +273,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
                 'action' => ['type' => 'string', 'enum' => self::ACTIONS],
                 'project' => ['type' => 'string', 'minLength' => 1, 'maxLength' => Project::NAME_MAX],
                 'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => Project::NAME_MAX],
-                'text' => ['type' => 'string', 'maxLength' => Project::CARD_MAX],
+                'text' => ['type' => 'string', 'maxLength' => Project::BRIEF_MAX],
                 'status' => ['type' => 'string', 'enum' => Project::STATUSES],
                 'member' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 100],
                 'access' => ['type' => 'string', 'enum' => ProjectLevel::GIVEN],
@@ -378,7 +378,7 @@ final class ProjectEditTool implements Tool, GrantKeyed {
             'status' => in_array(Args::string($args, 'status'), Project::STATUSES, true)
                 ? $this->update($project, null, Args::string($args, 'status'), null, t('tool.project_edit.status'))
                 : ToolResult::error(t('tool.project_edit.status_proekta_active_paused_ili')),
-            'card' => $this->update($project, null, null, $text, t('tool.project_edit.kartochka')),
+            'brief' => $this->update($project, null, null, $text, t('tool.project_edit.brief')),
             'relation' => $this->relation($project, $context, $text),
             'activate' => $this->activate($project, $context),
             'rename' => $this->rename($project, trim(Args::string($args, 'name') ?? '')),
@@ -583,8 +583,8 @@ final class ProjectEditTool implements Tool, GrantKeyed {
         return ToolResult::ok(trim($answer . ' ' . implode(' ', $notes)));
     }
 
-    private function update(Project $project, ?string $goal, ?string $status, ?string $card, string $what): ToolResult {
-        $this->projects->update($project->id, $goal, $status, $card);
+    private function update(Project $project, ?string $goal, ?string $status, ?string $brief, string $what): ToolResult {
+        $this->projects->update($project->id, $goal, $status, $brief);
         if ($status !== null) {
             $this->forum?->statusChanged($project, $status);
         }
@@ -610,6 +610,6 @@ final class ProjectEditTool implements Tool, GrantKeyed {
             $this->projectWatch->enter($context->member, $project);
             return ToolResult::ok(sprintf(t('tool.project_edit.agent_entered'), $project->name));
         }
-        return ToolResult::ok(sprintf(t('tool.project_edit.proekt_etogo_chata_kartochka_pridet'), $project->name));
+        return ToolResult::ok(sprintf(t('tool.project_edit.active_project_set'), $project->name));
     }
 }

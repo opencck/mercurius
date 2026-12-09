@@ -34,7 +34,7 @@ final class GrantKeysTest extends TestCase {
         yield 'byok' => [OpenRouterByokTool::class, ['provider' => 'openai', 'key_secret' => 'k'], 'openrouter-byok:openai'];
         yield 'project status' => [ProjectEditTool::class, ['action' => 'status', 'project' => 'Дом', 'status' => 'done'], 'project:status:дом'];
         yield 'project create' => [ProjectEditTool::class, ['action' => 'create', 'project' => 'Новый'], 'project:create'];
-        yield 'project card is a write' => [ProjectEditTool::class, ['action' => 'card', 'project' => 'Дом'], null];
+        yield 'project brief is a write' => [ProjectEditTool::class, ['action' => 'brief', 'project' => 'Дом'], null];
         yield 'model role' => [SetModelRoleTool::class, ['role' => 'cheap', 'model' => 'a/b', 'reason' => 'r'], 'model-role:cheap:a/b'];
         yield 'settings set' => [SettingsTool::class, ['action' => 'set', 'key' => 'AGENT_MAX_TURNS', 'value' => '40'], 'settings:set:AGENT_MAX_TURNS'];
         yield 'settings restart' => [SettingsTool::class, ['action' => 'restart'], 'settings:restart'];
