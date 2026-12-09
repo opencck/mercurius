@@ -107,7 +107,7 @@ final class VisitorService implements CallbackHandler {
         $chats = [];
         foreach ($this->members->all() as $p) {
             if (!$p->isAgentOwner() && $p->status === MemberStatus::Active && $p->role->may(Permission::Pair)) {
-                $chat = $this->members->externalId($p->id, $messenger);
+                $chat = HomeMessenger::chatOf($messenger, $this->members->externalId($p->id, $messenger));
                 if ($chat !== null) {
                     $chats[] = $chat;
                 }
@@ -167,7 +167,7 @@ final class VisitorService implements CallbackHandler {
             $this->messenger->edit($callback->chatId, $callback->messageId, sprintf(t('service.visitor.sobesednik'), self::who($decided, null, null), $outcome));
         }
         if ($status === MemberStatus::Active) {
-            $this->tell($decided, $callback->messenger, match (true) {
+            $this->tell($decided, match (true) {
                 $role === Role::admin() => \Mercurius\I18n\t(self::LET_IN_ADMIN),
                 $role->may(\OpenCCK\Domain\Entity\Permission::Tools) => \Mercurius\I18n\t(self::LET_IN_USER),
                 default => \Mercurius\I18n\t(self::LET_IN_TALK),
@@ -220,7 +220,7 @@ final class VisitorService implements CallbackHandler {
             if ($member !== null) {
                 $decided++;
                 if ($talk) {
-                    $this->tell($member, $callback->messenger, \Mercurius\I18n\t(self::LET_IN_TALK));
+                    $this->tell($member, \Mercurius\I18n\t(self::LET_IN_TALK));
                 }
             }
         }
@@ -253,9 +253,12 @@ final class VisitorService implements CallbackHandler {
         return $result;
     }
 
-    /** A private chat with a person has the id of their account (Telegram), so the message goes there. */
-    private function tell(Member $visitor, string $messenger, string $text): void {
-        $chatId = $this->members->externalId($visitor->id, $messenger);
+    /**
+     * The visitor is told in their own private chat: the messenger they wrote from, not the one the card was pressed in
+     * (the owner may decide in Telegram about a visitor of Slack).
+     */
+    private function tell(Member $visitor, string $text): void {
+        $chatId = HomeMessenger::personChat($this->members, $visitor->id, $this->messenger->name())[1] ?? null;
         if ($chatId === null || !$this->messenger->send(new OutgoingMessage($chatId, $text))->success) {
             $this->logger->warning('Visitor was not told about the decision', ['visitor' => $visitor->id]);
         }

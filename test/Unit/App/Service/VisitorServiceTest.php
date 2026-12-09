@@ -225,6 +225,34 @@ final class VisitorServiceTest extends AsyncTestCase {
         self::assertContains(\Mercurius\I18n\t(VisitorService::LET_IN_TALK), $this->sentTo('99'));
     }
 
+    public function testAVisitorOfAnotherMessengerIsToldInTheirOwnChat(): void {
+        // spec: brief/participants.md#новый-посетитель — the owner presses in Telegram, the visitor wrote from Slack
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
+        try {
+            $this->stack->chat->handle(new \Mercurius\Messenger\IncomingMessage('slack', 'slack:U99', 'U99', 'vasya', 'Вася', 'привет', '7', null, true, new \DateTimeImmutable(), '7'));
+            $this->stack->press('pv:2:u');
+
+            self::assertContains(\Mercurius\I18n\t(VisitorService::LET_IN_USER), $this->sentTo('slack:U99'));
+        } finally {
+            \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
+        }
+    }
+
+    public function testAHolderOfTheAdmitPowerInSlackGetsTheCardInTheirSlackChat(): void {
+        // spec: brief/participants.md#свои-роли
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
+        Role::define('gate', 'Привратник', 15, [\OpenCCK\Domain\Entity\Permission::Pair]);
+        try {
+            $this->stack->members->put(new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, Role::of('gate'), 'Привратник', MemberStatus::Active), 'slack', 'U77');
+            $this->stack->chat->handle(new \Mercurius\Messenger\IncomingMessage('slack', 'slack:U99', 'U99', 'vasya', 'Вася', 'привет', '7', null, true, new \DateTimeImmutable(), '7'));
+
+            self::assertNotSame([], array_filter($this->sentTo('slack:U77'), static fn(string $t): bool => str_starts_with($t, 'Новый собеседник')));
+        } finally {
+            Role::reset();
+            \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
+        }
+    }
+
     public function testRefusedVisitorIsNotToldAnything(): void {
         $this->stack->say('привет', '99');
         $before = count($this->stack->messenger->log);

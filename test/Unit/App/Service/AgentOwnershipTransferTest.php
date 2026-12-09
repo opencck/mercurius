@@ -69,6 +69,24 @@ final class AgentOwnershipTransferTest extends AsyncTestCase {
         self::assertContains(['200', \Mercurius\I18n\t('agent_ownership.welcome')], array_map(static fn(array $e): array => [$e[1], $e[2]], array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send')));
     }
 
+    public function testANewAgentOwnerOfSlackIsWelcomedInTheirSlackChat(): void {
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
+        try {
+            $next = $this->members->createVisitor('slack', 'U300', 'Третий');
+            $this->members->decideVisitor($next->id, Role::user(), MemberStatus::Active);
+            $first = $this->agentOwner->member();
+            self::assertNotNull($first);
+            self::assertNull($this->transfer->ask($first, '100', (string) $next->id));
+
+            $this->press($this->button(\Mercurius\I18n\t('agent_ownership.confirm')));
+
+            self::assertSame(Role::admin(), $this->members->find($next->id)?->role);
+            self::assertContains(['slack:U300', \Mercurius\I18n\t('agent_ownership.welcome')], array_map(static fn(array $e): array => [$e[1], $e[2]], array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send')));
+        } finally {
+            \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
+        }
+    }
+
     public function testTheCommandIsTheAgentOwnersAndOnlyInTheirPrivateChat(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack();
         $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Владелец');

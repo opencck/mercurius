@@ -89,7 +89,8 @@ final class AgentOwnershipTransfer implements CallbackHandler {
         }
         $this->agentOwner->forget();
         $this->logger->notice('Owner added', ['by' => $from, 'member' => $to]);
-        $chat = $this->members->externalId($to, $this->messenger->name());
+        // the new owner's own private chat: the messenger they wrote from, not only Telegram
+        $chat = HomeMessenger::personChat($this->members, $to, $this->messenger->name())[1] ?? null;
         if ($chat !== null) {
             $this->messenger->send(new OutgoingMessage($chat, t('agent_ownership.welcome')));
         }
