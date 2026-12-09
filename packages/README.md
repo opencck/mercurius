@@ -30,7 +30,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
 | [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `66b3765` | 2026-12-09 | Общие компоненты Vue 3 + Nuxt UI и логика клиентов (кадры, лента, слова), тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
-| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `d94c212` | 2026-12-09 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство типа `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
+| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `145757f` | 2026-12-09 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI): вход кодом с сервера как устройство типа `chat` или ключом `mk_`, личный чат, списки чатов и проектов; ключ — в главном процессе через `safeStorage` |
 | [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `8243313` | 2026-12-09 | Клиент машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, обновление и автозапуск; команда `mercurius-connect` |
 
 ## Модули: сервисы, MCP, скиллы
@@ -69,6 +69,10 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-09 — клиент для рабочего стола на свежем mercurius-ui
+
+- `mercurius-desktop` `d94c212` → `145757f`: закрепление mercurius-ui на 66b3765: общий файл кадров снова совпадает слово в слово, npm run check зелёный
 
 ### 2026-12-09 — сквозная зачистка после волн словаря
 
