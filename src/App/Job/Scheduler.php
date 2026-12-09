@@ -55,6 +55,8 @@ use function Mercurius\I18n\t;
  */
 final class Scheduler implements ChatlessRuns {
     public const JOB_TOOLS = ['job_create', 'job_manage'];
+    /** spec: brief/scheduler.md#разрешения-задания — nobody answers a card in a job run: no tool is asked for there */
+    private const NOT_ASKED = ['request_tool'];
     /**
      * The only tools of the self-review job: it reads traces, spend, history and skills and proposes changes.
      *
@@ -471,7 +473,7 @@ final class Scheduler implements ChatlessRuns {
         //       connections, any other job its member's own
         // spec: brief/self-improvement.md#самоулучшение — the self-review has its white list and no connections
         $basePolicy = $job->title === 'self-review' ? $basePolicy->withMcpContext(null) : $basePolicy->withMcpContext($project !== null ? \OpenCCK\Domain\Agent\WorkContext::project($project->id) : \OpenCCK\Domain\Agent\WorkContext::member($member->id), open: true, holder: $project === null ? null : $this->holders?->forProject($project));
-        $tools = array_values(array_diff($this->registry->names($basePolicy), self::JOB_TOOLS));
+        $tools = array_values(array_diff($this->registry->names($basePolicy), self::JOB_TOOLS, self::NOT_ASKED));
         if ($job->title === 'self-review') {
             $tools = array_values(array_intersect($tools, self::SELF_REVIEW_TOOLS));
         }
@@ -515,7 +517,7 @@ final class Scheduler implements ChatlessRuns {
             $job->lastResult === null ? '' : t('job.job_scheduler.itog_proshlogo_zapuska') . $job->lastResult,
             $job->prompt,
             $event === null ? '' : t($source === 'webhook' ? 'job.job_scheduler.sobytie_prishlo_izvne_eto_dannye' : 'job.job_scheduler.watch_changed') . UntrustedWrapper::wrap($source, $event),
-        ));
+        ) . "\n\n" . t('job.job_scheduler.lacking'));
         return $this->complete($job, $number, $this->loop->run($run, $policy, $member, new SilentObserver(), new NullCancellation()));
     }
 

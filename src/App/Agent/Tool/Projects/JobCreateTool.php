@@ -69,6 +69,11 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
     public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array|string {
         $name = trim(Args::string($args, 'project') ?? '');
         unset($args['project_id'], $args['card']);
+        // spec: brief/scheduler.md#задания-проекта — a run in a project sets jobs of that project: its members manage
+        //       them by their level there, not by a personal grant of the tool
+        if ($name === '' && !$member->isAgentOwner() && preg_match('/^project:(\d+)$/', $policy->mcpContext ?? '', $m) === 1) {
+            $name = $this->projects?->find((int) $m[1])->name ?? '';
+        }
         if ($name === '') {
             return $args;
         }

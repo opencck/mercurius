@@ -251,6 +251,21 @@ final class ProjectJobsTest extends AsyncTestCase {
         self::assertSame(DangerClass::Write, $tool->danger($own), 'the owner of the project sets its jobs without a card');
     }
 
+    public function testAJobSetInARunOfAProjectWithoutAProjectNameIsAJobOfThatProject(): void {
+        // spec: brief/scheduler.md#задания-проекта — in a project a member manages its jobs by the level, not by a personal grant
+        $scheduler = $this->scheduler(new ScriptedLlm([]));
+        $project = $this->projects->create('Поиск', 'работа');
+        $this->projects->share($project->id, $this->agent->id, 'write', null);
+        $tool = $this->create($scheduler);
+        $inProject = $this->stack->policies->forMember($this->agent)->withMcpContext(\OpenCCK\Domain\Agent\WorkContext::project($project->id));
+
+        $prepared = $tool->prepare(['title' => 'Отклики', 'prompt' => 'Сделай отклики', 'schedule' => 'every:60'], $this->agent, $inProject, new NullCancellation());
+
+        self::assertIsArray($prepared);
+        self::assertSame($project->id, $prepared['project_id'] ?? null, 'not a personal job of the writer');
+        self::assertSame(DangerClass::Irreversible, $tool->danger($prepared), 'in the name of the project\'s owner: by the card');
+    }
+
     public function testAJobOfAProjectNeedsTheWriteLevel(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([]));
         $project = $this->projects->create('Поиск', 'работа');

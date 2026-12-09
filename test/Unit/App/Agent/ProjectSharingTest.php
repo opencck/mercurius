@@ -94,6 +94,17 @@ final class ProjectSharingTest extends AsyncTestCase {
         self::assertNull($this->projects->memberLevel($project->id, $this->user->id));
     }
 
+    public function testTheProjectToolNamesTheAccessOfTheOneWhoAsks(): void {
+        $this->edit->execute(['action' => 'create', 'project' => 'Поиск', 'text' => 'работа'], $this->as($this->agent));
+        $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'write'], $this->as($this->agent));
+
+        $theirs = $this->view->execute(['name' => 'Поиск'], $this->as($this->user))->content;
+        $own = $this->view->execute(['name' => 'Поиск'], $this->as($this->agent))->content;
+
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('tool.project.your_access'), \Mercurius\I18n\t('project.level.write')), $theirs);
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('tool.project.your_access'), \Mercurius\I18n\t('project.level.owner')), $own);
+    }
+
     public function testAMemberBindsAndUnbindsTheirChat(): void {
         $this->edit->execute(['action' => 'create', 'project' => 'Поиск', 'text' => 'работа'], $this->as($this->agent));
         $context = $this->as($this->agent);

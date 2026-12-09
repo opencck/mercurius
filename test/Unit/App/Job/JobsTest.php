@@ -179,6 +179,19 @@ final class JobsTest extends AsyncTestCase {
         self::assertStringContainsString('запуск №1', array_slice($request->messages, -1)[0]->content ?? '');
     }
 
+    public function testAJobRunDoesNotAskForToolsAndSaysWhatItLacked(): void {
+        // spec: brief/scheduler.md#разрешения-задания — nobody answers a card in a job run: what it lacks goes into its report
+        $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Не хватило инструмента send_message.')]));
+        $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('request_tool'));
+        $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Итог', 'Напиши «итог готов»', 'every:60', $this->now->modify('-5 minutes'));
+
+        $scheduler->tick(true);
+
+        $request = $this->stack->llm->requests[0];
+        self::assertNotContains('request_tool', array_map(static fn($t): string => $t->name, $request->tools), 'a job run asks nobody for a tool');
+        self::assertStringContainsString(\Mercurius\I18n\t('job.job_scheduler.lacking'), array_slice($request->messages, -1)[0]->content ?? '');
+    }
+
     public function testAJobRunKnowsTheMemoryCoreWhereItMay(): void {
         // spec: brief/participants.md#контекст-по-месту-и-аудитории — the core goes to a job only where its report may carry it
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));

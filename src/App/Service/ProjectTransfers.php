@@ -58,6 +58,11 @@ final class ProjectTransfers implements CallbackHandler {
         return $id === null ? $this->members->agentOwner() : $this->members->find($id);
     }
 
+    /** A name that opens a sentence: "владелец агента (#1)" there starts with a capital letter. */
+    private static function capital(string $name): string {
+        return mb_strtoupper(mb_substr($name, 0, 1)) . mb_substr($name, 1);
+    }
+
     private static function name(?Member $sender): string {
         return $sender === null ? '—' : sprintf('%s (#%d)', $sender->displayName ?? ($sender->isAgentOwner() ? t('tool.project_edit.agent_owner') : '—'), $sender->id);
     }
@@ -74,7 +79,7 @@ final class ProjectTransfers implements CallbackHandler {
         }
         $transfer = $this->projects->offer($project->id, $project->ownerId, $to->isAgentOwner() ? null : $to->id);
         if ($this->tell !== null) {
-            ($this->tell)($to, sprintf(t('service.project_transfers.offer'), self::name($from), $project->name, $project->goal === '' ? '' : ' — ' . mb_substr($project->goal, 0, 200), self::name($from)), [[
+            ($this->tell)($to, sprintf(t('service.project_transfers.offer'), self::capital(self::name($from)), $project->name, $project->goal === '' ? '' : ' — ' . mb_substr($project->goal, 0, 200), self::name($from)), [[
                 new Button(t('service.project_transfers.accept'), sprintf('%s:%d:a', self::PREFIX, $transfer->id)),
                 new Button(t('service.project_transfers.decline'), sprintf('%s:%d:d', self::PREFIX, $transfer->id)),
             ]]);
@@ -117,7 +122,7 @@ final class ProjectTransfers implements CallbackHandler {
         $from = $this->holder($transfer->fromId);
         if (!$accept) {
             $this->projects->settle($transfer->id, ProjectTransfer::DECLINED);
-            $this->notify($from, sprintf(t('service.project_transfers.declined_notice'), self::name($by), $project->name));
+            $this->notify($from, sprintf(t('service.project_transfers.declined_notice'), self::capital(self::name($by)), $project->name));
             return sprintf(t('service.project_transfers.declined'), $project->name);
         }
         if ($project->ownerId !== $transfer->fromId) {
@@ -147,8 +152,8 @@ final class ProjectTransfers implements CallbackHandler {
         }
         $this->projects->settle($transfer->id, ProjectTransfer::ACCEPTED);
         $this->logger->notice('A project passed to a new owner', ['project' => $project->id, 'from' => $transfer->fromId, 'to' => $transfer->toId]);
-        $this->notify($from, sprintf(t('service.project_transfers.accepted_notice'), self::name($by), $project->name));
-        $accepted = sprintf(t('service.project_transfers.accepted'), $project->name, self::name($from));
+        $this->notify($from, sprintf(t('service.project_transfers.accepted_notice'), self::capital(self::name($by)), $project->name));
+        $accepted = sprintf(t('service.project_transfers.accepted'), $project->name, self::capital(self::name($from)));
         $moved = $this->projects->find($project->id);
         $changes = $moved === null || $this->policies === null ? [] : $this->policies->reconcile($moved);
         return $changes === [] ? $accepted : $accepted . "

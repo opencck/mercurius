@@ -149,11 +149,30 @@ final class ProjectPolicyTest extends TestCase {
         $reader = $this->rights->forRun($this->project, $carol);
 
         self::assertNotNull($bob);
-        self::assertSame(['read_file', 'web_read', 'ssh_run'], $bob->tools, 'more than Bob has of his own');
+        self::assertSame(['read_file', 'web_read', 'ssh_run', ...ProjectPolicy::OWN_TOOLS], $bob->tools, 'more than Bob has of his own, and the tools of the project itself');
         self::assertFalse($bob->readOnly);
         self::assertNotNull($reader);
         self::assertTrue($reader->readOnly);
         self::assertNull($this->rights->forRun($this->project, $visitor), 'no access — the usual rights');
+    }
+
+    public function testTheOwnerAndAWriterManageTheProjectWithoutAGrantAndAReaderDoesNot(): void {
+        // spec: brief/participants.md#политика-проекта — the project and its jobs are managed by its level, not by a grant
+        $this->projects->share($this->project->id, $this->bob->id, 'write', $this->alice->id);
+        $carol = $this->member('53', 'Кэрол');
+        $this->projects->share($this->project->id, $carol->id, 'read', $this->alice->id);
+
+        foreach ([$this->alice, $this->bob] as $member) {
+            $policy = $this->rights->forRun($this->project, $member);
+            self::assertNotNull($policy);
+            foreach (ProjectPolicy::OWN_TOOLS as $tool) {
+                self::assertTrue($policy->allowsTool($tool), $tool . ' for ' . $member->displayName);
+            }
+        }
+        $reader = $this->rights->forRun($this->project, $carol);
+        self::assertNotNull($reader);
+        self::assertFalse($reader->allowsTool('project_edit'), 'a reader reads');
+        self::assertFalse($this->rights->of($this->project)->allowsTool('project_edit'), 'the rights of the project itself do not grow');
     }
 
     public function testAProjectPassedOnIsNarrowedToItsNewAgentOwner(): void {

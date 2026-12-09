@@ -101,6 +101,45 @@ final class RequestToolToolTest extends AsyncTestCase {
         self::assertTrue($rights->of($project)->allowsTool('peer_links'), 'the next run of the project has it too');
     }
 
+    /**
+     * spec: brief/participants.md#политика-проекта — the owner of a project asks for a tool they have not: the agent owner's
+     *       yes gives it to them and to their project, instead of failing on the ceiling
+     */
+    public function testTheOwnerOfAProjectAskingGetsTheToolForThemselvesAndTheProject(): void {
+        $members = new InMemoryMemberRepository();
+        $members->ensureAgentOwner('telegram', '42', 'Owner');
+        $visitor = $members->createVisitor('slack', 'U9', 'Борис');
+        $boris = $members->decideVisitor($visitor->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active) ?? self::fail('no member');
+        $projects = new InMemoryProjectRepository();
+        $project = $projects->create('Сверка', '', $boris->id);
+        $rights = new ProjectPolicy(new InMemoryProjectPolicyRepository(), $projects, $members, $this->policies, $this->registry->names(...), new NullLogger());
+        $this->tool->useProjects($rights, $projects);
+        $run = $rights->of($project)->withMcpContext('project:' . $project->id);
+        $context = new ToolContext(1, 1, $boris, new NullCancellation(), $run, approved: true);
+
+        $result = $this->tool->execute(['tool' => 'peer_links', 'reason' => 'нужно'], $context);
+
+        self::assertFalse($result->isError, $result->content);
+        self::assertTrue($this->policies->forMember($boris)->allowsTool('peer_links'), 'the owner of the project has it now');
+        self::assertTrue($rights->of($project)->allowsTool('peer_links'), 'and the project too');
+    }
+
+    public function testAWriterOfAProjectDoesNotRaiseTheRightsOfItsOwner(): void {
+        $members = new InMemoryMemberRepository();
+        $members->ensureAgentOwner('telegram', '42', 'Owner');
+        $owner = $members->decideVisitor($members->createVisitor('slack', 'U9', 'Борис')->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active) ?? self::fail('no member');
+        $writer = $members->decideVisitor($members->createVisitor('slack', 'U8', 'Вера')->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active) ?? self::fail('no member');
+        $projects = new InMemoryProjectRepository();
+        $project = $projects->create('Сверка', '', $owner->id);
+        $projects->share($project->id, $writer->id, 'write', $owner->id);
+        $rights = new ProjectPolicy(new InMemoryProjectPolicyRepository(), $projects, $members, $this->policies, $this->registry->names(...), new NullLogger());
+        $this->tool->useProjects($rights, $projects);
+        $context = new ToolContext(1, 1, $writer, new NullCancellation(), $rights->of($project)->withMcpContext('project:' . $project->id), approved: true);
+
+        self::assertTrue($this->tool->execute(['tool' => 'peer_links', 'reason' => 'нужно'], $context)->isError);
+        self::assertFalse($this->policies->forMember($owner)->allowsTool('peer_links'));
+    }
+
     /** A tool the member has but this run lacks is not "available already": the answer says it is added now. */
     public function testAToolHiddenFromTheRunIsAddedNotAvailableAlready(): void {
         $this->policies->update($this->agent, ['tools' => ['peer_links']]);

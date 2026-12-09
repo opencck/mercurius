@@ -87,6 +87,11 @@ final class ProjectTool implements Tool {
         $parts = [sprintf('%s — %s', $project->name, ProjectContext::status($project->status))];
         $parts[] = t('tool.project.tsel_2') . ($project->goal === '' ? t('tool.project.ne_zadana') : $project->goal);
         $parts[] = t('tool.project.brief') . ($project->brief === '' ? t('tool.project.pusto') : $project->brief);
+        // the one who asks learns how far they go in the project: read, write, full or its owner
+        $level = $project->levelOf($context->member, $this->projects->memberLevel($project->id, $context->member->id));
+        if ($level !== null) {
+            $parts[] = sprintf(t('tool.project.your_access'), t('project.level.' . $level->label()));
+        }
         $relation = $this->projects->relation($project->id, $context->member->id);
         if ($relation !== null) {
             $parts[] = t('tool.project.otnoshenie_sobesednika') . $relation;

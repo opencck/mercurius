@@ -106,6 +106,20 @@ final class ProjectTransfersTest extends AsyncTestCase {
         self::assertSame([['cb1', \Mercurius\I18n\t('service.project_transfers.not_yours'), true]], $messenger->answers);
     }
 
+    public function testAnOfferOfTheAgentOwnerWithoutANameOpensWithACapital(): void {
+        $members = new InMemoryMemberRepository();
+        $members->ensureAgentOwner('telegram', '42', null);
+        $taker = $members->decideVisitor($members->createVisitor('slack', 'U9', 'Борис')->id, Role::user(), MemberStatus::Active) ?? self::fail('no user');
+        $told = [];
+        $transfers = new ProjectTransfers($this->projects, $members, null, function (Member $to, string $text) use (&$told): void {
+            $told[] = $text;
+        });
+
+        $transfers->offer($this->projects->create('Сверка', '', null), $taker);
+
+        self::assertStringStartsWith('📦 ' . mb_strtoupper(mb_substr(\Mercurius\I18n\t('tool.project_edit.agent_owner'), 0, 1)), $told[0] ?? '');
+    }
+
     public function testOnlyTheOneItIsOfferedToDecides(): void {
         $project = $this->project('Поиск', $this->agent);
         $offer = $this->transfers->offer($project, $this->user);

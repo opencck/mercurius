@@ -31,6 +31,9 @@ final class ProjectPolicy {
         'sandbox.disk_bytes', 'sandbox.processes', 'sandbox.cpu_seconds', 'sandbox.memory_bytes', 'sandbox.concurrent_commands',
     ];
 
+    /** the tools of the project itself: whoever writes in it has them, whatever their role gives */
+    public const OWN_TOOLS = ['project', 'project_edit', 'job_create', 'job_manage'];
+
     public function __construct(
         private readonly ProjectPolicyRepository $repository,
         private readonly ProjectRepository $projects,
@@ -74,7 +77,15 @@ final class ProjectPolicy {
             return null;
         }
         $policy = $this->of($project);
-        return $level->atLeast(ProjectLevel::Write) ? $policy : $policy->readOnlyCopy();
+        if (!$level->atLeast(ProjectLevel::Write)) {
+            return $policy->readOnlyCopy();
+        }
+        // spec: brief/participants.md#политика-проекта — the project and its jobs are managed by the level of access, not by
+        //       a grant: each action of these tools checks the level itself
+        foreach (self::OWN_TOOLS as $tool) {
+            $policy = $policy->withTool($tool);
+        }
+        return $policy;
     }
 
     /** @throws InvalidArgumentException when the owner of the project has no such tool */
