@@ -145,7 +145,7 @@ final class MetricsHandlerTest extends AsyncTestCase {
         self::assertStringNotContainsString('mercurius_machines', (new MetricsText(self::figures()))->render(), 'no entrance, no gauge');
     }
 
-    /** spec: brief/client-app.md#протокол-клиентского-приложения — devices of the client app and its chats */
+    /** spec: brief/client-app.md#устройство-протокола — devices of the client app and its chats */
     public function testClientAppDevicesAndChats(): void {
         $text = (new MetricsText(self::figures(), appClients: static fn(): array => [
             'devices' => ['active' => 3, 'pending' => 1], 'online' => 2, 'chats' => ['private' => 5, 'shared' => 2],

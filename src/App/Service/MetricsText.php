@@ -155,7 +155,7 @@ final class MetricsText {
             self::head($out, 'mercurius_machines_online', 'gauge', 'Machines connected now');
             $out[] = self::line('mercurius_machines_online', [], $machines['online']);
         }
-        // spec: brief/client-app.md#протокол-клиентского-приложения — devices of the client app and its chats
+        // spec: brief/client-app.md#устройство-протокола — devices of the client app and its chats
         try {
             $app = $this->appClients === null ? null : ($this->appClients)();
         } catch (\Throwable) {

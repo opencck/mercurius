@@ -13,7 +13,7 @@ use OpenCCK\Test\Support\InMemoryAppMessageRepository;
 use PHPUnit\Framework\TestCase;
 
 /**
- * spec: brief/client-app.md#протокол-клиентского-приложения — the history of chats of the messenger ws: the text whole,
+ * spec: brief/client-app.md#устройство-протокола — the history of chats of the messenger ws: the text whole,
  *       buttons and files, pages from the newest
  */
 final class AppHistoryTest extends TestCase {

@@ -12,7 +12,7 @@ use OpenCCK\Domain\Repository\AppMessageRepository;
 use UnexpectedValueException;
 
 /**
- * spec: brief/client-app.md#протокол-клиентского-приложения
+ * spec: brief/client-app.md#устройство-протокола
  */
 final class PostgresAppMessageRepository implements AppMessageRepository {
     private const COLUMNS = 'id, chat_id, message_id, author, member_id, name, text, reply_to, buttons::text AS buttons,'

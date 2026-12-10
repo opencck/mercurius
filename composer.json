@@ -4,6 +4,7 @@
     "type": "project",
     "license": "MIT",
     "require": {
+        "ext-fileinfo": "*",
         "ext-json": "*",
         "ext-sodium": "*",
         "php": ">=8.2",

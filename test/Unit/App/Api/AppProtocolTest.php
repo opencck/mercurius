@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * spec: brief/client-app.md#протокол-клиентского-приложения — the methods of the client app over the device entrance
+ * spec: brief/client-app.md#устройство-протокола — the methods of the client app over the device entrance
  * spec: brief/client-app.md#досылка-и-квитанции — receipts, repeats and the replay of events
  */
 final class AppProtocolTest extends TestCase {
@@ -336,7 +336,7 @@ final class AppProtocolTest extends TestCase {
         $this->call($this->vera, 'manage.skills', []);
     }
 
-    /** spec: brief/client-app.md#протокол-клиентского-приложения — the question is a chat event too */
+    /** spec: brief/client-app.md#устройство-протокола — the question is a chat event too */
     public function testAMessageOfAMemberReachesTheOtherMembersLive(): void {
         $shared = $this->create($this->vera, 'shared', $this->project->id);
         $this->call($this->oleg, 'chats.join', ['chat' => $shared]);

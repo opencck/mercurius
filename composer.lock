@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c139692879f4c492e44556be370d4898",
+    "content-hash": "72f8b0f4640b1980f74eb3f77e05e015",
     "packages": [
         {
             "name": "amphp/amp",
@@ -2962,7 +2962,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/i18n",
-                "reference": "5cd89bb7d1495f1afe86ef2066b16f14eaeecdda"
+                "reference": "f96aab31b68ffaee076967e4196c633686cedb80"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -3302,7 +3302,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/messenger-slack",
-                "reference": "4d39c4d09e457fd456a1293666c841b42ed572f4"
+                "reference": "da512e381fdabb9057db7cfb2ad1599f2db5889b"
             },
             "require": {
                 "amphp/amp": "^3",
@@ -3377,7 +3377,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/messenger-telegram",
-                "reference": "d7e89425ef25297798ee9e34e096733532a48d26"
+                "reference": "607c6c506efd3785ac85d865edab243fc3cc6ed3"
             },
             "require": {
                 "amphp/amp": "^3",
@@ -8350,6 +8350,7 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
+        "ext-fileinfo": "*",
         "ext-json": "*",
         "ext-sodium": "*",
         "php": ">=8.2"

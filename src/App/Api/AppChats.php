@@ -292,7 +292,7 @@ final class AppChats {
      * chat — the member who asked (when the run tells who), the project owner and the agent owner, and the creator
      * while it is not known who asked.
      *
-     * spec: brief/client-app.md#протокол-клиентского-приложения
+     * spec: brief/client-app.md#устройство-протокола
      */
     public function canStop(Member $m, string $chatId, ?int $askedBy): bool {
         if (!$this->canRead($m, $chatId)) {

@@ -72,7 +72,7 @@ final class WsApiGateway {
                 return;
             }
         }
-        // spec: brief/client-app.md#протокол-клиентского-приложения — this entrance writes only into the member's own
+        // spec: brief/client-app.md#устройство-протокола — this entrance writes only into the member's own
         //       chat; whether a member may write into an app chat is checked where those chats are served
         if (self::namesAnotherChat($frame, $session->chatId)) {
             $session->connection->send(json_encode(['type' => 'error', 'message' => 'chat: not allowed'], JSON_THROW_ON_ERROR));

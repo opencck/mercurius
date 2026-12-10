@@ -32,7 +32,7 @@ use WeakMap;
  * of a stream and closes a device that does not read.
  *
  * spec: brief/connections.md#вход-клиента-без-мессенджеров
- * spec: brief/client-app.md#протокол-клиентского-приложения
+ * spec: brief/client-app.md#устройство-протокола
  */
 final class DeviceChat {
     /** methods of the chat role: `chat.send` (device → server), `chat.frame` (server → device) */

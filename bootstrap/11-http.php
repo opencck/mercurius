@@ -377,7 +377,7 @@ $wsApiGateway = new \OpenCCK\App\Api\WsApiGateway($wsMessenger, $wsApiKeys, stat
 $wsApiSocket = new \OpenCCK\Infrastructure\API\Handler\WsApiSocketHandler($wsApiGateway);
 // spec: brief/connections.md#клиент-как-мессенджер-и-устройство — desktop clients of /connect/ws ride the same gateway
 $deviceChat->useGateway($wsApiGateway);
-// spec: brief/client-app.md#протокол-клиентского-приложения — chats, history and events of the client app over /connect/ws
+// spec: brief/client-app.md#устройство-протокола — chats, history and events of the client app over /connect/ws
 $appChatRepository = new \OpenCCK\Infrastructure\Repository\PostgresAppChatRepository($db);
 $appChats = new \OpenCCK\App\Api\AppChats($appChatRepository, $projectRepository, $groupRepository, $members, $logger);
 $appHistory = new \OpenCCK\App\Api\AppHistory(
@@ -484,7 +484,7 @@ $routes[] = ['GET', '/metrics', new MetricsHandler(new MetricsText(new PostgresM
     }
     return ['status' => $status, 'online' => count($machineHub->onlineMachineIds())];
 }, static function () use ($machineRepository, $deviceChat, $appChatRepository): array {
-    // spec: brief/client-app.md#протокол-клиентского-приложения — devices of the client app and its chats
+    // spec: brief/client-app.md#устройство-протокола — devices of the client app and its chats
     $devices = [];
     foreach ($machineRepository->live() as $m) {
         if ($m->type === \OpenCCK\Domain\Machine\Machine::TYPE_CHAT) {

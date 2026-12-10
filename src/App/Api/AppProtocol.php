@@ -26,7 +26,7 @@ use Psr\Log\LoggerInterface;
  * and the replay are bounded per device. A method this server does not know is `-32601`, so an older client keeps
  * working with a newer server.
  *
- * spec: brief/client-app.md#протокол-клиентского-приложения
+ * spec: brief/client-app.md#устройство-протокола
  * spec: brief/client-app.md#файлы-клиентского-приложения — `files.upload` and `files.get` give a one-time address over HTTP
  * ref: references/hermes-agent/tui_gateway/contracts/events.py@e96221f:L49-L61 (gateway.ready) — the first answer
  *      names the capabilities and the replay epoch; here the client asks for it with `app.hello`, a device key lets it

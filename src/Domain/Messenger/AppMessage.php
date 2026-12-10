@@ -10,7 +10,7 @@ use DateTimeImmutable;
  * A message of the history of a chat of the messenger ws, as the client app shows it: who wrote it (a member or the
  * bot), the text whole, the buttons and the files — their names, types, sizes and ids, never their content.
  *
- * spec: brief/client-app.md#протокол-клиентского-приложения
+ * spec: brief/client-app.md#устройство-протокола
  */
 final readonly class AppMessage {
     public const PERSON = 'person';

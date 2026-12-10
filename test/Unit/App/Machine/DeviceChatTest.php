@@ -157,7 +157,7 @@ final class DeviceChatTest extends AsyncTestCase {
         self::assertFalse($this->chat->open($device, $server));
     }
 
-    /** spec: brief/client-app.md#протокол-клиентского-приложения — after the hello frames come as chat events */
+    /** spec: brief/client-app.md#устройство-протокола — after the hello frames come as chat events */
     public function testAfterTheHelloTheAgentsFramesComeAsChatEvents(): void {
         $this->useProtocol();
         $device = $this->device();

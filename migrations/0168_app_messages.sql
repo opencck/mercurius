@@ -1,7 +1,7 @@
 -- The history of the chats of the messenger ws (personal chats ws:p<number> and app chats ws:c<number>) for the
 -- client app: messages of members and of the bot, the text whole, buttons and the names, types and sizes of files,
 -- never their content. One row per chat and message id; pages go from the newest row.
--- spec: brief/client-app.md#протокол-клиентского-приложения
+-- spec: brief/client-app.md#устройство-протокола
 CREATE TABLE IF NOT EXISTS app_messages (
     id bigserial PRIMARY KEY,
     chat_id text NOT NULL,

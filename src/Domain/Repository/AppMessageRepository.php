@@ -11,7 +11,7 @@ use OpenCCK\Domain\Messenger\AppMessage;
  * The history of the chats of the messenger ws. The caller bounds what it stores (AppHistory); the store keeps one
  * message per chat and id and gives pages from the newest.
  *
- * spec: brief/client-app.md#протокол-клиентского-приложения
+ * spec: brief/client-app.md#устройство-протокола
  */
 interface AppMessageRepository {
     /** A message; a second one with the same chat and id changes nothing. */

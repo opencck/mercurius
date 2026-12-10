@@ -20,7 +20,7 @@ use OpenCCK\Domain\Repository\AppMessageRepository;
  * a client downloads it by (spec: brief/client-app.md#файлы-клиентского-приложения).
  * A message of an app chat moves the chat up the list of chats.
  *
- * spec: brief/client-app.md#протокол-клиентского-приложения
+ * spec: brief/client-app.md#устройство-протокола
  * ref: references/hermes-agent/tui_gateway/contracts/canonical_stored_reads.py@e96221f:L15-L81 (session.transcript)
  *      — a page of a stored conversation by a cursor, the newest page first and each next one older, rows oldest first
  *      within a page; here the cursor is the number of the row, and a page has no tool rows: steps are live only

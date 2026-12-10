@@ -331,7 +331,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/client-app.md#протокол-клиентского-приложения — a chat of the messenger ws has no threads: the run is
+     * spec: brief/client-app.md#устройство-протокола — a chat of the messenger ws has no threads: the run is
      *       its own stream of steps and the answer, not a status message edited again and again
      */
     public function testAWebsocketChatStreamsTheStepsAndTheAnswerWithoutAThread(): void {
