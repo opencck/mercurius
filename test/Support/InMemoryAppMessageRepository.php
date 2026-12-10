@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Support;
+
+use DateTimeImmutable;
+use OpenCCK\Domain\Messenger\AppMessage;
+use OpenCCK\Domain\Repository\AppMessageRepository;
+
+final class InMemoryAppMessageRepository implements AppMessageRepository {
+    /** @var array<int, AppMessage> by the number of the row */
+    public array $rows = [];
+    private int $next = 0;
+
+    public function add(AppMessage $message): void {
+        if ($this->find($message->chatId, $message->messageId) !== null) {
+            return;
+        }
+        $id = ++$this->next;
+        $this->rows[$id] = new AppMessage($id, $message->chatId, $message->messageId, $message->author, $message->memberId, $message->name, $message->text, $message->replyTo, $message->buttons, $message->files, $message->at, $message->editedAt);
+    }
+
+    public function edit(string $chatId, string $messageId, string $text, array $buttons, DateTimeImmutable $at): void {
+        $id = $this->find($chatId, $messageId);
+        if ($id === null) {
+            return;
+        }
+        $m = $this->rows[$id];
+        $this->rows[$id] = new AppMessage($m->id, $m->chatId, $m->messageId, $m->author, $m->memberId, $m->name, $text, $m->replyTo, $buttons, $m->files, $m->at, $at);
+    }
+
+    public function delete(string $chatId, string $messageId): void {
+        $id = $this->find($chatId, $messageId);
+        if ($id !== null) {
+            unset($this->rows[$id]);
+        }
+    }
+
+    public function forget(string $chatId): void {
+        $this->rows = array_filter($this->rows, static fn(AppMessage $m): bool => $m->chatId !== $chatId);
+    }
+
+    public function page(string $chatId, ?int $before, int $limit): array {
+        $found = [];
+        foreach (array_reverse($this->rows, true) as $id => $m) {
+            if ($m->chatId === $chatId && ($before === null || $id < $before)) {
+                $found[] = $m;
+                if (count($found) >= $limit) {
+                    break;
+                }
+            }
+        }
+        return $found;
+    }
+
+    private function find(string $chatId, string $messageId): ?int {
+        foreach ($this->rows as $id => $m) {
+            if ($m->chatId === $chatId && $m->messageId === $messageId) {
+                return $id;
+            }
+        }
+        return null;
+    }
+}

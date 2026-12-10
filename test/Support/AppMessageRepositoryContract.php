@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Support;
+
+use Amp\PHPUnit\AsyncTestCase;
+use DateTimeImmutable;
+use OpenCCK\Domain\Messenger\AppMessage;
+use OpenCCK\Domain\Repository\AppMessageRepository;
+
+/**
+ * Behaviour every store of the history of chats of the messenger ws must have: the in-memory fake locally, PostgreSQL
+ * on the server.
+ */
+abstract class AppMessageRepositoryContract extends AsyncTestCase {
+    protected AppMessageRepository $messages;
+
+    private static function message(string $chat, string $id, string $text, string $author = AppMessage::BOT): AppMessage {
+        return new AppMessage(
+            0,
+            $chat,
+            $id,
+            $author,
+            $author === AppMessage::PERSON ? 7 : null,
+            $author === AppMessage::PERSON ? 'Вера' : 'Mercurius',
+            $text,
+            null,
+            [[['text' => 'Да', 'data' => 'y']]],
+            [['name' => 'a.png', 'mime' => 'image/png', 'size' => 10]],
+            new DateTimeImmutable('2026-12-10 10:00:00+00:00'),
+        );
+    }
+
+    public function testAMessageIsKeptOncePerChatAndId(): void {
+        $this->messages->add(self::message('ws:c1', 'm1', 'первое'));
+        $this->messages->add(self::message('ws:c1', 'm1', 'повтор'));
+        $this->messages->add(self::message('ws:c2', 'm1', 'другой чат'));
+
+        $page = $this->messages->page('ws:c1', null, 10);
+        self::assertCount(1, $page);
+        $m = $page[0];
+        self::assertGreaterThan(0, $m->id);
+        self::assertSame(['ws:c1', 'm1', 'bot', 'Mercurius', 'первое', null], [$m->chatId, $m->messageId, $m->author, $m->name, $m->text, $m->replyTo]);
+        self::assertSame([[['text' => 'Да', 'data' => 'y']]], $m->buttons);
+        self::assertSame([['name' => 'a.png', 'mime' => 'image/png', 'size' => 10]], $m->files);
+        self::assertSame('2026-12-10T10:00:00+00:00', $m->at->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM));
+        self::assertNull($m->editedAt);
+    }
+
+    public function testPagesGoFromTheNewestByTheRowBefore(): void {
+        for ($i = 1; $i <= 5; $i++) {
+            $this->messages->add(self::message('ws:c1', 'm' . $i, 't' . $i));
+        }
+
+        $first = $this->messages->page('ws:c1', null, 2);
+        self::assertSame(['t5', 't4'], array_map(static fn(AppMessage $m): string => $m->text, $first));
+        $next = $this->messages->page('ws:c1', $first[1]->id, 10);
+        self::assertSame(['t3', 't2', 't1'], array_map(static fn(AppMessage $m): string => $m->text, $next));
+    }
+
+    public function testEditDeleteAndForget(): void {
+        $this->messages->add(self::message('ws:c1', 'm1', 'черновик'));
+        $this->messages->add(self::message('ws:c1', 'm2', 'лишнее'));
+        $this->messages->add(self::message('ws:c2', 'm1', 'чужое'));
+
+        $this->messages->edit('ws:c1', 'm1', 'итог', [], new DateTimeImmutable('2026-12-10 11:00:00+00:00'));
+        $this->messages->edit('ws:c1', 'm9', 'нет такого', [], new DateTimeImmutable());
+        $this->messages->delete('ws:c1', 'm2');
+
+        $page = $this->messages->page('ws:c1', null, 10);
+        self::assertCount(1, $page);
+        self::assertSame(['итог', []], [$page[0]->text, $page[0]->buttons]);
+        self::assertNotNull($page[0]->editedAt);
+
+        $this->messages->forget('ws:c1');
+        self::assertSame([], $this->messages->page('ws:c1', null, 10));
+        self::assertCount(1, $this->messages->page('ws:c2', null, 10));
+    }
+}
