@@ -10,7 +10,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 |-------|---------|--------|-----------|------------|
 | [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `1aba113` | 2026-12-09 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `f3faf4b` | 2026-12-09 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
-| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `ddbfbb5` | 2026-12-10 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
+| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `ee1af69` | 2026-12-10 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `da512e3` | 2026-12-09 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `607c6c5` | 2026-12-09 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `a2c9413` | 2026-12-09 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
@@ -81,6 +81,9 @@ compose, по умолчанию выключен ([Модули: сервисы
   история чатов переживает перезапуск, а повторённые номера теряли новые сообщения и правили старые строки;
   `published()` делает принятое сообщение участника событием чата (без `client_id`); сбой истории больше не мешает
   доставке; поток с итоговым текстом длиннее сообщения закрывается пустым черновиком.
+- `mercurius-messenger` `ddbfbb5` → `ee1af69`: файл, пришедший по HTTP отдельно от сообщения (`keepUpload()`),
+  сообщение называет `{"file_id": …}` один раз и в течение 5 минут; файлы опубликованного сообщения участника несут
+  свой id, а id файлов — метку процесса. Нужно для файлов клиентского приложения (`files.upload`, `files.get`).
 - `mercurius-i18n` `b5bafdd` → `f96aab3`: раздел справки о себе `channels` говорит о личных и общих чатах клиентского
   приложения, правиле упоминания в общем чате и местах проекта.
 

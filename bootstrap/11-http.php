@@ -387,7 +387,13 @@ $appHistory = new \OpenCCK\App\Api\AppHistory(
 );
 $wsMessenger->useAudience($appChats->audience(...));
 $wsMessenger->useKinds($appChats->kind(...));
-$wsMessenger->useRecorder($appHistory->sent(...));
+// spec: brief/client-app.md#файлы-клиентского-приложения — the files of the chats, for download with a one-time ticket
+$appFiles = new \OpenCCK\App\Api\AppFiles();
+$appFileTickets = new \OpenCCK\App\Api\AppFileTickets();
+$wsMessenger->useRecorder(static function (string $chat, array $frame) use ($appHistory, $appFiles): void {
+    $appHistory->sent($chat, $frame);
+    $appFiles->recorded($chat, $frame);
+});
 // spec: brief/client-app.md#чаты-клиентского-приложения — a shared chat answers every message unless it asks for a mention
 $groupGate->knowMention(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, '@agent');
 $groupGate->addressedAlways(static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $m->messenger === \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME
@@ -417,7 +423,14 @@ $deviceChat->useProtocol(new \OpenCCK\App\Api\AppProtocol(
     null,
     // spec: brief/client-app.md#раскладка-панелей — the layout of panes of a member, the same on every device
     new \OpenCCK\App\Api\AppLayouts(new \OpenCCK\Infrastructure\Repository\PostgresAppLayoutRepository($db), $appChats, $logger),
+    $appFiles,
+    $appFileTickets,
 ));
+$appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $logger);
+foreach (['GET', 'PUT'] as $appFilesMethod) {
+    $routes[] = [$appFilesMethod, '/api/app/files/{ticket:[A-Za-z0-9_-]{43}}', $appFilesHandler];
+}
+
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — a card for an owner whose client is closed goes to a messenger
 $agentOwnerDirectory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $wsApiGateway->online($memberId));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);

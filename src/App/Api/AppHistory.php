@@ -16,7 +16,8 @@ use OpenCCK\Domain\Repository\AppMessageRepository;
  * The history of the chats of the messenger ws for the client app. The bot side comes from the recorder of the
  * adapter — every chat event once: a message, an edit, a deletion, a file and the end of a stream, which became the
  * bot's message; the rest of a stream and the states are live only. The member side comes from the messages the
- * protocol accepted. The text is kept whole up to a message of the channel; of a file only its name, type and size.
+ * protocol accepted. The text is kept whole up to a message of the channel; of a file only its name, type, size and the id
+ * a client downloads it by (spec: brief/client-app.md#файлы-клиентского-приложения).
  * A message of an app chat moves the chat up the list of chats.
  *
  * spec: brief/client-app.md#протокол-клиентского-приложения
@@ -51,7 +52,7 @@ final class AppHistory {
     public function heard(IncomingMessage $message): void {
         $files = [];
         foreach (array_slice($message->attachments, 0, AppMessage::FILES_MAX) as $file) {
-            $files[] = ['name' => self::name($file->fileName), 'mime' => $file->mimeType === null ? null : mb_substr($file->mimeType, 0, 128), 'size' => max(0, $file->size ?? 0)];
+            $files[] = ['name' => self::name($file->fileName), 'mime' => $file->mimeType === null ? null : mb_substr($file->mimeType, 0, 128), 'size' => max(0, $file->size ?? 0), 'file' => $file->fileId];
         }
         $member = preg_match('/^p([1-9][0-9]{0,17})$/D', $message->userId, $m) === 1 ? (int) $m[1] : null;
         $this->add(new AppMessage(
@@ -89,6 +90,8 @@ final class AppHistory {
                         'name' => self::name(self::str($frame, 'name') ?? 'file'),
                         'mime' => null,
                         'size' => self::decodedSize(self::str($frame, 'content_base64') ?? ''),
+                        // the client asks files.get by it
+                        'file' => $id,
                     ]]);
                 }
                 return;
@@ -139,7 +142,7 @@ final class AppHistory {
      * A page of the history: the newest messages older than the row `$before`, oldest first; `next` — the cursor of
      * the page before it, null when there is none.
      *
-     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int}>, at: string, editedAt: ?string}>, next: ?int}
+     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string}>, at: string, editedAt: ?string}>, next: ?int}
      */
     public function page(string $chatId, ?int $before, int $limit): array {
         $limit = max(1, min(self::PAGE_MAX, $limit));
@@ -178,7 +181,7 @@ final class AppHistory {
 
     /**
      * @param list<list<array{text: string, data: string}>> $buttons
-     * @param list<array{name: string, mime: ?string, size: int}> $files
+     * @param list<array{name: string, mime: ?string, size: int, file: ?string}> $files
      */
     private function bot(string $chatId, string $messageId, string $text, ?string $replyTo, array $buttons, array $files): void {
         $this->add(new AppMessage(0, $chatId, $messageId, AppMessage::BOT, null, self::name($this->agentName), self::text($text), $replyTo, $buttons, $files, new DateTimeImmutable()));

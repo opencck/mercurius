@@ -27,6 +27,7 @@ use Psr\Log\LoggerInterface;
  * working with a newer server.
  *
  * spec: brief/client-app.md#протокол-клиентского-приложения
+ * spec: brief/client-app.md#файлы-клиентского-приложения — `files.upload` and `files.get` give a one-time address over HTTP
  * ref: references/hermes-agent/tui_gateway/contracts/events.py@e96221f:L49-L61 (gateway.ready) — the first answer
  *      names the capabilities and the replay epoch; here the client asks for it with `app.hello`, a device key lets it
  *      in, and the member and the rights are checked on every call (docs/notes/hermes-agent-ui.md, section 2)
@@ -42,6 +43,10 @@ final class AppProtocol {
     public const READS_PER_MINUTE = 120;
     /** messages and stops a device sends a minute */
     public const WRITES_PER_MINUTE = 60;
+    /** files a device asks to upload or download a minute */
+    public const FILES_PER_MINUTE = 60;
+    /** where a ticket of a file goes: PUT to upload, GET to download */
+    public const FILES_PATH = "/api/app/files/";
     /** the devices whose calls are counted at once; the oldest is forgotten past it */
     private const DEVICES_COUNTED = 10_000;
     /** a file event larger than this goes without its content: files come over HTTP */
@@ -77,6 +82,9 @@ final class AppProtocol {
         ?Closure $clock = null,
         /** the layouts of panes; null — `layout.*` is not served */
         private readonly ?AppLayouts $layouts = null,
+        /** the files of the chats and their tickets; null — `files.*` is not served */
+        private readonly ?AppFiles $files = null,
+        private readonly ?AppFileTickets $tickets = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
@@ -125,6 +133,8 @@ final class AppProtocol {
                 'chat.stop' => $this->stopRun($m, $deviceId, $p),
                 'layout.get' => $this->layoutGet($m, $deviceId, $p),
                 'layout.put' => $this->layoutPut($m, $deviceId, $p),
+                'files.upload' => $this->upload($m, $deviceId, $p),
+                'files.get' => $this->download($m, $deviceId, $p),
                 default => throw new MethodNotFound(),
             };
         } catch (AppChatError $e) {
@@ -158,6 +168,10 @@ final class AppProtocol {
         if ($type === 'file' && is_string($content) && strlen($content) > self::FILE_INLINE) {
             unset($payload['content_base64']);
             $payload['too_big'] = true;
+            // spec: brief/client-app.md#файлы-клиентского-приложения — the client asks files.get for it
+            /** @var mixed $id */
+            $id = $payload['id'] ?? null;
+            $payload['file'] = is_string($id) ? $id : null;
         }
         $event = ['chat' => is_string($chat) ? $chat : ''];
         if (is_int($seq)) {
@@ -275,17 +289,14 @@ final class AppProtocol {
         $chat = self::string($p, 'chat', 80);
         $clientId = self::string($p, 'clientId', 64);
         $text = array_key_exists('text', $p) ? self::string($p, 'text', AppMessage::TEXT_MAX * 4, true) : '';
-        if (!$this->chats->canWrite($m, $chat)) {
-            $reads = $this->chats->canRead($m, $chat);
-            $this->logger->notice('App chat refused', ['member' => $m->id, 'chat' => self::loggable($chat), 'action' => 'submit', 'reason' => $reads ? 'forbidden' : 'not_found']);
-            throw $reads ? new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN) : new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
-        }
+        $this->writable($m, $chat, 'submit');
         $frame = ['type' => 'message', 'chat' => $chat, 'client_id' => $clientId, 'text' => $text];
+        $uploads = [];
         if (array_key_exists('files', $p)) {
             if (!is_array($p['files']) || !array_is_list($p['files']) || count($p['files']) > AppMessage::FILES_MAX) {
                 throw new RpcError(sprintf('files: a list of at most %d', AppMessage::FILES_MAX), self::INVALID_PARAMS);
             }
-            $frame['files'] = $p['files'];
+            [$frame['files'], $uploads] = $this->attached($m, $chat, $p['files']);
         }
         if (array_key_exists('replyTo', $p) && $p['replyTo'] !== null) {
             $frame['reply_to'] = self::string($p, 'replyTo', 64);
@@ -302,6 +313,17 @@ final class AppProtocol {
         if (!$incoming instanceof IncomingMessage) {
             throw new RpcError('a message is expected', self::INVALID_PARAMS);
         }
+        foreach ($uploads as $upload) {
+            $this->files?->used($upload);
+        }
+        // spec: brief/client-app.md#файлы-клиентского-приложения — the members of the chat may download what it carried
+        $files = $this->files;
+        foreach ($files === null ? [] : $incoming->attachments as $attachment) {
+            $bytes = $this->messenger->download($attachment->fileId, AppFiles::FILE_MAX);
+            if ($bytes !== null && $files !== null) {
+                $files->keep($chat, $attachment->fileId, $attachment->fileName, $attachment->mimeType, $bytes);
+            }
+        }
         // the chat sees the question before the run it starts can answer; then the queue; the history last — a store
         // that fails must not lose a message whose receipt is already given
         try {
@@ -312,6 +334,105 @@ final class AppProtocol {
         ($this->messages)($incoming);
         $this->history->heard($incoming);
         return ['ack' => $incoming->messageId, 'duplicate' => false];
+    }
+
+    /**
+     * The files of a message as the adapter takes them: an upload of this member into this chat by its id, or a small
+     * file inline; anything else a client puts there is not passed on.
+     *
+     * @param list<mixed> $given
+     * @return array{list<array<string, string>>, list<string>} the files of the frame and the uploads they name
+     */
+    private function attached(Member $m, string $chat, array $given): array {
+        $files = [];
+        $uploads = [];
+        foreach ($given as $file) {
+            if (!is_array($file)) {
+                throw new RpcError('files: objects', self::INVALID_PARAMS);
+            }
+            if (array_key_exists('file', $file) || array_key_exists('file_id', $file)) {
+                /** @var mixed $upload */
+                $upload = $file['file'] ?? null;
+                if (!is_string($upload) || $this->files === null || ($id = $this->files->claim($upload, $m->id, $chat)) === null) {
+                    throw new RpcError('files: not an upload of this member and chat', self::INVALID_PARAMS);
+                }
+                $files[] = ['file_id' => $id];
+                $uploads[] = $upload;
+                continue;
+            }
+            $inline = [];
+            foreach (['name', 'mime', 'content_base64'] as $key) {
+                if (isset($file[$key]) && is_string($file[$key])) {
+                    $inline[$key] = $file[$key];
+                }
+            }
+            $files[] = $inline;
+        }
+        return [$files, $uploads];
+    }
+
+    /**
+     * A file the member will send with a message: its id for `chat.submit` and the address to PUT its bytes to.
+     *
+     * spec: brief/client-app.md#файлы-клиентского-приложения
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{file: string, url: string}
+     */
+    private function upload(Member $m, int $deviceId, array $p): array {
+        [$files, $tickets] = $this->fileStores();
+        // the bound first: probing chats one may not write in costs the same as writing in them
+        $this->bound($deviceId, 'files', self::FILES_PER_MINUTE);
+        $chat = self::string($p, 'chat', 80);
+        $this->writable($m, $chat, 'upload');
+        $name = AppFiles::cleanName(self::string($p, 'name', 4096)) ?? throw new RpcError('name: a file name', self::INVALID_PARAMS);
+        $size = self::int($p, 'size', 1);
+        if ($size > WebsocketMessenger::UPLOAD_MAX) {
+            throw new RpcError(sprintf('size: 1 to %d', WebsocketMessenger::UPLOAD_MAX), self::INVALID_PARAMS);
+        }
+        $mime = null;
+        if (array_key_exists('mime', $p) && $p['mime'] !== null) {
+            $mime = strtolower(self::string($p, 'mime', 127));
+            if (preg_match('~^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$~D', $mime) !== 1) {
+                throw new RpcError('mime: type/subtype', self::INVALID_PARAMS);
+            }
+        }
+        $id = $files->expect($m->id, $chat, $name, $mime, $size);
+        return ['file' => $id, 'url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, AppFileTickets::UPLOAD, $id)];
+    }
+
+    /**
+     * The address to GET a file a message of the chat carried; a file no longer kept is `gone`.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{url: string}
+     */
+    private function download(Member $m, int $deviceId, array $p): array {
+        [$files, $tickets] = $this->fileStores();
+        $this->bound($deviceId, 'files', self::FILES_PER_MINUTE);
+        $chat = $this->readable($m, $p, 'download');
+        $file = self::string($p, 'file', 128);
+        if (!$files->has($chat, $file)) {
+            throw new RpcError('gone', self::NOT_FOUND);
+        }
+        return ['url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, AppFileTickets::DOWNLOAD, $file)];
+    }
+
+    /** @return array{AppFiles, AppFileTickets} */
+    private function fileStores(): array {
+        if ($this->files === null || $this->tickets === null) {
+            throw new MethodNotFound();
+        }
+        return [$this->files, $this->tickets];
+    }
+
+    /** The chat is one the member writes in; else forbidden when it is read, not found when it is not. */
+    private function writable(Member $m, string $chat, string $action): void {
+        if (!$this->chats->canWrite($m, $chat)) {
+            $reads = $this->chats->canRead($m, $chat);
+            $this->logger->notice('App chat refused', ['member' => $m->id, 'chat' => self::loggable($chat), 'action' => $action, 'reason' => $reads ? 'forbidden' : 'not_found']);
+            throw $reads ? new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN) : new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        }
     }
 
     /**

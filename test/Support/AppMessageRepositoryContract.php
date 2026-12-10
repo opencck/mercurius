@@ -27,7 +27,7 @@ abstract class AppMessageRepositoryContract extends AsyncTestCase {
             $text,
             null,
             [[['text' => 'Да', 'data' => 'y']]],
-            [['name' => 'a.png', 'mime' => 'image/png', 'size' => 10]],
+            [['name' => 'a.png', 'mime' => 'image/png', 'size' => 10, 'file' => 'ws:f1']],
             new DateTimeImmutable('2026-12-10 10:00:00+00:00'),
         );
     }
@@ -43,7 +43,7 @@ abstract class AppMessageRepositoryContract extends AsyncTestCase {
         self::assertGreaterThan(0, $m->id);
         self::assertSame(['ws:c1', 'm1', 'bot', 'Mercurius', 'первое', null], [$m->chatId, $m->messageId, $m->author, $m->name, $m->text, $m->replyTo]);
         self::assertSame([[['text' => 'Да', 'data' => 'y']]], $m->buttons);
-        self::assertSame([['name' => 'a.png', 'mime' => 'image/png', 'size' => 10]], $m->files);
+        self::assertSame([['name' => 'a.png', 'mime' => 'image/png', 'size' => 10, 'file' => 'ws:f1']], $m->files);
         self::assertSame('2026-12-10T10:00:00+00:00', $m->at->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM));
         self::assertNull($m->editedAt);
     }

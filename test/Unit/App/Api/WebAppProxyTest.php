@@ -46,6 +46,9 @@ final class WebAppProxyTest extends TestCase {
         self::assertStringContainsString("connect-src 'self' wss://agent.example", $headers['content-security-policy']);
         self::assertStringContainsString("frame-ancestors 'self' https://web.telegram.org", $headers['content-security-policy']);
         self::assertStringNotContainsString('default-src *', $headers['content-security-policy']);
+        // spec: brief/client-app.md#файлы-клиентского-приложения — pictures and sound the client fetched are shown from blobs
+        self::assertStringContainsString("img-src 'self' data: blob:;", $headers['content-security-policy']);
+        self::assertStringContainsString("media-src 'self' blob:;", $headers['content-security-policy']);
         self::assertSame('nosniff', $headers['x-content-type-options']);
         self::assertArrayNotHasKey('x-frame-options', $headers);
     }

@@ -92,8 +92,11 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
             $mime = is_array($file) ? ($file['mime'] ?? null) : null;
             /** @var mixed $size */
             $size = is_array($file) ? ($file['size'] ?? null) : null;
+            /** @var mixed $id */
+            $id = is_array($file) ? ($file['file'] ?? null) : null;
             if (is_string($name)) {
-                $files[] = ['name' => $name, 'mime' => is_string($mime) ? $mime : null, 'size' => is_int($size) ? $size : 0];
+                // rows kept before files had ids read without one
+                $files[] = ['name' => $name, 'mime' => is_string($mime) ? $mime : null, 'size' => is_int($size) ? $size : 0, 'file' => is_string($id) ? $id : null];
             }
         }
         return new AppMessage(

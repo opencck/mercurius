@@ -8,7 +8,7 @@ use DateTimeImmutable;
 
 /**
  * A message of the history of a chat of the messenger ws, as the client app shows it: who wrote it (a member or the
- * bot), the text whole, the buttons and the files — their names, types and sizes, never their content.
+ * bot), the text whole, the buttons and the files — their names, types, sizes and ids, never their content.
  *
  * spec: brief/client-app.md#протокол-клиентского-приложения
  */
@@ -24,7 +24,7 @@ final readonly class AppMessage {
 
     /**
      * @param list<list<array{text: string, data: string}>> $buttons
-     * @param list<array{name: string, mime: ?string, size: int}> $files
+     * @param list<array{name: string, mime: ?string, size: int, file: ?string}> $files
      */
     public function __construct(
         /** the number of the row: the cursor of the pages; 0 for a message not stored yet */

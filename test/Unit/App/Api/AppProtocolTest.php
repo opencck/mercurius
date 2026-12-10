@@ -50,6 +50,8 @@ final class AppProtocolTest extends TestCase {
     private array $stops = [];
     private ?int $startedBy = null;
     private float $now = 1000.0;
+    private \OpenCCK\App\Api\AppFiles $files;
+    private \OpenCCK\App\Api\AppFileTickets $tickets;
 
     protected function setUp(): void {
         parent::setUp();
@@ -66,7 +68,12 @@ final class AppProtocolTest extends TestCase {
         $this->messenger = new WebsocketMessenger();
         $this->messenger->useAudience($this->chats->audience(...));
         $this->messenger->useKinds($this->chats->kind(...));
-        $this->messenger->useRecorder($history->sent(...));
+        $this->files = new \OpenCCK\App\Api\AppFiles(clock: fn(): float => $this->now);
+        $this->tickets = new \OpenCCK\App\Api\AppFileTickets(fn(): float => $this->now);
+        $this->messenger->useRecorder(function (string $chat, array $frame) use ($history): void {
+            $history->sent($chat, $frame);
+            $this->files->recorded($chat, $frame);
+        });
         $this->protocol = new AppProtocol(
             $this->chats,
             $history,
@@ -83,6 +90,8 @@ final class AppProtocolTest extends TestCase {
             fn(string $chat): ?int => $this->startedBy,
             fn(): float => $this->now,
             new \OpenCCK\App\Api\AppLayouts(new \OpenCCK\Test\Support\InMemoryAppLayoutRepository(), $this->chats, new NullLogger()),
+            $this->files,
+            $this->tickets,
         );
         // Roman owns the project, Vera and Oleg write in it
         $this->project = $this->projects->create('Work', 'goal', $this->roman->id);
@@ -410,5 +419,125 @@ final class AppProtocolTest extends TestCase {
         $foreign = $this->projects->create('Secret', 'goal', $this->roman->id);
         self::assertSame(-32004, $this->refusal($this->vera, 'layout.get', ['project' => $foreign->id])[0]);
         self::assertSame(-32004, $this->refusal($this->vera, 'layout.put', ['project' => $foreign->id, 'layout' => ['schema' => 1, 'panes' => [], 'tree' => []]])[0]);
+    }
+
+    /** The ticket of an address the protocol gave. */
+    private static function ticket(mixed $url): string {
+        self::assertIsString($url);
+        self::assertMatchesRegularExpression('~^/api/app/files/[A-Za-z0-9_-]{43}$~D', $url);
+        return substr($url, strlen('/api/app/files/'));
+    }
+
+    /** What PUT /api/app/files/<ticket> does with the bytes: the handler has its own test. */
+    private function put(mixed $url, string $bytes): void {
+        $entry = $this->tickets->take(self::ticket($url), \OpenCCK\App\Api\AppFileTickets::UPLOAD);
+        self::assertNotNull($entry);
+        $upload = $this->files->expected($entry['file']);
+        self::assertNotNull($upload);
+        $this->files->arrived($entry['file'], $this->messenger->keepUpload($upload['name'], $upload['mime'], $bytes));
+    }
+
+    /** spec: brief/client-app.md#файлы-клиентского-приложения */
+    public function testAFileIsUploadedSentWithAMessageAndDownloadedByAnotherMember(): void {
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $this->call($this->oleg, 'chats.join', ['chat' => $shared]);
+        $oleg = $this->connect($this->oleg);
+
+        $upload = $this->result($this->vera, 'files.upload', ['chat' => $shared, 'name' => '../отчёт.pdf', 'size' => 4, 'mime' => 'application/pdf']);
+        self::assertIsString($upload['file'] ?? null);
+        $this->put($upload['url'] ?? null, '%PDF');
+        $this->call($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'вот', 'clientId' => 'f1', 'files' => [['file' => $upload['file']]]]);
+
+        self::assertCount(1, $this->heard);
+        self::assertSame('отчёт.pdf', $this->heard[0]->attachments[0]->fileName);
+        $id = $this->heard[0]->attachments[0]->fileId;
+        $event = array_values(array_filter($oleg->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'message'))[0] ?? [];
+        self::assertSame([['name' => 'отчёт.pdf', 'mime' => 'application/pdf', 'size' => 4, 'file' => $id]], $event['files'] ?? null);
+        $items = self::items($this->result($this->oleg, 'chat.history', ['chat' => $shared]));
+        self::assertSame([['name' => 'отчёт.pdf', 'mime' => 'application/pdf', 'size' => 4, 'file' => $id]], $items[0]['files'] ?? null, 'the history names the file');
+
+        $entry = $this->tickets->take(self::ticket($this->result($this->oleg, 'files.get', ['chat' => $shared, 'file' => $id])['url'] ?? null), \OpenCCK\App\Api\AppFileTickets::DOWNLOAD);
+        self::assertSame([1, $this->oleg->id, $shared, $id], [$entry['device'] ?? null, $entry['member'] ?? null, $entry['chat'] ?? null, $entry['file'] ?? null]);
+        self::assertSame('%PDF', $this->files->get($shared, $id)['bytes'] ?? null);
+
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'again', 'clientId' => 'f2', 'files' => [['file' => $upload['file']]]])[0], 'an upload goes once');
+    }
+
+    public function testAFileSentInlineIsKeptForDownloadToo(): void {
+        $own = 'ws:p' . $this->vera->id;
+        $this->call($this->vera, 'chat.submit', ['chat' => $own, 'text' => '', 'clientId' => 'i1', 'files' => [['name' => 'a.txt', 'mime' => 'text/plain', 'content_base64' => base64_encode('hi')]]]);
+
+        $id = $this->heard[0]->attachments[0]->fileId;
+        self::assertSame('hi', $this->files->get($own, $id)['bytes'] ?? null);
+        self::assertIsString($this->result($this->vera, 'files.get', ['chat' => $own, 'file' => $id])['url'] ?? null);
+    }
+
+    public function testAnUploadOfAnotherMemberOrChatIsRefused(): void {
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $this->call($this->oleg, 'chats.join', ['chat' => $shared]);
+        $upload = $this->result($this->vera, 'files.upload', ['chat' => $shared, 'name' => 'a.txt', 'size' => 2]);
+        $this->put($upload['url'] ?? null, 'hi');
+
+        self::assertSame(-32602, $this->refusal($this->oleg, 'chat.submit', ['chat' => $shared, 'clientId' => 'o1', 'files' => [['file' => $upload['file'] ?? null]]])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => 'ws:p' . $this->vera->id, 'clientId' => 'v1', 'files' => [['file' => $upload['file'] ?? null]]])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $shared, 'clientId' => 'v2', 'files' => [['file' => 'unknown']]])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $shared, 'clientId' => 'v3', 'files' => [['file_id' => 'ws:u1']]])[0], 'the id of the adapter is not taken from a client');
+        self::assertSame([], $this->heard);
+        $this->call($this->vera, 'chat.submit', ['chat' => $shared, 'clientId' => 'v4', 'files' => [['file' => $upload['file'] ?? null]]]);
+        self::assertCount(1, $this->heard, 'a refused message did not spend the upload');
+    }
+
+    public function testAnUploadNeedsTheRightToWriteAndPlainParams(): void {
+        $foreign = $this->create($this->roman, 'private', null);
+        $archived = $this->create($this->vera, 'private', null);
+        $this->call($this->vera, 'chats.archive', ['chat' => $archived]);
+        $own = 'ws:p' . $this->vera->id;
+
+        self::assertSame(-32004, $this->refusal($this->vera, 'files.upload', ['chat' => $foreign, 'name' => 'a', 'size' => 1])[0]);
+        self::assertSame(-32003, $this->refusal($this->vera, 'files.upload', ['chat' => $archived, 'name' => 'a', 'size' => 1])[0]);
+        foreach ([
+            ['name' => "\x01/", 'size' => 1],
+            ['name' => 'a', 'size' => 0],
+            ['name' => 'a', 'size' => WebsocketMessenger::UPLOAD_MAX + 1],
+            ['name' => 'a', 'size' => '5'],
+            ['name' => 'a', 'size' => 1, 'mime' => 'text/html; charset=utf-8'],
+            ['name' => 'a', 'size' => 1, 'mime' => 5],
+        ] as $params) {
+            self::assertSame(-32602, $this->refusal($this->vera, 'files.upload', ['chat' => $own] + $params)[0], (string) json_encode($params));
+        }
+        self::assertIsArray($this->call($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a', 'size' => WebsocketMessenger::UPLOAD_MAX]));
+    }
+
+    public function testADownloadNeedsTheRightToReadAndAKeptFile(): void {
+        $own = 'ws:p' . $this->vera->id;
+        $this->messenger->sendFile($own, 'r.txt', 'report');
+        $id = $this->connectAndLastFileId($own);
+
+        self::assertSame(-32004, $this->refusal($this->oleg, 'files.get', ['chat' => $own, 'file' => $id])[0]);
+        self::assertSame([-32004, 'gone'], $this->refusal($this->vera, 'files.get', ['chat' => $own, 'file' => 'm-unknown']));
+        self::assertIsString($this->result($this->vera, 'files.get', ['chat' => $own, 'file' => $id])['url'] ?? null);
+    }
+
+    private function connectAndLastFileId(string $chat): string {
+        $frames = $this->messenger->since($chat, 0, $this->messenger->epoch()) ?? [];
+        $files = array_values(array_filter($frames, static fn(array $f): bool => ($f['type'] ?? null) === 'file'));
+        $id = end($files)['id'] ?? null;
+        self::assertIsString($id);
+        return $id;
+    }
+
+    public function testFileCallsAreBoundedBeforeTheRights(): void {
+        for ($i = 0; $i < AppProtocol::FILES_PER_MINUTE; $i++) {
+            self::assertSame(-32004, $this->refusal($this->vera, 'files.get', ['chat' => 'ws:p999999', 'file' => 'm1'])[0]);
+        }
+        self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'files.upload', ['chat' => 'ws:p' . $this->vera->id, 'name' => 'a', 'size' => 1]));
+    }
+
+    public function testABigFileEventNamesTheFileToAskFor(): void {
+        $event = AppProtocol::event(['type' => 'file', 'id' => 'm5', 'name' => 'v.mp4', 'content_base64' => str_repeat('A', 300_000), 'chat' => 'ws:p1', 'seq' => 2]);
+
+        self::assertIsArray($event['payload']);
+        self::assertSame([true, 'm5'], [$event['payload']['too_big'] ?? null, $event['payload']['file'] ?? null]);
+        self::assertArrayNotHasKey('content_base64', $event['payload']);
     }
 }

@@ -33,7 +33,10 @@ final class WebAppProxy {
             "default-src 'self'",
             "script-src 'self'",
             "style-src 'self' 'unsafe-inline'",
-            "img-src 'self' data:",
+            // spec: brief/client-app.md#файлы-клиентского-приложения — pictures and sound the page fetched with a ticket
+            //       are shown from blobs; nothing else is widened
+            "img-src 'self' data: blob:",
+            "media-src 'self' blob:",
             "font-src 'self'",
             "connect-src 'self' " . $ws,
             "manifest-src 'self'",

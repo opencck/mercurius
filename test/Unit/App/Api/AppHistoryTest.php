@@ -78,8 +78,8 @@ final class AppHistoryTest extends TestCase {
         $this->history->sent('ws:c1', ['type' => 'file', 'id' => 'm2', 'kind' => 'document', 'name' => 'report.pdf', 'caption' => 'Отчёт', 'content_base64' => base64_encode('12345')]);
 
         $items = $this->history->page('ws:c1', null, 10)['items'];
-        self::assertSame([['name' => 'cat.png', 'mime' => 'image/png', 'size' => 1234]], $items[0]['files']);
-        self::assertSame([['name' => 'report.pdf', 'mime' => null, 'size' => 5]], $items[1]['files']);
+        self::assertSame([['name' => 'cat.png', 'mime' => 'image/png', 'size' => 1234, 'file' => 'ws:f1']], $items[0]['files']);
+        self::assertSame([['name' => 'report.pdf', 'mime' => null, 'size' => 5, 'file' => 'm2']], $items[1]['files']);
         self::assertSame('Отчёт', $items[1]['text']);
         self::assertStringNotContainsString('MTIzNDU', json_encode($items, JSON_THROW_ON_ERROR));
     }
