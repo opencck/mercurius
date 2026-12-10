@@ -153,6 +153,25 @@ final class WsApiGatewayTest extends AsyncTestCase {
         self::assertCount(1, $this->messages, 'the own chat may be named');
     }
 
+    public function testAChatKeyWrittenWithEscapesIsCheckedToo(): void {
+        $gateway = $this->gateway(new WebsocketMessenger());
+        $client = new RecordingConnection();
+        $session = $gateway->open($this->agentOwner, $client);
+
+        // the key is spelled with a Unicode escape for its first letter: json_decode reads it as `chat`, a check of
+        // the raw text would let it through
+        $escaped = chr(92) . 'u0063hat';
+        $gateway->frame($session, '{"type":"message","' . $escaped . '":"ws:p999","text":"hi"}');
+        $gateway->frame($session, '{"type":"message","chat":null,"text":"hi"}');
+        $gateway->frame($session, '{"type":"message","chat":["ws:p999"],"text":"hi"}');
+
+        self::assertSame([], $this->messages);
+        self::assertSame(
+            array_fill(0, 3, ['type' => 'error', 'message' => 'chat: not allowed']),
+            $client->frames,
+        );
+    }
+
     public function testARepeatedClientIdIsAnsweredWithTheReceiptAndNotPassedOn(): void {
         $gateway = $this->gateway(new WebsocketMessenger());
         $client = new RecordingConnection();

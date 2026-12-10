@@ -90,11 +90,12 @@ final class WsApiGateway {
         $incoming instanceof IncomingMessage ? ($this->messages)($incoming) : ($this->presses)($incoming);
     }
 
-    /** Whether a frame has a `chat` other than the given one; a frame that is not JSON is left to `receive()`. */
+    /**
+     * Whether a frame has a `chat` other than the given one; a frame that is not a JSON object is left to `receive()`.
+     * The decoded key is checked, not the raw text: JSON may spell a key with Unicode escapes. The depth is the one
+     * `receive()` decodes with, so both see the same frame.
+     */
     private static function namesAnotherChat(string $frame, string $own): bool {
-        if (!str_contains($frame, '"chat"')) {
-            return false;
-        }
         try {
             /** @var mixed $data */
             $data = json_decode($frame, true, 16, JSON_THROW_ON_ERROR);
