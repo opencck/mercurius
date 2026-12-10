@@ -10,7 +10,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 |-------|---------|--------|-----------|------------|
 | [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `1aba113` | 2026-12-09 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `f3faf4b` | 2026-12-09 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
-| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `6ac21b9` | 2026-12-09 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
+| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `c88984a` | 2026-12-10 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `da512e3` | 2026-12-09 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `607c6c5` | 2026-12-09 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `a2c9413` | 2026-12-09 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
@@ -69,6 +69,13 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-10 — канал ws для клиентского приложения
+
+- `mercurius-messenger` `6ac21b9` → `c88984a`: канал WebSocket ведёт несколько чатов участника, нумерует события чата
+  и хранит их в кольце для досылки, повторяет квитанцию на повтор `client_id`, передаёт поток ответа
+  (`stream.start`, `stream.delta`, `stream.step`, `stream.stop`) и состояние беседы (`status`). `receive()` может
+  вернуть `DuplicateMessage`. В приложении `WsApiGateway` не пускает кадр с чужим `chat` и не передаёт повтор дальше
 
 ### 2026-12-10 — спецификация участников в brief/members.md
 

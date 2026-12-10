@@ -8,6 +8,7 @@ use Closure;
 use InvalidArgumentException;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Messenger\Websocket\DuplicateMessage;
 use Mercurius\Messenger\Websocket\Connection;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\Domain\Entity\Member;
@@ -71,13 +72,36 @@ final class WsApiGateway {
                 return;
             }
         }
+        // spec: brief/client-app.md#протокол-клиентского-приложения — this entrance writes only into the member's own
+        //       chat; whether a member may write into an app chat is checked where those chats are served
+        if (self::namesAnotherChat($frame, $session->chatId)) {
+            $session->connection->send(json_encode(['type' => 'error', 'message' => 'chat: not allowed'], JSON_THROW_ON_ERROR));
+            return;
+        }
         try {
             $incoming = $this->messenger->receive($session->chatId, $session->userId, $session->member->displayName, $frame);
         } catch (InvalidArgumentException $e) {
             $session->connection->send(json_encode(['type' => 'error', 'message' => $e->getMessage()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
             return;
         }
+        if ($incoming instanceof DuplicateMessage) {
+            return; // the adapter has sent the receipt again; the message is not passed on twice
+        }
         $incoming instanceof IncomingMessage ? ($this->messages)($incoming) : ($this->presses)($incoming);
+    }
+
+    /** Whether a frame has a `chat` other than the given one; a frame that is not JSON is left to `receive()`. */
+    private static function namesAnotherChat(string $frame, string $own): bool {
+        if (!str_contains($frame, '"chat"')) {
+            return false;
+        }
+        try {
+            /** @var mixed $data */
+            $data = json_decode($frame, true, 16, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return false;
+        }
+        return is_array($data) && array_key_exists('chat', $data) && $data['chat'] !== $own;
     }
 
     /** The list a frame asks for: `{"type":"projects"}` or `{"type":"chats"}`; null — another frame. */

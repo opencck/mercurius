@@ -133,6 +133,40 @@ final class WsApiGatewayTest extends AsyncTestCase {
         self::assertNotContains('потом', array_column($client->frames, 'text'));
     }
 
+    public function testAFrameOfAnotherChatIsRefusedAndNeverReachesTheAgent(): void {
+        $gateway = $this->gateway(new WebsocketMessenger());
+        $client = new RecordingConnection();
+        $session = $gateway->open($this->agentOwner, $client);
+
+        $gateway->frame($session, '{"type":"message","chat":"ws:p999","text":"hi"}');
+        $gateway->frame($session, '{"type":"callback","chat":"ws:c1","data":"ap:1:y"}');
+        $gateway->frame($session, '{"type":"chat.send","chat":"ws:c1","text":"hi"}');
+
+        self::assertSame([], $this->messages);
+        self::assertSame([], $this->presses);
+        self::assertSame(
+            array_fill(0, 3, ['type' => 'error', 'message' => 'chat: not allowed']),
+            $client->frames,
+        );
+
+        $gateway->frame($session, '{"type":"message","chat":"' . $session->chatId . '","text":"mine"}');
+        self::assertCount(1, $this->messages, 'the own chat may be named');
+    }
+
+    public function testARepeatedClientIdIsAnsweredWithTheReceiptAndNotPassedOn(): void {
+        $gateway = $this->gateway(new WebsocketMessenger());
+        $client = new RecordingConnection();
+        $session = $gateway->open($this->agentOwner, $client);
+
+        $gateway->frame($session, '{"type":"message","client_id":"a1","text":"hi"}');
+        $gateway->frame($session, '{"type":"message","client_id":"a1","text":"hi"}');
+
+        self::assertCount(1, $this->messages);
+        self::assertCount(2, $client->frames, 'two receipts');
+        self::assertSame('ack', $client->frames[1]['type']);
+        self::assertSame($client->frames[0]['id'], $client->frames[1]['id']);
+    }
+
     public function testTheAgentOwnerIssuesListsAndRevokesKeysByCommand(): void {
         $commands = new ApiKeyCommands($this->keys, $this->members);
 
