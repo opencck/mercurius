@@ -179,19 +179,29 @@ final class ChatServiceTest extends AsyncTestCase {
         $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $login = new \OpenCCK\App\Api\BotLogin('mercurius_bot', $stack->members, new \OpenCCK\App\Machine\EnrollCode(new \OpenCCK\Test\Support\InMemoryMachineRepository()), $stack->messenger, 'SHA256:' . str_repeat('5', 64), static fn(): int => time());
         $stack->chat->useBotLogin($login);
-        $link = $login->start(json_encode(['key' => \Mercurius\Device\DeviceKey::generate()->publicKey, 'device' => 'Phone'], JSON_THROW_ON_ERROR), '203.0.113.1')[1]['link'];
+        $started = $login->start(json_encode(['key' => \Mercurius\Device\DeviceKey::generate()->publicKey, 'device' => 'Phone'], JSON_THROW_ON_ERROR), '203.0.113.1')[1];
+        $link = $started['link'];
         self::assertIsString($link);
+        self::assertIsInt($started['digits']);
         $payload = substr($link, (int) strpos($link, '?start=') + 7);
 
         $stack->say('/start ' . $payload, '99');
         $texts = $stack->messenger->texts('send');
         self::assertContains(\Mercurius\I18n\t(VisitorService::WAITING) . "\n\n" . \Mercurius\I18n\t('login.after_admission'), $texts);
         self::assertNotNull($stack->members->findByMessengerAccount('telegram', '99'), 'the unknown person became a visitor waiting for the agent owner');
+        foreach ($texts as $text) {
+            self::assertStringNotContainsString($payload, $text, 'the token never reaches the visitor card');
+        }
 
         $stack->say('/start ' . $payload);
         $texts = $stack->messenger->texts('send');
         self::assertStringContainsString('Phone', (string) end($texts));
         self::assertNotContains(\Mercurius\I18n\t(ChatService::GREETING), $texts);
+
+        // the agent owner answers the card by typing the number; the digits do not reach the agent
+        $stack->say((string) $started['digits']);
+        $stack->scheduler->awaitIdle();
+        self::assertContains(\Mercurius\I18n\t('login.approved'), $stack->messenger->texts('send'));
         self::assertSame([], $stack->llm->requests);
     }
 }

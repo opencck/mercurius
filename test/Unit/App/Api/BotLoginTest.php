@@ -133,7 +133,7 @@ final class BotLoginTest extends TestCase {
         self::assertSame('77', $card[1]);
         self::assertStringContainsString('Firefox on Linux', $card[2]);
         self::assertStringContainsString('203.0.113.1', $card[2]);
-        self::assertCount(4, $this->buttons(), 'three numbers and «No»');
+        self::assertCount(6, $this->buttons(), 'five numbers and «No»');
 
         $this->press($this->choice($started['digits']));
 
@@ -155,7 +155,7 @@ final class BotLoginTest extends TestCase {
         $started = $this->start();
         $this->open($started['link']);
         $wrong = array_values(array_filter($this->buttons(), static fn(string $d): bool => !str_ends_with($d, ':' . $started['digits']) && !str_ends_with($d, ':x')));
-        self::assertCount(2, $wrong);
+        self::assertCount(4, $wrong);
         $right = $this->choice($started['digits']);
         $this->press($wrong[0]);
         self::assertSame(['state' => 'refused'], $this->poll($started['request']));
@@ -163,6 +163,7 @@ final class BotLoginTest extends TestCase {
         $this->press($right);
         self::assertSame(['state' => 'refused'], $this->poll($started['request']));
 
+        $this->now += BotLogin::PAUSE + 1;
         $again = $this->start();
         $this->open($again['link']);
         $no = array_values(array_filter($this->buttons(), static fn(string $d): bool => str_ends_with($d, ':x')));
@@ -250,5 +251,91 @@ final class BotLoginTest extends TestCase {
         self::assertNull(BotLogin::token('/start'));
         self::assertNull(BotLogin::token('/start hello'));
         self::assertNull(BotLogin::token('/start login_bad!'));
+    }
+
+    /** @return list<string> the texts sent to a chat */
+    private function sentTo(string $chat): array {
+        return array_values(array_map(static fn(array $e): string => $e[2], array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send' && $e[1] === $chat)));
+    }
+
+    public function testAWrongPickPausesSignInThroughTheBotForAQuarterOfAnHour(): void {
+        $this->member();
+        $started = $this->start();
+        $this->open($started['link']);
+        $wrong = array_values(array_filter($this->buttons(), static fn(string $d): bool => !str_ends_with($d, ':' . $started['digits']) && !str_ends_with($d, ':x')));
+        $this->press($wrong[0]);
+        self::assertContains(\Mercurius\I18n\t('login.paused_notice'), $this->sentTo('77'), 'the member hears that a sign-in was refused');
+
+        $next = $this->start('198.51.100.7');
+        $cards = count($this->messenger->buttons);
+        $this->open($next['link']);
+        self::assertSame(\Mercurius\I18n\t('login.paused'), end($this->messenger->log)[2] ?? null);
+        self::assertSame([], end($this->messenger->buttons), 'no card while paused');
+        self::assertCount($cards + 1, $this->messenger->buttons);
+
+        $this->now += BotLogin::PAUSE + 1;
+        $later = $this->start('198.51.100.8');
+        $this->open($later['link']);
+        self::assertCount(6, $this->buttons(), 'the pause is over');
+    }
+
+    public function testNoPausesSignInToo(): void {
+        $this->member();
+        $started = $this->start();
+        $this->open($started['link']);
+        $this->press(array_values(array_filter($this->buttons(), static fn(string $d): bool => str_ends_with($d, ':x')))[0]);
+        self::assertContains(\Mercurius\I18n\t('login.paused_notice'), $this->sentTo('77'));
+        $next = $this->start('198.51.100.7');
+        $this->open($next['link']);
+        self::assertSame(\Mercurius\I18n\t('login.paused'), end($this->messenger->log)[2] ?? null);
+    }
+
+    public function testTheAgentOwnerTypesTheNumber(): void {
+        $started = $this->start();
+        $this->open($started['link'], '42');
+        $card = end($this->messenger->log);
+        self::assertIsArray($card);
+        self::assertStringContainsString('Firefox on Linux', $card[2]);
+        self::assertCount(1, $this->buttons(), 'only «No»: the agent owner types the number');
+
+        self::assertFalse($this->login->answered(self::message('hello', '42')), 'other text goes on to the agent');
+        self::assertFalse($this->login->answered(self::message((string) $started['digits'], '77')), 'another account');
+        self::assertSame(['state' => 'waiting'], $this->poll($started['request']));
+        self::assertTrue($this->login->answered(self::message(' ' . $started['digits'] . ' ', '42')));
+        $ready = $this->poll($started['request']);
+        self::assertSame('ready', $ready['state']);
+        self::assertTrue($ready['owner']);
+        self::assertFalse($this->login->answered(self::message((string) $started['digits'], '42')), 'nothing waits any more');
+    }
+
+    public function testAWrongTypedNumberRefusesAndPauses(): void {
+        $started = $this->start();
+        $this->open($started['link'], '42');
+        $wrong = $started['digits'] === 99 ? 98 : $started['digits'] + 1;
+        self::assertTrue($this->login->answered(self::message((string) $wrong, '42')));
+        self::assertSame(['state' => 'refused'], $this->poll($started['request']));
+        self::assertContains(\Mercurius\I18n\t('login.paused_notice'), $this->sentTo('42'));
+        $next = $this->start('198.51.100.7');
+        $this->open($next['link'], '42');
+        self::assertSame(\Mercurius\I18n\t('login.paused'), end($this->messenger->log)[2] ?? null);
+    }
+
+    public function testATypedAnswerAfterTheRequestDiedIsNotTaken(): void {
+        $started = $this->start();
+        $this->open($started['link'], '42');
+        $this->now += BotLogin::TTL + 1;
+        self::assertFalse($this->login->answered(self::message((string) $started['digits'], '42')));
+    }
+
+    public function testTheDeviceDescriptionKeepsOnlyPlainCharacters(): void {
+        $this->member();
+        $started = $this->start(device: 'Chrome (Win 11) https://evil.example @someone v1.2_beta-3');
+        $this->open($started['link']);
+        $card = end($this->messenger->log);
+        self::assertIsArray($card);
+        self::assertStringContainsString('Chrome (Win 11)', $card[2]);
+        self::assertStringNotContainsString('https://', $card[2]);
+        self::assertStringNotContainsString('@someone', $card[2]);
+        self::assertStringContainsString('v1.2_beta-3', $card[2]);
     }
 }

@@ -68,7 +68,7 @@ final class TelegramLoginHandlerTest extends AsyncTestCase {
 
         $result = (new TelegramLoginHandler(TelegramLoginHandler::OIDC_RESULT, oidc: $oidc))->handleRequest($this->request('POST', '/web/telegram/oidc/result', '{"result":"x"}', 'v'));
         self::assertSame(400, $result->getStatus());
-        self::assertStringContainsString('Max-Age=0', (string) $result->getHeader('set-cookie'));
+        self::assertNull($result->getHeader('set-cookie'), 'a result not taken leaves the cookie of a sign-in under way');
     }
 
     public function testAReturnWithAnUnknownStateIsRefused(): void {

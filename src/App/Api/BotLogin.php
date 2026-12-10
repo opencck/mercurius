@@ -26,10 +26,12 @@ use function Mercurius\I18n\t;
 /**
  * Sign-in of the client app through the bot. The device, holding its key, asks for a request: it gets a secret to
  * poll with, a link to the bot and two digits to show. The member opens the link in Telegram; the bot shows what
- * device asks (its own words), from which address and when, and asks to pick the device's number among three — a
- * link or QR forwarded to a victim is refused by a wrong pick or «No». The right number gives the device a one-time
- * code of a desktop client bound to its key; then the device enters over /connect/ws as with any code. Requests live
- * in memory: a restart only makes the device start again.
+ * device asks (its own words), from which address and when, and asks to pick the device's number among five — a
+ * link or QR forwarded to a victim is refused by a wrong pick or «No». The agent owner, whose device gets in at once,
+ * types the number instead of picking it. A wrong number or «No» pauses sign-in through the bot for the member for
+ * 15 minutes, so a forwarded link cannot be followed by the next one until a guess hits. The right number gives the
+ * device a one-time code of a desktop client bound to its key; then the device enters over /connect/ws as with any
+ * code. Requests live in memory: a restart only makes the device start again.
  *
  * spec: brief/client-app.md#вход-в-клиентское-приложение
  * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — short-lived pairing codes, a rate limit and a
@@ -41,19 +43,26 @@ final class BotLogin implements CallbackHandler {
     public const TTL = 600;
     /** requests alive at once; the oldest is dropped */
     public const MAX_LIVE = 1000;
+    /** seconds sign-in through the bot stays paused for a member after a refused request */
+    public const PAUSE = 900;
+    /** numbers on the card, the device's one among them */
+    public const CHOICES = 5;
     private const MAX_BODY = 4096;
     private const START_PER_ADDRESS = 10;
     private const POLL_PER_ADDRESS = 60;
     private const OPEN_PER_PERSON = 10;
     private const DEVICE_MAX = 64;
     private const DATA = '/^bl:([A-Za-z0-9_-]{11}):(\d{2}|x)$/';
+    private const MAX_PAUSED = 10_000;
 
     /**
      * @var array<string, array{token: string, card: string, fingerprint: string, device: string, address: string,
      *      digits: int, choices: list<int>, created: int, state: string, opener: ?string, member: ?int, chat: ?string,
-     *      code: ?string, owner: bool}> by the SHA-256 of the request secret
+     *      code: ?string, owner: bool, typed: bool}> by the SHA-256 of the request secret
      */
     private array $requests = [];
+    /** @var array<int, int> member id => until when sign-in through the bot is paused for them */
+    private array $paused = [];
     /** @var array<string, string> link token => request hash */
     private array $byToken = [];
     /** @var array<string, string> card id => request hash */
@@ -90,7 +99,7 @@ final class BotLogin implements CallbackHandler {
      */
     public function start(string $body, string $address): array {
         $now = ($this->now)();
-        if (!$this->limits->allowed('s:' . $address, self::START_PER_ADDRESS, $now)) {
+        if (!$this->limits->allowed('s:' . LoginLimits::network($address), self::START_PER_ADDRESS, $now)) {
             return [429, ['error' => 'too_many']];
         }
         $request = self::json($body);
@@ -116,9 +125,9 @@ final class BotLogin implements CallbackHandler {
         $digits = random_int(10, 99);
         $hash = hash('sha256', $secret);
         $this->requests[$hash] = [
-            'token' => $token, 'card' => $card, 'fingerprint' => $fingerprint, 'device' => self::oneLine($device),
-            'address' => self::oneLine($address), 'digits' => $digits, 'choices' => [], 'created' => $now, 'state' => 'waiting',
-            'opener' => null, 'member' => null, 'chat' => null, 'code' => null, 'owner' => false,
+            'token' => $token, 'card' => $card, 'fingerprint' => $fingerprint, 'device' => self::device($device),
+            'address' => self::address($address), 'digits' => $digits, 'choices' => [], 'created' => $now, 'state' => 'waiting',
+            'opener' => null, 'member' => null, 'chat' => null, 'code' => null, 'owner' => false, 'typed' => false,
         ];
         $this->byToken[$token] = $hash;
         $this->byCard[$card] = $hash;
@@ -133,7 +142,7 @@ final class BotLogin implements CallbackHandler {
      */
     public function poll(string $body, string $address): array {
         $now = ($this->now)();
-        if (!$this->limits->allowed('p:' . $address, self::POLL_PER_ADDRESS, $now)) {
+        if (!$this->limits->allowed('p:' . LoginLimits::network($address), self::POLL_PER_ADDRESS, $now)) {
             return [429, ['error' => 'too_many']];
         }
         $secret = self::json($body)['request'] ?? null;
@@ -189,24 +198,28 @@ final class BotLogin implements CallbackHandler {
             $this->reply($message, t('login.decided'));
             return;
         }
+        if (($this->paused[$member->id] ?? 0) > $now) {
+            $this->reply($message, t('login.paused'));
+            return;
+        }
         if ($request['choices'] === []) {
             $request['choices'] = self::choices($request['digits']);
         }
         $request['opener'] = $account;
         $request['member'] = $member->id;
         $request['chat'] = $message->chatId;
+        // the agent owner's device gets in without approval: a pick among buttons is too easy to guess there
+        $request['typed'] = $member->isAgentOwner();
         $this->requests[$hash] = $request;
         $numbers = array_map(static fn(int $n): Button => new Button((string) $n, sprintf('%s:%s:%02d', self::PREFIX, $request['card'], $n)), $request['choices']);
         $text = sprintf(
-            t('login.card'),
+            t($request['typed'] ? 'login.card_typed' : 'login.card'),
             $request['device'] === '' ? t('login.device_unknown') : $request['device'],
             $request['address'],
             gmdate('Y-m-d H:i', $request['created']) . ' UTC',
         );
-        $sent = $this->messenger->send(new OutgoingMessage($message->chatId, $text, disableLinkPreview: true, buttons: [
-            $numbers,
-            [new Button(t('login.no'), sprintf('%s:%s:x', self::PREFIX, $request['card']))],
-        ]));
+        $no = [new Button(t('login.no'), sprintf('%s:%s:x', self::PREFIX, $request['card']))];
+        $sent = $this->messenger->send(new OutgoingMessage($message->chatId, $text, disableLinkPreview: true, buttons: $request['typed'] ? [$no] : [$numbers, $no]));
         if (!$sent->success) {
             $this->logger->warning('Sign-in card was not delivered', ['member' => $member->id]);
         }
@@ -234,14 +247,70 @@ final class BotLogin implements CallbackHandler {
             $this->messenger->answerCallback($callback->callbackId, t('login.decided'));
             return;
         }
-        // one decision per request: the state leaves "waiting" before anything that may suspend
-        $right = $match[2] !== 'x' && (int) $match[2] === $request['digits'];
-        $this->requests[$hash]['state'] = $right ? 'deciding' : 'refused';
-        [$approved, $outcome] = $right ? $this->approve($hash) : [false, t($match[2] === 'x' ? 'login.refused' : 'login.wrong')];
-        $this->logger->info('Sign-in request decided', ['member' => $request['member'], 'approved' => $approved]);
+        // a typed card has no number buttons: data naming a number is not taken from it
+        if ($request['typed'] && $match[2] !== 'x') {
+            $this->messenger->answerCallback($callback->callbackId);
+            return;
+        }
+        $outcome = $this->decide($hash, $match[2] === 'x' ? null : (int) $match[2], $now);
         $this->messenger->answerCallback($callback->callbackId, mb_substr($outcome, 0, 190));
         if ($callback->messageId !== null) {
             $this->messenger->edit($callback->chatId, $callback->messageId, $outcome);
+        }
+    }
+
+    /**
+     * The agent owner's answer to a typed card: two digits in the private chat where the card waits, from the account
+     * that opened it, while the request lives. Any other text is not an answer and goes on.
+     */
+    public function answered(IncomingMessage $message): bool {
+        if (!$message->isPrivateChat || preg_match('/^\s*(\d{2})\s*$/', $message->text, $m) !== 1) {
+            return false;
+        }
+        $now = ($this->now)();
+        $this->forgetOld($now);
+        $account = $message->messenger . ':' . $message->userId;
+        foreach ($this->requests as $hash => $request) {
+            if ($request['typed'] && $request['state'] === 'waiting' && $request['opener'] === $account && $request['chat'] === $message->chatId) {
+                $this->reply($message, $this->decide($hash, (int) $m[1], $now));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** One decision per request: the state leaves "waiting" before anything that may suspend. */
+    private function decide(string $hash, ?int $number, int $now): string {
+        $request = $this->requests[$hash];
+        $right = $number !== null && $number === $request['digits'];
+        $this->requests[$hash]['state'] = $right ? 'deciding' : 'refused';
+        if ($right) {
+            [$approved, $outcome] = $this->approve($hash);
+        } else {
+            [$approved, $outcome] = [false, t($number === null ? 'login.refused' : 'login.wrong')];
+            $this->pause($request['member'], $request['chat'], $now);
+        }
+        $this->logger->info('Sign-in request decided', ['member' => $request['member'], 'approved' => $approved]);
+        return $outcome;
+    }
+
+    /**
+     * A refused request pauses sign-in through the bot for its member, and the member hears of it where the card was.
+     */
+    private function pause(?int $member, ?string $chat, int $now): void {
+        if ($member === null) {
+            return;
+        }
+        unset($this->paused[$member]);
+        $this->paused[$member] = $now + self::PAUSE;
+        foreach ($this->paused as $held => $until) {
+            if ($until > $now && count($this->paused) <= self::MAX_PAUSED) {
+                break;
+            }
+            unset($this->paused[$held]);
+        }
+        if ($chat !== null) {
+            $this->messenger->send(new OutgoingMessage($chat, t('login.paused_notice'), disableLinkPreview: true));
         }
     }
 
@@ -280,10 +349,10 @@ final class BotLogin implements CallbackHandler {
         }
     }
 
-    /** @return list<int> the device's number and two other two-digit numbers, shuffled */
+    /** @return list<int> the device's number and other two-digit numbers, shuffled */
     private static function choices(int $digits): array {
         $choices = [$digits];
-        while (count($choices) < 3) {
+        while (count($choices) < self::CHOICES) {
             $n = random_int(10, 99);
             if (!in_array($n, $choices, true)) {
                 $choices[] = $n;
@@ -314,10 +383,20 @@ final class BotLogin implements CallbackHandler {
         }
     }
 
-    /** What the device says about itself: one line without control or format characters, at most 64 characters. */
-    private static function oneLine(string $text): string {
-        $clean = preg_replace('/[\p{C}\p{Z}]+/u', ' ', $text);
-        return $clean === null ? '' : mb_substr(trim($clean), 0, self::DEVICE_MAX);
+    /**
+     * What the device says about itself: letters, digits, spaces and `._-()` only, at most 64 characters — no link, no
+     * mention and no markup can be made of it.
+     */
+    private static function device(string $text): string {
+        $spaced = preg_replace('/[\p{C}\p{Z}\s]+/u', ' ', $text);
+        $clean = $spaced === null ? null : preg_replace('/[^\p{L}\p{N} ._()\-]+/u', '', $spaced);
+        $single = $clean === null ? null : preg_replace('/ {2,}/', ' ', $clean);
+        return $single === null ? '' : mb_substr(trim($single), 0, self::DEVICE_MAX);
+    }
+
+    /** The address the request came from: the characters of an IPv4 or IPv6 address only. */
+    private static function address(string $address): string {
+        return substr((string) preg_replace('/[^0-9A-Fa-f.:]/', '', $address), 0, 45);
     }
 
     /** @return array<array-key, mixed>|null */

@@ -14,7 +14,8 @@ use Psr\Log\NullLogger;
  * Checks the id_token Telegram OpenID Connect returns: a JWS signed RS256 by a key of Telegram's key set, the issuer
  * Telegram, the audience the bot's number, not expired (60 seconds of clock skew), not issued in the future, and the
  * nonce of the sign-in when the token carries one. Only RS256 and RSA keys are taken: `none`, HMAC and any other
- * algorithm are refused. The key set is kept for an hour and fetched once more when a token names an unknown key.
+ * algorithm are refused. The key set is kept for an hour and fetched once more when a token names an unknown key;
+ * after a failed fetch the next waits a minute, so a Telegram outage does not cost a request on every sign-in.
  *
  * spec: brief/client-app.md#вход-в-клиентское-приложение
  * ref: references/hermes-agent/plugins/dashboard_auth/_shared.py@e96221fa:L225-L265 (verify_jwt) — pinned algorithm,
@@ -29,10 +30,12 @@ final class TelegramIdTokens {
     private const MAX_TOKEN = 16_384;
     private const MAX_BODY = 65_536;
     private const TIMEOUT = 10.0;
+    private const RETRY_AFTER = 60;
 
     /** @var array<string, string> kid => PEM of the public key */
     private array $keys = [];
     private ?int $fetchedAt = null;
+    private ?int $failedAt = null;
 
     /** @param Closure(): int $now */
     public function __construct(
@@ -111,6 +114,10 @@ final class TelegramIdTokens {
     }
 
     private function fetch(int $now): void {
+        if ($this->failedAt !== null && $this->failedAt > $now - self::RETRY_AFTER) {
+            return;
+        }
+        $this->failedAt = $now;
         try {
             $request = new Request(self::JWKS);
             $request->setHeader('accept', 'application/json');
@@ -146,6 +153,7 @@ final class TelegramIdTokens {
         }
         $this->keys = $keys;
         $this->fetchedAt = $now;
+        $this->failedAt = null;
     }
 
     /**

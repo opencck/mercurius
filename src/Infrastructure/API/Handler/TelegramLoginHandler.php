@@ -51,9 +51,9 @@ final class TelegramLoginHandler implements RequestHandler {
             [$status, $answer, $value] = $this->oidc->start($body, $address);
             $setCookie = $value === null ? null : TelegramOidc::COOKIE . '=' . $value . self::COOKIE_ATTRIBUTES . '; Max-Age=' . TelegramOidc::TTL;
         } elseif ($this->action === self::OIDC_RESULT && $this->oidc !== null) {
-            [$status, $answer] = $this->oidc->result($body, $cookie, $address);
-            // the result is taken once: the cookie has done its work
-            $setCookie = TelegramOidc::COOKIE . '=' . self::COOKIE_ATTRIBUTES . '; Max-Age=0';
+            [$status, $answer, $taken] = $this->oidc->result($body, $cookie, $address);
+            // a taken result ends the sign-in: the cookie has done its work; a refused call leaves it to the real one
+            $setCookie = $taken ? TelegramOidc::COOKIE . '=' . self::COOKIE_ATTRIBUTES . '; Max-Age=0' : null;
         } else {
             [$status, $answer] = match (true) {
                 $this->action === self::BOT_START && $this->bot !== null => $this->bot->start($body, $address),

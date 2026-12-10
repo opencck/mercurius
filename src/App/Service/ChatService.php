@@ -382,13 +382,15 @@ final class ChatService implements MessageHandler {
     /**
      * `/start login_<token>` in a private chat of Telegram: a known active member gets the card of the sign-in; a
      * person nobody knows goes the way of every visitor and learns that the sign-in works once the agent owner lets
-     * them in. The token never reaches the feed of the place or the greeting.
+     * them in. The token never reaches the feed of the place, the greeting or the visitor card. The agent owner answers
+     * a card by typing the device's number in the same chat.
      */
     private function loginLink(IncomingMessage $message): bool {
         if ($this->botLogin === null || !$message->isPrivateChat || $message->messenger !== 'telegram' || \OpenCCK\App\Api\BotLogin::token($message->text) === null) {
             return false;
         }
-        $member = $this->senderResolver->resolveMessage($message);
+        // the visitor card quotes the message: it gets a bare /start, the token stays out of it
+        $member = $this->senderResolver->resolveMessage(self::withText($message, '/start'));
         if ($member === null || $member->status === MemberStatus::Rejected) {
             $this->logger->notice('Sign-in link from an unknown member refused', ['channel' => $message->messenger, 'user_id' => $message->userId]);
             $this->reply($message, t(self::REFUSAL));
@@ -454,6 +456,9 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($this->loginLink($message)) {
+            return;
+        }
+        if ($this->botLogin !== null && $message->messenger === 'telegram' && $this->botLogin->answered($message)) {
             return;
         }
         // spec: brief/network.md#чтение-мест-агентами — the owner's private chat is a place too; a secret in it is masked

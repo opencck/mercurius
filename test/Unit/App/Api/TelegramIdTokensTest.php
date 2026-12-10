@@ -149,4 +149,16 @@ final class TelegramIdTokensTest extends AsyncTestCase {
         $this->tokens->verify(self::sign($key, $this->claims()), self::AUD, 'n1');
         self::assertCount(2, $this->http->requests);
     }
+
+    public function testAFailedFetchOfTheKeySetWaitsAMinuteBeforeTheNext(): void {
+        $key = self::rsaKey();
+        $this->http->responses[TelegramIdTokens::JWKS] = [500, 'down'];
+        self::assertNull($this->tokens->verify(self::sign($key, $this->claims()), self::AUD, 'n1'));
+        self::assertNull($this->tokens->verify(self::sign($key, $this->claims()), self::AUD, 'n1'));
+        self::assertCount(1, $this->http->requests, 'no fetch on every sign-in while Telegram fails');
+        $this->serve([self::jwk($key, 'k1')]);
+        $this->now += 61;
+        self::assertNotNull($this->tokens->verify(self::sign($key, $this->claims()), self::AUD, 'n1'));
+        self::assertCount(2, $this->http->requests);
+    }
 }

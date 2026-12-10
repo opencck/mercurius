@@ -78,7 +78,8 @@ final class TelegramOidcTest extends AsyncTestCase {
     private function result(string $location, ?string $cookie): array {
         self::assertStringStartsWith('https://agent.example/?login=', $location);
         $result = substr($location, strlen('https://agent.example/?login='));
-        return $this->oidc->result(json_encode(['result' => $result], JSON_THROW_ON_ERROR), $cookie, '203.0.113.1');
+        [$status, $answer] = $this->oidc->result(json_encode(['result' => $result], JSON_THROW_ON_ERROR), $cookie, '203.0.113.1');
+        return [$status, $answer];
     }
 
     public function testTheUrlAsksTelegramForACodeWithPkce(): void {
@@ -119,7 +120,8 @@ final class TelegramOidcTest extends AsyncTestCase {
         self::assertIsString($form['code_verifier']);
         self::assertSame($query['code_challenge'], TelegramIdTokensTest::b64(hash('sha256', $form['code_verifier'], true)));
 
-        [$status, $body] = $this->result($location, $started['cookie']);
+        [$status, $body, $taken] = $this->oidc->result(json_encode(['result' => substr($location, strlen('https://agent.example/?login='))], JSON_THROW_ON_ERROR), $started['cookie'], '203.0.113.1');
+        self::assertTrue($taken, 'the cookie is cleared only now');
         self::assertSame(200, $status);
         self::assertSame(self::SERVER_KEY, $body['server_key']);
         self::assertFalse($body['owner']);
@@ -192,5 +194,16 @@ final class TelegramOidcTest extends AsyncTestCase {
         }
         self::assertSame(429, $this->oidc->start(json_encode(['key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR), '203.0.113.9')[0]);
         self::assertSame(400, $this->oidc->start('{"key":"bad"}', '203.0.113.2')[0]);
+    }
+
+    public function testAWrongCookieOrUnknownResultIsNotTaken(): void {
+        $this->activeMember('77');
+        $started = $this->start();
+        $this->telegramAnswers(77, $started['nonce']);
+        [, $location] = $this->oidc->callback(['code' => 'c', 'state' => $started['state']], $started['cookie'], '203.0.113.1');
+        self::assertIsString($location);
+        $id = substr($location, strlen('https://agent.example/?login='));
+        self::assertFalse($this->oidc->result(json_encode(['result' => $id], JSON_THROW_ON_ERROR), 'another', '203.0.113.1')[2]);
+        self::assertFalse($this->oidc->result('{"result":"x"}', $started['cookie'], '203.0.113.1')[2]);
     }
 }

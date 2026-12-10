@@ -86,7 +86,7 @@ final class TelegramOidc {
      */
     public function start(string $body, string $address): array {
         $now = ($this->now)();
-        if (!$this->limits->allowed('s:' . $address, self::START_PER_ADDRESS, $now)) {
+        if (!$this->limits->allowed('s:' . LoginLimits::network($address), self::START_PER_ADDRESS, $now)) {
             return [429, ['error' => 'too_many'], null];
         }
         $key = self::json($body)['key'] ?? null;
@@ -128,7 +128,7 @@ final class TelegramOidc {
      */
     public function callback(array $query, ?string $cookie, string $address): array {
         $now = ($this->now)();
-        if (!$this->limits->allowed('r:' . $address, self::RETURN_PER_ADDRESS, $now)) {
+        if (!$this->limits->allowed('r:' . LoginLimits::network($address), self::RETURN_PER_ADDRESS, $now)) {
             return [429, null];
         }
         $this->forgetOld($now);
@@ -153,26 +153,27 @@ final class TelegramOidc {
     }
 
     /**
-     * POST /web/telegram/oidc/result {result} with the cookie → {code, server_key, owner} or {error}; once.
+     * POST /web/telegram/oidc/result {result} with the cookie → {code, server_key, owner} or {error}; once. The third
+     * value says whether the result was taken by this browser: only then has its cookie done its work.
      *
-     * @return array{0: int, 1: array<string, mixed>}
+     * @return array{0: int, 1: array<string, mixed>, 2: bool}
      */
     public function result(string $body, ?string $cookie, string $address): array {
         $now = ($this->now)();
-        if (!$this->limits->allowed('r:' . $address, self::RETURN_PER_ADDRESS, $now)) {
-            return [429, ['error' => 'too_many']];
+        if (!$this->limits->allowed('r:' . LoginLimits::network($address), self::RETURN_PER_ADDRESS, $now)) {
+            return [429, ['error' => 'too_many'], false];
         }
         $this->forgetOld($now);
         $id = self::json($body)['result'] ?? null;
         $result = is_string($id) && preg_match('/^[A-Za-z0-9_-]{43}$/', $id) === 1 ? ($this->results[$id] ?? null) : null;
         if (!is_string($id) || $result === null) {
-            return [400, ['error' => 'bad_request']];
+            return [400, ['error' => 'bad_request'], false];
         }
         unset($this->results[$id]);
         if ($cookie === null || !hash_equals($result['cookie'], hash('sha256', $cookie))) {
-            return [400, ['error' => 'bad_request']];
+            return [400, ['error' => 'bad_request'], false];
         }
-        return [$result['status'], $result['answer']];
+        return [$result['status'], $result['answer'], true];
     }
 
     /**
@@ -202,7 +203,8 @@ final class TelegramOidc {
         }
         $person = $this->members->findByMessengerAccount('telegram', $userId);
         if ($person === null || $person->type !== MemberType::Human || $person->status !== MemberStatus::Active) {
-            $this->logger->notice('Telegram sign-in of an unknown person refused', ['telegram' => $userId]);
+            // a short hash: enough to match repeated attempts, not the account itself
+            $this->logger->notice('Telegram sign-in of an unknown person refused', ['telegram' => substr(hash('sha256', $userId), 0, 12)]);
             return [403, ['error' => 'unknown']];
         }
         $this->machines->dropCodes($person->id, Machine::TYPE_CHAT, self::SOURCE);
