@@ -448,6 +448,10 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appPlaces,
 );
 $appProtocol->useSettings($settingsService->list(...));
+// spec: brief/client-app.md#вход-в-клиентское-приложение — the devices of a member and a code for the next one
+if ($machineServerKey !== null && $config->appUrl !== null) {
+    $appProtocol->useDevices(new \OpenCCK\App\Api\AppDevices($machineRepository, $machineHub, $enrollCode, $config->appUrl, $machineServerKey->fingerprint(), $logger));
+}
 $deviceChat->useProtocol($appProtocol);
 $appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $appChats, $members, $logger);
 foreach (['GET', 'PUT'] as $appFilesMethod) {

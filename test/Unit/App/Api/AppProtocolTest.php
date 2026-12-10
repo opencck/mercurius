@@ -566,4 +566,21 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(['PLACE_FEED_DAYS', 'OPENROUTER_API_KEY'], array_column($items, 'key'));
         self::assertSame('int', $items[0]['kind'] ?? null);
     }
+
+    /** spec: brief/client-app.md#вход-в-клиентское-приложение — devices of the member over the protocol */
+    public function testDevicesOfTheMemberOverTheProtocol(): void {
+        $machines = new \OpenCCK\Test\Support\InMemoryMachineRepository();
+        $this->protocol->useDevices(new \OpenCCK\App\Api\AppDevices($machines, new \OpenCCK\App\Machine\MachineHub(), new \OpenCCK\App\Machine\EnrollCode($machines), 'https://agent.example', 'SHA256:' . str_repeat('ab', 32), new NullLogger()));
+        $mine = $machines->add($this->vera->id, null, 'laptop', \OpenCCK\Domain\Machine\Machine::TYPE_CHAT, 'SHA256:' . str_repeat('01', 32), 'pem', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'h', 'user' => 'u'], \OpenCCK\Domain\Machine\Machine::ACTIVE, 'ws:p' . $this->vera->id, null);
+        $theirs = $machines->add($this->roman->id, null, 'pc', \OpenCCK\Domain\Machine\Machine::TYPE_CHAT, 'SHA256:' . str_repeat('02', 32), 'pem', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'h', 'user' => 'u'], \OpenCCK\Domain\Machine\Machine::ACTIVE, 'ws:p' . $this->roman->id, null);
+
+        $list = self::items($this->result($this->vera, 'devices.list', [], $mine->id));
+        self::assertSame([[$mine->id, true]], array_map(static fn(array $d): array => [$d['id'] ?? null, $d['current'] ?? null], $list));
+        self::assertSame(-32004, $this->refusal($this->vera, 'devices.revoke', ['device' => $theirs->id])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'devices.rename', ['device' => $mine->id, 'name' => 'a b'])[0]);
+        $line = $this->result($this->vera, 'devices.invite')['line'] ?? null;
+        self::assertIsString($line);
+        self::assertStringStartsWith('mdc1.', $line);
+        self::assertSame(['ok' => true], $this->call($this->vera, 'devices.revoke', ['device' => $mine->id]));
+    }
 }

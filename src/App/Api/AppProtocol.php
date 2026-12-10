@@ -92,6 +92,33 @@ final class AppProtocol {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
 
+    private ?AppDevices $appDevices = null;
+
+    /** spec: brief/client-app.md#вход-в-клиентское-приложение — the devices of the member and a code for the next one */
+    public function useDevices(AppDevices $devices): void {
+        $this->appDevices = $devices;
+    }
+
+    private function devices(): AppDevices {
+        return $this->appDevices ?? throw new MethodNotFound();
+    }
+
+    /**
+     * @param Closure(): void $action
+     * @return array{ok: true}
+     */
+    private function deviceAction(int $deviceId, Closure $action): array {
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        $action();
+        return ['ok' => true];
+    }
+
+    /** @return array{line: string, code: string, server: string, serverKey: string} */
+    private function deviceInvite(Member $m, int $deviceId): array {
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        return $this->devices()->invite($m);
+    }
+
     /** @var (Closure(): list<array{key: string, group: string, about: string, value: string, source: string}>)|null */
     private ?Closure $settingsList = null;
 
@@ -168,6 +195,10 @@ final class AppProtocol {
                 'layout.get' => $this->layoutGet($m, $deviceId, $p),
                 'layout.put' => $this->layoutPut($m, $deviceId, $p),
                 'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
+                'devices.list' => ['items' => $this->devices()->list($m, $deviceId)],
+                'devices.rename' => $this->deviceAction($deviceId, fn() => $this->devices()->rename($m, self::int($p, 'device', 1), self::string($p, 'name', 40))),
+                'devices.revoke' => $this->deviceAction($deviceId, fn() => $this->devices()->revoke($m, self::int($p, 'device', 1))),
+                'devices.invite' => $this->deviceInvite($m, $deviceId),
                 'manage.settings' => $this->settings($m, $deviceId),
                 'files.upload' => $this->upload($m, $deviceId, $p),
                 'files.get' => $this->download($m, $deviceId, $p),
