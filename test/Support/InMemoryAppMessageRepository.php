@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use OpenCCK\Domain\Messenger\AppMessage;
 use OpenCCK\Domain\Repository\AppMessageRepository;
 
-final class InMemoryAppMessageRepository implements AppMessageRepository {
+class InMemoryAppMessageRepository implements AppMessageRepository {
     /** @var array<int, AppMessage> by the number of the row */
     public array $rows = [];
     private int $next = 0;

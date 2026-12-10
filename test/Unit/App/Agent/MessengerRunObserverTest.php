@@ -356,14 +356,19 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         $observer->start();
         $observer->textDelta(self::finishedRun(), 'Сначала ');
         $observer->textDelta(self::finishedRun(), 'посмотрю.');
+        $this->now += 1.0;
         $observer->toolStarted(self::finishedRun(), 'web_search', 'погода');
         $observer->textDelta(self::finishedRun(), 'Отв');
+        $this->now += 1.0;
         $observer->textDelta(self::finishedRun(), 'ет');
         $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
 
         $deltas = array_values(array_map(static fn(array $f): mixed => $f['text'] ?? null,
             array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.delta')));
-        self::assertSame(['Сначала ', 'посмотрю.', 'Отв', 'ет'], $deltas);
+        // pieces closer than the gap wait for the next one; a thought ends with a break before the tool runs
+        self::assertSame(['Сначала ', "посмотрю.
+
+", 'Ответ'], $deltas);
         $stop = array_values(array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.stop'));
         self::assertSame('Ответ', $stop[0]['text'] ?? null, 'the final text replaces the draft');
     }
@@ -386,6 +391,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
 
         $observer->start();
         $observer->textDelta(self::finishedRun(), '[S');
+        $this->now += 1.0;
         $observer->textDelta(self::finishedRun(), 'ee]');
 
         $deltas = array_values(array_map(static fn(array $f): mixed => $f['text'] ?? null,

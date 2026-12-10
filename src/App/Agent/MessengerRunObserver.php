@@ -46,6 +46,13 @@ final class MessengerRunObserver implements RunObserver {
     private string $text = '';
     /** bytes of $text already sent to a stream that shows the answer while it is written */
     private int $streamed = 0;
+    /** when the stream of a chat of the client app last got a piece of the answer */
+    private float $lastLive = 0.0;
+    /**
+     * seconds between pieces of the answer in a chat of the client app: every piece is an event the client may have
+     * to catch up on, and a token each would push the earlier events out of the ring of the chat
+     */
+    private const LIVE_GAP = 0.25;
     private string $shown = '';
     private float $lastEdit = 0.0;
     private float $startedAt = 0.0;
@@ -158,7 +165,14 @@ final class MessengerRunObserver implements RunObserver {
     }
 
     public function toolStarted(Run $run, string $name, string $argsPreview): void {
-        // Text the model wrote before calling a tool is a thought, not the answer: the next call streams anew.
+        // Text the model wrote before calling a tool is a thought, not the answer: the next call streams anew. In a chat
+        // of the client app the thought is already on the screen: what it has not shown yet goes with a break after it.
+        $head = ltrim($this->text);
+        if ($head !== '' && !str_starts_with($head, '[SILENT]')) {
+            $this->flushLive("
+
+");
+        }
         $this->text = '';
         $this->streamed = 0;
         // ref: references/hermes-agent/gateway/display_config.py@e96221fa:L36-L37 (live_status "verb") — paths and arguments
@@ -170,6 +184,23 @@ final class MessengerRunObserver implements RunObserver {
             return;
         }
         $this->show($what, ParseMode::Plain, force: true);
+    }
+
+    /**
+     * Sends what the stream of a chat of the client app has not shown yet, with $tail after it (a break after a thought).
+     */
+    private function flushLive(string $tail): void {
+        if ($this->stream === null || !$this->live() || !$this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
+            return;
+        }
+        $rest = substr($this->text, $this->streamed);
+        if ($rest === '' && ($tail === '' || $this->streamed === 0)) {
+            return;
+        }
+        if ($this->messenger->appendStream($this->chatId, $this->stream, $rest . $tail)) {
+            $this->streamed = strlen($this->text);
+            $this->lastLive = ($this->clock)();
+        }
     }
 
     /** A chat of the messenger ws: its stream shows the answer as it is written. */
@@ -186,11 +217,8 @@ final class MessengerRunObserver implements RunObserver {
             // spec: brief/client-app.md#вид-чат-и-вид-консоль — a chat of the client app shows the answer while it is
             //      written; the final text of the stop replaces the draft. Elsewhere (Slack) the stream gets the answer
             //      whole at the end: a draft streamed in pieces may differ from what is final there.
-            if (!$silent && $this->live() && strlen($this->text) > $this->streamed) {
-                if ($this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger
-                    && $this->messenger->appendStream($this->chatId, $this->stream, substr($this->text, $this->streamed))) {
-                    $this->streamed = strlen($this->text);
-                }
+            if (!$silent && ($this->clock)() - $this->lastLive >= self::LIVE_GAP) {
+                $this->flushLive('');
             }
             return;
         }

@@ -103,4 +103,56 @@ final class AppHistoryTest extends TestCase {
 
         self::assertSame(['items' => [], 'next' => null], $this->history->page('ws:c1', null, 10));
     }
+
+    /** a page fits one text of the device protocol: long messages cut it short and `next` goes on from there */
+    public function testAPageFitsOneTextOfTheDeviceProtocol(): void {
+        $long = str_repeat('я', 60000);
+        for ($i = 1; $i <= 30; $i++) {
+            $this->history->heard(self::heard('ws:c1', 'c' . $i, $long . $i));
+        }
+
+        $first = $this->history->page('ws:c1', null, 100);
+        $bytes = strlen((string) json_encode($first, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        self::assertLessThanOrEqual(AppHistory::PAGE_BYTES, $bytes);
+        self::assertLessThan(30, count($first['items']));
+        $newest = array_column($first['items'], 'text');
+        self::assertSame($long . '30', array_pop($newest), 'the newest come first');
+        self::assertNotNull($first['next']);
+
+        $seen = count($first['items']);
+        $next = $first['next'];
+        while ($next !== null) {
+            $page = $this->history->page('ws:c1', $next, 100);
+            self::assertNotSame([], $page['items']);
+            $seen += count($page['items']);
+            $next = $page['next'];
+        }
+        self::assertSame(30, $seen, 'every message is reachable');
+    }
+
+    /** a message of a member is kept once — by heard(), with its member — even though the adapter publishes it too */
+    public function testAPublishedMemberMessageIsNotKeptAgainAsTheBots(): void {
+        $this->history->heard(self::heard('ws:c1', 'c1', 'вопрос'));
+        $this->history->sent('ws:c1', ['type' => 'message', 'id' => 'c1', 'from' => 'p7', 'member' => 7, 'name' => 'Vera', 'text' => 'вопрос', 'reply_to' => null, 'files' => [], 'seq' => 1]);
+
+        $items = $this->history->page('ws:c1', null, 10)['items'];
+        self::assertCount(1, $items);
+        self::assertSame('person', $items[0]['author']);
+    }
+
+    /** a failing store does not break delivery or the queue of a message: the error is logged */
+    public function testAFailingStoreIsLoggedNotThrown(): void {
+        $logger = new \OpenCCK\Test\Support\RecordingLogger();
+        $broken = new class extends InMemoryAppMessageRepository {
+            public function add(\OpenCCK\Domain\Messenger\AppMessage $message): void {
+                throw new \RuntimeException('database is down');
+            }
+        };
+        $history = new AppHistory($broken, 'Mercurius', null, $logger);
+
+        $history->heard(self::heard('ws:c1', 'c1', 'вопрос'));
+        $history->sent('ws:c1', ['type' => 'message', 'id' => 'm1', 'text' => 'ответ', 'buttons' => []]);
+
+        self::assertCount(2, $logger->records);
+    }
 }

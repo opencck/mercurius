@@ -72,6 +72,9 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
  * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
  * @var OpenCCK\App\Machine\DeviceChat $deviceChat
+ * @var OpenCCK\Infrastructure\Repository\PostgresGroupRepository $groupRepository
+ * @var OpenCCK\App\Service\GroupGate $groupGate
+ * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
  * @var Mercurius\Device\DeviceKey|null $machineServerKey
  * @var OpenCCK\App\Machine\EnrollCode $enrollCode
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
@@ -374,6 +377,44 @@ $wsApiGateway = new \OpenCCK\App\Api\WsApiGateway($wsMessenger, $wsApiKeys, stat
 $wsApiSocket = new \OpenCCK\Infrastructure\API\Handler\WsApiSocketHandler($wsApiGateway);
 // spec: brief/connections.md#клиент-как-мессенджер-и-устройство — desktop clients of /connect/ws ride the same gateway
 $deviceChat->useGateway($wsApiGateway);
+// spec: brief/client-app.md#протокол-клиентского-приложения — chats, history and events of the client app over /connect/ws
+$appChatRepository = new \OpenCCK\Infrastructure\Repository\PostgresAppChatRepository($db);
+$appChats = new \OpenCCK\App\Api\AppChats($appChatRepository, $projectRepository, $groupRepository, $members, $logger);
+$appHistory = new \OpenCCK\App\Api\AppHistory(
+    new \OpenCCK\Infrastructure\Repository\PostgresAppMessageRepository($db),
+    \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_NAME') ?? 'Mercurius',
+    $appChatRepository,
+);
+$wsMessenger->useAudience($appChats->audience(...));
+$wsMessenger->useKinds($appChats->kind(...));
+$wsMessenger->useRecorder($appHistory->sent(...));
+// spec: brief/client-app.md#чаты-клиентского-приложения — a shared chat answers every message unless it asks for a mention
+$groupGate->knowMention(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, '@agent');
+$groupGate->addressedAlways(static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $m->messenger === \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME
+    && $appChats->answersEvery($m->chatId));
+$deviceChat->useProtocol(new \OpenCCK\App\Api\AppProtocol(
+    $appChats,
+    $appHistory,
+    $wsMessenger,
+    static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->dispatch($m),
+    $logger,
+    array_values(array_filter([
+        \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME,
+        $telegram->enabled ? \Mercurius\Messenger\Telegram\TelegramMessenger::NAME : null,
+        $slackGateway !== null ? \Mercurius\Messenger\Slack\SlackMessenger::NAME : null,
+    ])),
+    // the same stop as /stop: the open conversation of the chat
+    static fn(\OpenCCK\Domain\Entity\Member $m, string $chat): bool => $runQueue->stop(
+        $conversations->openConversation($m->id, \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat),
+    ),
+    // who asked for the running request of an app chat; the conversation is the chat's, whoever opened it
+    static function (string $chat) use ($appChatRepository, $conversations, $runs): ?int {
+        $id = \OpenCCK\Domain\Messenger\AppChat::idOf($chat);
+        $found = $id === null ? null : $appChatRepository->find($id);
+        return $found === null ? null
+            : $runs->active($conversations->openConversation($found->creatorId, \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat))?->memberId;
+    },
+));
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — a card for an owner whose client is closed goes to a messenger
 $agentOwnerDirectory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $wsApiGateway->online($memberId));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);

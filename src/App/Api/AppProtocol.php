@@ -40,6 +40,8 @@ final class AppProtocol {
     /** calls per device a minute: creating and deleting chats; pages of the history and the replay */
     public const CHATS_PER_MINUTE = 30;
     public const READS_PER_MINUTE = 120;
+    /** messages and stops a device sends a minute */
+    public const WRITES_PER_MINUTE = 60;
     /** the devices whose calls are counted at once; the oldest is forgotten past it */
     private const DEVICES_COUNTED = 10_000;
     /** a file event larger than this goes without its content: files come over HTTP */
@@ -108,17 +110,17 @@ final class AppProtocol {
                 'app.hello' => $this->hello($m),
                 'chats.list' => $this->list($m, $p),
                 'chats.create' => $this->create($m, $deviceId, $p),
-                'chats.rename' => $this->manage($m, $p, fn(int $id) => $this->chats->rename($m, $id, self::string($p, 'title', AppChat::MAX_TITLE * 4, true))),
-                'chats.archive' => $this->manage($m, $p, fn(int $id) => $this->chats->archive($m, $id, self::bool($p, 'archived', true))),
+                'chats.rename' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->rename($m, $id, self::string($p, 'title', AppChat::MAX_TITLE * 4, true))),
+                'chats.archive' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->archive($m, $id, self::bool($p, 'archived', true))),
                 'chats.delete' => $this->delete($m, $deviceId, $p),
-                'chats.invite' => $this->manage($m, $p, fn(int $id) => $this->chats->invite($m, $id, self::int($p, 'member', 1))),
-                'chats.join' => $this->manage($m, $p, fn(int $id) => $this->chats->join($m, $id)),
-                'chats.leave' => $this->manage($m, $p, fn(int $id) => $this->chats->leave($m, $id)),
-                'chats.mentionOnly' => $this->manage($m, $p, fn(int $id) => $this->chats->setMentionOnly($m, $id, self::bool($p, 'on', true))),
+                'chats.invite' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->invite($m, $id, self::int($p, 'member', 1))),
+                'chats.join' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->join($m, $id)),
+                'chats.leave' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->leave($m, $id)),
+                'chats.mentionOnly' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->setMentionOnly($m, $id, self::bool($p, 'on', true))),
                 'chat.history' => $this->page($m, $deviceId, $p),
-                'chat.submit' => $this->submit($m, $p),
+                'chat.submit' => $this->submit($m, $deviceId, $p),
                 'chat.since' => $this->since($m, $deviceId, $p),
-                'chat.stop' => $this->stopRun($m, $p),
+                'chat.stop' => $this->stopRun($m, $deviceId, $p),
                 default => throw new MethodNotFound(),
             };
         } catch (AppChatError $e) {
@@ -217,8 +219,7 @@ final class AppProtocol {
      * @return array{ok: true}
      */
     private function delete(Member $m, int $deviceId, array $p): array {
-        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
-        $result = $this->manage($m, $p, fn(int $id) => $this->chats->delete($m, $id));
+        $result = $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->delete($m, $id));
         $this->history->forget(self::string($p, 'chat', 80));
         return $result;
     }
@@ -231,7 +232,9 @@ final class AppProtocol {
      * @param Closure(int): void $action
      * @return array{ok: true}
      */
-    private function manage(Member $m, array $p, Closure $action): array {
+    private function manage(Member $m, int $deviceId, array $p, Closure $action): array {
+        // the bound first: probing chats one may not manage costs the same as managing them
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
         $chat = self::string($p, 'chat', 80);
         $id = AppChat::idOf($chat) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
         $before = $this->chats->audience($chat) ?? [];
@@ -245,13 +248,13 @@ final class AppProtocol {
      * @return array<string, mixed>
      */
     private function page(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $chat = $this->readable($m, $p, 'history');
         $before = array_key_exists('before', $p) && $p['before'] !== null ? self::int($p, 'before', 1) : null;
         $limit = array_key_exists('limit', $p) ? self::int($p, 'limit', 1) : AppHistory::PAGE_MAX;
         if ($limit > AppHistory::PAGE_MAX) {
             throw new RpcError(sprintf('limit: 1 to %d', AppHistory::PAGE_MAX), self::INVALID_PARAMS);
         }
-        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         return $this->history->page($chat, $before, $limit);
     }
 
@@ -263,7 +266,8 @@ final class AppProtocol {
      * @param array<array-key, mixed> $p
      * @return array{ack: string, duplicate: bool}
      */
-    private function submit(Member $m, array $p): array {
+    private function submit(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
         $chat = self::string($p, 'chat', 80);
         $clientId = self::string($p, 'clientId', 64);
         $text = array_key_exists('text', $p) ? self::string($p, 'text', AppMessage::TEXT_MAX * 4, true) : '';
@@ -294,8 +298,15 @@ final class AppProtocol {
         if (!$incoming instanceof IncomingMessage) {
             throw new RpcError('a message is expected', self::INVALID_PARAMS);
         }
-        $this->history->heard($incoming);
+        // the chat sees the question before the run it starts can answer; then the queue; the history last — a store
+        // that fails must not lose a message whose receipt is already given
+        try {
+            $this->messenger->published($incoming, $m->id);
+        } catch (\Throwable $e) {
+            $this->logger->error('App chat message not published', ['member' => $m->id, 'chat' => $chat, 'error' => $e->getMessage()]);
+        }
         ($this->messages)($incoming);
+        $this->history->heard($incoming);
         return ['ack' => $incoming->messageId, 'duplicate' => false];
     }
 
@@ -307,10 +318,10 @@ final class AppProtocol {
      * @return array<string, mixed>
      */
     private function since(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $chat = $this->readable($m, $p, 'since');
         $seq = self::int($p, 'seq', 0);
         $epoch = self::string($p, 'epoch', 128, true);
-        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $frames = $this->messenger->since($chat, $seq, $epoch);
         if ($frames === null) {
             return ['snapshot' => true];
@@ -328,7 +339,8 @@ final class AppProtocol {
      * @param array<array-key, mixed> $p
      * @return array{stopped: bool}
      */
-    private function stopRun(Member $m, array $p): array {
+    private function stopRun(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
         $chat = $this->readable($m, $p, 'stop');
         $askedBy = $this->askedBy === null ? null : ($this->askedBy)($chat);
         if (!$this->chats->canStop($m, $chat, $askedBy)) {

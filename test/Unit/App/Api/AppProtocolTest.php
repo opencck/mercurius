@@ -325,4 +325,41 @@ final class AppProtocolTest extends TestCase {
         $this->expectException(MethodNotFound::class);
         $this->call($this->vera, 'layout.get', ['project' => 1]);
     }
+
+    /** spec: brief/client-app.md#протокол-клиентского-приложения — the question is a chat event too */
+    public function testAMessageOfAMemberReachesTheOtherMembersLive(): void {
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $this->call($this->oleg, 'chats.join', ['chat' => $shared]);
+        $oleg = $this->connect($this->oleg);
+
+        $this->call($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'вопрос', 'clientId' => 'secret1']);
+
+        $messages = array_values(array_filter($oleg->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'message'));
+        self::assertCount(1, $messages);
+        self::assertSame(['вопрос', 'p' . $this->vera->id, $this->vera->id], [$messages[0]['text'] ?? null, $messages[0]['from'] ?? null, $messages[0]['member'] ?? null]);
+        self::assertStringNotContainsString('secret1', (string) json_encode($oleg->frames));
+        self::assertCount(1, self::items($this->result($this->vera, 'chat.history', ['chat' => $shared])), 'kept once');
+    }
+
+    /** probing chats one may not read is bounded like reading them */
+    public function testTheBoundComesBeforeTheRights(): void {
+        for ($i = 0; $i < 120; $i++) {
+            self::assertSame(-32004, $this->refusal($this->vera, 'chat.history', ['chat' => 'ws:p999999'])[0]);
+        }
+        self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'chat.since', ['chat' => 'ws:p999999', 'seq' => 0, 'epoch' => 'x']));
+    }
+
+    public function testWritingAndManagingAreBoundedToo(): void {
+        $own = 'ws:p' . $this->vera->id;
+        for ($i = 0; $i < 60; $i++) {
+            $this->call($this->vera, 'chat.submit', ['chat' => $own, 'text' => 'm' . $i, 'clientId' => 'k' . $i]);
+        }
+        self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'chat.submit', ['chat' => $own, 'text' => 'more', 'clientId' => 'k99']));
+
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        for ($i = 0; $i < 29; $i++) {
+            $this->call($this->vera, 'chats.rename', ['chat' => $shared, 'title' => 'T' . $i]);
+        }
+        self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'chats.rename', ['chat' => $shared, 'title' => 'again']));
+    }
 }

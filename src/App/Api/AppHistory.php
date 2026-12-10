@@ -27,6 +27,10 @@ use OpenCCK\Domain\Repository\AppMessageRepository;
 final class AppHistory {
     /** the largest page */
     public const PAGE_MAX = 100;
+    /**
+     * bytes of one page as JSON: it travels in one text of the device protocol (1 MiB) with the envelope around it
+     */
+    public const PAGE_BYTES = \Mercurius\Device\LinkParams::MAX_TEXT - 8192;
     /** rows and buttons of a row kept from a frame: a frame of the bot, still bounded */
     private const BUTTON_ROWS = 20;
     private const BUTTONS_IN_ROW = 20;
@@ -39,6 +43,8 @@ final class AppHistory {
         private readonly string $agentName,
         /** the app chats, to keep the time of their last message; null — not kept */
         private readonly ?AppChatRepository $chats = null,
+        /** where a failure of the store is told: the history must not break delivery or the queue of a message */
+        private readonly ?\Psr\Log\LoggerInterface $logger = null,
     ) {}
 
     /** A message of a member the protocol accepted. */
@@ -72,7 +78,8 @@ final class AppHistory {
         $id = self::str($frame, 'id');
         switch ($frame['type'] ?? null) {
             case 'message':
-                if ($id !== null) {
+                // a member's message the adapter published is kept by heard(), with its member
+                if ($id !== null && !array_key_exists('from', $frame)) {
                     $this->bot($chatId, $id, self::str($frame, 'text') ?? '', self::str($frame, 'reply_to'), self::buttons($frame['buttons'] ?? null), []);
                 }
                 return;
@@ -108,11 +115,19 @@ final class AppHistory {
 
     /** @param list<list<array{text: string, data: string}>> $buttons */
     public function edited(string $chatId, string $messageId, string $text, array $buttons = []): void {
-        $this->messages->edit($chatId, $messageId, self::text($text), $buttons, new DateTimeImmutable());
+        try {
+            $this->messages->edit($chatId, $messageId, self::text($text), $buttons, new DateTimeImmutable());
+        } catch (\Throwable $e) {
+            $this->logger?->error('App history not kept', ['chat' => $chatId, 'message' => $messageId, 'error' => $e->getMessage()]);
+        }
     }
 
     public function deleted(string $chatId, string $messageId): void {
-        $this->messages->delete($chatId, $messageId);
+        try {
+            $this->messages->delete($chatId, $messageId);
+        } catch (\Throwable $e) {
+            $this->logger?->error('App history not kept', ['chat' => $chatId, 'message' => $messageId, 'error' => $e->getMessage()]);
+        }
     }
 
     /** The chat is deleted: its history goes with it. */
@@ -131,9 +146,12 @@ final class AppHistory {
         $rows = $this->messages->page($chatId, $before, $limit + 1);
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
+        // newest first while the page fits one text of the protocol; then oldest first for the client
         $items = [];
-        foreach (array_reverse($rows) as $m) {
-            $items[] = [
+        $bytes = 64;
+        $kept = 0;
+        foreach ($rows as $m) {
+            $item = [
                 'id' => $m->messageId,
                 'author' => $m->author,
                 'member' => $m->memberId,
@@ -145,9 +163,17 @@ final class AppHistory {
                 'at' => $m->at->format(DateTimeInterface::ATOM),
                 'editedAt' => $m->editedAt?->format(DateTimeInterface::ATOM),
             ];
+            $size = strlen((string) json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) + 1;
+            if ($items !== [] && $bytes + $size > self::PAGE_BYTES) {
+                $more = true;
+                break;
+            }
+            $items[] = $item;
+            $bytes += $size;
+            $kept++;
         }
-        $oldest = $rows === [] ? null : $rows[count($rows) - 1];
-        return ['items' => $items, 'next' => $more && $oldest !== null ? $oldest->id : null];
+        $oldest = $kept === 0 ? null : $rows[$kept - 1];
+        return ['items' => array_reverse($items), 'next' => $more && $oldest !== null ? $oldest->id : null];
     }
 
     /**
@@ -159,10 +185,14 @@ final class AppHistory {
     }
 
     private function add(AppMessage $message): void {
-        $this->messages->add($message);
-        $chat = AppChat::idOf($message->chatId);
-        if ($chat !== null) {
-            $this->chats?->touch($chat, $message->at);
+        try {
+            $this->messages->add($message);
+            $chat = AppChat::idOf($message->chatId);
+            if ($chat !== null) {
+                $this->chats?->touch($chat, $message->at);
+            }
+        } catch (\Throwable $e) {
+            $this->logger?->error('App history not kept', ['chat' => $message->chatId, 'message' => $message->messageId, 'error' => $e->getMessage()]);
         }
     }
 
