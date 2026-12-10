@@ -366,9 +366,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         $deltas = array_values(array_map(static fn(array $f): mixed => $f['text'] ?? null,
             array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.delta')));
         // pieces closer than the gap wait for the next one; a thought ends with a break before the tool runs
-        self::assertSame(['Сначала ', "посмотрю.
-
-", 'Ответ'], $deltas);
+        self::assertSame(['Сначала ', "посмотрю.\n\n", 'Ответ'], $deltas);
         $stop = array_values(array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.stop'));
         self::assertSame('Ответ', $stop[0]['text'] ?? null, 'the final text replaces the draft');
     }

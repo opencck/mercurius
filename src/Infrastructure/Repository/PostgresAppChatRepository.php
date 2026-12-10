@@ -127,6 +127,18 @@ final class PostgresAppChatRepository implements AppChatRepository {
         return $this->count('SELECT count(*) AS n FROM app_chats WHERE project_id = ?', $projectId);
     }
 
+    public function countByKind(): array {
+        $out = [];
+        foreach ($this->db->execute('SELECT kind, count(*) AS n FROM app_chats GROUP BY kind') as $row) {
+            $kind = $row['kind'] ?? null;
+            $n = $row['n'] ?? null;
+            if (is_string($kind) && is_int($n)) {
+                $out[$kind] = $n;
+            }
+        }
+        return $out;
+    }
+
     /**
      * @param list<mixed> $params
      * @return list<AppChat>

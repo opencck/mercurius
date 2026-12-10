@@ -76,4 +76,11 @@ interface AppChatRepository {
 
     /** The chats of a project, archived ones too: the count bounded by AppChat::MAX_OF_PROJECT. */
     public function countOfProject(int $projectId): int;
+
+    /**
+     * How many chats there are of each kind, for the metrics.
+     *
+     * @return array<string, int>
+     */
+    public function countByKind(): array;
 }

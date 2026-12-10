@@ -430,7 +430,6 @@ $appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appF
 foreach (['GET', 'PUT'] as $appFilesMethod) {
     $routes[] = [$appFilesMethod, '/api/app/files/{ticket:[A-Za-z0-9_-]{43}}', $appFilesHandler];
 }
-
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — a card for an owner whose client is closed goes to a messenger
 $agentOwnerDirectory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $wsApiGateway->online($memberId));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
@@ -484,6 +483,15 @@ $routes[] = ['GET', '/metrics', new MetricsHandler(new MetricsText(new PostgresM
         $status[$m->status] = ($status[$m->status] ?? 0) + 1;
     }
     return ['status' => $status, 'online' => count($machineHub->onlineMachineIds())];
+}, static function () use ($machineRepository, $deviceChat, $appChatRepository): array {
+    // spec: brief/client-app.md#протокол-клиентского-приложения — devices of the client app and its chats
+    $devices = [];
+    foreach ($machineRepository->live() as $m) {
+        if ($m->type === \OpenCCK\Domain\Machine\Machine::TYPE_CHAT) {
+            $devices[$m->status] = ($devices[$m->status] ?? 0) + 1;
+        }
+    }
+    return ['devices' => $devices, 'online' => $deviceChat->online(), 'chats' => $appChatRepository->countByKind()];
 }), $traceSettings->metricsToken())];
 
 $health = new HealthService([new DatabaseHealthCheck($db)], 2.0, $logger);

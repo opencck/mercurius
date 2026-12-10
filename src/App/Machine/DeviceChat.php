@@ -103,6 +103,11 @@ final class DeviceChat {
         return true;
     }
 
+    /** How many devices of the client app are on the line now, for the metrics. */
+    public function online(): int {
+        return count($this->open);
+    }
+
     public function close(Session $session): void {
         $app = $this->app[$session] ?? null;
         if ($app !== null) {

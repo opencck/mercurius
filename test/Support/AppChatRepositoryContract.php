@@ -212,5 +212,8 @@ abstract class AppChatRepositoryContract extends AsyncTestCase {
         self::assertSame(1, $this->chats->countOfProject($other));
         self::assertSame(2, $this->chats->countOfMember($anna), 'the chats a member created, archived ones too');
         self::assertSame(2, $this->chats->countOfMember($boris), 'a joined chat is not counted');
+        $kinds = $this->chats->countByKind();
+        ksort($kinds);
+        self::assertSame([AppChat::PRIVATE => 2, AppChat::SHARED => 2], $kinds);
     }
 }

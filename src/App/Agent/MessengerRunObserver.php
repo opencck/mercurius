@@ -169,9 +169,7 @@ final class MessengerRunObserver implements RunObserver {
         // of the client app the thought is already on the screen: what it has not shown yet goes with a break after it.
         $head = ltrim($this->text);
         if ($head !== '' && !str_starts_with($head, '[SILENT]')) {
-            $this->flushLive("
-
-");
+            $this->flushLive("\n\n");
         }
         $this->text = '';
         $this->streamed = 0;

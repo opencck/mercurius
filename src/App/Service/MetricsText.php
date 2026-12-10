@@ -49,6 +49,11 @@ final class MetricsText {
         private readonly ?\Closure $given = null,
         /** @var (\Closure(): array{status: array<string, int>, online: int})|null machines kept by state and those on the line */
         private readonly ?\Closure $machines = null,
+        /**
+         * @var (\Closure(): array{devices: array<string, int>, online: int, chats: array<string, int>})|null devices of the
+         *      client app by state, those on the line, and its chats by kind
+         */
+        private readonly ?\Closure $appClients = null,
     ) {}
 
     public function render(): string {
@@ -149,6 +154,24 @@ final class MetricsText {
             }
             self::head($out, 'mercurius_machines_online', 'gauge', 'Machines connected now');
             $out[] = self::line('mercurius_machines_online', [], $machines['online']);
+        }
+        // spec: brief/client-app.md#протокол-клиентского-приложения — devices of the client app and its chats
+        try {
+            $app = $this->appClients === null ? null : ($this->appClients)();
+        } catch (\Throwable) {
+            $app = null;
+        }
+        if ($app !== null) {
+            self::head($out, 'mercurius_app_devices', 'gauge', 'Devices of the client app kept, by state');
+            foreach ($app['devices'] as $status => $count) {
+                $out[] = self::line('mercurius_app_devices', ['status' => $status], $count);
+            }
+            self::head($out, 'mercurius_app_devices_online', 'gauge', 'Devices of the client app connected now');
+            $out[] = self::line('mercurius_app_devices_online', [], $app['online']);
+            self::head($out, 'mercurius_app_chats', 'gauge', 'Chats of the client app, by kind');
+            foreach ($app['chats'] as $kind => $count) {
+                $out[] = self::line('mercurius_app_chats', ['kind' => $kind], $count);
+            }
         }
         return implode("\n", $out) . "\n";
     }

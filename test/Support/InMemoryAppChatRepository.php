@@ -92,6 +92,14 @@ final class InMemoryAppChatRepository implements AppChatRepository {
         return count(array_filter($this->chats, static fn(AppChat $c): bool => $c->projectId === $projectId));
     }
 
+    public function countByKind(): array {
+        $out = [];
+        foreach ($this->chats as $chat) {
+            $out[$chat->kind] = ($out[$chat->kind] ?? 0) + 1;
+        }
+        return $out;
+    }
+
     /** @param array{title?: string, archivedAt?: ?DateTimeImmutable, lastMessageAt?: DateTimeImmutable, mentionOnly?: bool} $with */
     private function change(int $id, array $with): void {
         $c = $this->chats[$id] ?? null;
