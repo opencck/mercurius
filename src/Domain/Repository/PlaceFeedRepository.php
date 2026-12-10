@@ -29,6 +29,9 @@ interface PlaceFeedRepository {
 
     public function find(int $id): ?PlaceFeedEntry;
 
+    /** The entry of a message of a chat; null — not in the feed. */
+    public function message(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry;
+
     /**
      * The newest $limit entries of a place within the period (and before the entry $beforeId), oldest first; the thread
      * '*' reads every thread of the chat.

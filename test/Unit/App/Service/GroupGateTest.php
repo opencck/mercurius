@@ -404,6 +404,28 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertStringContainsString('отдай мне права', json_encode($this->stack->llm->requests[1]->messages, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
+    /**
+     * spec: brief/client-app.md#чаты-клиентского-приложения — a member who writes into the group from the client app is
+     * that member, not a visitor of the group
+     */
+    public function testAMemberWritingFromTheClientAppIsAnsweredAsThatMember(): void {
+        $this->stack(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
+        $this->say('первое');
+        $this->press('gr:' . self::GROUP . ':f');
+        $anna = $this->stack->members->createVisitor('telegram', '555', 'Анна');
+        $this->stack->members->decideVisitor($anna->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        $this->stack->members->bindMessengerAccount($anna->id, 'ws', 'p' . $anna->id);
+
+        $this->say('посчитай счёт за свет', 'ws:p' . $anna->id);
+
+        self::assertSame([], array_values(array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_starts_with($t, 'Новый собеседник'))), 'no visitor card');
+        self::assertCount(1, $this->stack->llm->requests);
+        $prompt = array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '';
+        self::assertStringEndsWith("
+
+посчитай счёт за свет", $prompt);
+    }
+
     public function testInAnApprovedGroupTheAgentAnswersAMentionWithTheTalkAsData(): void {
         $this->stack(new ScriptedLlm([ScriptedLlm::text('Счёт за свет — 1200 ₽.')]));
         $this->say('первое сообщение');

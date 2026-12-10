@@ -10,6 +10,7 @@ use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Peer\A2a;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Service\MessageMeta;
+use OpenCCK\Domain\Messenger\RelayedSender;
 use OpenCCK\Domain\Peer\PlaceFeedEntry;
 use OpenCCK\Domain\Repository\PlaceFeedRepository;
 
@@ -43,9 +44,29 @@ final class PlaceFeed {
         private readonly Closure $now,
     ) {}
 
+    /** @var (Closure(string, PlaceFeedEntry): void)|null */
+    private ?Closure $listener = null;
+
+    /**
+     * Told of every change of the feed of a place: `message` — a new entry (or a person's edit of theirs), `edit` — the
+     * bot's edit, `delete` — the entry as it was before it left. A listener that fails never stops the feed.
+     *
+     * spec: brief/client-app.md#чаты-клиентского-приложения — the live events of a place in the client app
+     *
+     * @param Closure(string, PlaceFeedEntry): void $listener
+     */
+    public function useListener(Closure $listener): void {
+        $this->listener = $listener;
+    }
+
     /** A person wrote (or edited) a message in a chat. */
     public function heard(IncomingMessage $message): void {
         if (str_starts_with(ltrim($message->text), '/') || !$this->place($message->messenger, $message->chatId)) {
+            return;
+        }
+        // spec: brief/client-app.md#чаты-клиентского-приложения — a member's message from the client app is already in
+        //       the feed as the bot sent it, with the author line; its copy for the agent is not kept again
+        if (RelayedSender::wsAccount($message->messenger, $message->userId) !== null) {
             return;
         }
         $files = [];
@@ -54,15 +75,35 @@ final class PlaceFeed {
                 'duration' => $attachment->duration, 'width' => $attachment->width, 'height' => $attachment->height, 'kept' => false];
         }
         $text = $message->attachments === [] ? MessageMeta::content($message) : trim($message->text);
-        $this->feed->put(new PlaceFeedEntry(0, $message->messenger, $message->chatId, MessageMeta::topicKey($message), $message->messageId, PlaceFeedEntry::PERSON,
+        $this->added(new PlaceFeedEntry(0, $message->messenger, $message->chatId, MessageMeta::topicKey($message), $message->messageId, PlaceFeedEntry::PERSON,
             mb_substr($message->displayName ?? $message->userName ?? $message->userId, 0, 200), self::words($text), $message->replyToMessageId, $files, $message->receivedAt, $message->userId));
+    }
+
+    /** Keeps an entry of a place and tells the listener; the number of the entry. */
+    private function added(PlaceFeedEntry $entry): int {
+        $id = $this->feed->put($entry);
+        if ($id > 0) {
+            $this->tell('message', $entry->withId($id));
+        }
+        return $id;
+    }
+
+    private function tell(string $type, PlaceFeedEntry $entry): void {
+        if ($this->listener === null) {
+            return;
+        }
+        try {
+            ($this->listener)($type, $entry);
+        } catch (\Throwable) {
+            // the feed is for agents of the network first: a client app that cannot be told reads it later
+        }
     }
 
     /** The bot sent a message. */
     public function sent(string $chatId, ?string $threadId, string $messageId, string $text, ?string $replyTo): void {
         $messenger = ($this->messengerOf)($chatId);
         if ($this->place($messenger, $chatId)) {
-            $this->feed->put(new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($text), $replyTo, [], ($this->now)()));
+            $this->added(new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($text), $replyTo, [], ($this->now)()));
         }
     }
 
@@ -93,9 +134,14 @@ final class PlaceFeed {
         }
         $kept = $bytes !== null && $size <= self::FILE_MAX;
         $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => $size, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
-        $id = $this->feed->put(new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($caption ?? ''), null, [$file], ($this->now)()));
+        $entry = new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($caption ?? ''), null, [$file], ($this->now)());
+        $id = $this->feed->put($entry);
         if ($kept && $id > 0) {
             $this->feed->keep($id, 0, $bytes);
+        }
+        // told once the copy is kept: a client asking for the file at once gets it
+        if ($id > 0) {
+            $this->tell('message', $entry->withId($id));
         }
     }
 
@@ -103,13 +149,23 @@ final class PlaceFeed {
     public function edited(string $chatId, string $messageId, string $text): void {
         $messenger = ($this->messengerOf)($chatId);
         if ($this->place($messenger, $chatId)) {
-            $this->feed->edit($messenger, $chatId, $messageId, self::words($text));
+            $words = self::words($text);
+            $this->feed->edit($messenger, $chatId, $messageId, $words);
+            $entry = $this->listener === null ? null : $this->feed->message($messenger, $chatId, $messageId);
+            if ($entry !== null) {
+                $this->tell('edit', $entry->withText($words));
+            }
         }
     }
 
     /** The bot deleted a message (a secret, a status): it leaves the feed. */
     public function deleted(string $chatId, string $messageId): void {
-        $this->feed->remove(($this->messengerOf)($chatId), $chatId, $messageId);
+        $messenger = ($this->messengerOf)($chatId);
+        $entry = $this->listener === null ? null : $this->feed->message($messenger, $chatId, $messageId);
+        $this->feed->remove($messenger, $chatId, $messageId);
+        if ($entry !== null) {
+            $this->tell('delete', $entry);
+        }
     }
 
     /**

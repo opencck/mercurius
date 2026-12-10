@@ -70,6 +70,9 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Peer\KeyListeners $keyListeners
  * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
  * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
+ * @var OpenCCK\App\Peer\PlaceFeed $placeFeed
+ * @var OpenCCK\Infrastructure\Repository\PostgresPlaceFeedRepository $placeFeedRepository
+ * @var OpenCCK\App\Service\AgentOwnersBroadcast $messenger
  * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
  * @var OpenCCK\App\Machine\DeviceChat $deviceChat
  * @var OpenCCK\Infrastructure\Repository\PostgresGroupRepository $groupRepository
@@ -391,6 +394,10 @@ $wsMessenger->useKinds($appChats->kind(...));
 $appFiles = new \OpenCCK\App\Api\AppFiles();
 $appFileTickets = new \OpenCCK\App\Api\AppFileTickets();
 $wsMessenger->useRecorder(static function (string $chat, array $frame) use ($appHistory, $appFiles): void {
+    // spec: brief/client-app.md#чаты-клиентского-приложения — the history of a place of another messenger is its feed
+    if (!str_starts_with($chat, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX)) {
+        return;
+    }
     $appHistory->sent($chat, $frame);
     $appFiles->recorded($chat, $frame);
 });
@@ -398,6 +405,19 @@ $wsMessenger->useRecorder(static function (string $chat, array $frame) use ($app
 $groupGate->knowMention(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, '@agent');
 $groupGate->addressedAlways(static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $m->messenger === \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME
     && $appChats->answersEvery($m->chatId));
+// spec: brief/client-app.md#чаты-клиентского-приложения — the places of Telegram and Slack: their feed, its live events
+//      and messages of members sent there from the bot under the author line
+$appPlaces = new \OpenCCK\App\Api\AppPlaces(
+    $placeFeedRepository,
+    $messenger,
+    $wsMessenger,
+    $members,
+    $groupRepository,
+    static fn(string $fileId, int $max): ?string => $messenger->download($fileId, $max),
+    $logger,
+    \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_NAME') ?? 'Mercurius',
+);
+$placeFeed->useListener($appPlaces->fed(...));
 $deviceChat->useProtocol(new \OpenCCK\App\Api\AppProtocol(
     $appChats,
     $appHistory,
@@ -425,6 +445,7 @@ $deviceChat->useProtocol(new \OpenCCK\App\Api\AppProtocol(
     new \OpenCCK\App\Api\AppLayouts(new \OpenCCK\Infrastructure\Repository\PostgresAppLayoutRepository($db), $appChats, $logger),
     $appFiles,
     $appFileTickets,
+    $appPlaces,
 ));
 $appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $appChats, $members, $logger);
 foreach (['GET', 'PUT'] as $appFilesMethod) {

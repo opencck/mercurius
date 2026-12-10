@@ -62,6 +62,11 @@ final class InMemoryMemberRepository implements MemberRepository {
     }
 
     public function findByMessengerAccount(string $messenger, string $externalId): ?Member {
+        // as PostgresMemberRepository: a member writing into a place from the client app
+        $relayed = \OpenCCK\Domain\Messenger\RelayedSender::wsAccount($messenger, $externalId);
+        if ($relayed !== null) {
+            [$messenger, $externalId] = ['ws', $relayed];
+        }
         $id = $this->identities[$messenger . ':' . $externalId] ?? null;
         return $id === null ? null : $this->find($id);
     }

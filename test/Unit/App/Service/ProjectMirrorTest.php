@@ -88,6 +88,18 @@ final class ProjectMirrorTest extends AsyncTestCase {
         self::assertSame(['6', '7'], array_values(array_filter($this->messenger->threads, static fn(?string $t): bool => $t !== null)));
     }
 
+    /** spec: brief/client-app.md#чаты-клиентского-приложения — a member who wrote from the client app is mirrored as that member */
+    public function testWordsOfAMemberFromTheClientAppGoToTheOtherPlaces(): void {
+        $this->project('5', '6');
+        $boris = $this->members->createVisitor('telegram', '11', 'Борис');
+        $this->members->decideVisitor($boris->id, Role::user(), MemberStatus::Active);
+        $this->members->bindMessengerAccount($boris->id, 'ws', 'p' . $boris->id);
+
+        await($this->mirror->heard($this->said('привет', user: 'ws:p' . $boris->id)));
+
+        self::assertSame([['-100', sprintf(t('mirror.said'), 'Борис', 'Telegram, Тема 5', 'привет')]], $this->sent());
+    }
+
     public function testAFileGoesToTheOtherPlacesAsAFile(): void {
         // spec: brief/channels.md#поток-проекта-в-нескольких-местах — a file of a person reaches the other places itself
         $this->project('5', '6');

@@ -28,6 +28,22 @@ abstract class MemberStoreContract extends AsyncTestCase {
         self::assertNull($this->members->externalId($visitor->id, 'slack'));
     }
 
+    /** spec: brief/client-app.md#чаты-клиентского-приложения — a member writing into a place from the client app */
+    public function testAMemberOfTheClientAppIsFoundInAPlaceOfTelegramOrSlack(): void {
+        $member = $this->members->createVisitor('telegram', $this->externalId, 'Гость');
+        $this->members->bindMessengerAccount($member->id, 'ws', 'p' . $member->id);
+        $relayed = 'ws:p' . $member->id;
+
+        self::assertSame($member->id, $this->members->findByMessengerAccount('telegram', $relayed)?->id);
+        self::assertSame($member->id, $this->members->findByMessengerAccount('slack', $relayed)?->id);
+        self::assertNull($this->members->findByMessengerAccount('ws', $relayed), 'the ws channel has its own accounts');
+        self::assertNull($this->members->findByMessengerAccount('matrix', $relayed), 'only messengers whose ids cannot hold a colon');
+        foreach (['ws:p0' . $member->id, 'ws:p' . $member->id . 'x', 'WS:p' . $member->id, ' ws:p' . $member->id, 'ws:p' . $member->id . "
+"] as $forged) {
+            self::assertNull($this->members->findByMessengerAccount('telegram', $forged), $forged);
+        }
+    }
+
     public function testAnotherActivePersonBecomesAnAgentOwner(): void {
         $agentOwner = $this->members->ensureAgentOwner('telegram', 'owner-' . $this->externalId, 'Владелец');
         $next = $this->members->createVisitor('telegram', $this->externalId, 'Второй');

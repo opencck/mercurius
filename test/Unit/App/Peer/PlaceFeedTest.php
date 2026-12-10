@@ -127,4 +127,55 @@ final class PlaceFeedTest extends TestCase {
         self::assertSame(['task-1:out', 'task-1:in'], [$entries[2]->messageId, $entries[2]->replyTo]);
         self::assertStringNotContainsString(str_repeat('b', 90), $entries[2]->text);
     }
+
+    /**
+     * spec: brief/client-app.md#чаты-клиентского-приложения — a message of the client app is kept once, as the bot's
+     * message with the author line; the copy the agent gets from the member is not kept again
+     */
+    public function testAMessageOfTheClientAppIsKeptOnlyAsTheBotSentIt(): void {
+        $this->feed->sent('-100', '12', '9', "👤 Аня:
+
+привет", null);
+        $this->feed->heard(new IncomingMessage('telegram', '-100', 'ws:p3', null, 'Аня', 'привет', '9', null, false, new DateTimeImmutable(), 'x', '12', threadIsConversation: true));
+
+        $entries = $this->entries();
+        self::assertCount(1, $entries);
+        self::assertSame([PlaceFeedEntry::BOT, "👤 Аня:
+
+привет"], [$entries[0]->author, $entries[0]->text]);
+    }
+
+    /** spec: brief/client-app.md#чаты-клиентского-приложения — every new entry, edit and deletion is told to the listener */
+    public function testTheListenerHearsNewEntriesEditsAndDeletions(): void {
+        $heard = [];
+        $this->feed->useListener(static function (string $type, PlaceFeedEntry $entry) use (&$heard): void {
+            $heard[] = [$type, $entry->messageId, $entry->threadId, $entry->text];
+        });
+
+        $this->feed->heard(self::said('привет'));
+        $this->feed->sent('-100', '12', '9', 'Выполняю…', null);
+        $this->feed->edited('-100', '9', 'Готово');
+        $this->feed->sentFile('-100', '12', '10', 'a.png', "PNG", 'photo', null);
+        $this->feed->deleted('-100', '9');
+        $this->feed->deleted('-100', 'unknown');
+        $this->feed->sent('555', null, '11', 'не место', null);
+
+        self::assertSame([
+            ['message', '5', '12', 'привет'],
+            ['message', '9', '12', 'Выполняю…'],
+            ['edit', '9', '12', 'Готово'],
+            ['message', '10', '12', ''],
+            ['delete', '9', '12', 'Готово'],
+        ], $heard);
+    }
+
+    public function testAListenerThatFailsDoesNotStopTheFeed(): void {
+        $this->feed->useListener(static function (): void {
+            throw new \RuntimeException('down');
+        });
+
+        $this->feed->sent('-100', null, '9', 'ответ', null);
+
+        self::assertCount(1, $this->entries());
+    }
 }

@@ -50,7 +50,7 @@ final class SettingsCatalog {
         'MEDIA_AUDIO_AUTO_MINUTES' => '10',
         'MEDIA_TEXT_LIMIT' => '20000',
         'MEDIA_INBOX_DAYS' => '30',
-        'PLACE_FEED_DAYS' => '90',
+        'PLACE_FEED_DAYS' => '0',
         'HOME_MESSENGER' => '',
         'SLACK_REPLY_IN_THREAD' => '1',
         'MEMORY_NUDGE_TURNS' => '10',

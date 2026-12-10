@@ -36,6 +36,8 @@ final class InMemoryPlaceFeedRepositoryTest extends TestCase {
         $feed->edit('telegram', '-100', '5', 'Готово');
 
         self::assertSame('Готово', $feed->find($id)?->text);
+        self::assertSame($id, $feed->message('telegram', '-100', '5')?->id);
+        self::assertNull($feed->message('telegram', '-200', '5'));
         $feed->remove('telegram', '-100', '5');
         self::assertNull($feed->find($id));
     }

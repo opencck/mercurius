@@ -314,7 +314,7 @@ $placeFeed = new \OpenCCK\App\Peer\PlaceFeed(
 $messenger->useFeed($placeFeed);
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($placeFeed, $settingsService, $logger): void {
     try {
-        $placeFeed->prune(max(0, (int) ($settingsService->current('PLACE_FEED_DAYS') ?? '90')));
+        $placeFeed->prune(max(0, (int) ($settingsService->current('PLACE_FEED_DAYS') ?? '0')));
     } catch (\Throwable $e) {
         $logger->warning('The feed of places was not pruned', ['error' => $e->getMessage()]);
     }

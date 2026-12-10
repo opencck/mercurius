@@ -88,6 +88,13 @@ final class SettingsTest extends AsyncTestCase {
         }
     }
 
+    /** spec: brief/client-app.md#чаты-клиентского-приложения — the feed of places is the history of places in the client app */
+    public function testTheFeedOfPlacesIsKeptForEverByDefault(): void {
+        $defaults = (new \ReflectionClassConstant(\OpenCCK\App\Settings\SettingsCatalog::class, 'DEFAULTS'))->getValue();
+        self::assertIsArray($defaults);
+        self::assertSame('0', $defaults['PLACE_FEED_DAYS'] ?? null);
+    }
+
     public function testAValueThatWouldStopTheStartIsRefusedAndEmptyGoesBackToEnv(): void {
         try {
             $this->settings->set($this->agentOwner, 'AGENT_OWNER_TIMEZONE', 'Mars/Base');

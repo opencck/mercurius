@@ -28,6 +28,7 @@ use Psr\Log\LoggerInterface;
  *
  * spec: brief/client-app.md#устройство-протокола
  * spec: brief/client-app.md#файлы-клиентского-приложения — `files.upload` and `files.get` give a one-time address over HTTP
+ * spec: brief/client-app.md#чаты-клиентского-приложения — a place of Telegram or Slack is a chat here too (AppPlaces)
  * ref: references/hermes-agent/tui_gateway/contracts/events.py@e96221f:L49-L61 (gateway.ready) — the first answer
  *      names the capabilities and the replay epoch; here the client asks for it with `app.hello`, a device key lets it
  *      in, and the member and the rights are checked on every call (docs/notes/hermes-agent-ui.md, section 2)
@@ -85,6 +86,8 @@ final class AppProtocol {
         /** the files of the chats and their tickets; null — `files.*` is not served */
         private readonly ?AppFiles $files = null,
         private readonly ?AppFileTickets $tickets = null,
+        /** the places of other messengers; null — they are not served */
+        private readonly ?AppPlaces $places = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
@@ -268,12 +271,13 @@ final class AppProtocol {
     private function page(Member $m, int $deviceId, array $p): array {
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $chat = $this->readable($m, $p, 'history');
+        $place = $this->place($chat);
         $before = array_key_exists('before', $p) && $p['before'] !== null ? self::int($p, 'before', 1) : null;
         $limit = array_key_exists('limit', $p) ? self::int($p, 'limit', 1) : AppHistory::PAGE_MAX;
         if ($limit > AppHistory::PAGE_MAX) {
             throw new RpcError(sprintf('limit: 1 to %d', AppHistory::PAGE_MAX), self::INVALID_PARAMS);
         }
-        return $this->history->page($chat, $before, $limit);
+        return $place !== null && $this->places !== null ? $this->places->page($place, $before, $limit) : $this->history->page($chat, $before, $limit);
     }
 
     /**
@@ -290,6 +294,10 @@ final class AppProtocol {
         $clientId = self::string($p, 'clientId', 64);
         $text = array_key_exists('text', $p) ? self::string($p, 'text', AppMessage::TEXT_MAX * 4, true) : '';
         $this->writable($m, $chat, 'submit');
+        $place = $this->place($chat);
+        if ($place !== null && $this->places !== null) {
+            return $this->submitToPlace($m, $place, $clientId, $text, $p);
+        }
         $frame = ['type' => 'message', 'chat' => $chat, 'client_id' => $clientId, 'text' => $text];
         $uploads = [];
         if (array_key_exists('files', $p)) {
@@ -333,6 +341,61 @@ final class AppProtocol {
         }
         ($this->messages)($incoming);
         $this->history->heard($incoming);
+        return ['ack' => $incoming->messageId, 'duplicate' => false];
+    }
+
+    /**
+     * A message of a member into a place of another messenger: the bot sends it there under the author line, and the
+     * agent gets it as the member's message of that place. Its files are uploads of the member into the place.
+     *
+     * spec: brief/client-app.md#чаты-клиентского-приложения
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{ack: string, duplicate: bool}
+     */
+    private function submitToPlace(Member $m, \OpenCCK\Domain\Messenger\Place $place, string $clientId, string $text, array $p): array {
+        $places = $this->places ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        if (preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $clientId) !== 1) {
+            throw new RpcError('clientId: up to 64 of A-Z a-z 0-9 _ -', self::INVALID_PARAMS);
+        }
+        if (mb_strlen($text) > AppMessage::TEXT_MAX) {
+            throw new RpcError('text: too long', self::INVALID_PARAMS);
+        }
+        $known = $places->receipt($place, $m->id, $clientId);
+        if ($known === '') {
+            throw new RpcError('the message is being sent', self::LIMIT);
+        }
+        if ($known !== null) {
+            return ['ack' => $known, 'duplicate' => true];
+        }
+        $given = $p['files'] ?? [];
+        if (!is_array($given) || !array_is_list($given) || count($given) > AppMessage::FILES_MAX) {
+            throw new RpcError(sprintf('files: a list of at most %d', AppMessage::FILES_MAX), self::INVALID_PARAMS);
+        }
+        if (trim($text) === '' && $given === []) {
+            throw new RpcError('text or files', self::INVALID_PARAMS);
+        }
+        // every upload is checked before any is taken: a refused message leaves them usable
+        $uploads = $this->files;
+        $claimed = [];
+        /** @var mixed $file */
+        foreach ($given as $file) {
+            /** @var mixed $upload */
+            $upload = is_array($file) ? ($file['file'] ?? null) : null;
+            $id = is_string($upload) && $uploads !== null ? $uploads->claim($upload, $m->id, (string) $place) : null;
+            if (!is_string($upload) || $id === null || in_array($upload, array_column($claimed, 0), true)) {
+                throw new RpcError('files: uploads of this member and chat only', self::INVALID_PARAMS);
+            }
+            $claimed[] = [$upload, $id];
+        }
+        $files = [];
+        foreach ($claimed as [$upload, $id]) {
+            $taken = $this->messenger->takeUpload('p' . $m->id, $id) ?? throw new RpcError('files: not an upload of this member and chat', self::INVALID_PARAMS);
+            $this->spent($upload);
+            $files[] = $taken;
+        }
+        $incoming = $places->submit($m, $place, $clientId, $text, $files);
+        ($this->messages)($incoming);
         return ['ack' => $incoming->messageId, 'duplicate' => false];
     }
 
@@ -413,6 +476,15 @@ final class AppProtocol {
         $this->bound($deviceId, 'files', self::FILES_PER_MINUTE);
         $chat = $this->readable($m, $p, 'download');
         $file = self::string($p, 'file', 128);
+        // spec: brief/client-app.md#чаты-клиентского-приложения — a file of a place: the copy of the feed or the
+        //       messenger's, kept for the ticket like a file of an app chat
+        $place = $this->place($chat);
+        if ($place !== null && $this->places !== null && !$files->has($chat, $file)) {
+            $found = $this->places->file($place, $file);
+            if ($found !== null) {
+                $files->keep($chat, $file, $found['name'], $found['mime'], $found['bytes']);
+            }
+        }
         if (!$files->has($chat, $file)) {
             throw new RpcError('gone', self::NOT_FOUND);
         }
@@ -532,9 +604,24 @@ final class AppProtocol {
         return $chat;
     }
 
-    /** A chat id from a client as the journal may show it: one plain token, or a mark. */
+    /** A chat id from a client as the journal may show it: one plain token or a place, or a mark. */
     private static function loggable(string $chat): string {
-        return preg_match(self::CHAT_PATTERN, $chat) === 1 ? $chat : '?';
+        return preg_match(self::CHAT_PATTERN, $chat) === 1 || AppPlaces::parse($chat) !== null ? $chat : '?';
+    }
+
+    /** An upload went with a message: it is not named again. */
+    private function spent(string $upload): void {
+        $this->files?->used($upload);
+    }
+
+    /** The place of another messenger a chat id names; null — a chat of the messenger ws. */
+    private function place(string $chat): ?\OpenCCK\Domain\Messenger\Place {
+        $place = AppPlaces::parse($chat);
+        if ($place !== null && $this->places === null) {
+            // a server without places: such a chat looks missing
+            throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        }
+        return $place;
     }
 
     /**

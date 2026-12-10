@@ -58,6 +58,11 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         return $row === null ? null : self::entry($row);
     }
 
+    public function message(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry {
+        $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM place_feed WHERE messenger = ? AND chat_id = ? AND message_id = ?', [$messenger, $chatId, $messageId])->fetchRow();
+        return $row === null ? null : self::entry($row);
+    }
+
     public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
         $entries = [];
         $rows = $this->db->execute(

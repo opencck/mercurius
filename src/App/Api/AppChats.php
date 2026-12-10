@@ -13,6 +13,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Group\Group;
 use OpenCCK\Domain\Messenger\AppChat;
+use OpenCCK\Domain\Messenger\Place;
 use OpenCCK\Domain\Project\Project;
 use OpenCCK\Domain\Project\ProjectLevel;
 use OpenCCK\Domain\Repository\AppChatRepository;
@@ -32,11 +33,16 @@ use Psr\Log\LoggerInterface;
  * read-only. A chat the member may not see looks missing, and an inactive member sees none; every refusal is logged
  * with the member and the chat, never the title.
  *
+ * A place of Telegram or Slack bound to a project is a chat of the app too: any level in the project reads it, the
+ * level write or higher writes in it — access to the place, not membership in the group of the messenger.
+ *
  * spec: brief/client-app.md#чаты-клиентского-приложения
  */
 final class AppChats {
     /** the projects a member sees, as WsApiLists counts them */
     private const PROJECTS = 200;
+    /** the kind of a place of another messenger in the list of chats */
+    public const PLACE = 'place';
     /** the personal chat of a member in the messenger ws */
     private const PERSONAL = '/^ws:p([1-9][0-9]{0,17})$/D';
     /**
@@ -50,20 +56,32 @@ final class AppChats {
     private const INVISIBLE = '/[\p{Cf}\x{FFFC}\x{E0000}-\x{E007F}]/u';
     /** control characters, line and paragraph separators and every kind of space: one space each run */
     private const SPACES = '/[\p{Cc}\p{Z}\s]+/u';
+    /** how long the readers of a place are trusted for its live events, and of how many places they are kept */
+    private const READERS_SECONDS = 30;
+    private const READERS_KEPT = 1000;
 
+    /** @var array<string, array{list<string>, float}> the personal chats of the readers of a place, until */
+    private array $readers = [];
+    /** @var \Closure(): float */
+    private readonly \Closure $clock;
+
+    /** @param (\Closure(): float)|null $clock seconds, for the readers of places */
     public function __construct(
         private readonly AppChatRepository $chats,
         private readonly ProjectRepository $projects,
         private readonly GroupRepository $groups,
         private readonly MemberRepository $members,
         private readonly LoggerInterface $logger,
-    ) {}
+        ?\Closure $clock = null,
+    ) {
+        $this->clock = $clock ?? static fn(): float => microtime(true);
+    }
 
     /**
-     * The chats a member sees: their own private chats, the shared chats they are a member of, and the shared chats of
-     * the projects they have access to; archived ones too.
+     * The chats a member sees: their own private chats, the shared chats they are a member of, the shared chats of the
+     * projects they have access to, archived ones too, and the places of those projects in other messengers.
      *
-     * @return list<array{id: string, kind: string, project: ?int, title: string, mentionOnly: bool, archived: bool, lastMessageAt: ?string, canWrite: bool}>
+     * @return list<array<string, mixed>>
      */
     public function visible(Member $m): array {
         if ($m->status !== MemberStatus::Active) {
@@ -73,11 +91,32 @@ final class AppChats {
         foreach ([...$this->chats->ofMember($m->id), ...$this->chats->ofMember($m->id, true)] as $chat) {
             $seen[$chat->id] = $chat;
         }
+        $places = [];
         foreach ($this->projects->all(self::PROJECTS, $m->isAgentOwner() ? null : $m->id) as $project) {
             foreach ($this->chats->ofProject($project->id) as $chat) {
                 if ($chat->kind === AppChat::SHARED && !isset($seen[$chat->id])) {
                     $seen[$chat->id] = $chat;
                 }
+            }
+            // spec: brief/client-app.md#чаты-клиентского-приложения — the places of the project in Telegram and Slack
+            $level = $this->level($m, $project);
+            if ($level === null) {
+                continue;
+            }
+            foreach ($this->projects->placesOf($project->id) as $at) {
+                $place = new Place($at['messenger'], $at['chatId'], $at['threadId']);
+                if (AppPlaces::parse((string) $place) === null) {
+                    continue;
+                }
+                $places[] = [
+                    'id' => (string) $place,
+                    'kind' => self::PLACE,
+                    'messenger' => $place->messenger,
+                    'project' => $project->id,
+                    'title' => $this->placeTitle($place),
+                    'archived' => false,
+                    'canWrite' => $level->atLeast(ProjectLevel::Write),
+                ];
             }
         }
         $out = [];
@@ -93,7 +132,7 @@ final class AppChats {
                 'canWrite' => $this->writes($m, $chat),
             ];
         }
-        return $out;
+        return [...$out, ...$places];
     }
 
     /**
@@ -237,6 +276,10 @@ final class AppChats {
         if ($m->status !== MemberStatus::Active) {
             return false;
         }
+        $place = AppPlaces::parse($chatId);
+        if ($place !== null) {
+            return $this->placeLevel($m, $place) !== null;
+        }
         if (self::personal($chatId) !== null) {
             return self::personal($chatId) === $m->id;
         }
@@ -252,6 +295,10 @@ final class AppChats {
     public function canWrite(Member $m, string $chatId): bool {
         if ($m->status !== MemberStatus::Active) {
             return false;
+        }
+        $place = AppPlaces::parse($chatId);
+        if ($place !== null) {
+            return $this->placeLevel($m, $place)?->atLeast(ProjectLevel::Write) === true;
         }
         if (self::personal($chatId) !== null) {
             return self::personal($chatId) === $m->id;
@@ -269,6 +316,10 @@ final class AppChats {
     public function audience(string $chatId): ?array {
         if (self::personal($chatId) !== null) {
             return [$chatId];
+        }
+        $place = AppPlaces::parse($chatId);
+        if ($place !== null) {
+            return $this->placeReaders($place);
         }
         $chat = $this->chat($chatId);
         if ($chat === null) {
@@ -295,7 +346,8 @@ final class AppChats {
      * spec: brief/client-app.md#устройство-протокола
      */
     public function canStop(Member $m, string $chatId, ?int $askedBy): bool {
-        if (!$this->canRead($m, $chatId)) {
+        // a run in a place of another messenger is stopped there, not from the app
+        if (!$this->canRead($m, $chatId) || AppPlaces::parse($chatId) !== null) {
             return false;
         }
         $chat = self::personal($chatId) === null ? $this->chat($chatId) : null;
@@ -312,6 +364,66 @@ final class AppChats {
     /** A shared chat is a group; a private chat and anything else is private. */
     public function kind(string $chatId): ChatType {
         return $this->chat($chatId)?->kind === AppChat::SHARED ? ChatType::Group : ChatType::Private;
+    }
+
+    /**
+     * The level of a member in the project a place is bound to; null — no access, or the place is bound to none.
+     *
+     * spec: brief/client-app.md#чаты-клиентского-приложения
+     */
+    private function placeLevel(Member $m, Place $place): ?ProjectLevel {
+        $project = $this->projects->active($place->messenger, $place->chatId, $place->threadId);
+        return $project === null ? null : $this->level($m, $project);
+    }
+
+    private function placeTitle(Place $place): string {
+        $group = $this->groups->find($place->messenger, $place->chatId);
+        $title = $group === null || $group->title === '' ? $place->chatId : $group->title;
+        return $place->threadId === '' ? $title : $title . ' #' . $place->threadId;
+    }
+
+    /**
+     * The personal chats of the active members who read a place — the agent owners, the project owner and the members of
+     * its project — for its live events; read anew at most every READERS_SECONDS, so a member who lost the project
+     * stops getting them soon. Null — the place is bound to no project.
+     *
+     * @return ?list<string>
+     */
+    private function placeReaders(Place $place): ?array {
+        $key = (string) $place;
+        $now = ($this->clock)();
+        $known = $this->readers[$key] ?? null;
+        if ($known !== null && $known[1] > $now) {
+            return $known[0];
+        }
+        $project = $this->projects->active($place->messenger, $place->chatId, $place->threadId);
+        if ($project === null) {
+            unset($this->readers[$key]);
+            return null;
+        }
+        $ids = [];
+        foreach ($this->members->agentOwners() as $agentOwner) {
+            $ids[$agentOwner->id] = true;
+        }
+        if ($project->ownerId !== null) {
+            $ids[$project->ownerId] = true;
+        }
+        foreach ($this->projects->members($project->id) as $given) {
+            $ids[$given['memberId']] = true;
+        }
+        $addresses = [];
+        foreach (array_keys($ids) as $id) {
+            $member = $this->members->find($id);
+            if ($member !== null && $member->status === MemberStatus::Active && $this->level($member, $project) !== null) {
+                $addresses[] = WebsocketMessenger::PREFIX . 'p' . $id;
+            }
+        }
+        unset($this->readers[$key]);
+        $this->readers[$key] = [$addresses, $now + (float) self::READERS_SECONDS];
+        if (count($this->readers) > self::READERS_KEPT) {
+            unset($this->readers[array_key_first($this->readers)]);
+        }
+        return $addresses;
     }
 
     private function chat(string $chatId): ?AppChat {

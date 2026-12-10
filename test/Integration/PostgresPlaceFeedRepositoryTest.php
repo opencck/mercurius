@@ -38,6 +38,8 @@ final class PostgresPlaceFeedRepositoryTest extends AsyncTestCase {
         $feed->edit('telegram', $chat, '3', 'Готово');
         $feed->keep($page[1]->id, 0, "\x89PNG\x00");
         self::assertSame('Готово', $feed->find($page[1]->id)?->text);
+        self::assertSame($page[1]->id, $feed->message('telegram', $chat, '3')?->id);
+        self::assertNull($feed->message('telegram', $chat, 'nope'));
         self::assertSame("\x89PNG\x00", $feed->kept($page[1]->id, 0));
 
         $feed->remove('telegram', $chat, '3');

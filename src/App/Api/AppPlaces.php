@@ -1,0 +1,332 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Api;
+
+use Closure;
+use DateTimeImmutable;
+use DateTimeInterface;
+use Mercurius\Device\RpcError;
+use Mercurius\Messenger\ChatType;
+use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Messenger\Messenger;
+use Mercurius\Messenger\OutgoingMessage;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
+use Mercurius\Peer\A2a;
+use OpenCCK\App\Peer\A2aFeed;
+use OpenCCK\App\Service\PlaceKind;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Messenger\AppMessage;
+use OpenCCK\Domain\Messenger\Place;
+use OpenCCK\Domain\Messenger\RelayedSender;
+use OpenCCK\Domain\Peer\PlaceFeedEntry;
+use OpenCCK\Domain\Repository\GroupRepository;
+use OpenCCK\Domain\Repository\MemberRepository;
+use OpenCCK\Domain\Repository\PlaceFeedRepository;
+use Psr\Log\LoggerInterface;
+
+use function Mercurius\I18n\t;
+
+/**
+ * The places of Telegram and Slack in the client app: their address in the protocol, a page of their feed in the shape
+ * of the app history, the new entries of the feed as live events of the place, their files, and a message of a member
+ * sent into a place. Whether the member may read or write a place is AppChats' to say; this class is called only after.
+ *
+ * A message from the app goes into the place from the bot under the author line `👤 <name>:` — the path the bot takes
+ * for the messages of peers — and then reaches the agent as the member's own message of that place, from
+ * `ws:p<number>` (RelayedSender), so the gate of groups, the rights of a run, the mention rule and the mirror of the
+ * project apply as to any message there. The feed keeps it once, as the bot sent it.
+ *
+ * spec: brief/client-app.md#чаты-клиентского-приложения
+ * ref: references/hermes-agent/gateway/mirror.py@e96221f:L36-L72 (mirror_to_session) — text delivered to another
+ *      platform is added to that place's session as a user turn when it is not the agent speaking; here the
+ *      message is not a note in a transcript but a message of the member, taken by the place as any other
+ */
+final class AppPlaces {
+    /** the longest author name in the line before the text */
+    public const NAME_MAX = 64;
+    /** a file of a person the messenger gives, as PlaceFiles takes it */
+    public const FILE_MAX = A2a::FILE_MAX;
+    /** the messenger refused the message (the bot was removed, the chat is gone) */
+    public const REFUSED = -32010;
+    /** a chat id and a thread of a place as the protocol takes them: plain tokens of Telegram and Slack */
+    private const CHAT = '/^(?:[a-z]{1,16}:)?[A-Za-z0-9_.-]{1,64}$/D';
+    private const THREAD = '/^[A-Za-z0-9_.-]{1,64}$/D';
+    private const MESSENGER = '/^[a-z][a-z0-9_-]{0,31}$/D';
+    /** what an author name drops: format characters and the marks of markup of Telegram and Slack */
+    private const DROPPED = '/[\p{Cf}\x{FFFC}\x{E0000}-\x{E007F}*_~`<>|\[\]]/u';
+    private const SPACES = '/[\p{Cc}\p{Z}\s]+/u';
+
+    /** @var array<string, array{ack: ?string, at: int}> receipts by place, member and client id, the oldest first */
+    private array $repeats = [];
+    /** @var Closure(): int */
+    private readonly Closure $clock;
+
+    /**
+     * @param Messenger $messenger the messengers of the server: the bot sends into a place through it
+     * @param Closure(string, int): ?string $download a file of a messenger by its id, at most so many bytes
+     * @param (Closure(): int)|null $clock seconds, for forgetting old client ids
+     */
+    public function __construct(
+        private readonly PlaceFeedRepository $feed,
+        private readonly Messenger $messenger,
+        private readonly WebsocketMessenger $ws,
+        private readonly MemberRepository $members,
+        private readonly GroupRepository $groups,
+        private readonly Closure $download,
+        private readonly LoggerInterface $logger,
+        /** the name the bot's messages carry */
+        private readonly string $agentName = 'Mercurius',
+        ?Closure $clock = null,
+    ) {
+        $this->clock = $clock ?? static fn(): int => time();
+    }
+
+    /**
+     * A place of another messenger from its address in the protocol, `<messenger>:<chat>[#<thread>]`; null — not such an
+     * address (a chat of the messenger ws, an agent of the network or anything malformed).
+     */
+    public static function parse(string $chat): ?Place {
+        try {
+            $place = Place::parse($chat);
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+        if ($place->messenger === WebsocketMessenger::NAME || $place->messenger === A2aFeed::MESSENGER || preg_match(self::MESSENGER, $place->messenger) !== 1
+            || preg_match(self::CHAT, $place->chatId) !== 1 || ($place->threadId !== '' && preg_match(self::THREAD, $place->threadId) !== 1)) {
+            return null;
+        }
+        return (string) $place === $chat ? $place : null;
+    }
+
+    /** The title of a place in the list of chats: the name of its group and the topic, else the chat id. */
+    public function title(Place $place): string {
+        $group = $this->groups->find($place->messenger, $place->chatId);
+        $title = $group === null || $group->title === '' ? $place->chatId : $group->title;
+        return $place->threadId === '' ? $title : $title . ' #' . $place->threadId;
+    }
+
+    /**
+     * A page of the feed of a place in the shape of the app history: the newest entries before the entry `$before`, oldest
+     * first; `next` — the cursor of the older page, null when there is none. Bounded like a page of the app history.
+     *
+     * @return array{items: list<array<string, mixed>>, next: ?int}
+     */
+    public function page(Place $place, ?int $before, int $limit): array {
+        $limit = max(1, min(AppHistory::PAGE_MAX, $limit));
+        $entries = $this->feed->page($place->messenger, $place->chatId, self::feedThread($place), null, null, $before, $limit + 1);
+        $more = count($entries) > $limit;
+        $entries = array_reverse(array_slice($entries, -$limit));
+        $members = [];
+        $items = [];
+        $bytes = 64;
+        $oldest = null;
+        foreach ($entries as $entry) {
+            $item = $this->item($entry, $members);
+            $size = strlen((string) json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) + 1;
+            if ($items !== [] && $bytes + $size > AppHistory::PAGE_BYTES) {
+                $more = true;
+                break;
+            }
+            $items[] = $item;
+            $bytes += $size;
+            $oldest = $entry->id;
+        }
+        return ['items' => array_reverse($items), 'next' => $more ? $oldest : null];
+    }
+
+    /**
+     * A change of the feed as a live event of its place, for the members on line who read it: `message` with the item of
+     * the history, `edit` with the new text, `delete`. Chats of the messenger ws and of agents of the network are not
+     * places of the app.
+     */
+    public function fed(string $type, PlaceFeedEntry $entry): void {
+        if ($entry->messenger === WebsocketMessenger::NAME || $entry->messenger === A2aFeed::MESSENGER) {
+            return;
+        }
+        $chat = (string) self::placeOf($entry);
+        $members = [];
+        $frame = match ($type) {
+            'message' => ['type' => 'message'] + $this->item($entry, $members),
+            'edit' => ['type' => 'edit', 'id' => $entry->messageId, 'text' => $entry->text],
+            'delete' => ['type' => 'delete', 'id' => $entry->messageId],
+            default => null,
+        };
+        if ($frame === null) {
+            return;
+        }
+        try {
+            $this->ws->publish($chat, $frame);
+        } catch (\Throwable $e) {
+            $this->logger->warning('A change of a place was not told to the client app', ['messenger' => $entry->messenger, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * A file of an entry of a place, by the id the history gives it (`<entry>:<number>`): the copy the feed keeps, or the
+     * file of a person from the messenger; null — not of this place, or the messenger cannot give it.
+     *
+     * @return array{name: string, mime: ?string, bytes: string}|null
+     */
+    public function file(Place $place, string $fileId): ?array {
+        if (preg_match('/^([1-9][0-9]{0,17}):([0-9])$/D', $fileId, $m) !== 1) {
+            return null;
+        }
+        $entry = $this->feed->find((int) $m[1]);
+        if ($entry === null || !self::placeOf($entry)->equals($place)) {
+            return null;
+        }
+        $file = $entry->files[(int) $m[2]] ?? null;
+        if ($file === null) {
+            return null;
+        }
+        // ref: src/App/Peer/PlaceFiles.php (bytes) — a copy of the bot's file, else the person's file from the messenger
+        $bytes = $file['kept'] ? $this->feed->kept($entry->id, (int) $m[2]) : ($file['fileId'] === '' ? null : ($this->download)($file['fileId'], self::FILE_MAX));
+        return $bytes === null ? null : ['name' => $file['name'], 'mime' => $file['mime'], 'bytes' => $bytes];
+    }
+
+    /**
+     * The receipt a member already got for this client id in this place: null — none, '' — the message is being sent.
+     *
+     * spec: brief/client-app.md#досылка-и-квитанции — the key is the place, the member and the client's number
+     */
+    public function receipt(Place $place, int $memberId, string $clientId): ?string {
+        $seen = $this->repeats[self::key($place, $memberId, $clientId)] ?? null;
+        if ($seen === null || ($this->clock)() - $seen['at'] > WebsocketMessenger::REPEAT_TTL) {
+            return null;
+        }
+        return $seen['ack'] ?? '';
+    }
+
+    /**
+     * Sends a message of a member into a place from the bot under the author line, then its files; the message the agent
+     * gets as the member's message of that place. Whether the member may write there is the caller's check.
+     *
+     * @param list<array{name: string, mime: ?string, bytes: string}> $files
+     * @throws RpcError the messenger refused the message
+     */
+    public function submit(Member $m, Place $place, string $clientId, string $text, array $files): IncomingMessage {
+        $key = self::key($place, $m->id, $clientId);
+        $this->remember($key, null);
+        $thread = $place->threadId === '' ? null : $place->threadId;
+        $name = self::authorName($m);
+        try {
+            $sent = $this->messenger->send(new OutgoingMessage($place->chatId, sprintf(t('app.place.header'), $name) . $text, threadId: $thread));
+        } catch (\Throwable $e) {
+            $sent = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Unknown, $e->getMessage());
+        }
+        if (!$sent->success || $sent->messageId === null) {
+            unset($this->repeats[$key]);
+            $this->logger->notice('A message of the client app was not delivered to a place', ['member' => $m->id, 'messenger' => $place->messenger, 'error' => $sent->error]);
+            throw new RpcError(mb_substr($sent->error ?? 'the messenger refused it', 0, 500), self::REFUSED);
+        }
+        foreach ($files as $file) {
+            $attached = $this->messenger->sendFile($place->chatId, $file['name'], $file['bytes'], null, $thread);
+            if (!$attached->success) {
+                $this->logger->notice('A file of the client app was not delivered to a place', ['member' => $m->id, 'messenger' => $place->messenger, 'error' => $attached->error]);
+            }
+        }
+        $this->remember($key, $sent->messageId);
+        $group = $this->groups->find($place->messenger, $place->chatId);
+        // a root message of a Slack channel opens its own thread, as the adapter makes it
+        $slackRoot = $thread === null && $place->messenger === 'slack';
+        return new IncomingMessage(
+            $place->messenger,
+            $place->chatId,
+            RelayedSender::of($m->id),
+            null,
+            $name,
+            $text,
+            $sent->messageId,
+            null,
+            false,
+            new DateTimeImmutable(),
+            'app:' . $sent->messageId . ':' . bin2hex(random_bytes(4)),
+            $slackRoot ? $sent->messageId : $thread,
+            chatKind: ChatType::Group,
+            chatTitle: $group?->title,
+            isForum: $group !== null && $group->forum,
+            threadIsConversation: $thread !== null || $slackRoot,
+        );
+    }
+
+    /**
+     * The name of a member in the author line: one line of at most NAME_MAX characters, without control or format
+     * characters and without the marks of markup, so it can neither fake another line nor format the message.
+     */
+    public static function authorName(Member $m): string {
+        $name = preg_replace(self::DROPPED, '', $m->displayName ?? '');
+        $name = $name === null ? '' : (preg_replace(self::SPACES, ' ', $name) ?? '');
+        $name = trim(mb_substr(trim($name), 0, self::NAME_MAX));
+        return $name === '' ? '#' . $m->id : $name;
+    }
+
+    /**
+     * @param array<string, ?int> $members members already looked up by the id of the messenger
+     * @return array<string, mixed>
+     */
+    private function item(PlaceFeedEntry $entry, array &$members): array {
+        $member = null;
+        if ($entry->author === PlaceFeedEntry::PERSON && $entry->userId !== '') {
+            if (!array_key_exists($entry->userId, $members)) {
+                $found = $this->members->findByMessengerAccount($entry->messenger, $entry->userId);
+                $members[$entry->userId] = $found !== null && $found->status === MemberStatus::Active ? $found->id : null;
+            }
+            $member = $members[$entry->userId];
+        }
+        $files = [];
+        foreach ($entry->files as $no => $file) {
+            $files[] = ['name' => $file['name'], 'mime' => $file['mime'], 'size' => max(0, $file['size'] ?? 0), 'file' => $entry->id . ':' . $no];
+        }
+        return [
+            'id' => $entry->messageId,
+            'entry' => $entry->id,
+            'author' => $entry->author === PlaceFeedEntry::BOT ? AppMessage::BOT : AppMessage::PERSON,
+            'member' => $member,
+            'name' => $entry->author === PlaceFeedEntry::BOT ? $this->agentName : $entry->name,
+            'text' => $entry->text,
+            'replyTo' => $entry->replyTo,
+            'buttons' => [],
+            'files' => $files,
+            'at' => $entry->at->format(DateTimeInterface::ATOM),
+            'editedAt' => null,
+        ];
+    }
+
+    /**
+     * The place an entry of the feed belongs to: its thread when threads of its chat are places of their own (a forum
+     * topic), else the chat — a thread of a Slack channel or a reply chain is the channel.
+     *
+     * spec: brief/channels.md#slack-каналы-и-треды — a project is bound to a channel of Slack as a whole
+     */
+    private static function placeOf(PlaceFeedEntry $entry): Place {
+        return new Place($entry->messenger, $entry->chatId, PlaceKind::placeThread($entry->chatId, $entry->threadId));
+    }
+
+    /** The thread of the feed a place reads: its own, or every thread of a chat whose threads are not places. */
+    private static function feedThread(Place $place): string {
+        if ($place->threadId !== '' || PlaceKind::placeThread($place->chatId, '1') !== '') {
+            return $place->threadId;
+        }
+        return '*';
+    }
+
+    private static function key(Place $place, int $memberId, string $clientId): string {
+        return (string) $place . "\0" . $memberId . "\0" . $clientId;
+    }
+
+    /** Remembers a receipt (null — being sent); entries older than a day and those over the limit are forgotten. */
+    private function remember(string $key, ?string $ack): void {
+        $now = ($this->clock)();
+        while (($old = array_key_first($this->repeats)) !== null && $now - $this->repeats[$old]['at'] > WebsocketMessenger::REPEAT_TTL) {
+            unset($this->repeats[$old]);
+        }
+        unset($this->repeats[$key]);
+        $this->repeats[$key] = ['ack' => $ack, 'at' => $now];
+        if (count($this->repeats) > WebsocketMessenger::REPEATS_MAX) {
+            unset($this->repeats[array_key_first($this->repeats)]);
+        }
+    }
+}

@@ -59,6 +59,10 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
         return $this->entries[$id] ?? null;
     }
 
+    public function message(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry {
+        return $this->of($messenger, $chatId, $messageId);
+    }
+
     public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
         $found = array_filter($this->entries, static fn(PlaceFeedEntry $e): bool => $e->messenger === $messenger && $e->chatId === $chatId && ($threadId === '*' || $e->threadId === $threadId)
             && ($since === null || $e->at >= $since) && ($until === null || $e->at <= $until) && ($beforeId === null || $e->id < $beforeId));
