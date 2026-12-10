@@ -10,6 +10,8 @@ use Mercurius\Device\LinkParams;
 use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use Mercurius\Messenger\Websocket\Connection;
+use OpenCCK\App\Api\AppProtocol;
+use OpenCCK\App\Api\DeviceOutbox;
 use OpenCCK\App\Api\WsApiGateway;
 use OpenCCK\App\Api\WsApiSession;
 use OpenCCK\Domain\Entity\MemberStatus;
@@ -25,7 +27,12 @@ use WeakMap;
  * device sends its frames with the request `chat.send`. Same member, same rights, same private chat. Every frame
  * of the device checks that the device is still active and its member too.
  *
+ * The client app speaks the protocol of the app over the same session: any other method goes to AppProtocol, and
+ * after `app.hello` the frames of the agent come as `chat.event` through the device's outbox, which joins the deltas
+ * of a stream and closes a device that does not read.
+ *
  * spec: brief/connections.md#вход-клиента-без-мессенджеров
+ * spec: brief/client-app.md#протокол-клиентского-приложения
  */
 final class DeviceChat {
     /** methods of the chat role: `chat.send` (device → server), `chat.frame` (server → device) */
@@ -36,7 +43,10 @@ final class DeviceChat {
 
     /** @var WeakMap<Session, WsApiSession> */
     private WeakMap $open;
+    /** @var WeakMap<Session, array{DeviceOutbox, int}> devices that said hello: their outbox and their key in the protocol */
+    private WeakMap $app;
     private ?WsApiGateway $gateway = null;
+    private ?AppProtocol $protocol = null;
 
     public function __construct(
         private readonly MemberRepository $members,
@@ -46,6 +56,14 @@ final class DeviceChat {
         /** @var WeakMap<Session, WsApiSession> $open */
         $open = new WeakMap();
         $this->open = $open;
+        /** @var WeakMap<Session, array{DeviceOutbox, int}> $app */
+        $app = new WeakMap();
+        $this->app = $app;
+    }
+
+    /** The protocol of the client app; until it is given only the frames of the WebSocket API are served. */
+    public function useProtocol(AppProtocol $protocol): void {
+        $this->protocol = $protocol;
     }
 
     /** The gateway is made after the entrance; until then desktop clients are not served. */
@@ -57,7 +75,7 @@ final class DeviceChat {
     public function handler(Machine $device): Closure {
         return function (string $method, mixed $params, Session $session) use ($device): mixed {
             if ($method !== self::SEND) {
-                throw new MethodNotFound();
+                return $this->app($device, $method, $params, $session);
             }
             $api = $this->open[$session] ?? null;
             $gateway = $this->gateway;
@@ -81,16 +99,50 @@ final class DeviceChat {
         if ($gateway === null || $member === null || $member->status !== MemberStatus::Active || !$this->alive($device->id)) {
             return false;
         }
-        $this->open[$session] = $gateway->open($member, self::connection($session), 0, $session->close(...));
+        $this->open[$session] = $gateway->open($member, self::connection($session, fn(): ?DeviceOutbox => $this->outbox($session)), 0, $session->close(...));
         return true;
     }
 
     public function close(Session $session): void {
+        $app = $this->app[$session] ?? null;
+        if ($app !== null) {
+            unset($this->app[$session]);
+            $app[0]->close();
+            $this->protocol?->detach($app[1]);
+        }
         $api = $this->open[$session] ?? null;
         if ($api !== null) {
             unset($this->open[$session]);
             $this->gateway?->close($api);
         }
+    }
+
+    /**
+     * A method of the protocol of the client app, checked like a frame: the device and its member are still active.
+     * The hello switches the frames of the agent to chat events.
+     */
+    private function app(Machine $device, string $method, mixed $params, Session $session): mixed {
+        $protocol = $this->protocol;
+        if ($protocol === null) {
+            throw new MethodNotFound();
+        }
+        $member = $this->alive($device->id) ? $this->members->find($device->memberId) : null;
+        if ($member === null || !isset($this->open[$session])) {
+            $this->logger->notice('Desktop client not heard', ['machine' => $device->id]);
+            $session->close();
+            throw new RpcError('this device is not let in', RpcError::SERVER);
+        }
+        if ($method === 'app.hello' && !isset($this->app[$session])) {
+            $outbox = new DeviceOutbox($session, logger: $this->logger);
+            $this->app[$session] = [$outbox, $protocol->attach($member->id, $outbox->notify(...))];
+        }
+        return $protocol->call($member, $device->id, $method, $params);
+    }
+
+    /** The outbox of a device that said hello; null — the device speaks only the frames of the WebSocket API. */
+    private function outbox(Session $session): ?DeviceOutbox {
+        $app = $this->app[$session] ?? null;
+        return $app === null ? null : $app[0];
     }
 
     private function alive(int $deviceId): bool {
@@ -101,12 +153,28 @@ final class DeviceChat {
         return $this->members->find($device->memberId)?->status === MemberStatus::Active;
     }
 
-    /** The WebSocket API's connection over the device session: each frame becomes one `chat.frame` notification. */
-    private static function connection(Session $session): Connection {
-        return new class($session) implements Connection {
-            public function __construct(private readonly Session $session) {}
+    /**
+     * The WebSocket API's connection over the device session: each frame becomes one `chat.frame` notification, or,
+     * once the device said hello, one `chat.event` through its outbox.
+     *
+     * @param Closure(): ?DeviceOutbox $outbox
+     */
+    private static function connection(Session $session, Closure $outbox): Connection {
+        return new class($session, $outbox) implements Connection {
+            /** @param Closure(): ?DeviceOutbox $outbox */
+            public function __construct(private readonly Session $session, private readonly Closure $outbox) {}
 
             public function send(string $frame): bool {
+                $app = ($this->outbox)();
+                if ($app !== null) {
+                    try {
+                        /** @var mixed $data */
+                        $data = json_decode($frame, true, 64, JSON_THROW_ON_ERROR);
+                    } catch (\JsonException) {
+                        return true;
+                    }
+                    return !is_array($data) || $app->send(AppProtocol::event($data));
+                }
                 try {
                     /** @var mixed $data */
                     $data = json_decode(strlen($frame) > DeviceChat::maxFrame() ? DeviceChat::cut($frame) : $frame, true, 64, JSON_THROW_ON_ERROR);

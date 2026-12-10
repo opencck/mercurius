@@ -157,6 +157,71 @@ final class DeviceChatTest extends AsyncTestCase {
         self::assertFalse($this->chat->open($device, $server));
     }
 
+    /** spec: brief/client-app.md#протокол-клиентского-приложения — after the hello frames come as chat events */
+    public function testAfterTheHelloTheAgentsFramesComeAsChatEvents(): void {
+        $this->useProtocol();
+        $device = $this->device();
+        [$server, $client] = $this->link($device);
+        $this->chat->open($device, $server);
+
+        $hello = $client->request('app.hello', []);
+        self::assertIsArray($hello);
+        self::assertSame(1, $hello['protocol'] ?? null);
+        $this->messenger->send(new OutgoingMessage('ws:p' . $this->agentOwner->id, 'hello from the agent'));
+        delay(0.05);
+
+        $event = $this->heard[0] ?? null;
+        self::assertNotNull($event);
+        self::assertSame('chat.event', $event[0]);
+        self::assertIsArray($event[1]);
+        self::assertSame(['ws:p' . $this->agentOwner->id, 1, 'message'], [$event[1]['chat'] ?? null, $event[1]['seq'] ?? null, $event[1]['type'] ?? null]);
+        $payload = $event[1]['payload'] ?? null;
+        self::assertIsArray($payload);
+        self::assertSame('hello from the agent', $payload['text'] ?? null);
+        // the old method keeps working
+        self::assertTrue($client->request('chat.send', ['type' => 'message', 'text' => 'hi']));
+        self::assertCount(1, $this->messages);
+    }
+
+    public function testAMethodOfTheProtocolOfARevokedDeviceIsNotServed(): void {
+        $this->useProtocol();
+        $device = $this->device();
+        [$server, $client] = $this->link($device);
+        $this->chat->open($device, $server);
+        $this->machines->setStatus($device->id, Machine::REVOKED);
+
+        try {
+            $client->request('chats.list', [], 1.0);
+            self::fail('a revoked device is answered');
+        } catch (RpcError|\Mercurius\Device\SessionClosed) {
+        }
+        self::assertTrue($server->isClosed());
+    }
+
+    public function testAnUnknownMethodOfTheProtocolIsMethodNotFound(): void {
+        $this->useProtocol();
+        $device = $this->device();
+        [$server, $client] = $this->link($device);
+        $this->chat->open($device, $server);
+
+        try {
+            $client->request('layout.get', ['project' => 1], 1.0);
+            self::fail('an unknown method is answered');
+        } catch (RpcError $e) {
+            self::assertSame(RpcError::METHOD_NOT_FOUND, $e->getCode());
+        }
+    }
+
+    private function useProtocol(): void {
+        $rows = new \OpenCCK\Test\Support\InMemoryAppChatRepository();
+        $chats = new \OpenCCK\App\Api\AppChats($rows, new \OpenCCK\Test\Support\InMemoryProjectRepository(), new \OpenCCK\Test\Support\InMemoryGroupRepository(), $this->members, new NullLogger());
+        $history = new \OpenCCK\App\Api\AppHistory(new \OpenCCK\Test\Support\InMemoryAppMessageRepository(), 'Mercurius', $rows);
+        $this->messenger->useAudience($chats->audience(...));
+        $this->chat->useProtocol(new \OpenCCK\App\Api\AppProtocol($chats, $history, $this->messenger, function (IncomingMessage $m): void {
+            $this->messages[] = $m;
+        }, new NullLogger()));
+    }
+
     public function testOnlyTheChatMethodIsServed(): void {
         $device = $this->device();
         [$server, $client] = $this->link($device);

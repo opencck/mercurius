@@ -278,6 +278,37 @@ final class AppChats {
         return array_map(static fn(int $id): string => WebsocketMessenger::PREFIX . 'p' . $id, $ids);
     }
 
+    /**
+     * Whether the agent answers every message of a chat: a shared chat is made for work with the agent, unless it
+     * answers on mention only; a private chat does not pass the gate of groups at all.
+     */
+    public function answersEvery(string $chatId): bool {
+        $chat = $this->chat($chatId);
+        return $chat !== null && $chat->kind === AppChat::SHARED && !$chat->mentionOnly;
+    }
+
+    /**
+     * Who stops the run of a chat the member reads: in their own personal or private chat — the member; in a shared
+     * chat — the member who asked (when the run tells who), the project owner and the agent owner, and the creator
+     * while it is not known who asked.
+     *
+     * spec: brief/client-app.md#протокол-клиентского-приложения
+     */
+    public function canStop(Member $m, string $chatId, ?int $askedBy): bool {
+        if (!$this->canRead($m, $chatId)) {
+            return false;
+        }
+        $chat = self::personal($chatId) === null ? $this->chat($chatId) : null;
+        if ($chat === null || $chat->kind === AppChat::PRIVATE) {
+            return true;
+        }
+        $project = $this->project($chat);
+        if ($m->isAgentOwner() || ($project !== null && $this->level($m, $project) === ProjectLevel::Owner)) {
+            return true;
+        }
+        return $askedBy !== null ? $askedBy === $m->id && $this->isMember($m, $chat) : $chat->creatorId === $m->id && $this->isMember($m, $chat);
+    }
+
     /** A shared chat is a group; a private chat and anything else is private. */
     public function kind(string $chatId): ChatType {
         return $this->chat($chatId)?->kind === AppChat::SHARED ? ChatType::Group : ChatType::Private;

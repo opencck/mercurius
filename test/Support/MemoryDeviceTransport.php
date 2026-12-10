@@ -30,7 +30,13 @@ final class MemoryDeviceTransport implements Transport {
         return [$a, $b];
     }
 
+    /** a transport whose peer stopped reading: sends wait for ever */
+    public bool $stuck = false;
+
     public function sendText(string $text): void {
+        if ($this->stuck) {
+            (new DeferredFuture())->getFuture()->await();
+        }
         $this->deliver([false, $text]);
     }
 

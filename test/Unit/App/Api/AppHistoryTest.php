@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Api;
+
+use DateTimeImmutable;
+use Mercurius\Messenger\Attachment;
+use Mercurius\Messenger\AttachmentKind;
+use Mercurius\Messenger\IncomingMessage;
+use OpenCCK\App\Api\AppHistory;
+use OpenCCK\Test\Support\InMemoryAppMessageRepository;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * spec: brief/client-app.md#протокол-клиентского-приложения — the history of chats of the messenger ws: the text whole,
+ *       buttons and files, pages from the newest
+ */
+final class AppHistoryTest extends TestCase {
+    private InMemoryAppMessageRepository $messages;
+    private AppHistory $history;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->messages = new InMemoryAppMessageRepository();
+        $this->history = new AppHistory($this->messages, 'Mercurius');
+    }
+
+    /** @param list<Attachment> $attachments */
+    private static function heard(string $chat, string $id, string $text, array $attachments = []): IncomingMessage {
+        return new IncomingMessage('ws', $chat, 'p7', null, 'Vera', $text, $id, null, false, new DateTimeImmutable(), 'ws:' . $id, attachments: $attachments);
+    }
+
+    public function testPageNewestFirstThenOlder(): void {
+        for ($i = 1; $i <= 150; $i++) {
+            $this->history->sent('ws:c1', ['type' => 'message', 'id' => 'm' . $i, 'text' => 'text ' . $i, 'buttons' => [], 'reply_to' => null, 'seq' => $i]);
+        }
+        $this->history->sent('ws:c2', ['type' => 'message', 'id' => 'm1', 'text' => 'another chat', 'buttons' => []]);
+
+        $first = $this->history->page('ws:c1', null, 100);
+        self::assertCount(100, $first['items']);
+        self::assertSame('text 51', $first['items'][0]['text'], 'a page reads oldest first');
+        self::assertSame('text 150', $first['items'][99]['text']);
+        self::assertNotNull($first['next']);
+
+        $second = $this->history->page('ws:c1', $first['next'], 100);
+        self::assertCount(50, $second['items']);
+        self::assertSame('text 1', $second['items'][0]['text']);
+        self::assertSame('text 50', $second['items'][49]['text']);
+        self::assertNull($second['next'], 'nothing older');
+    }
+
+    public function testEditAndDeleteChangeHistory(): void {
+        $this->history->sent('ws:c1', ['type' => 'message', 'id' => 'm1', 'text' => 'draft', 'buttons' => [[['text' => 'Yes', 'data' => 'y']]]]);
+        $this->history->sent('ws:c1', ['type' => 'message', 'id' => 'm2', 'text' => 'gone', 'buttons' => []]);
+
+        $this->history->sent('ws:c1', ['type' => 'edit', 'id' => 'm1', 'text' => 'final', 'buttons' => []]);
+        $this->history->sent('ws:c1', ['type' => 'delete', 'id' => 'm2']);
+        $this->history->sent('ws:c1', ['type' => 'edit', 'id' => 'm9', 'text' => 'unknown message', 'buttons' => []]);
+
+        $items = $this->history->page('ws:c1', null, 100)['items'];
+        self::assertCount(1, $items);
+        self::assertSame(['m1', 'final', [], 'bot', 'Mercurius'], [$items[0]['id'], $items[0]['text'], $items[0]['buttons'], $items[0]['author'], $items[0]['name']]);
+        self::assertNotNull($items[0]['editedAt']);
+    }
+
+    public function testTextKeptWhole(): void {
+        $long = str_repeat('я', 60000);
+        $this->history->heard(self::heard('ws:c1', 'c1', $long));
+
+        $items = $this->history->page('ws:c1', null, 10)['items'];
+        self::assertSame($long, $items[0]['text']);
+        self::assertSame(['person', 7, 'Vera'], [$items[0]['author'], $items[0]['member'], $items[0]['name']]);
+    }
+
+    public function testFilesKeepNameKindAndSizeNeverTheContent(): void {
+        $this->history->heard(self::heard('ws:c1', 'c1', '', [new Attachment(AttachmentKind::Photo, 'ws:f1', 'cat.png', 'image/png', 1234)]));
+        $this->history->sent('ws:c1', ['type' => 'file', 'id' => 'm2', 'kind' => 'document', 'name' => 'report.pdf', 'caption' => 'Отчёт', 'content_base64' => base64_encode('12345')]);
+
+        $items = $this->history->page('ws:c1', null, 10)['items'];
+        self::assertSame([['name' => 'cat.png', 'mime' => 'image/png', 'size' => 1234]], $items[0]['files']);
+        self::assertSame([['name' => 'report.pdf', 'mime' => null, 'size' => 5]], $items[1]['files']);
+        self::assertSame('Отчёт', $items[1]['text']);
+        self::assertStringNotContainsString('MTIzNDU', json_encode($items, JSON_THROW_ON_ERROR));
+    }
+
+    public function testTheEndOfAStreamIsTheBotMessageAndTheRestOfTheStreamIsNot(): void {
+        $this->history->sent('ws:c1', ['type' => 'stream.start', 'stream' => 'st1', 'text' => '']);
+        $this->history->sent('ws:c1', ['type' => 'stream.delta', 'stream' => 'st1', 'text' => 'Отв']);
+        $this->history->sent('ws:c1', ['type' => 'stream.step', 'stream' => 'st1', 'step' => 'c1', 'title' => 'search', 'state' => 'running']);
+        $this->history->sent('ws:c1', ['type' => 'status', 'status' => 'working']);
+        $this->history->sent('ws:c1', ['type' => 'stream.stop', 'stream' => 'st1', 'text' => 'Ответ', 'message' => 'm5']);
+        // a stream that did not become a message: the answer comes as messages
+        $this->history->sent('ws:c1', ['type' => 'stream.stop', 'stream' => 'st2', 'text' => '', 'message' => null]);
+
+        $items = $this->history->page('ws:c1', null, 10)['items'];
+        self::assertSame([['m5', 'Ответ', 'bot']], array_map(static fn(array $i): array => [$i['id'], $i['text'], $i['author']], $items));
+    }
+
+    public function testForgetDropsTheHistoryOfAChat(): void {
+        $this->history->sent('ws:c1', ['type' => 'message', 'id' => 'm1', 'text' => 'x', 'buttons' => []]);
+        $this->history->forget('ws:c1');
+
+        self::assertSame(['items' => [], 'next' => null], $this->history->page('ws:c1', null, 10));
+    }
+}

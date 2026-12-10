@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Api;
+
+use DateTimeImmutable;
+use DateTimeInterface;
+use Mercurius\Messenger\IncomingMessage;
+use OpenCCK\Domain\Messenger\AppChat;
+use OpenCCK\Domain\Messenger\AppMessage;
+use OpenCCK\Domain\Repository\AppChatRepository;
+use OpenCCK\Domain\Repository\AppMessageRepository;
+
+/**
+ * The history of the chats of the messenger ws for the client app. The bot side comes from the recorder of the
+ * adapter — every chat event once: a message, an edit, a deletion, a file and the end of a stream, which became the
+ * bot's message; the rest of a stream and the states are live only. The member side comes from the messages the
+ * protocol accepted. The text is kept whole up to a message of the channel; of a file only its name, type and size.
+ * A message of an app chat moves the chat up the list of chats.
+ *
+ * spec: brief/client-app.md#протокол-клиентского-приложения
+ * ref: references/hermes-agent/tui_gateway/contracts/canonical_stored_reads.py@e96221f:L15-L81 (session.transcript)
+ *      — a page of a stored conversation by a cursor, the newest page first and each next one older, rows oldest first
+ *      within a page; here the cursor is the number of the row, and a page has no tool rows: steps are live only
+ */
+final class AppHistory {
+    /** the largest page */
+    public const PAGE_MAX = 100;
+    /** rows and buttons of a row kept from a frame: a frame of the bot, still bounded */
+    private const BUTTON_ROWS = 20;
+    private const BUTTONS_IN_ROW = 20;
+    private const BUTTON_TEXT = 256;
+    private const BUTTON_DATA = 256;
+
+    public function __construct(
+        private readonly AppMessageRepository $messages,
+        /** the name the bot's messages carry */
+        private readonly string $agentName,
+        /** the app chats, to keep the time of their last message; null — not kept */
+        private readonly ?AppChatRepository $chats = null,
+    ) {}
+
+    /** A message of a member the protocol accepted. */
+    public function heard(IncomingMessage $message): void {
+        $files = [];
+        foreach (array_slice($message->attachments, 0, AppMessage::FILES_MAX) as $file) {
+            $files[] = ['name' => self::name($file->fileName), 'mime' => $file->mimeType === null ? null : mb_substr($file->mimeType, 0, 128), 'size' => max(0, $file->size ?? 0)];
+        }
+        $member = preg_match('/^p([1-9][0-9]{0,17})$/D', $message->userId, $m) === 1 ? (int) $m[1] : null;
+        $this->add(new AppMessage(
+            0,
+            $message->chatId,
+            $message->messageId,
+            AppMessage::PERSON,
+            $member,
+            self::name($message->displayName ?? $message->userName ?? $message->userId),
+            self::text($message->text),
+            $message->replyToMessageId,
+            [],
+            $files,
+            new DateTimeImmutable(),
+        ));
+    }
+
+    /**
+     * A chat event of the adapter, as the recorder passes it.
+     *
+     * @param array<string, mixed> $frame
+     */
+    public function sent(string $chatId, array $frame): void {
+        $id = self::str($frame, 'id');
+        switch ($frame['type'] ?? null) {
+            case 'message':
+                if ($id !== null) {
+                    $this->bot($chatId, $id, self::str($frame, 'text') ?? '', self::str($frame, 'reply_to'), self::buttons($frame['buttons'] ?? null), []);
+                }
+                return;
+            case 'file':
+                if ($id !== null) {
+                    $this->bot($chatId, $id, self::str($frame, 'caption') ?? '', null, [], [[
+                        'name' => self::name(self::str($frame, 'name') ?? 'file'),
+                        'mime' => null,
+                        'size' => self::decodedSize(self::str($frame, 'content_base64') ?? ''),
+                    ]]);
+                }
+                return;
+            case 'stream.stop':
+                // a stream that did not become a message (its answer comes as messages) leaves nothing
+                $message = self::str($frame, 'message');
+                $text = self::str($frame, 'text') ?? '';
+                if ($message !== null && $text !== '') {
+                    $this->bot($chatId, $message, $text, null, [], []);
+                }
+                return;
+            case 'edit':
+                if ($id !== null) {
+                    $this->edited($chatId, $id, self::str($frame, 'text') ?? '', self::buttons($frame['buttons'] ?? null));
+                }
+                return;
+            case 'delete':
+                if ($id !== null) {
+                    $this->deleted($chatId, $id);
+                }
+                return;
+        }
+    }
+
+    /** @param list<list<array{text: string, data: string}>> $buttons */
+    public function edited(string $chatId, string $messageId, string $text, array $buttons = []): void {
+        $this->messages->edit($chatId, $messageId, self::text($text), $buttons, new DateTimeImmutable());
+    }
+
+    public function deleted(string $chatId, string $messageId): void {
+        $this->messages->delete($chatId, $messageId);
+    }
+
+    /** The chat is deleted: its history goes with it. */
+    public function forget(string $chatId): void {
+        $this->messages->forget($chatId);
+    }
+
+    /**
+     * A page of the history: the newest messages older than the row `$before`, oldest first; `next` — the cursor of
+     * the page before it, null when there is none.
+     *
+     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int}>, at: string, editedAt: ?string}>, next: ?int}
+     */
+    public function page(string $chatId, ?int $before, int $limit): array {
+        $limit = max(1, min(self::PAGE_MAX, $limit));
+        $rows = $this->messages->page($chatId, $before, $limit + 1);
+        $more = count($rows) > $limit;
+        $rows = array_slice($rows, 0, $limit);
+        $items = [];
+        foreach (array_reverse($rows) as $m) {
+            $items[] = [
+                'id' => $m->messageId,
+                'author' => $m->author,
+                'member' => $m->memberId,
+                'name' => $m->name,
+                'text' => $m->text,
+                'replyTo' => $m->replyTo,
+                'buttons' => $m->buttons,
+                'files' => $m->files,
+                'at' => $m->at->format(DateTimeInterface::ATOM),
+                'editedAt' => $m->editedAt?->format(DateTimeInterface::ATOM),
+            ];
+        }
+        $oldest = $rows === [] ? null : $rows[count($rows) - 1];
+        return ['items' => $items, 'next' => $more && $oldest !== null ? $oldest->id : null];
+    }
+
+    /**
+     * @param list<list<array{text: string, data: string}>> $buttons
+     * @param list<array{name: string, mime: ?string, size: int}> $files
+     */
+    private function bot(string $chatId, string $messageId, string $text, ?string $replyTo, array $buttons, array $files): void {
+        $this->add(new AppMessage(0, $chatId, $messageId, AppMessage::BOT, null, self::name($this->agentName), self::text($text), $replyTo, $buttons, $files, new DateTimeImmutable()));
+    }
+
+    private function add(AppMessage $message): void {
+        $this->messages->add($message);
+        $chat = AppChat::idOf($message->chatId);
+        if ($chat !== null) {
+            $this->chats?->touch($chat, $message->at);
+        }
+    }
+
+    private static function text(string $text): string {
+        return mb_substr($text, 0, AppMessage::TEXT_MAX);
+    }
+
+    private static function name(string $name): string {
+        return mb_substr($name, 0, AppMessage::NAME_MAX);
+    }
+
+    /** The size of the bytes a base64 text holds, without decoding it. */
+    private static function decodedSize(string $base64): int {
+        $length = strlen($base64);
+        $padding = $length > 0 && $base64[$length - 1] === '=' ? ($length > 1 && $base64[$length - 2] === '=' ? 2 : 1) : 0;
+        return max(0, intdiv($length, 4) * 3 - $padding);
+    }
+
+    /** @return list<list<array{text: string, data: string}>> */
+    private static function buttons(mixed $rows): array {
+        if (!is_array($rows)) {
+            return [];
+        }
+        $out = [];
+        foreach (array_slice(array_values($rows), 0, self::BUTTON_ROWS) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $kept = [];
+            /** @var mixed $button */
+            foreach (array_slice(array_values($row), 0, self::BUTTONS_IN_ROW) as $button) {
+                /** @var mixed $text */
+                $text = is_array($button) ? ($button['text'] ?? null) : null;
+                /** @var mixed $data */
+                $data = is_array($button) ? ($button['data'] ?? null) : null;
+                if (is_string($text) && is_string($data)) {
+                    $kept[] = ['text' => mb_substr($text, 0, self::BUTTON_TEXT), 'data' => substr($data, 0, self::BUTTON_DATA)];
+                }
+            }
+            if ($kept !== []) {
+                $out[] = $kept;
+            }
+        }
+        return $out;
+    }
+
+    /** @param array<string, mixed> $frame */
+    private static function str(array $frame, string $key): ?string {
+        return isset($frame[$key]) && is_string($frame[$key]) ? $frame[$key] : null;
+    }
+}

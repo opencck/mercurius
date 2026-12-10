@@ -1,0 +1,437 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Api;
+
+use Closure;
+use DateTimeInterface;
+use InvalidArgumentException;
+use Mercurius\Device\LinkParams;
+use Mercurius\Device\MethodNotFound;
+use Mercurius\Device\RpcError;
+use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Messenger\Websocket\DuplicateMessage;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Messenger\AppChat;
+use OpenCCK\Domain\Messenger\AppMessage;
+use Psr\Log\LoggerInterface;
+
+/**
+ * The methods of the client app over the device entrance (a device of the type chat): who the member is and what the
+ * server can, the chats and what members do with them, the history, sending a message with a receipt, the replay of
+ * missed events and stopping a run. Every call is checked against the rights of the member now — AppChats is the only
+ * authority on them; a chat the member may not read looks missing. Creating and deleting chats, pages of the history
+ * and the replay are bounded per device. A method this server does not know is `-32601`, so an older client keeps
+ * working with a newer server.
+ *
+ * spec: brief/client-app.md#протокол-клиентского-приложения
+ * ref: references/hermes-agent/tui_gateway/contracts/events.py@e96221f:L49-L61 (gateway.ready) — the first answer
+ *      names the capabilities and the replay epoch; here the client asks for it with `app.hello`, a device key lets it
+ *      in, and the member and the rights are checked on every call (docs/notes/hermes-agent-ui.md, section 2)
+ */
+final class AppProtocol {
+    public const VERSION = 1;
+    public const INVALID_PARAMS = -32602;
+    public const FORBIDDEN = -32003;
+    public const NOT_FOUND = -32004;
+    public const LIMIT = RpcError::BUSY;
+    /** calls per device a minute: creating and deleting chats; pages of the history and the replay */
+    public const CHATS_PER_MINUTE = 30;
+    public const READS_PER_MINUTE = 120;
+    /** the devices whose calls are counted at once; the oldest is forgotten past it */
+    private const DEVICES_COUNTED = 10_000;
+    /** a file event larger than this goes without its content: files come over HTTP */
+    private const FILE_INLINE = 262_144;
+    /** an answer of the replay must fit one text of the device protocol */
+    private const REPLY_MAX = LinkParams::MAX_TEXT - 4096;
+    private const CHAT_PATTERN = '/^ws:[A-Za-z0-9_-]{1,64}$/D';
+
+    /** @var array<string, list<float>> times of the bounded calls by device and kind, the oldest first */
+    private array $calls = [];
+    /** @var array<int, array{int, Closure(string, mixed): bool}> who is told of changed chats: member and notifier */
+    private array $listeners = [];
+    private int $next = 1;
+    /** @var Closure(): float */
+    private readonly Closure $clock;
+
+    /**
+     * @param Closure(IncomingMessage): mixed $messages where an accepted message goes: the queue of the chat
+     * @param list<string> $messengers the messengers of this server, for the hello
+     * @param (Closure(Member, string): bool)|null $stop stops the run of a chat as /stop does; true when something ran
+     * @param (Closure(string): ?int)|null $askedBy the member who asked for the running request of a chat; null — not known
+     * @param (Closure(): float)|null $clock seconds, for the bounds per minute
+     */
+    public function __construct(
+        private readonly AppChats $chats,
+        private readonly AppHistory $history,
+        private readonly WebsocketMessenger $messenger,
+        private readonly Closure $messages,
+        private readonly LoggerInterface $logger,
+        private readonly array $messengers = [WebsocketMessenger::NAME],
+        private readonly ?Closure $stop = null,
+        private readonly ?Closure $askedBy = null,
+        ?Closure $clock = null,
+    ) {
+        $this->clock = $clock ?? static fn(): float => microtime(true);
+    }
+
+    /**
+     * Tells a device of a member when one of the member's chats changes (`chats.changed {}`); the key forgets it.
+     *
+     * @param Closure(string, mixed): bool $notify
+     */
+    public function attach(int $memberId, Closure $notify): int {
+        $key = $this->next++;
+        $this->listeners[$key] = [$memberId, $notify];
+        return $key;
+    }
+
+    public function detach(int $key): void {
+        unset($this->listeners[$key]);
+    }
+
+    /**
+     * One call of a device of the member.
+     *
+     * @throws MethodNotFound a method this server does not know
+     * @throws RpcError a refusal: bad params, not found, forbidden, a bound
+     */
+    public function call(Member $m, int $deviceId, string $method, mixed $params): mixed {
+        $p = is_array($params) ? $params : [];
+        if ($params !== null && !is_array($params)) {
+            throw new RpcError('params: an object', self::INVALID_PARAMS);
+        }
+        try {
+            return match ($method) {
+                'app.hello' => $this->hello($m),
+                'chats.list' => $this->list($m, $p),
+                'chats.create' => $this->create($m, $deviceId, $p),
+                'chats.rename' => $this->manage($m, $p, fn(int $id) => $this->chats->rename($m, $id, self::string($p, 'title', AppChat::MAX_TITLE * 4, true))),
+                'chats.archive' => $this->manage($m, $p, fn(int $id) => $this->chats->archive($m, $id, self::bool($p, 'archived', true))),
+                'chats.delete' => $this->delete($m, $deviceId, $p),
+                'chats.invite' => $this->manage($m, $p, fn(int $id) => $this->chats->invite($m, $id, self::int($p, 'member', 1))),
+                'chats.join' => $this->manage($m, $p, fn(int $id) => $this->chats->join($m, $id)),
+                'chats.leave' => $this->manage($m, $p, fn(int $id) => $this->chats->leave($m, $id)),
+                'chats.mentionOnly' => $this->manage($m, $p, fn(int $id) => $this->chats->setMentionOnly($m, $id, self::bool($p, 'on', true))),
+                'chat.history' => $this->page($m, $deviceId, $p),
+                'chat.submit' => $this->submit($m, $p),
+                'chat.since' => $this->since($m, $deviceId, $p),
+                'chat.stop' => $this->stopRun($m, $p),
+                default => throw new MethodNotFound(),
+            };
+        } catch (AppChatError $e) {
+            throw new RpcError($e->reason, match ($e->reason) {
+                AppChatError::FORBIDDEN => self::FORBIDDEN,
+                AppChatError::LIMIT => self::LIMIT,
+                AppChatError::TITLE => self::INVALID_PARAMS,
+                default => self::NOT_FOUND,
+            });
+        }
+    }
+
+    /**
+     * A frame of the adapter as the event a device of the client app gets: `{chat, seq, type, payload}`; a receipt, an
+     * answer to a press and typing have no number. A file too big for one text of the protocol goes without its content.
+     *
+     * @param array<array-key, mixed> $frame
+     * @return array<string, mixed>
+     */
+    public static function event(array $frame): array {
+        /** @var mixed $chat */
+        $chat = $frame['chat'] ?? null;
+        /** @var mixed $seq */
+        $seq = $frame['seq'] ?? null;
+        /** @var mixed $type */
+        $type = $frame['type'] ?? null;
+        $payload = $frame;
+        unset($payload['chat'], $payload['seq'], $payload['type']);
+        /** @var mixed $content */
+        $content = $payload['content_base64'] ?? null;
+        if ($type === 'file' && is_string($content) && strlen($content) > self::FILE_INLINE) {
+            unset($payload['content_base64']);
+            $payload['too_big'] = true;
+        }
+        $event = ['chat' => is_string($chat) ? $chat : ''];
+        if (is_int($seq)) {
+            $event['seq'] = $seq;
+        }
+        $event['type'] = is_string($type) ? $type : '';
+        $event['payload'] = $payload === [] ? new \stdClass() : $payload;
+        return $event;
+    }
+
+    /** @return array<string, mixed> */
+    private function hello(Member $m): array {
+        return [
+            'protocol' => self::VERSION,
+            'epoch' => $this->messenger->epoch(),
+            'member' => ['id' => $m->id, 'name' => $m->displayName],
+            'messengers' => $this->messengers,
+            'limits' => ['text' => AppMessage::TEXT_MAX, 'files' => AppMessage::FILES_MAX, 'page' => AppHistory::PAGE_MAX, 'chats' => AppChat::MAX_OF_MEMBER],
+            'rights' => ['agentOwner' => $m->isAgentOwner()],
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array{items: list<array<string, mixed>>}
+     */
+    private function list(Member $m, array $p): array {
+        $archived = array_key_exists('archived', $p) ? self::bool($p, 'archived', false) : null;
+        $items = [];
+        foreach ($this->chats->visible($m) as $chat) {
+            if ($archived === null || $chat['archived'] === $archived) {
+                $items[] = $chat;
+            }
+        }
+        return ['items' => $items];
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function create(Member $m, int $deviceId, array $p): array {
+        $kind = self::string($p, 'kind', 16);
+        $project = array_key_exists('project', $p) && $p['project'] !== null ? self::int($p, 'project', 1) : null;
+        $title = self::string($p, 'title', AppChat::MAX_TITLE * 4, true);
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        $chat = $this->chats->create($m, $kind, $project, $title);
+        $this->changed($this->chats->audience($chat->place()) ?? []);
+        return [
+            'id' => $chat->place(),
+            'kind' => $chat->kind,
+            'project' => $chat->projectId,
+            'title' => $chat->title,
+            'mentionOnly' => $chat->mentionOnly,
+            'archived' => $chat->archivedAt !== null,
+            'lastMessageAt' => $chat->lastMessageAt?->format(DateTimeInterface::ATOM),
+            'canWrite' => $this->chats->canWrite($m, $chat->place()),
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array{ok: true}
+     */
+    private function delete(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        $result = $this->manage($m, $p, fn(int $id) => $this->chats->delete($m, $id));
+        $this->history->forget(self::string($p, 'chat', 80));
+        return $result;
+    }
+
+    /**
+     * An action on an app chat; those who were and those who are its members are told it changed. The audience is read
+     * anew on every event, so whoever left gets nothing more.
+     *
+     * @param array<array-key, mixed> $p
+     * @param Closure(int): void $action
+     * @return array{ok: true}
+     */
+    private function manage(Member $m, array $p, Closure $action): array {
+        $chat = self::string($p, 'chat', 80);
+        $id = AppChat::idOf($chat) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        $before = $this->chats->audience($chat) ?? [];
+        $action($id);
+        $this->changed([...$before, ...($this->chats->audience($chat) ?? [])]);
+        return ['ok' => true];
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function page(Member $m, int $deviceId, array $p): array {
+        $chat = $this->readable($m, $p, 'history');
+        $before = array_key_exists('before', $p) && $p['before'] !== null ? self::int($p, 'before', 1) : null;
+        $limit = array_key_exists('limit', $p) ? self::int($p, 'limit', 1) : AppHistory::PAGE_MAX;
+        if ($limit > AppHistory::PAGE_MAX) {
+            throw new RpcError(sprintf('limit: 1 to %d', AppHistory::PAGE_MAX), self::INVALID_PARAMS);
+        }
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        return $this->history->page($chat, $before, $limit);
+    }
+
+    /**
+     * A message of the member: the right to write first, then the adapter, which gives the receipt — so a receipt is
+     * never issued for a message that is then refused. A repeat with the same clientId gets the same receipt and runs
+     * nothing.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{ack: string, duplicate: bool}
+     */
+    private function submit(Member $m, array $p): array {
+        $chat = self::string($p, 'chat', 80);
+        $clientId = self::string($p, 'clientId', 64);
+        $text = array_key_exists('text', $p) ? self::string($p, 'text', AppMessage::TEXT_MAX * 4, true) : '';
+        if (!$this->chats->canWrite($m, $chat)) {
+            $reads = $this->chats->canRead($m, $chat);
+            $this->logger->notice('App chat refused', ['member' => $m->id, 'chat' => self::loggable($chat), 'action' => 'submit', 'reason' => $reads ? 'forbidden' : 'not_found']);
+            throw $reads ? new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN) : new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        }
+        $frame = ['type' => 'message', 'chat' => $chat, 'client_id' => $clientId, 'text' => $text];
+        if (array_key_exists('files', $p)) {
+            if (!is_array($p['files']) || !array_is_list($p['files']) || count($p['files']) > AppMessage::FILES_MAX) {
+                throw new RpcError(sprintf('files: a list of at most %d', AppMessage::FILES_MAX), self::INVALID_PARAMS);
+            }
+            $frame['files'] = $p['files'];
+        }
+        if (array_key_exists('replyTo', $p) && $p['replyTo'] !== null) {
+            $frame['reply_to'] = self::string($p, 'replyTo', 64);
+        }
+        $personal = WebsocketMessenger::PREFIX . 'p' . $m->id;
+        try {
+            $incoming = $this->messenger->receive($personal, 'p' . $m->id, $m->displayName, json_encode($frame, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        } catch (InvalidArgumentException | \JsonException $e) {
+            throw new RpcError($e->getMessage(), self::INVALID_PARAMS);
+        }
+        if ($incoming instanceof DuplicateMessage) {
+            return ['ack' => $incoming->ackId, 'duplicate' => true];
+        }
+        if (!$incoming instanceof IncomingMessage) {
+            throw new RpcError('a message is expected', self::INVALID_PARAMS);
+        }
+        $this->history->heard($incoming);
+        ($this->messages)($incoming);
+        return ['ack' => $incoming->messageId, 'duplicate' => false];
+    }
+
+    /**
+     * The events of a chat after `seq`; a snapshot is needed when they are gone, the server restarted or they would not
+     * fit one answer.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function since(Member $m, int $deviceId, array $p): array {
+        $chat = $this->readable($m, $p, 'since');
+        $seq = self::int($p, 'seq', 0);
+        $epoch = self::string($p, 'epoch', 128, true);
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $frames = $this->messenger->since($chat, $seq, $epoch);
+        if ($frames === null) {
+            return ['snapshot' => true];
+        }
+        $events = array_map(self::event(...), $frames);
+        try {
+            $bytes = strlen(json_encode($events, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+        } catch (\JsonException) {
+            return ['snapshot' => true];
+        }
+        return $bytes > self::REPLY_MAX ? ['snapshot' => true] : ['events' => $events];
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array{stopped: bool}
+     */
+    private function stopRun(Member $m, array $p): array {
+        $chat = $this->readable($m, $p, 'stop');
+        $askedBy = $this->askedBy === null ? null : ($this->askedBy)($chat);
+        if (!$this->chats->canStop($m, $chat, $askedBy)) {
+            $this->logger->notice('App chat refused', ['member' => $m->id, 'chat' => $chat, 'action' => 'stop', 'reason' => 'forbidden']);
+            throw new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN);
+        }
+        return ['stopped' => $this->stop !== null && ($this->stop)($m, $chat)];
+    }
+
+    /**
+     * The chat of the params, which the member reads; anything else looks missing.
+     *
+     * @param array<array-key, mixed> $p
+     */
+    private function readable(Member $m, array $p, string $action): string {
+        $chat = self::string($p, 'chat', 80);
+        if (!$this->chats->canRead($m, $chat)) {
+            $this->logger->notice('App chat refused', ['member' => $m->id, 'chat' => self::loggable($chat), 'action' => $action, 'reason' => 'not_found']);
+            throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        }
+        return $chat;
+    }
+
+    /** A chat id from a client as the journal may show it: one plain token, or a mark. */
+    private static function loggable(string $chat): string {
+        return preg_match(self::CHAT_PATTERN, $chat) === 1 ? $chat : '?';
+    }
+
+    /**
+     * Tells the devices of the given personal chats that their list of chats changed.
+     *
+     * @param list<string> $audience
+     */
+    private function changed(array $audience): void {
+        $members = [];
+        foreach ($audience as $chat) {
+            if (preg_match('/^ws:p([1-9][0-9]{0,17})$/D', $chat, $match) === 1) {
+                $members[(int) $match[1]] = true;
+            }
+        }
+        foreach ($this->listeners as $key => [$memberId, $notify]) {
+            if (isset($members[$memberId]) && !$notify('chats.changed', new \stdClass())) {
+                unset($this->listeners[$key]);
+            }
+        }
+    }
+
+    /**
+     * Counts a call of a device; past the bound in a minute — `-32005 too often`.
+     *
+     * @throws RpcError
+     */
+    private function bound(int $deviceId, string $kind, int $perMinute): void {
+        $now = ($this->clock)();
+        $key = $deviceId . ':' . $kind;
+        $recent = array_values(array_filter($this->calls[$key] ?? [], static fn(float $at): bool => $now - $at < 60.0));
+        if (count($recent) >= $perMinute) {
+            $this->calls[$key] = $recent;
+            throw new RpcError('too often', self::LIMIT);
+        }
+        unset($this->calls[$key]);
+        $recent[] = $now;
+        $this->calls[$key] = $recent;
+        if (count($this->calls) > self::DEVICES_COUNTED) {
+            unset($this->calls[array_key_first($this->calls)]);
+        }
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @throws RpcError
+     */
+    private static function string(array $p, string $key, int $maxBytes, bool $empty = false): string {
+        $value = $p[$key] ?? null;
+        if (!is_string($value) || strlen($value) > $maxBytes || (!$empty && $value === '')) {
+            throw new RpcError($key . ': a string', self::INVALID_PARAMS);
+        }
+        return $value;
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @throws RpcError
+     */
+    private static function int(array $p, string $key, int $min): int {
+        $value = $p[$key] ?? null;
+        if (!is_int($value) || $value < $min) {
+            throw new RpcError(sprintf('%s: a number from %d', $key, $min), self::INVALID_PARAMS);
+        }
+        return $value;
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @throws RpcError
+     */
+    private static function bool(array $p, string $key, bool $default): bool {
+        if (!array_key_exists($key, $p)) {
+            return $default;
+        }
+        if (!is_bool($p[$key])) {
+            throw new RpcError($key . ': true or false', self::INVALID_PARAMS);
+        }
+        return $p[$key];
+    }
+}
