@@ -11,6 +11,7 @@ use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\App\Agent\TakesOwnPresses;
 use OpenCCK\App\Service\AgentOwnerDirectory;
+use OpenCCK\App\Service\HomeMessenger;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -53,10 +54,39 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         }
     }
 
-    /** A new machine got in: the chat where it was asked for hears of it. */
+    private ?string $home = null;
+
+    /** The home messenger of the agent: news of a new device of the client app go there too. */
+    public function useHome(string $home): void {
+        $this->home = $home;
+    }
+
+    /**
+     * A new machine got in: the chat where it was asked for hears of it. A new device of the client app is also told to
+     * all the member's devices of the client app and to the member's messenger, with the button that revokes it: a
+     * sign-in someone tricked the member into is seen where the member looks.
+     *
+     * spec: brief/client-app.md#вход-в-клиентское-приложение
+     */
     public function enrolled(Machine $m): void {
         $text = sprintf(t($m->status === Machine::PENDING ? 'machine.waits' : 'machine.connected'), self::about($m), $m->fingerprint, $m->id);
         $this->news($m, $text);
+        if ($m->type !== Machine::TYPE_CHAT) {
+            return;
+        }
+        $told = [$m->chatId => true];
+        $more = ['ws:p' . $m->memberId];
+        foreach ([null, $this->home] as $messenger) {
+            if ($this->home !== null) {
+                $more[] = HomeMessenger::personChat($this->members, $m->memberId, $this->home, $messenger)[1] ?? null;
+            }
+        }
+        foreach ($more as $chat) {
+            if ($chat !== null && !isset($told[$chat])) {
+                $told[$chat] = true;
+                $this->news($m, $text, true, $chat);
+            }
+        }
     }
 
     public function ownPress(IncomingCallback $callback): bool {
@@ -124,9 +154,9 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         return $p->displayName ?? '#' . $memberId;
     }
 
-    private function news(Machine $m, string $text, bool $withButton = true): void {
+    private function news(Machine $m, string $text, bool $withButton = true, ?string $chat = null): void {
         $buttons = $withButton ? [[new Button(t('machine.disconnect'), sprintf('%s:%d:x', self::PREFIX, $m->id))]] : [];
-        $sent = $this->messenger->send(new OutgoingMessage($m->chatId, $text, threadId: $m->threadId, disableLinkPreview: true, buttons: $buttons));
+        $sent = $this->messenger->send(new OutgoingMessage($chat ?? $m->chatId, $text, threadId: $chat === null ? $m->threadId : null, disableLinkPreview: true, buttons: $buttons));
         if (!$sent->success) {
             $this->logger->warning('Machine news were not delivered', ['machine' => $m->id]);
         }

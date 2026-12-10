@@ -44,6 +44,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
 $machineRepository = new PostgresMachineRepository($db);
 $machineHub = new MachineHub();
 $machineCards = new MachineCards($machineRepository, $machineHub, $members, $messenger, $agentOwnerDirectory, $logger);
+// spec: brief/client-app.md#вход-в-клиентское-приложение — a new device of the client app is told in the messenger too
+$machineCards->useHome($homeMessenger);
 $machineCommands = new MachineCommands($machineRepository, $machineHub);
 $enrollCode = new EnrollCode($machineRepository);
 $linkParams = new \Mercurius\Device\LinkParams();

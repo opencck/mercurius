@@ -139,6 +139,24 @@ final class MachineCardsTest extends TestCase {
         self::assertSame(['ma:' . $m->id . ':x'], $data);
     }
 
+    /** spec: brief/client-app.md#вход-в-клиентское-приложение — a new device of the app is told everywhere the member looks */
+    public function testANewDeviceOfTheAppIsToldToAllDevicesAndTheMessengerOfItsMember(): void {
+        $this->cards->useHome('telegram');
+        $device = $this->machines->add($this->roman->id, null, 'web', Machine::TYPE_CHAT, 'SHA256:' . str_repeat('e', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::ACTIVE, 'bot-chat', null);
+
+        $this->cards->enrolled($device);
+
+        $chats = array_map(static fn(array $e): string => $e[1], array_values(array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send')));
+        self::assertSame(['bot-chat', 'ws:p' . $this->roman->id, '77'], $chats);
+    }
+
+    public function testAMachineIsToldOnlyWhereItWasAskedFor(): void {
+        $this->cards->useHome('telegram');
+        $this->cards->enrolled($this->machine(Machine::ACTIVE));
+
+        self::assertCount(1, $this->messenger->log);
+    }
+
     public function testTheWebAppIsNamedAsSuchAndNotAsADesktopClient(): void {
         $web = $this->machines->add($this->roman->id, null, 'web', Machine::TYPE_CHAT, 'SHA256:' . str_repeat('c', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::ACTIVE, 'ws:p2', null);
         $desktop = $this->machines->add($this->roman->id, null, 'pc', Machine::TYPE_CHAT, 'SHA256:' . str_repeat('d', 64), 'key', ['os' => 'linux', 'arch' => 'x64', 'host' => self::HOST, 'user' => 'roman'], Machine::ACTIVE, 'ws:p2', null);
