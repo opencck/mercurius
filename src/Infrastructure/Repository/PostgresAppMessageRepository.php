@@ -66,10 +66,36 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
 
     /** @param array<string, mixed> $row */
     private static function message(array $row): AppMessage {
-        /** @var list<list<array{text: string, data: string}>> $buttons */
-        $buttons = self::json($row, 'buttons');
-        /** @var list<array{name: string, mime: ?string, size: int}> $files */
-        $files = self::json($row, 'files');
+        // jsonb keeps the keys of an object in its own order: the rows and files are rebuilt in the order of the type
+        $buttons = [];
+        /** @var mixed $line */
+        foreach (self::json($row, 'buttons') as $line) {
+            $out = [];
+            /** @var mixed $button */
+            foreach (is_array($line) ? $line : [] as $button) {
+                /** @var mixed $text */
+                $text = is_array($button) ? ($button['text'] ?? null) : null;
+                /** @var mixed $data */
+                $data = is_array($button) ? ($button['data'] ?? null) : null;
+                if (is_string($text) && is_string($data)) {
+                    $out[] = ['text' => $text, 'data' => $data];
+                }
+            }
+            $buttons[] = $out;
+        }
+        $files = [];
+        /** @var mixed $file */
+        foreach (self::json($row, 'files') as $file) {
+            /** @var mixed $name */
+            $name = is_array($file) ? ($file['name'] ?? null) : null;
+            /** @var mixed $mime */
+            $mime = is_array($file) ? ($file['mime'] ?? null) : null;
+            /** @var mixed $size */
+            $size = is_array($file) ? ($file['size'] ?? null) : null;
+            if (is_string($name)) {
+                $files[] = ['name' => $name, 'mime' => is_string($mime) ? $mime : null, 'size' => is_int($size) ? $size : 0];
+            }
+        }
         return new AppMessage(
             self::int($row, 'id'),
             self::str($row, 'chat_id'),
