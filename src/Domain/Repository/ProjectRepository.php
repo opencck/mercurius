@@ -113,6 +113,14 @@ interface ProjectRepository {
     /** @param string $threadId the forum topic; '' — the chat itself */
     public function active(string $messenger, string $chatId, string $threadId = ''): ?Project;
 
+    /**
+     * The project a chat or a topic is bound to by its binding alone — never by the context of a conversation of a private
+     * chat, which `active()` takes first.
+     *
+     * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — who reads a place in the client app
+     */
+    public function boundTo(string $messenger, string $chatId, string $threadId = ''): ?Project;
+
     /** Binds the chat to a project; null unbinds it. */
     public function activate(string $messenger, string $chatId, ?int $projectId, string $threadId = ''): void;
 

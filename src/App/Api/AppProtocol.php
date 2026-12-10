@@ -28,7 +28,7 @@ use Psr\Log\LoggerInterface;
  *
  * spec: brief/client-app.md#устройство-протокола
  * spec: brief/client-app.md#файлы-клиентского-приложения — `files.upload` and `files.get` give a one-time address over HTTP
- * spec: brief/client-app.md#чаты-клиентского-приложения — a place of Telegram or Slack is a chat here too (AppPlaces)
+ * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a place of Telegram or Slack is a chat here too (AppPlaces)
  * ref: references/hermes-agent/tui_gateway/contracts/events.py@e96221f:L49-L61 (gateway.ready) — the first answer
  *      names the capabilities and the replay epoch; here the client asks for it with `app.hello`, a device key lets it
  *      in, and the member and the rights are checked on every call (docs/notes/hermes-agent-ui.md, section 2)
@@ -348,7 +348,7 @@ final class AppProtocol {
      * A message of a member into a place of another messenger: the bot sends it there under the author line, and the
      * agent gets it as the member's message of that place. Its files are uploads of the member into the place.
      *
-     * spec: brief/client-app.md#чаты-клиентского-приложения
+     * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении
      *
      * @param array<array-key, mixed> $p
      * @return array{ack: string, duplicate: bool}
@@ -388,12 +388,18 @@ final class AppProtocol {
             }
             $claimed[] = [$upload, $id];
         }
-        $files = [];
-        foreach ($claimed as [$upload, $id]) {
-            $taken = $this->messenger->takeUpload('p' . $m->id, $id) ?? throw new RpcError('files: not an upload of this member and chat', self::INVALID_PARAMS);
-            $this->spent($upload);
-            $files[] = $taken;
-        }
+        // the uploads are taken once the text went into the place: a refused message leaves them usable
+        $files = function () use ($claimed, $m): array {
+            $taken = [];
+            foreach ($claimed as [$upload, $id]) {
+                $file = $this->messenger->takeUpload('p' . $m->id, $id);
+                if ($file !== null) {
+                    $this->spent($upload);
+                    $taken[] = $file;
+                }
+            }
+            return $taken;
+        };
         $incoming = $places->submit($m, $place, $clientId, $text, $files);
         ($this->messages)($incoming);
         return ['ack' => $incoming->messageId, 'duplicate' => false];
@@ -476,7 +482,7 @@ final class AppProtocol {
         $this->bound($deviceId, 'files', self::FILES_PER_MINUTE);
         $chat = $this->readable($m, $p, 'download');
         $file = self::string($p, 'file', 128);
-        // spec: brief/client-app.md#чаты-клиентского-приложения — a file of a place: the copy of the feed or the
+        // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a file of a place: the copy of the feed or the
         //       messenger's, kept for the ticket like a file of an app chat
         $place = $this->place($chat);
         if ($place !== null && $this->places !== null && !$files->has($chat, $file)) {

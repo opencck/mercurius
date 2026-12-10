@@ -88,7 +88,7 @@ final class SettingsTest extends AsyncTestCase {
         }
     }
 
-    /** spec: brief/client-app.md#чаты-клиентского-приложения — the feed of places is the history of places in the client app */
+    /** spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the feed of places is the history of places in the client app */
     public function testTheFeedOfPlacesIsKeptForEverByDefault(): void {
         $defaults = (new \ReflectionClassConstant(\OpenCCK\App\Settings\SettingsCatalog::class, 'DEFAULTS'))->getValue();
         self::assertIsArray($defaults);

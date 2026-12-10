@@ -14,7 +14,6 @@ use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use Mercurius\Peer\A2a;
-use OpenCCK\App\Peer\A2aFeed;
 use OpenCCK\App\Service\PlaceKind;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
@@ -39,7 +38,7 @@ use function Mercurius\I18n\t;
  * `ws:p<number>` (RelayedSender), so the gate of groups, the rights of a run, the mention rule and the mirror of the
  * project apply as to any message there. The feed keeps it once, as the bot sent it.
  *
- * spec: brief/client-app.md#чаты-клиентского-приложения
+ * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении
  * ref: references/hermes-agent/gateway/mirror.py@e96221f:L36-L72 (mirror_to_session) — text delivered to another
  *      platform is added to that place's session as a user turn when it is not the agent speaking; here the
  *      message is not a note in a transcript but a message of the member, taken by the place as any other
@@ -51,16 +50,23 @@ final class AppPlaces {
     public const FILE_MAX = A2a::FILE_MAX;
     /** the messenger refused the message (the bot was removed, the chat is gone) */
     public const REFUSED = -32010;
+    /** messages from the app a place takes a minute, from all members together: the bot's own limits are per chat */
+    public const PER_MINUTE = 20;
+    /** the places whose messages are counted at once; the oldest is forgotten past it */
+    private const PLACES_COUNTED = 10_000;
+    /** the mark of the author line: a line of the text starting with it gets a dot before it */
+    private const MARK = '👤';
     /** a chat id and a thread of a place as the protocol takes them: plain tokens of Telegram and Slack */
     private const CHAT = '/^(?:[a-z]{1,16}:)?[A-Za-z0-9_.-]{1,64}$/D';
     private const THREAD = '/^[A-Za-z0-9_.-]{1,64}$/D';
-    private const MESSENGER = '/^[a-z][a-z0-9_-]{0,31}$/D';
     /** what an author name drops: format characters and the marks of markup of Telegram and Slack */
     private const DROPPED = '/[\p{Cf}\x{FFFC}\x{E0000}-\x{E007F}*_~`<>|\[\]]/u';
     private const SPACES = '/[\p{Cc}\p{Z}\s]+/u';
 
     /** @var array<string, array{ack: ?string, at: int}> receipts by place, member and client id, the oldest first */
     private array $repeats = [];
+    /** @var array<string, list<int>> times of the messages sent into a place, the oldest first */
+    private array $sends = [];
     /** @var Closure(): int */
     private readonly Closure $clock;
 
@@ -86,7 +92,8 @@ final class AppPlaces {
 
     /**
      * A place of another messenger from its address in the protocol, `<messenger>:<chat>[#<thread>]`; null — not such an
-     * address (a chat of the messenger ws, an agent of the network or anything malformed).
+     * address: a messenger other than Telegram and Slack (the messenger ws, an agent of the network), a private chat —
+     * never a place of the app, whatever project its conversation works in —, or anything malformed.
      */
     public static function parse(string $chat): ?Place {
         try {
@@ -94,8 +101,9 @@ final class AppPlaces {
         } catch (\InvalidArgumentException) {
             return null;
         }
-        if ($place->messenger === WebsocketMessenger::NAME || $place->messenger === A2aFeed::MESSENGER || preg_match(self::MESSENGER, $place->messenger) !== 1
-            || preg_match(self::CHAT, $place->chatId) !== 1 || ($place->threadId !== '' && preg_match(self::THREAD, $place->threadId) !== 1)) {
+        if (!in_array($place->messenger, RelayedSender::MESSENGERS, true)
+            || preg_match(self::CHAT, $place->chatId) !== 1 || ($place->threadId !== '' && preg_match(self::THREAD, $place->threadId) !== 1)
+            || !PlaceKind::shared($place->chatId)) {
             return null;
         }
         return (string) $place === $chat ? $place : null;
@@ -143,10 +151,10 @@ final class AppPlaces {
      * places of the app.
      */
     public function fed(string $type, PlaceFeedEntry $entry): void {
-        if ($entry->messenger === WebsocketMessenger::NAME || $entry->messenger === A2aFeed::MESSENGER) {
+        $chat = (string) self::placeOf($entry);
+        if (self::parse($chat) === null) {
             return;
         }
-        $chat = (string) self::placeOf($entry);
         $members = [];
         $frame = match ($type) {
             'message' => ['type' => 'message'] + $this->item($entry, $members),
@@ -201,19 +209,21 @@ final class AppPlaces {
     }
 
     /**
-     * Sends a message of a member into a place from the bot under the author line, then its files; the message the agent
-     * gets as the member's message of that place. Whether the member may write there is the caller's check.
+     * Sends a message of a member into a place from the bot under the author line, then its files — taken only once the
+     * text went, so a refused message leaves them usable; the message the agent gets as the member's message of that
+     * place. Whether the member may write there is the caller's check; the place takes PER_MINUTE messages a minute.
      *
-     * @param list<array{name: string, mime: ?string, bytes: string}> $files
-     * @throws RpcError the messenger refused the message
+     * @param Closure(): list<array{name: string, mime: ?string, bytes: string}> $files
+     * @throws RpcError the messenger refused the message, or the place took enough this minute
      */
-    public function submit(Member $m, Place $place, string $clientId, string $text, array $files): IncomingMessage {
+    public function submit(Member $m, Place $place, string $clientId, string $text, Closure $files): IncomingMessage {
+        $this->bound($place);
         $key = self::key($place, $m->id, $clientId);
         $this->remember($key, null);
         $thread = $place->threadId === '' ? null : $place->threadId;
         $name = self::authorName($m);
         try {
-            $sent = $this->messenger->send(new OutgoingMessage($place->chatId, sprintf(t('app.place.header'), $name) . $text, threadId: $thread));
+            $sent = $this->messenger->send(new OutgoingMessage($place->chatId, sprintf(t('app.place.header'), $name) . self::unmarked($text), threadId: $thread));
         } catch (\Throwable $e) {
             $sent = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Unknown, $e->getMessage());
         }
@@ -222,7 +232,7 @@ final class AppPlaces {
             $this->logger->notice('A message of the client app was not delivered to a place', ['member' => $m->id, 'messenger' => $place->messenger, 'error' => $sent->error]);
             throw new RpcError(mb_substr($sent->error ?? 'the messenger refused it', 0, 500), self::REFUSED);
         }
-        foreach ($files as $file) {
+        foreach ($files() as $file) {
             $attached = $this->messenger->sendFile($place->chatId, $file['name'], $file['bytes'], null, $thread);
             if (!$attached->success) {
                 $this->logger->notice('A file of the client app was not delivered to a place', ['member' => $m->id, 'messenger' => $place->messenger, 'error' => $attached->error]);
@@ -250,6 +260,36 @@ final class AppPlaces {
             isForum: $group !== null && $group->forum,
             threadIsConversation: $thread !== null || $slackRoot,
         );
+    }
+
+    /**
+     * A line of the text that starts with the mark of the author line gets a dot before the mark: only the line the bot
+     * puts first names the author.
+     */
+    public static function unmarked(string $text): string {
+        return preg_replace('/^([^\S\n]*)' . self::MARK . '/mu', '$1·' . self::MARK, $text) ?? $text;
+    }
+
+    /**
+     * Counts a message into a place; past PER_MINUTE in a minute from all members — `-32005 too often`.
+     *
+     * @throws RpcError
+     */
+    private function bound(Place $place): void {
+        $key = (string) $place;
+        $now = ($this->clock)();
+        $recent = array_values(array_filter($this->sends[$key] ?? [], static fn(int $at): bool => $now - $at < 60));
+        if (count($recent) >= self::PER_MINUTE) {
+            $this->sends[$key] = $recent;
+            $this->logger->notice('A place took enough messages of the client app this minute', ['messenger' => $place->messenger]);
+            throw new RpcError('too often', RpcError::BUSY);
+        }
+        unset($this->sends[$key]);
+        $recent[] = $now;
+        $this->sends[$key] = $recent;
+        if (count($this->sends) > self::PLACES_COUNTED) {
+            unset($this->sends[array_key_first($this->sends)]);
+        }
     }
 
     /**

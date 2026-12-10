@@ -129,7 +129,7 @@ final class PlaceFeedTest extends TestCase {
     }
 
     /**
-     * spec: brief/client-app.md#чаты-клиентского-приложения — a message of the client app is kept once, as the bot's
+     * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a message of the client app is kept once, as the bot's
      * message with the author line; the copy the agent gets from the member is not kept again
      */
     public function testAMessageOfTheClientAppIsKeptOnlyAsTheBotSentIt(): void {
@@ -145,7 +145,7 @@ final class PlaceFeedTest extends TestCase {
 привет"], [$entries[0]->author, $entries[0]->text]);
     }
 
-    /** spec: brief/client-app.md#чаты-клиентского-приложения — every new entry, edit and deletion is told to the listener */
+    /** spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — every new entry, edit and deletion is told to the listener */
     public function testTheListenerHearsNewEntriesEditsAndDeletions(): void {
         $heard = [];
         $this->feed->useListener(static function (string $type, PlaceFeedEntry $entry) use (&$heard): void {
@@ -167,6 +167,20 @@ final class PlaceFeedTest extends TestCase {
             ['message', '10', '12', ''],
             ['delete', '9', '12', 'Готово'],
         ], $heard);
+    }
+
+    /** spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the feed of a Slack channel has the bot's messages too */
+    public function testABotSendIntoASlackChannelLandsInItsFeed(): void {
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['ws' => 'ws:', 'slack' => 'slack:']);
+        try {
+            $feed = new PlaceFeed($this->repository, static fn(string $messenger, string $chatId): bool => $messenger === 'slack' && $chatId === 'slack:C1',
+                PlaceFeed::messengerOfChat(...), static fn(): DateTimeImmutable => new DateTimeImmutable());
+            $feed->sent('slack:C1', '1712.5', '1712.6', "👤 Аня:\n\nпривет", null);
+        } finally {
+            \OpenCCK\App\Service\HomeMessenger::usePrefixes([]);
+        }
+
+        self::assertSame([['slack', 'slack:C1', PlaceFeedEntry::BOT]], array_map(static fn(PlaceFeedEntry $e): array => [$e->messenger, $e->chatId, $e->author], $this->entries()));
     }
 
     public function testAListenerThatFailsDoesNotStopTheFeed(): void {

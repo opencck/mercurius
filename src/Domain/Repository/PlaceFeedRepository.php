@@ -16,11 +16,11 @@ interface PlaceFeedRepository {
     /** Keeps a message; the same message of the same chat again replaces it. Returns the number of its entry. */
     public function put(PlaceFeedEntry $entry): int;
 
-    /** The message was edited: its entry gets the new words. */
-    public function edit(string $messenger, string $chatId, string $messageId, string $text): void;
+    /** The message was edited: its entry gets the new words; the entry as it is now, null — not in the feed. */
+    public function edit(string $messenger, string $chatId, string $messageId, string $text): ?PlaceFeedEntry;
 
-    /** The message was deleted: its entry and its kept files go. */
-    public function remove(string $messenger, string $chatId, string $messageId): void;
+    /** The message was deleted: its entry and its kept files go; the entry that left, null — not in the feed. */
+    public function remove(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry;
 
     /** Keeps a copy of the file number $fileNo of an entry. */
     public function keep(int $entryId, int $fileNo, string $bytes): void;
@@ -28,9 +28,6 @@ interface PlaceFeedRepository {
     public function kept(int $entryId, int $fileNo): ?string;
 
     public function find(int $id): ?PlaceFeedEntry;
-
-    /** The entry of a message of a chat; null — not in the feed. */
-    public function message(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry;
 
     /**
      * The newest $limit entries of a place within the period (and before the entry $beforeId), oldest first; the thread

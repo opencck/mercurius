@@ -28,7 +28,7 @@ abstract class MemberStoreContract extends AsyncTestCase {
         self::assertNull($this->members->externalId($visitor->id, 'slack'));
     }
 
-    /** spec: brief/client-app.md#чаты-клиентского-приложения — a member writing into a place from the client app */
+    /** spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a member writing into a place from the client app */
     public function testAMemberOfTheClientAppIsFoundInAPlaceOfTelegramOrSlack(): void {
         $member = $this->members->createVisitor('telegram', $this->externalId, 'Гость');
         $this->members->bindMessengerAccount($member->id, 'ws', 'p' . $member->id);

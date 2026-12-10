@@ -203,6 +203,11 @@ final class PostgresProjectRepository implements ProjectRepository {
                 return self::project($row);
             }
         }
+        return $this->boundTo($messenger, $chatId, $threadId);
+    }
+
+    public function boundTo(string $messenger, string $chatId, string $threadId = ''): ?Project {
+        $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
         // owner_id too: without it a member's own project looked like the owner's and was hidden from them
         $row = $this->db->execute(
             'SELECT p.id, p.name, p.goal, p.status, p.brief, extract(epoch FROM p.updated_at)::bigint AS updated, p.owner_id, p.skill

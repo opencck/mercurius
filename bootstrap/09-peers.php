@@ -308,7 +308,7 @@ $placeFeedRepository = new \OpenCCK\Infrastructure\Repository\PostgresPlaceFeedR
 $placeFeed = new \OpenCCK\App\Peer\PlaceFeed(
     $placeFeedRepository,
     $isPlace,
-    static fn(string $chatId): string => str_starts_with($chatId, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX) ? \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME : $messenger->name(),
+    \OpenCCK\App\Peer\PlaceFeed::messengerOfChat(...),
     static fn(): DateTimeImmutable => new DateTimeImmutable(),
 );
 $messenger->useFeed($placeFeed);

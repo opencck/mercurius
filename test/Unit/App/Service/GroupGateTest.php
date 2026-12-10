@@ -405,7 +405,7 @@ final class GroupGateTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/client-app.md#чаты-клиентского-приложения — a member who writes into the group from the client app is
+     * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a member who writes into the group from the client app is
      * that member, not a visitor of the group
      */
     public function testAMemberWritingFromTheClientAppIsAnsweredAsThatMember(): void {

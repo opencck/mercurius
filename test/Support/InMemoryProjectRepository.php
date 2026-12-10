@@ -184,6 +184,11 @@ final class InMemoryProjectRepository implements ProjectRepository {
         if ($context !== null && preg_match('/^project:(\d+)$/', $context, $m) === 1 && isset($this->projects[(int) $m[1]])) {
             return $this->projects[(int) $m[1]];
         }
+        return $this->boundTo($messenger, $chatId, $threadId);
+    }
+
+    public function boundTo(string $messenger, string $chatId, string $threadId = ''): ?Project {
+        $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
         $id = $this->chats[$messenger . ':' . $chatId . ':' . $threadId] ?? null;
         return $id === null ? null : ($this->projects[$id] ?? null);
     }

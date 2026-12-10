@@ -51,7 +51,7 @@ final class PlaceFeed {
      * Told of every change of the feed of a place: `message` — a new entry (or a person's edit of theirs), `edit` — the
      * bot's edit, `delete` — the entry as it was before it left. A listener that fails never stops the feed.
      *
-     * spec: brief/client-app.md#чаты-клиентского-приложения — the live events of a place in the client app
+     * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the live events of a place in the client app
      *
      * @param Closure(string, PlaceFeedEntry): void $listener
      */
@@ -64,7 +64,7 @@ final class PlaceFeed {
         if (str_starts_with(ltrim($message->text), '/') || !$this->place($message->messenger, $message->chatId)) {
             return;
         }
-        // spec: brief/client-app.md#чаты-клиентского-приложения — a member's message from the client app is already in
+        // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a member's message from the client app is already in
         //       the feed as the bot sent it, with the author line; its copy for the agent is not kept again
         if (RelayedSender::wsAccount($message->messenger, $message->userId) !== null) {
             return;
@@ -149,20 +149,16 @@ final class PlaceFeed {
     public function edited(string $chatId, string $messageId, string $text): void {
         $messenger = ($this->messengerOf)($chatId);
         if ($this->place($messenger, $chatId)) {
-            $words = self::words($text);
-            $this->feed->edit($messenger, $chatId, $messageId, $words);
-            $entry = $this->listener === null ? null : $this->feed->message($messenger, $chatId, $messageId);
+            $entry = $this->feed->edit($messenger, $chatId, $messageId, self::words($text));
             if ($entry !== null) {
-                $this->tell('edit', $entry->withText($words));
+                $this->tell('edit', $entry);
             }
         }
     }
 
     /** The bot deleted a message (a secret, a status): it leaves the feed. */
     public function deleted(string $chatId, string $messageId): void {
-        $messenger = ($this->messengerOf)($chatId);
-        $entry = $this->listener === null ? null : $this->feed->message($messenger, $chatId, $messageId);
-        $this->feed->remove($messenger, $chatId, $messageId);
+        $entry = $this->feed->remove(($this->messengerOf)($chatId), $chatId, $messageId);
         if ($entry !== null) {
             $this->tell('delete', $entry);
         }
@@ -214,6 +210,16 @@ final class PlaceFeed {
         $mime = A2a::mediaType('', $name);
         $kind = str_starts_with($mime, 'image/') ? 'photo' : (str_starts_with($mime, 'audio/') ? 'audio' : (str_starts_with($mime, 'video/') ? 'video' : $kind));
         return ['kind' => $kind, 'name' => $name, 'mime' => $mime, 'size' => strlen($bytes), 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => strlen($bytes) <= self::FILE_MAX];
+    }
+
+    /**
+     * The messenger of a chat the bot sends to, by the prefixes of the routing channel (`slack:…` — Slack, `ws:…` — the
+     * messenger ws, a number — Telegram).
+     *
+     * spec: brief/network.md#чтение-мест-агентами — what the bot sends in a channel of Slack is in its feed too
+     */
+    public static function messengerOfChat(string $chatId): string {
+        return \OpenCCK\App\Service\HomeMessenger::messengerOfChat($chatId);
     }
 
     public function prune(int $days): void {

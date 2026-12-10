@@ -394,7 +394,7 @@ $wsMessenger->useKinds($appChats->kind(...));
 $appFiles = new \OpenCCK\App\Api\AppFiles();
 $appFileTickets = new \OpenCCK\App\Api\AppFileTickets();
 $wsMessenger->useRecorder(static function (string $chat, array $frame) use ($appHistory, $appFiles): void {
-    // spec: brief/client-app.md#чаты-клиентского-приложения — the history of a place of another messenger is its feed
+    // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the history of a place of another messenger is its feed
     if (!str_starts_with($chat, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX)) {
         return;
     }
@@ -405,7 +405,7 @@ $wsMessenger->useRecorder(static function (string $chat, array $frame) use ($app
 $groupGate->knowMention(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, '@agent');
 $groupGate->addressedAlways(static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $m->messenger === \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME
     && $appChats->answersEvery($m->chatId));
-// spec: brief/client-app.md#чаты-клиентского-приложения — the places of Telegram and Slack: their feed, its live events
+// spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the places of Telegram and Slack: their feed, its live events
 //      and messages of members sent there from the bot under the author line
 $appPlaces = new \OpenCCK\App\Api\AppPlaces(
     $placeFeedRepository,

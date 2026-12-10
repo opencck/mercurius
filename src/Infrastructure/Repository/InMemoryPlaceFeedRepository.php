@@ -31,18 +31,20 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
         return $id;
     }
 
-    public function edit(string $messenger, string $chatId, string $messageId, string $text): void {
+    public function edit(string $messenger, string $chatId, string $messageId, string $text): ?PlaceFeedEntry {
         $known = $this->of($messenger, $chatId, $messageId);
-        if ($known !== null) {
-            $this->entries[$known->id] = $known->withText($text);
+        if ($known === null) {
+            return null;
         }
+        return $this->entries[$known->id] = $known->withText($text);
     }
 
-    public function remove(string $messenger, string $chatId, string $messageId): void {
+    public function remove(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry {
         $known = $this->of($messenger, $chatId, $messageId);
         if ($known !== null) {
             $this->drop($known->id);
         }
+        return $known;
     }
 
     public function keep(int $entryId, int $fileNo, string $bytes): void {
@@ -57,10 +59,6 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
 
     public function find(int $id): ?PlaceFeedEntry {
         return $this->entries[$id] ?? null;
-    }
-
-    public function message(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry {
-        return $this->of($messenger, $chatId, $messageId);
     }
 
     public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {

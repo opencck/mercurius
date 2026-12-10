@@ -81,7 +81,7 @@ final class PostgresMemberRepository implements MemberRepository {
     }
 
     public function findByMessengerAccount(string $messenger, string $externalId): ?Member {
-        // spec: brief/client-app.md#чаты-клиентского-приложения — a member who wrote into a place from the client app is
+        // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a member who wrote into a place from the client app is
         //       the member of their ws account; the id cannot come from Telegram or Slack (see RelayedSender)
         $relayed = \OpenCCK\Domain\Messenger\RelayedSender::wsAccount($messenger, $externalId);
         if ($relayed !== null) {

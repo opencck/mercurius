@@ -10,7 +10,7 @@ namespace OpenCCK\Domain\Messenger;
  * the messenger ws. Such an id cannot come from outside: Telegram numbers its users and Slack names them `U…` (`W…`,
  * `B…` for bots), neither with a colon, so only this server makes it. Other messengers are not trusted with it.
  *
- * spec: brief/client-app.md#чаты-клиентского-приложения
+ * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении
  */
 final class RelayedSender {
     /** the messengers whose user ids never hold a colon */

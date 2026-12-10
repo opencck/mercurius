@@ -35,14 +35,13 @@ final class PostgresPlaceFeedRepositoryTest extends AsyncTestCase {
         self::assertCount(3, $feed->page('telegram', $chat, '7', null, null, null, 10), 'one thread is only its own');
         self::assertSame('777', $feed->page('telegram', $chat, '8', null, null, null, 1)[0]->userId);
 
-        $feed->edit('telegram', $chat, '3', 'Готово');
+        self::assertSame([$page[1]->id, 'Готово', '7'], [$feed->edit('telegram', $chat, '3', 'Готово')?->id, $feed->find($page[1]->id)?->text, $feed->find($page[1]->id)?->threadId]);
+        self::assertNull($feed->edit('telegram', $chat, 'nope', 'x'));
         $feed->keep($page[1]->id, 0, "\x89PNG\x00");
         self::assertSame('Готово', $feed->find($page[1]->id)?->text);
-        self::assertSame($page[1]->id, $feed->message('telegram', $chat, '3')?->id);
-        self::assertNull($feed->message('telegram', $chat, 'nope'));
         self::assertSame("\x89PNG\x00", $feed->kept($page[1]->id, 0));
 
-        $feed->remove('telegram', $chat, '3');
+        self::assertSame($page[1]->id, $feed->remove('telegram', $chat, '3')?->id);
         self::assertNull($feed->find($page[1]->id));
         self::assertNull($feed->kept($page[1]->id, 0));
         $db->execute('DELETE FROM place_feed WHERE chat_id = ?', [$chat]);

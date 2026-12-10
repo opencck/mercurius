@@ -98,7 +98,7 @@ final class AppChats {
                     $seen[$chat->id] = $chat;
                 }
             }
-            // spec: brief/client-app.md#чаты-клиентского-приложения — the places of the project in Telegram and Slack
+            // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the places of the project in Telegram and Slack
             $level = $this->level($m, $project);
             if ($level === null) {
                 continue;
@@ -367,12 +367,13 @@ final class AppChats {
     }
 
     /**
-     * The level of a member in the project a place is bound to; null — no access, or the place is bound to none.
+     * The level of a member in the project a place is bound to; null — no access, or the place is bound to none. Only the
+     * binding of the place counts: the project a private chat works in is no binding (and a private chat is no place).
      *
-     * spec: brief/client-app.md#чаты-клиентского-приложения
+     * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении
      */
     private function placeLevel(Member $m, Place $place): ?ProjectLevel {
-        $project = $this->projects->active($place->messenger, $place->chatId, $place->threadId);
+        $project = $this->projects->boundTo($place->messenger, $place->chatId, $place->threadId);
         return $project === null ? null : $this->level($m, $project);
     }
 
@@ -396,7 +397,7 @@ final class AppChats {
         if ($known !== null && $known[1] > $now) {
             return $known[0];
         }
-        $project = $this->projects->active($place->messenger, $place->chatId, $place->threadId);
+        $project = $this->projects->boundTo($place->messenger, $place->chatId, $place->threadId);
         if ($project === null) {
             unset($this->readers[$key]);
             return null;

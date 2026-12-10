@@ -88,7 +88,7 @@ final class ProjectMirrorTest extends AsyncTestCase {
         self::assertSame(['6', '7'], array_values(array_filter($this->messenger->threads, static fn(?string $t): bool => $t !== null)));
     }
 
-    /** spec: brief/client-app.md#чаты-клиентского-приложения — a member who wrote from the client app is mirrored as that member */
+    /** spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a member who wrote from the client app is mirrored as that member */
     public function testWordsOfAMemberFromTheClientAppGoToTheOtherPlaces(): void {
         $this->project('5', '6');
         $boris = $this->members->createVisitor('telegram', '11', 'Борис');

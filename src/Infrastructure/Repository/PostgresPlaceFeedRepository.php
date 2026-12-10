@@ -33,12 +33,15 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         return isset($row['id']) && is_int($row['id']) ? $row['id'] : 0;
     }
 
-    public function edit(string $messenger, string $chatId, string $messageId, string $text): void {
-        $this->db->execute('UPDATE place_feed SET text = ? WHERE messenger = ? AND chat_id = ? AND message_id = ?', [$text, $messenger, $chatId, $messageId]);
+    public function edit(string $messenger, string $chatId, string $messageId, string $text): ?PlaceFeedEntry {
+        // the entry comes back with the change: the live events of a place need no second query
+        $row = $this->db->execute('UPDATE place_feed SET text = ? WHERE messenger = ? AND chat_id = ? AND message_id = ? RETURNING ' . self::COLUMNS, [$text, $messenger, $chatId, $messageId])->fetchRow();
+        return $row === null ? null : self::entry($row);
     }
 
-    public function remove(string $messenger, string $chatId, string $messageId): void {
-        $this->db->execute('DELETE FROM place_feed WHERE messenger = ? AND chat_id = ? AND message_id = ?', [$messenger, $chatId, $messageId]);
+    public function remove(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry {
+        $row = $this->db->execute('DELETE FROM place_feed WHERE messenger = ? AND chat_id = ? AND message_id = ? RETURNING ' . self::COLUMNS, [$messenger, $chatId, $messageId])->fetchRow();
+        return $row === null ? null : self::entry($row);
     }
 
     public function keep(int $entryId, int $fileNo, string $bytes): void {
@@ -55,11 +58,6 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
 
     public function find(int $id): ?PlaceFeedEntry {
         $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM place_feed WHERE id = ?', [$id])->fetchRow();
-        return $row === null ? null : self::entry($row);
-    }
-
-    public function message(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry {
-        $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM place_feed WHERE messenger = ? AND chat_id = ? AND message_id = ?', [$messenger, $chatId, $messageId])->fetchRow();
         return $row === null ? null : self::entry($row);
     }
 

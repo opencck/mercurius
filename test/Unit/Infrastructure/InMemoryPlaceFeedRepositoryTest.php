@@ -33,13 +33,13 @@ final class InMemoryPlaceFeedRepositoryTest extends TestCase {
         $feed = new InMemoryPlaceFeedRepository();
         $id = $feed->put(self::entry('5', 'Выполняю…', '2026-12-04T10:00:00Z'));
         self::assertSame($id, $feed->put(self::entry('5', 'ещё раз', '2026-12-04T10:00:01Z')));
-        $feed->edit('telegram', '-100', '5', 'Готово');
+        self::assertSame('Готово', $feed->edit('telegram', '-100', '5', 'Готово')?->text, 'an edit gives the entry as it is now');
+        self::assertNull($feed->edit('telegram', '-200', '5', 'x'));
 
         self::assertSame('Готово', $feed->find($id)?->text);
-        self::assertSame($id, $feed->message('telegram', '-100', '5')?->id);
-        self::assertNull($feed->message('telegram', '-200', '5'));
-        $feed->remove('telegram', '-100', '5');
+        self::assertSame($id, $feed->remove('telegram', '-100', '5')?->id, 'a removal gives the entry that left');
         self::assertNull($feed->find($id));
+        self::assertNull($feed->remove('telegram', '-100', '5'));
     }
 
     public function testAKeptFileIsGivenBackAndGoesWithItsEntry(): void {
