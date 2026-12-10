@@ -36,6 +36,7 @@ final class PostgresMemberMerge implements MemberMerge {
         'shared_model_calls' => ['call_key'],
         'peer_posts' => ['message_id'],
         'a2a_tasks' => ['message_id'],
+        'app_chat_members' => ['chat_id'],
     ];
 
     /** columns that hold a member without a foreign key */
