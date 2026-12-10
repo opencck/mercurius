@@ -179,6 +179,8 @@ final class AppProtocol {
         try {
             return match ($method) {
                 'app.hello' => $this->hello($m),
+                // spec: brief/client-app.md#устройство-протокола — a browser cannot ping the socket, so it checks the link by a call
+                'app.ping' => [],
                 'chats.list' => $this->list($m, $p),
                 'chats.create' => $this->create($m, $deviceId, $p),
                 'chats.rename' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->rename($m, $id, self::string($p, 'title', AppChat::MAX_TITLE * 4, true))),

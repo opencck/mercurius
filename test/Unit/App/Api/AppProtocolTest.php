@@ -162,6 +162,10 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(['agentOwner' => true], $this->result($this->agentOwner, 'app.hello')['rights'] ?? null);
     }
 
+    public function testPingAnswersEmpty(): void {
+        self::assertSame([], $this->call($this->vera, 'app.ping'), 'the liveness check of a client that cannot ping the socket');
+    }
+
     public function testSubmitToOwnPrivateAndToAppChat(): void {
         $private = $this->create($this->vera, 'private', null);
         $shared = $this->create($this->vera, 'shared', $this->project->id);
