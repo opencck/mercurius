@@ -89,7 +89,10 @@ final class MessengerRunObserver implements RunObserver {
         if (!$this->silenceAllowed) {
             $this->working();
         }
-        if ($this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger && $this->threadId !== null) {
+        // spec: brief/client-app.md#протокол-клиентского-приложения — a chat of the messenger ws has no threads: the chat
+        //      itself is streamed; elsewhere a stream lives in a thread (Slack), so a chat without one is shown as before
+        $streamable = $this->threadId !== null || str_starts_with($this->chatId, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX);
+        if ($this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger && $streamable) {
             $this->stream = $this->messenger->startStream($this->chatId, $this->threadId, '');
             if ($this->stream !== null) {
                 $this->messageId = null;

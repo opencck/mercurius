@@ -309,12 +309,12 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertNotContains('Итог', $messenger->texts('send'));
     }
 
-    private static function longText(mixed $text): bool {
-        return is_string($text) && mb_strlen($text) > 9000;
-    }
-
-    /** spec: brief/channels.md#возможности-мессенджера — an answer in a chat of the WebSocket API is cut by its own limit */
-    public function testAWebsocketAnswerIsSplitByTheWebsocketLimit(): void {
+    /**
+     * A chat of the WebSocket API and the client app's routing to it.
+     *
+     * @return array{\Mercurius\Messenger\RoutingMessenger, object{frames: list<array<array-key, mixed>>}}
+     */
+    private static function websocket(): array {
         $ws = new \Mercurius\Messenger\Websocket\WebsocketMessenger();
         $client = new class implements \Mercurius\Messenger\Websocket\Connection {
             /** @var list<array<array-key, mixed>> */
@@ -327,13 +327,52 @@ final class MessengerRunObserverTest extends AsyncTestCase {
             }
         };
         $ws->attach('ws:p1', $client);
-        $routing = new \Mercurius\Messenger\RoutingMessenger(new FakeMessenger(), ['ws:' => $ws]);
+        return [new \Mercurius\Messenger\RoutingMessenger(new FakeMessenger(), ['ws:' => $ws]), $client];
+    }
+
+    /**
+     * spec: brief/client-app.md#протокол-клиентского-приложения — a chat of the messenger ws has no threads: the run is
+     *       its own stream of steps and the answer, not a status message edited again and again
+     */
+    public function testAWebsocketChatStreamsTheStepsAndTheAnswerWithoutAThread(): void {
+        [$routing, $client] = self::websocket();
+        $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);
+
+        $observer->start();
+        $observer->toolStarted(self::finishedRun(), 'web_search', 'погода');
+        $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
+
+        $types = array_map(static fn(array $f): mixed => $f['type'] ?? null, $client->frames);
+        self::assertSame(['typing', 'status', 'stream.start', 'stream.step', 'stream.step', 'stream.stop', 'status'], $types);
+        self::assertSame('Ответ', $client->frames[5]['text'] ?? null);
+        self::assertNotContains('message', $types, 'no status message');
+    }
+
+    /** spec: brief/channels.md#возможности-мессенджера — an answer longer than one message of the chat goes as messages */
+    public function testAWebsocketAnswerLongerThanAMessageGoesAsMessages(): void {
+        [$routing, $client] = self::websocket();
         $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);
         $observer->start();
 
-        $observer->finished(self::finishedRun(), str_repeat('слово ', 1700), StopReason::Answered);
+        $observer->finished(self::finishedRun(), str_repeat('word ', 14000), StopReason::Answered);
 
-        $texts = array_values(array_filter($client->frames, static fn(array $f): bool => in_array($f['type'] ?? null, ['message', 'edit'], true) && self::longText($f['text'] ?? null)));
-        self::assertCount(1, $texts, 'one piece of 10 200 characters, not three by the limit of Telegram');
+        $messages = array_values(array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'message'));
+        self::assertCount(2, $messages, '70 000 characters in two messages of 65 536 at most');
+        $stop = array_values(array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.stop'));
+        self::assertCount(1, $stop);
+        self::assertArrayHasKey('message', $stop[0]);
+        self::assertNull($stop[0]['message'], 'the stream ends without becoming a message');
+    }
+
+    public function testAThreadlessChatOfAnotherStreamingChannelIsShownAsBefore(): void {
+        $messenger = new FakeMessenger();
+        $messenger->streaming = true;
+        $observer = new MessengerRunObserver($messenger, 'slack:D1', null, 0.0, fn(): float => $this->now);
+
+        $observer->start();
+        $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
+
+        self::assertSame([], $messenger->stream);
+        self::assertSame(['Ответ'], $messenger->texts('edit'));
     }
 }
