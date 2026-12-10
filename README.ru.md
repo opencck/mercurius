@@ -50,6 +50,9 @@ Telegram от [@BotFather](https://t.me/BotFather) и ключ OpenRouter или
    `postgres` и `sandbox` в состоянии `healthy`.
 4. Написать боту. `/start` показывает команды; `/doctor` проверяет установку (ключи, миграции, песочницу, сервисы,
    webhook, диск) и говорит, что исправить.
+5. По желанию — кнопка «Войти через Telegram» в веб-приложении (при `APP_URL` на https): в @BotFather откройте бота →
+   Bot Settings → Login Widget, разрешите адрес возврата `APP_URL/web/telegram/callback` и впишите выданный там секрет
+   в `TELEGRAM_LOGIN_CLIENT_SECRET`. Без него клиентское приложение входит по ссылке на бота.
 
 ### Модули поставки
 

@@ -372,6 +372,34 @@ final class ChatService implements MessageHandler {
         $this->links = $links;
     }
 
+    private ?\OpenCCK\App\Api\BotLogin $botLogin = null;
+
+    /** spec: brief/client-app.md#вход-в-клиентское-приложение — sign-in of the client app through a link to the bot */
+    public function useBotLogin(\OpenCCK\App\Api\BotLogin $botLogin): void {
+        $this->botLogin = $botLogin;
+    }
+
+    /**
+     * `/start login_<token>` in a private chat of Telegram: a known active member gets the card of the sign-in; a
+     * person nobody knows goes the way of every visitor and learns that the sign-in works once the agent owner lets
+     * them in. The token never reaches the feed of the place or the greeting.
+     */
+    private function loginLink(IncomingMessage $message): bool {
+        if ($this->botLogin === null || !$message->isPrivateChat || $message->messenger !== 'telegram' || \OpenCCK\App\Api\BotLogin::token($message->text) === null) {
+            return false;
+        }
+        $member = $this->senderResolver->resolveMessage($message);
+        if ($member === null || $member->status === MemberStatus::Rejected) {
+            $this->logger->notice('Sign-in link from an unknown member refused', ['channel' => $message->messenger, 'user_id' => $message->userId]);
+            $this->reply($message, t(self::REFUSAL));
+        } elseif ($member->status === MemberStatus::Pending) {
+            $this->reply($message, t(VisitorService::WAITING) . "\n\n" . t('login.after_admission'));
+        } else {
+            $this->botLogin->opened($message, $member);
+        }
+        return true;
+    }
+
     /**
      * /link in a private chat, before the account is resolved: a code entered from an account nobody holds yet links it
      * and makes no visitor of it. The code never reaches the feed of the place.
@@ -423,6 +451,9 @@ final class ChatService implements MessageHandler {
         }
         // spec: brief/members.md#связь-аккаунтов — a code is entered in a private chat only
         if ($this->linkCommand($message)) {
+            return;
+        }
+        if ($this->loginLink($message)) {
             return;
         }
         // spec: brief/network.md#чтение-мест-агентами — the owner's private chat is a place too; a secret in it is masked

@@ -38,7 +38,8 @@ final class MiniAppHandler implements RequestHandler {
         ], json_encode($answer, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
     }
 
-    private static function address(Request $request): string {
+    /** The address of the browser: the one the proxy forwarded, else the peer; the sign-in entrances limit by it. */
+    public static function address(Request $request): string {
         if ($request->hasAttribute(Forwarded::class)) {
             /** @var mixed $forwarded */
             $forwarded = $request->getAttribute(Forwarded::class);

@@ -82,6 +82,7 @@ require __DIR__ . '/11-http.php';
  * @var OpenCCK\Infrastructure\Repository\PostgresAnswerDeliveryRepository $deliveryRepository
  * @var Mercurius\Messenger\ChatDispatcher $dispatcher
  * @var OpenCCK\App\Service\GroupGate $groupGate
+ * @var OpenCCK\App\Api\BotLogin|null $botLogin
  * @var OpenCCK\App\Service\HealthService $health
  * @var OpenCCK\Infrastructure\Repository\PostgresJobRepository $jobRepository
  * @var OpenCCK\App\Job\Scheduler $scheduler
@@ -122,9 +123,10 @@ if ($telegramApi !== null) {
         new LongPolling($telegramApi, $parser, $dispatcher, $deduplicator, $app->getLogger()),
         $app->getLogger(),
         // Telegram out of reach at start: the bot's name comes with the connection, mentions in groups then work
-        static function (array $me) use ($groupGate, $telegramApi, $webHome, $config, $logger): void {
+        static function (array $me) use ($groupGate, $botLogin, $telegramApi, $webHome, $config, $logger): void {
             if (isset($me['username']) && is_string($me['username'])) {
                 $groupGate->knowBotName($me['username']);
+                $botLogin?->knowBotName($me['username']);
             }
             // spec: brief/connections.md#веб-приложение — the menu button of the bot opens the web app as a Mini App
             //       (Telegram opens only https pages)

@@ -173,4 +173,25 @@ final class ChatServiceTest extends AsyncTestCase {
         self::assertContains(['send', \Mercurius\I18n\t(ChatService::GREETING), ParseMode::Plain], $stack->messenger->modes);
         self::assertContains(['edit', '**жирный**', ParseMode::Markdown], $stack->messenger->modes);
     }
+    /** spec: brief/client-app.md#вход-в-клиентское-приложение — a link to the bot opened in a private chat */
+    public function testASignInLinkShowsTheCardToAMemberAndTheVisitorPathToAnUnknownPerson(): void {
+        $stack = new AgentStack();
+        $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $login = new \OpenCCK\App\Api\BotLogin('mercurius_bot', $stack->members, new \OpenCCK\App\Machine\EnrollCode(new \OpenCCK\Test\Support\InMemoryMachineRepository()), $stack->messenger, 'SHA256:' . str_repeat('5', 64), static fn(): int => time());
+        $stack->chat->useBotLogin($login);
+        $link = $login->start(json_encode(['key' => \Mercurius\Device\DeviceKey::generate()->publicKey, 'device' => 'Phone'], JSON_THROW_ON_ERROR), '203.0.113.1')[1]['link'];
+        self::assertIsString($link);
+        $payload = substr($link, (int) strpos($link, '?start=') + 7);
+
+        $stack->say('/start ' . $payload, '99');
+        $texts = $stack->messenger->texts('send');
+        self::assertContains(\Mercurius\I18n\t(VisitorService::WAITING) . "\n\n" . \Mercurius\I18n\t('login.after_admission'), $texts);
+        self::assertNotNull($stack->members->findByMessengerAccount('telegram', '99'), 'the unknown person became a visitor waiting for the agent owner');
+
+        $stack->say('/start ' . $payload);
+        $texts = $stack->messenger->texts('send');
+        self::assertStringContainsString('Phone', (string) end($texts));
+        self::assertNotContains(\Mercurius\I18n\t(ChatService::GREETING), $texts);
+        self::assertSame([], $stack->llm->requests);
+    }
 }

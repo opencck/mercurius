@@ -81,6 +81,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
  * @var Mercurius\Device\DeviceKey|null $machineServerKey
  * @var OpenCCK\App\Machine\EnrollCode $enrollCode
+ * @var OpenCCK\App\Api\BotLogin|null $botLogin
+ * @var Amp\Http\Client\HttpClient $telegramCloudHttp
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\App\Machine\MachineHub $machineHub
@@ -497,6 +499,36 @@ if ($telegram->enabled && $deviceHandler !== null && $machineServerKey !== null)
         static fn(): int => time(),
         $logger,
     ))];
+}
+// spec: brief/client-app.md#вход-в-клиентское-приложение — sign-in through Telegram: the link to the bot with the
+//       number the device shows; and OpenID Connect for the web app, only with the secret of BotFather and https
+if ($botLogin !== null) {
+    $routes[] = ['POST', '/web/login/start', new \OpenCCK\Infrastructure\API\Handler\TelegramLoginHandler(\OpenCCK\Infrastructure\API\Handler\TelegramLoginHandler::BOT_START, bot: $botLogin)];
+    $routes[] = ['POST', '/web/login/poll', new \OpenCCK\Infrastructure\API\Handler\TelegramLoginHandler(\OpenCCK\Infrastructure\API\Handler\TelegramLoginHandler::BOT_POLL, bot: $botLogin)];
+}
+$telegramLoginSecret = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'TELEGRAM_LOGIN_CLIENT_SECRET');
+if ($botLogin !== null && $machineServerKey !== null && $telegramLoginSecret !== null && str_starts_with($webAppUrl, 'https://')) {
+    $telegramOidc = new \OpenCCK\App\Api\TelegramOidc(
+        explode(':', $telegram->token(), 2)[0],
+        $telegramLoginSecret,
+        $webAppUrl,
+        $members,
+        $enrollCode,
+        $machineRepository,
+        $machineServerKey->fingerprint(),
+        // the same route to Telegram as the bot's: directly, by proxy or VLESS
+        new \OpenCCK\App\Api\TelegramIdTokens($telegramCloudHttp, static fn(): int => time(), $logger),
+        $telegramCloudHttp,
+        static fn(): int => time(),
+        $logger,
+    );
+    foreach ([
+        ['POST', '/web/telegram/oidc/start', \OpenCCK\Infrastructure\API\Handler\TelegramLoginHandler::OIDC_START],
+        ['GET', \OpenCCK\App\Api\TelegramOidc::CALLBACK_PATH, \OpenCCK\Infrastructure\API\Handler\TelegramLoginHandler::OIDC_CALLBACK],
+        ['POST', '/web/telegram/oidc/result', \OpenCCK\Infrastructure\API\Handler\TelegramLoginHandler::OIDC_RESULT],
+    ] as [$oidcMethod, $oidcPath, $oidcAction]) {
+        $routes[] = [$oidcMethod, $oidcPath, new \OpenCCK\Infrastructure\API\Handler\TelegramLoginHandler($oidcAction, oidc: $telegramOidc)];
+    }
 }
 
 // spec: brief/scheduler.md#как-сделано-задания-по-событию-и-проекты — a signed event starts a job by event

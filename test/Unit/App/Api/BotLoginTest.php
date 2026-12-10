@@ -1,0 +1,254 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Api;
+
+use Mercurius\Device\DeviceKey;
+use Mercurius\Messenger\IncomingCallback;
+use Mercurius\Messenger\IncomingMessage;
+use OpenCCK\App\Api\BotLogin;
+use OpenCCK\App\Machine\EnrollCode;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Test\Support\FakeMessenger;
+use OpenCCK\Test\Support\InMemoryMachineRepository;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Sign-in through the bot: the device asks for a link, the member opens it in Telegram and picks the number the
+ * device shows; the right number gives the device a code bound to its key, anything else burns the request.
+ *
+ * spec: brief/client-app.md#вход-в-клиентское-приложение
+ */
+final class BotLoginTest extends TestCase {
+    private const SERVER_KEY = 'SHA256:5555555555555555555555555555555555555555555555555555555555555555';
+
+    private InMemoryMemberRepository $members;
+    private InMemoryMachineRepository $machines;
+    private FakeMessenger $messenger;
+    private BotLogin $login;
+    private EnrollCode $codes;
+    private int $now = 1_800_000_000;
+
+    protected function setUp(): void {
+        $this->members = new InMemoryMemberRepository();
+        $this->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $this->machines = new InMemoryMachineRepository();
+        $this->messenger = new FakeMessenger();
+        $this->codes = new EnrollCode($this->machines);
+        $this->login = new BotLogin('mercurius_bot', $this->members, $this->codes, $this->messenger, self::SERVER_KEY, fn(): int => $this->now);
+    }
+
+    private function member(string $telegramId = '77'): Member {
+        $visitor = $this->members->createVisitor('telegram', $telegramId, 'Anna');
+        return $this->members->decideVisitor($visitor->id, Role::user(), MemberStatus::Active) ?? $visitor;
+    }
+
+    /** @return array{request: string, link: string, digits: int, key: DeviceKey} */
+    private function start(string $address = '203.0.113.1', ?string $device = 'Firefox on Linux'): array {
+        $key = DeviceKey::generate();
+        [$status, $body] = $this->login->start(json_encode(['key' => $key->publicKey, 'device' => $device], JSON_THROW_ON_ERROR), $address);
+        self::assertSame(200, $status, json_encode($body, JSON_THROW_ON_ERROR));
+        self::assertIsString($body['request']);
+        self::assertIsString($body['link']);
+        self::assertIsInt($body['digits']);
+        return ['request' => $body['request'], 'link' => $body['link'], 'digits' => $body['digits'], 'key' => $key];
+    }
+
+    private function open(string $link, string $userId = '77'): void {
+        $payload = substr($link, (int) strpos($link, '?start=') + 7);
+        $member = $this->members->findByMessengerAccount('telegram', $userId);
+        self::assertNotNull($member);
+        $this->login->opened(self::message('/start ' . $payload, $userId), $member);
+    }
+
+    private static function message(string $text, string $userId): IncomingMessage {
+        return new IncomingMessage('telegram', $userId, $userId, null, 'Anna', $text, '1', null, true, new \DateTimeImmutable(), 'u1');
+    }
+
+    /** @return list<string> the callback data of the buttons of the last card */
+    private function buttons(): array {
+        $last = end($this->messenger->buttons);
+        self::assertIsArray($last);
+        $data = [];
+        foreach ($last as $row) {
+            foreach ($row as $button) {
+                $data[] = $button->data;
+            }
+        }
+        return $data;
+    }
+
+    private function press(string $data, string $userId = '77'): void {
+        $this->login->handleCallback(new IncomingCallback('telegram', 'cb', $userId, $userId, null, '100', $data, 'u2'));
+    }
+
+    /** @return array<string, mixed> */
+    private function poll(string $request, string $address = '203.0.113.1'): array {
+        return $this->login->poll(json_encode(['request' => $request], JSON_THROW_ON_ERROR), $address)[1];
+    }
+
+    private function choice(int $number): string {
+        foreach ($this->buttons() as $data) {
+            if (str_ends_with($data, ':' . $number)) {
+                return $data;
+            }
+        }
+        self::fail('no button ' . $number);
+    }
+
+    public function testStartGivesALinkToTheBotAndTwoDigits(): void {
+        $started = $this->start();
+        self::assertMatchesRegularExpression('~^https://t\.me/mercurius_bot\?start=login_[A-Za-z0-9_-]{22}$~', $started['link']);
+        self::assertMatchesRegularExpression('~^[A-Za-z0-9_-]{43}$~', $started['request']);
+        self::assertGreaterThanOrEqual(10, $started['digits']);
+        self::assertLessThanOrEqual(99, $started['digits']);
+        self::assertSame(['state' => 'waiting'], $this->poll($started['request']));
+    }
+
+    public function testABadKeyOrBodyIsRefused(): void {
+        self::assertSame(400, $this->login->start('{"key":"nope"}', '203.0.113.1')[0]);
+        self::assertSame(400, $this->login->start('not json', '203.0.113.1')[0]);
+        self::assertSame(400, $this->login->poll('{"request":"short"}', '203.0.113.1')[0]);
+    }
+
+    public function testWithoutTheBotNameThereIsNoLink(): void {
+        $login = new BotLogin(null, $this->members, $this->codes, $this->messenger, self::SERVER_KEY, fn(): int => $this->now);
+        self::assertSame(503, $login->start(json_encode(['key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR), '203.0.113.1')[0]);
+        $login->knowBotName('late_bot');
+        self::assertSame(200, $login->start(json_encode(['key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR), '203.0.113.1')[0]);
+    }
+
+    public function testTheRightNumberGivesTheDeviceACodeOnce(): void {
+        $member = $this->member();
+        $started = $this->start();
+        $this->open($started['link']);
+
+        $card = end($this->messenger->log);
+        self::assertIsArray($card);
+        self::assertSame('77', $card[1]);
+        self::assertStringContainsString('Firefox on Linux', $card[2]);
+        self::assertStringContainsString('203.0.113.1', $card[2]);
+        self::assertCount(4, $this->buttons(), 'three numbers and «No»');
+
+        $this->press($this->choice($started['digits']));
+
+        $ready = $this->poll($started['request']);
+        self::assertSame('ready', $ready['state']);
+        self::assertSame(self::SERVER_KEY, $ready['server_key']);
+        self::assertFalse($ready['owner']);
+        self::assertIsString($ready['code']);
+        self::assertSame(['state' => 'expired'], $this->poll($started['request']), 'the code is given once');
+        self::assertNull($this->codes->spend($ready['code'], Machine::TYPE_CHAT, DeviceKey::generate()->fingerprint()), 'another key cannot use it');
+        $grant = $this->codes->spend($ready['code'], Machine::TYPE_CHAT, $started['key']->fingerprint());
+        self::assertIsArray($grant);
+        self::assertSame($member->id, $grant['memberId']);
+        self::assertSame('77', $grant['chatId'], 'the news of the new device go to the chat where it was confirmed');
+    }
+
+    public function testAWrongNumberOrNoBurnsTheRequest(): void {
+        $this->member();
+        $started = $this->start();
+        $this->open($started['link']);
+        $wrong = array_values(array_filter($this->buttons(), static fn(string $d): bool => !str_ends_with($d, ':' . $started['digits']) && !str_ends_with($d, ':x')));
+        self::assertCount(2, $wrong);
+        $right = $this->choice($started['digits']);
+        $this->press($wrong[0]);
+        self::assertSame(['state' => 'refused'], $this->poll($started['request']));
+        // the right number after a wrong one changes nothing
+        $this->press($right);
+        self::assertSame(['state' => 'refused'], $this->poll($started['request']));
+
+        $again = $this->start();
+        $this->open($again['link']);
+        $no = array_values(array_filter($this->buttons(), static fn(string $d): bool => str_ends_with($d, ':x')));
+        $this->press($no[0]);
+        self::assertSame(['state' => 'refused'], $this->poll($again['request']));
+    }
+
+    public function testOnlyTheOneWhoOpenedTheLinkMayPress(): void {
+        $this->member();
+        $this->member('88');
+        $started = $this->start();
+        $this->open($started['link']);
+        $right = $this->choice($started['digits']);
+
+        $this->press($right, '88');
+        $this->press($right, '42');
+        self::assertSame(['state' => 'waiting'], $this->poll($started['request']), 'neither another member nor the agent owner decides');
+
+        $this->open($started['link'], '88');
+        self::assertSame(['state' => 'waiting'], $this->poll($started['request']));
+
+        $this->press($right);
+        self::assertSame('ready', $this->poll($started['request'])['state']);
+    }
+
+    public function testTwoPressesMakeOneDecision(): void {
+        $member = $this->member();
+        $started = $this->start();
+        $this->open($started['link']);
+        $right = $this->choice($started['digits']);
+        $no = array_values(array_filter($this->buttons(), static fn(string $d): bool => str_ends_with($d, ':x')))[0];
+
+        $first = \Amp\async(fn() => $this->press($right));
+        $second = \Amp\async(fn() => $this->press($no));
+        \Amp\Future\await([$first, $second]);
+
+        self::assertSame('ready', $this->poll($started['request'])['state']);
+        self::assertSame(1, $this->machines->liveCodesOf($member->id, Machine::TYPE_CHAT));
+    }
+
+    public function testTheRequestLivesTenMinutes(): void {
+        $this->member();
+        $started = $this->start();
+        $this->now += 601;
+        self::assertSame(['state' => 'expired'], $this->poll($started['request']));
+        $this->open($started['link']);
+        self::assertSame([], array_filter($this->buttons(), static fn(string $d): bool => $d !== ''), 'no card for a dead request');
+    }
+
+    public function testStartsArePacedByAddressAndLiveRequestsAreBounded(): void {
+        for ($i = 0; $i < 10; $i++) {
+            $this->start('203.0.113.9');
+        }
+        self::assertSame(429, $this->login->start(json_encode(['key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR), '203.0.113.9')[0]);
+
+        $first = $this->start('198.51.100.0');
+        for ($i = 1; $i <= BotLogin::MAX_LIVE; $i++) {
+            $this->start('198.51.100.' . $i);
+        }
+        self::assertSame(['state' => 'expired'], $this->poll($first['request']), 'the oldest request is dropped');
+    }
+
+    public function testPollsArePacedByAddress(): void {
+        $started = $this->start();
+        for ($i = 0; $i < 60; $i++) {
+            $this->poll($started['request'], '192.0.2.1');
+        }
+        self::assertSame(429, $this->login->poll(json_encode(['request' => $started['request']], JSON_THROW_ON_ERROR), '192.0.2.1')[0]);
+    }
+
+    public function testTheDeviceDescriptionIsOneShortLine(): void {
+        $this->member();
+        $started = $this->start(device: "Evil\n\u{202E}device " . str_repeat('x', 100));
+        $this->open($started['link']);
+        $card = end($this->messenger->log);
+        self::assertIsArray($card);
+        self::assertStringNotContainsString("Evil\n", $card[2]);
+        self::assertStringNotContainsString("\u{202E}", $card[2]);
+        self::assertStringNotContainsString(str_repeat('x', 60), $card[2]);
+    }
+
+    public function testThePayloadIsReadFromTheStartCommand(): void {
+        self::assertSame('abcDEF_-0123456789abcd', BotLogin::token('/start login_abcDEF_-0123456789abcd'));
+        self::assertSame('abcDEF_-0123456789abcd', BotLogin::token('/start@mercurius_bot login_abcDEF_-0123456789abcd'));
+        self::assertNull(BotLogin::token('/start'));
+        self::assertNull(BotLogin::token('/start hello'));
+        self::assertNull(BotLogin::token('/start login_bad!'));
+    }
+}

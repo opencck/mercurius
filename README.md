@@ -51,6 +51,9 @@ API.
    `postgres` and `sandbox` as `healthy`.
 4. Write to your bot. `/start` lists the commands; `/doctor` checks the instance (keys, migrations, sandbox,
    services, webhook, disk) and says what to fix.
+5. Optional, the button «Sign in with Telegram» of the web app (with `APP_URL` on https): in @BotFather open the bot →
+   Bot Settings → Login Widget, allow the return address `APP_URL/web/telegram/callback` and put the secret it gives
+   into `TELEGRAM_LOGIN_CLIENT_SECRET`. Without it the client app still signs in through a link to the bot.
 
 ### Delivery modules
 
