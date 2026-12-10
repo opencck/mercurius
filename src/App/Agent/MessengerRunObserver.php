@@ -70,7 +70,7 @@ final class MessengerRunObserver implements RunObserver {
         private readonly bool $silenceAllowed = false,
         /** obligations to deliver the final answer, sent again after a restart; null — not kept */
         private readonly ?\OpenCCK\Domain\Repository\AnswerDeliveryRepository $deliveries = null,
-        /** spec: brief/participants.md#контекст-беседы-в-личном-чате — the first line of the answer outside one's own context */
+        /** spec: brief/members.md#контекст-беседы-в-личном-чате — the first line of the answer outside one's own context */
         private readonly string $mark = '',
         /** the prefix of the data of the feedback buttons under an answer in a stream (`<prefix>:<run>:up`); null — none */
         private readonly ?string $feedback = null,

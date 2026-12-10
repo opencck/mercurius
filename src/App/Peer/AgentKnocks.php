@@ -103,7 +103,7 @@ final class AgentKnocks implements CallbackHandler {
         $role = match (true) {
             ($match[3] ?? '') !== '' => in_array(Role::of($match[3]), self::roles(), true) ? Role::of($match[3]) : null,
             ($match[2] ?? '') === 'u' => Role::user(),
-            // spec: brief/participants.md#свои-роли — an agent is never an owner, a card sent before neither
+            // spec: brief/members.md#свои-роли — an agent is never an owner, a card sent before neither
             ($match[2] ?? '') === 'a' => Role::admin()->isAgentOwner() ? null : Role::admin(),
             default => null,
         };
@@ -147,7 +147,7 @@ final class AgentKnocks implements CallbackHandler {
             $request->fingerprint,
         );
         // the address is the agent's own words: no preview, or Telegram would put its page into the owner's card
-        // spec: brief/participants.md#свои-роли — the card offers the roles that may have tools, in order
+        // spec: brief/members.md#свои-роли — the card offers the roles that may have tools, in order
         $buttons = array_map(static fn(Role $role): Button => new Button(\OpenCCK\App\Service\RoleCatalog::label($role), sprintf('%s:%d', self::PREFIX, $request->id) . \OpenCCK\App\Service\RoleCatalog::code($role)), self::roles());
         $buttons[] = new Button(t('peer.agent_knocks.reject'), sprintf('%s:%d:r', self::PREFIX, $request->id));
         $result = $this->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $card, disableLinkPreview: true, buttons: array_chunk($buttons, 3)));

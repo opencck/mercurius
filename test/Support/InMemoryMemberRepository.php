@@ -128,7 +128,7 @@ final class InMemoryMemberRepository implements MemberRepository {
         return true;
     }
 
-    /** spec: brief/participants.md#связь-аккаунтов — a merged member is gone, their accounts pass on */
+    /** spec: brief/members.md#связь-аккаунтов — a merged member is gone, their accounts pass on */
     public function absorb(int $from, int $into, Role $role, MemberStatus $status): void {
         foreach ($this->identities as $key => $id) {
             if ($id === $from) {

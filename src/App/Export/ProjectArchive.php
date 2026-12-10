@@ -34,7 +34,7 @@ use function Mercurius\I18n\t;
  * grants of its scope, clock, subscriptions, the names of its mailboxes and secrets — never their values, the browser
  * profiles or the chats it is bound to. Sealed by a password like the archive of an agent.
  *
- * spec: brief/participants.md#экспорт-и-импорт-проекта
+ * spec: brief/members.md#экспорт-и-импорт-проекта
  * В референсах переноса проекта нет: у hermes один пользователь и нет проектов; шифрование — как у архива агента
  * (ArchiveCrypto).
  */

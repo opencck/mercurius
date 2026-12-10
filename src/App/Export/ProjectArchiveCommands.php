@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
  * "/project export <name> <password>" — the archive of a project comes as a file; "/project import <password>" with the
  * file attached — the project from it. In a private chat only; the message with the password leaves the chat.
  *
- * spec: brief/participants.md#экспорт-и-импорт-проекта
+ * spec: brief/members.md#экспорт-и-импорт-проекта
  */
 final class ProjectArchiveCommands {
     private const TIMEOUT = 900;

@@ -33,7 +33,7 @@ final class SpendGuard {
      *
      * @param float $memberCap USD a UTC day of this member may cost (their policy); 0 — no cap of their own
      *
-     * spec: brief/participants.md#несколько-пользователей — each member has their own spend and cap
+     * spec: brief/members.md#несколько-пользователей — each member has their own spend and cap
      */
     public function exceeded(?int $memberId = null, float $memberCap = 0.0): ?string {
         if ($this->dailyCap <= 0.0 && $this->monthlyCap <= 0.0 && ($memberCap <= 0.0 || $memberId === null)) {

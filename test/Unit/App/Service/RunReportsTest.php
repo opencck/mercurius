@@ -236,7 +236,7 @@ final class TraceReportsTest extends AsyncTestCase {
         $this->traces->closeRun(43, TraceStep::OK, 100, null);
         $reports = new RunReports($this->figures, $this->traces, hiddenRun: static fn(int $runId): bool => $runId === 43);
 
-        // spec: brief/participants.md#несколько-пользователей — the private chats of a former owner stay theirs
+        // spec: brief/members.md#несколько-пользователей — the private chats of a former owner stay theirs
         self::assertNull($reports->trace(43));
         self::assertNotNull((new RunReports($this->figures, $this->traces))->trace(43), 'shown without the rule');
     }
@@ -302,7 +302,7 @@ final class TraceReportsTest extends AsyncTestCase {
     }
 
     public function testAHolderOfTheReportsPowerSeesReportsButNotTheTracesOfOthersPrivateChats(): void {
-        // spec: brief/participants.md#свои-роли
+        // spec: brief/members.md#свои-роли
         Role::define('analyst', 'Аналитик', 15, [Permission::Reports]);
         try {
             $this->stack->members->put(new Member(5, MemberType::Human, Role::of('analyst'), 'Аналитик', MemberStatus::Active), 'telegram', '55');

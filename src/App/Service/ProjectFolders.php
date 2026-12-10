@@ -16,7 +16,7 @@ use RuntimeException;
  * the archive into pieces, the pieces go over one by one, the other puts them together and unpacks; the source is
  * removed only after the copy is in place.
  *
- * spec: brief/participants.md#доступ-к-проектам-и-передача — the folder of a project follows the project
+ * spec: brief/members.md#доступ-к-проектам-и-передача — the folder of a project follows the project
  */
 final class ProjectFolders {
     /** a piece of the archive: the sandbox gives a file of up to 25 MB in one read */
@@ -33,7 +33,7 @@ final class ProjectFolders {
     /**
      * Deletes the folder of a deleted project from its owner's sandbox.
      *
-     * spec: brief/participants.md#удаление-проекта
+     * spec: brief/members.md#удаление-проекта
      *
      * @throws RuntimeException|\OpenCCK\App\Agent\Sandbox\SandboxFailure
      */

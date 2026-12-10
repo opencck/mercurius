@@ -36,7 +36,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         'rename' => ProjectLevel::Write, 'goal' => ProjectLevel::Write, 'status' => ProjectLevel::Write, 'brief' => ProjectLevel::Write,
         'relation' => ProjectLevel::Read, 'activate' => ProjectLevel::Read, 'members' => ProjectLevel::Read,
         'share' => ProjectLevel::Full, 'unshare' => ProjectLevel::Read, 'transfer' => ProjectLevel::Owner,
-        // spec: brief/participants.md#политика-проекта — members see the rights, only the owner of the project changes them
+        // spec: brief/members.md#политика-проекта — members see the rights, only the owner of the project changes them
         'rights' => ProjectLevel::Read, 'grant_tool' => ProjectLevel::Owner, 'revoke_tool' => ProjectLevel::Owner, 'set_limit' => ProjectLevel::Owner,
         // spec: brief/scheduler.md#часовой-пояс-проекта — the clock of the project is its owner's to set
         'timezone' => ProjectLevel::Owner, 'quiet' => ProjectLevel::Owner,
@@ -44,7 +44,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         'sleep' => ProjectLevel::Read,
         // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — members see the limits of the context, its owner sets them
         'context' => ProjectLevel::Read,
-        // spec: brief/participants.md#удаление-проекта — only the owner of the project deletes it, with the owner's card
+        // spec: brief/members.md#удаление-проекта — only the owner of the project deletes it, with the owner's card
         'delete' => ProjectLevel::Owner,
         // spec: brief/skills-mcp.md#подстановка-секретов — who may open which layer is checked by the action itself
         'inherit' => ProjectLevel::Read,
@@ -91,7 +91,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
     }
 
     /**
-     * spec: brief/participants.md#удаление-проекта
+     * spec: brief/members.md#удаление-проекта
      *
      * @param \Closure(): ?int $agentOwner
      * @param \Closure(int): void $forget by the id of the deleted project
@@ -211,7 +211,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         return ToolResult::ok(sprintf(t($turn === 'on' ? 'tool.project_edit.sleep_set_on' : 'tool.project_edit.sleep_set_off'), $project->name));
     }
 
-    /** spec: brief/participants.md#политика-проекта */
+    /** spec: brief/members.md#политика-проекта */
     public function useRights(\OpenCCK\App\Service\ProjectPolicy $rights): void {
         $this->rights = $rights;
     }
@@ -380,7 +380,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         if ($project === null) {
             return ToolResult::error(t('tool.project_edit.proekt_ne_nayden_nazovi_ego'));
         }
-        // spec: brief/participants.md#доступ-к-проектам-и-передача — a level says how far a member goes in the project
+        // spec: brief/members.md#доступ-к-проектам-и-передача — a level says how far a member goes in the project
         $level = $this->levelOf($project, $context->member);
         $needs = self::NEEDS[$action] ?? ProjectLevel::Owner;
         if ($level === null || !$level->atLeast($needs)) {
@@ -417,7 +417,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         }
         $meta = $this->conversations->meta($context->conversationId);
         $active = $meta === null ? null : $this->projects->active($meta->messenger, $meta->chatId, $meta->threadId);
-        // spec: brief/participants.md#несколько-пользователей — a member works with their own projects and those shared with them
+        // spec: brief/members.md#несколько-пользователей — a member works with their own projects and those shared with them
         return $active !== null && $this->levelOf($active, $context->member) !== null ? $active : null;
     }
 
@@ -467,7 +467,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         return ToolResult::ok(sprintf(t('tool.project_edit.unshared'), $this->nameOf($target->id), $project->name));
     }
 
-    /** spec: brief/participants.md#доступ-к-проектам-и-передача — the project is offered; it passes only after the taker's yes */
+    /** spec: brief/members.md#доступ-к-проектам-и-передача — the project is offered; it passes only after the taker's yes */
     private function transfer(Project $project, string $member): ToolResult {
         if ($this->transfers === null || $this->members === null) {
             return ToolResult::error(t('tool.project_edit.transfer_off'));
@@ -510,7 +510,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         return ToolResult::ok(sprintf(t('tool.project_edit.members'), $project->name, $this->nameOf($project->ownerId), $members === [] ? t('tool.project_edit.members_none') : implode('; ', $members)));
     }
 
-    /** spec: brief/participants.md#доступ-к-проектам-и-передача — a member decides whether their chat is bound to a project */
+    /** spec: brief/members.md#доступ-к-проектам-и-передача — a member decides whether their chat is bound to a project */
     private function deactivate(ToolContext $context): ToolResult {
         $meta = $this->conversations->meta($context->conversationId);
         if ($meta === null || $this->projects->active($meta->messenger, $meta->chatId, $meta->threadId) === null) {
@@ -569,7 +569,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
      * The project goes with what hangs on it in the base, its folder in its owner's sandbox and its MCP entries; its
      * forum topics only when asked — otherwise they stay, no longer bound to a project.
      *
-     * spec: brief/participants.md#удаление-проекта
+     * spec: brief/members.md#удаление-проекта
      */
     private function delete(Project $project, bool $topics): ToolResult {
         [$deleted, $failed] = $topics ? ($this->forum?->removeTopics($project->id) ?? [0, 0]) : [0, 0];

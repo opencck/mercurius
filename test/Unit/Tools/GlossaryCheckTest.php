@@ -38,7 +38,7 @@ final class GlossaryCheckTest extends TestCase {
 
         | № | Русское имя | Английское имя | Что это | Где описано | Сейчас в коде |
         |---|---|---|---|---|---|
-        | Л-6 | участник | member (`Member` — класс остаётся) | Тот, кто пишет агенту | [Участники](participants.md#участники) | `Member` |
+        | Л-6 | участник | member (`Member` — класс остаётся) | Тот, кто пишет агенту | [Участники](members.md#участники) | `Member` |
         | Л-7 | тип участника | member type (`MemberType`; сейчас `MemberKind`) | Человек или агент | | `MemberKind` |
         | Л-9 | собеседник | sender | Чьё сообщение запустило запуск | | `who` |
 
@@ -88,7 +88,7 @@ final class GlossaryCheckTest extends TestCase {
     }
 
     public function testAFileIsJudgedByItsScope(): void {
-        self::assertSame('spec', GlossaryCheck::scope('brief/participants.md'));
+        self::assertSame('spec', GlossaryCheck::scope('brief/members.md'));
         self::assertSame('spec', GlossaryCheck::scope('packages/peer/BRIEF.md'));
         self::assertSame('spec', GlossaryCheck::scope('services/web/README.ru.md'));
         self::assertSame('spec', GlossaryCheck::scope('CLAUDE.md'));
@@ -121,7 +121,7 @@ final class GlossaryCheckTest extends TestCase {
     }
 
     public function testAClassInForceMustExistAndPointToTheSpecification(): void {
-        $classes = ['Member' => "/**\n * A participant.\n *\n * spec: brief/participants.md#кто-такой-участник — who writes\n */", 'MemberKind' => '/** Human or agent. */'];
+        $classes = ['Member' => "/**\n * A participant.\n *\n * spec: brief/members.md#кто-такой-участник — who writes\n */", 'MemberKind' => '/** Human or agent. */'];
 
         self::assertSame(
             ['Л-7: no class MemberType'],

@@ -24,14 +24,14 @@ interface MemberRepository {
     public function agentOwner(): ?Member;
 
     /**
-     * spec: brief/participants.md#свои-роли — every active person whose role has the permission owner
+     * spec: brief/members.md#свои-роли — every active person whose role has the permission owner
      *
      * @return list<Member> by id
      */
     public function agentOwners(): array;
 
     /**
-     * spec: brief/participants.md#свои-роли — the agent keeps at least one owner
+     * spec: brief/members.md#свои-роли — the agent keeps at least one owner
      *
      * @param list<string> $roles
      */
@@ -41,7 +41,7 @@ interface MemberRepository {
      * Another active person becomes an owner: they get the role admin. False for an agent, a member who is not active or
      * one who already is an owner.
      *
-     * spec: brief/participants.md#свои-роли — /owner adds another administrator
+     * spec: brief/members.md#свои-роли — /owner adds another administrator
      */
     public function addAgentOwner(int $to): bool;
 
@@ -55,7 +55,7 @@ interface MemberRepository {
     public function bindMessengerAccount(int $memberId, string $messenger, string $externalId): void;
 
     /**
-     * spec: brief/participants.md#связь-аккаунтов — the accounts of a member, one per messenger
+     * spec: brief/members.md#связь-аккаунтов — the accounts of a member, one per messenger
      *
      * @return array<string, string> channel => external id, by channel
      */
@@ -80,7 +80,7 @@ interface MemberRepository {
     /**
      * The member of the account from the configuration: an existing one as it is, else a new administrator (a person).
      *
-     * spec: brief/participants.md#свои-роли — on the first start TELEGRAM_AGENT_OWNER_ID becomes an administrator
+     * spec: brief/members.md#свои-роли — on the first start TELEGRAM_AGENT_OWNER_ID becomes an administrator
      */
     public function ensureAgentOwner(string $messenger, string $externalId, ?string $displayName): Member;
 

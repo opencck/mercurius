@@ -36,7 +36,7 @@ interface ProjectRepository {
     /**
      * Gives a member access to a project; a second call changes the level.
      *
-     * spec: brief/participants.md#доступ-к-проектам-и-передача
+     * spec: brief/members.md#доступ-к-проектам-и-передача
      * @param 'read'|'write'|'full' $access
      * @param int|null $by who gave it; null — the owner of the agent
      */
@@ -65,14 +65,14 @@ interface ProjectRepository {
     /**
      * Takes the place of an empty project: its chats and forum topics become those of $projectId, and it is removed.
      *
-     * spec: brief/participants.md#доступ-к-проектам-и-передача — a project handed over takes the place of an empty one of that name
+     * spec: brief/members.md#доступ-к-проектам-и-передача — a project handed over takes the place of an empty one of that name
      */
     public function absorb(int $projectId, int $emptyId): void;
 
     /**
      * Deletes a project with what hangs on it in the base: its chats and topics, members, jobs, secrets, policies.
      *
-     * spec: brief/participants.md#удаление-проекта
+     * spec: brief/members.md#удаление-проекта
      */
     public function delete(int $projectId): bool;
 

@@ -11,7 +11,7 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
 use OpenCCK\Test\Support\ScriptedLlm;
 
 /**
- * spec: brief/participants.md#контекст-беседы-в-личном-чате — a run works in the context of its conversation
+ * spec: brief/members.md#контекст-беседы-в-личном-чате — a run works in the context of its conversation
  */
 final class RunSchedulerContextTest extends AsyncTestCase {
     public function testARunInTheSharedContextGetsTheAgentOwnersConnectionsAndAMark(): void {

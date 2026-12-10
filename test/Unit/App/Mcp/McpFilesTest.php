@@ -81,7 +81,7 @@ final class McpFilesTest extends TestCase {
     }
 
     public function testInTheSharedContextTheFilesOfAnAnswerLandInTheRoot(): void {
-        // spec: brief/participants.md#контекст-беседы-в-личном-чате — the shared context works in the root of the sandbox:
+        // spec: brief/members.md#контекст-беседы-в-личном-чате — the shared context works in the root of the sandbox:
         //       a file an MCP gave lies where the file tools look for it
         $sandbox = new FakeSandbox();
         $tool = $this->tool($sandbox, ['type' => 'object'], ['Озвучено.', false, [['name' => 'voice.wav', 'type' => 'audio/wav', 'bytes' => 'RIFF']]]);

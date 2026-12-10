@@ -98,7 +98,7 @@ final class VisitorServiceTest extends AsyncTestCase {
     }
 
     public function testAnOldAdminButtonMakesNobodyAnAgentOwner(): void {
-        // spec: brief/participants.md#свои-роли — an owner is added only by /owner; a card sent before still carries :a
+        // spec: brief/members.md#свои-роли — an owner is added only by /owner; a card sent before still carries :a
         $this->stack->say('привет', '99');
         $this->stack->press('pv:2:a');
         $this->stack->press('pv:2=admin');
@@ -110,7 +110,7 @@ final class VisitorServiceTest extends AsyncTestCase {
     }
 
     public function testTheCardOffersTheAgentOwnersOwnRolesAndThePressGivesOne(): void {
-        // spec: brief/participants.md#свои-роли
+        // spec: brief/members.md#свои-роли
         Role::define('trader', 'Трейдер', 15, [\OpenCCK\Domain\Entity\Permission::Tools]);
         try {
             $this->stack->say('привет', '99');
@@ -125,7 +125,7 @@ final class VisitorServiceTest extends AsyncTestCase {
     }
 
     public function testAHolderOfTheAdmitPowerGetsTheCardAndDecidesWithinTheirPowers(): void {
-        // spec: brief/participants.md#свои-роли
+        // spec: brief/members.md#свои-роли
         Role::define('gate', 'Привратник', 15, [\OpenCCK\Domain\Entity\Permission::Pair, \OpenCCK\Domain\Entity\Permission::Tools]);
         try {
             $this->stack->members->put(new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, Role::of('gate'), 'Привратник', MemberStatus::Active), 'telegram', '77');
@@ -226,7 +226,7 @@ final class VisitorServiceTest extends AsyncTestCase {
     }
 
     public function testAVisitorOfAnotherMessengerIsToldInTheirOwnChat(): void {
-        // spec: brief/participants.md#новый-посетитель — the owner presses in Telegram, the visitor wrote from Slack
+        // spec: brief/members.md#новый-посетитель — the owner presses in Telegram, the visitor wrote from Slack
         \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
         try {
             $this->stack->chat->handle(new \Mercurius\Messenger\IncomingMessage('slack', 'slack:U99', 'U99', 'vasya', 'Вася', 'привет', '7', null, true, new \DateTimeImmutable(), '7'));
@@ -239,7 +239,7 @@ final class VisitorServiceTest extends AsyncTestCase {
     }
 
     public function testAHolderOfTheAdmitPowerInSlackGetsTheCardInTheirSlackChat(): void {
-        // spec: brief/participants.md#свои-роли
+        // spec: brief/members.md#свои-роли
         \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
         Role::define('gate', 'Привратник', 15, [\OpenCCK\Domain\Entity\Permission::Pair]);
         try {

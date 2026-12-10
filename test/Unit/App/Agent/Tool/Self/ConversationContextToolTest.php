@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 use function Mercurius\I18n\t;
 
 /**
- * spec: brief/participants.md#контекст-беседы-в-личном-чате — the agent switches the context when asked in words
+ * spec: brief/members.md#контекст-беседы-в-личном-чате — the agent switches the context when asked in words
  */
 final class ConversationContextToolTest extends TestCase {
     public function testTheAgentShowsAndSwitchesTheContextOfThisConversation(): void {

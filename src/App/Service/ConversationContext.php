@@ -11,7 +11,7 @@ use function Mercurius\I18n\t;
 /**
  * Where a private conversation works: the member's own context, the shared one of the owners, or a project.
  *
- * spec: brief/participants.md#контекст-беседы-в-личном-чате
+ * spec: brief/members.md#контекст-беседы-в-личном-чате
  */
 final class ConversationContext {
     public const PERSONAL = 'personal';

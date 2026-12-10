@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 use function Mercurius\I18n\t;
 
 /**
- * spec: brief/participants.md#связь-аккаунтов
+ * spec: brief/members.md#связь-аккаунтов
  */
 final class AccountLinksTest extends TestCase {
     private InMemoryMemberRepository $members;

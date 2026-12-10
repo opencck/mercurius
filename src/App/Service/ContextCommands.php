@@ -18,7 +18,7 @@ use function Mercurius\I18n\t;
  * /context in a private chat: without an argument the place of the conversation and buttons to switch it, with one —
  * the switch at once. A button is pressed only by the member of that private chat.
  *
- * spec: brief/participants.md#контекст-беседы-в-личном-чате
+ * spec: brief/members.md#контекст-беседы-в-личном-чате
  */
 final class ContextCommands implements CallbackHandler {
     public const PREFIX = 'cx';

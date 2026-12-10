@@ -64,7 +64,7 @@ final class Vault {
      * The author of the project's secret with this name for this host; null — the project has no such secret, or the
      * request goes elsewhere. A secret of a project never leaves for another site.
      *
-     * spec: brief/participants.md#секреты-проекта
+     * spec: brief/members.md#секреты-проекта
      */
     public function sharedWith(string $name, int $projectId, string $host): ?int {
         $secret = $this->secrets->findIn($name, $projectId);
@@ -87,7 +87,7 @@ final class Vault {
      * Keeps a secret of a project for one site; the same name again takes the new value and site. True when it was
      * there before. The caller has checked that the author is the owner of the project or of the agent.
      *
-     * spec: brief/participants.md#секреты-проекта
+     * spec: brief/members.md#секреты-проекта
      *
      * @throws DomainException when the vault is off, the name, site or value is wrong
      */
@@ -260,7 +260,7 @@ final class Vault {
     /**
      * The author reads their secret; the owner reads everyone's but a former owner's.
      *
-     * spec: brief/participants.md#несколько-пользователей — the personal stays with the former owner
+     * spec: brief/members.md#несколько-пользователей — the personal stays with the former owner
      */
     private function mayRead(?int $author, Member $reader): bool {
         return $author === $reader->id || ($reader->isAgentOwner() && ($this->hidden === null || !($this->hidden)($author)));

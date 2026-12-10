@@ -21,7 +21,7 @@ use function Mercurius\I18n\t;
  */
 abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall {
     /**
-     * spec: brief/participants.md#контекст-беседы-в-личном-чате — in the shared context of the owners a call without an
+     * spec: brief/members.md#контекст-беседы-в-личном-чате — in the shared context of the owners a call without an
      * area works in the root: the area goes into the arguments, so the card and the grant see it as asked
      */
     public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array|string {

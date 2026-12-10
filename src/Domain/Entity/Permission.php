@@ -8,7 +8,7 @@ namespace OpenCCK\Domain\Entity;
  * What a role lets a member do beyond talking. The permission owner makes its holder an owner of the agent and
  * gives every other permission.
  *
- * spec: brief/participants.md#свои-роли
+ * spec: brief/members.md#свои-роли
  */
 enum Permission: string {
     /** an owner of the agent: every permission, the roles and their permissions */

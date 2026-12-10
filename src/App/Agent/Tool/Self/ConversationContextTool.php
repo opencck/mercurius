@@ -20,7 +20,7 @@ use function Mercurius\I18n\t;
  * The context of this private conversation in words: show where it works and what it may switch to, switch it. The
  * run in progress keeps its context; the next message works in the new one.
  *
- * spec: brief/participants.md#контекст-беседы-в-личном-чате
+ * spec: brief/members.md#контекст-беседы-в-личном-чате
  */
 final class ConversationContextTool implements Tool {
     public const NAME = 'conversation_context';

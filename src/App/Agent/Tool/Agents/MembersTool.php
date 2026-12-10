@@ -25,19 +25,19 @@ use function Mercurius\I18n\t;
  * Who is in the system: people and agents with their number, role, status and current rights. The owner asks "what
  * can I change for Sergey" — the agent finds him here, then changes his rights by the number.
  *
- * spec: brief/participants.md#роли-и-распределение-прав — the owner manages members in the dialog
+ * spec: brief/members.md#роли-и-распределение-прав — the owner manages members in the dialog
  */
 final class MembersTool implements Tool, GrantKeyed {
     /**
      * The roles of the owner's list by name, «talk» for the visitor and «rejected».
      *
-     * spec: brief/participants.md#свои-роли
+     * spec: brief/members.md#свои-роли
      *
      * @return array<string, array{Role, MemberStatus}> role argument => [role, status]
      */
     private static function decisions(): array {
         $decisions = ['talk' => [Role::reader(), MemberStatus::Active]];
-        // spec: brief/participants.md#свои-роли — an owner is added by /owner only, so decide does not offer that role
+        // spec: brief/members.md#свои-роли — an owner is added by /owner only, so decide does not offer that role
         foreach (Role::grantable() as $role) {
             $decisions[$role->value] = [$role, MemberStatus::Active];
         }
@@ -107,7 +107,7 @@ final class MembersTool implements Tool, GrantKeyed {
     }
 
     public function danger(array $args): DangerClass {
-        // spec: brief/participants.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
+        // spec: brief/members.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
         return Args::string($args, 'action') === 'decide' ? DangerClass::Irreversible : DangerClass::Read;
     }
 
@@ -145,7 +145,7 @@ final class MembersTool implements Tool, GrantKeyed {
      * What a member may do, decided by the owner in the dialog — also without the card: someone seen in a group
      * gets rights before they write to the bot, and a lost card does not leave them waiting.
      *
-     * spec: brief/participants.md#роли-и-распределение-прав — roles are the owner's decision
+     * spec: brief/members.md#роли-и-распределение-прав — roles are the owner's decision
      */
     private function decide(Member $sender, ?int $id, string $query, string $role): ToolResult {
         if (in_array($role, Role::agentOwnerRoles(), true)) {
@@ -161,12 +161,12 @@ final class MembersTool implements Tool, GrantKeyed {
         if (count($found) !== 1) {
             return ToolResult::error(t('tool.members.not_found'));
         }
-        // spec: brief/participants.md#свои-роли — an owner takes another owner's role away, never their own (and never
+        // spec: brief/members.md#свои-роли — an owner takes another owner's role away, never their own (and never
         //       the last owner's: setRole refuses)
         if ($found[0]->isAgentOwner() && (!$sender->isAgentOwner() || $found[0]->id === $sender->id)) {
             return ToolResult::error(t('tool.members.owner_stays'));
         }
-        // spec: brief/participants.md#свои-роли — a holder of the permission changes others, not themselves, and
+        // spec: brief/members.md#свои-роли — a holder of the permission changes others, not themselves, and
         //       gives no role with a permission they do not have
         if (!$sender->isAgentOwner() && ($found[0]->id === $sender->id || array_diff(self::names($decision[0]->permissions()), self::names($sender->role->permissions())) !== [])) {
             return ToolResult::error(t('tool.members.above_own'));
@@ -175,7 +175,7 @@ final class MembersTool implements Tool, GrantKeyed {
         if ($decided === null) {
             return ToolResult::error(t('tool.members.owner_stays'));
         }
-        // spec: brief/participants.md#политика-проекта — a new role may take rights the member's projects use
+        // spec: brief/members.md#политика-проекта — a new role may take rights the member's projects use
         $this->policies->changed();
         return ToolResult::ok(sprintf(t('tool.members.decided'), $decided->id, $decided->displayName ?? '', $decided->role->value, $decided->status->value));
     }

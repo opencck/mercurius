@@ -24,7 +24,7 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
 use Psr\Log\NullLogger;
 
 /**
- * spec: brief/participants.md#удаление-проекта — a project is deleted with the owner's card (and a grant for good, as any
+ * spec: brief/members.md#удаление-проекта — a project is deleted with the owner's card (and a grant for good, as any
  * irreversible action): its record with what hangs on it, its folder, its MCP entries; its forum topics only when asked
  */
 final class ProjectRemovalTest extends AsyncTestCase {

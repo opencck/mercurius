@@ -24,7 +24,7 @@ use Psr\Log\NullLogger;
 /**
  * The owner sees a member and their projects in one message and changes what is there from their own chat.
  *
- * spec: brief/participants.md#обзор-владельца-агента
+ * spec: brief/members.md#обзор-владельца-агента
  */
 final class AgentOwnerOverviewTest extends AsyncTestCase {
     public function testTheAgentOwnerFindsAndCancelsAJobOfSomeoneElsesProjectWithoutGoingIntoItsChat(): void {

@@ -8,7 +8,7 @@ use Amp\Postgres\PostgresLink;
 use OpenCCK\Domain\Repository\ProjectPolicyRepository;
 use UnexpectedValueException;
 
-/** spec: brief/participants.md#политика-проекта */
+/** spec: brief/members.md#политика-проекта */
 final class PostgresProjectPolicyRepository implements ProjectPolicyRepository {
     public function __construct(private readonly PostgresLink $db) {}
 

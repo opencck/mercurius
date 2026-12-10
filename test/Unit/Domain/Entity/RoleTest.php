@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * A role is one object per name: roles compare with ===, the catalog gives them titles, order and permissions.
  *
- * spec: brief/participants.md#свои-роли
+ * spec: brief/members.md#свои-роли
  */
 final class RoleTest extends TestCase {
     protected function tearDown(): void {

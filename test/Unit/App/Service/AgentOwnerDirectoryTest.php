@@ -18,7 +18,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 /**
  * The owner from the configuration is only the first one: the directory reads the owners at the moment it is asked.
  *
- * spec: brief/participants.md#свои-роли
+ * spec: brief/members.md#свои-роли
  */
 final class AgentOwnerDirectoryTest extends AsyncTestCase {
     public function testAnAddedAgentOwnerLeavesTheFirstAgentOwnerReachable(): void {

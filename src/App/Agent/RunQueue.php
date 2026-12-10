@@ -182,7 +182,7 @@ final class RunQueue {
     /** @var array<int, string> conversation => the notice of a context lost, for the first line of the next answer */
     private array $placeNotices = [];
 
-    /** spec: brief/participants.md#контекст-беседы-в-личном-чате — a private conversation works in the context it was switched to */
+    /** spec: brief/members.md#контекст-беседы-в-личном-чате — a private conversation works in the context it was switched to */
     public function useConversationPlaces(\OpenCCK\App\Service\ConversationContexts $places): void {
         $this->places = $places;
     }
@@ -219,7 +219,7 @@ final class RunQueue {
         return trim($notice . "\n" . $mark);
     }
 
-    /** spec: brief/participants.md#политика-проекта — a run in a project's chat, topic or job works with the project's rights */
+    /** spec: brief/members.md#политика-проекта — a run in a project's chat, topic or job works with the project's rights */
     public function useProjectPolicy(\OpenCCK\App\Service\ProjectPolicy $policies): void {
         $this->projectPolicy = $policies;
     }
@@ -237,7 +237,7 @@ final class RunQueue {
     private function policyIn(int $conversationId, Member $member): MemberPolicy {
         $policy = $this->policies->forMember($member);
         $meta = $this->conversations->meta($conversationId);
-        // spec: brief/participants.md#политика-проекта — in a project the project's rights, whoever of its members writes
+        // spec: brief/members.md#политика-проекта — in a project the project's rights, whoever of its members writes
         $project = $this->projectAt($meta);
         $inProject = $project === null ? null : $this->projectPolicy?->forRun($project, $member);
         $members = null;
@@ -245,12 +245,12 @@ final class RunQueue {
             $policy = $inProject;
             $members = $project;
         } elseif ($this->projectPolicy !== null) {
-            // spec: brief/participants.md#политика-проекта — who writes in a project manages it from any chat
+            // spec: brief/members.md#политика-проекта — who writes in a project manages it from any chat
             $policy = $this->projectPolicy->outside($member, $policy);
         }
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a chat of a project gets the project's
         //       connections, a private chat the member's own; a group without a project none
-        // spec: brief/participants.md#контекст-беседы-в-личном-чате — the shared context of the owners has their connections
+        // spec: brief/members.md#контекст-беседы-в-личном-чате — the shared context of the owners has their connections
         $inAgentOwnersContext = $members === null && $this->placeOf($meta, $member)->kind === \OpenCCK\App\Service\ConversationContext::GLOBAL;
         $policy = $policy->withMcpContext(match (true) {
             $members !== null => 'project:' . $members->id,
@@ -757,7 +757,7 @@ final class RunQueue {
         return $this->audience ??= new ConversationAudience($this->conversations);
     }
 
-    /** spec: brief/participants.md#контекст-по-месту-и-аудитории — layer 1 is the owner's, so only the owner's private chat gets it */
+    /** spec: brief/members.md#контекст-по-месту-и-аудитории — layer 1 is the owner's, so only the owner's private chat gets it */
     /** The active notes the owner accepted ('' when none); the prompt text kept with the conversation records them. */
     private function notes(): string {
         try {
@@ -779,7 +779,7 @@ final class RunQueue {
     /**
      * Layer 1 of a member's memory and their MEMORY.md, for a place the caller found private.
      *
-     * spec: brief/participants.md#несколько-пользователей — a member gets their own layer 1, never the owner's
+     * spec: brief/members.md#несколько-пользователей — a member gets their own layer 1, never the owner's
      */
     public function coreOf(Member $member): string {
         if ($this->memory === null && $this->memoryFile === null) {
@@ -788,7 +788,7 @@ final class RunQueue {
         $parts = [];
         if ($this->memory !== null) {
             try {
-                // spec: brief/participants.md#несколько-пользователей — a member gets their own layer 1, never the owner's
+                // spec: brief/members.md#несколько-пользователей — a member gets their own layer 1, never the owner's
                 $parts[] = $this->memory->core($member->isAgentOwner() ? \Mercurius\Memory\App\Audience::AGENT_OWNER : \Mercurius\Memory\App\Audience::member($member->id));
             } catch (Throwable $e) {
                 $this->logger->warning('Memory core is not available', ['error' => $e::class]);

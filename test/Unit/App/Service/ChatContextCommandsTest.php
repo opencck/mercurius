@@ -18,7 +18,7 @@ use OpenCCK\Test\Support\ScriptedLlm;
 use function Mercurius\I18n\t;
 
 /**
- * spec: brief/participants.md#контекст-беседы-в-личном-чате — /context switches, /new brings back the own context,
+ * spec: brief/members.md#контекст-беседы-в-личном-чате — /context switches, /new brings back the own context,
  * /ls shows the folder of the context
  */
 final class ChatContextCommandsTest extends AsyncTestCase {

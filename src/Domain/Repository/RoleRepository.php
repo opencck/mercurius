@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Repository;
 /**
  * The owner's list of roles of members.
  *
- * spec: brief/participants.md#свои-роли
+ * spec: brief/members.md#свои-роли
  */
 interface RoleRepository {
     /** @return list<array{name: string, title: string, position: int, permissions: list<string>, policy: array<string, mixed>}> in their order */

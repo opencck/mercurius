@@ -193,7 +193,7 @@ final class JobsTest extends AsyncTestCase {
     }
 
     public function testAJobRunKnowsTheMemoryCoreWhereItMay(): void {
-        // spec: brief/participants.md#контекст-по-месту-и-аудитории — the core goes to a job only where its report may carry it
+        // spec: brief/members.md#контекст-по-месту-и-аудитории — the core goes to a job only where its report may carry it
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));
         $scheduler->useCore(static fn(Member $sender, \OpenCCK\Domain\Job\Job $job): string => $job->chatId === '42' ? 'Владелец любит краткие отчёты.' : '');
         $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Лично', 'Проверь', 'every:60', $this->now->modify('-5 minutes'));

@@ -83,7 +83,7 @@ final class MemoryCards implements CallbackHandler {
     }
 
     /**
-     * spec: brief/participants.md#несколько-пользователей — a fact of a member's own memory is theirs to approve: the card goes
+     * spec: brief/members.md#несколько-пользователей — a fact of a member's own memory is theirs to approve: the card goes
      * to their private chat; everything else goes to the owner
      */
     public function show(MemoryProposal $memoryProposal): bool {

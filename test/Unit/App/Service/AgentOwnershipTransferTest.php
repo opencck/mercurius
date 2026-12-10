@@ -17,7 +17,7 @@ use Psr\Log\NullLogger;
 /**
  * /owner <number> shows a card; the press passes ownership on, the card can be cancelled and goes stale.
  *
- * spec: brief/participants.md#несколько-пользователей
+ * spec: brief/members.md#несколько-пользователей
  */
 final class AgentOwnershipTransferTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;

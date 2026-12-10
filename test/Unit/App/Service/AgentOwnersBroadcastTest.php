@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
 /**
  * A card or a notice for the owner goes to every owner; once one of them decided, every copy shows who and what.
  *
- * spec: brief/participants.md#свои-роли — cards and notices go to every owner, any of them presses
+ * spec: brief/members.md#свои-роли — cards and notices go to every owner, any of them presses
  */
 final class AgentOwnersBroadcastTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;

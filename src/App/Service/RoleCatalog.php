@@ -17,7 +17,7 @@ use function Mercurius\I18n\t;
  * The owner's list of roles: read at start and after every change, it gives the roles their titles, order and permissions,
  * and the policy service the template of each role.
  *
- * spec: brief/participants.md#свои-роли
+ * spec: brief/members.md#свои-роли
  */
 final class RoleCatalog {
     /** @var array<string, array<string, mixed>> role => policy template */
@@ -35,7 +35,7 @@ final class RoleCatalog {
     public function __construct(private readonly RoleRepository $roles) {}
 
     /**
-     * spec: brief/participants.md#политика-проекта — a change of a role's permissions or template changes the rights of its holders
+     * spec: brief/members.md#политика-проекта — a change of a role's permissions or template changes the rights of its holders
      *
      * @param \Closure(): void $listener
      */
@@ -44,7 +44,7 @@ final class RoleCatalog {
     }
 
     /**
-     * spec: brief/participants.md#свои-роли — the agent keeps at least one owner: a change that would leave nobody with
+     * spec: brief/members.md#свои-роли — the agent keeps at least one owner: a change that would leave nobody with
      * the permission owner is refused
      *
      * @param \Closure(list<string>): int $count active people holding one of the roles named
@@ -54,7 +54,7 @@ final class RoleCatalog {
     }
 
     /**
-     * spec: brief/participants.md#свои-роли — a role an agent holds never gets the permission owner
+     * spec: brief/members.md#свои-роли — a role an agent holds never gets the permission owner
      *
      * @param \Closure(string): bool $held whether an agent holds the role
      */
@@ -139,7 +139,7 @@ final class RoleCatalog {
                 }
                 $position = (int) $value;
                 break;
-            // spec: brief/participants.md#свои-роли — the old key of a role's permissions is still accepted
+            // spec: brief/members.md#свои-роли — the old key of a role's permissions is still accepted
             case 'permissions':
             case 'powers':
                 $permissions = [];
@@ -179,7 +179,7 @@ final class RoleCatalog {
      * The role of the one the agent talks to and its permissions, for self_info: an owner sees owner and every other
      * permission listed.
      *
-     * spec: brief/participants.md#свои-роли
+     * spec: brief/members.md#свои-роли
      */
     public static function ofMember(Role $role): string {
         $permissions = $role->permissions();

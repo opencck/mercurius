@@ -16,7 +16,7 @@ use OpenCCK\Test\Support\TestDatabase;
 /**
  * Two members become one: nothing either held is lost.
  *
- * spec: brief/participants.md#связь-аккаунтов
+ * spec: brief/members.md#связь-аккаунтов
  *
  * @group integration
  */

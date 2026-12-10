@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * The owner searches every past conversation but those of former owners: their private chats stay theirs.
  *
- * spec: brief/participants.md#несколько-пользователей
+ * spec: brief/members.md#несколько-пользователей
  */
 final class HistoryScopeTest extends TestCase {
     public function testAllConversationsLeaveOutThoseOfFormerAgentOwners(): void {

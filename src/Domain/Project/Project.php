@@ -40,7 +40,7 @@ final class Project {
      * How far a member goes in the project: the owner of the agent and the owner of the project own it, a member
      * has the level they were given, anyone else has none.
      *
-     * spec: brief/participants.md#доступ-к-проектам-и-передача
+     * spec: brief/members.md#доступ-к-проектам-и-передача
      */
     public function levelOf(\OpenCCK\Domain\Entity\Member $member, ?string $given): ?ProjectLevel {
         if ($this->visibleTo($member)) {

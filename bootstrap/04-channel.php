@@ -91,5 +91,5 @@ $agentOwnerDirectory->useHome($homeMessenger, $agentOwnerAccounts->in($homeMesse
 \OpenCCK\App\Service\PlaceKind::use($messenger->kindOf(...));
 // spec: brief/channels.md#slack-каналы-и-треды — a forum topic is a place of its own, a thread of Slack is its channel
 \OpenCCK\App\Service\PlaceKind::useTopics(static fn(string $chatId): bool => $messenger->capabilitiesOf($chatId)->topics);
-// spec: brief/participants.md#свои-роли — the chat of the owners: a card or a notice for the owner reaches every owner
+// spec: brief/members.md#свои-роли — the chat of the owners: a card or a notice for the owner reaches every owner
 $messenger = new \OpenCCK\App\Service\AgentOwnersBroadcast($messenger, $agentOwnerDirectory, new \OpenCCK\Infrastructure\Repository\PostgresAgentOwnerCardRepository($db), $logger);

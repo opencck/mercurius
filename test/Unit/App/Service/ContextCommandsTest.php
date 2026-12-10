@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
 use function Mercurius\I18n\t;
 
 /**
- * spec: brief/participants.md#контекст-беседы-в-личном-чате — /context shows the place and switches it, by word or button
+ * spec: brief/members.md#контекст-беседы-в-личном-чате — /context shows the place and switches it, by word or button
  */
 final class ContextCommandsTest extends TestCase {
     public function testContextShowsThePlaceWithButtonsAndAPressSwitchesIt(): void {

@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 use function Mercurius\I18n\t;
 
 /**
- * spec: brief/participants.md#контекст-беседы-в-личном-чате — /ls: the tree of the folder of the context with sizes
+ * spec: brief/members.md#контекст-беседы-в-личном-чате — /ls: the tree of the folder of the context with sizes
  */
 final class FolderTreeTest extends TestCase {
     private const DU = "8493465\t./docs/spec.pdf\n210000\t./docs/notes.md\n8703465\t./docs\n4096\t./main.py\n0\t./empty\n8707561\t.\n"

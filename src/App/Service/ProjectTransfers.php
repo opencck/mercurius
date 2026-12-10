@@ -26,7 +26,7 @@ use function Mercurius\I18n\t;
  * accepts it by a button or by words, and only then the project, its folder and its jobs become theirs. The former
  * owner keeps the full access until the new one takes it back.
  *
- * spec: brief/participants.md#доступ-к-проектам-и-передача
+ * spec: brief/members.md#доступ-к-проектам-и-передача
  */
 final class ProjectTransfers implements CallbackHandler {
     public const PREFIX = 'pt';
@@ -48,7 +48,7 @@ final class ProjectTransfers implements CallbackHandler {
 
     private ?ProjectPolicy $policies = null;
 
-    /** spec: brief/participants.md#политика-проекта — a project passed on keeps no more rights than its new owner has */
+    /** spec: brief/members.md#политика-проекта — a project passed on keeps no more rights than its new owner has */
     public function usePolicies(ProjectPolicy $policies): void {
         $this->policies = $policies;
     }

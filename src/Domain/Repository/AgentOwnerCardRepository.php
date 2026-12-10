@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Repository;
 /**
  * The copies of a card sent to every owner: a decision on one copy edits all of them.
  *
- * spec: brief/participants.md#свои-роли — cards and notices go to every owner
+ * spec: brief/members.md#свои-роли — cards and notices go to every owner
  */
 interface AgentOwnerCardRepository {
     /**

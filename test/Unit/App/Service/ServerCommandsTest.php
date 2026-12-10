@@ -110,7 +110,7 @@ final class ServerCommandsTest extends AsyncTestCase {
     }
 
     public function testTheAgentOwnerOfAProjectKeepsItsSecretForASiteAndAMemberIsRefused(): void {
-        // spec: brief/participants.md#секреты-проекта
+        // spec: brief/members.md#секреты-проекта
         $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
         $commands = new ServerCommands($this->vault, null, new InMemoryCommandAuditRepository());
         $commands->useProjects($projects);

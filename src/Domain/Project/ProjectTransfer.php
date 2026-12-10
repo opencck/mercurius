@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Project;
 /**
  * An offer to hand a project over: it waits for the member it is offered to.
  *
- * spec: brief/participants.md#доступ-к-проектам-и-передача
+ * spec: brief/members.md#доступ-к-проектам-и-передача
  */
 final class ProjectTransfer {
     public const PENDING = 'pending';

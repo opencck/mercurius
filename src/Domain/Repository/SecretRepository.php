@@ -30,7 +30,7 @@ interface SecretRepository {
     public function replace(string $name, string $kind, string $nonce, string $ciphertext): bool;
 
     /**
-     * spec: brief/participants.md#секреты-проекта — a secret of a project: its own name in the project, one site
+     * spec: brief/members.md#секреты-проекта — a secret of a project: its own name in the project, one site
      *
      * @throws DomainException when the project has a secret with this name
      */

@@ -245,7 +245,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         return sprintf(\Mercurius\I18n\t('self.channels'), is_string($host) ? 'wss://' . $host . '/api/ws' : '—')
             // spec: brief/channels.md#сообщение-в-группу-или-тему-по-просьбе — the places are counted at the call
             . "\n\n" . ($places === [] ? \Mercurius\I18n\t('self.channels.no_places') : sprintf(\Mercurius\I18n\t('self.channels.places'), implode('; ', $places)))
-            // spec: brief/participants.md#связь-аккаунтов — the person's linked accounts; the owner sees everyone's
+            // spec: brief/members.md#связь-аккаунтов — the person's linked accounts; the owner sees everyone's
             . "\n\n" . $accountLinks->messengerAccounts($c->member)
             // spec: brief/channels.md#slack-подключение — the messengers connected now, Slack among them when its tokens are set
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.channels.connected'), implode(', ', $connectedMessengers));
@@ -273,11 +273,11 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
                 . ' ' . \Mercurius\I18n\t($settingsService->current('MEMORY_SLEEP_TRANSLATE') === '1' ? 'self.modules.sleep_translate_on' : 'self.modules.sleep_translate_off')
                 . ' ' . ($sleepAuto() === [] ? \Mercurius\I18n\t('self.modules.sleep_auto_none') : sprintf(\Mercurius\I18n\t('self.modules.sleep_auto'), implode(', ', $sleepAuto()))));
     },
-    // spec: brief/participants.md#свои-роли — the role and its permissions of the one the agent talks to
+    // spec: brief/members.md#свои-роли — the role and its permissions of the one the agent talks to
     'limits' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.limits') . "\n" . \OpenCCK\App\Service\RoleCatalog::ofMember($c->member->role) . "\n" . ($c->policy === null ? '—' : json_encode($c->policy->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
     'skills' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.skills'),
     'self_improvement' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.self_improvement'),
-    // spec: brief/participants.md#доступ-к-проектам-и-передача — how projects are shared and handed over, on demand
+    // spec: brief/members.md#доступ-к-проектам-и-передача — how projects are shared and handed over, on demand
     // spec: brief/channels.md#поток-проекта-в-нескольких-местах — what a project with several places gets in each
     'projects' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.projects') . \Mercurius\I18n\t('self.project_stream'),
     // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — how to log in and which profile is used

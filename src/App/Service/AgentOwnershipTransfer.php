@@ -22,7 +22,7 @@ use function Mercurius\I18n\t;
  * An owner adds another owner: /owner <number> in the private chat shows a card, an owner's press gives the member the
  * role admin. Nobody stops being an owner by it; a role is taken away with /role, like any.
  *
- * spec: brief/participants.md#свои-роли — /owner adds another administrator
+ * spec: brief/members.md#свои-роли — /owner adds another administrator
  */
 final class AgentOwnershipTransfer implements CallbackHandler {
     public const PREFIX = 'ow';

@@ -45,7 +45,7 @@ final class PolicyServiceTest extends TestCase {
     }
 
     public function testARoleGivesItsTemplateAndThePersonalSettingsLieOnTop(): void {
-        // spec: brief/participants.md#свои-роли
+        // spec: brief/members.md#свои-роли
         $trader = Role::define('trader', 'Трейдер', 15, [\OpenCCK\Domain\Entity\Permission::Tools]);
         $mute = Role::define('mute', 'Без инструментов', 16, []);
         $service = new PolicyService($this->repository, new RunLimits(30, 400_000, 900, 120), template: static fn(Role $role): array => match ($role->value) {
@@ -67,7 +67,7 @@ final class PolicyServiceTest extends TestCase {
     }
 
     public function testToolsOfAPowerStayOutOfARoleWithoutIt(): void {
-        // spec: brief/participants.md#свои-роли — publishing and managing members are permissions of a role
+        // spec: brief/members.md#свои-роли — publishing and managing members are permissions of a role
         $this->repository->save(2, ['tools' => ['public_channel_post', 'members', 'web_search']]);
 
         self::assertSame(['web_search'], $this->service->forMember($this->member(Role::user()))->tools);

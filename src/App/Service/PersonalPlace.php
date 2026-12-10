@@ -21,7 +21,7 @@ use Throwable;
  * it over the network of agents. What the code itself has to tell someone — an offer of a project, the report of a
  * job — goes through here, so people and agents are told alike.
  *
- * spec: brief/participants.md#доступ-к-проектам-и-передача — the taker of a project is told wherever they are
+ * spec: brief/members.md#доступ-к-проектам-и-передача — the taker of a project is told wherever they are
  */
 final class PersonalPlace {
     /** @var (Closure(Member, string): bool)|null sends a text to an agent; false — the agent is not reachable now */

@@ -63,7 +63,7 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
     }
 
     public function testAProjectIsSharedWithAMemberAtALevel(): void {
-        // spec: brief/participants.md#доступ-к-проектам-и-передача — the owner of a project gives another member access to it
+        // spec: brief/members.md#доступ-к-проектам-и-передача — the owner of a project gives another member access to it
         $mine = $this->projects->create('Дом', 'мой');
         $this->projects->create('Дача', 'тоже мой');
 
@@ -88,7 +88,7 @@ abstract class ProjectRepositoryContract extends AsyncTestCase {
     }
 
     public function testAProjectPassesToANewAgentOwnerAndTakesThePlaceOfAnEmptyOne(): void {
-        // spec: brief/participants.md#доступ-к-проектам-и-передача — a project is handed over with the consent of the one who takes it
+        // spec: brief/members.md#доступ-к-проектам-и-передача — a project is handed over with the consent of the one who takes it
         $empty = $this->projects->create('Поиск', '');
         $this->projects->activate('telegram', '-100', $empty->id, '4');
         $theirs = $this->projects->create('Поиск', 'работа', $this->memberId);

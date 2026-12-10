@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Repository;
 /**
  * A member's own time zone and quiet hours. Null — the owner's defaults; quiet hours '' — none.
  *
- * spec: brief/participants.md#несколько-пользователей
+ * spec: brief/members.md#несколько-пользователей
  */
 interface MemberPrefRepository {
     /** @return array{timezone: ?string, quiet: ?string} */

@@ -98,7 +98,7 @@ final class RequestToolTool implements Tool, GrantKeyed, RequestsAccess {
             if ($this->projectRights->of($project)->allowsTool($name)) {
                 return ToolResult::ok(sprintf(t('tool.request_tool.in_run'), $name));
             }
-            // spec: brief/participants.md#политика-проекта — the owner of the project asks for themselves: the owner of the agent's
+            // spec: brief/members.md#политика-проекта — the owner of the project asks for themselves: the owner of the agent's
             //       yes raises their own rights first, so the project may have the tool; another member's request does not
             //       raise the rights of the project's owner
             if ($project->ownerId !== null && $project->ownerId === $context->member->id && !$this->projectRights->ceiling($project)->allowsTool($name)) {

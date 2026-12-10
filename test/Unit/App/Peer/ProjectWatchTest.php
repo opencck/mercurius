@@ -41,7 +41,7 @@ use Psr\Log\NullLogger;
  * what is done with it is confirmed by the one it belongs to.
  *
  * spec: brief/network.md#слежение-за-проектом
- * spec: brief/participants.md#ресурсы-проекта
+ * spec: brief/members.md#ресурсы-проекта
  */
 final class ProjectWatchTest extends AsyncTestCase {
     private AgentStack $stack;
@@ -229,7 +229,7 @@ final class ProjectWatchTest extends AsyncTestCase {
     }
 
     public function testATaskOfAnAgentInAProjectRunsWithTheRightsOfTheProject(): void {
-        // spec: brief/participants.md#политика-проекта — a member works with the project's rights, an agent's task as a
+        // spec: brief/members.md#политика-проекта — a member works with the project's rights, an agent's task as a
         // person's message in the project's chat; outside the project the agent has its own
         $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('http_request'));
         $this->stack->registry->register(new \OpenCCK\Test\Support\FakeTool('read_file'));
@@ -338,7 +338,7 @@ final class ProjectWatchTest extends AsyncTestCase {
     }
 
     public function testASecretOfAProjectServesItsSiteAndIsConfirmedByItsAuthor(): void {
-        // spec: brief/participants.md#секреты-проекта
+        // spec: brief/members.md#секреты-проекта
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $vault->putProject($this->project->id, 'hh-token', 'hh.ru', 'hh-secret-value-123', $this->agentOwner);
 
@@ -384,7 +384,7 @@ final class ProjectWatchTest extends AsyncTestCase {
     }
 
     public function testWithSecretsOfTheSameNameTheRequestGoesWithTheProjectsOne(): void {
-        // spec: brief/participants.md#секреты-проекта
+        // spec: brief/members.md#секреты-проекта
         $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
         $vault->put('hh-token', 'token', 'personal-value-111', $this->agent);
         $vault->putProject($this->project->id, 'hh-token', 'hh.ru', 'project-value-222', $this->agentOwner);

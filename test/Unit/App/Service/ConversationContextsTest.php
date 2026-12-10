@@ -13,7 +13,7 @@ use OpenCCK\Test\Support\InMemoryProjectRepository;
 use PHPUnit\Framework\TestCase;
 
 /**
- * spec: brief/participants.md#контекст-беседы-в-личном-чате
+ * spec: brief/members.md#контекст-беседы-в-личном-чате
  */
 final class ConversationContextsTest extends TestCase {
     private InMemoryConversationRepository $conversations;

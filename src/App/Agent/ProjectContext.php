@@ -68,7 +68,7 @@ final class ProjectContext {
             return '';
         }
         $project = $this->projects->active($messenger, $chatId, $threadId);
-        // spec: brief/participants.md#доступ-к-проектам-и-передача — the brief goes to the owner of the project and to its members
+        // spec: brief/members.md#доступ-к-проектам-и-передача — the brief goes to the owner of the project and to its members
         if ($project !== null && $project->levelOf($member, $this->projects->memberLevel($project->id, $member->id)) === null) {
             return '';
         }

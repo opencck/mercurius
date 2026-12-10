@@ -161,7 +161,7 @@ $skillProjectOf = static function (int $conversationId, ?string $name, \OpenCCK\
 };
 $skillUsage = new \OpenCCK\Infrastructure\Repository\PostgresSkillUsageRepository($db);
 $skillLibrary->useUsage($skillUsage);
-// spec: brief/participants.md#доступ-к-проектам-и-передача — the skills of a project are open to its members
+// spec: brief/members.md#доступ-к-проектам-и-передача — the skills of a project are open to its members
 $skillLibrary->useMembers(static fn(\OpenCCK\Domain\Project\Project $project, \OpenCCK\Domain\Entity\Member $sender): ?string => $skillProjects->memberLevel($project->id, $sender->id));
 $skillLibrary->useEdits(new \OpenCCK\Infrastructure\Repository\PostgresSkillEditRepository($db));
 $tools->register(new SkillViewTool($skillLibrary, $skillProjectOf, static fn(\OpenCCK\Domain\Entity\Member $sender): array => $skillProjects->all(20, \OpenCCK\Domain\Project\Project::scopeOf($sender))));

@@ -41,7 +41,7 @@ use function Mercurius\I18n\t;
  * Every optional feature of the channel passes through: what the chat's own channel lacks gets the same failure as
  * from `RoutingMessenger` (null, false or a failed result).
  *
- * spec: brief/participants.md#свои-роли — cards and notices go to every owner, any presses, every copy shows the decision
+ * spec: brief/members.md#свои-роли — cards and notices go to every owner, any presses, every copy shows the decision
  * spec: brief/channels.md#возможности-мессенджера — the capabilities and features of the chat's own channel
  */
 final class AgentOwnersBroadcast implements

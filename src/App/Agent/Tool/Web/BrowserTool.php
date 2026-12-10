@@ -83,7 +83,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
      * Marks a call that works in the profiles of someone else — the owner of the project of this chat. There a click and
      * a sent form are that member's to allow, whatever the confirmations of the installation are.
      *
-     * spec: brief/participants.md#ресурсы-проекта — what is done under someone's login is confirmed by them
+     * spec: brief/members.md#ресурсы-проекта — what is done under someone's login is confirmed by them
      */
     public function prepareIn(array $args, \OpenCCK\Domain\Entity\Member $member, int $conversationId, \Amp\Cancellation $cancellation): array {
         unset($args[self::HOLDER]);

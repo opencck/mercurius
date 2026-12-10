@@ -133,7 +133,7 @@ final class Recipients {
     /**
      * The active member the name points to, a person or an agent: "owner", an #id or a name.
      *
-     * spec: brief/participants.md#доступ-к-проектам-и-передача — access to a project is given to people and to agents alike
+     * spec: brief/members.md#доступ-к-проектам-и-передача — access to a project is given to people and to agents alike
      */
     public static function member(MemberRepository $members, string $to): Member|string {
         return self::among($members, $to, true);

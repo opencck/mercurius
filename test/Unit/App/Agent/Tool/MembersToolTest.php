@@ -28,7 +28,7 @@ final class MembersToolTest extends AsyncTestCase {
         $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
 
         self::assertSame(\OpenCCK\Domain\Agent\DangerClass::Read, $tool->danger([]));
-        // spec: brief/participants.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
+        // spec: brief/members.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
         self::assertSame(\OpenCCK\Domain\Agent\DangerClass::Irreversible, $tool->danger(['action' => 'decide']));
         $inGroup = new MembersTool($members, $policies, privateChat: static fn(int $conversation): bool => false);
         self::assertTrue($inGroup->execute(['action' => 'decide', 'id' => $roman->id, 'role' => 'user'], $context)->isError, 'only in the private chat of the owner');
@@ -42,7 +42,7 @@ final class MembersToolTest extends AsyncTestCase {
     }
 
     public function testOwnRolesAreGivenAndAHolderOfThePowerGivesNoMoreThanTheirOwn(): void {
-        // spec: brief/participants.md#свои-роли
+        // spec: brief/members.md#свои-роли
         Role::define('trader', 'Трейдер', 15, [Permission::Tools]);
         Role::define('steward', 'Распорядитель', 16, [Permission::Tools, Permission::Members]);
         try {
@@ -122,7 +122,7 @@ final class MembersToolTest extends AsyncTestCase {
     }
 
     public function testAgentOwnersAreAddedByAgentOwnerAndTakenAwayByDecide(): void {
-        // spec: brief/participants.md#свои-роли — /owner adds an owner; another owner takes the role away, never the last
+        // spec: brief/members.md#свои-роли — /owner adds an owner; another owner takes the role away, never the last
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Сергей');
         $roman = $members->createVisitor('telegram', '7', 'Roman');
@@ -140,7 +140,7 @@ final class MembersToolTest extends AsyncTestCase {
     }
 
     public function testDecideOffersNoAgentOwnerRoleAndSaysHowToGiveRights(): void {
-        // spec: brief/participants.md#свои-роли — an owner is added by /owner only, so decide does not offer that role
+        // spec: brief/members.md#свои-роли — an owner is added by /owner only, so decide does not offer that role
         $members = new InMemoryMemberRepository();
         $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Сергей');
         $tool = new MembersTool($members, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)));

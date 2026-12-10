@@ -1,7 +1,7 @@
 -- Секреты проекта со своими именами: запись в secrets с project_id и сайтом, для которого секрет годится. Имя
 -- уникально в своём месте: личное — у участника, проекта — в проекте. Прежние ссылки на личный секрет
 -- (project_secrets) становятся секретами проекта с тем же значением; таблица ссылок пока остаётся, код её не читает.
--- spec: brief/participants.md#секреты-проекта
+-- spec: brief/members.md#секреты-проекта
 
 ALTER TABLE secrets ADD COLUMN IF NOT EXISTS project_id bigint REFERENCES projects (id) ON DELETE CASCADE;
 ALTER TABLE secrets ADD COLUMN IF NOT EXISTS site text;

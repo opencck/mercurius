@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  * touches an owner waits for an owner's card: the code may have leaked, and the account would get every right of the
  * owner. Nothing here knows a messenger: an account is a channel and an id.
  *
- * spec: brief/participants.md#связь-аккаунтов
+ * spec: brief/members.md#связь-аккаунтов
  */
 final class AccountLinks implements CallbackHandler {
     public const PREFIX = 'lk';
@@ -173,7 +173,7 @@ final class AccountLinks implements CallbackHandler {
     }
 
     /**
-     * spec: brief/participants.md#связь-аккаунтов — the person sees their accounts, the owner everyone's
+     * spec: brief/members.md#связь-аккаунтов — the person sees their accounts, the owner everyone's
      */
     public function messengerAccounts(Member $sender): string {
         if (!$sender->isAgentOwner()) {
@@ -227,7 +227,7 @@ final class AccountLinks implements CallbackHandler {
         return $text;
     }
 
-    /** spec: brief/participants.md#связь-аккаунтов — the person learns of the link in every messenger they have */
+    /** spec: brief/members.md#связь-аккаунтов — the person learns of the link in every messenger they have */
     private function tellOthers(int $memberId, string $except, string $text): void {
         foreach ($this->members->messengerAccounts($memberId) as $messenger => $id) {
             if ($messenger !== $except && ($chat = HomeMessenger::chatOf($messenger, $id)) !== null) {

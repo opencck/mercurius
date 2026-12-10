@@ -18,7 +18,7 @@ use function Mercurius\I18n\t;
  * without it. The right is checked when switching and again at each run: a context the member lost is taken off and
  * the run goes on in their own.
  *
- * spec: brief/participants.md#контекст-беседы-в-личном-чате
+ * spec: brief/members.md#контекст-беседы-в-личном-чате
  */
 final class ConversationContexts {
     /** how many projects a choice lists */

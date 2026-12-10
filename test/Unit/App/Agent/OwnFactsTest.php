@@ -22,7 +22,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
  * A member approves the facts of their own memory: the card goes to their private chat and their press decides
  * it; another member cannot, the owner still can. Facts of the owner's memory stay with the owner.
  *
- * spec: brief/participants.md#несколько-пользователей — a member approves their own facts
+ * spec: brief/members.md#несколько-пользователей — a member approves their own facts
  */
 final class OwnFactsTest extends AsyncTestCase {
     public function testAMemberDecidesAProposalOfTheirOwnMemory(): void {

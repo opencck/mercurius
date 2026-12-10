@@ -11,7 +11,7 @@ use OpenCCK\Infrastructure\Repository\PostgresProjectRepository;
 use OpenCCK\Test\Support\TestDatabase;
 
 /**
- * spec: brief/participants.md#контекст-беседы-в-личном-чате — the context is the conversation's: a private chat
+ * spec: brief/members.md#контекст-беседы-в-личном-чате — the context is the conversation's: a private chat
  * gets the project of its conversation, /new takes it away, a group keeps the binding of its chat
  *
  * @group integration

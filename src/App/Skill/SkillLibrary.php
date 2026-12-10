@@ -293,7 +293,7 @@ final class SkillLibrary {
     private ?Closure $given = null;
 
     /**
-     * spec: brief/participants.md#доступ-к-проектам-и-передача — the skills of a project are open to its members
+     * spec: brief/members.md#доступ-к-проектам-и-передача — the skills of a project are open to its members
      *
      * @param Closure(Project, Member): ?string $given
      */
@@ -559,7 +559,7 @@ final class SkillLibrary {
             }
             $folderHolder = self::AGENT_OWNERS;
         } elseif ($where === 'project') {
-            // spec: brief/participants.md#доступ-к-проектам-и-передача — a member with the write level writes the skills of the
+            // spec: brief/members.md#доступ-к-проектам-и-передача — a member with the write level writes the skills of the
             //       project; they lie in the sandbox of the project's owner
             $holder = $project === null ? null : ($project->ownerId ?? ($this->ownerId)());
             if ($project === null || $holder === null || $this->levelOf($project, $sender)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) !== true) {

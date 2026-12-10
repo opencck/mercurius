@@ -12,7 +12,7 @@ use OpenCCK\Domain\Repository\MemberRepository;
  * whose role has the permission owner is an owner, so cards, notices and the check of who pressed a button ask here at
  * that moment.
  *
- * spec: brief/participants.md#свои-роли — owners are the people whose role has the permission owner
+ * spec: brief/members.md#свои-роли — owners are the people whose role has the permission owner
  */
 final class AgentOwnerDirectory {
     /** @var list<int>|null */
@@ -99,7 +99,7 @@ final class AgentOwnerDirectory {
         return $this->homeInitial ?? ($this->initialId === '' ? null : HomeMessenger::chatOf($this->messenger, $this->initialId));
     }
 
-    /** spec: brief/participants.md#свои-роли — read anew each time: a role may make or unmake an owner at any moment */
+    /** spec: brief/members.md#свои-роли — read anew each time: a role may make or unmake an owner at any moment */
     public function member(): ?Member {
         return $this->members->agentOwner();
     }
@@ -130,7 +130,7 @@ final class AgentOwnerDirectory {
     /**
      * Whether an account is an owner's: any account linked with an owner, or `p<id>` of the WebSocket API.
      *
-     * spec: brief/participants.md#связь-аккаунтов — an owner presses a button from any of their messengers
+     * spec: brief/members.md#связь-аккаунтов — an owner presses a button from any of their messengers
      */
     public function isAgentOwnerAccount(string $userId): bool {
         return $this->nameOf($userId) !== null || in_array($userId, $this->chatIds(), true);
@@ -169,7 +169,7 @@ final class AgentOwnerDirectory {
      * Where a card or a notice for the owner goes: with the directory — every owner (the chat of the owners of
      * AgentOwnersBroadcast); a service built with a fixed chat (tests) — that chat.
      *
-     * spec: brief/participants.md#свои-роли — cards and notices go to every owner
+     * spec: brief/members.md#свои-роли — cards and notices go to every owner
      */
     public static function chat(self|string $agentOwner): string {
         return is_string($agentOwner) ? $agentOwner : AgentOwnersBroadcast::AGENT_OWNERS;

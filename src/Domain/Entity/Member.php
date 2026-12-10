@@ -8,7 +8,7 @@ namespace OpenCCK\Domain\Entity;
  * Whoever writes to the agent: a person or another agent. Both get the same treatment — a role decides
  * what they may do, and the agent keeps memory about them.
  *
- * spec: brief/participants.md#кто-такой-участник
+ * spec: brief/members.md#кто-такой-участник
  */
 final class Member {
     /** @param positive-int $id */
@@ -20,7 +20,7 @@ final class Member {
         public readonly MemberStatus $status = MemberStatus::Active,
     ) {}
 
-    /** spec: brief/participants.md#свои-роли — an owner is a person whose role has the permission owner */
+    /** spec: brief/members.md#свои-роли — an owner is a person whose role has the permission owner */
     public function isAgentOwner(): bool {
         return $this->type === MemberType::Human && $this->role->isAgentOwner();
     }

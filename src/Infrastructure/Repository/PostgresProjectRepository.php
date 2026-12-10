@@ -190,7 +190,7 @@ final class PostgresProjectRepository implements ProjectRepository {
 
     public function active(string $messenger, string $chatId, string $threadId = ''): ?Project {
         $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
-        // spec: brief/participants.md#контекст-беседы-в-личном-чате — a private chat works in the project of its open
+        // spec: brief/members.md#контекст-беседы-в-личном-чате — a private chat works in the project of its open
         //       conversation first; a group and a topic only by the binding of the chat
         if (!\OpenCCK\App\Service\PlaceKind::shared($chatId, $threadId)) {
             $row = $this->db->execute(

@@ -67,7 +67,7 @@ final class AgentNetworkTest extends AsyncTestCase {
         );
         $this->follower->scheduler->useChatlessRuns($this->server);
         $network = $this->network($this->followerPeers, $this->follower, $this->followerKey, self::FOLLOWER, null);
-        // spec: brief/participants.md#свои-роли — an agent never holds a role with the permission owner
+        // spec: brief/members.md#свои-роли — an agent never holds a role with the permission owner
         try {
             $network->allow('chief', $this->leaderKey->fingerprint(), Role::admin());
             self::fail('an agent became an owner');

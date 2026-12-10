@@ -23,7 +23,7 @@ use Psr\Log\NullLogger;
 /**
  * The rights of a project: never above its owner's, changed only within them, narrowed when the owner loses a right.
  *
- * spec: brief/participants.md#политика-проекта
+ * spec: brief/members.md#политика-проекта
  */
 final class ProjectPolicyTest extends TestCase {
     private const TOOLS = ['read_file', 'web_read', 'ssh_run', 'http_request'];
@@ -157,7 +157,7 @@ final class ProjectPolicyTest extends TestCase {
     }
 
     public function testTheOwnerAndAWriterManageTheProjectWithoutAGrantAndAReaderDoesNot(): void {
-        // spec: brief/participants.md#политика-проекта — the project and its jobs are managed by its level, not by a grant
+        // spec: brief/members.md#политика-проекта — the project and its jobs are managed by its level, not by a grant
         $this->projects->share($this->project->id, $this->bob->id, 'write', $this->alice->id);
         $carol = $this->member('53', 'Кэрол');
         $this->projects->share($this->project->id, $carol->id, 'read', $this->alice->id);
@@ -176,7 +176,7 @@ final class ProjectPolicyTest extends TestCase {
     }
 
     public function testOutsideAProjectWhoWritesInOneHasItsToolsAndAReaderOrSomeoneWithoutProjectsHasNot(): void {
-        // spec: brief/participants.md#политика-проекта — a member binds their chat or answers an offer from a private chat too
+        // spec: brief/members.md#политика-проекта — a member binds their chat or answers an offer from a private chat too
         $carol = $this->member('53', 'Кэрол');
         $this->projects->share($this->project->id, $carol->id, 'read', $this->alice->id);
         $dave = $this->member('54', 'Дэйв');

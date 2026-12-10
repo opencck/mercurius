@@ -16,7 +16,7 @@ use OpenCCK\Test\Support\ScriptedLlm;
 use function Mercurius\I18n\t;
 
 /**
- * spec: brief/participants.md#связь-аккаунтов — /link and /unlink in a private chat
+ * spec: brief/members.md#связь-аккаунтов — /link and /unlink in a private chat
  */
 final class ChatLinkCommandsTest extends AsyncTestCase {
     private AgentStack $stack;

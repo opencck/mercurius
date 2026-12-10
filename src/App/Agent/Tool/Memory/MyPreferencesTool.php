@@ -19,7 +19,7 @@ use function Mercurius\I18n\t;
  * The member's own time zone and quiet hours: their jobs run by their clock, reports wait for the end of their
  * night. Without arguments — what is set now. Each member changes only their own.
  *
- * spec: brief/participants.md#несколько-пользователей
+ * spec: brief/members.md#несколько-пользователей
  */
 final class MyPreferencesTool implements Tool {
     public const NAME = 'my_preferences';

@@ -12,7 +12,7 @@ use Amp\Postgres\PostgresLink;
  * was passed on); the other administrators become users — an administrator is an owner now. Once no member has the
  * old role, it changes nothing.
  *
- * spec: brief/participants.md#свои-роли — the move of running instances
+ * spec: brief/members.md#свои-роли — the move of running instances
  */
 final class AgentOwnerRoleUpgrade {
     /** the advisory lock of the members' roles (PostgresMemberRepository::OWNER_LOCK) */

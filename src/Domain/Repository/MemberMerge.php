@@ -11,7 +11,7 @@ use OpenCCK\Domain\Entity\Role;
  * Two members become one: everything the first holds passes to the second, the first is gone. All at once or
  * nothing; a record that would clash is renamed (a project, a key) or yields to the one the second already has.
  *
- * spec: brief/participants.md#связь-аккаунтов
+ * spec: brief/members.md#связь-аккаунтов
  */
 interface MemberMerge {
     /**

@@ -24,7 +24,7 @@ use OpenCCK\Domain\Agent\ModelRef;
  * WEB_SEARCH_MODELS in their order, each while its provider has a key — OpenRouter (the web plugin), Gemini by a key
  * (Google Search) and OpenAI by a key (the web search of the Responses API).
  *
- * spec: brief/participants.md#решения-владельца-о-правах — search through an interface with pluggable providers
+ * spec: brief/members.md#решения-владельца-о-правах — search through an interface with pluggable providers
  * spec: brief/models.md#модели-поиска — which providers of models search the web
  */
 final class SearchSettings {

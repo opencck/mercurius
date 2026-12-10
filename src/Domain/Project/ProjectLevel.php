@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Project;
 /**
  * How far a member goes in a project: read it, change it, give it to others, or own it.
  *
- * spec: brief/participants.md#доступ-к-проектам-и-передача
+ * spec: brief/members.md#доступ-к-проектам-и-передача
  */
 enum ProjectLevel: int {
     /** sees the card, the tasks and the skills of the project */

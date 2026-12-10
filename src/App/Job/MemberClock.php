@@ -12,7 +12,7 @@ use Throwable;
  * Whose clock a job keeps: the member's own time zone and quiet hours when they set them, the owner's from .env
  * otherwise.
  *
- * spec: brief/participants.md#несколько-пользователей — each member has their own time zone and quiet hours
+ * spec: brief/members.md#несколько-пользователей — each member has their own time zone and quiet hours
  */
 final class MemberClock {
     /** @param array{int, int}|null $agentOwnerQuiet */

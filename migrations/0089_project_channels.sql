@@ -12,7 +12,7 @@ SELECT m.project_id, m.principal_id FROM project_members m JOIN principals p ON 
 ON CONFLICT DO NOTHING;
 
 -- A secret its author gave to a project: those who work in the project use it in requests to one site, never see it.
--- spec: brief/participants.md#ресурсы-проекта
+-- spec: brief/members.md#ресурсы-проекта
 CREATE TABLE project_secrets (
     secret_id bigint PRIMARY KEY REFERENCES secrets (id) ON DELETE CASCADE,
     project_id bigint NOT NULL REFERENCES projects (id) ON DELETE CASCADE,

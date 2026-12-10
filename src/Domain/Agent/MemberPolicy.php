@@ -28,7 +28,7 @@ final class MemberPolicy {
         public readonly bool $readOnly = false,
         /** irreversible calls may run (by approval or a saved grant); a subagent has not: it runs them only by a saved grant */
         public readonly bool $irreversible = true,
-        /** USD a UTC day of this member may cost; 0 — no cap of their own (spec: brief/participants.md#несколько-пользователей) */
+        /** USD a UTC day of this member may cost; 0 — no cap of their own (spec: brief/members.md#несколько-пользователей) */
         public readonly float $dailySpendUsd = 0.0,
         /**
          * The context whose MCP connections the run gets: owners, member:<id> or project:<id>; null — none.

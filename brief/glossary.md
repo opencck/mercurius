@@ -358,27 +358,27 @@
 |---|---|---|---|---|---|
 | Л-1 | Меркуриус | Mercurius | Сам Меркуриус как разработка и продукт; в первом абзаце русских README — «Меркуриус (Меркурий)», чтобы поиск связывал прежнее имя |  | project |
 | Л-2 | разработчик | maintainer | Человек, который ведёт разработку Меркуриуса и принимает решения по ней |  | owner |
-| Л-3 | владелец агента | agent owner | Участник-человек, у роли которого есть право `owner`; их может быть несколько | [Свои роли](participants.md#свои-роли) | owner (тысячи), `agentOwner`, admin |
-| Л-4 | владелец проекта | project owner (`ProjectOwner…`) | Участник, которому принадлежит проект агента | [Доступ к проектам и передача](participants.md#доступ-к-проектам-и-передача) | project owner, `projectOwner`, `ownerId` |
+| Л-3 | владелец агента | agent owner | Участник-человек, у роли которого есть право `owner`; их может быть несколько | [Свои роли](members.md#свои-роли) | owner (тысячи), `agentOwner`, admin |
+| Л-4 | владелец проекта | project owner (`ProjectOwner…`) | Участник, которому принадлежит проект агента | [Доступ к проектам и передача](members.md#доступ-к-проектам-и-передача) | project owner, `projectOwner`, `ownerId` |
 | Л-5 | хозяин ресурса | resource holder (`…Holder`) | Участник или проект, которому принадлежит ресурс: машина, ящик, секрет, ключ, папка |  | holder (428), author, owner |
-| Л-6 | участник | member (`Member` — класс остаётся; `Participant*` и `principal*` переходят на него) | Тот, кто пишет агенту: человек или другой агент; у него роль, права, память | [Участники: люди и агенты](participants.md#участники-люди-и-агенты) | `Member`, `principal`, `participant`, `who`, user |
+| Л-6 | участник | member (`Member` — класс остаётся; `Participant*` и `principal*` переходят на него) | Тот, кто пишет агенту: человек или другой агент; у него роль, права, память | [Участники: люди и агенты](members.md#участники-люди-и-агенты) | `Member`, `principal`, `participant`, `who`, user |
 | Л-7 | тип участника | member type (`MemberType`; сейчас `MemberKind`) | Человек или агент |  | `MemberKind` human / agent |
 | Л-8 | статус участника | `MemberStatus` | Допущен, ждёт решения, отклонён |  | `MemberStatus` active / pending / rejected |
 | Л-9 | собеседник | sender | Участник, чьё сообщение запустило текущий запуск |  | `who`, speaker, asker, caller, sender |
-| Л-10 | роль | role (`Role` — без изменений) | Именованный набор прав и шаблон политики участника | [Свои роли](participants.md#свои-роли) | `Role`, `participant_roles` |
-| Л-11 | право | permission (`Permission` — без изменений) | Одно право роли: `owner`, `mcp`, `tools`, `skills`, … | [Свои роли](participants.md#свои-роли) | `Permission` |
-| Л-12 | роль «администратор», роль «пользователь», роль «читатель» — слова только как имена ролей | `admin`, `user`, `reader` | Три встроенные роли участника | [Свои роли](participants.md#свои-роли) | `admin`, `user`, `reader` |
-| Л-13 | посетитель | visitor (`Visitor…` — без изменений) | Тот, кто написал агенту впервые и ждёт решения владельца агента | [Участники: люди и агенты](participants.md#участники-люди-и-агенты) | visitor (402), stranger (≈110) |
+| Л-10 | роль | role (`Role` — без изменений) | Именованный набор прав и шаблон политики участника | [Свои роли](members.md#свои-роли) | `Role`, `participant_roles` |
+| Л-11 | право | permission (`Permission` — без изменений) | Одно право роли: `owner`, `mcp`, `tools`, `skills`, … | [Свои роли](members.md#свои-роли) | `Permission` |
+| Л-12 | роль «администратор», роль «пользователь», роль «читатель» — слова только как имена ролей | `admin`, `user`, `reader` | Три встроенные роли участника | [Свои роли](members.md#свои-роли) | `admin`, `user`, `reader` |
+| Л-13 | посетитель | visitor (`Visitor…` — без изменений) | Тот, кто написал агенту впервые и ждёт решения владельца агента | [Участники: люди и агенты](members.md#участники-люди-и-агенты) | visitor (402), stranger (≈110) |
 | Л-14 | гость | guest | Человек в группе, известный мессенджеру, но не участник агента (?) |  | guest (76) |
 | Л-15 | администратор экземпляра | instance admin | Тот, кто ставит и обслуживает экземпляр на сервере (compose, `.env`) |  | admin, administrator |
 | Л-16 | администратор чата | chat admin | Права бота или человека в чате мессенджера |  | admin |
-| Л-17 | аккаунт мессенджера участника | messenger account (строка `messenger_accounts`; `MemberRepository::findByMessengerAccount`) | Аккаунт участника в одном мессенджере | [Связь аккаунтов](participants.md#связь-аккаунтов) | `channel_identities`, identity, account |
-| Л-18 | связь аккаунтов | account link (`AccountLinks`) | Соединение аккаунтов одного человека в одного участника | [Связь аккаунтов](participants.md#связь-аккаунтов) | `AccountLinks`, `account_links`, `link_*` |
-| Л-19 | передача владения агентом | `AgentOwnershipTransfer` | Передача права `owner` другому участнику | [Передача владения](participants.md#передача-владения) | `OwnershipTransfer` |
-| Л-20 | передача проекта | `ProjectTransfer` | Передача проекта другому участнику | [Доступ к проектам и передача](participants.md#доступ-к-проектам-и-передача) | `ProjectTransfer`, `ProjectTransfers` |
-| Л-21 | участник проекта | project member | Участник, которому дан уровень доступа к проекту | [Доступ к проектам и передача](participants.md#доступ-к-проектам-и-передача) | `project_members`, `memberLevel` |
+| Л-17 | аккаунт мессенджера участника | messenger account (строка `messenger_accounts`; `MemberRepository::findByMessengerAccount`) | Аккаунт участника в одном мессенджере | [Связь аккаунтов](members.md#связь-аккаунтов) | `channel_identities`, identity, account |
+| Л-18 | связь аккаунтов | account link (`AccountLinks`) | Соединение аккаунтов одного человека в одного участника | [Связь аккаунтов](members.md#связь-аккаунтов) | `AccountLinks`, `account_links`, `link_*` |
+| Л-19 | передача владения агентом | `AgentOwnershipTransfer` | Передача права `owner` другому участнику | [Передача владения](members.md#передача-владения) | `OwnershipTransfer` |
+| Л-20 | передача проекта | `ProjectTransfer` | Передача проекта другому участнику | [Доступ к проектам и передача](members.md#доступ-к-проектам-и-передача) | `ProjectTransfer`, `ProjectTransfers` |
+| Л-21 | участник проекта | project member | Участник, которому дан уровень доступа к проекту | [Доступ к проектам и передача](members.md#доступ-к-проектам-и-передача) | `project_members`, `memberLevel` |
 | Л-22 | третье лицо | third person | Человек, о котором есть сведения, но который агенту не пишет |  | `about_person` |
-| Л-23 | аудитория | audience | Кто ещё слышит ответ в этом месте | [Контекст по месту и аудитории](participants.md#контекст-по-месту-и-аудитории) | `ConversationAudience`, `Audience` |
+| Л-23 | аудитория | audience | Кто ещё слышит ответ в этом месте | [Контекст по месту и аудитории](members.md#контекст-по-месту-и-аудитории) | `ConversationAudience`, `Audience` |
 
 ### Места, мессенджеры, сообщения (В2)
 
@@ -390,7 +390,7 @@
 | М-4 | место | `Place` (ввести один объект-значение с полями как у `SessionSource` в Hermes: мессенджер, `chatId`, `threadId`) | Адрес разговора: мессенджер, чат и, если есть, ветка | [Место и вид чата](channels.md#место-и-вид-чата) | `place`, тройка `channel` + `chatId` + `threadId` |
 | М-5 | тип чата | chat type (`ChatType`) | Личный чат, группа или паблик | [Место и вид чата](channels.md#место-и-вид-чата) | `ChatKind`, `PlaceKind`, `private_chat` |
 | М-6 | беседа | conversation | Один открытый разговор в месте; `/new` начинает новый | [Место и вид чата](channels.md#место-и-вид-чата) | `conversations`, `conversation_id`, `contextId` (A2A) |
-| М-7 | контекст беседы | `ConversationContext` | В каком контексте идёт личная беседа: личном, владельцев агента или проекта | [Контекст беседы в личном чате](participants.md#контекст-беседы-в-личном-чате) | `ConversationPlace`, `conversations.context`, `/context personal\|global\|<проект>`, ключи `place.*` |
+| М-7 | контекст беседы | `ConversationContext` | В каком контексте идёт личная беседа: личном, владельцев агента или проекта | [Контекст беседы в личном чате](members.md#контекст-беседы-в-личном-чате) | `ConversationPlace`, `conversations.context`, `/context personal\|global\|<проект>`, ключи `place.*` |
 | М-8 | группа | group | Групповой чат, куда добавлен бот; канал Slack — тоже группа | [Группа](channels.md#группа) | `Group`, `chat_groups` |
 | М-9 | форум | forum | Группа Telegram с темами | [Форум: темы — проекты](channels.md#форум-темы--проекты) | `isForum`, `ForumChannel`, `ForumTopics` |
 | М-10 | паблик | public channel (`PublicChannel…`) | Вещательный канал Telegram, где бот — администратор | [Канал (паблик)](channels.md#канал-паблик) | `PublicChannel`, `chat_channels`, `ChannelPost`, `ChannelRegistry`, `ChannelRepository`, `channel_post` |
@@ -477,7 +477,7 @@
 | № | Русское имя | Английское имя | Что это | Где описано | Сейчас в коде |
 |---|---|---|---|---|---|
 | П-1 | политика участника | member policy (`MemberPolicy`) | Инструменты и лимиты участника: роль плюс личные поправки | [Права участника](agent-loop.md#политика-участника) | `ParticipantPolicy`, `principal_policies`, rights |
-| П-2 | политика проекта | `ProjectPolicy` | Инструменты и лимиты запусков в проекте | [Права проекта](participants.md#политика-проекта) | `ProjectPolicies`, `project_policies` |
+| П-2 | политика проекта | `ProjectPolicy` | Инструменты и лимиты запусков в проекте | [Права проекта](members.md#политика-проекта) | `ProjectPolicies`, `project_policies` |
 | П-3 | политика роли | role policy | Политика, которую роль даёт по умолчанию |  | нет |
 | П-4 | подтверждение | approval | Вызов инструмента, остановленный до решения человека | [Подтверждения и запреты](agent-loop.md#подтверждения-и-запреты) | `Approval`, `approvals`, `waiting_approval` |
 | П-5 | разрешение | grant | Запомненное «можно» для ключа действия: на раз, на беседу, навсегда, на область | [Разрешения навсегда](agent-loop.md#разрешения-навсегда) | `Grant`, `approval_grants`, `/permissions` |
@@ -488,7 +488,7 @@
 | П-10 | сопряжение | pairing (`pair…`; сейчас `admit…`) | Решение пустить незнакомца, машину или агента |  | `admit`, `Permission::Admit` |
 | П-11 | карточка решения | decision card (классы `…Cards`: `McpEntryCards`, `MemoryCards`, `HostKeyCards`) | Сообщение с кнопками, по которому человек принимает решение |  | `*Cards`, `card_chat_id`, `owner_cards` |
 | П-12 | описание проекта | project brief | Текст о проекте, который идёт в контекст |  | `projects.card`, `Project::$card` |
-| П-13 | уровень доступа к проекту | `ProjectLevel` | Что участнику проекта можно: читать, писать, всё | [Доступ к проектам и передача](participants.md#доступ-к-проектам-и-передача) | `ProjectLevel`, `project_members.access` |
+| П-13 | уровень доступа к проекту | `ProjectLevel` | Что участнику проекта можно: читать, писать, всё | [Доступ к проектам и передача](members.md#доступ-к-проектам-и-передача) | `ProjectLevel`, `project_members.access` |
 | П-14 | класс опасности | `DangerClass` | Чтение, запись или необратимое действие |  | `DangerClass`, `Guard\Classification` |
 | П-15 | класс команды | `CommandClass` | Оценка команды оболочки классификатором |  | `CommandPolicy\Classification` (read / change / privileged / never) |
 | П-16 | политика команд | command policy (пространство `OpenCCK\CommandPolicy`) | Правила оценки команд SSH, CMD, PowerShell | brief/servers.md | `CommandPolicy`, `*CommandClassifier` |
@@ -650,7 +650,7 @@
 | Т-2 | активный проект | active project | Проект, к которому привязано место текущей беседы |  | `active`, `activate`, `chat_projects` |
 | Т-3 | контекст работы | work context (`WorkContext`; `RunContext` уже занят журналом) | От чьего имени и в чьих границах идёт запуск: участник, проект или владельцы агента; определяет папку, секреты, MCP и файл памяти | [Папка контекста](agent-loop.md#папка-контекста) | `context` (`mcp_connections.context`, `secret_inheritance.context`), `ToolContext` |
 | Т-4 | контекст модели | model context | Текст, который уходит модели в одном запросе | [Контекст модели](agent-loop.md#контекст-модели) | context window, `ContextBudget`, `ContextLimits`, `CONTEXT_MAX_TOKENS` |
-| Т-5 | ресурсы проекта | project resources | Что принадлежит проекту: папка, скиллы, задания, секреты, почтовые ящики, MCP | [Ресурсы проекта](participants.md#ресурсы-проекта) | `ResourcesTopic` |
+| Т-5 | ресурсы проекта | project resources | Что принадлежит проекту: папка, скиллы, задания, секреты, почтовые ящики, MCP | [Ресурсы проекта](members.md#ресурсы-проекта) | `ResourcesTopic` |
 | Т-6 | профиль браузера | browser profile | Сохранённое состояние браузера со входами — участника или проекта | [Входы в браузере и профиль проекта](internet.md#входы-в-браузере-и-профиль-проекта) | browser profile, `storage/browser` |
 | Т-7 | вызов инструмента | tool call | Одно обращение модели к инструменту и его исход |  | `tool_calls`, `StoredToolCall`, `ToolCallStatus`, `Mercurius\Llm\ToolCall` |
 | Т-8 | отзыв о запуске | run feedback | Оценка ответа запуска участником (?) |  | `RunFeedback`, `run_feedback`, `fb:` |

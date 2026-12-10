@@ -33,7 +33,7 @@ final class SetMemberPolicyToolTest extends TestCase {
     }
 
     public function testAHolderOfThePowerChangesOthersWithinTheirOwnTools(): void {
-        // spec: brief/participants.md#свои-роли
+        // spec: brief/members.md#свои-роли
         $steward = Role::define('steward', 'Распорядитель', 16, [\OpenCCK\Domain\Entity\Permission::Tools, \OpenCCK\Domain\Entity\Permission::Members]);
         try {
             $own = new \OpenCCK\Domain\Agent\MemberPolicy(['web_search', 'set_member_policy'], new RunLimits(30, 400_000, 900, 120), null, false);
@@ -52,7 +52,7 @@ final class SetMemberPolicyToolTest extends TestCase {
     public function testRightsAreGivenOnlyWithACardAndOnlyInTheAgentOwnersPrivateChat(): void {
         $members = new InMemoryMemberRepository();
         $members->put(new Member(7, MemberType::Human, Role::user(), 'Гость'), 'telegram', '7');
-        // spec: brief/participants.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
+        // spec: brief/members.md#выдача-прав-и-владение — granting rights is always a card, in the owner's private chat
         $tool = new SetMemberPolicyTool($members, new PolicyService($this->policies, new RunLimits(30, 400_000, 900, 120)), static fn(int $conversation): bool => $conversation === 1);
 
         self::assertSame(\OpenCCK\Domain\Agent\DangerClass::Irreversible, $tool->danger(['member_id' => 7]));

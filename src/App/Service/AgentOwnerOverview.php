@@ -21,7 +21,7 @@ use function Mercurius\I18n\t;
  * The owner's look at a member in one message: their private place and projects — jobs, rights and limits,
  * grants and bans, secrets by name, mailboxes, streams — and how to change each from the owner's own chat.
  *
- * spec: brief/participants.md#обзор-владельца-агента
+ * spec: brief/members.md#обзор-владельца-агента
  */
 final class AgentOwnerOverview {
     private const JOBS = 20;

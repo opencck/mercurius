@@ -296,7 +296,7 @@ $chat = new ChatService(
     new \OpenCCK\App\Service\PromptCommands($promptNotes, $evalScores),
 );
 $chat->useFeed($placeFeed);
-// spec: brief/participants.md#связь-аккаунтов — /link and /unlink; a merged member's own memory file is carried over
+// spec: brief/members.md#связь-аккаунтов — /link and /unlink; a merged member's own memory file is carried over
 $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $members,
     new \OpenCCK\Infrastructure\Repository\PostgresAccountLinkRepository($db),
@@ -519,11 +519,11 @@ if ($imported !== null || $importFailed) {
         $messenger->send(new OutgoingMessage(\OpenCCK\App\Service\AgentOwnersBroadcast::AGENT_OWNERS, sprintf(\Mercurius\I18n\t('import.done'), $imported['commit'] === '' ? '?' : substr($imported['commit'], 0, 12), $state)));
     })->ignore();
 }
-// spec: brief/participants.md#несколько-пользователей — the owner passes ownership on by /owner and a card
+// spec: brief/members.md#несколько-пользователей — the owner passes ownership on by /owner and a card
 $agentOwnership = new \OpenCCK\App\Service\AgentOwnershipTransfer($members, $messenger, $agentOwnerDirectory, $logger);
 $chat->useAgentOwnership($agentOwnership);
 $chat->useRoles($roleCatalog);
-// spec: brief/participants.md#секреты-проекта — "/secret <project>: …" keeps a secret of a project
+// spec: brief/members.md#секреты-проекта — "/secret <project>: …" keeps a secret of a project
 $serverCommands->useProjects($projectRepository);
 // spec: brief/skills-mcp.md#подстановка-секретов — a saved secret wakes the MCP connections that waited for it, in the
 //       background: the answer to /secret does not wait for a server to start
@@ -542,7 +542,7 @@ $serverCommands->useInheritance($secretInheritance, static fn(): ?int => $agentO
 // spec: brief/agent-loop.md#запреты — bans by command and from a card; a project's owner bans in their project
 $banList = new \OpenCCK\App\Agent\BanList($approvalStore, $members, $messenger, $logger, $projectRepository);
 $chat->useBans($banList);
-// spec: brief/participants.md#контекст-беседы-в-личном-чате — /context and its buttons, /ls of the folder of the context
+// spec: brief/members.md#контекст-беседы-в-личном-чате — /context and its buttons, /ls of the folder of the context
 $contextCommands = new \OpenCCK\App\Service\ContextCommands($conversationPlaces, $messenger, $members);
 if ($sandbox !== null) {
     $chat->useContexts(
@@ -555,10 +555,10 @@ if ($sandbox !== null) {
 }
 // spec: brief/models.md#усилие-мышления — /effort
 $chat->useEffort($effortCommands, $conversations);
-// spec: brief/participants.md#обзор-владельца-агента
+// spec: brief/members.md#обзор-владельца-агента
 $chat->useOverview(new \OpenCCK\App\Service\AgentOwnerOverview($members, $projectRepository, $jobRepository, $policies, $approvalStore, $scheduler, $vault, $mailboxNames, $placeStreams, $projectPolicy));
 $chat->useStreams(new \OpenCCK\App\Peer\StreamCommands($placeStreams, $members, $logger, $projectRepository));
-// spec: brief/participants.md#экспорт-и-импорт-проекта — a project moves to another instance as a sealed file
+// spec: brief/members.md#экспорт-и-импорт-проекта — a project moves to another instance as a sealed file
 // spec: brief/connections.md#регистрация-машины — /machine
 $chat->useMachines($machineCommands);
 // spec: brief/servers.md#ключи-ssh-в-песочнице — one's own key file goes into ~/.ssh past the model
@@ -590,7 +590,7 @@ $chat->useProjectArchives(new \OpenCCK\App\Export\ProjectArchiveCommands(
     $logger,
     PATH_ROOT . '/storage/app/import',
 ));
-// spec: brief/participants.md#свои-роли — a holder of reports does not see the private chats of others
+// spec: brief/members.md#свои-роли — a holder of reports does not see the private chats of others
 $chat->useRunVisibility(static function (int $runId, Member $viewer) use ($runs, $conversations): bool {
     $run = $runs->find($runId);
     $meta = $run === null ? null : $conversations->meta($run->conversationId);

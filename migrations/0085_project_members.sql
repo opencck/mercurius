@@ -1,5 +1,5 @@
 -- Who else, besides its owner, works with a project and how far: read, write or full.
--- spec: brief/participants.md#доступ-к-проектам-и-передача — the owner of a project gives other participants access to it
+-- spec: brief/members.md#доступ-к-проектам-и-передача — the owner of a project gives other participants access to it
 CREATE TABLE project_members (
     project_id bigint NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
     principal_id bigint NOT NULL REFERENCES principals (id) ON DELETE CASCADE,

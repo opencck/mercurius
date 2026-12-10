@@ -105,7 +105,7 @@ final class Scheduler implements ChatlessRuns {
         $this->now = $now ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
     }
 
-    /** The zone a member's jobs run by: their own, else the owner's (spec: brief/participants.md#несколько-пользователей). */
+    /** The zone a member's jobs run by: their own, else the owner's (spec: brief/members.md#несколько-пользователей). */
     public function zone(?int $memberId = null): DateTimeZone {
         return $this->clock === null || $memberId === null ? $this->zone : $this->clock->zone($memberId);
     }
@@ -243,7 +243,7 @@ final class Scheduler implements ChatlessRuns {
     /**
      * Goes on with a job run: after the owner's decision ($decided) or after a restart.
      *
-     * spec: brief/participants.md#решения-владельца-о-правах — an action that needs approval sends the card, a saved grant lets
+     * spec: brief/members.md#решения-владельца-о-правах — an action that needs approval sends the card, a saved grant lets
      *       it run without one
      */
     public function continueRun(Run $run, bool $decided): void {
@@ -385,7 +385,7 @@ final class Scheduler implements ChatlessRuns {
     }
 
     /**
-     * spec: brief/participants.md#контекст-по-месту-и-аудитории — a job run knows its owner's memory core only when its report goes
+     * spec: brief/members.md#контекст-по-месту-и-аудитории — a job run knows its owner's memory core only when its report goes
      *       to the owner's private chat
      *
      * @param \Closure(Member, Job): string $core
@@ -454,7 +454,7 @@ final class Scheduler implements ChatlessRuns {
 
     private ?\OpenCCK\App\Service\ProjectPolicy $projectPolicy = null;
 
-    /** spec: brief/participants.md#политика-проекта — a job of a project runs with the project's rights */
+    /** spec: brief/members.md#политика-проекта — a job of a project runs with the project's rights */
     public function useProjectPolicy(\OpenCCK\App\Service\ProjectPolicy $policies): void {
         $this->projectPolicy = $policies;
     }

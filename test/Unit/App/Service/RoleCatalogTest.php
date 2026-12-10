@@ -16,7 +16,7 @@ use function Mercurius\I18n\t;
 /**
  * The owner keeps any list of roles: adds, changes, orders and removes them; a role someone has stays.
  *
- * spec: brief/participants.md#свои-роли
+ * spec: brief/members.md#свои-роли
  */
 final class RoleCatalogTest extends TestCase {
     private InMemoryRoleRepository $store;

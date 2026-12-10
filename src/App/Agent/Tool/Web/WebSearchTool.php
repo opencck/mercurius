@@ -21,7 +21,7 @@ use function Mercurius\I18n\t;
  * order of SEARCH_PROVIDERS (a failed one hands over to the next); answers are cached for a while. The answer and the
  * pages are untrusted data; to check a fact, open the page with web_read.
  *
- * spec: brief/participants.md#решения-владельца-о-правах — search through an interface with pluggable providers
+ * spec: brief/members.md#решения-владельца-о-правах — search through an interface with pluggable providers
  */
 final class WebSearchTool implements Tool, ReadsOutside, \OpenCCK\App\Agent\Tool\Available {
     public const NAME = 'web_search';

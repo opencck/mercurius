@@ -12,7 +12,7 @@ use OpenCCK\Test\Support\InMemoryMemberMerge;
 use PHPUnit\Framework\TestCase;
 
 /**
- * spec: brief/participants.md#связь-аккаунтов — the accounts from .env are the owner's; the owner is reached
+ * spec: brief/members.md#связь-аккаунтов — the accounts from .env are the owner's; the owner is reached
  * through any linked account
  */
 final class AgentOwnerAccountsTest extends TestCase {

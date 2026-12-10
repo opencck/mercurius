@@ -82,7 +82,7 @@ final class ForumTopics {
      * The topics of a project that is being deleted, deleted too — only when that was asked. Telegram lets only an
      * administrator allowed to manage topics delete them.
      *
-     * spec: brief/participants.md#удаление-проекта
+     * spec: brief/members.md#удаление-проекта
      *
      * @return array{int, int} topics deleted, topics not deleted
      */

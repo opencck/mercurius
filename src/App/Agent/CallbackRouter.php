@@ -35,7 +35,7 @@ final class CallbackRouter implements CallbackHandler {
     ) {}
 
     private function byAgentOwner(string $userId): bool {
-        // spec: brief/participants.md#свои-роли — any owner presses, in Telegram or in the WebSocket API
+        // spec: brief/members.md#свои-роли — any owner presses, in Telegram or in the WebSocket API
         return AgentOwnerDirectory::isAgentOwner($this->agentOwnerUserId, $userId) || (is_string($this->agentOwnerUserId) && in_array($userId, $this->otherAgentOwnerIds, true));
     }
 
@@ -51,7 +51,7 @@ final class CallbackRouter implements CallbackHandler {
             $this->messenger->answerCallback($callback->callbackId);
             return;
         }
-        // spec: brief/participants.md#свои-роли — every copy of an owner's card shows who decided
+        // spec: brief/members.md#свои-роли — every copy of an owner's card shows who decided
         $name = $this->agentOwnerUserId instanceof AgentOwnerDirectory ? $this->agentOwnerUserId->nameOf($callback->userId) : null;
         if ($this->messenger instanceof \OpenCCK\App\Service\AgentOwnersBroadcast && $name !== null) {
             $this->messenger->pressedBy($name, static fn() => $handler->handleCallback($callback));

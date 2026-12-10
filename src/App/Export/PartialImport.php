@@ -73,7 +73,7 @@ final class PartialImport {
         if ($limits === null) {
             throw new RuntimeException('no sandbox limits of the owner');
         }
-        // spec: brief/participants.md#свои-роли — an archive of either version: the old role owner, or a role with the
+        // spec: brief/members.md#свои-роли — an archive of either version: the old role owner, or a role with the
         //       permission owner; the earliest such person is the owner whose skills come in
         $agentOwnerRoles = ['owner'];
         foreach ($this->table($staging, 'roles') as $row) {

@@ -77,7 +77,7 @@ $jobWatchText = new TextExtractor();
 // spec: brief/scheduler.md#инициатива-агента — initiative messages: a daily cap of reports the owner did not ask for now
 $proactivePerDay = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'INITIATIVE_PER_DAY');
 $proactiveBudget = new \OpenCCK\App\Job\ProactiveBudget($proactivePerDay !== null && ctype_digit($proactivePerDay) ? (int) $proactivePerDay : 6, $agentOwnerZone);
-// spec: brief/participants.md#несколько-пользователей — a member's own time zone and quiet hours for their jobs
+// spec: brief/members.md#несколько-пользователей — a member's own time zone and quiet hours for their jobs
 $memberPrefs = new \OpenCCK\Infrastructure\Repository\PostgresMemberPrefRepository($db);
 $memberClock = new \OpenCCK\App\Job\MemberClock($memberPrefs, $agentOwnerZone, $quietHours);
 // spec: brief/scheduler.md#часовой-пояс-проекта — a project keeps its own clock, the environment's by default
@@ -98,7 +98,7 @@ $scheduler = new Scheduler($jobRepository, $loop, $runs, $transcript, $conversat
 $scheduler->useSkills($skillLibrary);
 // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job marked cheap runs on the model of the cheap role
 $scheduler->useModels(static fn(string $role): string => (string) $modelRoles->model($role));
-// spec: brief/participants.md#контекст-по-месту-и-аудитории — the memory core only for a job that reports to its owner's private chat
+// spec: brief/members.md#контекст-по-месту-и-аудитории — the memory core only for a job that reports to its owner's private chat
 $scheduler->useCore(static function (Member $sender, \OpenCCK\Domain\Job\Job $job) use ($runQueue, $members): string {
     $private = $job->threadId === '' && $members->externalId($sender->id, $job->messenger) === $job->chatId;
     return $private ? $runQueue->coreOf($sender) : '';
@@ -120,7 +120,7 @@ $scheduler->useProjects($projectRepository);
 $scheduler->useInbox(static fn(Member $to, string $text): bool => $personalPlace->tell($to, $text));
 $jobText = new ContentScreen(static fn(string $text): bool => SecretMasker::mask($text) !== $text);
 $jobCreate = new JobCreateTool($jobRepository, $conversations, $scheduler, $jobText, $runs, $projectRepository);
-// spec: brief/participants.md#политика-проекта — the tools of projects come by a level; a personal job needs one's own right
+// spec: brief/members.md#политика-проекта — the tools of projects come by a level; a personal job needs one's own right
 $jobCreate->usePolicies($policies);
 $tools->register($jobCreate);
 $jobManage = new JobManageTool($jobRepository, $scheduler, $projectRepository, $jobText, $runs, static function (int $jobId) use ($approvals): void {
@@ -162,7 +162,7 @@ $tools->register($traceReview);
 $tools->register(new ProjectTool($projectRepository, $conversations, $projectContext));
 $groupRepository = new \OpenCCK\Infrastructure\Repository\PostgresGroupRepository($db);
 $forumTopics = new \OpenCCK\App\Service\ForumTopics($messenger, $groupRepository, $projectRepository, $logger);
-// spec: brief/participants.md#доступ-к-проектам-и-передача — a project passes to another member with their consent: the
+// spec: brief/members.md#доступ-к-проектам-и-передача — a project passes to another member with their consent: the
 //       taker is told in their private place, the folder of the project follows it into the taker's sandbox
 $projectFolders = $sandbox === null ? null : new \OpenCCK\App\Service\ProjectFolders($sandbox, static function (int $id) use ($members, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
     $member = $members->find($id);
@@ -185,7 +185,7 @@ $projectEditTool = new ProjectEditTool($projectRepository, $conversations, $foru
 $projectEditTool->useProjectWatch($projectWatch);
 // spec: brief/skills-mcp.md#подстановка-секретов — the agent opens a wider layer of secrets to a project, with the owner's card
 $projectEditTool->useInheritance($secretInheritance, static fn(): ?int => $members->agentOwner()?->id);
-// spec: brief/participants.md#удаление-проекта — a deleted project leaves no folder and no running MCP entries
+// spec: brief/members.md#удаление-проекта — a deleted project leaves no folder and no running MCP entries
 $projectEditTool->useRemoval(
     $projectFolders,
     static fn(): ?int => $members->agentOwner()?->id,
@@ -196,7 +196,7 @@ $projectEditTool->useRemoval(
     },
 );
 $tools->register($projectEditTool);
-// spec: brief/participants.md#политика-проекта — a run in a project works with the project's rights, never above its owner's
+// spec: brief/members.md#политика-проекта — a run in a project works with the project's rights, never above its owner's
 $projectPolicyStore = new \OpenCCK\Infrastructure\Repository\PostgresProjectPolicyRepository($db);
 $projectPolicy = new \OpenCCK\App\Service\ProjectPolicy(
     $projectPolicyStore,
@@ -220,7 +220,7 @@ $requestTool->useProjects($projectPolicy, $projectRepository);
 $sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $agentOwnerDirectory->member()?->id);
 $runQueue->useSandboxHolders($sandboxHolders);
 $scheduler->useSandboxHolders($sandboxHolders);
-// spec: brief/participants.md#контекст-беседы-в-личном-чате — a private conversation works in its own, the shared or a project's context
+// spec: brief/members.md#контекст-беседы-в-личном-чате — a private conversation works in its own, the shared or a project's context
 $conversationPlaces = new \OpenCCK\App\Service\ConversationContexts($conversations, $projectRepository);
 $runQueue->useConversationPlaces($conversationPlaces);
 // spec: brief/models.md#усилие-мышления — a run answers in the role its conversation was opened in

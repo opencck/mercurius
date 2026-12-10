@@ -19,7 +19,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
 
 /**
- * spec: brief/participants.md#доступ-к-проектам-и-передача
+ * spec: brief/members.md#доступ-к-проектам-и-передача
  */
 final class ProjectTransfersTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;

@@ -43,7 +43,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
 
     private ?\OpenCCK\App\Service\PolicyService $policies = null;
 
-    /** spec: brief/participants.md#политика-проекта — the member's own rights, for a personal job */
+    /** spec: brief/members.md#политика-проекта — the member's own rights, for a personal job */
     public function usePolicies(\OpenCCK\App\Service\PolicyService $policies): void {
         $this->policies = $policies;
     }
@@ -82,7 +82,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
             $name = $this->projects?->find((int) $m[1])->name ?? '';
         }
         if ($name === '') {
-            // spec: brief/participants.md#политика-проекта — the tools of projects come by a level in a project; a personal
+            // spec: brief/members.md#политика-проекта — the tools of projects come by a level in a project; a personal
             //       job needs the member's own right to set jobs
             if ($this->policies !== null && !$member->isAgentOwner() && !$this->policies->forMember($member)->allowsTool(self::NAME)) {
                 return t('tool.job_create.personal_not_given');

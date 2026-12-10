@@ -265,7 +265,7 @@ final class RunReports {
 
     /** The steps of a run in order; null when the run has no trace. */
     public function trace(int $runId): ?string {
-        // spec: brief/participants.md#несколько-пользователей — the private chats of a former owner stay theirs
+        // spec: brief/members.md#несколько-пользователей — the private chats of a former owner stay theirs
         if ($this->hiddenRun !== null && ($this->hiddenRun)($runId)) {
             return null;
         }

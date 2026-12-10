@@ -13,7 +13,7 @@ use OpenCCK\Domain\Repository\MemberRepository;
  * and created on first contact. A visitor writing in a private chat becomes a pending visitor shown to the owner;
  * without the visitor service, or in a group, a visitor is refused.
  *
- * spec: brief/participants.md#новый-посетитель
+ * spec: brief/members.md#новый-посетитель
  */
 final class SenderResolver {
     public function __construct(
@@ -29,7 +29,7 @@ final class SenderResolver {
         if ($member !== null) {
             return $member;
         }
-        // spec: brief/participants.md#связь-аккаунтов — every configured account of the owner is the owner's
+        // spec: brief/members.md#связь-аккаунтов — every configured account of the owner is the owner's
         $owns = $this->agentOwnerMessenger instanceof AgentOwnerAccounts
             ? $this->agentOwnerMessenger->owns($messenger, $externalId)
             : $messenger === $this->agentOwnerMessenger && $externalId === $this->agentOwnerExternalId;

@@ -20,7 +20,7 @@ use Psr\Log\NullLogger;
 /**
  * A run in a project's chat works with the project's rights, whoever of its members writes.
  *
- * spec: brief/participants.md#политика-проекта
+ * spec: brief/members.md#политика-проекта
  */
 final class ProjectRightsRunTest extends AsyncTestCase {
     /** @return list<string> */

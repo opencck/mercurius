@@ -124,7 +124,7 @@ final class FileToolsTest extends TestCase {
     }
 
     public function testTheSharedContextOfAConversationWorksInTheAgentOwnersArea(): void {
-        // spec: brief/participants.md#контекст-беседы-в-личном-чате — in the shared context the folder is the root
+        // spec: brief/members.md#контекст-беседы-в-личном-чате — in the shared context the folder is the root
         $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true))->withMcpContext('global', open: true);
         $agentOwner = new Member(7, MemberType::Human, Role::admin(), null);
         $write = new WriteFileTool($this->sandbox);

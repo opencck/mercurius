@@ -19,7 +19,7 @@ use function Mercurius\I18n\t;
  * MCP servers from the chat: the list, adding, approving (turning on), turning off, removing.
  *
  * spec: brief/skills-mcp.md#mcp-серверы-подключение-и-доверие — managed from the channel
- * spec: brief/participants.md#свои-роли — by whoever has the permission mcp
+ * spec: brief/members.md#свои-роли — by whoever has the permission mcp
  * spec: brief/skills-mcp.md#как-сделано-команды-mcp — the commands write the context's .mcp.json; on approves
  *       the entry the file holds
  */

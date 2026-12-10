@@ -62,7 +62,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
     }
 
     public function testTheAnswerCarriesTheMarkOfTheContext(): void {
-        // spec: brief/participants.md#контекст-беседы-в-личном-чате — outside one's own context each answer is marked
+        // spec: brief/members.md#контекст-беседы-в-личном-чате — outside one's own context each answer is marked
         $messenger = new FakeMessenger(canEdit: false);
         $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, mark: '📁 Shop');
         $observer->start();

@@ -100,9 +100,9 @@ $runs = new PostgresRunRepository($db);
 $runMessages = new \OpenCCK\Infrastructure\Repository\PostgresRunMessageRepository($db);
 $deliveryRepository = new \OpenCCK\Infrastructure\Repository\PostgresAnswerDeliveryRepository($db);
 $transcript = new PostgresTranscriptRepository($db);
-// spec: brief/participants.md#свои-роли — the owner's list of roles: titles, order, permissions, templates
+// spec: brief/members.md#свои-роли — the owner's list of roles: titles, order, permissions, templates
 $roleCatalog = new \OpenCCK\App\Service\RoleCatalog(new \OpenCCK\Infrastructure\Repository\PostgresRoleRepository($db));
-// spec: brief/participants.md#свои-роли — a change of the roles never leaves the agent without an owner
+// spec: brief/members.md#свои-роли — a change of the roles never leaves the agent without an owner
 $roleCatalog->useAgentOwners(static fn(array $roles): int => $members->countActivePeople($roles));
 $roleCatalog->useAgents(static fn(string $role): bool => array_filter($members->all(), static fn(\OpenCCK\Domain\Entity\Member $m): bool => $m->isAgent() && $m->role->value === $role) !== []);
 $roleCatalog->load();
@@ -156,7 +156,7 @@ $httpCookieScope = static function (\OpenCCK\App\Agent\Tool\ToolContext $context
     $project = $meta === null ? null : $httpCookieProjects->active($meta->messenger, $meta->chatId, $meta->threadId);
     return $project === null ? 'p' . $context->member->id : 'project:' . $project->id;
 };
-// spec: brief/participants.md#ресурсы-проекта — the project of a chat, for those who may change things in it: its secrets serve them
+// spec: brief/members.md#ресурсы-проекта — the project of a chat, for those who may change things in it: its secrets serve them
 $runCommandTool = null;
 $gitTool = null;
 $browserTool = null;
@@ -174,7 +174,7 @@ $tools->register($httpRequestTool = new HttpRequestTool(HttpClients::guarded($ad
 ));
 // spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — pages as text; search by the model's web search on OpenRouter
 $tools->register(new WebReadTool(HttpClients::guarded($addressGuard), $addressGuard, new TextExtractor(), $guardedClient));
-// spec: brief/participants.md#решения-владельца-о-правах — search providers in the order of SEARCH_PROVIDERS
+// spec: brief/members.md#решения-владельца-о-правах — search providers in the order of SEARCH_PROVIDERS
 // spec: brief/models.md#модели-поиска — the models of the search are of the providers with a key and a web search
 $searchKeys = [\OpenCCK\Domain\Agent\ModelRef::OPENROUTER => $llmSettings->openRouterKey(), \OpenCCK\Domain\Agent\ModelRef::GEMINI => $llmSettings->geminiKey(), \OpenCCK\Domain\Agent\ModelRef::OPENAI => $llmSettings->openAiKey()];
 [$webSearch, $searchSkipped, $searchEach] = \OpenCCK\Infrastructure\Config\SearchSettings::build($_ENV, $modelHttp, $searchKeys);
@@ -200,7 +200,7 @@ $webSearchTool->follow(static function () use ($modelLists, $modelHttp, $searchK
     return [$webSearch, $searchEach];
 });
 $tools->register($webSearchTool);
-// spec: brief/participants.md#выдача-прав-и-владение — rights are given only in the owner's private chat: the owner's own
+// spec: brief/members.md#выдача-прав-и-владение — rights are given only in the owner's private chat: the owner's own
 //      chat in a messenger or over the WebSocket API, not a group, a channel, a job or a peer's task
 $agentOwnerPrivateChat = static function (int $conversationId) use ($conversations, $connectedMessengers): bool {
     $meta = $conversations->meta($conversationId);

@@ -1,6 +1,6 @@
 -- A card or a notice for the owners goes to every owner: one card, a copy in each owner's private chat. A decision on
 -- any copy edits every copy.
--- spec: brief/participants.md#свои-роли
+-- spec: brief/members.md#свои-роли
 CREATE TABLE owner_cards (
     id bigserial PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now()

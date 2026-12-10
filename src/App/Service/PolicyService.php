@@ -31,7 +31,7 @@ final class PolicyService {
     private array $listeners = [];
 
     /**
-     * spec: brief/participants.md#политика-проекта — whoever depends on a member's rights hears of a change
+     * spec: brief/members.md#политика-проекта — whoever depends on a member's rights hears of a change
      *
      * @param \Closure(): void $listener
      */
@@ -110,12 +110,12 @@ final class PolicyService {
             return $agentOwner;
         }
         $base = new MemberPolicy([], $this->agentOwnerLimits, $this->agentOwnerSandbox, false);
-        // spec: brief/participants.md#свои-роли — without the permission of tools a role talks, nothing more
+        // spec: brief/members.md#свои-роли — without the permission of tools a role talks, nothing more
         if (!$member->role->may(Permission::Tools)) {
             return self::withPowers($member, $base)->capTo($agentOwner);
         }
         $policy = MemberPolicy::fromArray(array_replace($this->templateOf($member->role), $this->repository->find($member->id) ?? []), $base)->capTo($agentOwner);
-        // spec: brief/participants.md#свои-роли — a tool of a permission stays out of a role without it
+        // spec: brief/members.md#свои-роли — a tool of a permission stays out of a role without it
         return self::withPowers($member, $policy)->without(array_keys(array_filter(self::POWER_TOOLS, static fn(Permission $p): bool => !$member->role->may($p))));
     }
 

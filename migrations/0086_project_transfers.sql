@@ -1,5 +1,5 @@
 -- An offer to hand a project over to another participant: it waits for the one it is offered to.
--- spec: brief/participants.md#доступ-к-проектам-и-передача — a project passes to another participant with their consent
+-- spec: brief/members.md#доступ-к-проектам-и-передача — a project passes to another participant with their consent
 CREATE TABLE project_transfers (
     id bigserial PRIMARY KEY,
     project_id bigint NOT NULL REFERENCES projects (id) ON DELETE CASCADE,

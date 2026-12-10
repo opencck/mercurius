@@ -100,7 +100,7 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
      * that member and the value is taken as the project's. A project's secret wins over a personal one of the
      * same name.
      *
-     * spec: brief/participants.md#секреты-проекта
+     * spec: brief/members.md#секреты-проекта
      */
     public function prepareIn(array $args, \OpenCCK\Domain\Entity\Member $member, int $conversationId, \Amp\Cancellation $cancellation): array {
         unset($args[self::SECRET_OWNER], $args[self::SECRET_PROJECT]);
@@ -273,7 +273,7 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         $values = [];
         foreach (self::secrets($args) as $name) {
             $value = null;
-            // spec: brief/participants.md#секреты-проекта — a secret of the project first, for its site, while the caller still works there
+            // spec: brief/members.md#секреты-проекта — a secret of the project first, for its site, while the caller still works there
             $project = isset($args[self::SECRET_PROJECT]) && is_int($args[self::SECRET_PROJECT]) ? $args[self::SECRET_PROJECT] : null;
             $host = parse_url($url, PHP_URL_HOST);
             if ($project !== null && is_string($host) && $this->projectOf !== null && ($this->projectOf)($context->conversationId, $context->member) === $project) {

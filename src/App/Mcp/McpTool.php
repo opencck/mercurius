@@ -153,7 +153,7 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
      * Whose folder the files of a call are in: the root in the shared context of the owners, as the file tools there;
      * the caller's own elsewhere.
      *
-     * spec: brief/participants.md#контекст-беседы-в-личном-чате
+     * spec: brief/members.md#контекст-беседы-в-личном-чате
      */
     private static function holder(ToolContext $context): int {
         return \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context);

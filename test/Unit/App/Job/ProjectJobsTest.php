@@ -267,7 +267,7 @@ final class ProjectJobsTest extends AsyncTestCase {
     }
 
     public function testAPersonalJobNeedsTheMembersOwnRightToSetJobs(): void {
-        // spec: brief/participants.md#политика-проекта — the tools of projects do not give personal jobs
+        // spec: brief/members.md#политика-проекта — the tools of projects do not give personal jobs
         $scheduler = $this->scheduler(new ScriptedLlm([]));
         $tool = $this->create($scheduler);
         $tool->usePolicies($this->stack->policies);

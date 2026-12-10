@@ -58,7 +58,7 @@ final class SetMemberPolicyTool implements Tool, ChecksBeforeApproval, \OpenCCK\
     }
 
     /**
-     * spec: brief/participants.md#выдача-прав-и-владение — granting rights is always a card and only in the owner's private
+     * spec: brief/members.md#выдача-прав-и-владение — granting rights is always a card and only in the owner's private
      *       chat: it is what turns one steered call into lasting access
      */
     /**
@@ -89,7 +89,7 @@ final class SetMemberPolicyTool implements Tool, ChecksBeforeApproval, \OpenCCK\
      * The owner changes anyone's settings; a member whose role has the permission over members changes others',
      * never the owner's or their own, and gives no tool they lack.
      *
-     * spec: brief/participants.md#свои-роли
+     * spec: brief/members.md#свои-роли
      *
      * @param array<string, mixed> $args
      */

@@ -8,7 +8,7 @@ use Amp\Postgres\PostgresLink;
 use OpenCCK\Domain\Repository\RoleRepository;
 
 /**
- * spec: brief/participants.md#свои-роли
+ * spec: brief/members.md#свои-роли
  */
 final class PostgresRoleRepository implements RoleRepository {
     public function __construct(private readonly PostgresLink $db) {}

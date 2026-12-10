@@ -10,7 +10,7 @@ use OpenCCK\Domain\Repository\AccountLinkRepository;
 /**
  * Behaviour of the store of link codes, run on the in-memory fake locally and on PostgreSQL on the server.
  *
- * spec: brief/participants.md#связь-аккаунтов
+ * spec: brief/members.md#связь-аккаунтов
  */
 abstract class AccountLinkStoreContract extends AsyncTestCase {
     protected AccountLinkRepository $links;

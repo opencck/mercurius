@@ -11,7 +11,7 @@ use InvalidArgumentException;
  * permission owner makes its holders owners of the agent and has every permission. admin, user and reader are only
  * the starting set. People and other agents take the same roles; only a person can be an owner.
  *
- * spec: brief/participants.md#свои-роли
+ * spec: brief/members.md#свои-роли
  */
 final class Role {
     /** the name no role of the catalog may take: it was the fixed role of the single owner before */
@@ -107,7 +107,7 @@ final class Role {
     }
 
     /**
-     * spec: brief/participants.md#свои-роли — an owner is added by /owner only: cards and agents get these
+     * spec: brief/members.md#свои-роли — an owner is added by /owner only: cards and agents get these
      *
      * @return list<self> the roles a member may get without becoming an owner, in their order
      */
@@ -116,7 +116,7 @@ final class Role {
     }
 
     /**
-     * spec: brief/participants.md#свои-роли — whoever holds one of these roles is an owner of the agent
+     * spec: brief/members.md#свои-роли — whoever holds one of these roles is an owner of the agent
      *
      * @return list<string> the names of the roles with the permission owner, in their order
      */

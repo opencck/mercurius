@@ -26,7 +26,7 @@ use OpenCCK\Test\Support\InMemorySecretRepository;
 /**
  * A project packed on one instance comes to another with what belongs to it and without the values of its secrets.
  *
- * spec: brief/participants.md#экспорт-и-импорт-проекта
+ * spec: brief/members.md#экспорт-и-импорт-проекта
  */
 final class ProjectArchiveTest extends AsyncTestCase {
     use \OpenCCK\Test\Support\TempDirs;

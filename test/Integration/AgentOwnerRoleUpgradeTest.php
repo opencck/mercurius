@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
  * A running instance moves to roles with the permission owner: the member of TELEGRAM_AGENT_OWNER_ID and the owner keep
  * the agent as administrators, the other administrators become users.
  *
- * spec: brief/participants.md#свои-роли
+ * spec: brief/members.md#свои-роли
  *
  * @group integration
  */

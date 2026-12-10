@@ -28,7 +28,7 @@ use function Mercurius\I18n\t;
  * user or an admin, or refuse. Until the owner decides, the visitor gets a short notice and the model is not called.
  * Once let in, the visitor is told so; a refusal is not announced.
  *
- * spec: brief/participants.md#новый-посетитель — an unknown writer is shown to the owner, who decides
+ * spec: brief/members.md#новый-посетитель — an unknown writer is shown to the owner, who decides
  * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — hermes lets a visitor in only after the owner
  *      approves a one-time code in the server CLI; here the owner decides with a button in their own chat instead, so
  *      there is no code to leak or guess, and the decision is taken once in the database
@@ -87,14 +87,14 @@ final class VisitorService implements CallbackHandler {
             ? sprintf(t('service.visitor.novyy_sobesednik_napisal_chto_emu'), $name, $said)
             : sprintf(t('service.visitor.in_group'), $group, $name, $said);
         // the visitor's words may carry a link: no preview of it in the owner's card
-        // spec: brief/participants.md#свои-роли — the card offers the roles in their order
+        // spec: brief/members.md#свои-роли — the card offers the roles in their order
         $buttons = array_map(static fn(Role $role): Button => new Button(RoleCatalog::label($role), sprintf('pv:%d', $visitor->id) . RoleCatalog::code($role)), Role::grantable());
         $buttons[] = new Button(t('service.visitor.otkazat'), sprintf('pv:%d:r', $visitor->id));
         $result = $this->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $card, disableLinkPreview: true, buttons: array_chunk($buttons, 3)));
         if (!$result->success) {
             $this->logger->warning('Visitor card was not delivered', ['visitor' => $visitor->id]);
         }
-        // spec: brief/participants.md#свои-роли — those whose role may admit visitors get the card too
+        // spec: brief/members.md#свои-роли — those whose role may admit visitors get the card too
         foreach ($this->admitters($message->messenger) as $chat) {
             $this->messenger->send(new OutgoingMessage($chat, $card, disableLinkPreview: true, buttons: array_chunk($buttons, 3)));
         }
@@ -140,7 +140,7 @@ final class VisitorService implements CallbackHandler {
             return;
         }
         $named = ($match[3] ?? '') === '' ? null : Role::of($match[3]);
-        // spec: brief/participants.md#свои-роли — a card makes nobody an owner, a card sent before the roles changed neither
+        // spec: brief/members.md#свои-роли — a card makes nobody an owner, a card sent before the roles changed neither
         if (($named !== null && !in_array($named, Role::grantable(), true)) || ($named === null && ($match[2] ?? '') === 'a' && Role::admin()->isAgentOwner())) {
             $this->messenger->answerCallback($callback->callbackId, t('service.visitor.uzhe_resheno'));
             return;

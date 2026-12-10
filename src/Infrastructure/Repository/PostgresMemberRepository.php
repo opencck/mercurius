@@ -190,7 +190,7 @@ final class PostgresMemberRepository implements MemberRepository {
     }
 
     public function createAgent(string $name, Role $role): Member {
-        // spec: brief/participants.md#свои-роли — an agent never holds a role with the permission owner
+        // spec: brief/members.md#свои-роли — an agent never holds a role with the permission owner
         if ($role->isAgentOwner()) {
             throw new \InvalidArgumentException('An agent gets no owner role');
         }
@@ -274,7 +274,7 @@ final class PostgresMemberRepository implements MemberRepository {
         $tx = $this->db->beginTransaction();
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::AGENT_OWNER_LOCK]);
-            // spec: brief/participants.md#свои-роли — an agent is never an owner, and the last owner keeps the role
+            // spec: brief/members.md#свои-роли — an agent is never an owner, and the last owner keeps the role
             $row = $tx->execute(
                 "UPDATE members SET role = ?, status = ? WHERE id = ? AND (type = 'human' OR NOT ?::boolean)
                    AND (?::boolean OR NOT (type = 'human' AND status = 'active' AND role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions)))

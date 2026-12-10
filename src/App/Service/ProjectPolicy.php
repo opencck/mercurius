@@ -21,7 +21,7 @@ use function Mercurius\I18n\t;
  * The project policy: the tools and limits of runs in a project, as its owner set them, never above the owner's own. A run in the project's
  * chat, topic or job works with them, whoever writes.
  *
- * spec: brief/participants.md#политика-проекта
+ * spec: brief/members.md#политика-проекта
  * В референсах прав проекта нет: у hermes один пользователь и нет проектов.
  */
 final class ProjectPolicy {
@@ -80,7 +80,7 @@ final class ProjectPolicy {
         if (!$level->atLeast(ProjectLevel::Write)) {
             return $policy->readOnlyCopy();
         }
-        // spec: brief/participants.md#политика-проекта — the project and its jobs are managed by the level of access, not by
+        // spec: brief/members.md#политика-проекта — the project and its jobs are managed by the level of access, not by
         //       a grant: each action of these tools checks the level itself
         foreach (self::OWN_TOOLS as $tool) {
             $policy = $policy->withTool($tool);
@@ -93,7 +93,7 @@ final class ProjectPolicy {
      * member binds their chat, answers an offer or sets a job of their project from a private chat too. Each action
      * checks the level in the project it names; a personal job still needs the member's own job_create.
      *
-     * spec: brief/participants.md#политика-проекта
+     * spec: brief/members.md#политика-проекта
      */
     public function outside(Member $member, MemberPolicy $policy): MemberPolicy {
         if ($member->isAgentOwner()) {

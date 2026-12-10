@@ -246,7 +246,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
     }
 
     public function testSecondPressSaysDecided(): void {
-        // spec: brief/participants.md#свои-роли — the card reaches every owner; the second owner's press comes too late
+        // spec: brief/members.md#свои-роли — the card reaches every owner; the second owner's press comes too late
         $this->waitingRun();
 
         $this->stack->press('ap:1:a');

@@ -102,7 +102,7 @@ final class RequestToolToolTest extends AsyncTestCase {
     }
 
     /**
-     * spec: brief/participants.md#политика-проекта — the owner of a project asks for a tool they have not: the agent owner's
+     * spec: brief/members.md#политика-проекта — the owner of a project asks for a tool they have not: the agent owner's
      *       yes gives it to them and to their project, instead of failing on the ceiling
      */
     public function testTheOwnerOfAProjectAskingGetsTheToolForThemselvesAndTheProject(): void {

@@ -50,7 +50,7 @@ final class ServerCommands {
         }
     }
 
-    /** spec: brief/participants.md#секреты-проекта — "/secret <project>: …" keeps a secret of a project */
+    /** spec: brief/members.md#секреты-проекта — "/secret <project>: …" keeps a secret of a project */
     public function useProjects(\OpenCCK\Domain\Repository\ProjectRepository $projects): void {
         $this->projects = $projects;
     }
@@ -163,7 +163,7 @@ final class ServerCommands {
      * "/secret <project>: <name> <value> <site>" keeps or updates a secret of a project, "… - <name>" removes it,
      * "<project>:" alone lists the names. Only the owner of the project and the owner of the agent manage them.
      *
-     * spec: brief/participants.md#секреты-проекта
+     * spec: brief/members.md#секреты-проекта
      */
     private function projectSecret(Member $member, \OpenCCK\Domain\Project\Project $project, #[SensitiveParameter] string $rest): string {
         if ($rest === 'inherit' || str_starts_with($rest, 'inherit ')) {
@@ -253,7 +253,7 @@ final class ServerCommands {
         if (trim($argument) === '*') {
             return $this->agentSecret($member, '');
         }
-        // spec: brief/participants.md#секреты-проекта — "/secrets <project>" lists the names of a project's secrets for its owner
+        // spec: brief/members.md#секреты-проекта — "/secrets <project>" lists the names of a project's secrets for its owner
         $named = trim($argument) === '' ? null : $this->projectOf($member, trim($argument) . ':');
         if ($named !== null) {
             return $this->projectSecret($member, $named[0], '');

@@ -7,7 +7,7 @@ namespace OpenCCK\Domain\Repository;
 /**
  * The rights a project's owner set for it, in the form of a member's policy overrides.
  *
- * spec: brief/participants.md#политика-проекта
+ * spec: brief/members.md#политика-проекта
  */
 interface ProjectPolicyRepository {
     /** @return array<string, mixed>|null the project's rights, or null when it works with its owner's */

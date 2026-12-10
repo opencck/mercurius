@@ -544,7 +544,7 @@ data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"echo\",\"
         self::assertSame([['jsonrpc' => '2.0', 'id' => 1, 'result' => []]], HttpMcpClient::messages('{"jsonrpc":"2.0","id":1,"result":[]}', 'application/json'));
     }
 
-    /** spec: brief/participants.md#свои-роли — MCP servers are managed by whoever has the permission mcp */
+    /** spec: brief/members.md#свои-роли — MCP servers are managed by whoever has the permission mcp */
     public function testUserWithMcpMayAdd(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack();
         $stack->useMcp($this->commands($this->manager));

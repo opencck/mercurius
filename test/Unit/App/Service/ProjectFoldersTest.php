@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 /**
- * spec: brief/participants.md#доступ-к-проектам-и-передача — the folder of a project follows the project
+ * spec: brief/members.md#доступ-к-проектам-и-передача — the folder of a project follows the project
  */
 final class ProjectFoldersTest extends TestCase {
     /** @var \ArrayObject<int, string> the calls the sandbox got */

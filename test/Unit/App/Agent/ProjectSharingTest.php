@@ -19,7 +19,7 @@ use OpenCCK\Test\Support\InMemoryMemberRepository;
 use OpenCCK\Test\Support\InMemoryProjectRepository;
 
 /**
- * spec: brief/participants.md#доступ-к-проектам-и-передача
+ * spec: brief/members.md#доступ-к-проектам-и-передача
  */
 final class ProjectSharingTest extends AsyncTestCase {
     private InMemoryMemberRepository $members;
@@ -126,7 +126,7 @@ final class ProjectSharingTest extends AsyncTestCase {
     }
 
     public function testOnlyTheAgentOwnerOfAProjectChangesItsRightsAndMembersSeeThem(): void {
-        // spec: brief/participants.md#политика-проекта
+        // spec: brief/members.md#политика-проекта
         $policies = new \OpenCCK\App\Service\PolicyService(new \OpenCCK\Test\Support\InMemoryPolicyRepository(), new \OpenCCK\Domain\Agent\RunLimits(30, 1_000_000, 900, 120));
         $policies->update($this->agent, ['tools' => ['read_file', 'web_read']]);
         $this->edit->useRights(new \OpenCCK\App\Service\ProjectPolicy(

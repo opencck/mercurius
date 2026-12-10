@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
  * Handles one incoming message: checks who writes, answers commands, and hands everything else to the run scheduler.
  * It returns at once, so the chat queue is never held by a running task and /stop always gets through.
  *
- * spec: brief/participants.md#новый-посетитель — a visitor waits for the owner; a refused one is refused
+ * spec: brief/members.md#новый-посетитель — a visitor waits for the owner; a refused one is refused
  * spec: brief/agent-loop.md#приостановленный-вызов-и-исход — control commands bypass a busy conversation
  */
 final class ChatService implements MessageHandler {
@@ -259,7 +259,7 @@ final class ChatService implements MessageHandler {
     private ?\Closure $sandboxLimits = null;
 
     /**
-     * spec: brief/participants.md#контекст-беседы-в-личном-чате — /context switches the context of the conversation,
+     * spec: brief/members.md#контекст-беседы-в-личном-чате — /context switches the context of the conversation,
      * /ls shows its folder
      *
      * @param \Closure(\OpenCCK\Domain\Entity\Member): ?\OpenCCK\Domain\Agent\SandboxLimits $sandboxLimits
@@ -347,7 +347,7 @@ final class ChatService implements MessageHandler {
         $this->mirror = $mirror;
     }
 
-    /** spec: brief/participants.md#связь-аккаунтов */
+    /** spec: brief/members.md#связь-аккаунтов */
     /** @var (\Closure(string, string, \DateTimeImmutable): void)|null */
     private ?\Closure $seen = null;
 
@@ -409,7 +409,7 @@ final class ChatService implements MessageHandler {
             $this->proceed($known, $message, $silenceAllowed, $own);
             return;
         }
-        // spec: brief/participants.md#связь-аккаунтов — a code is entered in a private chat only
+        // spec: brief/members.md#связь-аккаунтов — a code is entered in a private chat only
         if ($this->linkCommand($message)) {
             return;
         }
@@ -486,7 +486,7 @@ final class ChatService implements MessageHandler {
             }
             return;
         }
-        // spec: brief/participants.md#связь-аккаунтов — accounts are linked and unlinked in a private chat only
+        // spec: brief/members.md#связь-аккаунтов — accounts are linked and unlinked in a private chat only
         if (in_array($command, ['/link', '/unlink'], true) && $this->links !== null) {
             $code = $command === '/link' ? trim((preg_split('~\s+~u', trim(substr($text, strlen($command))), 2) ?: [''])[0]) : '';
             if ((!$message->isPrivateChat || $wrapped !== null) && $code !== '') {
@@ -504,7 +504,7 @@ final class ChatService implements MessageHandler {
             });
             return;
         }
-        // spec: brief/participants.md#обзор-владельца-агента — a member at a glance, from the owner's own chat
+        // spec: brief/members.md#обзор-владельца-агента — a member at a glance, from the owner's own chat
         if ($command === '/overview' && $this->overview !== null) {
             $this->reply($message, $this->overview->show($member, trim(substr($text, strlen($command)))));
             return;
@@ -536,7 +536,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if (in_array($command, ['/memory', '/forget', '/consolidate', '/sleep', '/words', '/probe'], true) && $this->memory !== null) {
-            // spec: brief/participants.md#контекст-по-месту-и-аудитории — memory is the owner's and is shown only in a private chat
+            // spec: brief/members.md#контекст-по-месту-и-аудитории — memory is the owner's and is shown only in a private chat
             if (!$member->isAgentOwner()) {
                 $this->reply($message, t(self::AGENT_OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
@@ -723,7 +723,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if (in_array($command, ['/roles', '/role'], true) && $this->roles !== null) {
-            // spec: brief/participants.md#свои-роли — only the owner, only in the private chat
+            // spec: brief/members.md#свои-роли — only the owner, only in the private chat
             $this->reply($message, match (true) {
                 !$member->isAgentOwner() => t(self::AGENT_OWNER_ONLY),
                 !$message->isPrivateChat => t(self::PRIVATE_ONLY),
@@ -732,7 +732,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($command === '/owner' && $this->agentOwnership !== null) {
-            // spec: brief/participants.md#несколько-пользователей — only the owner, only in the private chat, always by a card
+            // spec: brief/members.md#несколько-пользователей — only the owner, only in the private chat, always by a card
             $answer = match (true) {
                 !$member->isAgentOwner() => t(self::AGENT_OWNER_ONLY),
                 !$message->isPrivateChat => t(self::PRIVATE_ONLY),
@@ -779,7 +779,7 @@ final class ChatService implements MessageHandler {
             return;
         }
         if ($command === '/mcp' && $this->mcp !== null) {
-            // spec: brief/participants.md#свои-роли — MCP servers are managed by whoever has the permission mcp
+            // spec: brief/members.md#свои-роли — MCP servers are managed by whoever has the permission mcp
             $this->reply($message, $member->role->may(Permission::Mcp) ? $this->mcp->handle(substr($text, strlen($command)), $member) : t(self::AGENT_OWNER_ONLY));
             return;
         }
@@ -821,7 +821,7 @@ final class ChatService implements MessageHandler {
             }
             return;
         }
-        // spec: brief/participants.md#экспорт-и-импорт-проекта — a project moves as a sealed file; its password leaves the chat
+        // spec: brief/members.md#экспорт-и-импорт-проекта — a project moves as a sealed file; its password leaves the chat
         $sub = strtolower(explode(' ', trim(substr($text, strlen($command))), 2)[0]);
         if ($command === '/project' && in_array($sub, ['export', 'import'], true) && $this->projectArchives !== null) {
             $argument = trim(substr(trim(substr($text, strlen($command))), strlen($sub)));
@@ -949,12 +949,12 @@ final class ChatService implements MessageHandler {
 
     /** spec: brief/operations.md#команды-и-отчёты-владельца-агента — reports for the owner; a long one goes as a file */
     private function report(\OpenCCK\Domain\Entity\Member $member, string $command, string $argument, IncomingMessage $message): void {
-        // spec: brief/participants.md#свои-роли — reports are a permission of a role too
+        // spec: brief/members.md#свои-роли — reports are a permission of a role too
         if ((!$member->isAgentOwner() && !$member->role->may(\OpenCCK\Domain\Entity\Permission::Reports)) || $this->reports === null) {
             $this->reply($message, t(self::AGENT_OWNER_ONLY));
             return;
         }
-        // spec: brief/participants.md#контекст-по-месту-и-аудитории — a group hears what is said; reports are for the owner alone
+        // spec: brief/members.md#контекст-по-месту-и-аудитории — a group hears what is said; reports are for the owner alone
         if (!$message->isPrivateChat) {
             $this->reply($message, t(self::PRIVATE_ONLY));
             return;

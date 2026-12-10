@@ -12,7 +12,7 @@ use OpenCCK\Test\Support\TestDatabase;
 /**
  * A secret of a project lives apart from a personal one of the same name and goes with its project.
  *
- * spec: brief/participants.md#секреты-проекта
+ * spec: brief/members.md#секреты-проекта
  *
  * @group integration
  */

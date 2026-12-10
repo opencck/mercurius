@@ -109,7 +109,7 @@ final class PartialImportTest extends AsyncTestCase {
     }
 
     public function testAnArchiveWithAgentOwnerRolesBringsTheAgentOwnersSkills(): void {
-        // spec: brief/participants.md#свои-роли — in a newer archive the owner is the person of a role with owner
+        // spec: brief/members.md#свои-роли — in a newer archive the owner is the person of a role with owner
         self::$tables = [
             'members' => "COPY public.members (id, kind, role, created_at) FROM stdin;
 7	human	admin	2026-11-01

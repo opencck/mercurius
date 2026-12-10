@@ -25,7 +25,7 @@ use Psr\Log\NullLogger;
  * Each member has their own time zone and quiet hours: their jobs run by their clock and their reports wait for
  * the end of their own night; without settings of their own, the owner's from .env apply.
  *
- * spec: brief/participants.md#несколько-пользователей
+ * spec: brief/members.md#несколько-пользователей
  */
 final class MemberClockTest extends AsyncTestCase {
     public function testAMemberSetsTheirZoneAndQuietHours(): void {

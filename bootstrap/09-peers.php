@@ -176,7 +176,7 @@ if ($vault->enabled()) {
         }
     }));
 }
-// spec: brief/participants.md#доступ-к-проектам-и-передача — what the code tells a member reaches an agent over the
+// spec: brief/members.md#доступ-к-проектам-и-передача — what the code tells a member reaches an agent over the
 //       network of agents, as it reaches a person in their private chat
 $personalPlace->useAgents(static function (Member $agent, string $text) use ($peerNetwork, $agentOwnerDirectory, $homeMessenger): bool {
     $agentOwner = $agentOwnerDirectory->member();
@@ -331,7 +331,7 @@ if ($a2aServer !== null) {
     $peerNetwork->onFinished($a2aServer->chainAnswered(...));
     // spec: brief/network.md#опознание-агентов-ключи-ecdsa — the extended card names the tools of the asking agent's own policy
     $a2aServer->useProjects($projectWatch);
-    // spec: brief/participants.md#политика-проекта — a task of an agent in a project runs with the project's rights
+    // spec: brief/members.md#политика-проекта — a task of an agent in a project runs with the project's rights
     $a2aServer->useProjectPolicy($projectPolicy, $projectRepository, $sandboxHolders);
     $a2aServer->useStreams($placeStreams);
     // spec: brief/network.md#сообщения-агента-в-места — an agent writes only where the bot itself may: an approved

@@ -19,7 +19,7 @@ use function Mercurius\I18n\t;
  * names the context, the folder and, in a project, the member's level. Sizes come from du in the sandbox: a folder
  * shows its whole size, deeper than the tree too.
  *
- * spec: brief/participants.md#контекст-беседы-в-личном-чате
+ * spec: brief/members.md#контекст-беседы-в-личном-чате
  */
 final class FolderTree {
     /** the longest tree in lines */
