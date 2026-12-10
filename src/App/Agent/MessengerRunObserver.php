@@ -44,6 +44,8 @@ final class MessengerRunObserver implements RunObserver {
     /** the messenger was told the session works: it is told the end too */
     private bool $working = false;
     private string $text = '';
+    /** bytes of $text already sent to a stream that shows the answer while it is written */
+    private int $streamed = 0;
     private string $shown = '';
     private float $lastEdit = 0.0;
     private float $startedAt = 0.0;
@@ -122,6 +124,7 @@ final class MessengerRunObserver implements RunObserver {
      */
     public function commentary(Run $run, string $text): void {
         $this->text = '';
+        $this->streamed = 0;
         $this->shown = '';
         if (trim($text) === '' || str_starts_with(ltrim($text), '[SILENT]') || !$this->started) {
             return;
@@ -157,6 +160,7 @@ final class MessengerRunObserver implements RunObserver {
     public function toolStarted(Run $run, string $name, string $argsPreview): void {
         // Text the model wrote before calling a tool is a thought, not the answer: the next call streams anew.
         $this->text = '';
+        $this->streamed = 0;
         // ref: references/hermes-agent/gateway/display_config.py@e96221fa:L36-L37 (live_status "verb") — paths and arguments
         //      stay out of a shared chat; a group is told only which tool runs
         $this->working();
@@ -168,15 +172,28 @@ final class MessengerRunObserver implements RunObserver {
         $this->show($what, ParseMode::Plain, force: true);
     }
 
+    /** A chat of the messenger ws: its stream shows the answer as it is written. */
+    private function live(): bool {
+        return str_starts_with($this->chatId, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX);
+    }
+
     public function textDelta(Run $run, string $text): void {
         $this->text .= $text;
-        // the stream gets the answer whole at the end: a draft streamed in pieces may differ from what is final
-        if ($this->stream !== null) {
-            return;
-        }
         $head = ltrim($this->text);
         // A silent answer is not shown while it streams either: "[SILENT]" or the start of it.
         $silent = str_starts_with($head, '[SILENT]') || ($head !== '' && strncmp('[SILENT]', $head, strlen($head)) === 0);
+        if ($this->stream !== null) {
+            // spec: brief/client-app.md#вид-чат-и-вид-консоль — a chat of the client app shows the answer while it is
+            //      written; the final text of the stop replaces the draft. Elsewhere (Slack) the stream gets the answer
+            //      whole at the end: a draft streamed in pieces may differ from what is final there.
+            if (!$silent && $this->live() && strlen($this->text) > $this->streamed) {
+                if ($this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger
+                    && $this->messenger->appendStream($this->chatId, $this->stream, substr($this->text, $this->streamed))) {
+                    $this->streamed = strlen($this->text);
+                }
+            }
+            return;
+        }
         if (!$silent && trim($this->text) !== '') {
             $this->working();
         }
@@ -202,6 +219,7 @@ final class MessengerRunObserver implements RunObserver {
 
     public function waiting(Run $run, string $text): void {
         $this->text = '';
+        $this->streamed = 0;
         $this->working();
         if ($this->stream !== null) {
             $this->openStep('w', $text);

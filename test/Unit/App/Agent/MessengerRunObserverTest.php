@@ -348,6 +348,51 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertNotContains('message', $types, 'no status message');
     }
 
+    /** spec: brief/client-app.md#вид-чат-и-вид-консоль — the console shows the answer while it is written */
+    public function testAWebsocketChatStreamsTheAnswerWhileItIsWritten(): void {
+        [$routing, $client] = self::websocket();
+        $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);
+
+        $observer->start();
+        $observer->textDelta(self::finishedRun(), 'Сначала ');
+        $observer->textDelta(self::finishedRun(), 'посмотрю.');
+        $observer->toolStarted(self::finishedRun(), 'web_search', 'погода');
+        $observer->textDelta(self::finishedRun(), 'Отв');
+        $observer->textDelta(self::finishedRun(), 'ет');
+        $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
+
+        $deltas = array_values(array_map(static fn(array $f): mixed => $f['text'] ?? null,
+            array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.delta')));
+        self::assertSame(['Сначала ', 'посмотрю.', 'Отв', 'ет'], $deltas);
+        $stop = array_values(array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.stop'));
+        self::assertSame('Ответ', $stop[0]['text'] ?? null, 'the final text replaces the draft');
+    }
+
+    public function testAWebsocketChatDoesNotStreamASilentAnswer(): void {
+        [$routing, $client] = self::websocket();
+        $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);
+
+        $observer->start();
+        $observer->textDelta(self::finishedRun(), '[SIL');
+        $observer->textDelta(self::finishedRun(), 'ENT]');
+
+        $types = array_map(static fn(array $f): mixed => $f['type'] ?? null, $client->frames);
+        self::assertNotContains('stream.delta', $types);
+    }
+
+    public function testAWebsocketChatStreamsWhatWaitedOnceTheSilenceIsRuledOut(): void {
+        [$routing, $client] = self::websocket();
+        $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);
+
+        $observer->start();
+        $observer->textDelta(self::finishedRun(), '[S');
+        $observer->textDelta(self::finishedRun(), 'ee]');
+
+        $deltas = array_values(array_map(static fn(array $f): mixed => $f['text'] ?? null,
+            array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.delta')));
+        self::assertSame(['[See]'], $deltas);
+    }
+
     /** spec: brief/channels.md#возможности-мессенджера — an answer longer than one message of the chat goes as messages */
     public function testAWebsocketAnswerLongerThanAMessageGoesAsMessages(): void {
         [$routing, $client] = self::websocket();
