@@ -418,7 +418,7 @@ $appPlaces = new \OpenCCK\App\Api\AppPlaces(
     \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_NAME') ?? 'Mercurius',
 );
 $placeFeed->useListener($appPlaces->fed(...));
-$deviceChat->useProtocol(new \OpenCCK\App\Api\AppProtocol(
+$appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appChats,
     $appHistory,
     $wsMessenger,
@@ -446,7 +446,9 @@ $deviceChat->useProtocol(new \OpenCCK\App\Api\AppProtocol(
     $appFiles,
     $appFileTickets,
     $appPlaces,
-));
+);
+$appProtocol->useSettings($settingsService->list(...));
+$deviceChat->useProtocol($appProtocol);
 $appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $appChats, $members, $logger);
 foreach (['GET', 'PUT'] as $appFilesMethod) {
     $routes[] = [$appFilesMethod, '/api/app/files/{ticket:[A-Za-z0-9_-]{43}}', $appFilesHandler];

@@ -544,4 +544,26 @@ final class AppProtocolTest extends TestCase {
         self::assertSame([true, 'm5'], [$event['payload']['too_big'] ?? null, $event['payload']['file'] ?? null]);
         self::assertArrayNotHasKey('content_base64', $event['payload']);
     }
+
+    /** spec: brief/client-app.md#управление-из-клиентского-приложения — the hint of the input and the form of settings */
+    public function testCommandsAreListedByTheRightsOfTheMember(): void {
+        $member = array_column(self::items($this->result($this->vera, 'commands.list')), 'name');
+        $owner = array_column(self::items($this->result($this->agentOwner, 'commands.list')), 'name');
+
+        self::assertContains('/new', $member);
+        self::assertNotContains('/set', $member);
+        self::assertContains('/set', $owner);
+    }
+
+    public function testSettingsGoOnlyToTheAgentOwnerAndNeverWithASecret(): void {
+        $this->protocol->useSettings(static fn(): array => [
+            ['key' => 'PLACE_FEED_DAYS', 'group' => 'g', 'about' => 'a', 'value' => '0', 'source' => 's'],
+            ['key' => 'OPENROUTER_API_KEY', 'group' => 'g', 'about' => 'a', 'value' => 'set', 'source' => 's'],
+        ]);
+
+        self::assertSame(-32003, $this->refusal($this->vera, 'manage.settings')[0]);
+        $items = self::items($this->result($this->agentOwner, 'manage.settings'));
+        self::assertSame(['PLACE_FEED_DAYS', 'OPENROUTER_API_KEY'], array_column($items, 'key'));
+        self::assertSame('int', $items[0]['kind'] ?? null);
+    }
 }

@@ -71,7 +71,8 @@ final class AppPlacesTest extends TestCase {
     private \OpenCCK\Test\Support\InMemoryConversationRepository $conversations;
 
     protected function tearDown(): void {
-        \OpenCCK\App\Service\PlaceKind::use(null);
+        // back to the kinds the whole suite uses (test/bootstrap.php): later tests rely on them
+        \OpenCCK\App\Service\PlaceKind::use(\OpenCCK\Test\Support\TelegramIds::kinds());
         parent::tearDown();
     }
 

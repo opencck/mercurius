@@ -92,6 +92,37 @@ final class AppProtocol {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
 
+    /** @var (Closure(): list<array{key: string, group: string, about: string, value: string, source: string}>)|null */
+    private ?Closure $settingsList = null;
+
+    /**
+     * The settings of the agent for the form of the client app: the same list `/settings` shows, secrets only as "set".
+     * Changing one is `/set` sent into the chat — the same code, rights and journal.
+     *
+     * spec: brief/client-app.md#управление-из-клиентского-приложения
+     *
+     * @param Closure(): list<array{key: string, group: string, about: string, value: string, source: string}> $list
+     */
+    public function useSettings(Closure $list): void {
+        $this->settingsList = $list;
+    }
+
+    /** @return array{items: list<array{key: string, group: string, kind: string, about: string, value: string, source: string}>} */
+    private function settings(Member $m, int $deviceId): array {
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $list = $this->settingsList ?? throw new MethodNotFound();
+        if (!$m->isAgentOwner()) {
+            $this->logger->notice('App settings refused', ['member' => $m->id]);
+            throw new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN);
+        }
+        $items = [];
+        foreach ($list() as $s) {
+            $kind = \OpenCCK\App\Settings\SettingsCatalog::ALL[$s['key']][1] ?? \OpenCCK\App\Settings\SettingsCatalog::TEXT;
+            $items[] = ['key' => $s['key'], 'group' => $s['group'], 'kind' => $kind, 'about' => $s['about'], 'value' => $s['value'], 'source' => $s['source']];
+        }
+        return ['items' => $items];
+    }
+
     /**
      * Tells a device of a member when one of the member's chats changes (`chats.changed {}`); the key forgets it.
      *
@@ -136,6 +167,8 @@ final class AppProtocol {
                 'chat.stop' => $this->stopRun($m, $deviceId, $p),
                 'layout.get' => $this->layoutGet($m, $deviceId, $p),
                 'layout.put' => $this->layoutPut($m, $deviceId, $p),
+                'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
+                'manage.settings' => $this->settings($m, $deviceId),
                 'files.upload' => $this->upload($m, $deviceId, $p),
                 'files.get' => $this->download($m, $deviceId, $p),
                 default => throw new MethodNotFound(),
