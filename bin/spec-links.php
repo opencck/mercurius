@@ -13,8 +13,11 @@ declare(strict_types=1);
  *   php bin/spec-links.php --coarse [chars] — the sections that are referred to and are larger than the limit
  *                                             (8000 characters with their subsections): candidates to split or to
  *                                             refer to more precisely
+ *   php bin/spec-links.php --graph [file]   — adds the specification to the knowledge graph (graphify-out/graph.json
+ *                                             by default): a node per referred section, an edge from it to the code
+ *                                             the reference stands at; then `graphify cluster-only .` re-clusters
  *
- * spec: brief/architecture.md#соглашения — a spec reference leads to an existing heading, its path from the main repository
+ * spec: brief/architecture.md#спецификация — a spec reference leads to an existing heading, its path from the main repository
  */
 
 $root = dirname(__DIR__);
@@ -101,6 +104,144 @@ function normalize(string $path): ?string {
 /** A markdown file whose links to other files are checked: the specification, the rules and the files of the repositories. */
 function linked(string $path): bool {
     return preg_match('~\.md$~', $path) === 1 && preg_match('~^(docs|notes|references|plans|graphify-out|\.claude)/|(^|/)(SKILL\.md$|references/)~', $path) !== 1;
+}
+
+/**
+ * The knowledge graph with the specification tied to the code. graphify does not read "spec:" comments, so its graph
+ * has no edge between brief/ and the code: here every referred section becomes a node (with the sections above it up
+ * to the file), and an edge "specifies" leads from it to the code node the comment belongs to — the declaration right
+ * after a docblock, else the nearest node above the comment. A repeated run replaces what the previous one added.
+ *
+ * @param array<string, mixed> $graph graph.json of graphify (node-link form)
+ * @param array<string, list<string>> $uses "file#anchor" => "path:line" places
+ * @param callable(string): (array<string, array{level: int, line: int, title: string, size: int}>|null) $sectionsOf
+ * @param callable(string): ?string $read the text of a file by its path from the root
+ * @return array{0: array<string, mixed>, 1: array{int, int, int}} the graph; sections, edges from code, places without a node
+ */
+function specGraph(array $graph, array $uses, callable $sectionsOf, callable $read): array {
+    $origin = 'spec-links';
+    $graph['nodes'] = array_values(array_filter($graph['nodes'], static fn(array $n): bool => ($n['_origin'] ?? '') !== $origin));
+    $graph['links'] = array_values(array_filter($graph['links'], static fn(array $e): bool => ($e['_origin'] ?? '') !== $origin));
+
+    /** @var array<string, list<array{int, string}>> $byFile */
+    $byFile = [];
+    $community = [];
+    $documentOf = [];
+    foreach ($graph['nodes'] as $node) {
+        $community[$node['id']] = $node['community'] ?? null;
+        $source = $node['source_file'] ?? null;
+        if (!is_string($source)) {
+            continue;
+        }
+        $line = preg_match('~^L(\d+)~', (string) ($node['source_location'] ?? ''), $m) === 1 ? (int) $m[1] : 0;
+        $byFile[$source][] = [$line, (string) $node['id']];
+        if (($node['file_type'] ?? '') === 'document' && (!isset($documentOf[$source]) || $line < $documentOf[$source][0])) {
+            $documentOf[$source] = [$line, (string) $node['id']];
+        }
+    }
+    foreach ($byFile as &$list) {
+        usort($list, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+    }
+    unset($list);
+
+    $texts = [];
+    $at = static function (string $path, int $line) use (&$byFile, &$texts, $read): ?string {
+        $before = null;
+        $after = null;
+        foreach ($byFile[$path] ?? [] as [$start, $id]) {
+            if ($start <= $line) {
+                $before = $id;
+            } else {
+                $after = [$start, $id];
+                break;
+            }
+        }
+        if ($after !== null) {
+            $texts[$path] ??= preg_split('~\R~u', $read($path) ?? '') ?: [];
+            $gap = array_slice($texts[$path], $line, max(0, $after[0] - $line - 1));
+            $docblock = array_filter($gap, static fn(string $l): bool => preg_match('~^\s*(\*|/\*|//|#|$)~', $l) !== 1) === [];
+            if ($docblock || $before === null) {
+                return $after[1];
+            }
+        }
+        return $before;
+    };
+    $sectionId = static fn(string $file, string $anchor): string => 'spec_' . trim((string) preg_replace('~[^\p{L}\p{N}]+~u', '_', mb_strtolower($file . '#' . $anchor)), '_');
+
+    $nodes = [];
+    $edges = [];
+    $specifies = 0;
+    $missed = 0;
+    ksort($uses);
+    foreach ($uses as $key => $places) {
+        [$file, $anchor] = explode('#', $key, 2);
+        $targets = [];
+        foreach ($places as $place) {
+            $colon = (int) strrpos($place, ':');
+            $id = $at(substr($place, 0, $colon), (int) substr($place, $colon + 1));
+            if ($id === null) {
+                $missed++;
+            } else {
+                $targets[$id] ??= $place;
+            }
+        }
+        if ($targets === []) {
+            continue;
+        }
+        $sections = $sectionsOf($file) ?? [];
+        $leaf = $sectionId($file, $anchor);
+        foreach ($targets as $id => $place) {
+            $colon = (int) strrpos($place, ':');
+            $edges[] = [
+                'relation' => 'specifies', 'confidence' => 'EXTRACTED', 'confidence_score' => 1.0,
+                'source_file' => substr($place, 0, $colon), 'source_location' => 'L' . substr($place, $colon + 1),
+                'weight' => 1.0, '_origin' => $origin, 'source' => $leaf, 'target' => $id,
+            ];
+            $specifies++;
+        }
+        // The section and the sections above it, each tied to its parent; the top one to the file's document node.
+        $slug = $anchor;
+        $child = null;
+        $seed = $community[array_key_first($targets)] ?? null;
+        while ($slug !== null && isset($sections[$slug])) {
+            $id = $sectionId($file, $slug);
+            $title = trim((string) preg_replace('~`([^`]*)`~u', '$1', $sections[$slug]['title']));
+            // graphify merges nodes with the same label: "Решения" is a heading of many files, so the label names the file,
+            // and a heading repeated within one file is told by its anchor
+            $repeated = count(array_filter($sections, static fn(array $s): bool => $s['title'] === $sections[$slug]['title'])) > 1;
+            $label = $repeated ? $file . '#' . $slug : $file . ' › ' . $title;
+            $nodes[$id] ??= [
+                'id' => $id, 'label' => $label, 'norm_label' => mb_strtolower($label), 'file_type' => 'document',
+                'source_file' => $file, 'source_location' => 'L' . $sections[$slug]['line'], '_origin' => $origin,
+                'community' => $seed,
+            ];
+            if ($child !== null) {
+                $edges[$id . '>' . $child] = [
+                    'relation' => 'contains', 'confidence' => 'EXTRACTED', 'confidence_score' => 1.0, 'source_file' => $file,
+                    'source_location' => 'L' . $sections[$slug]['line'], 'weight' => 1.0, '_origin' => $origin,
+                    'source' => $id, 'target' => $child,
+                ];
+            }
+            $parent = null;
+            foreach ($sections as $other => $section) {
+                if ($section['line'] < $sections[$slug]['line'] && $section['level'] < $sections[$slug]['level']) {
+                    $parent = $other;
+                }
+            }
+            if ($parent === null && isset($documentOf[$file]) && $documentOf[$file][1] !== $id) {
+                $edges[$documentOf[$file][1] . '>' . $id] = [
+                    'relation' => 'contains', 'confidence' => 'EXTRACTED', 'confidence_score' => 1.0, 'source_file' => $file,
+                    'source_location' => 'L' . $sections[$slug]['line'], 'weight' => 1.0, '_origin' => $origin,
+                    'source' => $documentOf[$file][1], 'target' => $id,
+                ];
+            }
+            $child = $id;
+            $slug = $parent;
+        }
+    }
+    array_push($graph['nodes'], ...array_values($nodes));
+    array_push($graph['links'], ...array_values($edges));
+    return [$graph, [count($nodes), $specifies, $missed]];
 }
 
 $mode = $argv[1] ?? '';
@@ -242,6 +383,20 @@ if ($mode === '--where') {
         $found += count($places);
     }
     printf("%d places\n", $found);
+    exit(0);
+}
+
+if ($mode === '--graph') {
+    ini_set('memory_limit', '2G'); // the graph of the whole project is some 30 MB of JSON
+    $file = $argument !== '' ? $argument : $root . '/graphify-out/graph.json';
+    $graph = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+    if (!is_array($graph) || !is_array($graph['nodes'] ?? null) || !is_array($graph['links'] ?? null)) {
+        fwrite(STDERR, "no graph at $file: build it with /graphify first\n");
+        exit(2);
+    }
+    [$graph, $added] = specGraph($graph, $uses, $sectionsOf, static fn(string $path): ?string => is_file($root . '/' . $path) ? (string) file_get_contents($root . '/' . $path) : null);
+    file_put_contents($file, json_encode($graph, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    printf("graph: %d spec sections, %d edges from code to them, %d spec links without a node in the graph\n", ...$added);
     exit(0);
 }
 
