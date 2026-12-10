@@ -85,6 +85,21 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
     }
 
+    /** @var (\Closure(IncomingMessage): bool)|null chats where every message is addressed to the agent */
+    private ?\Closure $addressedAlways = null;
+
+    /**
+     * Chats where every message is addressed to the agent, whatever the mode of the group: a shared app chat is made
+     * for work with the agent, unless it answers on mention only.
+     *
+     * spec: brief/client-app.md#чаты-клиентского-приложения
+     *
+     * @param \Closure(IncomingMessage): bool $always
+     */
+    public function addressedAlways(\Closure $always): void {
+        $this->addressedAlways = $always;
+    }
+
     private ?\OpenCCK\App\Peer\PlaceFeed $feed = null;
 
     /** spec: brief/network.md#чтение-мест-агентами — every message of an approved group goes to the feed of its place */
@@ -400,8 +415,11 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             && ($this->botUsername === null || strcasecmp($match[1], $this->botUsername) !== 0);
     }
 
-    /** A mention of the bot, a reply to its message, or a command addressed to it (bare or /cmd@bot). */
+    /** A chat the hook names, a mention of the bot, a reply to its message, or a command addressed to it (bare or /cmd@bot). */
     public function addressed(IncomingMessage $message): bool {
+        if ($this->addressedAlways !== null && ($this->addressedAlways)($message)) {
+            return true;
+        }
         if (preg_match('~^/\w+(@\w+)?(\s|$)~u', ltrim($message->text)) === 1 && !$this->commandToAnother(ltrim($message->text))) {
             return true;
         }

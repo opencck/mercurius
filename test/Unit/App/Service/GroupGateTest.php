@@ -516,6 +516,19 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertSame('mercurius-test', $this->groups->find('slack', 'slack:C9')?->title);
     }
 
+    public function testAChatTheHookNamesHasEveryMessageAddressed(): void {
+        // spec: brief/client-app.md#чаты-клиентского-приложения — a shared app chat is made for work with the agent: every
+        //       message is addressed unless the chat answers on mention only
+        $this->stack(new ScriptedLlm([]));
+        $ws = static fn(string $chat, string $text): IncomingMessage => new IncomingMessage('ws', $chat, 'p1', null, 'Анна', $text, 'c1', null, false, new DateTimeImmutable(), 'ws:c1:x');
+        $this->gate->knowMention('ws', '@agent');
+        $this->gate->addressedAlways(static fn(IncomingMessage $m): bool => $m->chatId === 'ws:c1');
+
+        self::assertTrue($this->gate->addressed($ws('ws:c1', 'привет')));
+        self::assertFalse($this->gate->addressed($ws('ws:c2', 'привет')), 'another chat answers on mention');
+        self::assertTrue($this->gate->addressed($ws('ws:c2', '@agent привет')));
+    }
+
     public function testASlackMentionAddressesTheBot(): void {
         // spec: brief/channels.md#slack-каналы-и-треды — a channel of Slack is a group, the bot is addressed by <@U…>
         $this->stack(new ScriptedLlm([]));
