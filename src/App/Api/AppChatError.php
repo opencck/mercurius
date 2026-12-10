@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Api;
+
+use RuntimeException;
+
+/**
+ * A refusal of the service of app chats, with a reason the client app shows: not_found — no such chat for this member
+ * (a foreign chat looks the same), forbidden — the member sees the chat but may not do this, project — a shared chat
+ * without a project or a project the member does not see, limit — a bound is reached, title — an empty or too long title.
+ *
+ * spec: brief/client-app.md#чаты-клиентского-приложения
+ */
+final class AppChatError extends RuntimeException {
+    public const NOT_FOUND = 'not_found';
+    public const FORBIDDEN = 'forbidden';
+    public const PROJECT = 'project';
+    public const LIMIT = 'limit';
+    public const TITLE = 'title';
+
+    /** @param self::NOT_FOUND|self::FORBIDDEN|self::PROJECT|self::LIMIT|self::TITLE $reason */
+    public function __construct(public readonly string $reason) {
+        parent::__construct(sprintf('App chat: %s', $reason));
+    }
+}
