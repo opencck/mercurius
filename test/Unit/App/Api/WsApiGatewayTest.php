@@ -133,6 +133,26 @@ final class WsApiGatewayTest extends AsyncTestCase {
         self::assertNotContains('потом', array_column($client->frames, 'text'));
     }
 
+    /** spec: brief/client-app.md#файлы-клиентского-приложения — the id of an upload is guessable, its owner is not */
+    public function testAnUploadOfAnotherMemberIsRefusedOverTheApiAndStaysItsOwners(): void {
+        $other = $this->members->createVisitor('telegram', '78', 'Вера');
+        $other = $this->members->decideVisitor($other->id, Role::user(), MemberStatus::Active) ?? $other;
+        $messenger = new WebsocketMessenger();
+        $upload = $messenger->keepUpload('p' . $other->id, 'a.txt', null, 'secret');
+        $gateway = $this->gateway($messenger);
+        $client = new RecordingConnection();
+        $session = $gateway->open($this->agentOwner, $client);
+
+        $gateway->frame($session, (string) json_encode(['type' => 'message', 'files' => [['file_id' => $upload]]]));
+
+        self::assertSame([], $this->messages);
+        self::assertContains('error', array_column($client->frames, 'type'));
+        $own = $gateway->open($other, new RecordingConnection());
+        $gateway->frame($own, (string) json_encode(['type' => 'message', 'files' => [['file_id' => $upload]]]));
+        self::assertCount(1, $this->messages, 'its owner still sends it');
+        self::assertSame('secret', $messenger->download($upload, 100));
+    }
+
     public function testAFrameOfAnotherChatIsRefusedAndNeverReachesTheAgent(): void {
         $gateway = $this->gateway(new WebsocketMessenger());
         $client = new RecordingConnection();

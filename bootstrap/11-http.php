@@ -426,7 +426,7 @@ $deviceChat->useProtocol(new \OpenCCK\App\Api\AppProtocol(
     $appFiles,
     $appFileTickets,
 ));
-$appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $logger);
+$appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $appChats, $members, $logger);
 foreach (['GET', 'PUT'] as $appFilesMethod) {
     $routes[] = [$appFilesMethod, '/api/app/files/{ticket:[A-Za-z0-9_-]{43}}', $appFilesHandler];
 }

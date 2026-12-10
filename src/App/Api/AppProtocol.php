@@ -397,7 +397,8 @@ final class AppProtocol {
                 throw new RpcError('mime: type/subtype', self::INVALID_PARAMS);
             }
         }
-        $id = $files->expect($m->id, $chat, $name, $mime, $size);
+        // one member cannot spend the memory of all: past their budget of uploads it is a bound, like too many calls
+        $id = $files->expect($m->id, $chat, $name, $mime, $size) ?? throw new RpcError('too many uploads', self::LIMIT);
         return ['file' => $id, 'url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, AppFileTickets::UPLOAD, $id)];
     }
 

@@ -11,7 +11,9 @@ use Closure;
  * carried — a file the bot sent (from the recorder of the adapter) and a file of a member's message — by the chat and
  * the id the events and the history name, the least recently used forgotten first past TOTAL_BYTES; a file larger than
  * FILE_MAX is not kept. Uploads: a file a member announced with `files.upload`, bound to that member and chat, until
- * its bytes arrive and a message of the member names it, or UPLOAD_TTL passes.
+ * its bytes arrive and a message of the member names it, or UPLOAD_TTL passes; a named one stays in the budget of the
+ * member while the adapter keeps it for the agent (UPLOAD_KEPT). A member has at most MEMBER_UPLOADS uploads and
+ * MEMBER_BYTES of them; past that, or past UPLOADS_MAX of all, a new one is refused and nobody else's is pushed out.
  *
  * spec: brief/client-app.md#файлы-клиентского-приложения
  * ref: references/hermes-agent/hermes_cli/web_routers/uploads.py@e96221f:L22-L55 (upload_chat_file) — a file of the
@@ -23,15 +25,20 @@ final class AppFiles {
     public const FILE_MAX = 64_000_000;
     /** seconds an upload waits for its bytes and its message: the life of a ticket for each */
     public const UPLOAD_TTL = 2 * AppFileTickets::TTL;
-    /** uploads waiting at once; the oldest is forgotten past it */
+    /** seconds a named upload stays in the budget: as long as the adapter keeps its bytes */
+    public const UPLOAD_KEPT = \Mercurius\Messenger\Websocket\WebsocketMessenger::UPLOAD_KEPT;
+    /** uploads of all members at once */
     public const UPLOADS_MAX = 1000;
+    /** uploads of one member at once, and their bytes: ten files of the largest size */
+    public const MEMBER_UPLOADS = 20;
+    public const MEMBER_BYTES = 10 * \Mercurius\Messenger\Websocket\WebsocketMessenger::UPLOAD_MAX;
     /** bytes of a file name */
     public const NAME_MAX = 255;
 
     /** @var array<string, array{name: string, mime: ?string, bytes: string}> by chat and id, the least recently used first */
     private array $kept = [];
     private int $bytes = 0;
-    /** @var array<string, array{member: int, chat: string, name: string, mime: ?string, size: int, at: float, file: ?string}> */
+    /** @var array<string, array{member: int, chat: string, name: string, mime: ?string, size: int, at: float, file: ?string, used: bool}> */
     private array $uploads = [];
     /** @var Closure(): float */
     private readonly Closure $clock;
@@ -104,14 +111,24 @@ final class AppFiles {
         $this->keep($chat, $id, $name ?? 'file', null, $bytes);
     }
 
-    /** A file a member is about to upload into a chat: its id for `chat.submit`. */
-    public function expect(int $memberId, string $chat, string $name, ?string $mime, int $size): string {
+    /** A file a member is about to upload into a chat: its id for `chat.submit`; null — past a budget. */
+    public function expect(int $memberId, string $chat, string $name, ?string $mime, int $size): ?string {
         $now = ($this->clock)();
-        while (($old = array_key_first($this->uploads)) !== null && ($now - $this->uploads[$old]['at'] > self::UPLOAD_TTL || count($this->uploads) >= self::UPLOADS_MAX)) {
-            unset($this->uploads[$old]);
+        $count = 0;
+        $bytes = $size;
+        foreach ($this->uploads as $id => $upload) {
+            if ($now - $upload['at'] > ($upload['used'] ? self::UPLOAD_KEPT : self::UPLOAD_TTL)) {
+                unset($this->uploads[$id]);
+            } elseif ($upload['member'] === $memberId) {
+                $count++;
+                $bytes += $upload['size'];
+            }
+        }
+        if ($count >= self::MEMBER_UPLOADS || $bytes > self::MEMBER_BYTES || count($this->uploads) >= self::UPLOADS_MAX) {
+            return null;
         }
         $id = 'u' . bin2hex(random_bytes(12));
-        $this->uploads[$id] = ['member' => $memberId, 'chat' => $chat, 'name' => $name, 'mime' => $mime, 'size' => $size, 'at' => $now, 'file' => null];
+        $this->uploads[$id] = ['member' => $memberId, 'chat' => $chat, 'name' => $name, 'mime' => $mime, 'size' => $size, 'at' => $now, 'file' => null, 'used' => false];
         return $id;
     }
 
@@ -139,8 +156,15 @@ final class AppFiles {
         return $upload === null || $upload['member'] !== $memberId || $upload['chat'] !== $chat ? null : $upload['file'];
     }
 
-    /** A message named the upload: it is not named again. */
+    /** A message named the upload: it is not named again, and stays in the budget while the adapter keeps it. */
     public function used(string $id): void {
+        if (isset($this->uploads[$id])) {
+            $this->uploads[$id] = ['used' => true, 'at' => ($this->clock)()] + $this->uploads[$id];
+        }
+    }
+
+    /** The bytes of an upload will not come: it leaves the budget. */
+    public function dropped(string $id): void {
         unset($this->uploads[$id]);
     }
 
@@ -156,10 +180,17 @@ final class AppFiles {
         return $name === '' || $name === '.' || $name === '..' ? null : $name;
     }
 
-    /** @return array{member: int, chat: string, name: string, mime: ?string, size: int, at: float, file: ?string}|null */
+    /**
+     * An upload not named yet and not expired.
+     *
+     * @return array{member: int, chat: string, name: string, mime: ?string, size: int, at: float, file: ?string, used: bool}|null
+     */
     private function live(string $id): ?array {
         $upload = $this->uploads[$id] ?? null;
-        if ($upload !== null && ($this->clock)() - $upload['at'] > self::UPLOAD_TTL) {
+        if ($upload === null || $upload['used']) {
+            return null;
+        }
+        if (($this->clock)() - $upload['at'] > self::UPLOAD_TTL) {
             unset($this->uploads[$id]);
             return null;
         }

@@ -55,6 +55,7 @@ final class AppFilesTest extends TestCase {
     public function testAnUploadIsBoundToItsMemberAndChatAndUsedOnce(): void {
         $files = new AppFiles(clock: fn(): float => $this->now);
         $id = $files->expect(7, 'ws:c1', 'a.txt', 'text/plain', 5);
+        self::assertNotNull($id);
 
         self::assertSame(['member' => 7, 'chat' => 'ws:c1', 'name' => 'a.txt', 'mime' => 'text/plain', 'size' => 5], $files->expected($id));
         self::assertNull($files->claim($id, 7, 'ws:c1'), 'not arrived yet');
@@ -70,6 +71,7 @@ final class AppFilesTest extends TestCase {
     public function testAnUploadNotUsedInTimeIsForgotten(): void {
         $files = new AppFiles(clock: fn(): float => $this->now);
         $id = $files->expect(7, 'ws:c1', 'a.txt', null, 5);
+        self::assertNotNull($id);
         $files->arrived($id, 'ws:u1');
         $this->now += (float) AppFiles::UPLOAD_TTL + 1.0;
 
@@ -88,5 +90,29 @@ final class AppFilesTest extends TestCase {
         self::assertNotNull($long);
         self::assertLessThanOrEqual(255, strlen($long));
         self::assertTrue(mb_check_encoding($long, 'UTF-8'));
+    }
+
+    /** spec: brief/client-app.md#файлы-клиентского-приложения — one member cannot spend the memory of all */
+    public function testAMemberHasABudgetOfUploadsInBytesAndInNumber(): void {
+        $files = new AppFiles(clock: fn(): float => $this->now);
+        $ids = [];
+        for ($i = 0; $i < 10; $i++) {
+            $ids[] = $files->expect(7, 'ws:c1', 'a', null, 20_000_000);
+        }
+        self::assertNotContains(null, $ids);
+        self::assertNull($files->expect(7, 'ws:c1', 'a', null, 1), 'past 10 files of 20 MB');
+        self::assertNotNull($files->expect(8, 'ws:c1', 'a', null, 20_000_000), 'another member has a budget of their own');
+
+        $files->arrived((string) $ids[0], 'ws:u1');
+        $files->used((string) $ids[0]);
+        self::assertNull($files->expect(7, 'ws:c1', 'a', null, 1), 'a sent file stays in the budget while it is kept for the agent');
+        $this->now += (float) AppFiles::UPLOAD_KEPT + 1.0;
+        self::assertNotNull($files->expect(7, 'ws:c1', 'a', null, 1));
+
+        $small = new AppFiles();
+        for ($i = 0; $i < AppFiles::MEMBER_UPLOADS; $i++) {
+            self::assertNotNull($small->expect(9, 'ws:c1', 'a', null, 1));
+        }
+        self::assertNull($small->expect(9, 'ws:c1', 'a', null, 1), 'past the number of uploads of a member');
     }
 }

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\Infrastructure\API;
 
+use Amp\ByteStream\ReadableIterableStream;
+use Amp\ByteStream\ReadableStream;
+use Amp\DeferredFuture;
 use Amp\Http\Server\Driver\Client;
 use Amp\Http\Server\Request;
 use Amp\Http\Server\Response;
@@ -11,71 +14,207 @@ use Amp\Http\Server\Router;
 use Amp\PHPUnit\AsyncTestCase;
 use League\Uri\Http;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
+use OpenCCK\App\Api\AppChats;
 use OpenCCK\App\Api\AppFiles;
 use OpenCCK\App\Api\AppFileTickets;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\API\Handler\AppFilesHandler;
+use OpenCCK\Test\Support\InMemoryAppChatRepository;
+use OpenCCK\Test\Support\InMemoryGroupRepository;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use OpenCCK\Test\Support\InMemoryProjectRepository;
 use Psr\Log\NullLogger;
+
+use function Amp\async;
+use function Amp\delay;
 
 /** spec: brief/client-app.md#файлы-клиентского-приложения — the bytes of the files of the client app over HTTP */
 final class AppFilesHandlerTest extends AsyncTestCase {
+    private InMemoryMemberRepository $members;
+    private Member $vera;
+    private Member $roman;
+    private string $chat;
     private AppFiles $files;
     private AppFileTickets $tickets;
     private WebsocketMessenger $messenger;
     private AppFilesHandler $handler;
+    private float $now = 1000.0;
 
     protected function setUp(): void {
         parent::setUp();
+        $this->members = new InMemoryMemberRepository();
+        $this->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $this->vera = $this->person('78', 'Vera');
+        $this->roman = $this->person('77', 'Roman');
+        $this->chat = 'ws:p' . $this->vera->id;
         $this->files = new AppFiles();
-        $this->tickets = new AppFileTickets();
+        $this->tickets = new AppFileTickets(fn(): float => $this->now);
         $this->messenger = new WebsocketMessenger();
-        $this->handler = new AppFilesHandler($this->tickets, $this->files, $this->messenger, new NullLogger());
+        $this->handler = $this->handler();
+    }
+
+    private function person(string $id, string $name): Member {
+        $m = $this->members->createVisitor('telegram', $id, $name);
+        return $this->members->decideVisitor($m->id, Role::user(), MemberStatus::Active) ?? $m;
+    }
+
+    private function handler(int $inFlight = AppFilesHandler::IN_FLIGHT_MAX, float $timeout = AppFilesHandler::READ_TIMEOUT): AppFilesHandler {
+        $chats = new AppChats(new InMemoryAppChatRepository(), new InMemoryProjectRepository(), new InMemoryGroupRepository(), $this->members, new NullLogger());
+        return new AppFilesHandler($this->tickets, $this->files, $this->messenger, $chats, $this->members, new NullLogger(), $inFlight, $timeout, fn(): float => $this->now);
     }
 
     /**
      * @param non-empty-string $method
      * @param array<non-empty-string, string> $headers
      */
-    private function request(string $method, string $ticket, \Amp\ByteStream\ReadableStream|string $body = '', array $headers = []): Response {
+    private function request(string $method, string $ticket, ReadableStream|string $body = '', array $headers = [], ?AppFilesHandler $handler = null): Response {
         $request = new Request($this->createMock(Client::class), $method, Http::new('https://agent.example/api/app/files/' . $ticket), $headers, $body);
         $request->setAttribute(Router::class, ['ticket' => $ticket]);
-        return $this->handler->handleRequest($request);
+        return ($handler ?? $this->handler)->handleRequest($request);
     }
 
     /** @return array{string, string} the id of the upload and its ticket */
-    private function uploadTicket(int $size, string $chat = 'ws:c1'): array {
-        $id = $this->files->expect(7, $chat, 'отчёт.pdf', 'application/pdf', $size);
-        return [$id, $this->tickets->issue(1, 7, $chat, AppFileTickets::UPLOAD, $id)];
+    private function uploadTicket(int $size, ?Member $by = null): array {
+        $by ??= $this->vera;
+        // each into the personal chat of the member, where they write
+        $chat = 'ws:p' . $by->id;
+        $id = $this->files->expect($by->id, $chat, 'отчёт.pdf', 'application/pdf', $size);
+        self::assertNotNull($id);
+        return [$id, $this->tickets->issue(1, $by->id, $chat, AppFileTickets::UPLOAD, $id)];
     }
 
-    public function testTheBytesOfAnUploadAreKeptForTheMessage(): void {
+    private function downloadTicket(string $file, ?Member $by = null): string {
+        return $this->tickets->issue(1, ($by ?? $this->vera)->id, $this->chat, AppFileTickets::DOWNLOAD, $file);
+    }
+
+    /**
+     * A PUT that runs on while the test goes on.
+     *
+     * @return \Amp\Future<Response>
+     */
+    private function later(string $ticket, ReadableStream $body, ?AppFilesHandler $handler = null): \Amp\Future {
+        return async(fn(): Response => $this->request('PUT', $ticket, $body, [], $handler));
+    }
+
+    /**
+     * A body that gives its first part and then waits for the gate.
+     *
+     * @param DeferredFuture<mixed> $gate
+     */
+    private static function held(DeferredFuture $gate, string $first = 'ab', string $rest = 'cd'): ReadableIterableStream {
+        return new ReadableIterableStream((static function () use ($gate, $first, $rest): \Generator {
+            yield $first;
+            $gate->getFuture()->await();
+            yield $rest;
+        })());
+    }
+
+    public function testTheBytesOfAnUploadAreKeptForTheMessageOfItsMember(): void {
         [$id, $ticket] = $this->uploadTicket(4);
 
         $answer = $this->request('PUT', $ticket, '%PDF');
 
         self::assertSame(204, $answer->getStatus());
-        $file = $this->files->claim($id, 7, 'ws:c1');
+        $file = $this->files->claim($id, $this->vera->id, $this->chat);
         self::assertNotNull($file);
-        self::assertSame('%PDF', $this->messenger->download($file, 100));
+        $message = $this->messenger->receive($this->chat, 'p' . $this->vera->id, null, (string) json_encode(['type' => 'message', 'files' => [['file_id' => $file]]]));
+        self::assertSame('%PDF', $this->messenger->download($file, 100), 'the upload is the member\'s own: ' . $message::class);
         self::assertSame(404, $this->request('PUT', $ticket, '%PDF')->getStatus(), 'a ticket serves once');
     }
 
     public function testABodyPastTheDeclaredSizeIsRefused(): void {
         [$id, $ticket] = $this->uploadTicket(4);
-        self::assertSame(413, $this->request('PUT', $ticket, new \Amp\ByteStream\ReadableIterableStream(['%PD', 'F-1.7']))->getStatus(), 'a stream without a length is cut off while it is read');
-        self::assertNull($this->files->claim($id, 7, 'ws:c1'));
+        self::assertSame(413, $this->request('PUT', $ticket, new ReadableIterableStream(['%PD', 'F-1.7']))->getStatus(), 'a stream without a length is cut off while it is read');
+        self::assertNull($this->files->claim($id, $this->vera->id, $this->chat));
 
         [, $declared] = $this->uploadTicket(4);
         self::assertSame(413, $this->request('PUT', $declared, '', ['content-length' => '5'])->getStatus(), 'the declared length alone is enough');
 
         [$short, $shortTicket] = $this->uploadTicket(4);
         self::assertSame(400, $this->request('PUT', $shortTicket, '%P')->getStatus(), 'fewer bytes than announced');
-        self::assertNull($this->files->claim($short, 7, 'ws:c1'));
+        self::assertNull($this->files->claim($short, $this->vera->id, $this->chat));
+    }
+
+    public function testUploadsInFlightAreBoundedInBytes(): void {
+        $handler = $this->handler(inFlight: 6);
+        [, $first] = $this->uploadTicket(4);
+        [, $second] = $this->uploadTicket(4, $this->roman);
+        $gate = new DeferredFuture();
+
+        $pending = $this->later($first, self::held($gate), $handler);
+        delay(0.01);
+        self::assertSame(503, $this->request('PUT', $second, 'abcd', [], $handler)->getStatus(), 'past the bytes of all uploads in flight');
+        $gate->complete();
+        self::assertSame(204, $pending->await()->getStatus());
+
+        [, $third] = $this->uploadTicket(4, $this->roman);
+        self::assertSame(204, $this->request('PUT', $third, 'abcd', [], $handler)->getStatus(), 'the reserve is given back');
+    }
+
+    public function testAMemberHasAtMostThreeUploadsAtOnce(): void {
+        $gate = new DeferredFuture();
+        $pending = [];
+        for ($i = 0; $i < AppFilesHandler::PER_MEMBER; $i++) {
+            [, $ticket] = $this->uploadTicket(4);
+            $pending[] = $this->later($ticket, self::held($gate));
+        }
+        delay(0.01);
+        [, $fourth] = $this->uploadTicket(4);
+        self::assertSame(429, $this->request('PUT', $fourth, 'abcd')->getStatus());
+        [, $other] = $this->uploadTicket(4, $this->roman);
+        self::assertSame(204, $this->request('PUT', $other, 'abcd')->getStatus(), 'another member is not held up');
+        $gate->complete();
+        foreach ($pending as $future) {
+            self::assertSame(204, $future->await()->getStatus());
+        }
+    }
+
+    public function testABodyThatStallsIsCutOffByTheDeadline(): void {
+        [$id, $ticket] = $this->uploadTicket(4);
+        $gate = new DeferredFuture();
+
+        $handler = $this->handler(timeout: 0.05);
+        $answer = $this->later($ticket, self::held($gate), $handler);
+        // the timer of a deadline does not keep the loop alive by itself; a server does
+        delay(0.1);
+        self::assertSame(408, $answer->await()->getStatus());
+        self::assertNull($this->files->claim($id, $this->vera->id, $this->chat));
+        $gate->complete();
+    }
+
+    public function testAnUploadWhoseTicketEndedWhileReadingIsGone(): void {
+        [$id, $ticket] = $this->uploadTicket(4);
+        $body = new ReadableIterableStream((function (): \Generator {
+            yield 'ab';
+            $this->now += (float) AppFileTickets::TTL + 1.0;
+            yield 'cd';
+        })());
+
+        self::assertSame(410, $this->request('PUT', $ticket, $body)->getStatus());
+        self::assertNull($this->files->claim($id, $this->vera->id, $this->chat), 'its bytes are dropped');
+    }
+
+    public function testRightsAreCheckedAgainWhenATicketIsUsed(): void {
+        $upload = $this->files->expect($this->roman->id, $this->chat, 'a.txt', null, 4);
+        self::assertNotNull($upload);
+        $up = $this->tickets->issue(1, $this->roman->id, $this->chat, AppFileTickets::UPLOAD, $upload);
+        $this->files->keep($this->chat, 'm1', 'a.txt', null, 'hello');
+        $down = $this->downloadTicket('m1', $this->roman);
+
+        self::assertSame(404, $this->request('PUT', $up, 'abcd')->getStatus(), 'Roman does not write in the chat of Vera');
+        self::assertSame(404, $this->request('GET', $down)->getStatus(), 'nor reads it');
+
+        $ticket = $this->downloadTicket('m1');
+        $this->members->setRole($this->vera->id, Role::user(), MemberStatus::Rejected);
+        self::assertSame(404, $this->request('GET', $ticket)->getStatus(), 'a member no longer active');
     }
 
     public function testAWrongSpentOrOtherDirectionTicketIsNotFoundWithoutDetail(): void {
         [, $up] = $this->uploadTicket(4);
-        $this->files->keep('ws:c1', 'm1', 'a.txt', null, 'hello');
-        $down = $this->tickets->issue(1, 7, 'ws:c1', AppFileTickets::DOWNLOAD, 'm1');
+        $this->files->keep($this->chat, 'm1', 'a.txt', null, 'hello');
+        $down = $this->downloadTicket('m1');
 
         foreach ([['GET', $up], ['PUT', $down], ['GET', str_repeat('A', 43)], ['GET', 'short']] as [$method, $ticket]) {
             $answer = $this->request($method, $ticket, $method === 'PUT' ? 'data' : '');
@@ -84,26 +223,27 @@ final class AppFilesHandlerTest extends AsyncTestCase {
         }
     }
 
-    public function testADownloadHasTheTypeTheServerFoundAndIsAnAttachment(): void {
+    public function testADownloadHasTheTypeTheServerFoundAndIsASandboxedAttachment(): void {
         $png = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', true);
-        $this->files->keep('ws:c1', 'm1', 'кот "1".png', 'text/html', $png);
-        $this->files->keep('ws:c1', 'm2', 'page.html', 'image/png', '<html><script>alert(1)</script></html>');
+        $this->files->keep($this->chat, 'm1', 'кот "1".png', 'text/html', $png);
+        $this->files->keep($this->chat, 'm2', 'page.html', 'image/png', '<html><script>alert(1)</script></html>');
+        $this->files->keep($this->chat, 'm3', 'notes.txt', null, "plain words\n");
 
-        $image = $this->request('GET', $this->tickets->issue(1, 7, 'ws:c1', AppFileTickets::DOWNLOAD, 'm1'));
+        $image = $this->request('GET', $this->downloadTicket('m1'));
         self::assertSame(200, $image->getStatus());
         self::assertSame('image/png', $image->getHeader('content-type'), 'the server finds the type, not the client');
         self::assertSame("attachment; filename*=UTF-8''" . rawurlencode('кот "1".png'), $image->getHeader('content-disposition'));
         self::assertSame('nosniff', $image->getHeader('x-content-type-options'));
         self::assertSame('no-store', $image->getHeader('cache-control'));
+        self::assertSame('sandbox', $image->getHeader('content-security-policy'));
         self::assertSame($png, $image->getBody()->read());
 
-        $page = $this->request('GET', $this->tickets->issue(1, 7, 'ws:c1', AppFileTickets::DOWNLOAD, 'm2'));
+        $page = $this->request('GET', $this->downloadTicket('m2'));
         self::assertSame('application/octet-stream', $page->getHeader('content-type'), 'a page is never served as one');
+        self::assertSame('text/plain; charset=utf-8', $this->request('GET', $this->downloadTicket('m3'))->getHeader('content-type'));
     }
 
     public function testAFileNoLongerKeptIsNotFound(): void {
-        $ticket = $this->tickets->issue(1, 7, 'ws:c1', AppFileTickets::DOWNLOAD, 'gone');
-
-        self::assertSame(404, $this->request('GET', $ticket)->getStatus());
+        self::assertSame(404, $this->request('GET', $this->downloadTicket('gone'))->getStatus());
     }
 }

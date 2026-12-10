@@ -50,7 +50,7 @@ final class AppFileTicketsTest extends TestCase {
     public function testADeviceHasABoundedNumberOfLiveTicketsTheOldestDropped(): void {
         $tickets = $this->tickets();
         $first = $tickets->issue(5, 7, 'ws:c1', AppFileTickets::DOWNLOAD, 'm0');
-        $other = $tickets->issue(6, 7, 'ws:c1', AppFileTickets::DOWNLOAD, 'm0');
+        $other = $tickets->issue(6, 8, 'ws:c1', AppFileTickets::DOWNLOAD, 'm0');
         $last = '';
         for ($i = 1; $i <= AppFileTickets::PER_DEVICE; $i++) {
             $last = $tickets->issue(5, 7, 'ws:c1', AppFileTickets::DOWNLOAD, 'm' . $i);
@@ -59,6 +59,18 @@ final class AppFileTicketsTest extends TestCase {
         self::assertNull($tickets->take($first, AppFileTickets::DOWNLOAD), 'the oldest of the device is dropped');
         self::assertNotNull($tickets->take($last, AppFileTickets::DOWNLOAD));
         self::assertNotNull($tickets->take($other, AppFileTickets::DOWNLOAD), 'another device keeps its own');
+    }
+
+    public function testAMemberHasABoundedNumberOfLiveTicketsOnAllDevices(): void {
+        $tickets = $this->tickets();
+        $first = $tickets->issue(1, 7, 'ws:c1', AppFileTickets::DOWNLOAD, 'm0');
+        $other = $tickets->issue(1, 8, 'ws:c1', AppFileTickets::DOWNLOAD, 'm0');
+        for ($i = 1; $i <= AppFileTickets::PER_MEMBER; $i++) {
+            $tickets->issue(100 + $i, 7, 'ws:c1', AppFileTickets::DOWNLOAD, 'm' . $i);
+        }
+
+        self::assertNull($tickets->take($first, AppFileTickets::DOWNLOAD), 'the oldest of the member is dropped');
+        self::assertNotNull($tickets->take($other, AppFileTickets::DOWNLOAD), 'another member keeps their own');
     }
 
     /**

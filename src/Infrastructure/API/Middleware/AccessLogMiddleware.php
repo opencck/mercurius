@@ -14,7 +14,8 @@ use Throwable;
 
 /**
  * One log line per request with its id, status and duration. Must run after RequestIdMiddleware.
- * The query string is not logged: it may carry tokens.
+ * The query string is not logged: it may carry tokens. Nor is the ticket in the path of a file of the client app: it is
+ * the only key to the file (spec: brief/client-app.md#файлы-клиентского-приложения).
  */
 final class AccessLogMiddleware implements Middleware {
     public function __construct(private readonly LoggerInterface $logger) {}
@@ -36,7 +37,7 @@ final class AccessLogMiddleware implements Middleware {
         $context = [
             'request_id' => RequestIdMiddleware::of($request),
             'method' => $request->getMethod(),
-            'path' => $request->getUri()->getPath(),
+            'path' => (string) preg_replace('~^/api/app/files/.*$~sD', '/api/app/files/***', $request->getUri()->getPath()),
             'client' => self::clientAddress($request),
         ];
 

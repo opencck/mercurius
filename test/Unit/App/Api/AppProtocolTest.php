@@ -434,7 +434,7 @@ final class AppProtocolTest extends TestCase {
         self::assertNotNull($entry);
         $upload = $this->files->expected($entry['file']);
         self::assertNotNull($upload);
-        $this->files->arrived($entry['file'], $this->messenger->keepUpload($upload['name'], $upload['mime'], $bytes));
+        $this->files->arrived($entry['file'], $this->messenger->keepUpload('p' . $entry['member'], $upload['name'], $upload['mime'], $bytes));
     }
 
     /** spec: brief/client-app.md#файлы-клиентского-приложения */
@@ -506,6 +506,10 @@ final class AppProtocolTest extends TestCase {
             self::assertSame(-32602, $this->refusal($this->vera, 'files.upload', ['chat' => $own] + $params)[0], (string) json_encode($params));
         }
         self::assertIsArray($this->call($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a', 'size' => WebsocketMessenger::UPLOAD_MAX]));
+        for ($i = 1; $i < 10; $i++) {
+            $this->call($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a', 'size' => WebsocketMessenger::UPLOAD_MAX]);
+        }
+        self::assertSame([-32005, 'too many uploads'], $this->refusal($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a', 'size' => 1]), 'past the budget of the member');
     }
 
     public function testADownloadNeedsTheRightToReadAndAKeptFile(): void {
