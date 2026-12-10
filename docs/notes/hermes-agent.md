@@ -60,7 +60,7 @@ hermes-agent — персональный ИИ-агент от Nous Research н�
 | `AGENTS.md` (корень, `agent/`, `tools/`, `gateway/`, `plugins/`, `cron/`, `skills/` …) | Правила для разработчиков-агентов; в них сжато записаны инварианты подсистем | Высокая |
 | [SOUL.md](../../references/hermes-agent/SOUL.md) | Идентичность агента по умолчанию — один абзац | Образец |
 | `tests/`, `tests-js/` | ~25 тыс. тестов — не читались | — |
-| `apps/` (десктоп на Electron), `ui-tui/`, `web/` (панель), `website/` (сайт Docusaurus, кроме docs) | Пользовательские интерфейсы — не читались | — |
+| `apps/` (десктоп на Electron), `ui-tui/`, `web/` (панель), `website/` (сайт Docusaurus, кроме docs) | Пользовательские интерфейсы — отдельный конспект [hermes-agent-ui](hermes-agent-ui.md) (Desktop, Webapp, терминальный интерфейс, протокол); `website/` не читался | Образец приложения |
 | `contributors/`, `plugin-catalog/`, `optional-mcps/`, `pm/`, `nix/`, `docker/`, `scripts/`, `locales/`, `assets/`, `fixture/`, `owned/`, `hermes_platform/` | Участники, каталог плагинов, каталог MCP, управление пакетами, сборка, CI-скрипты, переводы — не читались | — |
 
 **Приём организации кода «фасад + сиблинги»:** каждый бывший «бог-файл» превращён в фасад (`run_agent.py`,
