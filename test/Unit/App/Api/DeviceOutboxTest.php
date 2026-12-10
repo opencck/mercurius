@@ -57,7 +57,7 @@ final class DeviceOutboxTest extends AsyncTestCase {
         self::assertSame(0, count($this->heard), 'nothing before the timer');
         delay(0.1);
 
-        self::assertSame([['chat.event', ['chat' => 'ws:c1', 'seq' => 3, 'type' => 'stream.delta', 'payload' => ['stream' => 'st1', 'text' => 'Привет']]]], $this->heard);
+        self::assertSame([['chat.event', ['chat' => 'ws:c1', 'seq' => 3, 'type' => 'stream.delta', 'payload' => ['stream' => 'st1', 'text' => 'Привет', 'from' => 1]]]], $this->heard, 'a joined delta names its first number');
     }
 
     public function testStepFlushesPendingDeltaFirst(): void {

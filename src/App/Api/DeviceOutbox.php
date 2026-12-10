@@ -30,7 +30,8 @@ final class DeviceOutbox {
     /** a joined delta is sent once it holds this many bytes, so it never nears the limit of a text of the protocol */
     private const JOIN_MAX = 262_144;
 
-    /** @var array<string, array{chat: string, seq: int, type: string, payload: array{stream: string, text: string}}> a pending delta by chat */
+    /** @var array<string, array{chat: string, seq: int, type: string, payload: array{stream: string, text: string, from?: int}}> a pending delta by chat;
+     *      a joined one names its first number in `from`, so the client drops exactly what a replay already gave */
     private array $pending = [];
     private int $pendingBytes = 0;
     private ?string $timer = null;
@@ -61,6 +62,7 @@ final class DeviceOutbox {
         }
         $pending = $this->pending[$chat] ?? null;
         if ($pending !== null && $pending['payload']['stream'] === $delta['payload']['stream'] && strlen($pending['payload']['text']) < self::JOIN_MAX) {
+            $this->pending[$chat]['payload']['from'] ??= $pending['seq'];
             $this->pending[$chat]['payload']['text'] .= $delta['payload']['text'];
             $this->pending[$chat]['seq'] = $delta['seq'];
         } else {
