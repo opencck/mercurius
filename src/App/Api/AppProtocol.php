@@ -75,6 +75,8 @@ final class AppProtocol {
         private readonly ?Closure $stop = null,
         private readonly ?Closure $askedBy = null,
         ?Closure $clock = null,
+        /** the layouts of panes; null — `layout.*` is not served */
+        private readonly ?AppLayouts $layouts = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
@@ -121,13 +123,15 @@ final class AppProtocol {
                 'chat.submit' => $this->submit($m, $deviceId, $p),
                 'chat.since' => $this->since($m, $deviceId, $p),
                 'chat.stop' => $this->stopRun($m, $deviceId, $p),
+                'layout.get' => $this->layoutGet($m, $deviceId, $p),
+                'layout.put' => $this->layoutPut($m, $deviceId, $p),
                 default => throw new MethodNotFound(),
             };
         } catch (AppChatError $e) {
             throw new RpcError($e->reason, match ($e->reason) {
                 AppChatError::FORBIDDEN => self::FORBIDDEN,
                 AppChatError::LIMIT => self::LIMIT,
-                AppChatError::TITLE => self::INVALID_PARAMS,
+                AppChatError::TITLE, AppChatError::LAYOUT => self::INVALID_PARAMS,
                 default => self::NOT_FOUND,
             });
         }
@@ -333,6 +337,48 @@ final class AppProtocol {
             return ['snapshot' => true];
         }
         return $bytes > self::REPLY_MAX ? ['snapshot' => true] : ['events' => $events];
+    }
+
+    /**
+     * The layout of the panes of a project (no `project` — chats without one).
+     *
+     * spec: brief/client-app.md#раскладка-панелей
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function layoutGet(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $layouts = $this->layouts ?? throw new MethodNotFound();
+        $got = $layouts->get($m, self::project($p));
+        return ['layout' => $got['layout'] ?? new \stdClass(), 'version' => $got['version'], 'dropped' => $got['dropped']];
+    }
+
+    /**
+     * Keeps the layout; the other devices of the member are told `layout.changed {project, version}`.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{version: int}
+     */
+    private function layoutPut(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
+        $layouts = $this->layouts ?? throw new MethodNotFound();
+        $project = self::project($p);
+        $version = $layouts->put($m, $project, $p['layout'] ?? null);
+        foreach ($this->listeners as $key => [$memberId, $notify]) {
+            if ($memberId === $m->id && !$notify('layout.changed', ['project' => $project, 'version' => $version])) {
+                unset($this->listeners[$key]);
+            }
+        }
+        return ['version' => $version];
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @throws RpcError
+     */
+    private static function project(array $p): ?int {
+        return array_key_exists('project', $p) && $p['project'] !== null ? self::int($p, 'project', 1) : null;
     }
 
     /**

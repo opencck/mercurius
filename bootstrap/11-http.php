@@ -414,6 +414,9 @@ $deviceChat->useProtocol(new \OpenCCK\App\Api\AppProtocol(
         return $found === null ? null
             : $runs->active($conversations->openConversation($found->creatorId, \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat))?->memberId;
     },
+    null,
+    // spec: brief/client-app.md#раскладка-панелей — the layout of panes of a member, the same on every device
+    new \OpenCCK\App\Api\AppLayouts(new \OpenCCK\Infrastructure\Repository\PostgresAppLayoutRepository($db), $appChats, $logger),
 ));
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — a card for an owner whose client is closed goes to a messenger
 $agentOwnerDirectory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $wsApiGateway->online($memberId));

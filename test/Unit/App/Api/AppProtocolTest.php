@@ -82,6 +82,7 @@ final class AppProtocolTest extends TestCase {
             },
             fn(string $chat): ?int => $this->startedBy,
             fn(): float => $this->now,
+            new \OpenCCK\App\Api\AppLayouts(new \OpenCCK\Test\Support\InMemoryAppLayoutRepository(), $this->chats, new NullLogger()),
         );
         // Roman owns the project, Vera and Oleg write in it
         $this->project = $this->projects->create('Work', 'goal', $this->roman->id);
@@ -323,7 +324,7 @@ final class AppProtocolTest extends TestCase {
 
     public function testUnknownMethodIsMethodNotFound(): void {
         $this->expectException(MethodNotFound::class);
-        $this->call($this->vera, 'layout.get', ['project' => 1]);
+        $this->call($this->vera, 'manage.skills', []);
     }
 
     /** spec: brief/client-app.md#протокол-клиентского-приложения — the question is a chat event too */
@@ -361,5 +362,53 @@ final class AppProtocolTest extends TestCase {
             $this->call($this->vera, 'chats.rename', ['chat' => $shared, 'title' => 'T' . $i]);
         }
         self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'chats.rename', ['chat' => $shared, 'title' => 'again']));
+    }
+
+    /** spec: brief/client-app.md#раскладка-панелей — one layout per member and project, on every device */
+    public function testALayoutIsKeptPerProjectAndToldToOtherDevices(): void {
+        $told = [];
+        $this->protocol->attach($this->vera->id, function (string $method, mixed $params) use (&$told): bool {
+            $told[] = [$method, $params];
+            return true;
+        });
+        $chat = $this->create($this->vera, 'shared', $this->project->id);
+        $layout = ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => $chat], ['id' => 'b', 'chat' => 'ws:p' . $this->vera->id]], 'tree' => ['root' => ['size' => 0.5]]];
+
+        self::assertSame(['version' => 1], $this->call($this->vera, 'layout.put', ['project' => $this->project->id, 'layout' => $layout]));
+        self::assertContains(['layout.changed', ['project' => $this->project->id, 'version' => 1]], $told);
+
+        $got = $this->result($this->vera, 'layout.get', ['project' => $this->project->id]);
+        self::assertSame($layout, $got['layout'] ?? null);
+        self::assertSame(1, $got['version'] ?? null);
+        self::assertEquals(new \stdClass(), $this->result($this->vera, 'layout.get', [])['layout'] ?? null, 'chats without a project have none yet');
+    }
+
+    public function testAPaneOfAChatNoLongerReadIsDroppedWhenGiven(): void {
+        $chat = $this->create($this->vera, 'shared', $this->project->id);
+        $layout = ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => $chat]], 'tree' => ['x' => 1]];
+        $this->call($this->vera, 'layout.put', ['project' => $this->project->id, 'layout' => $layout]);
+        $this->call($this->vera, 'chats.leave', ['chat' => $chat]);
+        $this->projects->unshare($this->project->id, $this->vera->id);
+        $this->projects->share($this->project->id, $this->vera->id, 'read', $this->roman->id);
+        $this->call($this->roman, 'chats.delete', ['chat' => $chat]);
+
+        $got = $this->result($this->vera, 'layout.get', ['project' => $this->project->id]);
+        /** @var mixed $layout */
+        $layout = $got['layout'] ?? null;
+        self::assertIsArray($layout);
+        self::assertSame([], $layout['panes'] ?? null);
+        self::assertSame(['a'], $got['dropped'] ?? null);
+    }
+
+    public function testALayoutIsCheckedAsUntrustedData(): void {
+        $p = $this->project->id;
+        $own = 'ws:p' . $this->vera->id;
+        self::assertSame(-32602, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 0, 'panes' => [], 'tree' => []]])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [['id' => '../x', 'chat' => $own]], 'tree' => []]])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [], 'tree' => ['big' => str_repeat('x', 70000)]]])[0]);
+        self::assertSame(-32003, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => 'ws:p' . $this->roman->id]], 'tree' => []]])[0], 'a pane of a chat one does not read');
+        $foreign = $this->projects->create('Secret', 'goal', $this->roman->id);
+        self::assertSame(-32004, $this->refusal($this->vera, 'layout.get', ['project' => $foreign->id])[0]);
+        self::assertSame(-32004, $this->refusal($this->vera, 'layout.put', ['project' => $foreign->id, 'layout' => ['schema' => 1, 'panes' => [], 'tree' => []]])[0]);
     }
 }

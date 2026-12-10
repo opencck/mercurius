@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Api;
+
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Repository\AppLayoutRepository;
+use Psr\Log\LoggerInterface;
+
+/**
+ * The layout of the console panes of a member in a project, kept on the server so it is the same on every device of
+ * the member. The server knows only its envelope — the schema of the client, the panes and the chat of each — and keeps
+ * the tree of the panes as the client gave it, within a bound. A pane of a chat the member no longer reads is dropped
+ * when the layout is given back; the client rebuilds its tree without it.
+ *
+ * spec: brief/client-app.md#раскладка-панелей
+ */
+final class AppLayouts {
+    /** bytes of a layout as JSON */
+    public const MAX_BYTES = 65_536;
+    public const MAX_PANES = 64;
+    public const MAX_SCHEMA = 1000;
+    private const PANE_ID = '/^[A-Za-z0-9_-]{1,64}$/D';
+
+    public function __construct(
+        private readonly AppLayoutRepository $layouts,
+        private readonly AppChats $chats,
+        private readonly LoggerInterface $logger,
+    ) {}
+
+    /**
+     * The layout of a project (null — chats without a project) and its version; panes of chats the member does not
+     * read are left out and named in `dropped`.
+     *
+     * @return array{layout: array{schema: int, panes: list<array{id: string, chat: string}>, tree: array<array-key, mixed>}|null, version: int, dropped: list<string>}
+     * @throws AppChatError not_found when the member has no access to the project
+     */
+    public function get(Member $m, ?int $project): array {
+        $this->project($m, $project, 'layout.get');
+        $row = $this->layouts->get($m->id, $project ?? 0);
+        if ($row === null) {
+            return ['layout' => null, 'version' => 0, 'dropped' => []];
+        }
+        try {
+            /** @var mixed $decoded */
+            $decoded = json_decode($row['layout'], true, 64, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return ['layout' => null, 'version' => $row['version'], 'dropped' => []];
+        }
+        if (!is_array($decoded) || !is_array($decoded['panes'] ?? null)) {
+            return ['layout' => null, 'version' => $row['version'], 'dropped' => []];
+        }
+        $panes = [];
+        $dropped = [];
+        /** @var mixed $pane */
+        foreach ($decoded['panes'] as $pane) {
+            /** @var mixed $id */
+            $id = is_array($pane) ? ($pane['id'] ?? null) : null;
+            /** @var mixed $chat */
+            $chat = is_array($pane) ? ($pane['chat'] ?? null) : null;
+            if (!is_string($id) || !is_string($chat)) {
+                continue;
+            }
+            if ($this->chats->canRead($m, $chat)) {
+                $panes[] = ['id' => $id, 'chat' => $chat];
+            } else {
+                $dropped[] = $id;
+            }
+        }
+        /** @var mixed $schema */
+        $schema = $decoded['schema'] ?? null;
+        /** @var mixed $tree */
+        $tree = $decoded['tree'] ?? null;
+        $layout = ['schema' => is_int($schema) ? $schema : 1, 'panes' => $panes, 'tree' => is_array($tree) ? $tree : []];
+        return ['layout' => $layout, 'version' => $row['version'], 'dropped' => $dropped];
+    }
+
+    /**
+     * Keeps the layout of a project; the last one wins. The envelope is checked: a schema from 1, panes with an id and
+     * a chat the member reads, a tree as an object, all of it within the bound.
+     *
+     * @param mixed $layout
+     * @throws AppChatError not_found (project), forbidden (a pane of a chat the member does not read), title (the layout
+     *     itself is wrong — the caller answers it as bad params)
+     */
+    public function put(Member $m, ?int $project, mixed $layout): int {
+        $this->project($m, $project, 'layout.put');
+        if (!is_array($layout)) {
+            throw new AppChatError(AppChatError::LAYOUT);
+        }
+        if (array_is_list($layout) && $layout !== []) {
+            throw new AppChatError(AppChatError::LAYOUT);
+        }
+        /** @var mixed $schema */
+        $schema = $layout['schema'] ?? null;
+        /** @var mixed $panes */
+        $panes = $layout['panes'] ?? null;
+        /** @var mixed $tree */
+        $tree = $layout['tree'] ?? null;
+        if (!is_int($schema) || $schema < 1 || $schema > self::MAX_SCHEMA || !is_array($panes) || !array_is_list($panes)
+            || count($panes) > self::MAX_PANES || !is_array($tree) || array_is_list($tree) && $tree !== []) {
+            throw new AppChatError(AppChatError::LAYOUT);
+        }
+        $clean = [];
+        $ids = [];
+        /** @var mixed $pane */
+        foreach ($panes as $pane) {
+            /** @var mixed $id */
+            $id = is_array($pane) ? ($pane['id'] ?? null) : null;
+            /** @var mixed $chat */
+            $chat = is_array($pane) ? ($pane['chat'] ?? null) : null;
+            if (!is_string($id) || preg_match(self::PANE_ID, $id) !== 1 || isset($ids[$id]) || !is_string($chat) || strlen($chat) > 80) {
+                throw new AppChatError(AppChatError::LAYOUT);
+            }
+            if (!$this->chats->canRead($m, $chat)) {
+                $this->logger->notice('App layout refused', ['member' => $m->id, 'project' => $project, 'reason' => 'chat']);
+                throw new AppChatError(AppChatError::FORBIDDEN);
+            }
+            $ids[$id] = true;
+            $clean[] = ['id' => $id, 'chat' => $chat];
+        }
+        try {
+            $text = json_encode(['schema' => $schema, 'panes' => $clean, 'tree' => $tree], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 64);
+        } catch (\JsonException) {
+            throw new AppChatError(AppChatError::LAYOUT);
+        }
+        if (strlen($text) > self::MAX_BYTES) {
+            throw new AppChatError(AppChatError::LAYOUT);
+        }
+        return $this->layouts->put($m->id, $project ?? 0, $text, $schema);
+    }
+
+    /** @throws AppChatError */
+    private function project(Member $m, ?int $project, string $action): void {
+        if ($project !== null && !$this->chats->readsProject($m, $project)) {
+            $this->logger->notice('App layout refused', ['member' => $m->id, 'project' => $project, 'action' => $action, 'reason' => 'not_found']);
+            throw new AppChatError(AppChatError::NOT_FOUND);
+        }
+    }
+}

@@ -345,6 +345,12 @@ final class AppChats {
     }
 
     /** A chat outside projects, or a member with a current level in the project of the chat. */
+    /** Whether an active member has any access to a project (the layout of its panes is the member's then). */
+    public function readsProject(Member $m, int $projectId): bool {
+        $project = $m->status === MemberStatus::Active ? $this->projects->find($projectId) : null;
+        return $project !== null && $this->level($m, $project) !== null;
+    }
+
     private function inProject(Member $m, AppChat $chat): bool {
         if ($chat->projectId === null) {
             return true;
