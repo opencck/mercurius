@@ -300,4 +300,121 @@ final class AppChatsTest extends TestCase {
         self::assertNull($this->chats->find($team->id));
         self::assertNull($this->projects->active('ws', $team->place()));
     }
+
+    public function testInviteDoesNotTellWhichMembersExist(): void {
+        $this->projects->share($this->project->id, $this->oleg->id, 'read', $this->roman->id);
+        $team = $this->service->create($this->roman, AppChat::SHARED, $this->project->id, 'Team');
+
+        // a reader without the right to invite learns nothing about the id
+        self::assertSame('forbidden', $this->refusal(fn() => $this->service->invite($this->oleg, $team->id, 999)));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->service->invite($this->oleg, $team->id, $this->vera->id)));
+        // whoever may invite learns that the member is missing
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->invite($this->roman, $team->id, 999)));
+    }
+
+    public function testPrivateChatOfAProjectIsReadOnlyWithoutAccess(): void {
+        $this->projects->share($this->project->id, $this->vera->id, 'read', $this->roman->id);
+        $mine = $this->service->create($this->vera, AppChat::PRIVATE, $this->project->id, 'Mine');
+        self::assertTrue($this->service->canWrite($this->vera, $mine->place()));
+
+        $this->projects->unshare($this->project->id, $this->vera->id);
+
+        self::assertTrue($this->service->canRead($this->vera, $mine->place()));
+        self::assertFalse($this->service->canWrite($this->vera, $mine->place()));
+        self::assertSame([[$mine->place(), false]], array_map(static fn(array $c): array => [$c['id'], $c['canWrite']], $this->service->visible($this->vera)));
+    }
+
+    public function testCreatorManagesOnlyWhileAMemberWithAccess(): void {
+        $this->projects->share($this->project->id, $this->vera->id, 'write', $this->roman->id);
+        $left = $this->service->create($this->vera, AppChat::SHARED, $this->project->id, 'Left');
+        $lost = $this->service->create($this->vera, AppChat::SHARED, $this->project->id, 'Lost');
+        $mine = $this->service->create($this->vera, AppChat::PRIVATE, $this->project->id, 'Mine');
+
+        // the creator left: they still see the chat through the project, but do not manage it
+        $this->service->leave($this->vera, $left->id);
+        self::assertSame('forbidden', $this->refusal(fn() => $this->service->rename($this->vera, $left->id, 'x')));
+
+        // the creator lost the project: the shared chat they are a member of and their private chat of the project
+        $this->projects->unshare($this->project->id, $this->vera->id);
+        self::assertSame('forbidden', $this->refusal(fn() => $this->service->archive($this->vera, $lost->id, true)));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->service->setMentionOnly($this->vera, $lost->id, true)));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->service->delete($this->vera, $mine->id)));
+
+        // the project owner and the agent owner always may
+        $this->service->rename($this->roman, $left->id, 'Renamed');
+        $this->service->delete($this->agentOwner, $lost->id);
+        self::assertSame('Renamed', $this->chats->find($left->id)?->title);
+        self::assertNull($this->chats->find($lost->id));
+    }
+
+    public function testTitleDropsFormatCharacters(): void {
+        $chat = $this->service->create($this->vera, AppChat::PRIVATE, null, "so\u{00AD}ft\u{E0041}\u{180E}\u{061C} tag\u{E007F}");
+        self::assertSame('soft tag', $chat->title);
+        self::assertSame('title', $this->refusal(fn() => $this->service->create($this->vera, AppChat::PRIVATE, null, "\u{00AD}\u{E0001}\u{200B}")));
+    }
+
+    public function testInactiveMemberHasNoRights(): void {
+        $team = $this->service->create($this->roman, AppChat::SHARED, $this->project->id, 'Team');
+        $mine = $this->service->create($this->roman, AppChat::PRIVATE, null, 'Mine');
+        $blocked = $this->members->setRole($this->roman->id, Role::user(), MemberStatus::Rejected);
+        self::assertNotNull($blocked);
+
+        self::assertFalse($this->service->canRead($blocked, $team->place()));
+        self::assertFalse($this->service->canWrite($blocked, $mine->place()));
+        self::assertFalse($this->service->canRead($blocked, 'ws:p' . $blocked->id));
+        self::assertSame([], $this->service->visible($blocked));
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->create($blocked, AppChat::PRIVATE, null, 'x')));
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->rename($blocked, $mine->id, 'x')));
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->delete($blocked, $team->id)));
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->invite($blocked, $team->id, $this->vera->id)));
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->leave($blocked, $team->id)));
+    }
+
+    public function testArchivedChatIsReadOnly(): void {
+        $this->projects->share($this->project->id, $this->vera->id, 'write', $this->roman->id);
+        $team = $this->service->create($this->roman, AppChat::SHARED, $this->project->id, 'Team');
+        $mine = $this->service->create($this->roman, AppChat::PRIVATE, null, 'Mine');
+        $this->service->archive($this->roman, $team->id, true);
+        $this->service->archive($this->roman, $mine->id, true);
+
+        self::assertTrue($this->service->canRead($this->roman, $team->place()));
+        self::assertFalse($this->service->canWrite($this->roman, $team->place()));
+        self::assertFalse($this->service->canWrite($this->roman, $mine->place()));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->service->join($this->vera, $team->id)));
+
+        $this->service->archive($this->roman, $team->id, false);
+        self::assertTrue($this->service->canWrite($this->roman, $team->place()));
+        $this->service->join($this->vera, $team->id);
+        self::assertTrue($this->service->canWrite($this->vera, $team->place()));
+    }
+
+    public function testProjectOwnerDoesNotSeeAnotherMembersPrivateChat(): void {
+        $this->projects->share($this->project->id, $this->vera->id, 'read', $this->roman->id);
+        $mine = $this->service->create($this->vera, AppChat::PRIVATE, $this->project->id, 'Mine');
+
+        self::assertFalse($this->service->canRead($this->roman, $mine->place()));
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->rename($this->roman, $mine->id, 'x')));
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->delete($this->roman, $mine->id)));
+        self::assertSame([], $this->service->visible($this->roman));
+    }
+
+    public function testMalformedIdsLookMissing(): void {
+        $this->service->create($this->roman, AppChat::SHARED, $this->project->id, 'Team');
+        foreach (['ws:c0', 'ws:c01', 'ws:p0', 'ws:p01', 'ws:c1:5', 'ws:c-1'] as $id) {
+            self::assertFalse($this->service->canRead($this->roman, $id), $id);
+            self::assertFalse($this->service->canWrite($this->roman, $id), $id);
+            self::assertNull($this->service->audience($id), $id);
+        }
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->rename($this->roman, 0, 'x')));
+        self::assertSame('not_found', $this->refusal(fn() => $this->service->join($this->roman, -1)));
+    }
+
+    public function testJoiningTwiceChangesNothing(): void {
+        $this->projects->share($this->project->id, $this->vera->id, 'write', $this->roman->id);
+        $team = $this->service->create($this->roman, AppChat::SHARED, $this->project->id, 'Team');
+        $this->service->join($this->vera, $team->id);
+        $this->service->join($this->vera, $team->id);
+        $this->service->join($this->roman, $team->id);
+        self::assertSame([$this->roman->id, $this->vera->id], $this->chats->members($team->id));
+    }
 }

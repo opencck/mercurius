@@ -26,8 +26,10 @@ use Psr\Log\LoggerInterface;
  * lies in a project: its members and everyone with access to the project see it, only its members write in it; a
  * member with the level write or higher joins by themselves, the others are invited — those with access to the
  * project by the creator, the project owner or the agent owner, those without it by the project owner or the agent
- * owner only, since the agent in the chat works with the memory and the folder of the project. The creator, the project
- * owner and the agent owner manage a shared chat. A chat the member may not see looks missing; every refusal is logged
+ * owner only, since the agent in the chat works with the memory and the folder of the project. For the same reason a
+ * private chat of a project is written in only while its creator keeps access to the project. The creator (while still
+ * in the chat and the project), the project owner and the agent owner manage a shared chat. An archived chat is
+ * read-only. A chat the member may not see looks missing, and an inactive member sees none; every refusal is logged
  * with the member and the chat, never the title.
  *
  * spec: brief/client-app.md#чаты-клиентского-приложения
@@ -38,13 +40,14 @@ final class AppChats {
     /** the personal chat of a member in the messenger ws */
     private const PERSONAL = '/^ws:p([1-9][0-9]{0,17})$/D';
     /**
-     * Characters a title drops: zero-width, bidi marks and overrides, invisible separators, the byte order mark.
+     * Characters a title drops: every format character (zero-width, bidi marks and overrides, the soft hyphen, the
+     * byte order mark, tag characters), the rest of the tag block and the object replacement character.
      *
      * ref: references/hermes-agent/hermes_state_titles.py@e96221f:L31-L32 (_TITLE_CONTROL_RE, _TITLE_INVISIBLE_RE) — the
-     *      same set of invisible characters; control characters and line breaks become a space here, not nothing, so
-     *      "a\nb" stays two words
+     *      invisible characters; here the whole class Cf, wider than its list, and control characters and line breaks
+     *      become a space, not nothing, so "a\nb" stays two words
      */
-    private const INVISIBLE = '/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}\x{FFF9}-\x{FFFC}]/u';
+    private const INVISIBLE = '/[\p{Cf}\x{FFFC}\x{E0000}-\x{E007F}]/u';
     /** control characters, line and paragraph separators and every kind of space: one space each run */
     private const SPACES = '/[\p{Cc}\p{Z}\s]+/u';
 
@@ -63,6 +66,9 @@ final class AppChats {
      * @return list<array{id: string, kind: string, project: ?int, title: string, mentionOnly: bool, archived: bool, lastMessageAt: ?string, canWrite: bool}>
      */
     public function visible(Member $m): array {
+        if ($m->status !== MemberStatus::Active) {
+            return [];
+        }
         $seen = [];
         foreach ([...$this->chats->ofMember($m->id), ...$this->chats->ofMember($m->id, true)] as $chat) {
             $seen[$chat->id] = $chat;
@@ -98,6 +104,9 @@ final class AppChats {
      * @throws AppChatError
      */
     public function create(Member $m, string $kind, ?int $projectId, string $title): AppChat {
+        if ($m->status !== MemberStatus::Active) {
+            $this->refuse(AppChatError::NOT_FOUND, $m, 'new', 'create');
+        }
         $title = $this->title($m, 'new', $title);
         if ($kind !== AppChat::PRIVATE && $kind !== AppChat::SHARED) {
             $this->refuse(AppChatError::FORBIDDEN, $m, 'new', 'create');
@@ -173,21 +182,24 @@ final class AppChats {
         if ($chat->kind !== AppChat::SHARED) {
             $this->refuse(AppChatError::FORBIDDEN, $by, $chat->place(), 'invite');
         }
+        // the right of the inviter first: whoever may not invite learns nothing about the invited id
+        $project = $this->project($chat);
+        $ownsProject = $project !== null && $this->level($by, $project) === ProjectLevel::Owner;
+        if (!$ownsProject && $chat->creatorId !== $by->id) {
+            $this->refuse(AppChatError::FORBIDDEN, $by, $chat->place(), 'invite');
+        }
         $invited = $this->members->find($memberId);
         if ($invited === null || $invited->status !== MemberStatus::Active) {
             $this->refuse(AppChatError::NOT_FOUND, $by, $chat->place(), 'invite');
         }
-        $project = $this->project($chat);
-        $ownsProject = $project !== null && $this->level($by, $project) === ProjectLevel::Owner;
-        $hasAccess = $project !== null && $this->level($invited, $project) !== null;
-        if (!$ownsProject && !($hasAccess && $chat->creatorId === $by->id)) {
+        if (!$ownsProject && ($project === null || $this->level($invited, $project) === null)) {
             $this->refuse(AppChatError::FORBIDDEN, $by, $chat->place(), 'invite');
         }
         $this->add($by, $chat, $memberId, 'invite');
     }
 
     /**
-     * A member with the level write or higher in the project joins a shared chat by themselves.
+     * A member with the level write or higher in the project joins a shared chat by themselves; not an archived one.
      *
      * @throws AppChatError
      */
@@ -195,7 +207,7 @@ final class AppChats {
         $chat = $this->seen($m, $chatId, 'join');
         $project = $this->project($chat);
         $level = $project === null ? null : $this->level($m, $project);
-        if ($chat->kind !== AppChat::SHARED || $level === null || !$level->atLeast(ProjectLevel::Write)) {
+        if ($chat->kind !== AppChat::SHARED || $chat->archivedAt !== null || $level === null || !$level->atLeast(ProjectLevel::Write)) {
             $this->refuse(AppChatError::FORBIDDEN, $m, $chat->place(), 'join');
         }
         $this->add($m, $chat, $m->id, 'join');
@@ -222,6 +234,9 @@ final class AppChats {
      * member of or whose project they have access to.
      */
     public function canRead(Member $m, string $chatId): bool {
+        if ($m->status !== MemberStatus::Active) {
+            return false;
+        }
         if (self::personal($chatId) !== null) {
             return self::personal($chatId) === $m->id;
         }
@@ -229,8 +244,15 @@ final class AppChats {
         return $chat !== null && $this->reads($m, $chat);
     }
 
-    /** Who writes in a chat of the messenger ws: their own personal chat, their own private chat, a shared chat they are a member of. */
+    /**
+     * Who writes in a chat of the messenger ws: their own personal chat, their own private chat — one of a project
+     * while they keep access to it, since the conversation runs in its context —, a shared chat they are a member of;
+     * an archived chat is read-only.
+     */
     public function canWrite(Member $m, string $chatId): bool {
+        if ($m->status !== MemberStatus::Active) {
+            return false;
+        }
         if (self::personal($chatId) !== null) {
             return self::personal($chatId) === $m->id;
         }
@@ -282,7 +304,22 @@ final class AppChats {
     }
 
     private function writes(Member $m, AppChat $chat): bool {
-        return $chat->kind === AppChat::PRIVATE ? $chat->creatorId === $m->id : $this->isMember($m, $chat);
+        if ($chat->archivedAt !== null) {
+            return false;
+        }
+        if ($chat->kind === AppChat::SHARED) {
+            return $this->isMember($m, $chat);
+        }
+        return $chat->creatorId === $m->id && $this->inProject($m, $chat);
+    }
+
+    /** A chat outside projects, or a member with a current level in the project of the chat. */
+    private function inProject(Member $m, AppChat $chat): bool {
+        if ($chat->projectId === null) {
+            return true;
+        }
+        $project = $this->project($chat);
+        return $project !== null && $this->level($m, $project) !== null;
     }
 
     private function isMember(Member $m, AppChat $chat): bool {
@@ -299,12 +336,12 @@ final class AppChats {
     }
 
     /**
-     * A chat the member sees; anything else looks missing.
+     * A chat the member sees; anything else looks missing, and so does every chat to an inactive member.
      *
      * @throws AppChatError
      */
     private function seen(Member $m, int $chatId, string $action): AppChat {
-        $chat = $this->chats->find($chatId);
+        $chat = $m->status === MemberStatus::Active ? $this->chats->find($chatId) : null;
         if ($chat === null || !$this->reads($m, $chat)) {
             $this->refuse(AppChatError::NOT_FOUND, $m, AppChat::PREFIX . $chatId, $action);
         }
@@ -312,13 +349,14 @@ final class AppChats {
     }
 
     /**
-     * A chat the member manages: the creator, and for a shared chat the project owner and the agent owner too.
+     * A chat the member manages: the creator while they are still in it — a member of a shared chat, with a current
+     * level in the project of the chat —, and for a shared chat the project owner and the agent owner always.
      *
      * @throws AppChatError
      */
     private function managed(Member $m, int $chatId, string $action): AppChat {
         $chat = $this->seen($m, $chatId, $action);
-        if ($chat->creatorId === $m->id) {
+        if ($chat->creatorId === $m->id && $this->inProject($m, $chat) && ($chat->kind === AppChat::PRIVATE || $this->isMember($m, $chat))) {
             return $chat;
         }
         $project = $this->project($chat);
