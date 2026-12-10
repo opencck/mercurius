@@ -531,6 +531,13 @@ if ($botLogin !== null && $machineServerKey !== null && $telegramLoginSecret !==
     }
 }
 
+// spec: brief/client-app.md#вход-в-клиентское-приложение — the sign-in screen asks which ways this agent offers
+$routes[] = ['GET', '/web/login/ways', new \OpenCCK\Infrastructure\API\Handler\LoginWaysHandler([
+    'bot' => $botLogin !== null,
+    'oidc' => isset($telegramOidc),
+    'miniApp' => $telegram->enabled && $deviceHandler !== null && $machineServerKey !== null,
+])];
+
 // spec: brief/scheduler.md#как-сделано-задания-по-событию-и-проекты — a signed event starts a job by event
 $routes[] = ['POST', '/hooks/{id:\d+}', new JobHookHandler(new HookReceiver($jobRepository, $scheduler, $vault, $members, $logger))];
 
