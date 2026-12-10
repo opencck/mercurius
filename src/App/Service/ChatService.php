@@ -211,6 +211,18 @@ final class ChatService implements MessageHandler {
         $this->overview = $overview;
     }
 
+    /** @var (\Closure(Member): string)|null a line `mdc1.` to sign in to the client app as this member */
+    private ?\Closure $appInvite = null;
+
+    /**
+     * spec: brief/client-app.md#вход-в-клиентское-приложение — `/app` gives the sender a line to sign in to the client app
+     *
+     * @param \Closure(Member): string $invite
+     */
+    public function useAppInvite(\Closure $invite): void {
+        $this->appInvite = $invite;
+    }
+
     public function useStreams(\OpenCCK\App\Peer\StreamCommands $commands): void {
         $this->streamCommands = $commands;
     }
@@ -477,6 +489,20 @@ final class ChatService implements MessageHandler {
         if ($command === '/start') {
             // spec: brief/channels.md#особенности-мессенджера-в-промпте — Slack takes "/…" itself: commands go through /mercurius
             $this->reply($message, t(self::GREETING) . ($message->messenger === \Mercurius\Messenger\Slack\SlackMessenger::NAME ? "\n\n" . t('chat.slack_commands') : ''));
+            return;
+        }
+        // spec: brief/client-app.md#вход-в-клиентское-приложение — a line to sign in, only where nobody else reads it; a new
+        //       device of a member who is not the agent owner still waits for the agent owner's approval after it enters
+        if ($command === '/app' && $this->appInvite !== null) {
+            if (!$message->isPrivateChat || $wrapped !== null) {
+                $this->reply($message, t(self::PRIVATE_ONLY));
+                return;
+            }
+            try {
+                $this->reply($message, sprintf(t('chat.app_invite'), ($this->appInvite)($member)));
+            } catch (\OpenCCK\App\Api\AppChatError) {
+                $this->reply($message, t('chat.app_invite_limit'));
+            }
             return;
         }
         if ($command === '/stop') {

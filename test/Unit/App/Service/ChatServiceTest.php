@@ -129,6 +129,24 @@ final class ChatServiceTest extends AsyncTestCase {
         self::assertNotNull(\OpenCCK\App\Settings\SettingsCatalog::problem('AGENT_LANGUAGE', 'de'));
     }
 
+    /** spec: brief/client-app.md#вход-в-клиентское-приложение — a line to sign in to the client app, in a private chat */
+    public function testAppGivesTheSenderASignInLineInAPrivateChatOnly(): void {
+        $stack = new AgentStack();
+        $asked = [];
+        $stack->chat->useAppInvite(static function (\OpenCCK\Domain\Entity\Member $m) use (&$asked): string {
+            $asked[] = $m->id;
+            return 'mdc1.line';
+        });
+
+        $stack->say('/app');
+        $stack->sayInGroup('/app');
+
+        $sent = $stack->messenger->texts('send');
+        self::assertCount(1, $asked, 'a group gets no line');
+        self::assertStringContainsString('mdc1.line', $sent[0] ?? '');
+        self::assertStringNotContainsString('mdc1.line', (string) end($sent));
+    }
+
     public function testStopWhenIdle(): void {
         $stack = new AgentStack();
         $stack->say('/stop');

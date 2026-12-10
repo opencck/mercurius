@@ -77,6 +77,7 @@ final class CommandCatalog {
         'kimi' => [true, '[command]'],
         'minimax' => [true, '[command]'],
         'antigravity' => [true, '[command]'],
+        'app' => [false, ''],
     ];
 
     /** @return list<array{name: string, args: string, about: string}> */

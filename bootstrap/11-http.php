@@ -75,6 +75,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Service\AgentOwnersBroadcast $messenger
  * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
  * @var OpenCCK\App\Machine\DeviceChat $deviceChat
+ * @var OpenCCK\App\Service\ChatService $chat
  * @var OpenCCK\Infrastructure\Repository\PostgresGroupRepository $groupRepository
  * @var OpenCCK\App\Service\GroupGate $groupGate
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
@@ -450,7 +451,9 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
 $appProtocol->useSettings($settingsService->list(...));
 // spec: brief/client-app.md#вход-в-клиентское-приложение — the devices of a member and a code for the next one
 if ($machineServerKey !== null && $config->appUrl !== null) {
-    $appProtocol->useDevices(new \OpenCCK\App\Api\AppDevices($machineRepository, $machineHub, $enrollCode, $config->appUrl, $machineServerKey->fingerprint(), $logger));
+    $appDevices = new \OpenCCK\App\Api\AppDevices($machineRepository, $machineHub, $enrollCode, $config->appUrl, $machineServerKey->fingerprint(), $logger);
+    $appProtocol->useDevices($appDevices);
+    $chat->useAppInvite(static fn(\OpenCCK\Domain\Entity\Member $m): string => $appDevices->invite($m)['line']);
 }
 $deviceChat->useProtocol($appProtocol);
 $appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $appChats, $members, $logger);
