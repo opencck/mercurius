@@ -99,7 +99,6 @@ final class ProjectSharingTest extends AsyncTestCase {
         $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120), null, true);
         $prepared = $this->edit->prepare(['action' => 'create', 'name' => 'Сверка', 'text' => 'цель'], $this->agent, $policy, new NullCancellation());
 
-        self::assertIsArray($prepared);
         self::assertSame('Сверка', $prepared['project'] ?? null);
         self::assertStringContainsString('«Сверка»', $this->edit->describe($prepared));
         self::assertSame(['action' => 'rename', 'project' => 'А', 'name' => 'Б'], $this->edit->prepare(['action' => 'rename', 'project' => 'А', 'name' => 'Б'], $this->agent, $policy, new NullCancellation()), 'a rename keeps its new name');

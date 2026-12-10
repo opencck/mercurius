@@ -77,8 +77,8 @@ final class AgentExport {
      * @param array<array-key, mixed> $environment the variables of the process ($_ENV)
      */
     public static function commitOf(array $environment, string $version): string {
-        $commit = $environment['APP_COMMIT'] ?? null;
-        return is_string($commit) && trim($commit) !== '' ? trim($commit) : $version;
+        $commit = isset($environment['APP_COMMIT']) && is_string($environment['APP_COMMIT']) ? trim($environment['APP_COMMIT']) : '';
+        return $commit !== '' ? $commit : $version;
     }
 
     /**

@@ -166,7 +166,7 @@ final class ProjectPolicyTest extends TestCase {
             $policy = $this->rights->forRun($this->project, $member);
             self::assertNotNull($policy);
             foreach (ProjectPolicy::OWN_TOOLS as $tool) {
-                self::assertTrue($policy->allowsTool($tool), $tool . ' for ' . $member->displayName);
+                self::assertTrue($policy->allowsTool($tool), $tool . ' for ' . ($member->displayName ?? $member->id));
             }
         }
         $reader = $this->rights->forRun($this->project, $carol);
