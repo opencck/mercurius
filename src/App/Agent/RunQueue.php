@@ -741,7 +741,7 @@ final class RunQueue {
         $this->plan = $plan;
     }
 
-    /** @var (Closure(Member, MemberPolicy): string)|null the lines about the machines a run can work on */
+    /** @var (Closure(Member, MemberPolicy, bool): string)|null the lines about the machines a run can work on; true — a shared conversation */
     private ?Closure $machines = null;
     /** @var array<string, string> conversation:member => the machine lines the conversation was last told */
     private array $machineLines = [];
@@ -749,7 +749,7 @@ final class RunQueue {
     /**
      * spec: brief/connections.md#рабочий-каталог-машины — the agent knows of the machines from the context of the run
      *
-     * @param Closure(Member, MemberPolicy): string $lines
+     * @param Closure(Member, MemberPolicy, bool): string $lines
      */
     public function useMachines(Closure $lines): void {
         $this->machines = $lines;
@@ -764,7 +764,8 @@ final class RunQueue {
             return $text;
         }
         try {
-            $now = ($this->machines)($member, $policy);
+            // spec: brief/connections.md#рабочий-каталог-машины — no paths of a member in a conversation others read
+            $now = ($this->machines)($member, $policy, !$this->audience()->isPrivate($conversationId));
         } catch (Throwable $e) {
             $this->logger->warning('Machine lines are not available', ['error' => $e::class]);
             return $text;

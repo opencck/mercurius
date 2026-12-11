@@ -50,15 +50,21 @@ final class MachineRunContext {
         ));
     }
 
-    /** The lines of the run; empty — no machine to work on. */
-    public function text(Member $member, MemberPolicy $policy): string {
+    /**
+     * The lines of the run; empty — no machine to work on. In a shared conversation (a group, a project chat) the
+     * folders are not shown: they are paths on a member's computer, and the conversation is read by the others too;
+     * the default folder still works for a command without a folder and a relative path.
+     */
+    public function text(Member $member, MemberPolicy $policy, bool $shared = false): string {
         $project = self::project($policy);
         $lines = [];
         foreach ($this->usable($member, $policy) as $m) {
             $folder = $m->defaultFolder($project);
-            $lines[] = $folder === null
-                ? sprintf(t('machine.context.line_no_folder'), $m->name, $m->id, self::system($m))
-                : sprintf(t('machine.context.line'), $m->name, $m->id, self::system($m), self::shown($folder));
+            $lines[] = match (true) {
+                $folder === null => sprintf(t('machine.context.line_no_folder'), $m->name, $m->id, self::system($m)),
+                $shared => sprintf(t('machine.context.line_hidden'), $m->name, $m->id, self::system($m)),
+                default => sprintf(t('machine.context.line'), $m->name, $m->id, self::system($m), self::shown($folder)),
+            };
         }
         return $lines === [] ? '' : t('machine.context.head') . "\n" . UntrustedWrapper::wrap('machines', implode("\n", $lines));
     }

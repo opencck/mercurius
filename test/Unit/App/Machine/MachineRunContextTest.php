@@ -71,6 +71,9 @@ final class MachineRunContextTest extends AsyncTestCase {
 
         self::assertStringContainsString('D:\\game', $context->text($this->agentOwner, self::policy('project:5')), 'the project folder in the project');
         self::assertSame('', $context->text($this->agentOwner, self::policy('project:6')), 'no machine there');
+        $shared = $context->text($this->agentOwner, self::policy('project:5'), true);
+        self::assertStringContainsString('desk', $shared);
+        self::assertStringNotContainsString('D:\game', $shared, 'a shared chat does not see the paths of a member');
     }
 
     public function testAReaderOfAProjectHearsOnlyOfTheirOwnMachines(): void {
