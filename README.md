@@ -23,6 +23,7 @@ Mercurius is an autonomous personal agent. You run it on your own server with Do
 - **Agent network:** Mercurius instances give each other tasks over A2A, known by their keys: a call that waits for the answer, parts given to several peers and merged, cancelling, deadlines, the spend carried along the chain.
 - **Shared models:** the agent owner shares the models of a provider with a peer or a role (`/peer share`, or the agent with the agent owner's confirmation); the taker sees them as the provider `peer-<peer>` and pays nothing, the sharer pays and holds it with a limit per day, week or month. Aliases hide the real names; images, speech and video go too; the spend at the peer shows in `/usage` and the trace.
 - **WebSocket API:** one more messenger: `GET /api/ws` with `Authorization: Bearer <key>`; the agent owner issues keys to members with `/apikey new <member>`; JSON frames of messages, buttons and files.
+- **Client app:** a web app on the agent's address (browser, PWA that works without the network, Telegram Mini App) and a desktop client for Windows, Linux and macOS ([releases](https://github.com/opencck/mercurius-desktop/releases)): sign-in through Telegram, private and shared chats of projects, a console of panels, managing the agent, voice messages; the desktop client can give the agent access to the computer through the built-in machine client, with the person choosing what it may use.
 - **Self-improvement:** the agent reviews its own traces, proposes notes to its prompt and changes of model roles; a change passes the evaluation set and the agent owner's card, and can be rolled back (`/prompt`, `/models`, `/proposals`).
 - **Export and import:** `/export <password>` packs the whole agent (database, data, member folders, settings) into an archive sealed by the password; `/import` replaces an agent with an archive, or takes only its memory or its skills.
 - **Operation:** settings in the dialog (`/settings`, `/set`, `/restart`), the agent's language (`AGENT_LANGUAGE`, Russian by default), traces and spend, Prometheus metrics, backup and restore (`bin/backup.sh`, `bin/restore.sh`), update with one command (`bin/update.sh`), a health check (`/doctor`), an evaluation set.
@@ -145,6 +146,9 @@ Components useful outside Mercurius live in their own repositories and are inclu
 | [`mercurius-memory`](https://github.com/opencck/mercurius-memory) | Memory for agents: facts with versions and provenance, recall by keys and HRR vectors, proposals the agent owner decides, a core layer, nightly consolidation; PostgreSQL and in-memory stores with their migrations. |
 | [`mercurius-todo`](https://github.com/opencck/mercurius-todo) | The todo list of a conversation: items with statuses and subtasks, replace or merge by id, the items still to do, stores in memory and on PostgreSQL. |
 | [`mercurius-peer`](https://github.com/opencck/mercurius-peer) | Agent-to-agent over A2A: P-256 keys and signatures, a client (a card that proves its key, tasks, cancelling, files, the models of a peer), a WebSocket with a handshake of keys. |
+| [`mercurius-device`](https://github.com/opencck/mercurius-device) | The device protocol on the server side: keys, handshake, frames, sessions and streams, shared by machines and the client app. |
+
+Programs installed on the user's machine live in `clients/`: [`mercurius-connect`](https://github.com/opencck/mercurius-connect) — the machine client (Go, one binary, [releases](https://github.com/opencck/mercurius-connect/releases)); [`mercurius-desktop`](https://github.com/opencck/mercurius-desktop) — the desktop client (Electron); [`mercurius-ui`](https://github.com/opencck/mercurius-ui) — the shared base of the client app. The web app is the delivery module [`mercurius-web`](https://github.com/opencck/mercurius-web). The pinned releases are in `clients/connect.json` and `clients/desktop.json`.
 
 Delivery modules — the browser, media, mail and the local Bot API server — are listed in [Delivery modules](#delivery-modules). The repository [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) is reserved: its code still lives in this repository (`src/CommandPolicy/`).
 
@@ -157,6 +161,7 @@ Delivery modules — the browser, media, mail and the local Bot API server — a
 | `bootstrap/index.php`, `src/`, `migrations/`, `test/` | The agent: entry point, code in opencck layers, database migrations, tests |
 | `bootstrap/sandbox.php`, `src/Sandbox/` | The sandbox executor |
 | `services/`, `mcp/` | Optional delivery modules, each in its own repository and compose profile: browser, media-video, media-docs, whisper, claude-code, telegram-bot-api; MCPs of the delivery: ssh, mail |
+| `clients/` | Programs for the user's machine: the machine client, the desktop client, the shared base of the client app; pinned releases |
 | `bin/` | Backup, restore, update and the health check |
 | `docs/`, `docs/notes/` | Knowledge base on building autonomous agents: articles and notes |
 | `references/` | Reference repositories as git submodules |

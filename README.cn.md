@@ -25,6 +25,7 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 - **智能体网络：** Mercurius 实例之间通过 A2A 互相分配任务，以密钥相互识别：等待回答的调用、分给多个对等方再合并的部分、取消、截止时间、沿链路传递的支出。
 - **共享模型：** 智能体所有者把某个提供方的模型提供给一个对等方或角色（`/peer share`，或由智能体在智能体所有者确认后操作）；接收方把它们视为提供方 `peer-<对等方>`，无需付费，由共享方付费，并用按天、周或月的上限加以约束。别名隐藏真实名称；图片、语音和视频同样可用；对等方处的支出显示在 `/usage` 和轨迹中。
 - **WebSocket API：** 又一个消息平台：带 `Authorization: Bearer <key>` 的 `GET /api/ws`；智能体所有者用 `/apikey new <member>` 向成员签发密钥；消息、按钮和文件的 JSON 帧。
+- **客户端应用：** 智能体地址上的网页应用（浏览器、可离线使用的 PWA、Telegram Mini App）以及适用于 Windows、Linux 和 macOS 的桌面客户端（[发布页面](https://github.com/opencck/mercurius-desktop/releases)）：通过 Telegram 登录、项目的私人和共享聊天、由面板组成的控制台、管理智能体、语音消息；桌面客户端可通过内置的机器客户端让智能体访问这台电脑，允许什么由用户决定。
 - **自我改进：** 智能体回顾自己的轨迹，提出对其提示词的补充和模型角色的变更；变更需通过评估集和智能体所有者的批准卡片，并且可以回滚（`/prompt`、`/models`、`/proposals`）。
 - **导出和导入：** `/export <password>` 把整个智能体（数据库、数据、成员文件夹、设置）打包成由密码加密的归档；`/import` 用归档替换一个智能体，或只取其记忆或技能。
 - **运维：** 在对话中修改设置（`/settings`、`/set`、`/restart`）、智能体的语言（`AGENT_LANGUAGE`，默认为俄语）、轨迹和支出、Prometheus 指标、备份和恢复（`bin/backup.sh`、`bin/restore.sh`）、一条命令完成更新（`bin/update.sh`）、实例检查（`/doctor`）、评估集。
@@ -132,6 +133,9 @@ PHP 8.2+、AMPHP v3 / Revolt、[`opencck/server`](https://github.com/opencck)、
 | [`mercurius-memory`](https://github.com/opencck/mercurius-memory) | 智能体的记忆：带版本和来源的事实、按键和 HRR 向量召回、由智能体所有者裁决的提案、核心层、夜间整合；PostgreSQL 和内存存储及其迁移。 |
 | [`mercurius-todo`](https://github.com/opencck/mercurius-todo) | 对话待办清单：带状态和子任务的条目，按编号替换或合并，为上下文提供未完成的条目，内存与 PostgreSQL 存储。 |
 | [`mercurius-peer`](https://github.com/opencck/mercurius-peer) | 基于 A2A 的智能体间通信：P-256 密钥和签名、客户端（证明其密钥的智能体名片、任务、取消、文件、对等方的模型）、带密钥握手的 WebSocket。 |
+| [`mercurius-device`](https://github.com/opencck/mercurius-device) | 服务器端的设备协议：密钥、握手、帧、会话和流，供机器和客户端应用共用。 |
+
+安装在用户机器上的程序位于 `clients/`：[`mercurius-connect`](https://github.com/opencck/mercurius-connect) —— 机器客户端（Go，单个二进制文件，[发布页面](https://github.com/opencck/mercurius-connect/releases)）；[`mercurius-desktop`](https://github.com/opencck/mercurius-desktop) —— 桌面客户端（Electron）；[`mercurius-ui`](https://github.com/opencck/mercurius-ui) —— 客户端应用的共享基础。网页应用是交付模块 [`mercurius-web`](https://github.com/opencck/mercurius-web)。固定的发布版本记录在 `clients/connect.json` 和 `clients/desktop.json` 中。
 
 交付模块——浏览器、媒体、邮件和本地 Bot API 服务器——列在[交付模块](#交付模块)中。仓库 [`mercurius-command-policy`](https://github.com/opencck/mercurius-command-policy) 为预留：它的代码目前仍在本仓库中（`src/CommandPolicy/`）。
 
@@ -144,6 +148,7 @@ PHP 8.2+、AMPHP v3 / Revolt、[`opencck/server`](https://github.com/opencck)、
 | `bootstrap/index.php`, `src/`, `migrations/`, `test/` | 智能体：入口点、按 opencck 分层组织的代码、数据库迁移、测试 |
 | `bootstrap/sandbox.php`, `src/Sandbox/` | 沙箱执行器 |
 | `services/`, `mcp/` | 可选的交付模块，各自位于自己的仓库和 compose profile 中：browser、media-video、media-docs、whisper、claude-code、telegram-bot-api；预装 MCP：ssh、mail |
+| `clients/` | 用户机器上的程序：机器客户端、桌面客户端、客户端应用的共享基础；固定的发布版本 |
 | `bin/` | 备份、恢复、更新和实例检查 |
 | `docs/`, `docs/notes/` | 关于构建自主智能体的知识库：文章和笔记 |
 | `references/` | 作为 git 子模块的参考仓库 |
