@@ -348,7 +348,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertNotContains('message', $types, 'no status message');
     }
 
-    /** spec: brief/client-app.md#вид-чат-и-вид-консоль — the console shows the answer while it is written */
+    /** spec: brief/client-app.md#рендер-ответа-и-быстродействие — the console shows the answer while it is written */
     public function testAWebsocketChatStreamsTheAnswerWhileItIsWritten(): void {
         [$routing, $client] = self::websocket();
         $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);

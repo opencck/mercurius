@@ -212,7 +212,7 @@ final class MessengerRunObserver implements RunObserver {
         // A silent answer is not shown while it streams either: "[SILENT]" or the start of it.
         $silent = str_starts_with($head, '[SILENT]') || ($head !== '' && strncmp('[SILENT]', $head, strlen($head)) === 0);
         if ($this->stream !== null) {
-            // spec: brief/client-app.md#вид-чат-и-вид-консоль — a chat of the client app shows the answer while it is
+            // spec: brief/client-app.md#рендер-ответа-и-быстродействие — a chat of the client app shows the answer while it is
             //      written; the final text of the stop replaces the draft. Elsewhere (Slack) the stream gets the answer
             //      whole at the end: a draft streamed in pieces may differ from what is final there.
             if (!$silent && ($this->clock)() - $this->lastLive >= self::LIVE_GAP) {
