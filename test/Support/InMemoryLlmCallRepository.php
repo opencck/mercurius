@@ -15,6 +15,16 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
         $this->calls[] = $call;
     }
 
+    public function lastPrompt(int $conversationId): ?array {
+        foreach (array_reverse($this->calls) as $c) {
+            $tokens = $c->inputTokens + $c->cacheReadTokens + $c->cacheWriteTokens;
+            if ($c->conversationId === $conversationId && $c->purpose === self::AGENT && $c->errorKind === null && $tokens > 0) {
+                return ['model' => $c->model, 'tokens' => $tokens];
+            }
+        }
+        return null;
+    }
+
     /** @var array<int, float> what each member spent today, set by a test */
     public array $spentBy = [];
 

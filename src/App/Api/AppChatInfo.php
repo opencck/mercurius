@@ -6,6 +6,7 @@ namespace OpenCCK\App\Api;
 
 use Closure;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
+use OpenCCK\App\Agent\Context\ContextBudget;
 use OpenCCK\App\Service\ConversationContexts;
 use OpenCCK\Domain\Agent\EffortScope;
 use OpenCCK\Domain\Entity\Member;
@@ -31,6 +32,10 @@ final class AppChatInfo {
      * @param Closure(?EffortScope): ?string $effort the effort of the main role in a scope
      * @param Closure(): ?string $model the model of the main role
      * @param Closure(): ?float $spentToday USD the agent spent since midnight UTC; null — not known
+     * @param (Closure(int): ?array{model: string, tokens: int})|null $lastPrompt the model and the prompt tokens of the
+     *        last call of the agent's loop in a conversation; null — the context is not told
+     * @param (Closure(int): array{?int, ?int})|null $limits the tokens and the percent a conversation goes by (ContextLimits)
+     * @param (Closure(string): int)|null $windowOf the window of a model
      */
     public function __construct(
         private readonly AppChatRepository $chats,
@@ -40,9 +45,12 @@ final class AppChatInfo {
         private readonly Closure $effort,
         private readonly Closure $model,
         private readonly Closure $spentToday,
+        private readonly ?Closure $lastPrompt = null,
+        private readonly ?Closure $limits = null,
+        private readonly ?Closure $windowOf = null,
     ) {}
 
-    /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}} */
+    /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}} */
     public function of(Member $m, string $chat): array {
         $place = AppPlaces::parse($chat);
         $shared = false;
@@ -60,7 +68,7 @@ final class AppChatInfo {
             $project = $meta === null ? null : $this->contexts->current($meta, $m)[0]->project?->id;
         }
         if (!$m->isAgentOwner()) {
-            return ['project' => $project, 'model' => null, 'effort' => null, 'usage' => null];
+            return ['project' => $project, 'model' => null, 'effort' => null, 'usage' => null, 'context' => null];
         }
         // a place and a shared chat take the scope of their project; a private chat — the context of its conversation,
         // and without one yet the member's own
@@ -77,6 +85,29 @@ final class AppChatInfo {
             'model' => $model === null || $model === '' ? null : $model,
             'effort' => ($this->effort)($scope),
             'usage' => $spent === null ? null : ['day' => round($spent, 4)],
+            'context' => $this->context($place === null ? $id : $this->conversations->openId($place->messenger, $place->chatId, $place->threadId)),
         ];
+    }
+
+    /**
+     * How much of its context the open conversation of the chat took in its last call, and the tokens at which it is
+     * compacted — the window of the model of that call within the conversation's own limit, times its percent, as the
+     * compactor counts it. Null — no conversation, or no call recorded yet; only read, nothing is written.
+     *
+     * spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия
+     *
+     * @return ?array{used: int, limit: int}
+     */
+    private function context(?int $conversationId): ?array {
+        if ($conversationId === null || $this->lastPrompt === null || $this->limits === null || $this->windowOf === null) {
+            return null;
+        }
+        $last = ($this->lastPrompt)($conversationId);
+        if ($last === null) {
+            return null;
+        }
+        [$tokens, $percent] = ($this->limits)($conversationId);
+        $window = ContextBudget::window(max(1, ($this->windowOf)($last['model'])), $tokens);
+        return ['used' => $last['tokens'], 'limit' => ContextBudget::threshold($window, $percent)];
     }
 }

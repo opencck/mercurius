@@ -28,6 +28,19 @@ final class PostgresLlmCallRepository implements LlmCallRepository, SpendReposit
         );
     }
 
+    public function lastPrompt(int $conversationId): ?array {
+        $row = $this->db->execute(
+            "SELECT model, input_tokens + cache_read_tokens + cache_write_tokens AS tokens FROM llm_calls
+             WHERE conversation_id = ? AND purpose = 'agent' AND error_kind IS NULL
+               AND input_tokens + cache_read_tokens + cache_write_tokens > 0
+             ORDER BY id DESC LIMIT 1",
+            [$conversationId],
+        )->fetchRow();
+        $model = $row['model'] ?? null;
+        $tokens = $row['tokens'] ?? null;
+        return is_string($model) && is_int($tokens) ? ['model' => $model, 'tokens' => $tokens] : null;
+    }
+
     public function spentBy(int $memberId, DateTimeImmutable $since): float {
         $row = $this->db->execute(
             'SELECT coalesce(sum(c.cost_usd), 0)::float8 AS spent FROM llm_calls c JOIN conversations v ON v.id = c.conversation_id

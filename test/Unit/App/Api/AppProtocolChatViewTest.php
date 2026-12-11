@@ -16,6 +16,7 @@ use OpenCCK\App\Api\AppProjects;
 use OpenCCK\App\Api\AppProtocol;
 use OpenCCK\App\Service\ConversationContexts;
 use OpenCCK\Domain\Agent\EffortScope;
+use OpenCCK\Domain\Entity\LlmCall;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Entity\Role;
@@ -60,6 +61,9 @@ final class AppProtocolChatViewTest extends TestCase {
     private array $scopes = [];
     private string $model = 'openrouter/some-model';
     private InMemoryConversationRepository $conversations;
+    private \OpenCCK\Test\Support\InMemoryLlmCallRepository $calls;
+    /** @var array{?int, ?int} the tokens and the percent conversations go by */
+    private array $limits = [null, null];
 
     protected function setUp(): void {
         parent::setUp();
@@ -71,6 +75,7 @@ final class AppProtocolChatViewTest extends TestCase {
         $this->projects = new InMemoryProjectRepository();
         $conversations = new InMemoryConversationRepository();
         $this->conversations = $conversations;
+        $this->calls = new \OpenCCK\Test\Support\InMemoryLlmCallRepository();
         $this->projects->useConversations($conversations);
         $groups = new InMemoryGroupRepository();
         $this->chatRows = new InMemoryAppChatRepository();
@@ -98,6 +103,9 @@ final class AppProtocolChatViewTest extends TestCase {
             },
             fn(): string => $this->model,
             static fn(): float => 1.234567,
+            fn(int $conversation): ?array => $this->calls->lastPrompt($conversation),
+            fn(int $conversation): array => $this->limits,
+            static fn(string $model): int => $model === 'small/model' ? 32_000 : 200_000,
         ));
         foreach ([$this->agentOwner, $this->roman, $this->vera, $this->oleg] as $m) {
             $id = $m->id;
@@ -352,9 +360,9 @@ final class AppProtocolChatViewTest extends TestCase {
         $shared = $this->create($this->vera, 'shared', $this->project->id);
         $this->result($this->agentOwner, 'chats.join', ['chat' => $shared]);
 
-        self::assertSame(['project' => $this->project->id, 'model' => null, 'effort' => null, 'usage' => null], $this->result($this->oleg, 'chat.info', ['chat' => $shared]));
+        self::assertSame(['project' => $this->project->id, 'model' => null, 'effort' => null, 'usage' => null, 'context' => null], $this->result($this->oleg, 'chat.info', ['chat' => $shared]));
         self::assertSame(
-            ['project' => $this->project->id, 'model' => 'openrouter/some-model', 'effort' => 'high', 'usage' => ['day' => 1.2346]],
+            ['project' => $this->project->id, 'model' => 'openrouter/some-model', 'effort' => 'high', 'usage' => ['day' => 1.2346], 'context' => null],
             $this->result($this->agentOwner, 'chat.info', ['chat' => $shared]),
         );
         self::assertEquals([EffortScope::project($this->project->id)], $this->scopes, 'a shared chat takes the scope of its project');
@@ -384,5 +392,42 @@ final class AppProtocolChatViewTest extends TestCase {
 
         self::assertSame(-32004, $this->refusal($this->oleg, 'chat.info', ['chat' => 'ws:p' . $this->agentOwner->id]));
         self::assertSame(-32004, $this->refusal($this->oleg, 'chat.info', ['chat' => 'ws:c999']));
+    }
+
+    /** spec: brief/client-app.md#сведения-для-шапки-чата — how much of the context the conversation took, and its threshold */
+    public function testTheHeaderTellsTheContextOfTheConversationToTheAgentOwner(): void {
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $context = function (Member $m) use ($shared): mixed {
+            $info = $this->result($m, 'chat.info', ['chat' => $shared]);
+            self::assertArrayHasKey('context', $info);
+            return $info['context'];
+        };
+        $calls = count($this->calls->calls);
+
+        // no conversation yet, then a conversation without a recorded call
+        self::assertNull($context($this->agentOwner));
+        $talk = $this->conversations->openConversation($this->vera->id, 'ws', $shared);
+        self::assertNull($context($this->agentOwner));
+
+        $this->calls->record(new LlmCall($talk, 'agent', 'big/model', null, null, 1000, 10, 3000, 5, 0, null, 1));
+        $this->calls->record(new LlmCall($talk, 'compaction', 'cheap/model', null, null, 90_000, 10, 0, 5, 0, null, 1));
+        $this->calls->record(new LlmCall($talk, 'agent', 'big/model', null, 'timeout', 0, 10, 0, 5, 0, null, 1));
+        $count = count($this->calls->calls);
+
+        // the window of the model, 75% of it; the prompt is input, cache read and cache write together
+        self::assertSame(['used' => 4005, 'limit' => 150_000], $context($this->agentOwner));
+        self::assertNull($context($this->vera), 'only to whom the model is shown');
+        self::assertNull($context($this->oleg));
+
+        // the conversation's own limit and percent
+        $this->limits = [100_000, 50];
+        self::assertSame(['used' => 4005, 'limit' => 50_000], $context($this->agentOwner));
+        $this->calls->record(new LlmCall($talk, 'agent', 'small/model', null, null, 2000, 10, 0, 5, 0, null, 1));
+        $count++;
+        self::assertSame(['used' => 2005, 'limit' => 16_000], $context($this->agentOwner), 'the window of the model of the last call');
+
+        self::assertSame($count, count($this->calls->calls), 'reading the header records nothing');
+        self::assertSame(0, $calls);
+        self::assertSame($talk, $this->conversations->openId('ws', $shared));
     }
 }

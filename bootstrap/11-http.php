@@ -92,6 +92,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\App\Service\PolicyService $policies
  * @var OpenCCK\App\Agent\Model\ReasoningEfforts $reasoningEfforts
+ * @var OpenCCK\App\Agent\Context\ContextLimits $contextLimits
+ * @var OpenCCK\App\Agent\Model\ModelRouter $modelRouter
  */
 
 $routes = [];
@@ -491,6 +493,17 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
             return null;
         }
     },
+    // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the last prompt and the threshold, as the compactor counts them
+    static function (int $conversation) use ($llmCalls, $logger): ?array {
+        try {
+            return $llmCalls->lastPrompt($conversation);
+        } catch (\Throwable $e) {
+            $logger->warning('The last prompt of a conversation is not known', ['error' => $e::class]);
+            return null;
+        }
+    },
+    $contextLimits->of(...),
+    $modelRouter->window(...),
 ));
 // spec: brief/client-app.md#вход-в-клиентское-приложение — the devices of a member and a code for the next one
 if ($machineServerKey !== null && $config->appUrl !== null) {
