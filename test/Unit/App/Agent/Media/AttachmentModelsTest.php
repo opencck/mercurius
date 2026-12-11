@@ -141,6 +141,29 @@ final class AttachmentModelsTest extends AsyncTestCase {
 
         self::assertStringContainsString('<untrusted-data', $result->text);
         self::assertTrue($result->outside);
+        self::assertSame([], $result->transcripts, 'only the member\'s own voice is shown as their words');
+    }
+
+    /**
+     * spec: brief/client-app.md#голос-в-клиентском-приложении — what the member's own voice said is given by its file, masked,
+     * so the client app shows it under the voice
+     */
+    public function testWhatTheOwnVoiceSaidIsGivenByItsFileMasked(): void {
+        // a key made of parts: a whole one in the source is taken for a real one by the scanners of pushes
+        $key = 'sk-or-' . 'v1-' . str_repeat('0123456789abcdef', 4);
+        $intake = $this->intake(['https://openrouter.ai/api/v1/audio/transcriptions' => [200, [], '{"text":"Ключ ' . $key . '"}']]);
+        $result = $this->take($intake, $this->voice(), $this->pdf());
+
+        self::assertSame(['v'], array_keys($result->transcripts));
+        self::assertStringStartsWith('Ключ ', $result->transcripts['v']);
+        self::assertStringNotContainsString('0123456789abcdef0123', $result->transcripts['v']);
+
+        self::assertSame([], $this->take($this->intake([]), $this->voice(false, 40 * 60))->transcripts, 'not recognised now: nothing to show');
+    }
+
+    private function pdf(): Attachment {
+        $this->messenger->downloads['d'] = '%PDF';
+        return new Attachment(AttachmentKind::Document, 'd', 'a.pdf', 'application/pdf', 4);
     }
 
     public function testALongRecordingWaitsForARequest(): void {

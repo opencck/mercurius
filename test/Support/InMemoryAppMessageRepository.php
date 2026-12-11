@@ -30,6 +30,16 @@ class InMemoryAppMessageRepository implements AppMessageRepository {
         $this->rows[$id] = new AppMessage($m->id, $m->chatId, $m->messageId, $m->author, $m->memberId, $m->name, $text, $m->replyTo, $buttons, $m->files, $m->at, $at);
     }
 
+    public function transcribed(string $chatId, string $messageId, string $fileId, string $text): void {
+        $id = $this->find($chatId, $messageId);
+        if ($id === null) {
+            return;
+        }
+        $m = $this->rows[$id];
+        $files = array_map(static fn(array $f): array => $f['file'] === $fileId ? ['transcript' => $text] + $f : $f, $m->files);
+        $this->rows[$id] = new AppMessage($m->id, $m->chatId, $m->messageId, $m->author, $m->memberId, $m->name, $m->text, $m->replyTo, $m->buttons, $files, $m->at, $m->editedAt);
+    }
+
     public function delete(string $chatId, string $messageId): void {
         $id = $this->find($chatId, $messageId);
         if ($id !== null) {

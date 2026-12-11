@@ -27,7 +27,7 @@ abstract class AppMessageRepositoryContract extends AsyncTestCase {
             $text,
             null,
             [[['text' => 'Да', 'data' => 'y']]],
-            [['name' => 'a.png', 'mime' => 'image/png', 'size' => 10, 'file' => 'ws:f1']],
+            [['name' => 'a.png', 'mime' => 'image/png', 'size' => 10, 'file' => 'ws:f1', 'kind' => 'photo']],
             new DateTimeImmutable('2026-12-10 10:00:00+00:00'),
         );
     }
@@ -43,9 +43,28 @@ abstract class AppMessageRepositoryContract extends AsyncTestCase {
         self::assertGreaterThan(0, $m->id);
         self::assertSame(['ws:c1', 'm1', 'bot', 'Mercurius', 'первое', null], [$m->chatId, $m->messageId, $m->author, $m->name, $m->text, $m->replyTo]);
         self::assertSame([[['text' => 'Да', 'data' => 'y']]], $m->buttons);
-        self::assertSame([['name' => 'a.png', 'mime' => 'image/png', 'size' => 10, 'file' => 'ws:f1']], $m->files);
+        self::assertSame([['name' => 'a.png', 'mime' => 'image/png', 'size' => 10, 'file' => 'ws:f1', 'kind' => 'photo']], $m->files);
         self::assertSame('2026-12-10T10:00:00+00:00', $m->at->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM));
         self::assertNull($m->editedAt);
+    }
+
+    /** spec: brief/client-app.md#голос-в-клиентском-приложении — what a voice said outlives a restart, on its own file */
+    public function testATranscriptIsKeptOnItsFile(): void {
+        $files = [
+            ['name' => 'voice.webm', 'mime' => 'audio/webm', 'size' => 4, 'file' => 'ws:u1', 'kind' => 'voice', 'duration' => 7, 'transcript' => null],
+            ['name' => 'song.mp3', 'mime' => 'audio/mpeg', 'size' => 3, 'file' => 'ws:f2', 'kind' => 'audio'],
+        ];
+        $this->messages->add(new AppMessage(0, 'ws:c1', 'c1', AppMessage::PERSON, 7, 'Вера', '', null, [], $files, new DateTimeImmutable('2026-12-11 10:00:00+00:00')));
+
+        $this->messages->transcribed('ws:c1', 'c1', 'ws:u1', 'привет');
+        $this->messages->transcribed('ws:c1', 'c9', 'ws:u1', 'нет такого сообщения');
+        $this->messages->transcribed('ws:c1', 'c1', 'ws:u9', 'нет такого файла');
+
+        $kept = $this->messages->page('ws:c1', null, 10)[0]->files;
+        self::assertCount(2, $kept);
+        self::assertSame(['voice', 7, 'привет'], [$kept[0]['kind'], $kept[0]['duration'] ?? null, $kept[0]['transcript'] ?? null]);
+        self::assertSame(['song.mp3', 'audio'], [$kept[1]['name'], $kept[1]['kind']]);
+        self::assertArrayNotHasKey('transcript', $kept[1]);
     }
 
     public function testPagesGoFromTheNewestByTheRowBefore(): void {

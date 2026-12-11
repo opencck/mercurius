@@ -97,6 +97,29 @@ final class ChatAttachmentsTest extends AsyncTestCase {
         self::assertSame([], $this->sandbox->calls, 'the file of a command is not taken');
     }
 
+    /**
+     * spec: brief/client-app.md#голос-в-клиентском-приложении — what the member's voice said is told by its file, for the
+     * channel to show under the voice; the run goes on with it as the member's words
+     */
+    public function testWhatAVoiceSaidIsToldForTheChannelToShow(): void {
+        $settings = MediaSettings::fromEnv(['MEDIA_SPEECH_MODELS' => 'openrouter:openai/whisper-1']);
+        $http = new \OpenCCK\Test\Support\FakeHttpClient(['https://openrouter.ai/api/v1/audio/transcriptions' => [200, [], '{"text":"Купи молока."}']]);
+        $models = new \OpenCCK\Infrastructure\Media\MediaModels(new \Amp\Http\Client\HttpClient($http, []), 'or-key', null, $settings, static fn(string $n): ?string => null, new \OpenCCK\Test\Support\InMemoryLlmCallRepository());
+        $intake = new AttachmentIntake($this->stack->messenger, $this->sandbox, $settings, new DateTimeZone('+03:00'), models: $models);
+        $this->stack->chat = new ChatService(new SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->messenger, $this->stack->approvalService, intake: $intake, policies: $this->stack->policies);
+        $told = [];
+        $this->stack->chat->useTranscripts(static function (IncomingMessage $m, array $said) use (&$told): void {
+            $told[] = [$m->messageId, $said];
+        });
+        $this->stack->messenger->downloads['v1'] = 'OGG';
+
+        $this->send('', [new Attachment(AttachmentKind::Voice, 'v1', 'voice.ogg', 'audio/ogg', 3, 2)]);
+        $this->stack->scheduler->awaitIdle();
+
+        self::assertSame([['1', ['v1' => 'Купи молока.']]], $told);
+        self::assertStringContainsString('🎤 Купи молока.', $this->asked());
+    }
+
     public function testAQuestionToAPhotoSentEarlierBringsThePhoto(): void {
         $id = (string) ++$this->id;
         $this->stack->messenger->downloads['old'] = 'JPEG';

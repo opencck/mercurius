@@ -78,10 +78,38 @@ final class AppHistoryTest extends TestCase {
         $this->history->sent('ws:c1', ['type' => 'file', 'id' => 'm2', 'kind' => 'document', 'name' => 'report.pdf', 'caption' => 'Отчёт', 'content_base64' => base64_encode('12345')]);
 
         $items = $this->history->page('ws:c1', null, 10)['items'];
-        self::assertSame([['name' => 'cat.png', 'mime' => 'image/png', 'size' => 1234, 'file' => 'ws:f1']], $items[0]['files']);
-        self::assertSame([['name' => 'report.pdf', 'mime' => null, 'size' => 5, 'file' => 'm2']], $items[1]['files']);
+        self::assertSame([['name' => 'cat.png', 'mime' => 'image/png', 'size' => 1234, 'file' => 'ws:f1', 'kind' => 'photo']], $items[0]['files']);
+        self::assertSame([['name' => 'report.pdf', 'mime' => null, 'size' => 5, 'file' => 'm2', 'kind' => 'document']], $items[1]['files']);
         self::assertSame('Отчёт', $items[1]['text']);
         self::assertStringNotContainsString('MTIzNDU', json_encode($items, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * spec: brief/client-app.md#голос-в-клиентском-приложении — a voice keeps its kind and duration, what it said comes
+     * later from the transcript event; a voice of the agent is a voice too
+     */
+    public function testAVoiceKeepsItsDurationAndLaterWhatItSaid(): void {
+        $this->history->heard(self::heard('ws:c1', 'c1', '', [new Attachment(AttachmentKind::Voice, 'ws:u1', 'voice.webm', 'audio/webm', 4, 7)]));
+        $this->history->sent('ws:c1', ['type' => 'file', 'id' => 'm2', 'kind' => 'voice', 'name' => 'speech.ogg', 'caption' => null, 'content_base64' => base64_encode('OggS')]);
+
+        $files = $this->history->page('ws:c1', null, 10)['items'][0]['files'];
+        self::assertSame(['voice', 7], [$files[0]['kind'], $files[0]['duration'] ?? null]);
+        self::assertArrayHasKey('transcript', $files[0], 'not recognised yet');
+        self::assertSame(['transcript' => null], array_intersect_key($files[0], ['transcript' => true]));
+
+        $this->history->sent('ws:c1', ['type' => 'transcript', 'message' => 'c1', 'file' => 'ws:u1', 'text' => 'привет', 'seq' => 3]);
+
+        $items = $this->history->page('ws:c1', null, 10)['items'];
+        self::assertSame('привет', $items[0]['files'][0]['transcript'] ?? null);
+        self::assertSame('voice', $items[1]['files'][0]['kind']);
+        self::assertCount(2, $items, 'a transcript is not a message of its own');
+    }
+
+    /** spec: brief/client-app.md#голос-в-клиентском-приложении — a file kept before files had kinds gets one by its type */
+    public function testAFileKeptWithoutAKindGetsOneByItsType(): void {
+        self::assertSame('audio', \OpenCCK\Domain\Messenger\AppMessage::file(['name' => 'a.ogg', 'mime' => 'audio/ogg', 'size' => 1, 'file' => 'ws:f1'])['kind'] ?? null);
+        self::assertSame('document', \OpenCCK\Domain\Messenger\AppMessage::file(['name' => 'a', 'kind' => 'unknown'])['kind'] ?? null);
+        self::assertNull(\OpenCCK\Domain\Messenger\AppMessage::file(['mime' => 'audio/ogg']));
     }
 
     public function testTheEndOfAStreamIsTheBotMessageAndTheRestOfTheStreamIsNot(): void {

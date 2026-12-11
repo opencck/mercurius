@@ -31,6 +31,7 @@ use Psr\Log\LoggerInterface;
  * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a place of Telegram or Slack is a chat here too (AppPlaces)
  * spec: brief/client-app.md#отметки-чатов — `chats.read`, `chats.pin`, unread counts in `chats.list` (AppChatMarks)
  * spec: brief/client-app.md#страница-проекта — `projects.get`, `projects.files` (AppProjects); `chat.info` (AppChatInfo)
+ * spec: brief/client-app.md#голос-в-клиентском-приложении — a recorded voice in `files.upload`, the feature `voice`
  * ref: references/hermes-agent/tui_gateway/contracts/events.py@e96221f:L49-L61 (gateway.ready) — the first answer
  *      names the capabilities and the replay epoch; here the client asks for it with `app.hello`, a device key lets it
  *      in, and the member and the rights are checked on every call (docs/notes/hermes-agent-ui.md, section 2)
@@ -116,6 +117,18 @@ final class AppProtocol {
     /** spec: brief/client-app.md#сведения-для-шапки-чата — the project, model, effort and spend of a chat */
     public function useInfo(AppChatInfo $info): void {
         $this->info = $info;
+    }
+
+    /** @var (Closure(): bool)|null whether speech of a voice message is recognised now */
+    private ?Closure $speech = null;
+
+    /**
+     * spec: brief/client-app.md#голос-в-клиентском-приложении — the whisper service answers or a speech model is set
+     *
+     * @param Closure(): bool $speech
+     */
+    public function useSpeech(Closure $speech): void {
+        $this->speech = $speech;
     }
 
     private ?AppDevices $appDevices = null;
@@ -340,6 +353,8 @@ final class AppProtocol {
                 $this->projectPages !== null ? 'project' : null,
                 $this->info !== null ? 'info' : null,
                 $this->manageReads !== null ? 'manage' : null,
+                // spec: brief/client-app.md#голос-в-клиентском-приложении — without recognition there is no record button
+                $this->speech !== null && ($this->speech)() ? 'voice' : null,
             ])),
         ];
     }
@@ -682,7 +697,7 @@ final class AppProtocol {
      * file inline; anything else a client puts there is not passed on.
      *
      * @param list<mixed> $given
-     * @return array{list<array<string, string>>, list<string>} the files of the frame and the uploads they name
+     * @return array{list<array<string, bool|int|string>>, list<string>} the files of the frame and the uploads they name
      */
     private function attached(Member $m, string $chat, array $given): array {
         $files = [];
@@ -697,7 +712,8 @@ final class AppProtocol {
                 if (!is_string($upload) || $this->files === null || ($id = $this->files->claim($upload, $m->id, $chat)) === null) {
                     throw new RpcError('files: not an upload of this member and chat', self::INVALID_PARAMS);
                 }
-                $files[] = ['file_id' => $id];
+                // spec: brief/client-app.md#голос-в-клиентском-приложении — a recorded voice reaches the agent as a voice message
+                $files[] = ['file_id' => $id] + array_filter($this->files->sound($upload), static fn(bool|int|null $v): bool => $v !== null && $v !== false);
                 $uploads[] = $upload;
                 continue;
             }
@@ -738,9 +754,31 @@ final class AppProtocol {
                 throw new RpcError('mime: type/subtype', self::INVALID_PARAMS);
             }
         }
+        [$voice, $duration] = self::sound($p, $mime);
         // one member cannot spend the memory of all: past their budget of uploads it is a bound, like too many calls
-        $id = $files->expect($m->id, $chat, $name, $mime, $size) ?? throw new RpcError('too many uploads', self::LIMIT);
+        $id = $files->expect($m->id, $chat, $name, $mime, $size, $voice, $duration) ?? throw new RpcError('too many uploads', self::LIMIT);
         return ['file' => $id, 'url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, AppFileTickets::UPLOAD, $id)];
+    }
+
+    /**
+     * Whether an upload is the member's recorded voice and how long a sound plays: only a sound (`audio/*`) is either,
+     * a voice for at most ten minutes.
+     *
+     * spec: brief/client-app.md#голос-в-клиентском-приложении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{bool, ?int}
+     */
+    private static function sound(array $p, ?string $mime): array {
+        $voice = self::bool($p, 'voice', false);
+        $duration = array_key_exists('duration', $p) && $p['duration'] !== null ? self::int($p, 'duration', 1) : null;
+        if ($duration !== null && $duration > WebsocketMessenger::VOICE_SECONDS_MAX) {
+            throw new RpcError(sprintf('duration: 1 to %d seconds', WebsocketMessenger::VOICE_SECONDS_MAX), self::INVALID_PARAMS);
+        }
+        if (($voice || $duration !== null) && ($mime === null || !str_starts_with($mime, 'audio/'))) {
+            throw new RpcError('voice and duration: only with a mime audio/*', self::INVALID_PARAMS);
+        }
+        return [$voice, $duration];
     }
 
     /**

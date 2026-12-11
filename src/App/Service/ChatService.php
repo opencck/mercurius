@@ -96,6 +96,21 @@ final class ChatService implements MessageHandler {
         $this->agentOwnership = $agentOwnership;
     }
 
+    /** @var (\Closure(IncomingMessage, array<string, string>): void)|null where what the member's own voices said goes */
+    private ?\Closure $transcripts = null;
+
+    /**
+     * What the member's own voice in a message said, masked, by file — told once the files are taken in, for a channel
+     * that shows it under the voice (the client app).
+     *
+     * spec: brief/client-app.md#голос-в-клиентском-приложении
+     *
+     * @param \Closure(IncomingMessage, array<string, string>): void $transcripts
+     */
+    public function useTranscripts(\Closure $transcripts): void {
+        $this->transcripts = $transcripts;
+    }
+
     /** @var (\Closure(int, \OpenCCK\Domain\Entity\Member): bool)|null whether a member who is not the owner may see the trace of a run */
     private ?\Closure $runVisible = null;
 
@@ -965,6 +980,14 @@ final class ChatService implements MessageHandler {
             // the spend of the media models is counted on the conversation
             $taken = $intake->intake($member, $this->inContext($member, $policies->forMember($member), $message), $original, new \Amp\TimeoutCancellation(180), $conversationId);
             $outside = $taken->outside ? 'attachments' : null;
+            if ($taken->transcripts !== [] && $this->transcripts !== null) {
+                // what the chat shows must not keep the run from starting
+                try {
+                    ($this->transcripts)($original, $taken->transcripts);
+                } catch (\Throwable $e) {
+                    $this->logger->error('Transcripts not shown', ['chat' => $original->chatId, 'error' => $e->getMessage()]);
+                }
+            }
             $message = self::withText($message, trim($message->text . "\n\n" . $taken->text));
             // the member's own voice is their words: it counts with the text
             $own = $taken->outside ? $own : trim($own . "\n\n" . $taken->text);

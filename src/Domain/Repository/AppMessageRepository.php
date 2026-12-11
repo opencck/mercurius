@@ -26,6 +26,13 @@ interface AppMessageRepository {
 
     public function delete(string $chatId, string $messageId): void;
 
+    /**
+     * What a voice of a message said: kept on the file with that id; an unknown message or file is ignored.
+     *
+     * spec: brief/client-app.md#голос-в-клиентском-приложении
+     */
+    public function transcribed(string $chatId, string $messageId, string $fileId, string $text): void;
+
     /** Drops the whole history of a chat: the chat is deleted. */
     public function forget(string $chatId): void;
 

@@ -477,15 +477,102 @@ final class AppProtocolTest extends TestCase {
         self::assertSame('отчёт.pdf', $this->heard[0]->attachments[0]->fileName);
         $id = $this->heard[0]->attachments[0]->fileId;
         $event = array_values(array_filter($oleg->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'message'))[0] ?? [];
-        self::assertSame([['name' => 'отчёт.pdf', 'mime' => 'application/pdf', 'size' => 4, 'file' => $id]], $event['files'] ?? null);
+        self::assertSame([['name' => 'отчёт.pdf', 'mime' => 'application/pdf', 'size' => 4, 'file' => $id, 'kind' => 'document']], $event['files'] ?? null);
         $items = self::items($this->result($this->oleg, 'chat.history', ['chat' => $shared]));
-        self::assertSame([['name' => 'отчёт.pdf', 'mime' => 'application/pdf', 'size' => 4, 'file' => $id]], $items[0]['files'] ?? null, 'the history names the file');
+        self::assertSame([['name' => 'отчёт.pdf', 'mime' => 'application/pdf', 'size' => 4, 'file' => $id, 'kind' => 'document']], $items[0]['files'] ?? null, 'the history names the file');
 
         $entry = $this->tickets->take(self::ticket($this->result($this->oleg, 'files.get', ['chat' => $shared, 'file' => $id])['url'] ?? null), \OpenCCK\App\Api\AppFileTickets::DOWNLOAD);
         self::assertSame([1, $this->oleg->id, $shared, $id], [$entry['device'] ?? null, $entry['member'] ?? null, $entry['chat'] ?? null, $entry['file'] ?? null]);
         self::assertSame('%PDF', $this->files->get($shared, $id)['bytes'] ?? null);
 
         self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'again', 'clientId' => 'f2', 'files' => [['file' => $upload['file']]]])[0], 'an upload goes once');
+    }
+
+    /**
+     * spec: brief/client-app.md#голос-в-клиентском-приложении — a recorded voice is uploaded as a voice with its duration,
+     * reaches the agent as the member's voice message, and the chat, the history and the other devices see its kind
+     */
+    public function testAVoiceIsUploadedAsAVoiceMessage(): void {
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $this->call($this->oleg, 'chats.join', ['chat' => $shared]);
+        $oleg = $this->connect($this->oleg);
+
+        $upload = $this->result($this->vera, 'files.upload', ['chat' => $shared, 'name' => 'voice.webm', 'size' => 4, 'mime' => 'audio/webm', 'voice' => true, 'duration' => 7]);
+        $this->put($upload['url'] ?? null, 'OPUS');
+        $this->call($this->vera, 'chat.submit', ['chat' => $shared, 'text' => '', 'clientId' => 'v1', 'files' => [['file' => $upload['file']]]]);
+
+        $voice = $this->heard[0]->attachments[0];
+        self::assertSame([\Mercurius\Messenger\AttachmentKind::Voice, 7, false], [$voice->kind, $voice->duration, $voice->forwarded]);
+        $expected = [['name' => 'voice.webm', 'mime' => 'audio/webm', 'size' => 4, 'file' => $voice->fileId, 'kind' => 'voice', 'duration' => 7, 'transcript' => null]];
+        $event = array_values(array_filter($oleg->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'message'))[0] ?? [];
+        self::assertSame($expected, $event['files'] ?? null);
+        self::assertSame($expected, self::items($this->result($this->oleg, 'chat.history', ['chat' => $shared]))[0]['files'] ?? null);
+
+        // what it said comes later, as an event of the chat, and stays in the history
+        $this->messenger->transcribed($shared, $this->heard[0]->messageId, $voice->fileId, 'привет');
+        $said = end($oleg->frames);
+        self::assertIsArray($said);
+        self::assertSame(['transcript', $this->heard[0]->messageId, $voice->fileId, 'привет'], [$said['type'] ?? null, $said['message'] ?? null, $said['file'] ?? null, $said['text'] ?? null]);
+        self::assertSame('transcript', AppProtocol::event($said)['type']);
+        self::assertSame('привет', self::firstFile(self::items($this->result($this->oleg, 'chat.history', ['chat' => $shared]))[0])['transcript'] ?? null);
+    }
+
+    /** spec: brief/client-app.md#голос-в-клиентском-приложении — only a sound is a voice, for at most ten minutes */
+    public function testAVoiceUploadNeedsASoundAndAPlainDuration(): void {
+        $own = 'ws:p' . $this->vera->id;
+        foreach ([
+            ['voice' => true],
+            ['voice' => true, 'mime' => 'image/png'],
+            ['voice' => 'yes', 'mime' => 'audio/ogg'],
+            ['voice' => true, 'mime' => 'audio/ogg', 'duration' => 0],
+            ['voice' => true, 'mime' => 'audio/ogg', 'duration' => 601],
+            ['voice' => true, 'mime' => 'audio/ogg', 'duration' => '7'],
+            ['mime' => 'application/pdf', 'duration' => 7],
+        ] as $params) {
+            self::assertSame(-32602, $this->refusal($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a', 'size' => 1] + $params)[0], (string) json_encode($params));
+        }
+        self::assertIsArray($this->call($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a.ogg', 'size' => 1, 'mime' => 'audio/ogg', 'voice' => true, 'duration' => 600]));
+        self::assertIsArray($this->call($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a.ogg', 'size' => 1, 'mime' => 'audio/ogg', 'voice' => false]));
+    }
+
+    /** spec: brief/client-app.md#голос-в-клиентском-приложении — the record button shows only while speech can be recognised */
+    public function testHelloNamesVoiceWhileSpeechIsRecognised(): void {
+        $speech = false;
+        $this->protocol->useSpeech(static function () use (&$speech): bool {
+            return $speech;
+        });
+        self::assertNotContains('voice', $this->features());
+        $speech = true;
+        self::assertContains('voice', $this->features());
+    }
+
+    /** spec: brief/client-app.md#голос-в-клиентском-приложении — a voice of the agent comes as a voice, a sound as audio */
+    public function testAFileOfTheAgentNamesItsKindInTheEvent(): void {
+        $own = 'ws:p' . $this->vera->id;
+        $this->messenger->sendMedia($own, \Mercurius\Messenger\MediaKind::Voice, 'speech.ogg', 'OggS');
+        $this->messenger->sendFile($own, 'song.mp3', 'ID3');
+
+        $kinds = array_map(static fn(array $i): mixed => self::firstFile($i)['kind'] ?? null, self::items($this->result($this->vera, 'chat.history', ['chat' => $own])));
+        self::assertSame(['voice', 'audio'], $kinds);
+    }
+
+    /** @return array<array-key, mixed> */
+    private function features(): array {
+        $features = $this->result($this->vera, 'app.hello')['features'] ?? null;
+        self::assertIsArray($features);
+        return $features;
+    }
+
+    /**
+     * @param array<array-key, mixed> $item an item of a page of the history
+     * @return array<array-key, mixed>
+     */
+    private static function firstFile(array $item): array {
+        $files = $item['files'] ?? null;
+        self::assertIsArray($files);
+        $first = $files[0] ?? null;
+        self::assertIsArray($first);
+        return $first;
     }
 
     public function testAFileSentInlineIsKeptForDownloadToo(): void {

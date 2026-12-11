@@ -11,8 +11,13 @@ namespace OpenCCK\App\Agent\Media;
  * spec: brief/internet.md#приём
  */
 final class IntakeResult {
+    /**
+     * @param array<string, string> $transcripts what the member's own voice said, masked, by the id of its file: a
+     *        client app shows it under the voice (spec: brief/client-app.md#голос-в-клиентском-приложении)
+     */
     public function __construct(
         public readonly string $text,
         public readonly bool $outside,
+        public readonly array $transcripts = [],
     ) {}
 }

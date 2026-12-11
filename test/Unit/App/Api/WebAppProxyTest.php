@@ -51,6 +51,15 @@ final class WebAppProxyTest extends TestCase {
         self::assertStringContainsString("media-src 'self' blob:;", $headers['content-security-policy']);
         self::assertSame('nosniff', $headers['x-content-type-options']);
         self::assertArrayNotHasKey('x-frame-options', $headers);
+        // spec: brief/client-app.md#голос-в-клиентском-приложении — the page may record a voice, nothing more of the device
+        self::assertSame('microphone=(self), camera=(), geolocation=()', $headers['permissions-policy']);
+    }
+
+    public function testTheServiceCannotWidenThePermissions(): void {
+        [, $headers] = $this->proxy([200, ['content-type' => 'text/html', 'permissions-policy' => 'camera=*'], 'x'])->get('/', []) ?? [0, [], ''];
+        self::assertSame('microphone=(self), camera=(), geolocation=()', $headers['permissions-policy']);
+        [, $missing] = $this->proxy()->get('/nope', []) ?? [0, [], ''];
+        self::assertSame('microphone=(self), camera=(), geolocation=()', $missing['permissions-policy']);
     }
 
     public function testTheServiceWorkerIsNeverCached(): void {

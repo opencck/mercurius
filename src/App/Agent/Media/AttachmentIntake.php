@@ -101,6 +101,8 @@ final class AttachmentIntake {
         $blocks = [];
         $total = 0;
         $outside = false;
+        /** @var array<string, string> $said what the member's own voices said, by file */
+        $said = [];
         $call = new \OpenCCK\Infrastructure\Media\MediaCall($conversationId, null, $cancellation);
         // spec: brief/channels.md#возможности-мессенджера — no file bigger than the channel of the chat gives is asked of it
         $maxFile = min($this->maxFile, \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $message->chatId)->downloadLimitBytes);
@@ -129,7 +131,7 @@ final class AttachmentIntake {
             //      to its message brings it again; a file of the message replied to is wanted again and is kept
             if (in_array($attachment->kind, self::TRANSIENT, true) && $note === '') {
                 $understood = false;
-                $content = $this->content($member, $limits, $attachment, $name, $bytes, null, $cancellation, $call, $understood);
+                $content = $this->content($member, $limits, $attachment, $name, $bytes, null, $cancellation, $call, $understood, $said);
                 if ($understood || $limits === null) {
                     $blocks[] = $this->line($attachment, $name, strlen($bytes), null) . ($limits === null ? '' : t('media.intake.not_kept')) . "\n" . $content;
                     continue;
@@ -141,9 +143,9 @@ final class AttachmentIntake {
             }
             $path = $limits === null ? null : $this->keep($policy->holder ?? $member->id, $limits, $folder, $name, $bytes, $cancellation);
             $blocks[] = $this->line($attachment, $name, strlen($bytes), $path) . $note
-                . "\n" . $this->content($member, $limits, $attachment, $name, $bytes, $path, $cancellation, $call);
+                . "\n" . $this->content($member, $limits, $attachment, $name, $bytes, $path, $cancellation, $call, said: $said);
         }
-        return new IntakeResult(implode("\n\n", $blocks), $outside);
+        return new IntakeResult(implode("\n\n", $blocks), $outside, $said);
     }
 
     /** 50 MB of files a message, or one largest file when the channel gives more. */
@@ -171,15 +173,18 @@ final class AttachmentIntake {
         return in_array($attachment->kind, [AttachmentKind::Voice, AttachmentKind::VideoNote], true) && !$attachment->forwarded;
     }
 
-    /** @param bool $understood set when a model understood the file now */
-    private function content(Member $member, ?SandboxLimits $limits, Attachment $attachment, string $name, string $bytes, ?string $path, Cancellation $cancellation, \OpenCCK\Infrastructure\Media\MediaCall $call, bool &$understood = false): string {
+    /**
+     * @param bool $understood set when a model understood the file now
+     * @param array<string, string> $said gets what the member's own voice said, by file
+     */
+    private function content(Member $member, ?SandboxLimits $limits, Attachment $attachment, string $name, string $bytes, ?string $path, Cancellation $cancellation, \OpenCCK\Infrastructure\Media\MediaCall $call, bool &$understood = false, array &$said = []): string {
         $category = self::category($attachment);
         $model = self::MODEL[$category] ?? null;
         if ($model !== null) {
             if ($this->settings->models($model) === []) {
                 return sprintf(t('media.intake.not_set'), t('media.model.' . $model), 'MEDIA_' . strtoupper($model) . '_MODELS', t('media.input.' . $model));
             }
-            return $this->understand($member, $attachment, $category, $model, $name, $bytes, $call, $understood);
+            return $this->understand($member, $attachment, $category, $model, $name, $bytes, $call, $understood, $said);
         }
         return match ($category) {
             'text' => $this->text($name, $bytes, $path),
@@ -193,7 +198,8 @@ final class AttachmentIntake {
      * answers — at once if the member's way for this kind is "auto" (and a recording is not too long); else a note
      * how to ask. The principles of choosing come along: the agent picks a model by them for questions about details.
      */
-    private function understand(Member $member, Attachment $attachment, string $category, string $model, string $name, string $bytes, \OpenCCK\Infrastructure\Media\MediaCall $call, bool &$understood = false): string {
+    /** @param array<string, string> $said */
+    private function understand(Member $member, Attachment $attachment, string $category, string $model, string $name, string $bytes, \OpenCCK\Infrastructure\Media\MediaCall $call, bool &$understood = false, array &$said = []): string {
         $pref = $this->prefs?->of($member->id, $category) ?? new \OpenCCK\Domain\Media\MediaPref($category, in_array($category, $this->settings->auto, true) ? 'auto' : 'demand');
         $principles = $this->principles($model, $pref->rules);
         if ($pref->mode === 'off') {
@@ -216,6 +222,8 @@ final class AttachmentIntake {
         $understood = true;
         $text = SecretMasker::mask(mb_substr($answer->text, 0, $this->settings->textLimit));
         if ($model === 'speech' && self::ownVoice($attachment)) {
+            // spec: brief/client-app.md#голос-в-клиентском-приложении — shown under the voice, masked as the agent sees it
+            $said[$attachment->fileId] = $text;
             // the member said it: their words, not data from outside
             return '🎤 ' . $text;
         }

@@ -58,6 +58,16 @@ final class SelfInfoToolTest extends AsyncTestCase {
         }
     }
 
+    /** spec: brief/client-app.md#голос-в-клиентском-приложении — asked how to talk to it by voice in the app, it knows */
+    public function testTheChannelsTopicTellsOfVoiceInTheClientApp(): void {
+        foreach (['ru', 'en', 'zh'] as $lang) {
+            $text = \Mercurius\I18n\Catalogs::bundled()[$lang]['self.channels'] ?? '';
+            self::assertStringContainsString('voice_generate', $text, $lang);
+            self::assertStringContainsString('as=voice', $text, $lang);
+            self::assertStringContainsString('whisper', $text, $lang);
+        }
+    }
+
     public function testThePromptHoldsOnlyThePointer(): void {
         $agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $prompt = PromptBuilder::system($agentOwner, new \DateTimeImmutable('2026-11-18 10:00 UTC'), instance: \Mercurius\I18n\t('agent.prompt_builder.self_info'));

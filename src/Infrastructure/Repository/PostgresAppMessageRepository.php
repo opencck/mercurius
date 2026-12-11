@@ -46,6 +46,15 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
         );
     }
 
+    public function transcribed(string $chatId, string $messageId, string $fileId, string $text): void {
+        // the files keep their order; only the one with that id gets the text
+        $this->db->execute(
+            "UPDATE app_messages SET files = COALESCE((SELECT jsonb_agg(CASE WHEN f->>'file' = ? THEN f || jsonb_build_object('transcript', ?::text) ELSE f END ORDER BY o)"
+            . ' FROM jsonb_array_elements(files) WITH ORDINALITY AS t(f, o)), files) WHERE chat_id = ? AND message_id = ?',
+            [$fileId, $text, $chatId, $messageId],
+        );
+    }
+
     public function delete(string $chatId, string $messageId): void {
         $this->db->execute('DELETE FROM app_messages WHERE chat_id = ? AND message_id = ?', [$chatId, $messageId]);
     }
@@ -114,17 +123,9 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
         $files = [];
         /** @var mixed $file */
         foreach (self::json($row, 'files') as $file) {
-            /** @var mixed $name */
-            $name = is_array($file) ? ($file['name'] ?? null) : null;
-            /** @var mixed $mime */
-            $mime = is_array($file) ? ($file['mime'] ?? null) : null;
-            /** @var mixed $size */
-            $size = is_array($file) ? ($file['size'] ?? null) : null;
-            /** @var mixed $id */
-            $id = is_array($file) ? ($file['file'] ?? null) : null;
-            if (is_string($name)) {
-                // rows kept before files had ids read without one
-                $files[] = ['name' => $name, 'mime' => is_string($mime) ? $mime : null, 'size' => is_int($size) ? $size : 0, 'file' => is_string($id) ? $id : null];
+            $kept = AppMessage::file($file);
+            if ($kept !== null) {
+                $files[] = $kept;
             }
         }
         return new AppMessage(

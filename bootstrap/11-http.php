@@ -462,6 +462,18 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appPlaces,
 );
 $appProtocol->useSettings($settingsService->list(...));
+// spec: brief/client-app.md#голос-в-клиентском-приложении — the record button while speech is recognised: the whisper
+//      service answers or a speech model is set, as for a voice of Telegram
+$appProtocol->useSpeech(static fn(): bool => $mediaSettings->models('speech') !== []);
+// what the member's own voice in a chat of the messenger ws said comes to the chat as its event and into the history
+$chat->useTranscripts(static function (\Mercurius\Messenger\IncomingMessage $m, array $said) use ($wsMessenger): void {
+    if ($m->messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME) {
+        return;
+    }
+    foreach ($said as $file => $text) {
+        $wsMessenger->transcribed($m->chatId, $m->messageId, $file, $text);
+    }
+});
 // spec: brief/client-app.md#отметки-чатов — read and pinned chats, unread counts of the list in one query each
 $appProtocol->useMarks(new \OpenCCK\App\Api\AppChatMarks(
     new \OpenCCK\Infrastructure\Repository\PostgresAppChatMarkRepository($db),

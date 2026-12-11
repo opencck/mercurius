@@ -37,6 +37,8 @@ final class AppHistory {
     private const BUTTONS_IN_ROW = 20;
     private const BUTTON_TEXT = 256;
     private const BUTTON_DATA = 256;
+    /** the longest text of what a voice said, in characters: as the messenger ws sends it */
+    private const TRANSCRIPT_MAX = \Mercurius\Messenger\Websocket\WebsocketMessenger::TRANSCRIPT_MAX;
 
     public function __construct(
         private readonly AppMessageRepository $messages,
@@ -52,7 +54,15 @@ final class AppHistory {
     public function heard(IncomingMessage $message): void {
         $files = [];
         foreach (array_slice($message->attachments, 0, AppMessage::FILES_MAX) as $file) {
-            $files[] = ['name' => self::name($file->fileName), 'mime' => $file->mimeType === null ? null : mb_substr($file->mimeType, 0, 128), 'size' => max(0, $file->size ?? 0), 'file' => $file->fileId];
+            $kept = ['name' => self::name($file->fileName), 'mime' => $file->mimeType === null ? null : mb_substr($file->mimeType, 0, 128), 'size' => max(0, $file->size ?? 0), 'file' => $file->fileId, 'kind' => $file->kind->value];
+            if ($file->duration !== null) {
+                $kept['duration'] = $file->duration;
+            }
+            if ($file->kind === \Mercurius\Messenger\AttachmentKind::Voice) {
+                // spec: brief/client-app.md#голос-в-клиентском-приложении — what it said comes later (transcript)
+                $kept['transcript'] = null;
+            }
+            $files[] = $kept;
         }
         $member = preg_match('/^p([1-9][0-9]{0,17})$/D', $message->userId, $m) === 1 ? (int) $m[1] : null;
         $this->add(new AppMessage(
@@ -86,13 +96,29 @@ final class AppHistory {
                 return;
             case 'file':
                 if ($id !== null) {
+                    $kind = self::str($frame, 'kind');
                     $this->bot($chatId, $id, self::str($frame, 'caption') ?? '', null, [], [[
                         'name' => self::name(self::str($frame, 'name') ?? 'file'),
                         'mime' => null,
                         'size' => self::decodedSize(self::str($frame, 'content_base64') ?? ''),
                         // the client asks files.get by it
                         'file' => $id,
+                        // spec: brief/client-app.md#голос-в-клиентском-приложении — a voice of the agent shows as a voice
+                        'kind' => $kind !== null && in_array($kind, AppMessage::KINDS, true) ? $kind : 'document',
                     ]]);
+                }
+                return;
+            case 'transcript':
+                // spec: brief/client-app.md#голос-в-клиентском-приложении — what a voice of a member's message said
+                $message = self::str($frame, 'message');
+                $file = self::str($frame, 'file');
+                $text = self::str($frame, 'text');
+                if ($message !== null && $file !== null && $text !== null) {
+                    try {
+                        $this->messages->transcribed($chatId, $message, $file, mb_substr($text, 0, self::TRANSCRIPT_MAX));
+                    } catch (\Throwable $e) {
+                        $this->logger?->error('App history not kept', ['chat' => $chatId, 'message' => $message, 'error' => $e->getMessage()]);
+                    }
                 }
                 return;
             case 'stream.stop':
@@ -142,7 +168,7 @@ final class AppHistory {
      * A page of the history: the newest messages older than the row `$before`, oldest first; `next` — the cursor of
      * the page before it, null when there is none.
      *
-     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string}>, at: string, editedAt: ?string}>, next: ?int}
+     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string}>, next: ?int}
      */
     public function page(string $chatId, ?int $before, int $limit): array {
         $limit = max(1, min(self::PAGE_MAX, $limit));
@@ -181,7 +207,7 @@ final class AppHistory {
 
     /**
      * @param list<list<array{text: string, data: string}>> $buttons
-     * @param list<array{name: string, mime: ?string, size: int, file: ?string}> $files
+     * @param list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}> $files
      */
     private function bot(string $chatId, string $messageId, string $text, ?string $replyTo, array $buttons, array $files): void {
         $this->add(new AppMessage(0, $chatId, $messageId, AppMessage::BOT, null, self::name($this->agentName), self::text($text), $replyTo, $buttons, $files, new DateTimeImmutable()));
