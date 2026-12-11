@@ -156,9 +156,10 @@ final class MachineCardsTest extends TestCase {
         $this->cards->enrolled($device);
         $this->cards->enrolled($this->machine(Machine::ACTIVE));
 
-        $texts = array_map(static fn(array $e): string => (string) $e[2], array_values(array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send')));
+        $texts = array_map(static fn(array $e): string => $e[2], array_values(array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send')));
         self::assertStringStartsWith(explode(':', t('device.connected'))[0], $texts[0] ?? '');
-        self::assertStringStartsWith(explode(':', t('machine.connected'))[0], $texts[array_key_last($texts)] ?? '');
+        $last = end($texts);
+        self::assertStringStartsWith(explode(':', t('machine.connected'))[0], $last === false ? '' : $last);
     }
 
     public function testAMachineIsToldOnlyWhereItWasAskedFor(): void {
