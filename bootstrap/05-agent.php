@@ -227,9 +227,15 @@ $mediaPrefs = new \OpenCCK\App\Agent\Media\MediaPrefs(new \OpenCCK\Infrastructur
 $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaPrefsTool($mediaPrefs));
 /** @var \OpenCCK\Infrastructure\Repository\PostgresPeerRepository|null $peerRepository set below */
 $peerRepository = null;
+/** @var (\Closure(int): void)|null $memberLeft ends the connections of a member who is no longer active; set in 11-http */
+$memberLeft = null;
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\MembersTool($members, $policies, static function () use (&$peerRepository): array {
     return $peerRepository?->keys() ?? [];
-}, $agentOwnerPrivateChat));
+}, $agentOwnerPrivateChat, static function (int $member) use (&$memberLeft): void {
+    if ($memberLeft !== null) {
+        ($memberLeft)($member);
+    }
+}));
 $tools->register(new SetModelRoleTool($modelRoles, $providerPauses));
 // spec: brief/models.md#кто-меняет-списки — the agent changes the lists of models at the owner's word
 // spec: brief/models.md#каталог-провайдеров-для-агента — and reads what they are chosen from

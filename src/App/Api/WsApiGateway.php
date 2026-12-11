@@ -140,6 +140,15 @@ final class WsApiGateway {
         }
     }
 
+    /** Closes every connection of a member (no longer active). */
+    public function closeMember(int $memberId): void {
+        foreach ($this->sessions as $session) {
+            if ($session->member->id === $memberId) {
+                $this->end($session);
+            }
+        }
+    }
+
     /** Closes the connections that came with this key. */
     private function closeKey(int $apiKey): void {
         foreach ($this->sessions as $session) {

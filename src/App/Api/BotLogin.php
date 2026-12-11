@@ -116,8 +116,9 @@ final class BotLogin implements CallbackHandler {
             return [503, ['error' => 'unavailable']];
         }
         $this->forgetOld($now);
-        while (count($this->requests) >= self::MAX_LIVE) {
-            $this->drop((string) array_key_first($this->requests));
+        // full: new requests wait, the live ones of other people are not pushed out
+        if (count($this->requests) >= self::MAX_LIVE) {
+            return [503, ['error' => 'busy']];
         }
         $secret = self::random(32);
         $token = self::random(16);
@@ -282,6 +283,12 @@ final class BotLogin implements CallbackHandler {
     /** One decision per request: the state leaves "waiting" before anything that may suspend. */
     private function decide(string $hash, ?int $number, int $now): string {
         $request = $this->requests[$hash];
+        // a paused member decides nothing: cards opened before the pause are refused too, so a batch of forwarded
+        // links is not a batch of guesses
+        if ($request['member'] !== null && ($this->paused[$request['member']] ?? 0) > $now) {
+            $this->requests[$hash]['state'] = 'refused';
+            return t('login.paused');
+        }
         $right = $number !== null && $number === $request['digits'];
         $this->requests[$hash]['state'] = $right ? 'deciding' : 'refused';
         if ($right) {
@@ -303,6 +310,11 @@ final class BotLogin implements CallbackHandler {
         }
         unset($this->paused[$member]);
         $this->paused[$member] = $now + self::PAUSE;
+        foreach ($this->requests as $hash => $other) {
+            if ($other['member'] === $member && $other['state'] === 'waiting') {
+                $this->requests[$hash]['state'] = 'refused';
+            }
+        }
         foreach ($this->paused as $held => $until) {
             if ($until > $now && count($this->paused) <= self::MAX_PAUSED) {
                 break;

@@ -220,10 +220,12 @@ final class BotLoginTest extends TestCase {
         self::assertSame(429, $this->login->start(json_encode(['key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR), '203.0.113.9')[0]);
 
         $first = $this->start('198.51.100.0');
-        for ($i = 1; $i <= BotLogin::MAX_LIVE; $i++) {
-            $this->start('198.51.100.' . $i);
+        // ten from the address above and this one are live already; filled from more addresses (each paced by itself)
+        for ($i = 12; $i <= BotLogin::MAX_LIVE; $i++) {
+            $this->start('2001:db8:' . dechex(intdiv($i, 9)) . '::' . ($i % 9 + 1));
         }
-        self::assertSame(['state' => 'expired'], $this->poll($first['request']), 'the oldest request is dropped');
+        self::assertSame(503, $this->login->start(json_encode(['key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR), '192.0.2.200')[0], 'full: a new request waits');
+        self::assertSame(['state' => 'waiting'], $this->poll($first['request'], '198.51.100.0'), 'the live requests of others are not pushed out');
     }
 
     public function testPollsArePacedByAddress(): void {
@@ -277,6 +279,22 @@ final class BotLoginTest extends TestCase {
         $later = $this->start('198.51.100.8');
         $this->open($later['link']);
         self::assertCount(6, $this->buttons(), 'the pause is over');
+    }
+
+    public function testCardsOpenedBeforeAWrongPickAreRefusedToo(): void {
+        $this->member();
+        // several forwarded links opened at once: one wrong pick must not leave the others to guess on
+        $first = $this->start('198.51.100.1');
+        $second = $this->start('198.51.100.2');
+        $this->open($first['link']);
+        $firstCard = $this->buttons();
+        $this->open($second['link']);
+        $secondCard = $this->buttons();
+        $wrong = array_values(array_filter($firstCard, static fn(string $d): bool => !str_ends_with($d, ':' . $first['digits']) && !str_ends_with($d, ':x')));
+        $this->press($wrong[0]);
+        $right = array_values(array_filter($secondCard, static fn(string $d): bool => str_ends_with($d, ':' . $second['digits'])));
+        $this->press($right[0]);
+        self::assertSame(['state' => 'refused'], $this->poll($second['request'], '198.51.100.2'), 'the other card was refused with the pause');
     }
 
     public function testNoPausesSignInToo(): void {

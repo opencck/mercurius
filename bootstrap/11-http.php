@@ -398,6 +398,15 @@ $wsApiGateway = new \OpenCCK\App\Api\WsApiGateway($wsMessenger, $wsApiKeys, stat
 $wsApiSocket = new \OpenCCK\Infrastructure\API\Handler\WsApiSocketHandler($wsApiGateway);
 // spec: brief/connections.md#клиент-как-мессенджер-и-устройство — desktop clients of /connect/ws ride the same gateway
 $deviceChat->useGateway($wsApiGateway);
+// a member who is no longer active: their WebSocket API connections and app devices end at once (MembersTool)
+$memberLeft = static function (int $member) use ($wsApiGateway, $machineRepository, $machineHub): void {
+    $wsApiGateway->closeMember($member);
+    foreach ($machineRepository->live() as $device) {
+        if ($device->memberId === $member && $device->type === \OpenCCK\Domain\Machine\Machine::TYPE_CHAT) {
+            $machineHub->close($device->id);
+        }
+    }
+};
 // spec: brief/client-app.md#устройство-протокола — chats, history and events of the client app over /connect/ws
 $appChatRepository = new \OpenCCK\Infrastructure\Repository\PostgresAppChatRepository($db);
 $appChats = new \OpenCCK\App\Api\AppChats($appChatRepository, $projectRepository, $groupRepository, $members, $logger);
@@ -410,7 +419,7 @@ $wsMessenger->useAudience($appChats->audience(...));
 $wsMessenger->useKinds($appChats->kind(...));
 // spec: brief/client-app.md#файлы-клиентского-приложения — the files of the chats, for download with a one-time ticket
 $appFiles = new \OpenCCK\App\Api\AppFiles();
-$appFileTickets = new \OpenCCK\App\Api\AppFileTickets();
+$appFileTickets = new \OpenCCK\App\Api\AppFileTickets(null, static fn(int $device): bool => $machineRepository->byId($device)?->status === \OpenCCK\Domain\Machine\Machine::ACTIVE);
 $wsMessenger->useRecorder(static function (string $chat, array $frame) use ($appHistory, $appFiles): void {
     // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the history of a place of another messenger is its feed
     if (!str_starts_with($chat, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX)) {

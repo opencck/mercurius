@@ -127,6 +127,10 @@ final class AppChatsTest extends TestCase {
         $this->service->join($this->vera, $chat->id);
         self::assertTrue($this->service->canWrite($this->vera, $chat->place()));
         self::assertSame(['ws:p' . $this->roman->id, 'ws:p' . $this->vera->id], $this->service->audience($chat->place()));
+        // a member who is no longer active hears nothing of the chat
+        $this->members->setRole($this->vera->id, \OpenCCK\Domain\Entity\Role::reader(), \OpenCCK\Domain\Entity\MemberStatus::Rejected);
+        self::assertSame(['ws:p' . $this->roman->id], $this->service->audience($chat->place()));
+        $this->members->setRole($this->vera->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
 
         // the refusal is logged with the member and the chat, never the title
         $notice = array_values(array_filter($this->log->records, static fn(array $r): bool => $r['level'] === LogLevel::NOTICE));

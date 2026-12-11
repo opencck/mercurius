@@ -41,6 +41,22 @@ final class MembersToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'decide', 'id' => $roman->id, 'role' => 'admin'], new ToolContext(1, 2, $roman, new NullCancellation()))->isError, 'only the owner decides');
     }
 
+    public function testAMemberWhoIsNoLongerActiveIsCutOff(): void {
+        $members = new InMemoryMemberRepository();
+        $agentOwner = $members->ensureAgentOwner('telegram', '42', 'Сергей Иванов');
+        $roman = $members->createVisitor('telegram', '529769761', 'Roman');
+        /** @var \ArrayObject<int, int> $left */
+        $left = new \ArrayObject();
+        $tool = new MembersTool($members, new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120)), left: static function (int $id) use ($left): void {
+            $left->append($id);
+        });
+        $context = new ToolContext(1, 1, $agentOwner, new NullCancellation());
+        $tool->execute(['action' => 'decide', 'id' => $roman->id, 'role' => 'user'], $context);
+        self::assertSame([], $left->getArrayCopy(), 'an active member keeps the connections');
+        $tool->execute(['action' => 'decide', 'id' => $roman->id, 'role' => 'rejected'], $context);
+        self::assertSame([$roman->id], $left->getArrayCopy(), 'the open connections of a rejected member end');
+    }
+
     public function testOwnRolesAreGivenAndAHolderOfThePowerGivesNoMoreThanTheirOwn(): void {
         // spec: brief/members.md#свои-роли
         Role::define('trader', 'Трейдер', 15, [Permission::Tools]);

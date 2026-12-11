@@ -132,6 +132,13 @@ final class MiniAppEntranceTest extends TestCase {
             $statuses[] = $entrance->handle($body, '198.51.100.9')[0];
         }
         self::assertContains(429, $statuses);
+        // new IPv6 addresses of one /64 are one address
+        $statuses = [];
+        for ($i = 0; $i < 12; $i++) {
+            $body = json_encode(['init_data' => self::sign(['auth_date' => (string) self::SIGNED_AT, 'query_id' => 'v' . $i, 'user' => '{"id":1,"first_name":"x"}']), 'key' => DeviceKey::generate()->publicKey], JSON_THROW_ON_ERROR);
+            $statuses[] = $entrance->handle($body, '2001:db8:1:2::' . dechex($i + 1))[0];
+        }
+        self::assertContains(429, $statuses);
     }
 
     public function testABrokenKeyOrBodyIsRefused(): void {

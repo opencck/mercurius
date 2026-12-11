@@ -59,6 +59,8 @@ final class MembersTool implements Tool, GrantKeyed {
         private readonly ?\Closure $keys = null,
         /** @var (\Closure(int): bool)|null whether a conversation is the owner's private chat; null — not checked */
         private readonly ?\Closure $privateChat = null,
+        /** @var (\Closure(int): void)|null a member is no longer active: their open connections end */
+        private readonly ?\Closure $left = null,
     ) {}
 
     /**
@@ -177,6 +179,11 @@ final class MembersTool implements Tool, GrantKeyed {
         }
         // spec: brief/members.md#политика-проекта — a new role may take rights the member's projects use
         $this->policies->changed();
+        // spec: brief/client-app.md#протокол-клиентского-приложения — a member who is no longer active hears nothing more:
+        //       the app keeps pushing to an open connection otherwise
+        if ($decided->status !== \OpenCCK\Domain\Entity\MemberStatus::Active && $this->left !== null) {
+            ($this->left)($decided->id);
+        }
         return ToolResult::ok(sprintf(t('tool.members.decided'), $decided->id, $decided->displayName ?? '', $decided->role->value, $decided->status->value));
     }
 

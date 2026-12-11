@@ -98,8 +98,9 @@ final class TelegramOidc {
             return [400, ['error' => 'bad_key'], null];
         }
         $this->forgetOld($now);
-        while (count($this->states) >= self::MAX_LIVE) {
-            unset($this->states[(string) array_key_first($this->states)]);
+        // full: a new sign-in waits, the live ones of other people are not pushed out
+        if (count($this->states) >= self::MAX_LIVE) {
+            return [503, ['error' => 'busy'], null];
         }
         $state = self::random(32);
         $verifier = self::random(32);

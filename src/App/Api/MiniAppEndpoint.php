@@ -58,7 +58,8 @@ final class MiniAppEndpoint {
      */
     public function handle(string $body, string $address): array {
         $now = ($this->now)();
-        if (!$this->allowed('a:' . $address, self::PER_ADDRESS, $now)) {
+        // an IPv6 address counts by its /64, as sign-in through the bot and OpenID Connect count it
+        if (!$this->allowed('a:' . LoginLimits::network($address), self::PER_ADDRESS, $now)) {
             return [429, ['error' => 'too_many']];
         }
         if (strlen($body) > self::MAX_BODY) {

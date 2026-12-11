@@ -83,4 +83,14 @@ final class AppFileTicketsTest extends TestCase {
         }
         return $entry;
     }
+
+    public function testARevokedDeviceSpendsNoTicket(): void {
+        $alive = true;
+        $tickets = new AppFileTickets(null, static function (int $device) use (&$alive): bool {
+            return $alive;
+        });
+        $ticket = $tickets->issue(7, 1, 'ws:p1', AppFileTickets::DOWNLOAD, 'f1');
+        $alive = false;
+        self::assertNull($tickets->take($ticket, AppFileTickets::DOWNLOAD));
+    }
 }

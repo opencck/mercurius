@@ -36,8 +36,12 @@ final class AppFileTickets {
     /** @var Closure(): float */
     private readonly Closure $clock;
 
-    /** @param (Closure(): float)|null $clock seconds */
-    public function __construct(?Closure $clock = null) {
+    /**
+     * @param (Closure(): float)|null $clock seconds
+     * @param (Closure(int): bool)|null $deviceAlive whether the device a ticket was issued to is still let in: a
+     *        revoked device spends no ticket it took before
+     */
+    public function __construct(?Closure $clock = null, private readonly ?Closure $deviceAlive = null) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
 
@@ -85,6 +89,9 @@ final class AppFileTickets {
         $entry = $this->tickets[$hash] ?? null;
         unset($this->tickets[$hash]);
         if ($entry === null || $entry['expires'] <= ($this->clock)() || $entry['direction'] !== $direction) {
+            return null;
+        }
+        if ($this->deviceAlive !== null && !($this->deviceAlive)($entry['device'])) {
             return null;
         }
         return $entry;

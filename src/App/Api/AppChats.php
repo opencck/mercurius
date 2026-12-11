@@ -378,6 +378,8 @@ final class AppChats {
             return null;
         }
         $ids = $chat->kind === AppChat::SHARED ? $this->chats->members($chat->id) : [$chat->creatorId];
+        // a member who is no longer active hears nothing of the chat
+        $ids = array_values(array_filter($ids, fn(int $id): bool => $this->members->find($id)?->status === \OpenCCK\Domain\Entity\MemberStatus::Active));
         return array_map(static fn(int $id): string => WebsocketMessenger::PREFIX . 'p' . $id, $ids);
     }
 
