@@ -595,7 +595,7 @@ if (strtolower($webUrl) !== 'off' && $webAppUrl !== '') {
     $webFiles = new \OpenCCK\Infrastructure\API\Handler\WebAppHandler($webAppUrl, $webUrl, new \Amp\Http\Server\RequestHandler\ClosureRequestHandler(
         static fn(): \Amp\Http\Server\Response => new \Amp\Http\Server\Response(404, ['content-type' => 'text/plain; charset=utf-8'], 'not found'),
     ), $logger);
-    foreach (['/{file:index\.html|manifest\.webmanifest|sw\.js|favicon\.ico}', '/assets/{name:[A-Za-z0-9][A-Za-z0-9._-]*}', '/icons/{name:[A-Za-z0-9][A-Za-z0-9._-]*}'] as $webPath) {
+    foreach (['/{file:index\.html|manifest\.webmanifest|sw\.js|favicon\.ico|version\.json}', '/assets/{name:[A-Za-z0-9][A-Za-z0-9._-]*}', '/icons/{name:[A-Za-z0-9][A-Za-z0-9._-]*}'] as $webPath) {
         $routes[] = ['GET', $webPath, $webFiles];
     }
     $webHome = static fn(\Amp\Http\Server\RequestHandler $about): \Amp\Http\Server\RequestHandler => new \OpenCCK\Infrastructure\API\Handler\WebAppHandler($webAppUrl, $webUrl, $about, $logger);

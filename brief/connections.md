@@ -571,7 +571,7 @@ Mini App. Сервис `opencck/mercurius-web` (сабмодуль `services/web
 приложение](client-app.md#носители-и-возможности).
 
 - **Адрес агента открывает приложение.** Ядро отдаёт сервису только файлы приложения: `/`, `/index.html`,
-  `/manifest.webmanifest`, `/sw.js`, `/favicon.ico`, `/assets/*`, `/icons/*` — по строгому
+  `/manifest.webmanifest`, `/sw.js`, `/favicon.ico`, `/version.json`, `/assets/*`, `/icons/*` — по строгому
   выражению, к постоянному адресу `WEB_URL` (по умолчанию `http://web:8080`, `off` — выключено), без переходов, с
   пределами времени и размера (`WebAppProxy`, `WebAppHandler`). От сервиса проходят только тип, длина, `etag`,
   `last-modified`, `cache-control`; заголовки безопасности ставит ядро: CSP `default-src 'self'`, `script-src 'self'`,
