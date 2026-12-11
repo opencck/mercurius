@@ -150,6 +150,17 @@ final class MachineCardsTest extends TestCase {
         self::assertSame(['bot-chat', 'ws:p' . $this->roman->id, '77'], $chats);
     }
 
+    /** A device of the client app is not a machine: its news says device, and does not send one to a connect client. */
+    public function testTheNewsOfADeviceNamesADeviceNotAMachine(): void {
+        $device = $this->machines->add($this->roman->id, null, 'web', Machine::TYPE_CHAT, 'SHA256:' . str_repeat('f', 64), 'key', ['os' => 'web', 'arch' => '', 'host' => 'browser', 'user' => ''], Machine::ACTIVE, 'ws:p2', null);
+        $this->cards->enrolled($device);
+        $this->cards->enrolled($this->machine(Machine::ACTIVE));
+
+        $texts = array_map(static fn(array $e): string => (string) $e[2], array_values(array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send')));
+        self::assertStringStartsWith(explode(':', t('device.connected'))[0], $texts[0] ?? '');
+        self::assertStringStartsWith(explode(':', t('machine.connected'))[0], $texts[array_key_last($texts)] ?? '');
+    }
+
     public function testAMachineIsToldOnlyWhereItWasAskedFor(): void {
         $this->cards->useHome('telegram');
         $this->cards->enrolled($this->machine(Machine::ACTIVE));

@@ -62,6 +62,16 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
     }
 
     /**
+     * The word of the news of a connection: a device of the client app is a device, not a machine, and has no connect
+     * client whose printed key one would compare.
+     *
+     * spec: brief/client-app.md#вход-в-клиентское-приложение
+     */
+    private static function word(Machine $m, string $what): string {
+        return ($m->type === Machine::TYPE_CHAT ? 'device.' : 'machine.') . $what;
+    }
+
+    /**
      * A new machine got in: the chat where it was asked for hears of it. A new device of the client app is also told to
      * all the member's devices of the client app and to the member's messenger, with the button that revokes it: a
      * sign-in someone tricked the member into is seen where the member looks.
@@ -69,7 +79,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
      * spec: brief/client-app.md#вход-в-клиентское-приложение
      */
     public function enrolled(Machine $m): void {
-        $text = sprintf(t($m->status === Machine::PENDING ? 'machine.waits' : 'machine.connected'), self::about($m), $m->fingerprint, $m->id);
+        $text = sprintf(t(self::word($m, $m->status === Machine::PENDING ? 'waits' : 'connected')), self::about($m), $m->fingerprint, $m->id);
         $this->news($m, $text);
         if ($m->type !== Machine::TYPE_CHAT) {
             return;
@@ -125,7 +135,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         }
         if ($match[2] !== 'x') {
             // the chat where the machine was asked for learns the owner's decision
-            $this->news($machine, $match[2] === 'a' ? sprintf(t('machine.connected'), self::about($machine), $machine->fingerprint, $machine->id) : $outcome, $match[2] === 'a');
+            $this->news($machine, $match[2] === 'a' ? sprintf(t(self::word($machine, 'connected')), self::about($machine), $machine->fingerprint, $machine->id) : $outcome, $match[2] === 'a');
         }
         $this->logger->info('Machine decided', ['machine' => $machine->id, 'status' => $status, 'by' => $by]);
     }
