@@ -14,7 +14,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `da512e3` | 2026-12-09 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `607c6c5` | 2026-12-09 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `a2c9413` | 2026-12-09 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `5a72b4a` | 2026-12-11 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `e5fb18d` | 2026-12-11 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `73fa8a2` | 2026-12-09 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `f6145dc` | 2026-12-09 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `ba9971a` | 2026-12-09 | Список дел беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -29,8 +29,8 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
-| [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `248df72` | 2026-12-11 | Общая основа клиентского приложения: управление проектом и агентом, вид «консоль» (плитка `dockview-vue`, сеанс, раскладка на сервере), вид «чат» (боковая панель проектов и чатов, лента, ввод, страница проекта), возможности носителя и подтверждение перехода по ссылке, протокол устройства и приложения (рукопожатие, JSON-RPC, досылка, квитанции, проверка связи), состояние, каркас с языком, темой и видом, безопасный рендер Markdown, компоненты Vue 3 + Nuxt UI, тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
-| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `6133ca2` | 2026-12-11 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI) на общей основе `mercurius-ui`: вход строкой `mdc1.` как устройство типа `chat`, чаты и беседа по протоколу клиентского приложения; ключ и соединение — в главном процессе (ключ через `safeStorage`), страница работает с протоколом через узкий мост |
+| [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `9626b84` | 2026-12-11 | Общая основа клиентского приложения: вход через Telegram (бот с QR, OpenID Connect), работа без сети, управление проектом и агентом, вид «консоль» (плитка `dockview-vue`, сеанс, раскладка на сервере), вид «чат» (боковая панель проектов и чатов, лента, ввод, страница проекта), возможности носителя и подтверждение перехода по ссылке, протокол устройства и приложения (рукопожатие, JSON-RPC, досылка, квитанции, проверка связи), состояние, каркас с языком, темой и видом, безопасный рендер Markdown, компоненты Vue 3 + Nuxt UI, тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
+| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `74e792e` | 2026-12-11 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI) на общей основе `mercurius-ui`: вход строкой `mdc1.` как устройство типа `chat`, чаты и беседа по протоколу клиентского приложения; ключ и соединение — в главном процессе (ключ через `safeStorage`), страница работает с протоколом через узкий мост |
 | [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `8243313` | 2026-12-09 | Клиент машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, обновление и автозапуск; команда `mercurius-connect` |
 
 ## Модули: сервисы, MCP, скиллы
@@ -41,7 +41,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 | Модуль | Каталог | Коммит | Проверено | Профиль | Назначение |
 |--------|---------|--------|-----------|---------|------------|
-| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `5789c89` | 2026-12-11 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA, Telegram Mini App; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
+| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `67c1229` | 2026-12-11 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA (работа без сети), Telegram Mini App без скрипта Telegram, вход через Telegram; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
 | [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `839b8ad` | 2026-12-09 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `5631856` | 2026-12-09 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
 | [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `acd5b43` | 2026-12-09 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
@@ -69,6 +69,20 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-11 — веб-приложение: вход через Telegram, работа без сети, Mini App
+
+- `mercurius-ui` `248df72` → `9626b84`: экран входа через Telegram (`TelegramSignIn`, `QrCode` на `uqr` 0.1.3, MIT;
+  `src/app/login.ts`), хранилище работы без сети (`src/app/offline.ts`), шаг назад и несохранённый ввод
+  (`src/app/guards.ts`), чат из ссылки в `ChatScreen`; по ревью — очередь пишется сразу, старая отправка сама не
+  уходит, чат из ссылки — один раз.
+- `mercurius-web` `5789c89` → `67c1229`: вход через бота и OpenID Connect, хранилище `offline` в IndexedDB, мост
+  Mini App без скрипта Telegram (`src/telegram.ts`), PWA — ярлыки, оболочка версии в кэше (`build/sw.ts`), предложение
+  перезагрузки (`src/update.ts`); по ревью — Mini App только внутри Telegram, аккаунт Telegram устройства, обновление
+  во всех вкладках.
+- `mercurius-desktop` `6133ca2` → `74e792e`: только новая основа; вход через бота и хранилище — с окном и API системы.
+- `mercurius-i18n` `5a72b4a` → `e5fb18d`: `self.channels` (вход в браузере, работа без сети, `startapp`; ключ WebSocket
+  API клиент больше не впускает), строки `doctor` «web login».
 
 ### 2026-12-11 — управление в клиентском приложении
 

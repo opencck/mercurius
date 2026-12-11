@@ -50,6 +50,22 @@ final class DoctorTest extends AsyncTestCase {
         self::assertStringContainsString('⚠️ web: ' . \Mercurius\I18n\t('service.doctor.web_off'), $off);
     }
 
+    public function testTheWebAppNamesTheWaysToSignIn(): void {
+        // spec: brief/client-app.md#вход-в-клиентское-приложение — OpenID Connect only with the secret and https
+        $dir = dirname(__DIR__, 4) . '/migrations';
+        $alive = new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(['http://web:8080/' => [200, [], '<!doctype html>']]), []);
+        $token = '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+        $plain = Doctor::render((new Doctor([], null, $dir, sys_get_temp_dir(), $alive))->run());
+        $bot = Doctor::render((new Doctor(['TELEGRAM_BOT_TOKEN' => $token, 'APP_URL' => 'https://a.example'], null, $dir, sys_get_temp_dir(), $alive))->run());
+        $oidc = Doctor::render((new Doctor(['TELEGRAM_BOT_TOKEN' => $token, 'APP_URL' => 'https://a.example', 'TELEGRAM_LOGIN_CLIENT_SECRET' => 's'], null, $dir, sys_get_temp_dir(), $alive))->run());
+
+        $t = static fn(string $key): string => \Mercurius\I18n\t($key);
+        self::assertStringContainsString('✅ web login: ' . $t('service.doctor.web_login_line') . "\n", $plain . "\n");
+        self::assertStringContainsString($t('service.doctor.web_login_telegram') . '; ' . $t('service.doctor.web_login_no_oidc'), $bot);
+        self::assertStringContainsString($t('service.doctor.web_login_telegram') . '; ' . $t('service.doctor.web_login_oidc'), $oidc);
+    }
+
     public function testTheLocalBotApiIsCheckedByTheBotNotByThePort(): void {
         // spec: brief/channels.md#здоровье-локального-сервера-bot-api — a hung server answers its root page, not getMe
         $token = '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';

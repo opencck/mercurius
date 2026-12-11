@@ -389,6 +389,26 @@ final class Doctor {
         } catch (Throwable) {
             $ok = false;
         }
-        return [$ok ? [self::OK, 'web', t('service.doctor.otvechaet')] : [self::WARN, 'web', t('service.doctor.web_down')]];
+        return $ok ? [[self::OK, 'web', t('service.doctor.otvechaet')], $this->webLogin()] : [[self::WARN, 'web', t('service.doctor.web_down')]];
+    }
+
+    /**
+     * How one signs in to the web app here: the mdc1. line always; with Telegram the Mini App and the link to the bot;
+     * Telegram OpenID Connect only with the secret of BotFather and https — what is missing is named.
+     * spec: brief/client-app.md#вход-в-клиентское-приложение
+     *
+     * @return array{string, string, string}
+     */
+    private function webLogin(): array {
+        $ways = [t('service.doctor.web_login_line')];
+        if (Env::raw($this->env, 'TELEGRAM_BOT_TOKEN') === null) {
+            return [self::OK, 'web login', implode('; ', $ways)];
+        }
+        $ways[] = t('service.doctor.web_login_telegram');
+        $https = str_starts_with(Env::raw($this->env, 'APP_URL') ?? '', 'https://');
+        $ways[] = $https && Env::raw($this->env, 'TELEGRAM_LOGIN_CLIENT_SECRET') !== null
+            ? t('service.doctor.web_login_oidc')
+            : t('service.doctor.web_login_no_oidc');
+        return [self::OK, 'web login', implode('; ', $ways)];
     }
 }
