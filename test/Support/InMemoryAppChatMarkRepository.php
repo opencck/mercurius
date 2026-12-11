@@ -26,6 +26,17 @@ final class InMemoryAppChatMarkRepository implements AppChatMarkRepository {
         $this->evict($memberId, $chat);
     }
 
+    public function seed(int $memberId, array $chats, DateTimeImmutable $at): void {
+        foreach ($chats as $chat) {
+            if (count($this->rows[$memberId] ?? []) >= self::MARKS_MAX) {
+                return;
+            }
+            if (!isset($this->rows[$memberId][$chat])) {
+                $this->rows[$memberId][$chat] = ['readAt' => $at, 'pinned' => false, 'changed' => ++$this->tick];
+            }
+        }
+    }
+
     public function pin(int $memberId, string $chat, bool $pinned): bool {
         $row = $this->rows[$memberId][$chat] ?? ['readAt' => null, 'pinned' => false, 'changed' => 0];
         if ($pinned && !$row['pinned'] && count(array_filter($this->rows[$memberId] ?? [], static fn(array $r): bool => $r['pinned'])) >= self::PINNED_MAX) {

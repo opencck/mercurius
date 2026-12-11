@@ -207,7 +207,7 @@ final class AppProtocol {
                 'app.hello' => $this->hello($m),
                 // spec: brief/client-app.md#устройство-протокола — a browser cannot ping the socket, so it checks the link by a call
                 'app.ping' => [],
-                'chats.list' => $this->list($m, $p),
+                'chats.list' => $this->list($m, $deviceId, $p),
                 'chats.create' => $this->create($m, $deviceId, $p),
                 'chats.rename' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->rename($m, $id, self::string($p, 'title', AppChat::MAX_TITLE * 4, true))),
                 'chats.archive' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->archive($m, $id, self::bool($p, 'archived', true))),
@@ -402,10 +402,13 @@ final class AppProtocol {
     }
 
     /**
+     * The chats the member sees; counted with the pages of the history, since it reads the counts of the whole list.
+     *
      * @param array<array-key, mixed> $p
      * @return array{items: list<array<string, mixed>>}
      */
-    private function list(Member $m, array $p): array {
+    private function list(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $archived = array_key_exists('archived', $p) ? self::bool($p, 'archived', false) : null;
         $items = [];
         foreach ($this->chats->visible($m) as $chat) {

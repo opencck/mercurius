@@ -58,12 +58,14 @@ final class AppProjects {
      */
     public function get(Member $m, int $projectId): array {
         $project = $this->readable($m, $projectId, 'project');
-        $owner = $project->ownerId === null ? null : $this->members->find($project->ownerId);
+        $projectOwner = $project->ownerId === null ? null : $this->members->find($project->ownerId);
         $people = [];
-        foreach (array_slice($this->projects->members($project->id), 0, self::PEOPLE_MAX) as $given) {
-            $found = $this->members->find($given['memberId']);
+        $given = array_slice($this->projects->members($project->id), 0, self::PEOPLE_MAX);
+        $known = $this->members->findMany(array_column($given, 'memberId'));
+        foreach ($given as $access) {
+            $found = $known[$access['memberId']] ?? null;
             if ($found !== null && $found->status === MemberStatus::Active) {
-                $people[] = ['id' => $found->id, 'name' => self::name($found), 'level' => $given['access']];
+                $people[] = ['id' => $found->id, 'name' => self::name($found), 'level' => $access['access']];
             }
         }
         return [
@@ -73,7 +75,7 @@ final class AppProjects {
             'status' => $project->status,
             // as the WebSocket API names it (WsApiLists)
             'access' => $project->ownerId === $m->id ? 'own' : ($m->isAgentOwner() ? 'full' : ($this->projects->memberLevel($project->id, $m->id) ?? 'read')),
-            'owner' => $owner === null ? null : ['id' => $owner->id, 'name' => self::name($owner)],
+            'owner' => $projectOwner === null ? null : ['id' => $projectOwner->id, 'name' => self::name($projectOwner)],
             'members' => $people,
         ];
     }
@@ -108,8 +110,9 @@ final class AppProjects {
         $items = [];
         foreach ($entries as $entry) {
             $name = $entry['path'];
-            // a name that is not one line of text is not shown: it would break the answer or the screen
-            if ($name === '' || str_contains($name, '/') || !mb_check_encoding($name, 'UTF-8') || preg_match('/[\p{Cc}]/u', $name) === 1) {
+            // a name `path` could not address (a slash, a backslash, a control character) or that is not text is not
+            // listed: the client drops the same names
+            if ($name === '' || str_contains($name, '/') || str_contains($name, '\\') || !mb_check_encoding($name, 'UTF-8') || preg_match('/[\p{Cc}]/u', $name) === 1) {
                 continue;
             }
             $modified = $entry['modified'] ?? null;

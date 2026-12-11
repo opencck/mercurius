@@ -41,6 +41,8 @@ use Psr\Log\LoggerInterface;
 final class AppChats {
     /** the projects a member sees, as WsApiLists counts them */
     private const PROJECTS = 200;
+    /** the people of a chat `people()` names, as the card of a project (AppProjects::PEOPLE_MAX) */
+    public const PEOPLE_MAX = 200;
     /** the kind of a place of another messenger in the list of chats */
     public const PLACE = 'place';
     /** the personal chat of a member in the messenger ws */
@@ -246,11 +248,14 @@ final class AppChats {
             $creator = $chat->creatorId;
             $ids = $chat->kind === AppChat::SHARED ? $this->chats->members($chat->id) : [$chat->creatorId];
         }
+        // one query for all of them, at most PEOPLE_MAX — a place lists the people of its whole project
+        $ids = array_slice(array_values(array_unique($ids)), 0, self::PEOPLE_MAX);
+        $found = $this->members->findMany($ids);
         $out = [];
-        foreach (array_values(array_unique($ids)) as $id) {
-            $found = $this->members->find($id);
-            if ($found !== null && $found->status === MemberStatus::Active) {
-                $out[] = ['id' => $found->id, 'name' => $found->displayName ?? ('#' . $found->id), 'creator' => $found->id === $creator];
+        foreach ($ids as $id) {
+            $person = $found[$id] ?? null;
+            if ($person !== null && $person->status === MemberStatus::Active) {
+                $out[] = ['id' => $person->id, 'name' => $person->displayName ?? ('#' . $person->id), 'creator' => $person->id === $creator];
             }
         }
         return $out;

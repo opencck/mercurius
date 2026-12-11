@@ -21,6 +21,16 @@ final class InMemoryMemberRepository implements MemberRepository {
         return $this->members[$id] ?? null;
     }
 
+    public function findMany(array $ids): array {
+        $found = [];
+        foreach ($ids as $id) {
+            if (isset($this->members[$id])) {
+                $found[$id] = $this->members[$id];
+            }
+        }
+        return $found;
+    }
+
     public function agentOwner(): ?Member {
         ksort($this->members);
         foreach ($this->members as $member) {

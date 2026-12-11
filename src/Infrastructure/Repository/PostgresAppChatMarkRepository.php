@@ -40,6 +40,21 @@ final class PostgresAppChatMarkRepository implements AppChatMarkRepository {
         $this->evict($memberId, $chat);
     }
 
+    public function seed(int $memberId, array $chats, DateTimeImmutable $at): void {
+        if ($chats === []) {
+            return;
+        }
+        $this->db->execute(
+            'INSERT INTO app_chat_marks (member_id, chat, read_at)
+             SELECT ?, c.chat, ?::timestamptz FROM unnest(?::text[]) WITH ORDINALITY AS c(chat, n)
+             WHERE NOT EXISTS (SELECT 1 FROM app_chat_marks k WHERE k.member_id = ? AND k.chat = c.chat)
+             ORDER BY c.n
+             LIMIT GREATEST(0, ? - (SELECT count(*) FROM app_chat_marks WHERE member_id = ?))
+             ON CONFLICT (member_id, chat) DO NOTHING',
+            [$memberId, $at->format(self::TIME), array_slice(array_values(array_unique($chats)), 0, self::MARKS_MAX), $memberId, self::MARKS_MAX, $memberId],
+        );
+    }
+
     public function pin(int $memberId, string $chat, bool $pinned): bool {
         // a new pin is taken while the member has fewer than PINNED_MAX; one already pinned and an unpin always are
         $row = $this->db->execute(

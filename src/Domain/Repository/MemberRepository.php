@@ -11,6 +11,14 @@ use OpenCCK\Domain\Entity\Role;
 interface MemberRepository {
     public function find(int $id): ?Member;
 
+    /**
+     * The members of these ids in one query; an unknown id is skipped.
+     *
+     * @param list<int> $ids
+     * @return array<int, Member> by id
+     */
+    public function findMany(array $ids): array;
+
     /** @return list<Member> every member, by id */
     public function all(): array;
 

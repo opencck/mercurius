@@ -155,6 +155,7 @@ final class AppProjectsTest extends TestCase {
             ['path' => 'a.txt', 'type' => 'file', 'size' => 3],
             ['path' => "bad\nname", 'type' => 'file', 'size' => 1],
             ['path' => "bad\xFF", 'type' => 'file', 'size' => 1],
+            ['path' => 'back\\slash', 'type' => 'file', 'size' => 1],
         ];
 
         $root = $this->service()->files($this->vera, $this->project->id, '', new NullCancellation());

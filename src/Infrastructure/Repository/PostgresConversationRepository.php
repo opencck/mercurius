@@ -35,6 +35,14 @@ final class PostgresConversationRepository implements ConversationRepository {
         return $id;
     }
 
+    public function openId(string $messenger, string $chatId, string $threadId = ''): ?int {
+        $id = $this->db->execute(
+            'SELECT id FROM conversations WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL LIMIT 1',
+            [$messenger, $chatId, $threadId],
+        )->fetchRow()['id'] ?? null;
+        return is_int($id) ? $id : null;
+    }
+
     public function close(string $messenger, string $chatId, string $threadId = ''): void {
         $this->db->execute(
             'UPDATE conversations SET closed_at = now() WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL',

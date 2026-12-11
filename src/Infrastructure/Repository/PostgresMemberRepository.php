@@ -80,6 +80,18 @@ final class PostgresMemberRepository implements MemberRepository {
         return $row === null ? null : self::hydrate($row);
     }
 
+    public function findMany(array $ids): array {
+        if ($ids === []) {
+            return [];
+        }
+        $found = [];
+        foreach ($this->db->execute('SELECT id, type, role, display_name, status FROM members WHERE id = ANY(?::bigint[])', [array_values(array_unique($ids))]) as $row) {
+            $member = self::hydrate($row);
+            $found[$member->id] = $member;
+        }
+        return $found;
+    }
+
     public function findByMessengerAccount(string $messenger, string $externalId): ?Member {
         // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a member who wrote into a place from the client app is
         //       the member of their ws account; the id cannot come from Telegram or Slack (see RelayedSender)

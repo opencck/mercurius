@@ -38,6 +38,36 @@ abstract class AppChatMarkRepositoryContract extends AsyncTestCase {
         self::assertNotNull($mine['ws:c2']['readAt']);
     }
 
+    public function testSeedMarksReadOnlyTheChatsWithoutAMarkAndWithinTheBound(): void {
+        $old = new DateTimeImmutable('2026-12-11 09:00:00+00:00');
+        $now = new DateTimeImmutable('2026-12-11 10:00:00+00:00');
+        $this->marks->read($this->member, 'ws:c1', $old);
+        self::assertTrue($this->marks->pin($this->member, 'ws:c2', true));
+
+        $this->marks->seed($this->member, ['ws:c1', 'ws:c2', 'ws:c3'], $now);
+
+        $mine = $this->marks->of($this->member);
+        $utc = new \DateTimeZone('UTC');
+        self::assertSame('09:00', $mine['ws:c1']['readAt']?->setTimezone($utc)->format('H:i'), 'a mark is kept');
+        self::assertNull($mine['ws:c2']['readAt'], 'a pin without a read mark is a mark too');
+        self::assertTrue($mine['ws:c2']['pinned']);
+        self::assertSame('10:00', $mine['ws:c3']['readAt']?->setTimezone($utc)->format('H:i'));
+        self::assertFalse($mine['ws:c3']['pinned']);
+        $this->marks->seed($this->member, [], $now);
+
+        // no more than the bound: what does not fit stays without a mark
+        $many = [];
+        for ($i = 10; $i < AppChatMarkRepository::MARKS_MAX + 20; $i++) {
+            $many[] = 'ws:c' . $i;
+        }
+        $this->marks->seed($this->member, $many, $now);
+        $mine = $this->marks->of($this->member);
+        self::assertCount(AppChatMarkRepository::MARKS_MAX, $mine);
+        self::assertArrayHasKey('ws:c10', $mine, 'in the order given');
+        self::assertArrayNotHasKey('ws:c' . (AppChatMarkRepository::MARKS_MAX + 19), $mine);
+        self::assertSame([], $this->marks->of($this->other));
+    }
+
     public function testAtMostFiftyPinned(): void {
         for ($i = 1; $i <= AppChatMarkRepository::PINNED_MAX; $i++) {
             self::assertTrue($this->marks->pin($this->member, 'ws:c' . $i, true));

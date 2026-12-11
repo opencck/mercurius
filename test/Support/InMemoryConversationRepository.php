@@ -27,6 +27,10 @@ final class InMemoryConversationRepository implements ConversationRepository {
         return $this->open[$key];
     }
 
+    public function openId(string $messenger, string $chatId, string $threadId = ''): ?int {
+        return $this->open[$messenger . ':' . $chatId . ':' . $threadId] ?? null;
+    }
+
     public function close(string $messenger, string $chatId, string $threadId = ''): void {
         unset($this->open[$messenger . ':' . $chatId . ':' . $threadId]);
     }

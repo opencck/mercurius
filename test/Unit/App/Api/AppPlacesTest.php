@@ -266,6 +266,8 @@ final class AppPlacesTest extends TestCase {
         self::assertSame([0, false], [$empty['unread'] ?? null, $empty['pinned'] ?? null]);
         self::assertArrayHasKey('lastMessageAt', $empty);
         self::assertNull($empty['lastMessageAt']);
+        // the first list marks the place read for Vera too
+        self::assertSame(0, $place($this->vera)['unread'] ?? null);
 
         $this->feed->heard($this->said('один', '1'));
         $this->feed->heard($this->said('два', '2'));

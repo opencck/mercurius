@@ -329,6 +329,20 @@ final class AppChatsTest extends TestCase {
         self::assertNull($this->service->people($this->oleg, 'ws:c999'));
     }
 
+    /** spec: brief/client-app.md#участники-общего-чата — the people of a place are those of its project, at most 200 */
+    public function testThePeopleOfAPlaceAreBounded(): void {
+        $this->projects->activate('telegram', '-100500', $this->project->id, '7');
+        for ($i = 0; $i < AppChats::PEOPLE_MAX + 5; $i++) {
+            $this->projects->share($this->project->id, $this->person((string) (1000 + $i), 'P' . $i)->id, 'read', $this->roman->id);
+        }
+
+        $people = $this->service->people($this->roman, 'telegram:-100500#7');
+
+        self::assertIsArray($people);
+        self::assertCount(AppChats::PEOPLE_MAX, $people);
+        self::assertSame(['id' => $this->roman->id, 'name' => 'Roman', 'creator' => false], $people[0], 'the owner of the project first');
+    }
+
     public function testInviteDoesNotTellWhichMembersExist(): void {
         $this->projects->share($this->project->id, $this->oleg->id, 'read', $this->roman->id);
         $team = $this->service->create($this->roman, AppChat::SHARED, $this->project->id, 'Team');

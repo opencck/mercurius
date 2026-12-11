@@ -58,6 +58,8 @@ final class AppProtocolChatViewTest extends TestCase {
     private array $told = [];
     /** @var list<?EffortScope> the scopes the effort was asked in */
     private array $scopes = [];
+    private string $model = 'openrouter/some-model';
+    private InMemoryConversationRepository $conversations;
 
     protected function setUp(): void {
         parent::setUp();
@@ -68,6 +70,7 @@ final class AppProtocolChatViewTest extends TestCase {
         $this->oleg = $this->person('79', 'Oleg');
         $this->projects = new InMemoryProjectRepository();
         $conversations = new InMemoryConversationRepository();
+        $this->conversations = $conversations;
         $this->projects->useConversations($conversations);
         $groups = new InMemoryGroupRepository();
         $this->chatRows = new InMemoryAppChatRepository();
@@ -93,7 +96,7 @@ final class AppProtocolChatViewTest extends TestCase {
                 $this->scopes[] = $scope;
                 return 'high';
             },
-            static fn(): string => 'openrouter/some-model',
+            fn(): string => $this->model,
             static fn(): float => 1.234567,
         ));
         foreach ([$this->agentOwner, $this->roman, $this->vera, $this->oleg] as $m) {
@@ -183,6 +186,9 @@ final class AppProtocolChatViewTest extends TestCase {
 
     public function testUnreadCountsMessagesAfterTheReadMarkButNotOnesOwn(): void {
         $chat = $this->create($this->vera, 'shared', $this->project->id);
+        // the first list marks the chat read for each member
+        self::assertSame(0, $this->item($this->vera, $chat)['unread'] ?? null);
+        self::assertSame(0, $this->item($this->oleg, $chat)['unread'] ?? null);
         $this->messenger->send(new OutgoingMessage($chat, 'one'));
         $this->messenger->send(new OutgoingMessage($chat, 'two'));
         self::assertSame([2, false], [$this->item($this->vera, $chat)['unread'] ?? null, $this->item($this->vera, $chat)['pinned'] ?? null]);
@@ -202,10 +208,38 @@ final class AppProtocolChatViewTest extends TestCase {
 
     public function testUnreadStopsAtNinetyNine(): void {
         $chat = $this->create($this->vera, 'private', null);
+        $this->item($this->vera, $chat);
         for ($i = 0; $i < 120; $i++) {
             $this->messenger->send(new OutgoingMessage($chat, 'm' . $i));
         }
         self::assertSame(AppChatMarks::UNREAD_MAX, $this->item($this->vera, $chat)['unread'] ?? null);
+    }
+
+    /** spec: brief/client-app.md#отметки-чатов — a chat without a mark is read up to the first list that shows it */
+    public function testAChatWithoutAMarkIsReadUpToTheFirstList(): void {
+        $chat = $this->create($this->vera, 'private', null);
+        for ($i = 0; $i < 5; $i++) {
+            $this->messenger->send(new OutgoingMessage($chat, 'old ' . $i));
+        }
+        self::assertSame(0, $this->item($this->vera, $chat)['unread'] ?? null, 'old messages do not light up after an update');
+        self::assertNotNull($this->markRows->of($this->vera->id)[$chat]['readAt'] ?? null, 'the list kept the mark');
+
+        $this->messenger->send(new OutgoingMessage($chat, 'new'));
+        self::assertSame(1, $this->item($this->vera, $chat)['unread'] ?? null);
+
+        // a mark gone past the bound is set again by the next list
+        $this->markRows->forget($this->vera->id, $chat);
+        self::assertSame(0, $this->item($this->vera, $chat)['unread'] ?? null);
+        self::assertArrayHasKey($chat, $this->markRows->of($this->vera->id));
+    }
+
+    public function testTheListIsBoundedPerDevice(): void {
+        for ($i = 0; $i < AppProtocol::READS_PER_MINUTE; $i++) {
+            $this->result($this->vera, 'chats.list', [], 9);
+        }
+        self::assertSame(-32005, $this->refusal($this->vera, 'chats.list', [], 9));
+        self::assertSame(-32005, $this->refusal($this->vera, 'chat.history', ['chat' => 'ws:p' . $this->vera->id], 9), 'one bound with the pages of the history');
+        $this->result($this->vera, 'chats.list', [], 10);
     }
 
     public function testAPinIsTheMembersOwnAndBounded(): void {
@@ -295,11 +329,11 @@ final class AppProtocolChatViewTest extends TestCase {
     public function testTheProjectOfAPage(): void {
         $card = $this->result($this->oleg, 'projects.get', ['project' => $this->project->id]);
         self::assertSame(['Work', 'read', ['id' => $this->roman->id, 'name' => 'Roman']], [$card['name'] ?? null, $card['access'] ?? null, $card['owner'] ?? null]);
-        $stranger = $this->person('80', 'Natalia');
-        self::assertSame(-32004, $this->refusal($stranger, 'projects.get', ['project' => $this->project->id]));
+        $outsider = $this->person('80', 'Natalia');
+        self::assertSame(-32004, $this->refusal($outsider, 'projects.get', ['project' => $this->project->id]));
         self::assertSame(-32602, $this->refusal($this->oleg, 'projects.get', ['project' => 'x']));
         self::assertSame(-32602, $this->refusal($this->oleg, 'projects.files', ['project' => $this->project->id, 'path' => '../x']));
-        self::assertSame(-32004, $this->refusal($stranger, 'projects.files', ['project' => $this->project->id]));
+        self::assertSame(-32004, $this->refusal($outsider, 'projects.files', ['project' => $this->project->id]));
         self::assertSame(-32004, $this->refusal($this->oleg, 'projects.files', ['project' => $this->project->id]), 'no sandbox here: the folder looks missing');
     }
 
@@ -318,7 +352,24 @@ final class AppProtocolChatViewTest extends TestCase {
         $own = $this->result($this->agentOwner, 'chat.info', ['chat' => 'ws:p' . $this->agentOwner->id]);
         self::assertArrayHasKey('project', $own);
         self::assertSame([null, 'high'], [$own['project'], $own['effort'] ?? null]);
-        self::assertEquals([EffortScope::member($this->agentOwner->id)], $this->scopes, 'a personal chat — the context of its conversation');
+        self::assertEquals([EffortScope::member($this->agentOwner->id)], $this->scopes, 'a personal chat without a conversation — the member\'s own');
+        $private = $this->create($this->agentOwner, 'private', null);
+        $this->result($this->agentOwner, 'chat.info', ['chat' => $private]);
+        self::assertNull($this->conversations->openId('ws', 'ws:p' . $this->agentOwner->id), 'reading the header opens no conversation');
+        self::assertNull($this->conversations->openId('ws', $private));
+
+        // a conversation switched into the project: its project and its scope
+        $talk = $this->conversations->openConversation($this->agentOwner->id, 'ws', 'ws:p' . $this->agentOwner->id);
+        $this->conversations->setContext($talk, 'project:' . $this->project->id);
+        $this->scopes = [];
+        self::assertSame($this->project->id, $this->result($this->agentOwner, 'chat.info', ['chat' => 'ws:p' . $this->agentOwner->id])['project'] ?? null);
+        self::assertEquals([EffortScope::project($this->project->id)], $this->scopes);
+
+        // an unset model is null, not an empty name
+        $this->model = '';
+        $unset = $this->result($this->agentOwner, 'chat.info', ['chat' => $shared]);
+        self::assertArrayHasKey('model', $unset);
+        self::assertNull($unset['model']);
 
         self::assertSame(-32004, $this->refusal($this->oleg, 'chat.info', ['chat' => 'ws:p' . $this->agentOwner->id]));
         self::assertSame(-32004, $this->refusal($this->oleg, 'chat.info', ['chat' => 'ws:c999']));

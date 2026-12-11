@@ -19,6 +19,9 @@ interface ConversationRepository {
      */
     public function openConversation(int $memberId, string $messenger, string $chatId, string $threadId = ''): int;
 
+    /** Id of the open conversation of the chat (and forum topic); null — none, and none is opened. */
+    public function openId(string $messenger, string $chatId, string $threadId = ''): ?int;
+
     /** Closes the open conversation of the chat (and forum topic), if any. */
     public function close(string $messenger, string $chatId, string $threadId = ''): void;
 

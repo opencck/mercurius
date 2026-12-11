@@ -46,30 +46,35 @@ final class AppChatInfo {
     public function of(Member $m, string $chat): array {
         $place = AppPlaces::parse($chat);
         $shared = false;
+        // a private chat: its open conversation, only looked up — reading the header opens no conversation
+        $id = $place === null ? $this->conversations->openId(WebsocketMessenger::NAME, $chat) : null;
+        $meta = $id === null ? null : $this->conversations->meta($id);
         if ($place !== null) {
             $project = $this->projects->boundTo($place->messenger, $place->chatId, $place->threadId)?->id;
             $shared = true;
-        } elseif (($id = AppChat::idOf($chat)) !== null) {
-            $found = $this->chats->find($id);
+        } elseif (($appChat = AppChat::idOf($chat)) !== null) {
+            $found = $this->chats->find($appChat);
             $project = $found?->projectId;
             $shared = $found?->kind === AppChat::SHARED;
         } else {
-            $project = $this->contexts->of($m, WebsocketMessenger::NAME, $chat)->project?->id;
+            $project = $meta === null ? null : $this->contexts->current($meta, $m)[0]->project?->id;
         }
         if (!$m->isAgentOwner()) {
             return ['project' => $project, 'model' => null, 'effort' => null, 'usage' => null];
         }
-        // a place and a shared chat take the scope of their project; a private chat — the context of its conversation
+        // a place and a shared chat take the scope of their project; a private chat — the context of its conversation,
+        // and without one yet the member's own
         if ($shared) {
             $scope = $project === null ? null : EffortScope::project($project);
         } else {
-            $meta = $this->conversations->meta($this->conversations->openConversation($m->id, WebsocketMessenger::NAME, $chat));
             $scope = $meta === null ? EffortScope::member($m->id) : $this->contexts->effortScope($meta, $m);
         }
         $spent = ($this->spentToday)();
+        $model = ($this->model)();
         return [
             'project' => $project,
-            'model' => ($this->model)(),
+            // an unset model is no model
+            'model' => $model === null || $model === '' ? null : $model,
             'effort' => ($this->effort)($scope),
             'usage' => $spent === null ? null : ['day' => round($spent, 4)],
         ];

@@ -16,7 +16,8 @@ use OpenCCK\Domain\Repository\PlaceFeedRepository;
  * The marks of a member on chats of the client app — read up to a time, pinned — and what the list of chats shows of
  * them: `pinned`, `unread` (0…UNREAD_MAX, the last meaning "that many or more") and, for a place, the time of the
  * newest entry of its feed. The counts of the whole list take one query of the history and one of the feed, never one
- * a chat. Whether the member sees a chat is AppProtocol's check before a mark is set.
+ * a chat. A chat the list finds without a mark gets one, read up to now. Whether the member sees a chat is
+ * AppProtocol's check before a mark is set.
  *
  * spec: brief/client-app.md#отметки-чатов
  * ref: references/hermes-agent/tui_gateway/contracts/canonical_sessions.py@e96221f:L208-L219 (CanonicalSessionListRow)
@@ -48,20 +49,30 @@ final class AppChatMarks {
      */
     public function decorate(Member $m, array $items): array {
         $marks = $this->marks->of($m->id);
+        $now = ($this->clock)();
         $chats = [];
         $places = [];
+        $unmarked = [];
         foreach ($items as $item) {
             $id = $item['id'] ?? null;
             if (!is_string($id)) {
                 continue;
             }
-            $since = $marks[$id]['readAt'] ?? null;
+            // a chat without a mark is read up to the first time the list shows it: a new server, a new chat or a mark
+            // gone past the bound does not light up with a hundred old messages
+            if (!isset($marks[$id])) {
+                $unmarked[$id] = true;
+            }
+            $since = isset($marks[$id]) ? $marks[$id]['readAt'] : $now;
             $place = AppPlaces::parse($id);
             if ($place !== null) {
                 $places[$id] = ['messenger' => $place->messenger, 'chatId' => $place->chatId, 'threadId' => AppPlaces::feedThread($place), 'since' => $since];
-            } else {
+            } elseif (isset($marks[$id])) {
                 $chats[$id] = $since;
             }
+        }
+        if ($unmarked !== []) {
+            $this->marks->seed($m->id, array_map('strval', array_keys($unmarked)), $now);
         }
         $unread = $chats === [] ? [] : $this->messages->unread($m->id, $chats, self::UNREAD_MAX);
         $activity = $places === [] ? [] : $this->feed->activity($places, self::UNREAD_MAX);
@@ -72,7 +83,7 @@ final class AppChatMarks {
             $id = is_string($given) ? $given : '';
             $item['pinned'] = $marks[$id]['pinned'] ?? false;
             if (isset($places[$id])) {
-                $item['unread'] = $activity[$id]['unread'] ?? 0;
+                $item['unread'] = isset($unmarked[$id]) ? 0 : ($activity[$id]['unread'] ?? 0);
                 $item['lastMessageAt'] = ($activity[$id]['last'] ?? null)?->format(DateTimeInterface::ATOM);
             } else {
                 $item['unread'] = $unread[$id] ?? 0;

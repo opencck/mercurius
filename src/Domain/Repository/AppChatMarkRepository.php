@@ -27,6 +27,14 @@ interface AppChatMarkRepository {
     /** The member read the chat up to this time. */
     public function read(int $memberId, string $chat, DateTimeImmutable $at): void;
 
+    /**
+     * Marks read at `$at` those of the chats the member has no mark on yet, in their order and only as many as fit under
+     * MARKS_MAX — one query; a chat with a mark keeps it.
+     *
+     * @param list<string> $chats
+     */
+    public function seed(int $memberId, array $chats, DateTimeImmutable $at): void;
+
     /** Pins or unpins a chat; false — the member has PINNED_MAX pinned chats already, nothing changed. */
     public function pin(int $memberId, string $chat, bool $pinned): bool;
 

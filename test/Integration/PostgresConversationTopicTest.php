@@ -50,4 +50,17 @@ final class PostgresConversationTopicTest extends AsyncTestCase {
         self::assertNotSame($topic, $conversations->openConversation($memberId, 'telegram', '-100777', '12'));
         self::assertSame($chat, $conversations->openConversation($memberId, 'telegram', '-100777'), 'closing a topic leaves the chat alone');
     }
+
+    public function testTheOpenConversationIsFoundWithoutOpeningOne(): void {
+        [$memberId] = TestDatabase::conversation($this->db);
+        $conversations = new PostgresConversationRepository($this->db);
+        $chat = 'ws:c' . random_int(100_000, 999_999);
+
+        self::assertNull($conversations->openId('ws', $chat));
+        self::assertNull($conversations->openId('ws', $chat), 'a lookup opens nothing');
+        $id = $conversations->openConversation($memberId, 'ws', $chat);
+        self::assertSame($id, $conversations->openId('ws', $chat));
+        $conversations->close('ws', $chat);
+        self::assertNull($conversations->openId('ws', $chat));
+    }
 }

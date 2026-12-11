@@ -77,6 +77,27 @@ abstract class MemberStoreContract extends AsyncTestCase {
         self::assertTrue($this->members->find($agentOwner->id)?->isAgentOwner());
     }
 
+    public function testMembersAreFoundTogetherByTheirIds(): void {
+        $one = $this->members->createVisitor('telegram', $this->externalId, 'Один');
+        $two = $this->members->createVisitor('telegram', $this->externalId . '-2', 'Два');
+
+        $found = $this->members->findMany([$two->id, $one->id, $one->id, 999_999_999]);
+
+        self::assertSame([$one->id, $two->id], self::sortedKeys($found));
+        self::assertSame('Два', $found[$two->id]->displayName);
+        self::assertSame([], $this->members->findMany([]));
+    }
+
+    /**
+     * @param array<int, mixed> $found
+     * @return list<int>
+     */
+    private static function sortedKeys(array $found): array {
+        $keys = array_keys($found);
+        sort($keys);
+        return $keys;
+    }
+
     public function testVisitorIsDecidedOnce(): void {
         $visitor = $this->members->createVisitor('telegram', $this->externalId, 'Гость');
 
