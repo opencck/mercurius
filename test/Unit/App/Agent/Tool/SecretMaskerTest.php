@@ -264,4 +264,10 @@ final class SecretMaskerTest extends TestCase {
             self::assertSame($text, SecretMasker::mask($text), $text);
         }
     }
+
+    public function testTheFingerprintOfAKeyStaysToBeCompared(): void {
+        $hex = str_repeat('c21b88c6', 8);
+        self::assertSame('ключ SHA256:' . $hex, SecretMasker::mask('ключ SHA256:' . $hex));
+        self::assertSame('token ***', SecretMasker::mask('token ' . $hex));
+    }
 }

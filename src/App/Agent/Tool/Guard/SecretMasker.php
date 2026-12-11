@@ -181,9 +181,10 @@ final class SecretMasker {
             '/\bxox[abprs]-[A-Za-z0-9-]{10,}/' => 'xox***',
             '/\bAKIA[0-9A-Z]{16}\b/' => 'AKIA***',
         ] + ($bare ? [
-            '/\b[0-9a-f]{32,}\b/i' => '***',
+            // not the fingerprint of a key («SHA256:<64 hex>»): it is public, and a card shows it to be compared
+            '/(?<!SHA256:)\b[0-9a-f]{32,}\b/i' => '***',
             // a digit in it: forty letters and slashes are a path of words (read/write/exists/…), not base64
-            '/\b(?=[A-Za-z+\/]*\d)[A-Za-z0-9+\/]{40,}={0,2}/' => '***',
+            '/(?<!SHA256:)\b(?=[A-Za-z+\/]*\d)[A-Za-z0-9+\/]{40,}={0,2}/' => '***',
         ] : []);
     }
 
