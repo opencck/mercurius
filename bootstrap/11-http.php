@@ -87,6 +87,11 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\App\Machine\MachineHub $machineHub
  * @var string|null $machinesOff
+ * @var OpenCCK\App\Service\ConversationContexts $conversationPlaces
+ * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
+ * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
+ * @var OpenCCK\App\Service\PolicyService $policies
+ * @var OpenCCK\App\Agent\Model\ReasoningEfforts $reasoningEfforts
  */
 
 $routes = [];
@@ -451,6 +456,42 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appPlaces,
 );
 $appProtocol->useSettings($settingsService->list(...));
+// spec: brief/client-app.md#отметки-чатов — read and pinned chats, unread counts of the list in one query each
+$appProtocol->useMarks(new \OpenCCK\App\Api\AppChatMarks(
+    new \OpenCCK\Infrastructure\Repository\PostgresAppChatMarkRepository($db),
+    new \OpenCCK\Infrastructure\Repository\PostgresAppMessageRepository($db),
+    $placeFeedRepository,
+));
+// spec: brief/client-app.md#страница-проекта — the card of a project and its folder, read by the project's own user with
+//      the limits of its owner, as the folder moves with it (ProjectFolders)
+$appProtocol->useProjects(new \OpenCCK\App\Api\AppProjects(
+    $projectRepository,
+    $members,
+    $logger,
+    $sandbox,
+    $sandboxHolders->forProject(...),
+    static function (\OpenCCK\Domain\Project\Project $project) use ($members, $policies, $agentOwnerDirectory): ?\OpenCCK\Domain\Agent\SandboxLimits {
+        $projectOwner = $project->ownerId === null ? $agentOwnerDirectory->member() : $members->find($project->ownerId);
+        return $projectOwner === null ? null : $policies->forMember($projectOwner)->sandbox;
+    },
+));
+// spec: brief/client-app.md#сведения-для-шапки-чата — the model and the effort of the main role, the spend of today
+$appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
+    $appChatRepository,
+    $projectRepository,
+    $conversations,
+    $conversationPlaces,
+    static fn(?\OpenCCK\Domain\Agent\EffortScope $scope): ?string => $reasoningEfforts->explain(\OpenCCK\App\Api\AppChatInfo::ROLE, $scope)['effort'],
+    static fn(): string => (string) $modelRoles->model(\OpenCCK\App\Api\AppChatInfo::ROLE),
+    static function () use ($llmCalls, $logger): ?float {
+        try {
+            return $llmCalls->spentSince(new \DateTimeImmutable('today', new \DateTimeZone('UTC')));
+        } catch (\Throwable $e) {
+            $logger->warning('The spend of today is not known', ['error' => $e::class]);
+            return null;
+        }
+    },
+));
 // spec: brief/client-app.md#вход-в-клиентское-приложение — the devices of a member and a code for the next one
 if ($machineServerKey !== null && $config->appUrl !== null) {
     $appDevices = new \OpenCCK\App\Api\AppDevices($machineRepository, $machineHub, $enrollCode, $config->appUrl, $machineServerKey->fingerprint(), $logger);

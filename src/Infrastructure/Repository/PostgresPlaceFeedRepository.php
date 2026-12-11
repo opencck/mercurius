@@ -78,6 +78,41 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         return $entries;
     }
 
+    public function activity(array $places, int $max): array {
+        if ($places === []) {
+            return [];
+        }
+        $out = array_fill_keys(array_map('strval', array_keys($places)), ['last' => null, 'unread' => 0]);
+        $time = static fn(?DateTimeImmutable $at): string => $at === null ? '-infinity' : $at->format(self::TIME);
+        // one query for the list; both counts walk the index (messenger, chat_id, thread_id, created_at) of each place
+        $rows = $this->db->execute(
+            "SELECT p.key,
+                 (SELECT to_char(max(f.created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') FROM place_feed f
+                   WHERE f.messenger = p.messenger AND f.chat_id = p.chat AND (p.thread = '*' OR f.thread_id = p.thread)) AS last,
+                 (SELECT count(*) FROM (SELECT 1 FROM place_feed f
+                   WHERE f.messenger = p.messenger AND f.chat_id = p.chat AND (p.thread = '*' OR f.thread_id = p.thread) AND f.created_at > p.since
+                   LIMIT ?) x) AS n
+             FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::timestamptz[]) AS p(key, messenger, chat, thread, since)",
+            [
+                $max,
+                array_map('strval', array_keys($places)),
+                array_values(array_map(static fn(array $p): string => $p['messenger'], $places)),
+                array_values(array_map(static fn(array $p): string => $p['chatId'], $places)),
+                array_values(array_map(static fn(array $p): string => $p['threadId'], $places)),
+                array_values(array_map(static fn(array $p): string => $time($p['since']), $places)),
+            ],
+        );
+        foreach ($rows as $row) {
+            $key = $row['key'] ?? null;
+            $last = $row['last'] ?? null;
+            $n = $row['n'] ?? null;
+            if (is_string($key)) {
+                $out[$key] = ['last' => is_string($last) ? new DateTimeImmutable($last) : null, 'unread' => is_int($n) ? min($max, $n) : 0];
+            }
+        }
+        return $out;
+    }
+
     public function prune(int $days): void {
         if ($days > 0) {
             $this->db->execute('DELETE FROM place_feed WHERE created_at < now() - make_interval(days => ?)', [$days]);

@@ -23,7 +23,7 @@ interface FileStore {
     public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new): void;
 
     /**
-     * @return list<array{path: string, type: string, size: int}>
+     * @return list<array{path: string, type: string, size: int, modified?: int}> modified — seconds since the epoch
      * @throws SandboxError
      */
     public function list(int $memberId, SandboxLimits $limits, string $path, int $depth): array;

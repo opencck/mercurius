@@ -29,6 +29,8 @@ use Psr\Log\LoggerInterface;
  * spec: brief/client-app.md#устройство-протокола
  * spec: brief/client-app.md#файлы-клиентского-приложения — `files.upload` and `files.get` give a one-time address over HTTP
  * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a place of Telegram or Slack is a chat here too (AppPlaces)
+ * spec: brief/client-app.md#отметки-чатов — `chats.read`, `chats.pin`, unread counts in `chats.list` (AppChatMarks)
+ * spec: brief/client-app.md#страница-проекта — `projects.get`, `projects.files` (AppProjects); `chat.info` (AppChatInfo)
  * ref: references/hermes-agent/tui_gateway/contracts/events.py@e96221f:L49-L61 (gateway.ready) — the first answer
  *      names the capabilities and the replay epoch; here the client asks for it with `app.hello`, a device key lets it
  *      in, and the member and the rights are checked on every call (docs/notes/hermes-agent-ui.md, section 2)
@@ -90,6 +92,30 @@ final class AppProtocol {
         private readonly ?AppPlaces $places = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
+    }
+
+    /** chats.read and chats.pin a device sends a minute: a client marks a chat read as it is opened and scrolled */
+    public const MARKS_PER_MINUTE = 60;
+    /** the longest a folder of a project is read in the sandbox */
+    private const FOLDER_SECONDS = 45;
+
+    private ?AppChatMarks $marks = null;
+    private ?AppProjects $projectPages = null;
+    private ?AppChatInfo $info = null;
+
+    /** spec: brief/client-app.md#отметки-чатов — read and pinned chats, unread counts in the list */
+    public function useMarks(AppChatMarks $marks): void {
+        $this->marks = $marks;
+    }
+
+    /** spec: brief/client-app.md#страница-проекта — the card and the folder of a project */
+    public function useProjects(AppProjects $projects): void {
+        $this->projectPages = $projects;
+    }
+
+    /** spec: brief/client-app.md#сведения-для-шапки-чата — the project, model, effort and spend of a chat */
+    public function useInfo(AppChatInfo $info): void {
+        $this->info = $info;
     }
 
     private ?AppDevices $appDevices = null;
@@ -188,8 +214,17 @@ final class AppProtocol {
                 'chats.delete' => $this->delete($m, $deviceId, $p),
                 'chats.invite' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->invite($m, $id, self::int($p, 'member', 1))),
                 'chats.join' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->join($m, $id)),
-                'chats.leave' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->leave($m, $id)),
+                'chats.leave' => $this->manage($m, $deviceId, $p, function (int $id) use ($m): void {
+                    $this->chats->leave($m, $id);
+                    $this->marks?->left($m, AppChat::PREFIX . $id);
+                }),
                 'chats.mentionOnly' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->setMentionOnly($m, $id, self::bool($p, 'on', true))),
+                'chats.read' => $this->markRead($m, $deviceId, $p),
+                'chats.pin' => $this->pin($m, $deviceId, $p),
+                'chats.members' => $this->people($m, $deviceId, $p),
+                'projects.get' => $this->projectGet($m, $deviceId, $p),
+                'projects.files' => $this->projectFiles($m, $deviceId, $p),
+                'chat.info' => $this->chatInfo($m, $deviceId, $p),
                 'chat.history' => $this->page($m, $deviceId, $p),
                 'chat.submit' => $this->submit($m, $deviceId, $p),
                 'chat.since' => $this->since($m, $deviceId, $p),
@@ -210,7 +245,7 @@ final class AppProtocol {
             throw new RpcError($e->reason, match ($e->reason) {
                 AppChatError::FORBIDDEN => self::FORBIDDEN,
                 AppChatError::LIMIT => self::LIMIT,
-                AppChatError::TITLE, AppChatError::LAYOUT => self::INVALID_PARAMS,
+                AppChatError::TITLE, AppChatError::LAYOUT, AppChatError::PATH => self::INVALID_PARAMS,
                 default => self::NOT_FOUND,
             });
         }
@@ -260,7 +295,110 @@ final class AppProtocol {
             'messengers' => $this->messengers,
             'limits' => ['text' => AppMessage::TEXT_MAX, 'files' => AppMessage::FILES_MAX, 'page' => AppHistory::PAGE_MAX, 'chats' => AppChat::MAX_OF_MEMBER],
             'rights' => ['agentOwner' => $m->isAgentOwner()],
+            // spec: brief/client-app.md#устройство-протокола — what this server serves beyond version 1, so a client does
+            //       not call what is not there
+            'features' => array_values(array_filter([
+                $this->marks !== null ? 'marks' : null,
+                'members',
+                $this->projectPages !== null ? 'project' : null,
+                $this->info !== null ? 'info' : null,
+            ])),
         ];
+    }
+
+    /**
+     * The member read the chat up to now; their devices are told the list changed.
+     *
+     * spec: brief/client-app.md#отметки-чатов
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{ok: true}
+     */
+    private function markRead(Member $m, int $deviceId, array $p): array {
+        $marks = $this->marks ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'marks', self::MARKS_PER_MINUTE);
+        $chat = $this->readable($m, $p, 'read');
+        $marks->read($m, $chat);
+        $this->changed([WebsocketMessenger::PREFIX . 'p' . $m->id]);
+        return ['ok' => true];
+    }
+
+    /**
+     * Pins or unpins a chat the member reads; past AppChatMarkRepository::PINNED_MAX pinned — `-32005`.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{ok: true}
+     */
+    private function pin(Member $m, int $deviceId, array $p): array {
+        $marks = $this->marks ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'marks', self::MARKS_PER_MINUTE);
+        $chat = $this->readable($m, $p, 'pin');
+        if (!array_key_exists('pinned', $p)) {
+            throw new RpcError('pinned: true or false', self::INVALID_PARAMS);
+        }
+        if (!$marks->pin($m, $chat, self::bool($p, 'pinned', true))) {
+            throw new RpcError('too many pinned', self::LIMIT);
+        }
+        $this->changed([WebsocketMessenger::PREFIX . 'p' . $m->id]);
+        return ['ok' => true];
+    }
+
+    /** A message of the member marks the chat read: who writes has seen what came before. */
+    private function readByWriting(Member $m, string $chat): void {
+        try {
+            $this->marks?->read($m, $chat);
+        } catch (\Throwable $e) {
+            $this->logger->warning('App chat read mark not kept', ['member' => $m->id, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Who is in a chat the member reads.
+     *
+     * spec: brief/client-app.md#участники-общего-чата
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{items: list<array{id: int, name: string, creator: bool}>}
+     */
+    private function people(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $chat = $this->readable($m, $p, 'members');
+        return ['items' => $this->chats->people($m, $chat) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND)];
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function projectGet(Member $m, int $deviceId, array $p): array {
+        $pages = $this->projectPages ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        return $pages->get($m, self::int($p, 'project', 1));
+    }
+
+    /**
+     * One level of the folder of a project: names and sizes, never the content. Counted with the files of a device:
+     * each call reads the sandbox.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function projectFiles(Member $m, int $deviceId, array $p): array {
+        $pages = $this->projectPages ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'files', self::FILES_PER_MINUTE);
+        $project = self::int($p, 'project', 1);
+        $path = array_key_exists('path', $p) && $p['path'] !== null ? self::string($p, 'path', AppProjects::PATH_MAX, true) : '';
+        return $pages->files($m, $project, $path, new \Amp\TimeoutCancellation(self::FOLDER_SECONDS));
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function chatInfo(Member $m, int $deviceId, array $p): array {
+        $info = $this->info ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        return $info->of($m, $this->readable($m, $p, 'info'));
     }
 
     /**
@@ -275,7 +413,8 @@ final class AppProtocol {
                 $items[] = $chat;
             }
         }
-        return ['items' => $items];
+        // spec: brief/client-app.md#отметки-чатов — pinned and unread on each, counted for the whole list at once
+        return ['items' => $this->marks === null ? $items : $this->marks->decorate($m, $items)];
     }
 
     /**
@@ -308,6 +447,7 @@ final class AppProtocol {
     private function delete(Member $m, int $deviceId, array $p): array {
         $result = $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->delete($m, $id));
         $this->history->forget(self::string($p, 'chat', 80));
+        $this->marks?->deleted(self::string($p, 'chat', 80));
         return $result;
     }
 
@@ -407,6 +547,7 @@ final class AppProtocol {
         }
         ($this->messages)($incoming);
         $this->history->heard($incoming);
+        $this->readByWriting($m, $chat);
         return ['ack' => $incoming->messageId, 'duplicate' => false];
     }
 
@@ -468,6 +609,8 @@ final class AppProtocol {
         };
         $incoming = $places->submit($m, $place, $clientId, $text, $files);
         ($this->messages)($incoming);
+        // the feed keeps the member's message as one of the bot: it would count as unread to its own author
+        $this->readByWriting($m, (string) $place);
         return ['ack' => $incoming->messageId, 'duplicate' => false];
     }
 

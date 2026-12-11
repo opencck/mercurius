@@ -248,6 +248,49 @@ final class AppPlacesTest extends TestCase {
         self::assertSame([], $places($this->oleg));
     }
 
+    /** spec: brief/client-app.md#отметки-чатов — a place in the list: its unread entries and the time of the newest */
+    public function testAPlaceInTheListCountsItsUnreadAndNamesItsNewestEntry(): void {
+        $readAt = new DateTimeImmutable('2026-12-10T09:00:00Z');
+        $this->protocol->useMarks(new \OpenCCK\App\Api\AppChatMarks(new \OpenCCK\Test\Support\InMemoryAppChatMarkRepository(), $this->historyRows, $this->feedRows, function () use (&$readAt): DateTimeImmutable {
+            return $readAt;
+        }));
+        $place = function (Member $m): array {
+            foreach (self::items($this->result($m, 'chats.list')) as $item) {
+                if (($item['kind'] ?? null) === 'place') {
+                    return $item;
+                }
+            }
+            self::fail('no place');
+        };
+        $empty = $place($this->rita);
+        self::assertSame([0, false], [$empty['unread'] ?? null, $empty['pinned'] ?? null]);
+        self::assertArrayHasKey('lastMessageAt', $empty);
+        self::assertNull($empty['lastMessageAt']);
+
+        $this->feed->heard($this->said('один', '1'));
+        $this->feed->heard($this->said('два', '2'));
+        $entries = array_values($this->feedRows->entries);
+        self::assertCount(2, $entries);
+        [$first, $second] = [$entries[0], $entries[1]];
+        self::assertSame(2, $place($this->rita)['unread'] ?? null);
+        self::assertSame($second->at->format(DATE_ATOM), $place($this->rita)['lastMessageAt'] ?? null);
+
+        // read up to the first entry; the second stays unread; a pin is the member's own
+        $readAt = $first->at;
+        self::assertSame(['ok' => true], $this->result($this->rita, 'chats.read', ['chat' => self::PLACE]));
+        self::assertSame(['ok' => true], $this->result($this->rita, 'chats.pin', ['chat' => self::PLACE, 'pinned' => true]));
+        self::assertSame([1, true], [$place($this->rita)['unread'] ?? null, $place($this->rita)['pinned'] ?? null]);
+        self::assertSame([2, false], [$place($this->vera)['unread'] ?? null, $place($this->vera)['pinned'] ?? null]);
+
+        // a message one writes into the place marks it read: the feed keeps it as the bot's
+        $readAt = new DateTimeImmutable('2026-12-10T10:00:00Z');
+        $this->result($this->vera, 'chat.submit', ['chat' => self::PLACE, 'text' => 'ответ', 'clientId' => 'v1']);
+        self::assertSame(0, $place($this->vera)['unread'] ?? null);
+        // who does not read the place marks nothing
+        self::assertSame(-32004, $this->refusal($this->oleg, 'chats.read', ['chat' => self::PLACE]));
+        self::assertSame(-32004, $this->refusal($this->oleg, 'chats.pin', ['chat' => self::PLACE, 'pinned' => true]));
+    }
+
     public function testAPlaceOfAProjectOneLostOrNeverHadLooksMissing(): void {
         $this->feed->heard($this->said('привет', '1'));
         self::assertCount(1, self::items($this->result($this->rita, 'chat.history', ['chat' => self::PLACE])));

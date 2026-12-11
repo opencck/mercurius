@@ -37,6 +37,18 @@ interface PlaceFeedRepository {
      */
     public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array;
 
+    /**
+     * For each place: the time of its newest entry and how many entries came after the read mark (every entry when
+     * there is none), at most `$max` — one query for the whole list. The thread '*' reads every thread of the chat.
+     *
+     * spec: brief/client-app.md#отметки-чатов
+     *
+     * @param array<string, array{messenger: string, chatId: string, threadId: string, since: ?DateTimeImmutable}> $places by key
+     * @param positive-int $max
+     * @return array<string, array{last: ?DateTimeImmutable, unread: int}> by key, every key of `$places`
+     */
+    public function activity(array $places, int $max): array;
+
     /** Removes entries older than $days days; 0 keeps all. */
     public function prune(int $days): void;
 }

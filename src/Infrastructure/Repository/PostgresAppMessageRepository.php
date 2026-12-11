@@ -64,6 +64,34 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
         return $found;
     }
 
+    public function unread(int $memberId, array $since, int $max): array {
+        if ($since === []) {
+            return [];
+        }
+        $out = array_fill_keys(array_map('strval', array_keys($since)), 0);
+        // one query for the list; each chat is counted only up to $max on the index (chat_id, at)
+        $rows = $this->db->execute(
+            "SELECT c.chat, (SELECT count(*) FROM (SELECT 1 FROM app_messages m
+                 WHERE m.chat_id = c.chat AND m.at > c.read_at AND NOT (m.author = 'person' AND m.member_id IS NOT DISTINCT FROM ?::bigint)
+                 LIMIT ?) x) AS n
+             FROM unnest(?::text[], ?::timestamptz[]) AS c(chat, read_at)",
+            [
+                $memberId,
+                $max,
+                array_map('strval', array_keys($since)),
+                array_map(static fn(?DateTimeImmutable $at): string => $at === null ? '-infinity' : $at->format('Y-m-d H:i:s.uP'), array_values($since)),
+            ],
+        );
+        foreach ($rows as $row) {
+            $chat = $row['chat'] ?? null;
+            $n = $row['n'] ?? null;
+            if (is_string($chat) && is_int($n)) {
+                $out[$chat] = min($max, $n);
+            }
+        }
+        return $out;
+    }
+
     /** @param array<string, mixed> $row */
     private static function message(array $row): AppMessage {
         // jsonb keeps the keys of an object in its own order: the rows and files are rebuilt in the order of the type

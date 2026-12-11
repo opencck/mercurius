@@ -124,7 +124,7 @@ final class Files implements FileStore {
             'find %s -mindepth 1 -maxdepth %d -printf %s | head -n %d',
             escapeshellarg($dir),
             max(1, min(3, $depth)),
-            escapeshellarg('%y\t%s\t%P\n'),
+            escapeshellarg('%y\t%s\t%T@\t%P\n'),
             self::LIST_LIMIT,
         ));
         if ($result->exitCode !== 0) {
@@ -132,9 +132,10 @@ final class Files implements FileStore {
         }
         $entries = [];
         foreach (explode("\n", trim($result->stdout)) as $line) {
-            $parts = explode("\t", $line, 3);
-            if (count($parts) === 3) {
-                $entries[] = ['path' => $parts[2], 'type' => $parts[0] === 'd' ? 'dir' : ($parts[0] === 'l' ? 'link' : 'file'), 'size' => (int) $parts[1]];
+            // spec: brief/client-app.md#страница-проекта — the time a file changed, for the files of a project in the client app
+            $parts = explode("\t", $line, 4);
+            if (count($parts) === 4) {
+                $entries[] = ['path' => $parts[3], 'type' => $parts[0] === 'd' ? 'dir' : ($parts[0] === 'l' ? 'link' : 'file'), 'size' => (int) $parts[1], 'modified' => (int) $parts[2]];
             }
         }
         return $entries;

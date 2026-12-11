@@ -29,6 +29,26 @@ final class InMemoryPlaceFeedRepositoryTest extends TestCase {
         self::assertSame(['m2', 'm3'], array_map(static fn(PlaceFeedEntry $e): string => $e->text, $period));
     }
 
+    /** spec: brief/client-app.md#отметки-чатов */
+    public function testActivityGivesTheNewestEntryAndTheUnreadCountOfEachPlace(): void {
+        $feed = new InMemoryPlaceFeedRepository();
+        $feed->put(self::entry('1', 'a', '2026-12-01T10:00:00Z'));
+        $feed->put(self::entry('2', 'b', '2026-12-02T10:00:00Z'));
+        $feed->put(self::entry('3', 'c', '2026-12-03T10:00:00Z', '8'));
+
+        $got = $feed->activity([
+            'topic' => ['messenger' => 'telegram', 'chatId' => '-100', 'threadId' => '7', 'since' => new DateTimeImmutable('2026-12-01T12:00:00Z')],
+            'all' => ['messenger' => 'telegram', 'chatId' => '-100', 'threadId' => '*', 'since' => null],
+            'none' => ['messenger' => 'slack', 'chatId' => 'C1', 'threadId' => '', 'since' => null],
+        ], 2);
+
+        self::assertSame(1, $got['topic']['unread']);
+        self::assertSame('2026-12-02', $got['topic']['last']?->format('Y-m-d'));
+        self::assertSame(2, $got['all']['unread'], 'at most the max');
+        self::assertSame('2026-12-03', $got['all']['last']?->format('Y-m-d'));
+        self::assertSame(['last' => null, 'unread' => 0], $got['none']);
+    }
+
     public function testTheSameMessageIsOneEntryAndAnEditOrADeletionFollowsIt(): void {
         $feed = new InMemoryPlaceFeedRepository();
         $id = $feed->put(self::entry('5', 'Выполняю…', '2026-12-04T10:00:00Z'));

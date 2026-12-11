@@ -346,7 +346,7 @@ final class AppPlaces {
     }
 
     /** The thread of the feed a place reads: its own, or every thread of a chat whose threads are not places. */
-    private static function feedThread(Place $place): string {
+    public static function feedThread(Place $place): string {
         if ($place->threadId !== '' || PlaceKind::placeThread($place->chatId, '1') !== '') {
             return $place->threadId;
         }

@@ -158,6 +158,7 @@ final class AppProtocolTest extends TestCase {
             'messengers' => ['ws', 'telegram'],
             'limits' => ['text' => 65536, 'files' => 10, 'page' => 100, 'chats' => 500],
             'rights' => ['agentOwner' => false],
+            'features' => ['members'],
         ], $hello);
         self::assertSame(['agentOwner' => true], $this->result($this->agentOwner, 'app.hello')['rights'] ?? null);
     }

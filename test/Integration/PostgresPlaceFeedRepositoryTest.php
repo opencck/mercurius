@@ -47,4 +47,28 @@ final class PostgresPlaceFeedRepositoryTest extends AsyncTestCase {
         $db->execute('DELETE FROM place_feed WHERE chat_id = ?', [$chat]);
         $db->close();
     }
+
+    /** spec: brief/client-app.md#отметки-чатов */
+    public function testActivityGivesTheNewestEntryAndTheUnreadCountOfEachPlace(): void {
+        $db = TestDatabase::connect();
+        $feed = new PostgresPlaceFeedRepository($db);
+        $chat = '-act' . bin2hex(random_bytes(4));
+        foreach ([['1', '7', '2026-12-01T10:00:00Z'], ['2', '7', '2026-12-02T10:00:00Z'], ['3', '8', '2026-12-03T10:00:00Z']] as [$id, $thread, $at]) {
+            $feed->put(new PlaceFeedEntry(0, 'telegram', $chat, $thread, $id, PlaceFeedEntry::PERSON, 'Аня', 'm' . $id, null, [], new DateTimeImmutable($at)));
+        }
+
+        $got = $feed->activity([
+            'topic' => ['messenger' => 'telegram', 'chatId' => $chat, 'threadId' => '7', 'since' => new DateTimeImmutable('2026-12-01T12:00:00Z')],
+            'all' => ['messenger' => 'telegram', 'chatId' => $chat, 'threadId' => '*', 'since' => null],
+            'none' => ['messenger' => 'slack', 'chatId' => $chat, 'threadId' => '', 'since' => null],
+        ], 2);
+
+        self::assertSame(1, $got['topic']['unread']);
+        self::assertSame('2026-12-02', $got['topic']['last']?->format('Y-m-d'));
+        self::assertSame(2, $got['all']['unread']);
+        self::assertSame('2026-12-03', $got['all']['last']?->format('Y-m-d'));
+        self::assertSame(['last' => null, 'unread' => 0], $got['none']);
+        $db->execute('DELETE FROM place_feed WHERE chat_id = ?', [$chat]);
+        $db->close();
+    }
 }

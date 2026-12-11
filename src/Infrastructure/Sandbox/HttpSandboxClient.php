@@ -383,7 +383,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         return isset($body[$key]) && is_string($body[$key]) ? $body[$key] : '';
     }
 
-    /** @return array{path: string, type: string, size: int}|null */
+    /** @return array{path: string, type: string, size: int, modified?: int}|null */
     private static function entry(mixed $entry): ?array {
         if (!is_array($entry) || !isset($entry['path'], $entry['type'], $entry['size'])) {
             return null;
@@ -391,6 +391,11 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         if (!is_string($entry['path']) || !is_string($entry['type']) || !is_int($entry['size'])) {
             return null;
         }
-        return ['path' => $entry['path'], 'type' => $entry['type'], 'size' => $entry['size']];
+        $out = ['path' => $entry['path'], 'type' => $entry['type'], 'size' => $entry['size']];
+        // an executor of an older build gives no time
+        if (isset($entry['modified']) && is_int($entry['modified'])) {
+            $out['modified'] = $entry['modified'];
+        }
+        return $out;
     }
 }

@@ -203,10 +203,57 @@ final class AppChats {
         }
     }
 
-    /** @throws AppChatError */
+    /**
+     * Whether the agent answers a shared chat only on mention: managed as a rename is; a private chat has no such switch.
+     *
+     * spec: brief/client-app.md#чаты-клиентского-приложения
+     *
+     * @throws AppChatError
+     */
     public function setMentionOnly(Member $m, int $chatId, bool $on): void {
-        $this->managed($m, $chatId, 'mention');
+        $chat = $this->managed($m, $chatId, 'mention');
+        if ($chat->kind !== AppChat::SHARED) {
+            $this->refuse(AppChatError::FORBIDDEN, $m, $chat->place(), 'mention');
+        }
         $this->chats->setMentionOnly($chatId, $on);
+    }
+
+    /**
+     * The people of a chat the member reads: the members of a shared chat (its creator marked), the creator of a private
+     * one, the member of their personal chat; of a place — the owner of its project and those given access to it. Only
+     * active members, by the time they joined. Null — the member does not read the chat.
+     *
+     * spec: brief/client-app.md#участники-общего-чата
+     *
+     * @return ?list<array{id: int, name: string, creator: bool}>
+     */
+    public function people(Member $m, string $chatId): ?array {
+        if (!$this->canRead($m, $chatId)) {
+            return null;
+        }
+        $creator = null;
+        $place = AppPlaces::parse($chatId);
+        if ($place !== null) {
+            $project = $this->projects->boundTo($place->messenger, $place->chatId, $place->threadId);
+            $ids = $project === null ? [] : [...($project->ownerId === null ? [] : [$project->ownerId]), ...array_column($this->projects->members($project->id), 'memberId')];
+        } elseif (($personal = self::personal($chatId)) !== null) {
+            $ids = [$personal];
+        } else {
+            $chat = $this->chat($chatId);
+            if ($chat === null) {
+                return null;
+            }
+            $creator = $chat->creatorId;
+            $ids = $chat->kind === AppChat::SHARED ? $this->chats->members($chat->id) : [$chat->creatorId];
+        }
+        $out = [];
+        foreach (array_values(array_unique($ids)) as $id) {
+            $found = $this->members->find($id);
+            if ($found !== null && $found->status === MemberStatus::Active) {
+                $out[] = ['id' => $found->id, 'name' => $found->displayName ?? ('#' . $found->id), 'creator' => $found->id === $creator];
+            }
+        }
+        return $out;
     }
 
     /**

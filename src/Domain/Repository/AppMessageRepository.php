@@ -36,4 +36,16 @@ interface AppMessageRepository {
      * @return list<AppMessage>
      */
     public function page(string $chatId, ?int $before, int $limit): array;
+
+    /**
+     * How many messages of each chat came after its read mark (every message when there is none), not counting the
+     * member's own, at most `$max` a chat — one query for the whole list.
+     *
+     * spec: brief/client-app.md#отметки-чатов
+     *
+     * @param array<string, ?DateTimeImmutable> $since the read mark by chat
+     * @param positive-int $max
+     * @return array<string, int> by chat, every chat of `$since`
+     */
+    public function unread(int $memberId, array $since, int $max): array;
 }

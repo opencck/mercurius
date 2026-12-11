@@ -9,7 +9,7 @@ use RuntimeException;
 /**
  * A refusal of the service of app chats, with a reason the client app shows: not_found — no such chat for this member
  * (a foreign chat looks the same), forbidden — the member sees the chat but may not do this, project — a shared chat
- * without a project or a project the member does not see, limit — a bound is reached, title — an empty or too long title, layout — a layout of panes that is not one.
+ * without a project or a project the member does not see, limit — a bound is reached, title — an empty or too long title, layout — a layout of panes that is not one, path — a path of a project folder that is not one, folder — the folder of a project cannot be read.
  *
  * spec: brief/client-app.md#чаты-клиентского-приложения
  */
@@ -20,8 +20,10 @@ final class AppChatError extends RuntimeException {
     public const LIMIT = 'limit';
     public const TITLE = 'title';
     public const LAYOUT = 'layout';
+    public const PATH = 'path';
+    public const FOLDER = 'folder';
 
-    /** @param self::NOT_FOUND|self::FORBIDDEN|self::PROJECT|self::LIMIT|self::TITLE|self::LAYOUT $reason */
+    /** @param self::NOT_FOUND|self::FORBIDDEN|self::PROJECT|self::LIMIT|self::TITLE|self::LAYOUT|self::PATH|self::FOLDER $reason */
     public function __construct(public readonly string $reason) {
         parent::__construct(sprintf('App chat: %s', $reason));
     }

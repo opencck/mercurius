@@ -74,6 +74,8 @@ final class FilesTest extends SandboxTestCase {
 
         self::assertCount(500, $entries);
         self::assertSame('file', $entries[0]['type']);
+        // spec: brief/client-app.md#страница-проекта — each entry tells when it changed
+        self::assertGreaterThan(time() - 3600, $entries[0]['modified'] ?? 0);
     }
 
     /** Review I2: writing into a FIFO nobody reads must fail by timeout, not hang. */

@@ -54,6 +54,20 @@ class InMemoryAppMessageRepository implements AppMessageRepository {
         return $found;
     }
 
+    public function unread(int $memberId, array $since, int $max): array {
+        $out = [];
+        foreach ($since as $chat => $at) {
+            $count = 0;
+            foreach ($this->rows as $m) {
+                if ($m->chatId === $chat && ($at === null || $m->at > $at) && !($m->author === AppMessage::PERSON && $m->memberId === $memberId)) {
+                    $count++;
+                }
+            }
+            $out[$chat] = min($max, $count);
+        }
+        return $out;
+    }
+
     private function find(string $chatId, string $messageId): ?int {
         foreach ($this->rows as $id => $m) {
             if ($m->chatId === $chatId && $m->messageId === $messageId) {

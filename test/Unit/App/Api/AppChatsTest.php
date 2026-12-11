@@ -301,6 +301,34 @@ final class AppChatsTest extends TestCase {
         self::assertNull($this->projects->active('ws', $team->place()));
     }
 
+    /** spec: brief/client-app.md#чаты-клиентского-приложения — a private chat has no switch «only on mention» */
+    public function testMentionOnlyIsASwitchOfASharedChat(): void {
+        $mine = $this->service->create($this->vera, AppChat::PRIVATE, null, 'Mine');
+        self::assertSame('forbidden', $this->refusal(fn() => $this->service->setMentionOnly($this->vera, $mine->id, true)));
+        self::assertFalse($this->service->visible($this->vera)[0]['mentionOnly']);
+    }
+
+    /** spec: brief/client-app.md#участники-общего-чата */
+    public function testThePeopleOfAChat(): void {
+        $this->projects->share($this->project->id, $this->vera->id, 'write', $this->roman->id);
+        $this->projects->share($this->project->id, $this->oleg->id, 'read', $this->roman->id);
+        $team = $this->service->create($this->vera, AppChat::SHARED, $this->project->id, 'Team');
+        $this->service->invite($this->roman, $team->id, $this->agentOwner->id);
+        $mine = $this->service->create($this->vera, AppChat::PRIVATE, null, 'Mine');
+
+        // a reader of the project sees who is in the chat; the creator is marked
+        self::assertSame([
+            ['id' => $this->vera->id, 'name' => 'Vera', 'creator' => true],
+            ['id' => $this->agentOwner->id, 'name' => 'Owner', 'creator' => false],
+        ], $this->service->people($this->oleg, $team->place()));
+        self::assertSame([['id' => $this->vera->id, 'name' => 'Vera', 'creator' => true]], $this->service->people($this->vera, $mine->place()));
+        self::assertSame([['id' => $this->vera->id, 'name' => 'Vera', 'creator' => false]], $this->service->people($this->vera, 'ws:p' . $this->vera->id));
+        // whoever does not read the chat learns nothing
+        self::assertNull($this->service->people($this->oleg, $mine->place()));
+        self::assertNull($this->service->people($this->oleg, 'ws:p' . $this->vera->id));
+        self::assertNull($this->service->people($this->oleg, 'ws:c999'));
+    }
+
     public function testInviteDoesNotTellWhichMembersExist(): void {
         $this->projects->share($this->project->id, $this->oleg->id, 'read', $this->roman->id);
         $team = $this->service->create($this->roman, AppChat::SHARED, $this->project->id, 'Team');

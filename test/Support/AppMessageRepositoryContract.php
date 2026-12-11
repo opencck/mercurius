@@ -77,4 +77,25 @@ abstract class AppMessageRepositoryContract extends AsyncTestCase {
         self::assertSame([], $this->messages->page('ws:c1', null, 10));
         self::assertCount(1, $this->messages->page('ws:c2', null, 10));
     }
+
+    public function testUnreadCountsMessagesAfterTheMarkButNotOnesOwn(): void {
+        $at = static fn(string $time): DateTimeImmutable => new DateTimeImmutable('2026-12-11 ' . $time . '+00:00');
+        $add = function (string $chat, string $id, string $author, ?int $member, string $time) use ($at): void {
+            $this->messages->add(new AppMessage(0, $chat, $id, $author, $member, 'x', 't', null, [], [], $at($time)));
+        };
+        $add('ws:c1', 'a', AppMessage::BOT, null, '10:00:00');
+        $add('ws:c1', 'b', AppMessage::PERSON, 7, '10:05:00');
+        $add('ws:c1', 'c', AppMessage::PERSON, 8, '10:06:00');
+        $add('ws:c1', 'd', AppMessage::BOT, null, '10:07:00');
+        $add('ws:c2', 'a', AppMessage::BOT, null, '10:00:00');
+        $add('ws:c2', 'b', AppMessage::BOT, null, '10:01:00');
+        $add('ws:c2', 'c', AppMessage::BOT, null, '10:02:00');
+
+        self::assertSame(
+            ['ws:c1' => 2, 'ws:c2' => 2, 'ws:c3' => 0],
+            $this->messages->unread(7, ['ws:c1' => $at('10:01:00'), 'ws:c2' => null, 'ws:c3' => null], 2),
+        );
+        self::assertSame(['ws:c1' => 2, 'ws:c2' => 3], $this->messages->unread(7, ['ws:c1' => $at('10:01:00'), 'ws:c2' => null], 99));
+        self::assertSame([], $this->messages->unread(7, [], 99));
+    }
 }

@@ -1,0 +1,326 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Api;
+
+use Mercurius\Device\RpcError;
+use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Messenger\OutgoingMessage;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
+use OpenCCK\App\Api\AppChatInfo;
+use OpenCCK\App\Api\AppChatMarks;
+use OpenCCK\App\Api\AppChats;
+use OpenCCK\App\Api\AppHistory;
+use OpenCCK\App\Api\AppProjects;
+use OpenCCK\App\Api\AppProtocol;
+use OpenCCK\App\Service\ConversationContexts;
+use OpenCCK\Domain\Agent\EffortScope;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Domain\Project\Project;
+use OpenCCK\Domain\Repository\AppChatMarkRepository;
+use OpenCCK\Infrastructure\Repository\InMemoryPlaceFeedRepository;
+use OpenCCK\Test\Support\InMemoryAppChatMarkRepository;
+use OpenCCK\Test\Support\InMemoryAppChatRepository;
+use OpenCCK\Test\Support\InMemoryAppMessageRepository;
+use OpenCCK\Test\Support\InMemoryConversationRepository;
+use OpenCCK\Test\Support\InMemoryGroupRepository;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use OpenCCK\Test\Support\InMemoryProjectRepository;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+
+/**
+ * The methods the chat view of the client app needs beside the chats themselves: marks, people, the project and the
+ * header of a chat.
+ *
+ * spec: brief/client-app.md#отметки-чатов
+ * spec: brief/client-app.md#участники-общего-чата
+ * spec: brief/client-app.md#страница-проекта
+ * spec: brief/client-app.md#сведения-для-шапки-чата
+ */
+final class AppProtocolChatViewTest extends TestCase {
+    private InMemoryMemberRepository $members;
+    private InMemoryProjectRepository $projects;
+    private InMemoryAppChatRepository $chatRows;
+    private InMemoryAppChatMarkRepository $markRows;
+    private WebsocketMessenger $messenger;
+    private AppProtocol $protocol;
+    private Member $agentOwner;
+    private Member $roman;
+    private Member $vera;
+    private Member $oleg;
+    private Project $project;
+    private float $now = 1000.0;
+    /** @var list<array{int, string}> member and method of every notification */
+    private array $told = [];
+    /** @var list<?EffortScope> the scopes the effort was asked in */
+    private array $scopes = [];
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->members = new InMemoryMemberRepository();
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $this->roman = $this->person('77', 'Roman');
+        $this->vera = $this->person('78', 'Vera');
+        $this->oleg = $this->person('79', 'Oleg');
+        $this->projects = new InMemoryProjectRepository();
+        $conversations = new InMemoryConversationRepository();
+        $this->projects->useConversations($conversations);
+        $groups = new InMemoryGroupRepository();
+        $this->chatRows = new InMemoryAppChatRepository();
+        $chats = new AppChats($this->chatRows, $this->projects, $groups, $this->members, new NullLogger());
+        $messages = new InMemoryAppMessageRepository();
+        $history = new AppHistory($messages, 'Mercurius', $this->chatRows);
+        $this->messenger = new WebsocketMessenger();
+        $this->messenger->useAudience($chats->audience(...));
+        $this->messenger->useKinds($chats->kind(...));
+        $this->messenger->useRecorder(static function (string $chat, array $frame) use ($history): void {
+            $history->sent($chat, $frame);
+        });
+        $this->protocol = new AppProtocol($chats, $history, $this->messenger, static fn(IncomingMessage $m): bool => true, new NullLogger(), clock: fn(): float => $this->now);
+        $this->markRows = new InMemoryAppChatMarkRepository();
+        $this->protocol->useMarks(new AppChatMarks($this->markRows, $messages, new InMemoryPlaceFeedRepository()));
+        $this->protocol->useProjects(new AppProjects($this->projects, $this->members, new NullLogger()));
+        $this->protocol->useInfo(new AppChatInfo(
+            $this->chatRows,
+            $this->projects,
+            $conversations,
+            new ConversationContexts($conversations, $this->projects),
+            function (?EffortScope $scope): string {
+                $this->scopes[] = $scope;
+                return 'high';
+            },
+            static fn(): string => 'openrouter/some-model',
+            static fn(): float => 1.234567,
+        ));
+        foreach ([$this->agentOwner, $this->roman, $this->vera, $this->oleg] as $m) {
+            $id = $m->id;
+            $this->protocol->attach($id, function (string $method, mixed $params) use ($id): bool {
+                $this->told[] = [$id, $method];
+                return true;
+            });
+        }
+        // Roman owns the project, Vera writes in it, Oleg reads it
+        $this->project = $this->projects->create('Work', 'goal', $this->roman->id);
+        $this->projects->share($this->project->id, $this->vera->id, 'write', $this->roman->id);
+        $this->projects->share($this->project->id, $this->oleg->id, 'read', $this->roman->id);
+    }
+
+    private function person(string $id, string $name): Member {
+        $m = $this->members->createVisitor('telegram', $id, $name);
+        return $this->members->decideVisitor($m->id, Role::user(), MemberStatus::Active) ?? $m;
+    }
+
+    /** @return array<array-key, mixed> */
+    private function result(Member $m, string $method, mixed $params = [], int $device = 1): array {
+        $result = $this->protocol->call($m, $device, $method, $params);
+        self::assertIsArray($result);
+        return $result;
+    }
+
+    private function refusal(Member $m, string $method, mixed $params = [], int $device = 1): int {
+        try {
+            $this->protocol->call($m, $device, $method, $params);
+        } catch (RpcError $e) {
+            return $e->getCode();
+        }
+        self::fail('No refusal of ' . $method);
+    }
+
+    /**
+     * @return list<array{int, string}> the notifications so far
+     */
+    private function told(): array {
+        return $this->told;
+    }
+
+    private function create(Member $m, string $kind, ?int $project, string $title = 'Chat'): string {
+        $id = $this->result($m, 'chats.create', ['kind' => $kind, 'project' => $project, 'title' => $title])['id'] ?? null;
+        self::assertIsString($id);
+        return $id;
+    }
+
+    /**
+     * @return array<array-key, mixed> the item of a chat in the member's list
+     * @phpstan-impure the list changes between calls
+     */
+    private function item(Member $m, string $chat): array {
+        $items = $this->result($m, 'chats.list')['items'] ?? null;
+        self::assertIsArray($items);
+        foreach (array_filter($items, 'is_array') as $item) {
+            if (($item['id'] ?? null) === $chat) {
+                return $item;
+            }
+        }
+        self::fail('No ' . $chat . ' in the list');
+    }
+
+    public function testHelloNamesTheFeaturesOfTheServer(): void {
+        self::assertSame(['marks', 'members', 'project', 'info'], $this->result($this->vera, 'app.hello')['features'] ?? null);
+        $bare = new AppProtocol(
+            new AppChats(new InMemoryAppChatRepository(), $this->projects, new InMemoryGroupRepository(), $this->members, new NullLogger()),
+            new AppHistory(new InMemoryAppMessageRepository(), 'Mercurius'),
+            new WebsocketMessenger(),
+            static fn(IncomingMessage $m): bool => true,
+            new NullLogger(),
+        );
+        $hello = $bare->call($this->vera, 1, 'app.hello', []);
+        self::assertIsArray($hello);
+        self::assertSame(['members'], $hello['features'] ?? null);
+        $missing = [];
+        foreach (['chats.read', 'chats.pin', 'projects.get', 'projects.files', 'chat.info'] as $method) {
+            try {
+                $bare->call($this->vera, 1, $method, ['chat' => 'ws:p' . $this->vera->id, 'project' => 1, 'pinned' => true]);
+            } catch (\Mercurius\Device\MethodNotFound) {
+                $missing[] = $method;
+            }
+        }
+        self::assertSame(['chats.read', 'chats.pin', 'projects.get', 'projects.files', 'chat.info'], $missing, 'not served without their service');
+    }
+
+    public function testUnreadCountsMessagesAfterTheReadMarkButNotOnesOwn(): void {
+        $chat = $this->create($this->vera, 'shared', $this->project->id);
+        $this->messenger->send(new OutgoingMessage($chat, 'one'));
+        $this->messenger->send(new OutgoingMessage($chat, 'two'));
+        self::assertSame([2, false], [$this->item($this->vera, $chat)['unread'] ?? null, $this->item($this->vera, $chat)['pinned'] ?? null]);
+        self::assertSame(2, $this->item($this->oleg, $chat)['unread'] ?? null, 'a reader of the project has their own count');
+
+        $this->told = [];
+        self::assertSame(['ok' => true], $this->result($this->vera, 'chats.read', ['chat' => $chat]));
+        self::assertSame([[$this->vera->id, 'chats.changed']], $this->told(), 'the devices of the member are told');
+        self::assertSame(0, $this->item($this->vera, $chat)['unread'] ?? null);
+
+        // one's own message is never unread, and writing marks the chat read
+        $this->messenger->send(new OutgoingMessage($chat, 'three'));
+        $this->result($this->vera, 'chat.submit', ['chat' => $chat, 'text' => 'mine', 'clientId' => 'a1']);
+        self::assertSame(0, $this->item($this->vera, $chat)['unread'] ?? null);
+        self::assertSame(4, $this->item($this->oleg, $chat)['unread'] ?? null);
+    }
+
+    public function testUnreadStopsAtNinetyNine(): void {
+        $chat = $this->create($this->vera, 'private', null);
+        for ($i = 0; $i < 120; $i++) {
+            $this->messenger->send(new OutgoingMessage($chat, 'm' . $i));
+        }
+        self::assertSame(AppChatMarks::UNREAD_MAX, $this->item($this->vera, $chat)['unread'] ?? null);
+    }
+
+    public function testAPinIsTheMembersOwnAndBounded(): void {
+        $chat = $this->create($this->vera, 'shared', $this->project->id);
+        $this->told = [];
+        self::assertSame(['ok' => true], $this->result($this->vera, 'chats.pin', ['chat' => $chat, 'pinned' => true]));
+        self::assertSame([[$this->vera->id, 'chats.changed']], $this->told());
+        self::assertTrue($this->item($this->vera, $chat)['pinned'] ?? null);
+        self::assertFalse($this->item($this->oleg, $chat)['pinned'] ?? null);
+
+        for ($i = 1; $i < AppChatMarkRepository::PINNED_MAX; $i++) {
+            $this->markRows->pin($this->vera->id, 'ws:c' . (1000 + $i), true);
+        }
+        $other = $this->create($this->vera, 'private', null);
+        self::assertSame(-32005, $this->refusal($this->vera, 'chats.pin', ['chat' => $other, 'pinned' => true]));
+        self::assertSame(['ok' => true], $this->result($this->vera, 'chats.pin', ['chat' => $chat, 'pinned' => false]));
+        self::assertSame(['ok' => true], $this->result($this->vera, 'chats.pin', ['chat' => $other, 'pinned' => true]));
+
+        self::assertSame(-32602, $this->refusal($this->vera, 'chats.pin', ['chat' => $chat]), 'pinned is required');
+        self::assertSame(-32602, $this->refusal($this->vera, 'chats.pin', ['chat' => $chat, 'pinned' => 'yes']));
+    }
+
+    public function testAChatOneDoesNotReadIsNotMarked(): void {
+        $foreign = $this->create($this->roman, 'private', null);
+        foreach ([$foreign, 'ws:c999', 'ws:p' . $this->roman->id, 'telegram:-100', str_repeat('x', 81)] as $chat) {
+            self::assertContains($this->refusal($this->vera, 'chats.read', ['chat' => $chat]), [-32004, -32602], $chat);
+            self::assertContains($this->refusal($this->vera, 'chats.pin', ['chat' => $chat, 'pinned' => true]), [-32004, -32602], $chat);
+        }
+        self::assertSame([], $this->markRows->of($this->vera->id));
+        // its own personal chat is one it reads
+        self::assertSame(['ok' => true], $this->result($this->vera, 'chats.read', ['chat' => 'ws:p' . $this->vera->id]));
+    }
+
+    public function testMarksAreBoundedPerDeviceBeforeTheRights(): void {
+        for ($i = 0; $i < AppProtocol::MARKS_PER_MINUTE; $i++) {
+            $this->refusal($this->vera, 'chats.read', ['chat' => 'ws:c999'], 7);
+        }
+        self::assertSame(-32005, $this->refusal($this->vera, 'chats.read', ['chat' => 'ws:p' . $this->vera->id], 7));
+        self::assertSame(-32005, $this->refusal($this->vera, 'chats.pin', ['chat' => 'ws:p' . $this->vera->id, 'pinned' => true], 7));
+        $this->now += 61.0;
+        self::assertSame(['ok' => true], $this->result($this->vera, 'chats.read', ['chat' => 'ws:p' . $this->vera->id], 7));
+    }
+
+    public function testMarksGoWithTheChatAndWithLeavingIt(): void {
+        $chat = $this->create($this->vera, 'shared', $this->project->id);
+        $this->result($this->roman, 'chats.join', ['chat' => $chat]);
+        $this->result($this->vera, 'chats.pin', ['chat' => $chat, 'pinned' => true]);
+        $this->result($this->roman, 'chats.read', ['chat' => $chat]);
+
+        $this->result($this->roman, 'chats.leave', ['chat' => $chat]);
+        self::assertSame([], $this->markRows->of($this->roman->id));
+        self::assertArrayHasKey($chat, $this->markRows->of($this->vera->id));
+
+        $this->result($this->vera, 'chats.delete', ['chat' => $chat]);
+        self::assertSame([], $this->markRows->of($this->vera->id));
+    }
+
+    public function testThePeopleOfAChat(): void {
+        $chat = $this->create($this->vera, 'shared', $this->project->id);
+        $this->result($this->roman, 'chats.join', ['chat' => $chat]);
+
+        self::assertSame(['items' => [
+            ['id' => $this->vera->id, 'name' => 'Vera', 'creator' => true],
+            ['id' => $this->roman->id, 'name' => 'Roman', 'creator' => false],
+        ]], $this->result($this->oleg, 'chats.members', ['chat' => $chat]));
+        $mine = $this->create($this->vera, 'private', null);
+        self::assertSame(-32004, $this->refusal($this->oleg, 'chats.members', ['chat' => $mine]));
+        self::assertSame(-32602, $this->refusal($this->oleg, 'chats.members', []));
+    }
+
+    public function testMentionOnlyIsASwitchOfASharedChat(): void {
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $private = $this->create($this->vera, 'private', null);
+        $this->told = [];
+
+        self::assertSame(['ok' => true], $this->result($this->vera, 'chats.mentionOnly', ['chat' => $shared, 'on' => true]));
+        self::assertTrue($this->item($this->vera, $shared)['mentionOnly'] ?? null);
+        self::assertContains([$this->vera->id, 'chats.changed'], $this->told());
+        self::assertSame(-32003, $this->refusal($this->vera, 'chats.mentionOnly', ['chat' => $private, 'on' => true]));
+        self::assertSame(-32003, $this->refusal($this->oleg, 'chats.mentionOnly', ['chat' => $shared, 'on' => false]), 'a reader does not manage it');
+        self::assertSame(-32602, $this->refusal($this->vera, 'chats.mentionOnly', ['chat' => $shared, 'on' => 'yes']));
+        // the project owner and the agent owner do
+        $this->result($this->roman, 'chats.mentionOnly', ['chat' => $shared, 'on' => false]);
+        $this->result($this->agentOwner, 'chats.mentionOnly', ['chat' => $shared, 'on' => true]);
+    }
+
+    public function testTheProjectOfAPage(): void {
+        $card = $this->result($this->oleg, 'projects.get', ['project' => $this->project->id]);
+        self::assertSame(['Work', 'read', ['id' => $this->roman->id, 'name' => 'Roman']], [$card['name'] ?? null, $card['access'] ?? null, $card['owner'] ?? null]);
+        $stranger = $this->person('80', 'Natalia');
+        self::assertSame(-32004, $this->refusal($stranger, 'projects.get', ['project' => $this->project->id]));
+        self::assertSame(-32602, $this->refusal($this->oleg, 'projects.get', ['project' => 'x']));
+        self::assertSame(-32602, $this->refusal($this->oleg, 'projects.files', ['project' => $this->project->id, 'path' => '../x']));
+        self::assertSame(-32004, $this->refusal($stranger, 'projects.files', ['project' => $this->project->id]));
+        self::assertSame(-32004, $this->refusal($this->oleg, 'projects.files', ['project' => $this->project->id]), 'no sandbox here: the folder looks missing');
+    }
+
+    public function testTheHeaderOfAChatShowsTheModelOnlyToTheAgentOwner(): void {
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $this->result($this->agentOwner, 'chats.join', ['chat' => $shared]);
+
+        self::assertSame(['project' => $this->project->id, 'model' => null, 'effort' => null, 'usage' => null], $this->result($this->oleg, 'chat.info', ['chat' => $shared]));
+        self::assertSame(
+            ['project' => $this->project->id, 'model' => 'openrouter/some-model', 'effort' => 'high', 'usage' => ['day' => 1.2346]],
+            $this->result($this->agentOwner, 'chat.info', ['chat' => $shared]),
+        );
+        self::assertEquals([EffortScope::project($this->project->id)], $this->scopes, 'a shared chat takes the scope of its project');
+
+        $this->scopes = [];
+        $own = $this->result($this->agentOwner, 'chat.info', ['chat' => 'ws:p' . $this->agentOwner->id]);
+        self::assertArrayHasKey('project', $own);
+        self::assertSame([null, 'high'], [$own['project'], $own['effort'] ?? null]);
+        self::assertEquals([EffortScope::member($this->agentOwner->id)], $this->scopes, 'a personal chat — the context of its conversation');
+
+        self::assertSame(-32004, $this->refusal($this->oleg, 'chat.info', ['chat' => 'ws:p' . $this->agentOwner->id]));
+        self::assertSame(-32004, $this->refusal($this->oleg, 'chat.info', ['chat' => 'ws:c999']));
+    }
+}

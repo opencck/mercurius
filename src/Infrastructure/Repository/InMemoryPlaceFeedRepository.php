@@ -68,6 +68,25 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
         return array_slice($found, -max(1, $limit));
     }
 
+    public function activity(array $places, int $max): array {
+        $out = [];
+        foreach ($places as $key => $p) {
+            $last = null;
+            $unread = 0;
+            foreach ($this->entries as $e) {
+                if ($e->messenger !== $p['messenger'] || $e->chatId !== $p['chatId'] || ($p['threadId'] !== '*' && $e->threadId !== $p['threadId'])) {
+                    continue;
+                }
+                $last = $last === null || $e->at > $last ? $e->at : $last;
+                if ($p['since'] === null || $e->at > $p['since']) {
+                    $unread++;
+                }
+            }
+            $out[$key] = ['last' => $last, 'unread' => min($max, $unread)];
+        }
+        return $out;
+    }
+
     public function prune(int $days): void {
         if ($days <= 0) {
             return;
