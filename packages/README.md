@@ -29,8 +29,8 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
-| [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `667414a` | 2026-12-11 | Общая основа клиентского приложения: управление проектом и агентом, вид «консоль» (плитка `dockview-vue`, сеанс, раскладка на сервере), вид «чат» (боковая панель проектов и чатов, лента, ввод, страница проекта), возможности носителя и подтверждение перехода по ссылке, протокол устройства и приложения (рукопожатие, JSON-RPC, досылка, квитанции, проверка связи), состояние, каркас с языком, темой и видом, безопасный рендер Markdown, компоненты Vue 3 + Nuxt UI, тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
-| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `8c6e9ec` | 2026-12-11 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI) на общей основе `mercurius-ui`: вход строкой `mdc1.` как устройство типа `chat`, чаты и беседа по протоколу клиентского приложения; ключ и соединение — в главном процессе (ключ через `safeStorage`), страница работает с протоколом через узкий мост |
+| [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `5891a8e` | 2026-12-11 | Общая основа клиентского приложения: управление проектом и агентом, вид «консоль» (плитка `dockview-vue`, сеанс, раскладка на сервере), вид «чат» (боковая панель проектов и чатов, лента, ввод, страница проекта), возможности носителя и подтверждение перехода по ссылке, протокол устройства и приложения (рукопожатие, JSON-RPC, досылка, квитанции, проверка связи), состояние, каркас с языком, темой и видом, безопасный рендер Markdown, компоненты Vue 3 + Nuxt UI, тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
+| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `43ff07d` | 2026-12-11 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI) на общей основе `mercurius-ui`: вход строкой `mdc1.` как устройство типа `chat`, чаты и беседа по протоколу клиентского приложения; ключ и соединение — в главном процессе (ключ через `safeStorage`), страница работает с протоколом через узкий мост |
 | [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `8243313` | 2026-12-09 | Клиент машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, обновление и автозапуск; команда `mercurius-connect` |
 
 ## Модули: сервисы, MCP, скиллы
@@ -41,7 +41,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 | Модуль | Каталог | Коммит | Проверено | Профиль | Назначение |
 |--------|---------|--------|-----------|---------|------------|
-| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `d3da4b0` | 2026-12-11 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA, Telegram Mini App; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
+| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `2e7ce8d` | 2026-12-11 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA, Telegram Mini App; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
 | [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `839b8ad` | 2026-12-09 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `5631856` | 2026-12-09 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
 | [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `acd5b43` | 2026-12-09 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
@@ -72,6 +72,9 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-12-11 — управление в клиентском приложении
 
+- По ревью безопасности: `mercurius-ui` `667414a` → `5891a8e`, `mercurius-web` → `2e7ce8d`, `mercurius-desktop` →
+  `43ff07d` — набранное значение не добавляет строк команды и не портится (`$&`), команда с секретом не хранится в
+  черновиках и истории ввода, опасное действие с вводом спрашивает; панель консоли сама открывает свой чат.
 - `mercurius-ui` `c97867a` → `667414a`: экран управления (`src/manage/`) — настройки, скиллы и MCP проекта, разделы
   агента по `app.hello.manage`; действие — команда сервера в личный чат, ответ агента под разделом.
 - `mercurius-web` `847ecbf` → `d3da4b0`, `mercurius-desktop` `48cb8b8` → `8c6e9ec`: третий режим шапки — управление.
