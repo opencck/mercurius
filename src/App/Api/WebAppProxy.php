@@ -51,7 +51,7 @@ final class WebAppProxy {
 
     /** Whether a path is a file of the app: the page, its manifest and service worker, assets. */
     public static function serves(string $path): bool {
-        return preg_match('~^/(index\.html|manifest\.webmanifest|sw\.js|favicon\.ico)?$~', $path) === 1
+        return preg_match('~^/(index\.html|manifest\.webmanifest|sw\.js|favicon\.ico|version\.json)?$~', $path) === 1
             || preg_match('~^/(assets|icons)/[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*$~', $path) === 1;
     }
 

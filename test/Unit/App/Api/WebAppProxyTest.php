@@ -26,7 +26,7 @@ final class WebAppProxyTest extends TestCase {
     }
 
     public function testOnlyTheFilesOfTheAppGoToTheService(): void {
-        foreach (['/', '/index.html', '/manifest.webmanifest', '/sw.js', '/assets/index-Ab12.js', '/icons/icon-192.png'] as $path) {
+        foreach (['/', '/index.html', '/manifest.webmanifest', '/sw.js', '/version.json', '/assets/index-Ab12.js', '/icons/icon-192.png'] as $path) {
             self::assertTrue(WebAppProxy::serves($path), $path);
         }
         foreach (['/api/ws', '/connect/ws', '/mcp/authorize', '/files/place/x.y', '/assets/../.env', '/assets/%2e%2e/x', '/assets/a/b.js', '/assets/.hidden', '//evil.example/x', '/assets/a\\b', '/health'] as $path) {
