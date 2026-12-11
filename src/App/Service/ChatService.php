@@ -517,6 +517,13 @@ final class ChatService implements MessageHandler {
         $original = $message;
         // a command ends at any white space: "/claude\tcode" is the command /claude
         $command = $text === '' ? '' : strtolower((preg_split('~\s~u', $text, 2) ?: [''])[0]);
+        // a command addressed to the bot ("/secret@bot") is the command: every check below reads the bare name, and
+        //      a secret it carries is deleted and masked as without the address (CommandSecrets reads it the same way)
+        if (str_starts_with($command, '/') && str_contains($command, '@')) {
+            $bare = explode('@', $command, 2)[0];
+            $text = $bare . substr($text, strlen($command));
+            $command = $bare;
+        }
         $renamed = self::RENAMED_COMMANDS[$command] ?? null;
         if ($renamed !== null) {
             $text = $renamed . substr($text, strlen($command));
@@ -617,7 +624,8 @@ final class ChatService implements MessageHandler {
         if ($command === '/secret' && $this->servers !== null) {
             // spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — a secret goes to the vault and its message leaves the chat
             $argument = substr($text, strlen($command));
-            $carries = trim($argument) !== '' && !str_starts_with(trim($argument), '- ');
+            // spec: brief/client-app.md#секрет-набранный-в-приложении — a removal is "- <name>" alone, as the copy reads it
+            $carries = CommandSecrets::secretCarries($argument);
             if (!$member->role->may(Permission::Secrets)) {
                 $this->reply($message, t(self::AGENT_OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {

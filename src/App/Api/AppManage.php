@@ -220,7 +220,7 @@ final class AppManage {
         $actions = [self::action('context', '/context ' . $project->id)];
         // spec: brief/members.md#секреты-проекта — the owner of the project and the owner of the agent keep its secrets
         $named = self::line($project->name);
-        if ($level === ProjectLevel::Owner && $m->role->may(Permission::Secrets) && $named !== null && !str_contains($named, ':')) {
+        if ($level === ProjectLevel::Owner && $m->role->may(Permission::Secrets) && $named !== null) {
             $actions[] = self::action('project_secret', '/secret ' . $named . ': ' . self::VALUE, 'secret');
         }
         return [
@@ -596,15 +596,18 @@ final class AppManage {
         return t('manage.policy.' . str_replace('.', '_', $key));
     }
 
-    /** A name that stands in a command as one word, or null. */
+    /**
+     * A name that stands in a command as one word, or null: letters, digits and `._-`, starting with a letter or a
+     * digit. Nothing else passes — no white space or line separator of any kind (a second line would be a second
+     * command with the rights of whoever sends it), no leading dash (a removal), no `*`, `/`, `:`, `{` or `}`.
+     */
     private static function word(string $name): ?string {
-        return $name !== '' && strlen($name) <= 200 && preg_match('/[\s\p{C}]/u', $name) !== 1 && mb_check_encoding($name, 'UTF-8') ? $name : null;
+        return strlen($name) <= 200 && preg_match('~^[\p{L}\p{N}][\p{L}\p{N}._-]*$~uD', $name) === 1 ? $name : null;
     }
 
-    /** A name that stands at the end of a command line: no line break, no control character. */
+    /** A name that stands at the end of a command line: as a word, with single spaces between its words. */
     private static function line(string $name): ?string {
-        $name = trim($name);
-        return $name !== '' && mb_check_encoding($name, 'UTF-8') && preg_match('/[\p{C}]/u', $name) !== 1 ? $name : null;
+        return strlen($name) <= 400 && preg_match('~^[\p{L}\p{N}][\p{L}\p{N}._-]*(?: [\p{L}\p{N}._-]+)*$~uD', $name) === 1 ? $name : null;
     }
 
     private static function name(Member $m): string {

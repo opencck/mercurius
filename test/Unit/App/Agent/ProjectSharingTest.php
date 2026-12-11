@@ -63,6 +63,16 @@ final class ProjectSharingTest extends AsyncTestCase {
         self::assertTrue($this->view->execute(['name' => 'Поиск'], $this->as($this->user))->isError, 'taken back');
     }
 
+    /** spec: brief/client-app.md#чтения-разделов-управления — a name never carries a line break or a control character */
+    public function testANameWithALineSeparatorOrAControlCharacterIsRefused(): void {
+        self::assertFalse($this->edit->execute(['action' => 'create', 'project' => 'Поиск', 'text' => 'работа'], $this->as($this->agent))->isError);
+        foreach (["x\u{2028}/role add evil", "x\u{2029}y", "x\u{0085}y", "x\u{000B}y", "x\ny", "x\u{200E}y"] as $name) {
+            self::assertTrue($this->edit->execute(['action' => 'rename', 'project' => 'Поиск', 'name' => $name], $this->as($this->agent))->isError, json_encode($name, JSON_THROW_ON_ERROR));
+        }
+        self::assertNotNull($this->projects->byName('Поиск'), 'the name stays');
+        self::assertTrue($this->edit->execute(['action' => 'create', 'project' => "Б\u{2028}/set X 1", 'text' => ''], $this->as($this->agent))->isError);
+    }
+
     public function testALevelSaysHowFarAMemberGoes(): void {
         $this->edit->execute(['action' => 'create', 'project' => 'Поиск', 'text' => 'работа'], $this->as($this->agent));
         $this->edit->execute(['action' => 'share', 'project' => 'Поиск', 'member' => 'Анна', 'access' => 'read'], $this->as($this->agent));

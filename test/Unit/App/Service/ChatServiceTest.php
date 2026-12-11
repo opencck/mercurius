@@ -39,6 +39,14 @@ final class ChatServiceTest extends AsyncTestCase {
         self::assertSame([], $stack->llm->requests);
     }
 
+    public function testACommandAddressedToTheBotIsTheCommand(): void {
+        $stack = new AgentStack();
+        $stack->say('/start@mercurius_bot');
+
+        self::assertSame([\Mercurius\I18n\t(ChatService::GREETING)], $stack->messenger->texts('send'));
+        self::assertSame([], $stack->llm->requests);
+    }
+
     public function testEveryMessageOfAPersonMarksTheAccountItCameFrom(): void {
         $stack = new AgentStack();
         $seen = [];

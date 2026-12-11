@@ -31,6 +31,17 @@ final class Project {
         public readonly string $skill = '',
     ) {}
 
+    /**
+     * Whether a name may be a project's: one line of text — no line break, line or paragraph separator or other
+     * control or format character. A name stands in commands the client app builds; a second line there would be a
+     * second command.
+     *
+     * spec: brief/client-app.md#чтения-разделов-управления
+     */
+    public static function nameAllowed(string $name): bool {
+        return mb_check_encoding($name, 'UTF-8') && preg_match('/[\p{C}\p{Zl}\p{Zp}]/u', $name) !== 1;
+    }
+
     /** The owner of the agent sees every project; a member only their own. */
     public function visibleTo(\OpenCCK\Domain\Entity\Member $member): bool {
         return $member->isAgentOwner() || $this->ownerId === $member->id;

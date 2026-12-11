@@ -132,6 +132,18 @@ final class ServerCommandsTest extends AsyncTestCase {
         self::assertNull($this->vault->revealShared('hh-token', $project->id, 'hh.ru'));
     }
 
+    /** spec: brief/client-app.md#секрет-набранный-в-приложении — only "- <name>" alone removes; anything else carries a value */
+    public function testASecretAfterAMentionOfTheBotOrOfAProjectWithADashIsDeleted(): void {
+        $this->stack->say('/secret@mercurius_bot web-pass Sup3r-secret-pass');
+
+        $agentOwner = new Member(1, MemberType::Human, Role::admin(), null);
+        self::assertSame('Sup3r-secret-pass', $this->vault->reveal('web-pass', $agentOwner), 'the command addressed to the bot is the command');
+        self::assertCount(1, $this->stack->messenger->deleted);
+        self::assertTrue(\OpenCCK\App\Service\CommandSecrets::secretCarries('- foo: db s3cr3t'));
+        self::assertFalse(\OpenCCK\App\Service\CommandSecrets::secretCarries('- db-pass'));
+        self::assertFalse(\OpenCCK\App\Service\CommandSecrets::secretCarries(''));
+    }
+
     public function testTheSameCommandUpdatesASecret(): void {
         // spec: brief/servers.md#как-сделано-хранилище-реестр-и-ssh — a wrong value is fixed by sending it again
         $this->stack->say('/secret web-pass wrong-value-1');

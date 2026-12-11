@@ -28,6 +28,19 @@ final class CommandSecretsTest extends TestCase {
         }
     }
 
+    public function testARemovalIsOnlyADashAndANameAndAMentionOfTheBotIsTheCommand(): void {
+        self::assertSame('/secret - foo: •••', CommandSecrets::mask('/secret - foo: db s3cr3t'), 'a project named "- foo"');
+        self::assertSame('/secret@bot db •••', CommandSecrets::mask('/secret@bot db s3cr3t'));
+        self::assertFalse(CommandSecrets::carries('/secret - db-pass'));
+    }
+
+    public function testATextWithoutASecretStaysAsItIs(): void {
+        foreach (["/stop\n\nhi", "/new\r\nhello\r\n\r\nthere", '  hi  '] as $text) {
+            self::assertFalse(CommandSecrets::carries($text), $text);
+            self::assertSame($text, CommandSecrets::mask($text));
+        }
+    }
+
     public function testAKeyOnTheLinesAfterTheCommandIsMaskedWhole(): void {
         $masked = CommandSecrets::mask("/secret key -----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----");
 

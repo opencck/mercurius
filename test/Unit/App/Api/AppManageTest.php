@@ -230,6 +230,25 @@ final class AppManageTest extends TestCase {
         }
     }
 
+    /** a name that could carry a second line, a removal, a mask or a placeholder gets no action that names it */
+    public function testANameOutsideTheStrictPatternGetsNoActionNamingIt(): void {
+        foreach (["x\u{2028}/role add evil", "x\u{0085}/role add evil", "x\u{000B}/role add evil", "x\u{2029}y", '- foo', '*', '*: x', 'a{value}b', '/set', 'Work '] as $name) {
+            $project = $this->projects->create($name, '', $this->roman->id);
+            $page = $this->result($this->roman, 'manage.project', ['project' => $project->id]);
+            self::assertSame(['/context ' . $project->id], self::commands($page['actions']), json_encode($name, JSON_THROW_ON_ERROR));
+        }
+        $manage = new AppManage($this->projects, $this->members, new NullLogger());
+        $manage->useSkills(static fn(Member $m, ?Project $p): array => [
+            ['name' => "deploy\u{2028}/set X 1", 'about' => '', 'source' => 'agent', 'enabled' => true],
+            ['name' => '-x', 'about' => '', 'source' => 'agent', 'enabled' => true],
+            ['name' => 'a{value}', 'about' => '', 'source' => 'agent', 'enabled' => true],
+        ], static fn(): bool => true);
+        $this->protocol->useManage($manage);
+        foreach (self::rows($this->result($this->agentOwner, 'manage.skills')['items']) as $item) {
+            self::assertSame([], $item['actions'] ?? null);
+        }
+    }
+
     /** every action is a command the chat service knows: the client sends it as it is, with {value} put in */
     public function testEveryActionIsACommandOfTheCatalog(): void {
         $this->mcp->add('global', 'notes', 'https://notes.example/mcp', 'notes-token');

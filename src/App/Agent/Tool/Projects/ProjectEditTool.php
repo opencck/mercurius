@@ -360,6 +360,9 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
             if ($name === '') {
                 return ToolResult::error(t('tool.project_edit.nuzhno_imya_proekta_project'));
             }
+            if (!Project::nameAllowed($name)) {
+                return ToolResult::error(t('tool.project_edit.name_one_line'));
+            }
             try {
                 $project = $this->projects->create($name, mb_substr($text, 0, Project::GOAL_MAX), Project::scopeOf($context->member));
             } catch (DomainException $e) {
@@ -527,6 +530,9 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
     private function rename(Project $project, string $name): ToolResult {
         if ($name === '' || mb_strlen($name) > Project::NAME_MAX) {
             return ToolResult::error(sprintf(t('tool.project_edit.rename_needs_name'), Project::NAME_MAX));
+        }
+        if (!Project::nameAllowed($name)) {
+            return ToolResult::error(t('tool.project_edit.name_one_line'));
         }
         try {
             $this->projects->rename($project->id, $name);
