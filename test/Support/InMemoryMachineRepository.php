@@ -84,6 +84,10 @@ final class InMemoryMachineRepository implements MachineRepository {
     }
 
     public function addCode(string $hash, int $memberId, ?int $projectId, string $chatId, ?string $threadId, int $ttlSeconds, string $type = Machine::TYPE_MACHINE, ?string $fingerprint = null, string $source = 'server'): void {
+        // as the check of the table: a source the store does not know is refused, not kept
+        if (!in_array($source, \OpenCCK\App\Machine\EnrollCode::SOURCES, true)) {
+            throw new \InvalidArgumentException('unknown source of a code: ' . $source);
+        }
         $this->codes[$hash] = ['memberId' => $memberId, 'projectId' => $projectId, 'chatId' => $chatId, 'threadId' => $threadId, 'expires' => time() + $ttlSeconds, 'used' => false, 'role' => $type, 'fingerprint' => $fingerprint, 'source' => $source];
     }
 

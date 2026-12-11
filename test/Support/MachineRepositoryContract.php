@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Support;
 
+use OpenCCK\App\Machine\EnrollCode;
 use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
@@ -89,6 +90,15 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         self::assertSame($this->first, $this->machines->peekCode($hash, Machine::TYPE_CHAT, 'SHA256:aaaa'), 'a look does not spend it');
         self::assertSame($this->first, $this->machines->spendCode($hash, Machine::TYPE_CHAT, 'SHA256:aaaa')['memberId'] ?? null);
         self::assertNull($this->machines->peekCode($hash, Machine::TYPE_CHAT, 'SHA256:aaaa'), 'a spent code is gone');
+    }
+
+    /** Every way of signing in keeps its codes: the store takes each source the code knows, and no other. */
+    public function testEverySourceOfACodeIsKept(): void {
+        foreach (EnrollCode::SOURCES as $i => $source) {
+            $hash = hash('sha256', 'source ' . $source . $this->salt);
+            $this->machines->addCode($hash, $this->first, null, 'ws:p1', null, 600, Machine::TYPE_CHAT, 'SHA256:k' . $i, $source);
+            self::assertSame($this->first, $this->machines->spendCode($hash, Machine::TYPE_CHAT, 'SHA256:k' . $i)['memberId'] ?? null, $source);
+        }
     }
 
     public function testEarlierCodesOfASourceAreDropped(): void {

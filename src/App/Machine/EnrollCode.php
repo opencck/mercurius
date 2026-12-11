@@ -18,6 +18,11 @@ final class EnrollCode {
     /** live codes a member may hold at once */
     public const MAX_LIVE = 5;
     public const TTL_CHAT = 600;
+    /**
+     * Where a code came from: the server command, the chat of a machine, the Mini App, the bot's sign-in link,
+     * Telegram OpenID Connect, a signed-in device (`/app`, a code for another device). The store keeps only these.
+     */
+    public const SOURCES = ['server', 'chat', 'miniapp', 'bot', 'oidc', 'device'];
     private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
     public function __construct(private readonly MachineRepository $machines) {}
