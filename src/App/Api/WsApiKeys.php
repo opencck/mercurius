@@ -92,6 +92,15 @@ final class WsApiKeys {
         return true;
     }
 
+    /**
+     * The keys that work as rows, without the keys themselves: for the section of keys of the client app.
+     *
+     * @return list<array{id: int, member: int, name: string, created: int, used: ?int}>
+     */
+    public function active(): array {
+        return $this->keys->active();
+    }
+
     /** The keys that work, without the keys themselves. */
     public function text(): string {
         $keys = $this->keys->active();

@@ -129,6 +129,36 @@ final class AppProtocol {
         return $this->appDevices ?? throw new MethodNotFound();
     }
 
+    private ?AppManage $manageReads = null;
+
+    /** spec: brief/client-app.md#чтения-разделов-управления — the sections of management and their actions */
+    public function useManage(AppManage $manage): void {
+        $this->manageReads = $manage;
+    }
+
+    private function manageReads(int $deviceId): AppManage {
+        $manage = $this->manageReads ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        return $manage;
+    }
+
+    /**
+     * The project of a read of management: a number, or null — the agent's.
+     *
+     * @param array<array-key, mixed> $p
+     */
+    private static function projectOrNull(array $p): ?int {
+        return array_key_exists('project', $p) && $p['project'] !== null ? self::int($p, 'project', 1) : null;
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function manageAgent(Member $m, int $deviceId, array $p): array {
+        return $this->manageReads($deviceId)->agent($m, self::string($p, 'section', 32));
+    }
+
     /**
      * @param Closure(): void $action
      * @return array{ok: true}
@@ -152,7 +182,7 @@ final class AppProtocol {
      * The settings of the agent for the form of the client app: the same list `/settings` shows, secrets only as "set".
      * Changing one is `/set` sent into the chat — the same code, rights and journal.
      *
-     * spec: brief/client-app.md#управление-из-клиентского-приложения
+     * spec: brief/client-app.md#изменение-командой
      *
      * @param Closure(): list<array{key: string, group: string, about: string, value: string, source: string}> $list
      */
@@ -238,6 +268,10 @@ final class AppProtocol {
                 'devices.revoke' => $this->deviceAction($deviceId, fn() => $this->devices()->revoke($m, self::int($p, 'device', 1))),
                 'devices.invite' => $this->deviceInvite($m, $deviceId),
                 'manage.settings' => $this->settings($m, $deviceId),
+                'manage.project' => $this->manageReads($deviceId)->project($m, self::int($p, 'project', 1)),
+                'manage.skills' => $this->manageReads($deviceId)->skills($m, self::projectOrNull($p)),
+                'manage.mcp' => $this->manageReads($deviceId)->mcp($m, self::projectOrNull($p)),
+                'manage.agent' => $this->manageAgent($m, $deviceId, $p),
                 'files.upload' => $this->upload($m, $deviceId, $p),
                 'files.get' => $this->download($m, $deviceId, $p),
                 default => throw new MethodNotFound(),
@@ -296,6 +330,8 @@ final class AppProtocol {
             'messengers' => $this->messengers,
             'limits' => ['text' => AppMessage::TEXT_MAX, 'files' => AppMessage::FILES_MAX, 'page' => AppHistory::PAGE_MAX, 'chats' => AppChat::MAX_OF_MEMBER],
             'rights' => ['agentOwner' => $m->isAgentOwner()],
+            // spec: brief/client-app.md#чтения-разделов-управления — the sections of the agent this member opens
+            'manage' => $this->manageReads?->sections($m, $this->settingsList !== null) ?? [],
             // spec: brief/client-app.md#устройство-протокола — what this server serves beyond version 1, so a client does
             //       not call what is not there
             'features' => array_values(array_filter([
@@ -303,6 +339,7 @@ final class AppProtocol {
                 'members',
                 $this->projectPages !== null ? 'project' : null,
                 $this->info !== null ? 'info' : null,
+                $this->manageReads !== null ? 'manage' : null,
             ])),
         ];
     }
@@ -553,15 +590,21 @@ final class AppProtocol {
                 $files->keep($chat, $attachment->fileId, $attachment->fileName, $attachment->mimeType, $bytes);
             }
         }
+        // spec: brief/client-app.md#секрет-набранный-в-приложении — the value a command carries (/secret, /set of
+        //      a secret, a code, a password) and a pasted secret reach the chat service only: the other devices, the
+        //      replay and the history get the text masked, as the chat service deletes the message itself
+        $shown = \OpenCCK\App\Service\CommandSecrets::carries($incoming->text)
+            ? \OpenCCK\App\Service\MessageCopy::withText($incoming, \OpenCCK\App\Service\CommandSecrets::mask($incoming->text))
+            : $incoming;
         // the chat sees the question before the run it starts can answer; then the queue; the history last — a store
         // that fails must not lose a message whose receipt is already given
         try {
-            $this->messenger->published($incoming, $m->id);
+            $this->messenger->published($shown, $m->id);
         } catch (\Throwable $e) {
             $this->logger->error('App chat message not published', ['member' => $m->id, 'chat' => $chat, 'error' => $e->getMessage()]);
         }
         ($this->messages)($incoming);
-        $this->history->heard($incoming);
+        $this->history->heard($shown);
         $this->readByWriting($m, $chat);
         return ['ack' => $incoming->messageId, 'duplicate' => false];
     }
@@ -596,6 +639,11 @@ final class AppProtocol {
         }
         if (trim($text) === '' && $given === []) {
             throw new RpcError('text or files', self::INVALID_PARAMS);
+        }
+        // spec: brief/client-app.md#секрет-набранный-в-приложении — the bot would post it to the people of the
+        //      place before the chat service refuses it there: a secret goes to the personal chat only
+        if (\OpenCCK\App\Service\CommandSecrets::carries($text)) {
+            throw new RpcError(\Mercurius\I18n\t('manage.secret_personal_only'), self::INVALID_PARAMS);
         }
         // every upload is checked before any is taken: a refused message leaves them usable
         $uploads = $this->files;

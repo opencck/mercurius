@@ -7,7 +7,7 @@ namespace OpenCCK\Test\Unit\App\Api;
 use OpenCCK\App\Api\CommandCatalog;
 use PHPUnit\Framework\TestCase;
 
-/** spec: brief/client-app.md#управление-из-клиентского-приложения — the hint of the input lists the commands one has */
+/** spec: brief/client-app.md#изменение-командой — the hint of the input lists the commands one has */
 final class CommandCatalogTest extends TestCase {
     public function testAMemberSeesTheCommandsOfEveryoneAndTheAgentOwnerAll(): void {
         $member = array_column(CommandCatalog::for(false), 'name');

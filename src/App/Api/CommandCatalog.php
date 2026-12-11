@@ -11,7 +11,7 @@ use function Mercurius\I18n\t;
  * the member's language. A hint, not a right: every command checks the rights of the one who sends it, so a command
  * shown by mistake is refused as in Telegram. The test keeps the list in step with the chat service.
  *
- * spec: brief/client-app.md#управление-из-клиентского-приложения
+ * spec: brief/client-app.md#изменение-командой
  */
 final class CommandCatalog {
     /** name => [only for the agent owner, arguments] */

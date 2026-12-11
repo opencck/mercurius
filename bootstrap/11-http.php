@@ -94,6 +94,10 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Agent\Model\ReasoningEfforts $reasoningEfforts
  * @var OpenCCK\App\Agent\Context\ContextLimits $contextLimits
  * @var OpenCCK\App\Agent\Model\ModelRouter $modelRouter
+ * @var OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository $projectPrefs
+ * @var OpenCCK\App\Service\ProjectPolicy $projectPolicy
+ * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
+ * @var OpenCCK\Infrastructure\Repository\PostgresMcpInstallRepository $mcpInstalls
  */
 
 $routes = [];
@@ -505,6 +509,45 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
     $contextLimits->of(...),
     $modelRouter->window(...),
 ));
+// spec: brief/client-app.md#чтения-разделов-управления — the sections of management: the same stores the
+//      commands read, every action a command into the member's personal chat
+$appManage = new \OpenCCK\App\Api\AppManage($projectRepository, $members, $logger);
+$appManage->useProjects($projectPrefs, $projectPolicy->entries(...), $jobRepository);
+$appManage->useSkills(
+    static function (\OpenCCK\Domain\Entity\Member $m, ?\OpenCCK\Domain\Project\Project $project) use ($skillLibrary): array {
+        $catalog = $skillLibrary->catalog($m, $project, new \Amp\TimeoutCancellation(30));
+        return \OpenCCK\App\Api\AppManage::skillItems($catalog, $skillLibrary->stats($m, $project, $catalog), $project === null ? null : \OpenCCK\App\Skill\SkillLibrary::projectDir($project));
+    },
+    $skillLibrary->counts(...),
+);
+$appManage->useMcp(
+    $mcpServers,
+    $mcpManager->tools(...),
+    $mcpInstalls,
+    // as McpInstaller::allowedIn: its installer's own context, the global one, or one it was allowed to
+    static function (string $name, string $context) use ($mcpInstalls): bool {
+        $install = $mcpInstalls->find($name);
+        return $install === null || $context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL || $context === \OpenCCK\Domain\Agent\WorkContext::member($install->installedBy)
+            || in_array($context, $mcpInstalls->contexts($name), true);
+    },
+);
+$appManage->useMachines($machineRepository, $machineHub->online(...));
+$appManage->useRoles(new \OpenCCK\Infrastructure\Repository\PostgresRoleRepository($db));
+$appManage->useModels(
+    static function () use ($modelRoles): array {
+        $out = [];
+        foreach ($modelRoles->current() as $role) {
+            $out[] = ['role' => $role->role, 'model' => (string) $role->model, 'by' => $role->setBy === \OpenCCK\Domain\Agent\ModelRole::SET_BY_LIST ? $role->reason : $role->setBy];
+        }
+        return $out;
+    },
+    static fn(): array => array_map(static fn(array $r): array => ['id' => $r['id'], 'role' => $r['role'], 'model' => (string) $r['model'], 'at' => $r['at']], $modelRoles->history(10)),
+    \OpenCCK\App\Agent\Model\ModelLists::TEXT,
+);
+$appManage->useModules($serviceModules->states(...));
+$appManage->useKeys($wsApiKeys->active(...), $vault->names(...));
+$appManage->useVersion($version, (string) \OpenCCK\App\Service\CorePrompt::VERSION);
+$appProtocol->useManage($appManage);
 // spec: brief/client-app.md#вход-в-клиентское-приложение — the devices of a member and a code for the next one
 if ($machineServerKey !== null && $config->appUrl !== null) {
     $appDevices = new \OpenCCK\App\Api\AppDevices($machineRepository, $machineHub, $enrollCode, $config->appUrl, $machineServerKey->fingerprint(), $logger);

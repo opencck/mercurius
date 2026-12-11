@@ -75,6 +75,16 @@ final class ProjectPolicyTest extends TestCase {
         self::assertSame(200_000, $policy->run->tokenBudget);
     }
 
+    /** spec: brief/client-app.md#чтения-разделов-управления — the rights as rows for the page of the project */
+    public function testTheRightsAreRowsOfToolsAndLimits(): void {
+        $this->rights->limit($this->project, 'token_budget', 50_000);
+
+        $rows = $this->rights->entries($this->project);
+
+        self::assertSame(['key' => 'tools', 'value' => 'read_file, web_read, ssh_run'], $rows[0]);
+        self::assertContains(['key' => 'token_budget', 'value' => '50000'], $rows);
+    }
+
     public function testAProjectDoesNotGetAToolItsAgentOwnerHasNot(): void {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('http_request');

@@ -158,6 +158,7 @@ final class AppProtocolTest extends TestCase {
             'messengers' => ['ws', 'telegram'],
             'limits' => ['text' => 65536, 'files' => 10, 'page' => 100, 'chats' => 500],
             'rights' => ['agentOwner' => false],
+            'manage' => [],
             'features' => ['members'],
         ], $hello);
         self::assertSame(['agentOwner' => true], $this->result($this->agentOwner, 'app.hello')['rights'] ?? null);
@@ -186,6 +187,25 @@ final class AppProtocolTest extends TestCase {
         $items = self::items($this->result($this->vera, 'chat.history', ['chat' => $shared]));
         self::assertSame([['team', 'person', $this->vera->id]], array_map(static fn(array $i): array => [$i['text'] ?? null, $i['author'] ?? null, $i['member'] ?? null], $items));
         self::assertNotNull($this->chatRows->find((int) substr($shared, 4))?->lastMessageAt, 'the list of chats is ordered by the last message');
+    }
+
+    /**
+     * spec: brief/client-app.md#секрет-набранный-в-приложении — a secret typed in the app reaches the chat service
+     *      only: the other devices, the replay and the history get the command with its value masked
+     */
+    public function testASecretOfACommandStaysOutOfTheHistoryAndTheEvents(): void {
+        $device = $this->connect($this->vera);
+        $personal = 'ws:p' . $this->vera->id;
+
+        $this->call($this->vera, 'chat.submit', ['chat' => $personal, 'text' => '/secret db-password s3cr3t-value', 'clientId' => 's1']);
+        $this->call($this->vera, 'chat.submit', ['chat' => $personal, 'text' => '/set OPENROUTER_API_KEY sk-or-v1-abcdef', 'clientId' => 's2']);
+
+        self::assertSame('/secret db-password s3cr3t-value', $this->heard[0]->text, 'the chat service gets the value to keep it');
+        $texts = array_map(static fn(array $i): mixed => $i['text'] ?? null, self::items($this->result($this->vera, 'chat.history', ['chat' => $personal])));
+        self::assertSame(['/secret db-password •••', '/set OPENROUTER_API_KEY •••'], $texts);
+        $seen = json_encode([$device->frames, $this->result($this->vera, 'chat.since', ['chat' => $personal, 'seq' => 0, 'epoch' => $this->messenger->epoch()])], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        self::assertStringNotContainsString('s3cr3t-value', $seen);
+        self::assertStringNotContainsString('sk-or-v1-abcdef', $seen);
     }
 
     public function testSubmitTwiceWithSameClientIdRunsOnce(): void {
@@ -550,7 +570,7 @@ final class AppProtocolTest extends TestCase {
         self::assertArrayNotHasKey('content_base64', $event['payload']);
     }
 
-    /** spec: brief/client-app.md#управление-из-клиентского-приложения — the hint of the input and the form of settings */
+    /** spec: brief/client-app.md#изменение-командой — the hint of the input and the form of settings */
     public function testCommandsAreListedByTheRightsOfTheMember(): void {
         $member = array_column(self::items($this->result($this->vera, 'commands.list')), 'name');
         $owner = array_column(self::items($this->result($this->agentOwner, 'commands.list')), 'name');

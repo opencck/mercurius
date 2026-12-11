@@ -219,6 +219,26 @@ final class ProjectPolicy {
         }
     }
 
+    /**
+     * The rights as rows, for the page of the project in the client app: the tools, then each limit that is set.
+     *
+     * spec: brief/client-app.md#чтения-разделов-управления
+     *
+     * @return list<array{key: string, value: string}>
+     */
+    public function entries(Project $project): array {
+        $policy = $this->of($project);
+        $tools = ($this->names)($policy);
+        $rows = [['key' => 'tools', 'value' => $tools === [] ? '—' : implode(', ', $tools)]];
+        foreach (self::LIMITS as $key) {
+            $value = self::value($policy, $key);
+            if ($value !== null) {
+                $rows[] = ['key' => $key, 'value' => self::shown($value)];
+            }
+        }
+        return $rows;
+    }
+
     /** The rights in words: tools and limits, for the project's members. */
     public function describe(Project $project): string {
         $policy = $this->of($project);
