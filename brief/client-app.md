@@ -375,6 +375,10 @@ Kimi на Electron — [kimi-code, раздел 11](../docs/notes/kimi-code.md).
 
 #### Страница проекта
 
+- **Сделано 2026-12-11 (сервер), список проектов:** `projects.list` → `{items: [{id, name, goal, status, access}]}` —
+  проекты, которые участник видит, как в WebSocket API (до 200); частота — со страницами истории. Раньше клиент просил
+  список кадром WebSocket API через `chat.send`, но после `app.hello` такие кадры приходят устройству событием чата,
+  и ответ терялся (вживую: «projects: an answer of a wrong shape»); кадр остался для старого сервера.
 - **Сделано 2026-12-11 (сервер, `AppProjects`):** `projects.get {project}` → `{id, name, goal, status, access,
   owner: {id, name} | null, members: [{id, name, level}]}`; `access` — как в WebSocket API (`own`, у владельца
   агента `full`, иначе выданный уровень), `owner` — `null` у проекта владельца агента без хозяина, `members` — кому

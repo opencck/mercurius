@@ -222,6 +222,7 @@ final class AppProtocol {
                 'chats.read' => $this->markRead($m, $deviceId, $p),
                 'chats.pin' => $this->pin($m, $deviceId, $p),
                 'chats.members' => $this->people($m, $deviceId, $p),
+                'projects.list' => $this->projectList($m, $deviceId),
                 'projects.get' => $this->projectGet($m, $deviceId, $p),
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
@@ -364,6 +365,17 @@ final class AppProtocol {
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $chat = $this->readable($m, $p, 'members');
         return ['items' => $this->chats->people($m, $chat) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND)];
+    }
+
+    /**
+     * spec: brief/client-app.md#страница-проекта — the projects of the member, by a method of the protocol
+     *
+     * @return array{items: list<array<string, mixed>>}
+     */
+    private function projectList(Member $m, int $deviceId): array {
+        $pages = $this->projectPages ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        return ['items' => $pages->list($m)];
     }
 
     /**

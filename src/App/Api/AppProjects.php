@@ -37,6 +37,8 @@ final class AppProjects {
     public const PEOPLE_MAX = 200;
     public const PATH_MAX = 1024;
     public const DEPTH_MAX = 16;
+    /** the projects listed at most, as the WebSocket API lists them */
+    private const LIST_MAX = 200;
     private const INSIDE = '--inside--';
 
     /**
@@ -51,6 +53,25 @@ final class AppProjects {
         private readonly ?Closure $holder = null,
         private readonly ?Closure $limits = null,
     ) {}
+
+    /**
+     * The projects the member sees, as the WebSocket API lists them (`WsApiLists`): own, given and, for the owner of
+     * the agent, all. A method of its own: after the hello a frame of the WebSocket API reaches a device as an event of
+     * a chat, so the list could not come back as a frame.
+     *
+     * @return list<array{id: int, name: string, goal: string, status: string, access: string}>
+     */
+    public function list(Member $m): array {
+        $out = [];
+        foreach ($this->projects->all(self::LIST_MAX, $m->isAgentOwner() ? null : $m->id) as $p) {
+            $out[] = ['id' => $p->id, 'name' => $p->name, 'goal' => mb_substr($p->goal, 0, 500), 'status' => $p->status, 'access' => $this->access($m, $p)];
+        }
+        return $out;
+    }
+
+    private function access(Member $m, Project $project): string {
+        return $project->ownerId === $m->id ? 'own' : ($m->isAgentOwner() ? 'full' : ($this->projects->memberLevel($project->id, $m->id) ?? 'read'));
+    }
 
     /**
      * @return array{id: int, name: string, goal: string, status: string, access: string, owner: ?array{id: int, name: string}, members: list<array{id: int, name: string, level: string}>}
@@ -74,7 +95,7 @@ final class AppProjects {
             'goal' => $project->goal,
             'status' => $project->status,
             // as the WebSocket API names it (WsApiLists)
-            'access' => $project->ownerId === $m->id ? 'own' : ($m->isAgentOwner() ? 'full' : ($this->projects->memberLevel($project->id, $m->id) ?? 'read')),
+            'access' => $this->access($m, $project),
             'owner' => $projectOwner === null ? null : ['id' => $projectOwner->id, 'name' => self::name($projectOwner)],
             'members' => $people,
         ];

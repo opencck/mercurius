@@ -174,14 +174,14 @@ final class AppProtocolChatViewTest extends TestCase {
         self::assertIsArray($hello);
         self::assertSame(['members'], $hello['features'] ?? null);
         $missing = [];
-        foreach (['chats.read', 'chats.pin', 'projects.get', 'projects.files', 'chat.info'] as $method) {
+        foreach (['chats.read', 'chats.pin', 'projects.list', 'projects.get', 'projects.files', 'chat.info'] as $method) {
             try {
                 $bare->call($this->vera, 1, $method, ['chat' => 'ws:p' . $this->vera->id, 'project' => 1, 'pinned' => true]);
             } catch (\Mercurius\Device\MethodNotFound) {
                 $missing[] = $method;
             }
         }
-        self::assertSame(['chats.read', 'chats.pin', 'projects.get', 'projects.files', 'chat.info'], $missing, 'not served without their service');
+        self::assertSame(['chats.read', 'chats.pin', 'projects.list', 'projects.get', 'projects.files', 'chat.info'], $missing, 'not served without their service');
     }
 
     public function testUnreadCountsMessagesAfterTheReadMarkButNotOnesOwn(): void {
@@ -324,6 +324,17 @@ final class AppProtocolChatViewTest extends TestCase {
         // the project owner and the agent owner do
         $this->result($this->roman, 'chats.mentionOnly', ['chat' => $shared, 'on' => false]);
         $this->result($this->agentOwner, 'chats.mentionOnly', ['chat' => $shared, 'on' => true]);
+    }
+
+    /** The projects come by a method: after the hello a frame of the WebSocket API would reach the device as an event. */
+    public function testTheProjectsAMemberSees(): void {
+        $items = $this->result($this->oleg, 'projects.list', [])['items'] ?? null;
+        self::assertIsArray($items);
+        self::assertCount(1, $items);
+        $first = $items[0] ?? null;
+        self::assertIsArray($first);
+        self::assertSame([$this->project->id, 'Work', 'read'], [$first['id'] ?? null, $first['name'] ?? null, $first['access'] ?? null]);
+        self::assertSame(['items' => []], $this->result($this->person('81', 'Pavel'), 'projects.list', []), 'none of a project one is not in');
     }
 
     public function testTheProjectOfAPage(): void {
