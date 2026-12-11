@@ -45,7 +45,19 @@ final class ServiceSettingsTest extends TestCase {
         ], 'https://bot.example.com');
 
         self::assertSame('https://bot.example.com/telegram/webhook', $settings->webhookUrl);
-        self::assertSame('abcdefghijklmnop_1', $settings->webhookSecret());
+        self::assertMatchesRegularExpression('/^[A-Za-z0-9_-]{16,256}$/', (string) $settings->webhookSecret(), 'a secret_token Telegram takes');
+    }
+
+    public function testTelegramWebhookSecretIsBoundToTheBot(): void {
+        $of = static fn(string $token): ?string => TelegramSettings::fromEnv([
+            'TELEGRAM_BOT_TOKEN' => $token,
+            'TELEGRAM_AGENT_OWNER_ID' => '42',
+            'TELEGRAM_WEBHOOK_SECRET' => 'abcdefghijklmnop_1',
+        ], 'https://bot.example.com')->webhookSecret();
+
+        self::assertNotSame('abcdefghijklmnop_1', $of(self::TOKEN), 'the raw secret is not the header: a bot set up with it before is turned away');
+        self::assertSame($of(self::TOKEN), $of('123456:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'), 'a reissued token of the same bot keeps the secret');
+        self::assertNotSame($of(self::TOKEN), $of('654321:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'), 'another bot with the same .env secret is turned away');
     }
 
     public function testTelegramSecretsAreHidden(): void {

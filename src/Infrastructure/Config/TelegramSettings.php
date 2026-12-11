@@ -156,8 +156,22 @@ final class TelegramSettings {
         return $this->token;
     }
 
+    /**
+     * The secret_token of the webhook: TELEGRAM_WEBHOOK_SECRET bound to the id of the bot. When the token in .env
+     * names another bot, the webhook the former bot keeps on a local Bot API server still posts to the application;
+     * its header no longer matches and its updates are turned away instead of being answered by the new bot. A token
+     * reissued for the same bot keeps the secret.
+     *
+     * spec: brief/channels.md#секрет-webhook-привязан-к-боту
+     * ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L2865-L2877 (_start_webhook_mode) —
+     *      hermes passes TELEGRAM_WEBHOOK_SECRET as it is; here it is derived per bot
+     */
     public function webhookSecret(): ?string {
-        return $this->webhookSecret;
+        if ($this->webhookSecret === null) {
+            return null;
+        }
+        $bot = explode(':', $this->token, 2)[0];
+        return hash_hmac('sha256', 'telegram-webhook:' . $bot, $this->webhookSecret);
     }
 
     /** @return array<string, string|int|null> */

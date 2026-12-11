@@ -139,7 +139,8 @@
 - Сервис compose `app` подключается к внешней Docker-сети `web` (на сервере она есть: bridge, IPv6 выключен), чтобы NPM видел его по
   имени контейнера. Наружу порты не публикуются.
 - Telegram работает через webhook: Telegram шлёт обновления на `APP_URL` + путь вебхука, запрос проверяется по заголовку
-  `X-Telegram-Bot-Api-Secret-Token` (значение — `TELEGRAM_WEBHOOK_SECRET`). Если `APP_URL` пуст — бот работает long
+  `X-Telegram-Bot-Api-Secret-Token` (значение — `TELEGRAM_WEBHOOK_SECRET`, привязанный к боту:
+  [секрет webhook](channels.md#секрет-webhook-привязан-к-боту)). Если `APP_URL` пуст — бот работает long
   polling (локальная разработка).
 - Через ту же точку входа работает WebSocket API для [сети агентов](network.md#сеть-агентов); в NPM для хоста включается
   поддержка WebSocket.
