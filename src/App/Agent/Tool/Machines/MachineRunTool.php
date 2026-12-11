@@ -74,10 +74,14 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     /**
      * The machine of the run's context, by number or name, fixed before the card: its number, who holds it and who
-     * calls go into the arguments the card shows and the grant is keyed by.
+     * calls go into the arguments the card shows and the grant is keyed by. A command without a folder runs in the
+     * default folder of the run on the machine, a relative folder is taken from it: the card names the whole folder.
+     *
+     * spec: brief/connections.md#рабочий-каталог-машины
      */
     public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
-        return (new MachineTarget($this->machines, $this->hub))->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
+        $fixed = (new MachineTarget($this->machines, $this->hub))->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
+        return is_string($fixed) ? $fixed : MachineTarget::anchor($fixed, 'cwd', true);
     }
 
     public function danger(array $args): DangerClass {

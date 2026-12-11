@@ -23,6 +23,7 @@ final class Machine {
     /**
      * @param array{os: string, arch: string, host: string, user: string} $info what the machine said about itself — text of the machine
      * @param list<string> $capabilities what is switched on locally
+     * @param array<int, string> $projectFolders project id → the project folder on the machine, as the client named it
      */
     public function __construct(
         public readonly int $id,
@@ -42,5 +43,23 @@ final class Machine {
         public readonly string $client,
         /** unix time of the last connection */
         public readonly ?int $lastSeenAt,
+        /**
+         * The machine working folder, as the client named it at the last handshake; null — it named none. Words of the
+         * machine: for showing and for the default folder, what is allowed the client decides.
+         *
+         * spec: brief/connections.md#рабочий-каталог-машины
+         */
+        public readonly ?string $workingFolder = null,
+        public readonly array $projectFolders = [],
     ) {}
+
+    /**
+     * The folder commands and files without one start from: the project folder on the machine when the run is in a
+     * project it has one for, else the machine working folder; null — the client named neither.
+     *
+     * spec: brief/connections.md#рабочий-каталог-машины
+     */
+    public function defaultFolder(?int $projectId): ?string {
+        return ($projectId === null ? null : ($this->projectFolders[$projectId] ?? null)) ?? $this->workingFolder;
+    }
 }

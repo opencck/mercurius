@@ -14,12 +14,12 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `da512e3` | 2026-12-09 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `607c6c5` | 2026-12-09 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `a2c9413` | 2026-12-09 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `e03d6b0` | 2026-12-11 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `ce091bc` | 2026-12-11 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `73fa8a2` | 2026-12-09 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `f6145dc` | 2026-12-09 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `ba9971a` | 2026-12-09 | Список дел беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
 | [mercurius-peer](https://github.com/opencck/mercurius-peer) | [peer/](peer/) | `34cf7c2` | 2026-12-09 | Связь с агентами по A2A: ключи P-256 и подписи, клиент (карточка с доказательством ключа, задачи, отмена, файлы), WebSocket с рукопожатием ключей, живые соединения, модели соседа (список, вызов потоком, файлы вызова частями), инструменты сети и моделей для клиентов MCP (`Mcp\NetworkTools`, `Mcp\ModelTools`) |
-| [mercurius-device](https://github.com/opencck/mercurius-device) | [device/](device/) | `2e12ede` | 2026-12-10 | Серверная сторона протокола устройств: ключ P-256 и рукопожатие, двоичные кадры потоков с кредитным окном, сессия JSON-RPC в обе стороны |
+| [mercurius-device](https://github.com/opencck/mercurius-device) | [device/](device/) | `356bcfe` | 2026-12-11 | Серверная сторона протокола устройств: ключ P-256 и рукопожатие, двоичные кадры потоков с кредитным окном, сессия JSON-RPC в обе стороны |
 
 Репозиторий `mercurius-command-policy` заведён, код пока в основном репозитории (`src/CommandPolicy/`) — так и сказано в его README (2026-11-20); срока выноса нет. `mercurius-browser-service` не используется: сервис браузера — модуль `mercurius-browser`.
 
@@ -69,6 +69,16 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-11 — рабочий каталог машины и код машины из клиента
+
+- `mercurius-device` `2e12ede` → `356bcfe`: `Hello` читает необязательные `dir` (рабочий каталог машины) и `projects`
+  (до 100 номеров проектов → путь); путь — до 1024 байт без управляющих символов, иначе `ProtocolError` (`dir`,
+  `projects`). `Handshake::MAX_MESSAGE` — 256 КиБ: в сообщение до `ready` помещаются 100 длинных путей Windows.
+- `mercurius-i18n` `e03d6b0` → `ce091bc`: строка о машинах в начале запуска (`machine.context.*`), каталоги в
+  инструменте `machines` (`machine.folders.*`), отказы относительного пути (`tool.machine_run.relative_*`); тексты `cwd`,
+  `path` и `machines` называют каталог по умолчанию; `self.machines` — о каталогах и коде машины из клиента для рабочего
+  стола.
 
 ### 2026-12-11 — клиент для рабочего стола: окно и система
 

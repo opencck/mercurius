@@ -115,6 +115,26 @@ final class MachineRunToolTest extends AsyncTestCase {
         self::assertSame(['cmd', 'dir C:\Work'], [$this->asked[0][1]['shell'], $this->asked[0][1]['command']]);
     }
 
+    /** spec: brief/connections.md#рабочий-каталог-машины — a command without a folder runs in the default folder */
+    public function testACommandRunsInTheDefaultFolderOfTheRun(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'c', $m->info, [], 'C:\\Users\\u', [5 => 'D:\\game']);
+
+        $own = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir']);
+        self::assertIsArray($own);
+        self::assertSame('C:\\Users\\u', $own['cwd'], 'the machine working folder in the private context');
+        $result = $this->call($own);
+        self::assertFalse($result->isError, $result->content);
+        self::assertIsArray($this->asked[0][1]);
+        self::assertSame('C:\\Users\\u', $this->asked[0][1]['cwd'], 'the machine gets the folder');
+
+        $inProject = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir', 'cwd' => 'src'], null, 'project:5');
+        self::assertIsArray($inProject);
+        self::assertSame('D:\\game\\src', $inProject['cwd'], 'the project folder on the machine, a relative folder from it');
+        self::assertStringContainsString('D:\\game\\src', $this->tool->describe($inProject), 'the card names the whole folder');
+        self::assertIsString($this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir', 'cwd' => '..\\x']), 'no way up');
+    }
+
     public function testAChangeWaitsAndItsKeyNamesPolicyMachineAndCommand(): void {
         $m = $this->machine($this->agentOwner);
         $args = $this->prepare(['machine' => (string) $m->id, 'shell' => 'powershell', 'command' => 'Remove-Item C:\Work\x.txt']);

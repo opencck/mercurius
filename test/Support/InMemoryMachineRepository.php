@@ -38,7 +38,9 @@ final class InMemoryMachineRepository implements MachineRepository {
     }
 
     public function inContext(int $memberId, ?int $projectId): array {
-        return array_values(array_filter($this->machines, static fn(Machine $m): bool => $m->status !== Machine::REVOKED && $m->type === Machine::TYPE_MACHINE && ($projectId === null ? $m->memberId === $memberId && $m->projectId === null : $m->projectId === $projectId)));
+        return array_values(array_filter($this->machines, static fn(Machine $m): bool => $m->status !== Machine::REVOKED && $m->type === Machine::TYPE_MACHINE && ($projectId === null
+            ? $m->memberId === $memberId && $m->projectId === null
+            : $m->projectId === $projectId || ($m->projectId === null && $m->memberId === $memberId && isset($m->projectFolders[$projectId])))));
     }
 
     public function live(): array {
@@ -46,10 +48,11 @@ final class InMemoryMachineRepository implements MachineRepository {
     }
 
     /**
-     * @param array{name?: string, status?: string, client?: string, info?: array{os: string, arch: string, host: string, user: string}, capabilities?: list<string>, lastSeenAt?: int} $c
+     * @param array{name?: string, status?: string, client?: string, info?: array{os: string, arch: string, host: string, user: string}, capabilities?: list<string>, lastSeenAt?: int, folders?: array{?string, array<int, string>}} $c
      */
     private function with(Machine $m, array $c): Machine {
-        return new Machine($m->id, $m->memberId, $m->projectId, $c['name'] ?? $m->name, $m->type, $m->fingerprint, $m->publicKey, $c['info'] ?? $m->info, $c['capabilities'] ?? $m->capabilities, $c['status'] ?? $m->status, $m->chatId, $m->threadId, $c['client'] ?? $m->client, $c['lastSeenAt'] ?? $m->lastSeenAt);
+        [$dir, $projects] = $c['folders'] ?? [$m->workingFolder, $m->projectFolders];
+        return new Machine($m->id, $m->memberId, $m->projectId, $c['name'] ?? $m->name, $m->type, $m->fingerprint, $m->publicKey, $c['info'] ?? $m->info, $c['capabilities'] ?? $m->capabilities, $c['status'] ?? $m->status, $m->chatId, $m->threadId, $c['client'] ?? $m->client, $c['lastSeenAt'] ?? $m->lastSeenAt, $dir, $projects);
     }
 
     public function setStatus(int $id, string $status, ?int $by = null): bool {
@@ -71,12 +74,12 @@ final class InMemoryMachineRepository implements MachineRepository {
         return true;
     }
 
-    public function seen(int $id, string $client, array $info, array $capabilities): void {
+    public function seen(int $id, string $client, array $info, array $capabilities, ?string $workingFolder = null, array $projectFolders = []): void {
         $m = $this->machines[$id] ?? null;
         if ($m === null) {
             return;
         }
-        $this->machines[$id] = $this->with($m, ['client' => $client, 'info' => $info, 'capabilities' => $capabilities, 'lastSeenAt' => time()]);
+        $this->machines[$id] = $this->with($m, ['client' => $client, 'info' => $info, 'capabilities' => $capabilities, 'lastSeenAt' => time(), 'folders' => [$workingFolder, $projectFolders]]);
     }
 
     public function pendingOf(int $memberId): int {

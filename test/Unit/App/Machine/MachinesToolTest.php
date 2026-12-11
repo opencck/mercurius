@@ -55,6 +55,17 @@ final class MachinesToolTest extends TestCase {
         self::assertStringContainsString('build-server', $this->listIn('project:5'));
     }
 
+    /** spec: brief/connections.md#рабочий-каталог-машины — the default folder of the context and the folders named */
+    public function testTheFoldersOfEachMachineAreListed(): void {
+        $m = $this->add('desk', null);
+        $this->machines->seen($m->id, 'c', $m->info, [], 'C:\\Users\\me', [5 => 'D:\\game']);
+
+        $mine = $this->listIn('member:' . $this->agentOwner->id);
+        self::assertStringContainsString('C:\\Users\\me', $mine);
+        self::assertStringContainsString('#5 D:\\game', $mine);
+        self::assertStringContainsString('D:\\game', $this->listIn('project:5'), 'the machine serves its holder in the project of its folder');
+    }
+
     public function testNoMachinesSaysHowToConnectOne(): void {
         self::assertStringContainsString('machine_connect', $this->listIn('member:' . $this->agentOwner->id));
     }

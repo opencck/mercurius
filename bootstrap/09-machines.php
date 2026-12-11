@@ -39,6 +39,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Vault\Vault $vault
+ * @var OpenCCK\App\Agent\RunQueue $runQueue
  */
 
 $machineRepository = new PostgresMachineRepository($db);
@@ -125,6 +126,9 @@ if ($connectRelease !== null) {
     ));
 }
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepository, $machineHub));
+// spec: brief/connections.md#рабочий-каталог-машины — a run hears of the machines it can work on and their folders
+$machineRunContext = new \OpenCCK\App\Machine\MachineRunContext($machineRepository, $machineHub);
+$runQueue->useMachines($machineRunContext->text(...));
 // spec: brief/connections.md#команды-на-машине — bash with the policy of SSH (and its rules the owner took off), CMD and
 //       PowerShell with their own
 $machineConsole = new \OpenCCK\App\Machine\MachineConsole($machineRepository, $machineHub, $commandAudit, $sshClassifier, new \OpenCCK\CommandPolicy\CmdCommandClassifier(), new \OpenCCK\CommandPolicy\PowerShellCommandClassifier(), $logger);

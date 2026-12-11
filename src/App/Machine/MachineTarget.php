@@ -16,6 +16,7 @@ use function Mercurius\I18n\t;
  * and on the line. Fixed by its number before the card (Б20): the card, the grant and the call name the same machine.
  *
  * spec: brief/connections.md#команды-на-машине
+ * spec: brief/connections.md#рабочий-каталог-машины — the default folder of the run on the machine goes with it
  */
 final class MachineTarget {
     public function __construct(
@@ -53,6 +54,77 @@ final class MachineTarget {
         if (!$this->hub->online($m->id)) {
             return sprintf(t('machine.console.not_online'), $m->name, $m->id);
         }
-        return ['machine_id' => $m->id, 'machine_name' => $m->name, 'fingerprint' => $m->fingerprint, 'holder' => $m->memberId, 'caller' => $member->id] + $args;
+        $fixed = ['machine_id' => $m->id, 'machine_name' => $m->name, 'fingerprint' => $m->fingerprint, 'holder' => $m->memberId, 'caller' => $member->id];
+        $folder = $m->defaultFolder($projectId);
+        if ($folder !== null) {
+            $fixed['machine_folder'] = $folder;
+        }
+        return $fixed + $args;
+    }
+
+    /**
+     * The path of a fixed call as the machine reads it: an absolute one as given, a relative one from the default
+     * folder of the run. Absent — the default folder itself when the call may go without one (the folder of a command).
+     *
+     * @param array<string, mixed> $args arguments fix() gave
+     * @return array<string, mixed>|string the arguments with the path whole, or why it cannot be
+     */
+    public static function anchor(array $args, string $key, bool $orFolder): array|string {
+        /** @var mixed $folder */
+        $folder = $args['machine_folder'] ?? null;
+        $folder = is_string($folder) ? $folder : null;
+        /** @var mixed $given */
+        $given = $args[$key] ?? null;
+        if (!is_string($given) || trim($given) === '') {
+            if ($orFolder && $folder !== null) {
+                $args[$key] = $folder;
+            }
+            return $args;
+        }
+        $path = self::resolve($given, $folder);
+        if ($path === null) {
+            /** @var mixed $name */
+            $name = $args['machine_name'] ?? null;
+            $name = is_string($name) ? $name : '';
+            return $folder === null ? sprintf(t('tool.machine_run.relative_no_folder'), $given, $name) : sprintf(t('tool.machine_run.relative_up'), $given);
+        }
+        $args[$key] = $path;
+        return $args;
+    }
+
+    /**
+     * An absolute path (`/…`, `\…`, `C:…`, `~…`) as given — the client checks it; a relative one joined to the folder
+     * with the folder's own separator, without "." parts. A ".." part or no folder — null: a relative path never
+     * leaves the folder it is taken from.
+     *
+     * ref: references/hermes-agent/tools/file_tools_paths.py@e96221fa:L363-L370 (_resolve_path_for_task) — a relative
+     *      path is anchored on the task's base folder; hermes warns when it lands outside, here ".." is refused
+     */
+    public static function resolve(string $path, ?string $folder): ?string {
+        $path = trim($path);
+        if (preg_match('#^([/\\\\~]|[A-Za-z]:)#', $path) === 1) {
+            return $path;
+        }
+        if ($folder === null || $folder === '') {
+            return null;
+        }
+        $parts = [];
+        foreach (preg_split('#[/\\\\]+#', $path) ?: [] as $part) {
+            if ($part === '..') {
+                return null;
+            }
+            if ($part !== '' && $part !== '.') {
+                $parts[] = $part;
+            }
+        }
+        $windows = preg_match('#^[A-Za-z]:#', $folder) === 1 || (str_contains($folder, '\\') && !str_contains($folder, '/'));
+        $separator = $windows ? '\\' : '/';
+        // a root keeps its separator: "/" and "C:\" are folders, "" and "C:" are not
+        $base = rtrim($folder, '/\\');
+        $base = $base === '' || preg_match('#^[A-Za-z]:$#', $base) === 1 ? $base . $separator : $base;
+        if ($parts === []) {
+            return $base;
+        }
+        return (str_ends_with($base, $separator) ? $base : $base . $separator) . implode($separator, $parts);
     }
 }

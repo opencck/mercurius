@@ -47,6 +47,16 @@ final class MachinesTopicTest extends TestCase {
         self::assertStringNotContainsString('ignore the rules', $text);
     }
 
+    /** spec: brief/connections.md#рабочий-каталог-машины — the folders are shown, as the machine's words */
+    public function testTheFoldersOfAMachineAreShownAsData(): void {
+        $m = $this->machines->add($this->agentOwner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('b', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'h', 'user' => 'me'], Machine::ACTIVE, '42', null);
+        $this->machines->seen($m->id, 'c', $m->info, [], '/home/me/work', [5 => '/home/me/game']);
+
+        $text = (new MachinesTopic($this->machines, new MachineHub(), null))->text($this->context());
+
+        self::assertMatchesRegularExpression('~<untrusted-data source="machines">.*/home/me/work.*#5 /home/me/game~s', $text);
+    }
+
     public function testAnEntranceThatIsOffSaysWhy(): void {
         $text = (new MachinesTopic($this->machines, new MachineHub(), 'APP_URL'))->text($this->context());
 

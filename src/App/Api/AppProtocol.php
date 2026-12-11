@@ -14,6 +14,7 @@ use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\Websocket\DuplicateMessage;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Messenger\AppChat;
 use OpenCCK\Domain\Messenger\AppMessage;
 use Psr\Log\LoggerInterface;
@@ -32,6 +33,7 @@ use Psr\Log\LoggerInterface;
  * spec: brief/client-app.md#отметки-чатов — `chats.read`, `chats.pin`, unread counts in `chats.list` (AppChatMarks)
  * spec: brief/client-app.md#страница-проекта — `projects.get`, `projects.files` (AppProjects); `chat.info` (AppChatInfo)
  * spec: brief/client-app.md#голос-в-клиентском-приложении — a recorded voice in `files.upload`, the feature `voice`
+ * spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — `machines.code`, the feature `machines`
  * ref: references/hermes-agent/tui_gateway/contracts/events.py@e96221f:L49-L61 (gateway.ready) — the first answer
  *      names the capabilities and the replay epoch; here the client asks for it with `app.hello`, a device key lets it
  *      in, and the member and the rights are checked on every call (docs/notes/hermes-agent-ui.md, section 2)
@@ -188,6 +190,39 @@ final class AppProtocol {
         return $this->devices()->invite($m);
     }
 
+    /** the systems and processors a machine code is asked for, as the tool machine_connect takes them */
+    private const MACHINE_OS = ['windows', 'linux', 'macos'];
+    private const MACHINE_ARCH = ['amd64', 'arm64'];
+
+    /**
+     * A code for the connect client of this computer, by the rules of the tool machine_connect: the right machines, at
+     * most EnrollCode::MAX_LIVE live codes, and the calls of a device bounded as the other device actions.
+     *
+     * spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{code: string, server: string, serverKey: string, expires: int}
+     */
+    private function machineCode(Member $m, int $deviceId, array $p): array {
+        $devices = $this->devices();
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        if (!in_array(self::string($p, 'os', 16), self::MACHINE_OS, true)) {
+            throw new RpcError('os: windows, linux or macos', self::INVALID_PARAMS);
+        }
+        if (!in_array(self::string($p, 'arch', 16), self::MACHINE_ARCH, true)) {
+            throw new RpcError('arch: amd64 or arm64', self::INVALID_PARAMS);
+        }
+        if (!$m->role->may(Permission::Machines)) {
+            $this->logger->notice('Machine code refused: no right', ['member' => $m->id]);
+            throw new RpcError('no right to connect machines: the agent owner gives it with a role', self::FORBIDDEN);
+        }
+        try {
+            return $devices->machineCode($m);
+        } catch (AppChatError) {
+            throw new RpcError(sprintf('too many live machine codes: at most %d at once', \OpenCCK\App\Machine\EnrollCode::MAX_LIVE), self::LIMIT);
+        }
+    }
+
     /** @var (Closure(): list<array{key: string, group: string, about: string, value: string, source: string}>)|null */
     private ?Closure $settingsList = null;
 
@@ -280,6 +315,7 @@ final class AppProtocol {
                 'devices.rename' => $this->deviceAction($deviceId, fn() => $this->devices()->rename($m, self::int($p, 'device', 1), self::string($p, 'name', 40))),
                 'devices.revoke' => $this->deviceAction($deviceId, fn() => $this->devices()->revoke($m, self::int($p, 'device', 1))),
                 'devices.invite' => $this->deviceInvite($m, $deviceId),
+                'machines.code' => $this->machineCode($m, $deviceId, $p),
                 'manage.settings' => $this->settings($m, $deviceId),
                 'manage.project' => $this->manageReads($deviceId)->project($m, self::int($p, 'project', 1)),
                 'manage.skills' => $this->manageReads($deviceId)->skills($m, self::projectOrNull($p)),
@@ -355,6 +391,8 @@ final class AppProtocol {
                 $this->manageReads !== null ? 'manage' : null,
                 // spec: brief/client-app.md#голос-в-клиентском-приложении — without recognition there is no record button
                 $this->speech !== null && ($this->speech)() ? 'voice' : null,
+                // spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer» for who may
+                $this->appDevices !== null && $m->role->may(Permission::Machines) ? 'machines' : null,
             ])),
         ];
     }

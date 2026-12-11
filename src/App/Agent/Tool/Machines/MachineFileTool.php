@@ -87,7 +87,11 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         return $this->hub->onlineMachineIds() !== [];
     }
 
-    /** The machine fixed by its number and the place in the sandbox fixed before the card: both are what is allowed. */
+    /**
+     * The machine fixed by its number and the place in the sandbox fixed before the card: both are what is allowed. A
+     * relative path is taken from the default folder of the run on the machine, so the card, the grant and the checks
+     * of secret and "never" places see the whole path (spec: brief/connections.md#рабочий-каталог-машины).
+     */
     public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
         $action = Args::string($args, 'action') ?? '';
         if (!in_array($action, ['list', 'get', 'put'], true)) {
@@ -103,7 +107,8 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             }
             $args['sandbox_path'] = $place ?? 'machines/' . self::baseName(Args::string($args, 'path') ?? '');
         }
-        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
+        $fixed = $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
+        return is_string($fixed) ? $fixed : MachineTarget::anchor($fixed, 'path', false);
     }
 
     public function danger(array $args): DangerClass {

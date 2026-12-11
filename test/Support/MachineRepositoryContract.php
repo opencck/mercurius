@@ -142,6 +142,45 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         self::assertNotNull($found?->lastSeenAt);
     }
 
+    /** spec: brief/connections.md#рабочий-каталог-машины — the folders come with every handshake and replace the last ones */
+    public function testTheFoldersOfAHandshakeAreKept(): void {
+        $m = $this->add($this->first, null, 'folders');
+        self::assertNull($m->workingFolder);
+        self::assertSame([], $m->projectFolders);
+
+        $this->machines->seen($m->id, 'c', $m->info, [], 'C:\\Users\\me', [$this->project => 'D:\\game', 7 => '/srv/x']);
+        $found = $this->machines->byId($m->id);
+        self::assertNotNull($found);
+        self::assertSame('C:\\Users\\me', $found->workingFolder);
+        $folders = $found->projectFolders;
+        ksort($folders);
+        $expected = [$this->project => 'D:\\game', 7 => '/srv/x'];
+        ksort($expected);
+        self::assertSame($expected, $folders, 'jsonb keeps its own order of keys');
+
+        $this->machines->seen($m->id, 'c', $m->info, []);
+        $found = $this->machines->byId($m->id);
+        self::assertNotNull($found);
+        self::assertNull($found->workingFolder, 'a client that names no folder leaves none');
+        self::assertSame([], $found->projectFolders);
+    }
+
+    /**
+     * spec: brief/connections.md#рабочий-каталог-машины — a private machine where its person chose a folder for a project
+     *       serves its holder in that project, and nobody else there
+     */
+    public function testAPrivateMachineWithAFolderOfTheProjectServesItsHolderThere(): void {
+        $own = $this->add($this->first, null, 'own-folder');
+        $this->machines->seen($own->id, 'c', $own->info, [], '/home/me', [$this->project => '/home/me/game']);
+        $plain = $this->add($this->first, null, 'own-plain');
+
+        $inProject = self::ids($this->machines->inContext($this->first, $this->project));
+        self::assertContains($own->id, $inProject);
+        self::assertNotContains($plain->id, $inProject, 'no folder for the project — not there');
+        self::assertNotContains($own->id, self::ids($this->machines->inContext($this->second, $this->project)), 'another member of the project does not reach it');
+        self::assertContains($own->id, self::ids($this->machines->inContext($this->first, null)), 'it stays in the private context');
+    }
+
     public function testACodeIsSpentOnce(): void {
         $hash = hash('sha256', 'code-a' . $this->salt);
         $this->machines->addCode($hash, $this->first, $this->project, 'chat-9', '7', 900);

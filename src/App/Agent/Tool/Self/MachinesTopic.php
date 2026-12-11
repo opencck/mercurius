@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool\Self;
 
 use OpenCCK\App\Agent\Tool\ToolContext;
+use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\App\Machine\MachineRunContext;
 use OpenCCK\Domain\Repository\MachineRepository;
 
 use function Mercurius\I18n\t;
@@ -16,6 +18,7 @@ use function Mercurius\I18n\t;
  * call. Host and user are the machine's own words: they are left to the tool machines, whose answer is outside data.
  *
  * spec: brief/connections.md#наблюдаемость-машин
+ * spec: brief/connections.md#рабочий-каталог-машины — the folders too; they are the machine's words, so they come as data
  */
 final class MachinesTopic {
     public function __construct(
@@ -41,6 +44,7 @@ final class MachinesTopic {
             t('machine.status.' . $m->status),
             $this->hub->online($m->id) ? t('machine.online') : t('machine.offline'),
         ), $list));
-        return t('self.machines') . "\n\n" . $state . "\n\n" . $lines;
+        $folders = implode("\n", array_map(static fn($m): string => sprintf('#%d: %s', $m->id, MachineRunContext::folders($m, $projectId)), $list));
+        return t('self.machines') . "\n\n" . $state . "\n\n" . $lines . ($list === [] ? '' : "\n\n" . UntrustedWrapper::wrap('machines', $folders));
     }
 }

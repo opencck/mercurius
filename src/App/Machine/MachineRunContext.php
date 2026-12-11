@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Machine;
+
+use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
+use OpenCCK\Domain\Agent\MemberPolicy;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Domain\Repository\MachineRepository;
+
+use function Mercurius\I18n\t;
+
+/**
+ * What a run knows of the machines it can work on: one line per machine of its context that is on the line and that
+ * the member reaches now — its name, system and default folder. Without it the agent does not know that "here" in
+ * "make a game here" is a folder on a machine. The folders are the machine's own words, so the lines come as data.
+ *
+ * spec: brief/connections.md#рабочий-каталог-машины — the agent knows of the machine from the context of the run
+ * ref: references/hermes-agent/gateway/session.py@e96221fa:L310-L387 (_PLATFORM_NOTES) — the session tells the model
+ *      where it runs; here the places are machines of the member and they change between runs, so they come with the
+ *      message of a run, not in the system prompt
+ */
+final class MachineRunContext {
+    /** the longest folder a line shows: a path of the client may be 1024 bytes */
+    private const FOLDER_SHOWN = 300;
+
+    public function __construct(
+        private readonly MachineRepository $machines,
+        private readonly MachineHub $hub,
+    ) {}
+
+    /** The project of a run's context; null — the member's own. */
+    public static function project(MemberPolicy $policy): ?int {
+        $place = $policy->mcpContext ?? '';
+        return str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
+    }
+
+    /**
+     * Machines the member reaches in this run now: active, on the line, and — for a reader of a project — their own
+     * (the rule of MachineTarget).
+     *
+     * @return list<Machine>
+     */
+    public function usable(Member $member, MemberPolicy $policy): array {
+        return array_values(array_filter(
+            $this->machines->inContext($member->id, self::project($policy)),
+            fn(Machine $m): bool => $m->status === Machine::ACTIVE && $this->hub->online($m->id) && (!$policy->readOnly || $m->memberId === $member->id),
+        ));
+    }
+
+    /** The lines of the run; empty — no machine to work on. */
+    public function text(Member $member, MemberPolicy $policy): string {
+        $project = self::project($policy);
+        $lines = [];
+        foreach ($this->usable($member, $policy) as $m) {
+            $folder = $m->defaultFolder($project);
+            $lines[] = $folder === null
+                ? sprintf(t('machine.context.line_no_folder'), $m->name, $m->id, self::system($m))
+                : sprintf(t('machine.context.line'), $m->name, $m->id, self::system($m), self::shown($folder));
+        }
+        return $lines === [] ? '' : t('machine.context.head') . "\n" . UntrustedWrapper::wrap('machines', implode("\n", $lines));
+    }
+
+    /**
+     * The folders of a machine for the tool machines and self_info: the default one of this run, the working folder and
+     * the project folders the client named.
+     */
+    public static function folders(Machine $m, ?int $project): string {
+        $default = $m->defaultFolder($project);
+        if ($default === null) {
+            return t('machine.folders.none');
+        }
+        $projects = [];
+        foreach ($m->projectFolders as $id => $path) {
+            $projects[] = sprintf('#%d %s', $id, self::shown($path));
+        }
+        return sprintf(
+            t('machine.folders.line'),
+            self::shown($default),
+            $m->workingFolder === null ? '—' : self::shown($m->workingFolder),
+            $projects === [] ? '—' : implode(', ', $projects),
+        );
+    }
+
+    /** The system of a machine as a short word: what it said, letters and digits only. */
+    private static function system(Machine $m): string {
+        $os = preg_replace('/[^a-z0-9]/', '', strtolower($m->info['os'])) ?? '';
+        return $os === '' ? '?' : $os;
+    }
+
+    /** A folder as a line shows it: cut, without the characters that would break the line. */
+    private static function shown(string $path): string {
+        $path = preg_replace('/[\p{C}]/u', '', $path) ?? '';
+        return mb_strlen($path) > self::FOLDER_SHOWN ? mb_substr($path, 0, self::FOLDER_SHOWN) . '…' : $path;
+    }
+}

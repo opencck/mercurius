@@ -21,7 +21,10 @@ interface MachineRepository {
 
     /**
      * Machines of a context that are not revoked: the member's own (projectId null) or a project's. Only role
-     * "machine": a desktop client is not something the tools work on.
+     * "machine": a desktop client is not something the tools work on. In a project also the member's own machines
+     * where the person on the machine chose a folder for this project — for this member only.
+     *
+     * spec: brief/connections.md#рабочий-каталог-машины
      *
      * @return list<Machine>
      */
@@ -36,12 +39,14 @@ interface MachineRepository {
     public function rename(int $id, string $name): bool;
 
     /**
-     * A connection: the client, what the machine says about itself, what it has switched on.
+     * A connection: the client, what the machine says about itself, what it has switched on, the folders it names
+     * (they replace the last ones: a folder the client no longer names is gone).
      *
      * @param array{os: string, arch: string, host: string, user: string} $info
      * @param list<string> $capabilities
+     * @param array<int, string> $projectFolders project id → the project folder on the machine
      */
-    public function seen(int $id, string $client, array $info, array $capabilities): void;
+    public function seen(int $id, string $client, array $info, array $capabilities, ?string $workingFolder = null, array $projectFolders = []): void;
 
     /** machines of a member waiting for the owner */
     public function pendingOf(int $memberId): int;

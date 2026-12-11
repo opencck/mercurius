@@ -741,6 +741,46 @@ final class RunQueue {
         $this->plan = $plan;
     }
 
+    /** @var (Closure(Member, MemberPolicy): string)|null the lines about the machines a run can work on */
+    private ?Closure $machines = null;
+    /** @var array<string, string> conversation:member => the machine lines the conversation was last told */
+    private array $machineLines = [];
+
+    /**
+     * spec: brief/connections.md#рабочий-каталог-машины — the agent knows of the machines from the context of the run
+     *
+     * @param Closure(Member, MemberPolicy): string $lines
+     */
+    public function useMachines(Closure $lines): void {
+        $this->machines = $lines;
+    }
+
+    /**
+     * The machines the run can work on, after the text of the turn — when they changed since the conversation was last
+     * told (or nothing is remembered, as after a restart): machines come and go between runs, the system prompt stays.
+     */
+    private function withMachines(Member $member, int $conversationId, MemberPolicy $policy, string $text): string {
+        if ($this->machines === null) {
+            return $text;
+        }
+        try {
+            $now = ($this->machines)($member, $policy);
+        } catch (Throwable $e) {
+            $this->logger->warning('Machine lines are not available', ['error' => $e::class]);
+            return $text;
+        }
+        $key = $conversationId . ':' . $member->id;
+        $before = $this->machineLines[$key] ?? null;
+        $this->machineLines[$key] = $now;
+        if (count($this->machineLines) > 500) {
+            $this->machineLines = array_slice($this->machineLines, -250, null, true);
+        }
+        if ($before === $now || ($before === null && $now === '')) {
+            return $text;
+        }
+        return $text . "\n\n" . ($now === '' ? t('machine.context.gone') : $now);
+    }
+
     /** The active items of the conversation's plan after the text of the turn. */
     private function withPlan(int $conversationId, string $text): string {
         $plan = $this->plan?->active($conversationId);
@@ -1022,7 +1062,7 @@ final class RunQueue {
             return null;
         }
         try {
-            $this->transcript->appendUser($conversationId, $run->id, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text)), $messageId);
+            $this->transcript->appendUser($conversationId, $run->id, $this->withMachines($member, $conversationId, $policy, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text))), $messageId);
             $observer = new MessengerRunObserver($this->messenger, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
             $observer->start();
         } catch (Throwable $e) {

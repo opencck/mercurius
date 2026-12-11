@@ -152,6 +152,29 @@ final class MachineFileToolTest extends AsyncTestCase {
         self::assertStringContainsString('get /home/u/report.txt', $this->audit->records[0]['command']);
     }
 
+    /** spec: brief/connections.md#рабочий-каталог-машины — a relative path is taken from the default folder */
+    public function testARelativePathStartsFromTheDefaultFolder(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'c', $m->info, [], '/home/u/work');
+        $this->disk['/home/u/work/game/index.html'] = '<html>';
+
+        $args = $this->prepare(['action' => 'get', 'machine' => 'desk', 'path' => 'game/index.html']);
+        self::assertSame('/home/u/work/game/index.html', $args['path'], 'the card and the grant name the whole path');
+        $result = $this->call($args);
+        self::assertFalse($result->isError, $result->content);
+
+        // the secret check sees the whole path, so a relative one does not slip by
+        self::assertSame(DangerClass::Irreversible, $this->tool->danger($this->prepare(['action' => 'get', 'machine' => 'desk', 'path' => '.ssh/id_rsa'])));
+        self::assertIsString($this->tool->prepare(['action' => 'list', 'machine' => 'desk', 'path' => '../other'], $this->agentOwner, $this->policy($this->agentOwner), new NullCancellation()), 'no way up');
+    }
+
+    public function testARelativePathWithoutAFolderIsRefused(): void {
+        $this->machine($this->agentOwner);
+        $why = $this->tool->prepare(['action' => 'list', 'machine' => 'desk', 'path' => 'game'], $this->agentOwner, $this->policy($this->agentOwner), new NullCancellation());
+        self::assertIsString($why);
+        self::assertStringContainsString('game', $why);
+    }
+
     public function testASecretWaitsForItsOwnCard(): void {
         $this->machine($this->agentOwner);
         $args = $this->prepare(['action' => 'get', 'machine' => 'desk', 'path' => '/home/u/.ssh/id_ed25519']);

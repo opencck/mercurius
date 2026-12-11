@@ -226,6 +226,25 @@ final class DeviceEntranceTest extends AsyncTestCase {
         self::assertSame(['ready', 'active'], [$out['type'], $out['status']]);
     }
 
+    /** spec: brief/connections.md#рабочий-каталог-машины — every handshake brings the folders, the last ones count */
+    public function testTheFoldersOfEveryHandshakeAreKept(): void {
+        $key = DeviceKey::generate();
+        $code = $this->codes->issue(self::AGENT_OWNER, null, 'chat-1', null);
+        [, $first] = $this->connect($key, ['enroll' => $code, 'dir' => '/home/me/work', 'projects' => ['5' => '/home/me/game']]);
+        $id = self::machine($first)->id;
+        $kept = $this->repo->byId($id);
+        self::assertNotNull($kept);
+        self::assertSame('/home/me/work', $kept->workingFolder);
+        self::assertSame([5 => '/home/me/game'], $kept->projectFolders);
+        $this->hub->close($id);
+
+        $this->connect($key, ['dir' => '/srv']);
+        $kept = $this->repo->byId($id);
+        self::assertNotNull($kept);
+        self::assertSame('/srv', $kept->workingFolder);
+        self::assertSame([], $kept->projectFolders, 'a folder the client no longer names is gone');
+    }
+
     public function testRefusals(): void {
         [$out] = $this->connect(DeviceKey::generate());
         self::assertSame('enroll', $out['code'], 'an unknown key without a code');

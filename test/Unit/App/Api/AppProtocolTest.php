@@ -695,4 +695,48 @@ final class AppProtocolTest extends TestCase {
         self::assertStringStartsWith('mdc1.', $line);
         self::assertSame(['ok' => true], $this->call($this->vera, 'devices.revoke', ['device' => $mine->id]));
     }
+
+    /**
+     * spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer»: a machine code for the
+     *       signed-in member by the rules of machine_connect
+     */
+    public function testAMachineCodeForTheSignedInMember(): void {
+        $machines = new \OpenCCK\Test\Support\InMemoryMachineRepository();
+        $codes = new \OpenCCK\App\Machine\EnrollCode($machines);
+        $this->protocol->useDevices(new \OpenCCK\App\Api\AppDevices($machines, new \OpenCCK\App\Machine\MachineHub(), $codes, 'https://agent.example', 'SHA256:' . str_repeat('ab', 32), new NullLogger()));
+        $features = fn(Member $m): array => (array) ($this->result($m, 'app.hello')['features'] ?? []);
+        try {
+            $maker = $this->members->decideVisitor($this->members->createVisitor('telegram', '81', 'Maker')->id, Role::define('maker', 'Maker', 25, [\OpenCCK\Domain\Entity\Permission::Machines]), MemberStatus::Active);
+            self::assertNotNull($maker);
+
+            self::assertContains('machines', $features($this->agentOwner));
+            self::assertContains('machines', $features($maker));
+            self::assertNotContains('machines', $features($this->vera), 'no right — the client offers nothing');
+
+            $got = $this->result($this->agentOwner, 'machines.code', ['os' => 'windows', 'arch' => 'amd64']);
+            self::assertSame(['code', 'server', 'serverKey', 'expires'], array_keys($got));
+            self::assertIsString($got['code']);
+            self::assertMatchesRegularExpression('/^[A-Z2-7]{32}$/', $got['code']);
+            self::assertSame(['https://agent.example', 'SHA256:' . str_repeat('ab', 32)], [$got['server'], $got['serverKey']]);
+            self::assertIsInt($got['expires']);
+            self::assertGreaterThan(time(), $got['expires']);
+            self::assertNull($codes->holder($got['code'], \OpenCCK\Domain\Machine\Machine::TYPE_CHAT), 'a machine code, not a desktop one');
+            $grant = $codes->spend($got['code']);
+            self::assertNotNull($grant);
+            self::assertSame([$this->agentOwner->id, null, 'ws:p' . $this->agentOwner->id], [$grant['memberId'], $grant['projectId'], $grant['chatId']], 'the member\'s own context; news go to their chat of the app');
+
+            [$code, $message] = $this->refusal($this->vera, 'machines.code', ['os' => 'linux', 'arch' => 'amd64']);
+            self::assertSame(-32003, $code);
+            self::assertStringContainsString('connect machines', $message);
+            self::assertSame(-32602, $this->refusal($maker, 'machines.code', ['os' => 'beos', 'arch' => 'amd64'])[0]);
+            self::assertSame(-32602, $this->refusal($maker, 'machines.code', ['os' => 'linux', 'arch' => 'mips'])[0]);
+            for ($i = 0; $i < \OpenCCK\App\Machine\EnrollCode::MAX_LIVE; ++$i) {
+                $this->result($maker, 'machines.code', ['os' => 'linux', 'arch' => 'arm64'], 2);
+            }
+            [$code, $message] = $this->refusal($maker, 'machines.code', ['os' => 'linux', 'arch' => 'arm64'], 2);
+            self::assertSame([-32005, true], [$code, str_contains($message, (string) \OpenCCK\App\Machine\EnrollCode::MAX_LIVE)], 'the limit of live codes, as the tool has');
+        } finally {
+            Role::reset();
+        }
+    }
 }

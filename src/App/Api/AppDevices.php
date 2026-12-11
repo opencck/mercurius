@@ -82,6 +82,28 @@ final class AppDevices {
         return ['line' => 'mdc1.' . rtrim(strtr(base64_encode($json), '+/', '-_'), '='), 'code' => $code, 'server' => $this->server, 'serverKey' => $this->serverKey];
     }
 
+    /**
+     * A code that connects a machine of the signed-in member: the same code the tool machine_connect gives, for the
+     * connect client the desktop client carries. The member's own context; news of the machine go to the member's chat of
+     * the client app. The owner of the agent — the machine is active at once; a member — it waits for the owner's card
+     * (DeviceEndpoint decides at the handshake). The code goes only to the device that asked: never to a chat or a log.
+     *
+     * spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента
+     * spec: brief/connections.md#регистрация-машины
+     *
+     * @return array{code: string, server: string, serverKey: string, expires: int}
+     * @throws AppChatError limit — the member holds as many live machine codes as allowed
+     */
+    public function machineCode(Member $m): array {
+        try {
+            $code = $this->codes->issue($m->id, null, 'ws:p' . $m->id, null, Machine::TYPE_MACHINE, null, 'device');
+        } catch (\OverflowException) {
+            throw new AppChatError(AppChatError::LIMIT);
+        }
+        $this->logger->info('Machine code issued to the client app', ['member' => $m->id]);
+        return ['code' => $code, 'server' => $this->server, 'serverKey' => $this->serverKey, 'expires' => time() + EnrollCode::TTL];
+    }
+
     /** @throws AppChatError not_found — no such device of the client app of this member */
     private function own(Member $m, int $id, string $action): Machine {
         $device = $this->machines->byId($id);

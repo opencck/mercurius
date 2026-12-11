@@ -126,7 +126,7 @@ final class DeviceEndpoint {
             }
             try {
                 $transport->sendText(Handshake::ready((string) $fresh->id, $fresh->name, $fresh->status, $this->release?->forTarget($hello->info['os'], $hello->info['arch'])));
-                $this->machines->seen($fresh->id, $hello->client, $hello->info, $hello->capabilities);
+                $this->machines->seen($fresh->id, $hello->client, $hello->info, $hello->capabilities, $hello->dir, $hello->projects);
                 $this->logger->info('Machine connected', ['machine' => $fresh->id, 'status' => $fresh->status, 'fingerprint' => $hello->fingerprint, 'new' => $new]);
                 if ($new) {
                     ($this->onEnrolled)($fresh);

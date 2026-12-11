@@ -12,7 +12,7 @@ use OpenCCK\Domain\Repository\MachineRepository;
  * spec: brief/connections.md#регистрация-машины
  */
 final class PostgresMachineRepository implements MachineRepository {
-    private const COLUMNS = 'id, member_id, project_id, name, type, fingerprint, public_key, info::text AS info, capabilities::text AS capabilities, status, chat_id, thread_id, client, extract(epoch FROM last_seen_at)::bigint AS seen';
+    private const COLUMNS = 'id, member_id, project_id, name, type, fingerprint, public_key, info::text AS info, capabilities::text AS capabilities, status, chat_id, thread_id, client, extract(epoch FROM last_seen_at)::bigint AS seen, dir, project_dirs::text AS project_dirs';
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -35,7 +35,8 @@ final class PostgresMachineRepository implements MachineRepository {
     public function inContext(int $memberId, ?int $projectId): array {
         $result = $projectId === null
             ? $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE member_id = ? AND project_id IS NULL AND status <> 'revoked' AND type = 'machine' ORDER BY id", [$memberId])
-            : $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE project_id = ? AND status <> 'revoked' AND type = 'machine' ORDER BY id", [$projectId]);
+            // spec: brief/connections.md#рабочий-каталог-машины — and the member's own where a folder of this project was chosen
+            : $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE (project_id = ? OR (project_id IS NULL AND member_id = ? AND (project_dirs ->> ?::text) IS NOT NULL)) AND status <> 'revoked' AND type = 'machine' ORDER BY id", [$projectId, $memberId, (string) $projectId]);
         return self::list($result);
     }
 
@@ -56,10 +57,10 @@ final class PostgresMachineRepository implements MachineRepository {
         return $this->db->execute('UPDATE machines SET name = ? WHERE id = ? RETURNING id', [$name, $id])->fetchRow() !== null;
     }
 
-    public function seen(int $id, string $client, array $info, array $capabilities): void {
+    public function seen(int $id, string $client, array $info, array $capabilities, ?string $workingFolder = null, array $projectFolders = []): void {
         $this->db->execute(
-            'UPDATE machines SET client = ?, info = ?::jsonb, capabilities = ?::jsonb, last_seen_at = now() WHERE id = ?',
-            [$client, json_encode($info, JSON_THROW_ON_ERROR), json_encode($capabilities, JSON_THROW_ON_ERROR), $id],
+            'UPDATE machines SET client = ?, info = ?::jsonb, capabilities = ?::jsonb, dir = ?, project_dirs = ?::jsonb, last_seen_at = now() WHERE id = ?',
+            [$client, json_encode($info, JSON_THROW_ON_ERROR), json_encode($capabilities, JSON_THROW_ON_ERROR), $workingFolder, json_encode((object) $projectFolders, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $id],
         );
     }
 
@@ -147,6 +148,8 @@ final class PostgresMachineRepository implements MachineRepository {
             isset($row['thread_id']) && is_string($row['thread_id']) ? $row['thread_id'] : null,
             $str('client'),
             $int('seen'),
+            isset($row['dir']) && is_string($row['dir']) ? $row['dir'] : null,
+            self::folders($str('project_dirs')),
         );
     }
 
@@ -161,6 +164,26 @@ final class PostgresMachineRepository implements MachineRepository {
         $v = is_array($v) ? $v : [];
         $s = static fn(string $k): string => isset($v[$k]) && is_string($v[$k]) ? $v[$k] : '';
         return ['os' => $s('os'), 'arch' => $s('arch'), 'host' => $s('host'), 'user' => $s('user')];
+    }
+
+    /** @return array<int, string> project id → folder; anything else in the column is dropped */
+    private static function folders(string $json): array {
+        try {
+            /** @var mixed $v */
+            $v = json_decode($json, true, 4, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return [];
+        }
+        $out = [];
+        if (is_array($v)) {
+            /** @var mixed $path */
+            foreach ($v as $id => $path) {
+                if (is_int($id) && is_string($path)) {
+                    $out[$id] = $path;
+                }
+            }
+        }
+        return $out;
     }
 
     /** @return list<string> */
