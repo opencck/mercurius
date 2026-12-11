@@ -76,6 +76,11 @@ compose, по умолчанию выключен ([Модули: сервисы
   `Telegram file was not downloaded` с причиной (`getFile`, `no_path`, `too_big`, `fetch`) без токена и пути
   локального сервера — [секрет webhook](../brief/channels.md#секрет-webhook-привязан-к-боту).
 
+### 2026-12-11 — справка о себе: клиент для рабочего стола
+
+- `mercurius-i18n` `8341c4a` → `10592c1`: `self.channels` — установщики, вход, несколько агентов, обновления;
+  `self.machines` — панель «Этот компьютер»; `self.topic.channels` называет клиентское приложение.
+
 ### 2026-12-11 — первые выпуски: mercurius-connect v0.2.0 и mercurius-desktop v0.1.0
 
 - `mercurius-connect`: выпуск `v0.2.0` на `c54e408` (тег поставил исполнитель страницей выпуска GitHub по поручению
