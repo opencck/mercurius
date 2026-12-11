@@ -41,7 +41,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 | Модуль | Каталог | Коммит | Проверено | Профиль | Назначение |
 |--------|---------|--------|-----------|---------|------------|
-| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `67c1229` | 2026-12-11 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA (работа без сети), Telegram Mini App без скрипта Telegram, вход через Telegram; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
+| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `a17200a` | 2026-12-11 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA (работа без сети), Telegram Mini App без скрипта Telegram, вход через Telegram; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
 | [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `839b8ad` | 2026-12-09 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `5631856` | 2026-12-09 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
 | [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `acd5b43` | 2026-12-09 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
@@ -76,10 +76,11 @@ compose, по умолчанию выключен ([Модули: сервисы
   `src/app/login.ts`), хранилище работы без сети (`src/app/offline.ts`), шаг назад и несохранённый ввод
   (`src/app/guards.ts`), чат из ссылки в `ChatScreen`; по ревью — очередь пишется сразу, старая отправка сама не
   уходит, чат из ссылки — один раз.
-- `mercurius-web` `5789c89` → `67c1229`: вход через бота и OpenID Connect, хранилище `offline` в IndexedDB, мост
+- `mercurius-web` `5789c89` → `a17200a`: вход через бота и OpenID Connect, хранилище `offline` в IndexedDB, мост
   Mini App без скрипта Telegram (`src/telegram.ts`), PWA — ярлыки, оболочка версии в кэше (`build/sw.ts`), предложение
   перезагрузки (`src/update.ts`); по ревью — Mini App только внутри Telegram, аккаунт Telegram устройства, обновление
-  во всех вкладках.
+  во всех вкладках; после проверки вживую — Mini App остаётся Mini App после перезагрузки по обновлению (запуск
+  вкладки в `sessionStorage`).
 - `mercurius-desktop` `6133ca2` → `74e792e`: только новая основа; вход через бота и хранилище — с окном и API системы.
 - `mercurius-i18n` `5a72b4a` → `e5fb18d`: `self.channels` (вход в браузере, работа без сети, `startapp`; ключ WebSocket
   API клиент больше не впускает), строки `doctor` «web login».
