@@ -286,6 +286,8 @@ services:
     profiles: ["web"]
     build:
       context: services/web
+      args:
+        WEB_VERSION: ${APP_VERSION:-dev}
     image: mercurius-web:${APP_VERSION:-dev}
     restart: unless-stopped
     mem_limit: 64m

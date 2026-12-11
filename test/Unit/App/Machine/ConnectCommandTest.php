@@ -93,4 +93,23 @@ final class ConnectCommandTest extends TestCase {
         self::assertNull($r->forTarget('linux', 'arm64'), 'no binary for that system');
         self::assertNull((new ConnectRelease('abcdef1', null, []))->forTarget('windows', 'amd64'), 'nothing published');
     }
+
+    /**
+     * The desktop client carries the machine client of the release pinned here: its own copy of the pin (it is built in
+     * its own repository) must be this one.
+     *
+     * spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента
+     */
+    public function testTheDesktopClientCarriesThePinnedRelease(): void {
+        $root = dirname(__DIR__, 4);
+        $copy = $root . '/clients/desktop/connect.json';
+        if (!is_file($copy)) {
+            self::markTestSkipped('clients/desktop is not checked out');
+        }
+        self::assertSame(
+            json_decode((string) file_get_contents($root . '/clients/connect.json'), true),
+            json_decode((string) file_get_contents($copy), true),
+            'clients/desktop/connect.json differs from clients/connect.json',
+        );
+    }
 }
