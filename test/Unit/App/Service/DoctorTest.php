@@ -148,6 +148,17 @@ final class DoctorTest extends AsyncTestCase {
         self::assertStringNotContainsString('sk-kimi-abc', $swapped);
     }
 
+    public function testAKeyOfNvidiaOfAnotherShapeIsNamed(): void {
+        // spec: brief/models.md#провайдер-nvidia — the list of models answers without a key, so a wrong key shows only at a call
+        $right = self::results(['NVIDIA_API_KEY' => 'nvapi-' . str_repeat('a', 60)]);
+        $wrong = self::results(['NVIDIA_API_KEY' => 'sk-or-v1-not-nvidia']);
+
+        self::assertStringNotContainsString('NVIDIA_API_KEY:', $right);
+        self::assertStringContainsString('⚠️ NVIDIA_API_KEY: ', $wrong);
+        self::assertStringContainsString('nvapi-', $wrong);
+        self::assertStringNotContainsString('sk-or-v1-not-nvidia', $wrong);
+    }
+
     public function testTheDataFolderMustBeWritable(): void {
         // spec: brief/operations.md#экспорт-и-импорт-агента — archives and marks of the application go into storage/app
         $ok = Doctor::render((new Doctor([], null, dirname(__DIR__, 4) . '/migrations', sys_get_temp_dir()))->run());

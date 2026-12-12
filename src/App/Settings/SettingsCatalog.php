@@ -112,7 +112,7 @@ final class SettingsCatalog {
         'GMI_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         'KILOCODE_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         'AI_GATEWAY_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
-        'NVIDIA_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
+        'NVIDIA_API_KEY' => ['models', self::SECRET, 'settings.about.nvidia_api_key'],
         'UPSTAGE_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         'ARCEEAI_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],
         'XIAOMI_API_KEY' => ['models', self::SECRET, 'settings.about.hermes_api_key'],

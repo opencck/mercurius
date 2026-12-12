@@ -14,7 +14,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `da512e3` | 2026-12-09 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `c404ab2` | 2026-12-11 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `a2c9413` | 2026-12-09 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `d90b0d4` | 2026-12-12 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `8a2722f` | 2026-12-12 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `73fa8a2` | 2026-12-09 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `f6145dc` | 2026-12-09 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `ba9971a` | 2026-12-09 | Список дел беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -76,7 +76,8 @@ compose, по умолчанию выключен ([Модули: сервисы
   ответа 16 000 при рассуждении, заголовок `X-BILLING-INVOKE-ORIGIN`, три формы тела ошибки, ожидание 90 секунд при
   429, отсев и сопоставление каталога; клиенты `Nvidia\ImagesClient` и `Nvidia\RetrievalClient`; имена `build-nvidia`
   и `nemotron` — [Провайдер NVIDIA](../brief/models.md#провайдер-nvidia).
-- `mercurius-i18n` `10592c1` → `d90b0d4`: абзац `self.models.nvidia` раздела `models` справки о себе.
+- `mercurius-i18n` `10592c1` → `8a2722f`: абзац `self.models.nvidia` раздела `models` справки о себе, описание
+  настройки `NVIDIA_API_KEY` и подсказка `Doctor` о ключе не вида `nvapi-…`.
 
 ### 2026-12-11 — messenger-telegram: файл, который не скачался, — в журнале
 

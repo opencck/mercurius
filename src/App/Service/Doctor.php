@@ -212,6 +212,12 @@ final class Doctor {
         if (str_starts_with(ltrim((string) $raw('MOONSHOT_API_KEY')), 'sk-kimi-')) {
             $out[] = [self::FAIL, 'MOONSHOT_API_KEY', t('service.doctor.moonshot_klyuch_podpiski')];
         }
+        // spec: brief/models.md#провайдер-nvidia — the list of models answers without a key: a key of another kind is
+        //       named here, before the first call is refused
+        $nvidia = $raw('NVIDIA_API_KEY');
+        if ($nvidia !== null && !str_starts_with(trim($nvidia), 'nvapi-')) {
+            $out[] = [self::WARN, 'NVIDIA_API_KEY', t('service.doctor.nvidia_klyuch_vid')];
+        }
         // spec: brief/models.md#провайдеры-gemini-и-vertex — a key of the wrong kind is named before the first call fails
         $gemini = $raw('GEMINI_API_KEY');
         if ($gemini !== null && str_starts_with(ltrim($gemini), '{')) {
