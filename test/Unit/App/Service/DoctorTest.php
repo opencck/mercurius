@@ -154,6 +154,7 @@ final class DoctorTest extends AsyncTestCase {
         $wrong = self::results(['NVIDIA_API_KEY' => 'sk-or-v1-not-nvidia']);
 
         self::assertStringNotContainsString('NVIDIA_API_KEY:', $right);
+        self::assertStringNotContainsString('NVIDIA_API_KEY:', self::results(['NVIDIA_API_KEY' => ' ']), 'an empty setting, as .env.example ships it, is no key');
         self::assertStringContainsString('⚠️ NVIDIA_API_KEY: ', $wrong);
         self::assertStringContainsString('nvapi-', $wrong);
         self::assertStringNotContainsString('sk-or-v1-not-nvidia', $wrong);
