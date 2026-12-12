@@ -51,6 +51,19 @@ final class ProviderProfileTest extends TestCase {
         self::assertNotNull($vertex);
         self::assertSame('VERTEX_CREDENTIALS', $vertex->keyEnv, 'the entry of Vertex is a service account');
         self::assertSame('vertex:google/gemini-3.8-flash', $vertex->cheapModel, 'Vertex spells models with the author');
+        // spec: brief/models.md#провайдер-nvidia — the one provider of the Hermes list with models of its own for the roles
+        $nvidia = ProviderProfile::of('nvidia');
+        self::assertNotNull($nvidia);
+        self::assertSame('NVIDIA_API_KEY', $nvidia->keyEnv);
+        self::assertSame('nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b', $nvidia->model);
+        self::assertSame('nvidia:nvidia/nemotron-3.5-lightning-30b-a3b', $nvidia->cheapModel);
+        self::assertSame([
+            ModelRole::CHEAP => 'nvidia:nvidia/nemotron-3.5-lightning-30b-a3b',
+            ModelRole::MAIN => 'nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b',
+            ModelRole::STRONG => 'nvidia:nvidia/nemotron-3-ultra-550b-a55b',
+            ModelRole::MEDIA => 'nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b',
+        ], $nvidia->roles);
+        self::assertFalse(ProviderProfile::all()['groq']->hasDefaults(), 'the others of the list still have none');
         self::assertNull(ProviderProfile::of('unknown'));
     }
 

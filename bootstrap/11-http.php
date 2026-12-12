@@ -326,7 +326,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         $meta = $conversations->meta($c->conversationId);
         $effort = $meta === null ? '' : "\n\n" . $effortCommands->summary($c->member, $meta);
         // spec: brief/models.md#провайдеры-по-списку-hermes — the names, the billing, what is not connectable yet
-        return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
+        // spec: brief/models.md#провайдер-nvidia — its names, its limit and the terms the agent owner has to know
+        return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . \Mercurius\I18n\t('self.models.nvidia') . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.now'), "\n- " . implode("\n- ", $parts)) . $effort . \Mercurius\I18n\t('self.models.peers');
     },
     // spec: brief/skills-mcp.md#ящики-участников-и-проектов — how a mailbox is connected and who confirms sending; whether

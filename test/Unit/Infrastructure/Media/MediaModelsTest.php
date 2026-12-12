@@ -149,10 +149,10 @@ final class MediaModelsTest extends AsyncTestCase {
     private function withProviders(array $responses, bool $keys = true): MediaModels {
         $http = $this->http = new FakeHttpClient($responses);
         $this->calls = new InMemoryLlmCallRepository();
-        $access = static fn(string $provider): ?array => $keys && in_array($provider, ['groq', 'xai'], true)
+        $access = static fn(string $provider): ?array => $keys && in_array($provider, ['groq', 'xai', 'nvidia'], true)
             ? ['base' => \Mercurius\Llm\Provider\MediaApis::address($provider) ?? '', 'key' => $provider . '-key']
             : null;
-        return new MediaModels(new HttpClient($http, []), 'or-key', null, MediaSettings::fromEnv([]), static fn(string $n): ?string => null, $this->calls, providerAccess: $access);
+        return new MediaModels(new HttpClient($http, []), 'or-key', null, MediaSettings::fromEnv([]), static fn(string $n): ?string => null, $this->calls, providerAccess: $access, version: '2.0.1');
     }
 
     /** spec: brief/models.md#медиа-у-провайдеров-по-ключу — Groq Whisper by the key of Groq at its address */
@@ -204,6 +204,25 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame('PNG', $drawn->images[0]->bytes ?? null);
         self::assertSame('Bearer xai-key', $this->http->headers[0]['authorization'] ?? null);
         self::assertSame('media-image', $this->calls->calls[0]->purpose);
+    }
+
+    /** spec: brief/models.md#провайдер-nvidia — a picture of NVIDIA goes to the address of its model, in its own form */
+    public function testAPictureOfNvidiaIsDrawnAtTheAddressOfItsModel(): void {
+        $models = $this->withProviders(['https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein' => [200, ['content-type' => 'application/json'], '{"artifacts":[{"base64":"' . base64_encode("\xFF\xD8JPEG") . '","finishReason":"SUCCESS"}]}']]);
+
+        $drawn = $models->draw('nvidia:black-forest-labs/flux-3-image-klein', 'кот', '16:9', self::call());
+
+        self::assertNull($drawn->error);
+        self::assertSame(["\xFF\xD8JPEG", 'image/jpeg'], [$drawn->images[0]->bytes ?? null, $drawn->images[0]->mime ?? null]);
+        self::assertSame('Bearer nvidia-key', $this->http->headers[0]['authorization'] ?? null);
+        self::assertSame('Mercurius/2.0.1', $this->http->headers[0]['user-agent'] ?? null);
+        self::assertSame(['prompt' => 'кот', 'width' => 1344, 'height' => 768], json_decode($this->http->bodies[0], true), 'the schema of the model takes nothing else');
+        self::assertSame(['media-image', 'nvidia:black-forest-labs/flux-3-image-klein'], [$this->calls->calls[0]->purpose, $this->calls->calls[0]->model]);
+
+        $models = $this->withProviders([]);
+        $refused = $models->draw('nvidia:../../v1/chat/completions', 'кот', null, self::call());
+        self::assertNotNull($refused->error, 'a model that is no author/name never becomes an address');
+        self::assertSame([], $this->http->bodies);
     }
 
     public function testAProviderWithoutItsKeyOrWithoutTheKindSaysSo(): void {

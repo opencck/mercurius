@@ -49,6 +49,20 @@ final class SelfInfoToolTest extends AsyncTestCase {
         self::assertStringContainsString('network', \Mercurius\I18n\t('self.channels'));
     }
 
+    /** spec: brief/models.md#провайдер-nvidia — asked about NVIDIA models, it knows the names, the limit and the terms */
+    public function testTheModelsTopicTellsOfNvidia(): void {
+        foreach (['ru', 'en', 'zh'] as $lang) {
+            $text = \Mercurius\I18n\Catalogs::bundled()[$lang]['self.models.nvidia'] ?? '';
+            foreach (['NVIDIA_API_KEY', 'nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia:black-forest-labs/flux-3-image-klein', 'build-nvidia', '429', 'NVIDIA AI Enterprise', 'model_list catalog'] as $named) {
+                self::assertStringContainsString($named, $text, $lang . ': ' . $named);
+            }
+            self::assertDoesNotMatchRegularExpression('/nvapi-[A-Za-z0-9_-]{8,}/', $text, 'the shape of a key, never a key');
+        }
+        $topics = file_get_contents(dirname(__DIR__, 5) . '/bootstrap/11-http.php');
+        self::assertIsString($topics);
+        self::assertStringContainsString("t('self.models.nvidia')", $topics, 'the topic of models carries the paragraph');
+    }
+
     /** spec: brief/connections.md#веб-приложение — asked how to open the agent in a browser or in Telegram, it knows */
     public function testTheChannelsTopicTellsOfTheWebApp(): void {
         foreach (['ru', 'en', 'zh'] as $lang) {

@@ -90,6 +90,16 @@ final class ServiceSettingsTest extends TestCase {
 
         self::assertSame('openrouter:nvidia/nemotron-3.5-super-vl:free', $fallback->model, 'the first one a provider with a key serves');
         self::assertSame('author/own', $own->model, 'LLM_MODEL, when set, stays');
+
+        // spec: brief/models.md#провайдер-nvidia — the fallback models of a new installation, as .env.example names them
+        $line = 'openrouter:nvidia/nemotron-3.5-super-vl:free,nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b';
+        $example = file_get_contents(dirname(__DIR__, 4) . '/.env.example');
+        self::assertIsString($example);
+        self::assertStringContainsString("\nLLM_FALLBACK_MODELS=" . $line . "\n", str_replace("\r\n", "\n", $example));
+        self::assertSame('openrouter:nvidia/nemotron-3.5-super-vl:free', LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'sk-or', 'NVIDIA_API_KEY' => 'nvapi-x', 'LLM_FALLBACK_MODELS' => $line])->model);
+        self::assertSame('nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b', LlmSettings::fromEnv(['NVIDIA_API_KEY' => 'nvapi-x', 'LLM_FALLBACK_MODELS' => $line])->model, 'the key of NVIDIA alone: its own model');
+        self::assertSame('nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b', LlmSettings::fromEnv(['NVIDIA_API_KEY' => 'nvapi-x'])->model, 'and without the fallback ones — the model of its profile');
+        self::assertStringNotContainsString('nvapi-x', print_r(LlmSettings::fromEnv(['NVIDIA_API_KEY' => 'nvapi-x']), true));
     }
 
     public function testLlmRouteAndOverrides(): void {

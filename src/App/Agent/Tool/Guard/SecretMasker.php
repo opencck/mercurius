@@ -174,6 +174,9 @@ final class SecretMasker {
             '/(?<![A-Za-z_\d])(bot)?(\d{8,}):[-A-Za-z0-9_]{30,}/' => '$1$2:***',
             '/-----BEGIN[A-Z ]*PRIVATE KEY-----[\s\S]*?-----END[A-Z ]*PRIVATE KEY-----/' => '[PRIVATE KEY]',
             '/\b(sk|pk|rk)-[A-Za-z0-9_-]{16,}/' => '$1-***',
+            // a key of NVIDIA (`nvapi-` and about 64 letters, digits, dashes and underscores): the dashes break it into
+            // pieces the generic shapes below do not catch. The list of prefixes of Hermes has no such one
+            '/\bnvapi-[A-Za-z0-9_-]{24,}/' => 'nvapi-***',
             // ref: references/hermes-plugin-holographic/screen.py@9b49943:L487-L488 (_RE_TOKEN_SHAPE) — a payment key,
             //      live or test, secret or restricted
             '/\b([sr]k_(?:live|test)_)[A-Za-z0-9]{16,}/' => '$1***',

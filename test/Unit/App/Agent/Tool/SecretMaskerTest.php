@@ -96,6 +96,11 @@ final class SecretMaskerTest extends TestCase {
         self::assertFalse(SecretMasker::carriesSecret('картинка aGVsbG8gd29ybGQgdGhpcyBpcyBqdXN0IGJhc2U2NCBkYXRhIG5vdCBhIGtleQ=='));
         self::assertTrue(SecretMasker::carriesSecret('токен: 3802092a1f4c5d6e7f8091a2b3c4d5e6f708192a'));
         self::assertTrue(SecretMasker::carriesSecret('ключ sk-or-v1-0123456789abcdef0123456789abcdef'));
+        // spec: brief/models.md#провайдер-nvidia — a key of NVIDIA has a shape of its own: letters, digits, dashes and underscores
+        $nvidia = 'nvapi-' . str_repeat('Ab_9-', 13);
+        self::assertTrue(SecretMasker::carriesSecret('вот ' . $nvidia));
+        self::assertSame('curl -H "X: nvapi-***" и nvapi-***.', SecretMasker::mask('curl -H "X: ' . $nvidia . '" и ' . $nvidia . '.'));
+        self::assertSame('пакет nvapi-client и nvapi-docs', SecretMasker::mask('пакет nvapi-client и nvapi-docs'), 'a short word after the prefix is no key');
         self::assertNotSame('коммит 3802092a1f4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e', SecretMasker::mask('коммит 3802092a1f4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e'), 'output is still masked as before');
     }
     public function testTextForAnotherAgentHidesEmailsAndPhones(): void {

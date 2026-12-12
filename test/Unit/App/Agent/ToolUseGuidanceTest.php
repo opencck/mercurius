@@ -19,6 +19,11 @@ final class ToolUseGuidanceTest extends TestCase {
         self::assertTrue($auto->applies('openai:gpt-6-luna'));
         self::assertFalse($auto->applies('openrouter:nvidia/nemotron-3.5-super-vl:free'), 'nemotron is left out as in hermes');
         self::assertFalse($auto->applies('anthropic:claude-opus-5'));
+        // spec: brief/models.md#провайдер-nvidia — the rule follows the family of the model, not the provider that hosts it
+        self::assertTrue($auto->applies('nvidia:z-ai/glm-5.3-flash'));
+        self::assertTrue($auto->applies('nvidia:moonshotai/kimi-k3.1-pro'));
+        self::assertFalse($auto->applies('nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b'));
+        self::assertFalse($auto->applies('nvidia:nvidia/nemotron-3-ultra-550b-a55b'));
     }
 
     public function testKimiModelsGetTheRuleOnEveryProvider(): void {

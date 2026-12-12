@@ -88,6 +88,16 @@ final class ProviderProfile {
             ModelRole::STRONG => 'kimi:k3.1-pro',
             ModelRole::MEDIA => 'kimi:k3',
         ];
+        // spec: brief/models.md#провайдер-nvidia — the provider of the Hermes list that has models for the roles: Super VL
+        // reads pictures and video and calls tools, Lightning is the fast one, Ultra the largest of the catalog
+        $listed = [
+            'nvidia' => [
+                ModelRole::CHEAP => 'nvidia:nvidia/nemotron-3.5-lightning-30b-a3b',
+                ModelRole::MAIN => 'nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b',
+                ModelRole::STRONG => 'nvidia:nvidia/nemotron-3-ultra-550b-a55b',
+                ModelRole::MEDIA => 'nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b',
+            ],
+        ];
         $all = [];
         foreach ([
             new self(ModelRef::OPENROUTER, 'OpenRouter', self::API_CHAT_COMPLETIONS, 'OPENROUTER_API_KEY', PromptCache::Provider, 'openrouter:z-ai/glm-5.3-flash', 'openrouter:openai/gpt-5.6-luna', [
@@ -109,12 +119,21 @@ final class ProviderProfile {
             // the subscription: a key of the Kimi Code console, paid by the plan
             new self(ModelRef::KIMI, 'Kimi Code', self::API_CHAT_COMPLETIONS, 'KIMI_CODE_API_KEY', PromptCache::Provider, 'kimi:kimi-for-coding', 'kimi:k3', $kimi),
             // spec: brief/models.md#провайдеры-по-списку-hermes — no models of their own by default: a model goes to work
-            // when the owner puts it in a list of a category
+            // when the owner puts it in a list of a category; NVIDIA is the exception
             new self(ModelRef::XAI, 'xAI', self::API_RESPONSES, 'XAI_API_KEY', PromptCache::Key, '', '', []),
             new self(ModelRef::MINIMAX, 'MiniMax', self::API_MESSAGES, 'MINIMAX_API_KEY', PromptCache::Provider, '', '', []),
             new self(ModelRef::TENCENT_TOKENPLAN, 'Tencent TokenPlan', self::API_MESSAGES, 'TOKENPLAN_API_KEY', PromptCache::Provider, '', '', []),
             ...array_map(
-                static fn(Preset $p): self => new self($p->name, Providers::label($p->name) ?? $p->name, self::API_CHAT_COMPLETIONS, $p->keyEnv, PromptCache::Provider, '', '', []),
+                static fn(Preset $p): self => new self(
+                    $p->name,
+                    Providers::label($p->name) ?? $p->name,
+                    self::API_CHAT_COMPLETIONS,
+                    $p->keyEnv,
+                    PromptCache::Provider,
+                    $listed[$p->name][ModelRole::MAIN] ?? '',
+                    $listed[$p->name][ModelRole::CHEAP] ?? '',
+                    $listed[$p->name] ?? [],
+                ),
                 array_values(Presets::all()),
             ),
         ] as $profile) {

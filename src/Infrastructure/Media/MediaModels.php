@@ -76,6 +76,8 @@ final class MediaModels {
         private readonly ?float $videoPollEvery = null,
         /** @var (Closure(string): ?array{base: string, key: string})|null the address and the key of a provider with a key, for its media */
         private readonly ?Closure $providerAccess = null,
+        /** of the agent: a provider is told which client calls it */
+        private readonly string $version = 'dev',
     ) {}
 
     /**
@@ -362,8 +364,12 @@ final class MediaModels {
             [$provider, $model, $base, $key] = $provided;
             // a link of a picture comes from the answer of a provider: fetched with no redirects and to no inner address
             $links = \OpenCCK\Infrastructure\Http\HttpClients::guarded(new \OpenCCK\App\Agent\Tool\Guard\AddressGuard());
-            $make = fn(): \Mercurius\Llm\ImageResult => (new \Mercurius\Llm\OpenAI\ImagesClient($this->clientFor($base), $key, $base, $provider, links: $links))
-                ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), MediaApis::imageFormat($provider, $model), $call->cancellation);
+            $make = MediaApis::imageForm($provider) === MediaApis::FORM_NVIDIA
+                // spec: brief/models.md#провайдер-nvidia — every model has an address of its own and a form of its own
+                ? fn(): \Mercurius\Llm\ImageResult => (new \Mercurius\Llm\Nvidia\ImagesClient($this->clientFor($base), $key, $this->version))
+                    ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), $call->cancellation)
+                : fn(): \Mercurius\Llm\ImageResult => (new \Mercurius\Llm\OpenAI\ImagesClient($this->clientFor($base), $key, $base, $provider, links: $links))
+                    ->generate(new ImageRequest($model, $prompt, 1, $aspectRatio), MediaApis::imageFormat($provider, $model), $call->cancellation);
         }
         $started = microtime(true);
         $images = [];

@@ -78,6 +78,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var Amp\Http\Client\HttpClient $telegramHttp
  * @var OpenCCK\App\Vault\Vault $vault
  * @var list<string> $connectedMessengers
+ * @var non-empty-string $version
  */
 
 // Agent: runs, tools, scheduler.
@@ -322,6 +323,7 @@ $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
         $base = \Mercurius\Llm\Provider\MediaApis::address($provider, $provider === \OpenCCK\Domain\Agent\ModelRef::GEMINI ? null : ($llmSettings->baseUrls[$provider] ?? null));
         return $key === null || $base === null ? null : ['base' => $base, 'key' => $key];
     },
+    version: $version,
 );
 // spec: brief/operations.md#расход-что-знает-агент — a picture a run looked at counts in the tokens of that run
 $mediaModels->useRuns($runs);
