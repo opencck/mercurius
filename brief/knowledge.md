@@ -40,6 +40,7 @@
 | [hermes-antigravity-agy](../docs/notes/hermes-antigravity-agy.md) | [репозиторий](../references/hermes-plugin-antigravity-agy/) | `agy` как модель: один процесс на вызов, свой агент без встроенных инструментов, инертный MCP, прогрев, замеры | Образец конструкции сервиса подписки Google; автором не поддерживается, `agy` 1.2 |
 | [kimi-code](../docs/notes/kimi-code.md) | [репозиторий](../references/kimi-code/) | Официальный клиент Kimi Code: список моделей с признаками, квота `/usages`, ошибки квоты, регионы, очистка схем, возврат рассуждения; заголовки устройства | Первоисточник для провайдеров `moonshot:` и `kimi:`; вход OAuth и заголовки устройства не берём |
 | [kimi-api](../docs/notes/kimi-api.md) | статьи `docs/kimi-platform-*.md`, `docs/kimi-code-*.md` | API Kimi Platform и Kimi Code: адреса, модели, мышление, кеш, ошибки, условия подписки | Документация Moonshot; расхождения с клиентом отмечены |
+| [nvidia-api](../docs/notes/nvidia-api.md) | статьи `docs/nvidia-nim-*.md`, `docs/nvidia-build-*.md` | API каталога NVIDIA NIM: адреса, строгие схемы чата по моделям, усилие по семействам, медиа, ответ 202, эмбеддинги, ранжирование, картинки, условия доступа | Справки NVIDIA; о лимитах и ошибках входа молчат — раздел «Проверено вживую» |
 | [slack-agents](../docs/notes/slack-agents.md) | статьи `docs/slack-*.md` | Slack для агента: Socket Mode и Events API, события, сессии и статус, стриминг, Block Kit, интерактив, файлы, лимиты, scopes, манифест, бесплатный план | Документация Slack (docs.slack.dev), скачана в markdown; что закрыто на бесплатном плане, в ней не перечислено |
 | [hermes-agent-slack](../docs/notes/hermes-agent-slack.md) | [репозиторий](../references/hermes-agent/plugins/platforms/slack/) | Адаптер Slack Hermes: Socket Mode, входящие и упоминания, разметка и Block Kit, стриминг и карточки задач, статус, кнопки, файлы | Главный образец адаптера Slack; на Python и slack-bolt, несколько пространств |
 | [python-slack-sdk](../docs/notes/python-slack-sdk.md) | [репозиторий](../references/python-slack-sdk/) | Официальный SDK: протокол Socket Mode, повторы Web API, помощник стриминга, загрузка файлов, проверка подписи | Первоисточник протокола для реализации на PHP |
@@ -69,6 +70,7 @@
 | — | [заглушка](../docs/plainenglish-langgraph-orchestrator-worker.md) | Built with LangGraph #31 | Не скачана (403), конспекта нет |
 | Kimi Platform — Chat API, мышление, Messages API, кеш, ошибки, список моделей, баланс, подсчёт токенов, цены | [notes](../docs/notes/kimi-api.md) | `docs/kimi-platform-*.md` (9 статей) | [platform.kimi.ai](https://platform.kimi.ai/docs) |
 | Kimi Code — обзор, условия, правила сообщества, FAQ, модели, справочник ошибок, подключение Hermes | [notes](../docs/notes/kimi-api.md) | `docs/kimi-code-*.md` (7 статей) | [kimi.com](https://www.kimi.com/code/docs/en/) |
+| NVIDIA NIM — чат по моделям (Nemotron, DeepSeek, GLM, Kimi), опрос ответа 202, эмбеддинги, ранжирование, картинки, условия доступа, каталог речи | [notes](../docs/notes/nvidia-api.md) | `docs/nvidia-nim-*.md` (17 статей), `docs/nvidia-build-*.md` (2 статьи) | [docs.api.nvidia.com](https://docs.api.nvidia.com/nim/reference), [build.nvidia.com](https://build.nvidia.com) |
 
 ### По вопросам
 
@@ -92,6 +94,7 @@
 | Инструменты медиа Gemini | [gemini-api-cli](../docs/notes/gemini-api-cli.md) |
 | Как подключить Kimi по ключу провайдера | [kimi-api](../docs/notes/kimi-api.md) (адреса, мышление, ошибки), [hermes-agent](../docs/notes/hermes-agent.md) (дополнение о Kimi и Moonshot), [kimi-code](../docs/notes/kimi-code.md) (разбор `/models`, схемы) |
 | Как подключить подписку Kimi Code | [kimi-api](../docs/notes/kimi-api.md) (условия подписки, ошибки квоты), [kimi-code](../docs/notes/kimi-code.md) (квота `/usages`, регионы, чего не берём) |
+| Как подключить модели NVIDIA | [nvidia-api](../docs/notes/nvidia-api.md) (схемы, усилие по семействам, 202, условия), [hermes-agent](../docs/notes/hermes-agent.md) (дополнение о NVIDIA NIM) |
 | Как устроить скиллы, MCP и самоулучшение | [hermes-agent-memory-skills](../docs/notes/hermes-agent-memory-skills.md), [claude-cookbooks](../docs/notes/claude-cookbooks.md) |
 | Как версионировать промпты и ограничивать расходы | [claude-cookbooks](../docs/notes/claude-cookbooks.md) (`CMA_prompt_versioning_and_rollback`, `CMA_cap_session_spend`) |
 | Что такое workflow, agent, какие бывают паттерны | [anthropic](../docs/notes/anthropic-building-effective-agents.md) → затем [microsoft-azure](../docs/notes/microsoft-azure-ai-agent-design-patterns.md) и [glukhov](../docs/notes/glukhov-multi-agent-orchestration-patterns.md) для других классификаций |

@@ -1255,3 +1255,32 @@ webhook; подписку чата с курсором. **Не берём:** п�
 | Подмена `User-Agent` | `agent/agent_init.py:L963`, `agent/auxiliary_client.py:L2171-L2172`, `L2208-L2209`, `hermes_cli/doctor_connectivity.py:L246-L247` | `claude-code/0.1.0` на `api.kimi.com` — **не берём**: правила Kimi Code это запрещают |
 
 Что взято в Меркурий и от чего отступили — [Kimi: ключ API и подписка](../../brief/models.md#kimi-ключ-api-и-подписка).
+
+## Дополнение 2026-12-12: NVIDIA NIM
+
+Прочитано под провайдер `nvidia:` Меркуриуса; коммит тот же (`e96221fa`). Свои факты об API NVIDIA —
+[nvidia-api.md](nvidia-api.md).
+
+| Что | Где | Суть |
+|---|---|---|
+| Профиль провайдера | `plugins/model-providers/nvidia/__init__.py:L9-L34` | Адрес `integrate.api.nvidia.com/v1`, ключ `NVIDIA_API_KEY`, `default_max_tokens=16384`; из сообщения инструмента убираются `name` и `tool_name` (схема NIM строже) |
+| Имена | `plugins/model-providers/nvidia/__init__.py:L28`, `hermes_cli/providers.py:L119` | Псевдонимы `nvidia-nim`, `nim`, `build-nvidia`, `nemotron` |
+| Заголовок учёта | `agent/auxiliary_client.py:L936-L942`, `L2173-L2174`, `L2212-L2213`; `agent/agent_init.py:L960-L961`; `agent/client_lifecycle.py:L44` | `X-BILLING-INVOKE-ORIGIN: HermesAgent` только на хост `integrate.api.nvidia.com`: `NVIDIA_BASE_URL` может вести на свой NIM |
+| `max_tokens` обязателен | `agent/auxiliary_client.py:L6349`, `L6366-L6381` | Без него NIM отдаёт пустой `choices[]` |
+| Имя инструмента в потоке | `agent/chat_completion_helpers_tool_calls.py:L95-L98` | Имя приходит целиком и у части моделей (MiniMax на NIM) повторяется в каждом фрагменте — присваивание, а не склейка |
+| Предел тела | `agent/error_classifier.py:L256-L261` | Тело больше 26 214 400 байт — 400 («payload is below 26214400 bytes»), а не 413; лечится уменьшением картинки |
+| Содержимое сообщения инструмента | `agent/error_classifier.py:L279-L282` | Список частей в сообщении инструмента шлюз отвергает словами serde («did not match any variant of untagged enum ChatCompletionRequestToolMessageContent») — содержимое должно быть строкой |
+| Обрыв молчащего потока | `agent/error_classifier.py:L1094-L1102`; `agent/reasoning_timeouts.py:L18-L21`, `L40-L41` | Шлюз NIM рвёт поток после 60–180 с тишины; это таймаут с повтором, а не переполнение контекста; порог «зависания» для Nemotron Ultra, Super и Super VL — 600 с, для Nano и Lightning — 300 с |
+| Голое имя модели | `agent/error_classifier.py:L1257-L1260`; `hermes_cli/model_normalize.py:L74-L83` | Имя без автора — «404 page not found» без имени модели; имя дополняется автором, только если в списке провайдера ровно одна запись с таким окончанием |
+| Окна | `agent/model_metadata.py:L360-L363`, `L602-L609` | `nemotron-3.5-lightning` и `nemotron-3.5-super-vl` — 1 000 000, прочие `nemotron` — 131 072; `deepseek-ai/deepseek-v4-pro` на NIM — 262 144 |
+| Статический список | `hermes_cli/models_catalog_static.py:L246-L251` | Nemotron Super VL, Ultra, Super, Lightning, Nano Omni; `z-ai/glm-5.3`, `z-ai/glm-5.2`, `moonshotai/kimi-k2.6`, `minimaxai/minimax-m3` |
+| Правило «действуй инструментами» | `agent/prompt_builder.py:L358` | Nemotron в список не входит намеренно |
+| Проверка ключа | `hermes_cli/doctor_connectivity.py:L74` | `GET /v1/models` |
+| Оплата | `agent/billing_links.py:L58` | `https://build.nvidia.com/settings/billing` |
+| Свой адрес | `hermes_cli/config_defaults.py:L2702-L2706` | `NVIDIA_BASE_URL` для локального NIM — **не берём**: у нас адрес только из списка пресета |
+| Несколько ключей | `agent/credential_pool.py:L2753` | `NVIDIA_API_KEY_2` и далее по кругу — **не берём** |
+| Ответ в рассуждении | `agent/reasoning_promotion.py:L16-L69` | Подъём ответа из рассуждения для Nemotron 3.5 Lightning — только на локальном адресе; к облаку NIM не относится |
+
+Управления усилием для NVIDIA у hermes нет: профиль не шлёт ни `reasoning_effort`, ни `chat_template_kwargs`, и
+модели рассуждают по своему умолчанию. Формы усилия по семействам — из справок NVIDIA
+([nvidia-api.md](nvidia-api.md), раздел 2).
