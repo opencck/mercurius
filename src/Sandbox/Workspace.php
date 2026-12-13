@@ -61,6 +61,45 @@ final class Workspace {
         return $memberId === self::AGENT_OWNERS ? 'owners' : 'p' . $memberId;
     }
 
+    /**
+     * A file of a user nobody here is: not root, not the owners, not a member, not a project. Such files come with a
+     * volume restored or copied by a user of the host; the member's commands cannot open them.
+     *
+     * spec: brief/agent-loop.md#раскладка-каталогов
+     */
+    public static function isHostUid(int $uid): bool {
+        return $uid > 0 && $uid < self::AGENT_OWNERS_UID;
+    }
+
+    /**
+     * How many entries of the top of the workspace belong to users of the host. Three levels deep: the folders of members,
+     * their `projects/` and `.mercurius/` are where such an owner breaks the work; the whole volume is not walked.
+     * The `.keep` of the delivery in the root does not count.
+     */
+    public function hostFiles(int $depth = 3): int {
+        $count = 0;
+        $walk = function (string $dir, int $left) use (&$walk, &$count): void {
+            $names = @scandir($dir);
+            foreach ($names === false ? [] : $names as $name) {
+                if ($name === '.' || $name === '..' || ($dir === $this->root && $name === '.keep')) {
+                    continue;
+                }
+                $stat = @lstat($dir . '/' . $name);
+                if ($stat === false) {
+                    continue;
+                }
+                $count += self::isHostUid($stat['uid']) ? 1 : 0;
+                if ($left > 1 && ($stat['mode'] & 0170000) === 0040000) {
+                    $walk($dir . '/' . $name, $left - 1);
+                }
+            }
+        };
+        $own = @lstat($this->root);
+        $count += $own !== false && self::isHostUid($own['uid']) ? 1 : 0;
+        $walk($this->root, $depth);
+        return $count;
+    }
+
     public function uid(int $memberId): int {
         if (self::isProject($memberId)) {
             return self::PROJECT_UID_BASE + self::projectOf($memberId);

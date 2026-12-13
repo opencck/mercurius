@@ -75,4 +75,14 @@ final class WorkspaceTest extends TestCase {
         $this->expectException(SandboxError::class);
         (new Workspace())->resolve(7, "a\0b");
     }
+
+    /** spec: brief/agent-loop.md#раскладка-каталогов — a file of a user of the host is nobody's here */
+    public function testAUserOfTheHostIsNobodyOfTheSandbox(): void {
+        self::assertTrue(Workspace::isHostUid(1000));
+        self::assertTrue(Workspace::isHostUid(1012));
+        self::assertFalse(Workspace::isHostUid(0), 'root');
+        self::assertFalse(Workspace::isHostUid(Workspace::AGENT_OWNERS_UID));
+        self::assertFalse(Workspace::isHostUid(Workspace::UID_BASE + 1));
+        self::assertFalse(Workspace::isHostUid(Workspace::PROJECT_UID_BASE + 3));
+    }
 }

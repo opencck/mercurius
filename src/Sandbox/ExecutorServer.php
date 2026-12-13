@@ -54,7 +54,7 @@ final class ExecutorServer implements RequestHandler {
     public function handleRequest(HttpRequest $request): Response {
         $path = $request->getUri()->getPath();
         if ($path === '/health') {
-            return self::json(HttpStatus::OK, ['ok' => true]);
+            return self::json(HttpStatus::OK, ['ok' => true, 'host_files' => $this->hostFiles()]);
         }
         // Members' commands share this network namespace and connect over loopback; the core never does.
         $peer = $request->getClient()->getRemoteAddress()->toString();
@@ -269,6 +269,22 @@ final class ExecutorServer implements RequestHandler {
     private function replace(Request $request): array {
         $this->files->replace($request->memberId, $request->limits, $request->string('path'), $request->string('old'), $request->string('new'));
         return [];
+    }
+
+    /** @var array{int, int}|null the count and when it was taken */
+    private ?array $hostFiles = null;
+
+    /**
+     * Files of the top of the workspace that belong to a user of the host: counted at most once in ten minutes, the
+     * health check is asked every few seconds.
+     *
+     * spec: brief/agent-loop.md#раскладка-каталогов
+     */
+    private function hostFiles(): int {
+        if ($this->hostFiles === null || time() - $this->hostFiles[1] > 600) {
+            $this->hostFiles = [$this->workspace->hostFiles(), time()];
+        }
+        return $this->hostFiles[0];
     }
 
     /** @param array<string, mixed> $body */

@@ -342,6 +342,15 @@ final class Doctor {
         return $parts === [] ? '' : ' (' . implode(', ', $parts) . ')';
     }
 
+    /** How many files of the top of the workspace the sandbox says belong to a user of the host. */
+    private static function hostFiles(string $body): int {
+        /** @var mixed $data */
+        $data = json_decode($body, true);
+        /** @var mixed $count */
+        $count = is_array($data) ? ($data['host_files'] ?? null) : null;
+        return is_int($count) && $count > 0 ? $count : 0;
+    }
+
     /** @return list<array{string, string, string}> */
     private function services(): array {
         $out = [];
@@ -366,7 +375,13 @@ final class Doctor {
             try {
                 $response = $this->http->request(new Request($url . '/health'), new TimeoutCancellation(5));
                 $body = $response->getBody()->buffer(limit: 10_000);
-                $out[] = $response->getStatus() === 200 ? [self::OK, $name, t('service.doctor.otvechaet') . self::claudeState($name, $body)] : [self::FAIL, $name, t('service.doctor.otvet') . $response->getStatus()];
+                $hostFiles = $name === t('service.doctor.sandbox') ? self::hostFiles($body) : 0;
+                $out[] = match (true) {
+                    $response->getStatus() !== 200 => [self::FAIL, $name, t('service.doctor.otvet') . $response->getStatus()],
+                    // spec: brief/agent-loop.md#раскладка-каталогов — files of a user of the host in the folders of members
+                    $hostFiles > 0 => [self::WARN, $name, t('service.doctor.otvechaet') . '; ' . sprintf(t('service.doctor.host_files'), $hostFiles)],
+                    default => [self::OK, $name, t('service.doctor.otvechaet') . self::claudeState($name, $body)],
+                };
             } catch (Throwable $e) {
                 $out[] = [self::FAIL, $name, t('service.doctor.ne_otvechaet') . $e::class . ') — docker compose ps' . ($name === t('service.doctor.sandbox') ? '' : t('service.doctor.profile'))];
             }

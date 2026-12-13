@@ -34,6 +34,20 @@ final class DoctorTest extends AsyncTestCase {
         }
     }
 
+    public function testFilesOfAHostUserInTheSandboxAreAWarning(): void {
+        // spec: brief/agent-loop.md#раскладка-каталогов
+        $dir = dirname(__DIR__, 4) . '/migrations';
+        $http = static fn(string $body): \Amp\Http\Client\HttpClient => new \Amp\Http\Client\HttpClient(new \OpenCCK\Test\Support\FakeHttpClient(['http://sandbox:9000/health' => [200, [], $body]]), []);
+
+        $clean = Doctor::render((new Doctor(['SANDBOX_TOKEN' => 't'], null, $dir, sys_get_temp_dir(), $http('{"ok":true,"host_files":0}')))->run());
+        $foreign = Doctor::render((new Doctor(['SANDBOX_TOKEN' => 't'], null, $dir, sys_get_temp_dir(), $http('{"ok":true,"host_files":7}')))->run());
+
+        self::assertStringContainsString('✅ Песочница: отвечает', $clean);
+        self::assertStringContainsString('⚠️ Песочница: отвечает; ', $foreign);
+        self::assertStringContainsString('7', $foreign);
+        self::assertStringContainsString('chown', $foreign);
+    }
+
     public function testTheWebAppIsAWarningWhenItDoesNotAnswer(): void {
         // spec: brief/connections.md#веб-приложение — without the container / still answers with the name of the agent
         $dir = dirname(__DIR__, 4) . '/migrations';
