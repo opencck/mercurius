@@ -421,6 +421,61 @@ description: Отчёт о диске таблицей
         self::assertSame([], $this->stack->approvals->grants($this->agentOwner->id), 'the grants of a job end with it');
     }
 
+    public function testTheButtonOfTheCardOfLackingGrantsGivesOnlyWhatTheCardShowed(): void {
+        // spec: brief/scheduler.md#разрешения-задания
+        $this->scheduler(new ScriptedLlm([]));
+        $service = $this->stack->approvalService;
+        $store = $this->stack->approvals;
+        $store->noteNeed('job:7', $this->agentOwner->id, 'tool:deploy', 'любой вызов deploy');
+        $service->askNeeds('job:7', '#7');
+        // lacked after the card went: the owner has not seen it
+        $store->noteNeed('job:7', $this->agentOwner->id, 'tool:wipe', 'любой вызов wipe');
+
+        $this->stack->press('gn:1:j');
+
+        self::assertSame(['job:7|tool:deploy'], array_map(static fn($g): string => $g->key, $store->grants($this->agentOwner->id)));
+        $left = $store->needs('job:7');
+        self::assertSame(['tool:wipe'], array_column($left->items ?? [], 'key'), 'what the card did not show waits for its own card');
+        self::assertNull($left?->cardMessageId);
+        self::assertStringContainsString('1 действий', implode("\n", $this->stack->messenger->texts('edit')));
+    }
+
+    public function testWhatAJobLackedAfterItsCardComesByANewCard(): void {
+        // spec: brief/scheduler.md#разрешения-задания
+        $this->scheduler(new ScriptedLlm([]));
+        $service = $this->stack->approvalService;
+        $store = $this->stack->approvals;
+        $store->noteNeed('job:7', $this->agentOwner->id, 'tool:deploy', 'любой вызов deploy');
+        $service->askNeeds('job:7', '#7');
+        $service->askNeeds('job:7', '#7');
+        self::assertCount(1, $this->stack->messenger->texts('send'), 'the same list is not sent twice');
+
+        $store->noteNeed('job:7', $this->agentOwner->id, 'tool:wipe', 'любой вызов wipe');
+        $service->askNeeds('job:7', '#7');
+
+        $cards = $this->stack->messenger->texts('send');
+        self::assertCount(2, $cards);
+        self::assertStringContainsString('wipe', $cards[1]);
+        self::assertStringContainsString('deploy', $cards[1]);
+        self::assertStringContainsString('новая карточка', implode("\n", $this->stack->messenger->texts('edit')), 'the old card says it is replaced');
+
+        $this->stack->press('gn:1:j');
+        self::assertSame(['job:7|tool:deploy', 'job:7|tool:wipe'], array_map(static fn($g): string => $g->key, $store->grants($this->agentOwner->id)));
+        self::assertNull($store->needs('job:7'));
+    }
+
+    public function testACancelledJobLeavesNoListOfLackingGrants(): void {
+        // spec: brief/scheduler.md#разрешения-задания
+        $this->scheduler(new ScriptedLlm([]));
+        $this->stack->approvals->noteNeed('job:7', $this->agentOwner->id, 'tool:deploy', 'любой вызов deploy');
+        $this->stack->approvalService->askNeeds('job:7', '#7');
+
+        $this->stack->approvalService->forgetArea('job:7');
+
+        self::assertNull($this->stack->approvals->needs('job:7'));
+        self::assertStringContainsString('больше не запустится', implode("\n", $this->stack->messenger->texts('edit')));
+    }
+
     public function testAOneOffJobThatRanLeavesNoGrantsAndAsksForNone(): void {
         // spec: brief/scheduler.md#разрешения-задания — the grants of a job end with it; a job that will not run again has
         //       nothing to ask a grant for

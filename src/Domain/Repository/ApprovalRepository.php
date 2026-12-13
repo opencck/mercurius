@@ -94,7 +94,8 @@ interface ApprovalRepository {
 
     public function findNeeds(int $id): ?GrantRequest;
 
-    public function setNeedsCard(int $id, string $chatId, string $messageId): void;
+    /** The card of a list and how many of its first items the card showed. */
+    public function setNeedsCard(int $id, string $chatId, string $messageId, int $shown): void;
 
     /** Decides a pending list once; null when it was decided already. */
     public function closeNeeds(int $id, string $status): ?GrantRequest;

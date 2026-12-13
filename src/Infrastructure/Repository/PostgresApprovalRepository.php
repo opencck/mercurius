@@ -203,22 +203,22 @@ final class PostgresApprovalRepository implements ApprovalRepository {
     }
 
     public function needs(string $scope): ?GrantRequest {
-        $row = $this->db->execute("SELECT id, scope, member_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE scope = ? AND status = 'pending'", [$scope])->fetchRow();
+        $row = $this->db->execute("SELECT id, scope, member_id, items::text AS items, status, card_chat_id, card_message_id, shown FROM grant_requests WHERE scope = ? AND status = 'pending'", [$scope])->fetchRow();
         return $row === null ? null : self::request($row);
     }
 
     public function findNeeds(int $id): ?GrantRequest {
-        $row = $this->db->execute('SELECT id, scope, member_id, items::text AS items, status, card_chat_id, card_message_id FROM grant_requests WHERE id = ?', [$id])->fetchRow();
+        $row = $this->db->execute('SELECT id, scope, member_id, items::text AS items, status, card_chat_id, card_message_id, shown FROM grant_requests WHERE id = ?', [$id])->fetchRow();
         return $row === null ? null : self::request($row);
     }
 
-    public function setNeedsCard(int $id, string $chatId, string $messageId): void {
-        $this->db->execute('UPDATE grant_requests SET card_chat_id = ?, card_message_id = ? WHERE id = ?', [$chatId, $messageId, $id]);
+    public function setNeedsCard(int $id, string $chatId, string $messageId, int $shown): void {
+        $this->db->execute('UPDATE grant_requests SET card_chat_id = ?, card_message_id = ?, shown = ? WHERE id = ?', [$chatId, $messageId, $shown, $id]);
     }
 
     public function closeNeeds(int $id, string $status): ?GrantRequest {
         $row = $this->db->execute(
-            "UPDATE grant_requests SET status = ? WHERE id = ? AND status = 'pending' RETURNING id, scope, member_id, items::text AS items, status, card_chat_id, card_message_id",
+            "UPDATE grant_requests SET status = ? WHERE id = ? AND status = 'pending' RETURNING id, scope, member_id, items::text AS items, status, card_chat_id, card_message_id, shown",
             [$status, $id],
         )->fetchRow();
         return $row === null ? null : self::request($row);
@@ -235,7 +235,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
                 $items[] = ['key' => $item['key'], 'label' => $item['label']];
             }
         }
-        return new GrantRequest(self::int($row, 'id'), self::string($row, 'scope'), self::int($row, 'member_id'), $items, self::string($row, 'status'), self::nullable($row, 'card_chat_id'), self::nullable($row, 'card_message_id'));
+        return new GrantRequest(self::int($row, 'id'), self::string($row, 'scope'), self::int($row, 'member_id'), $items, self::string($row, 'status'), self::nullable($row, 'card_chat_id'), self::nullable($row, 'card_message_id'), self::int($row, 'shown'));
     }
 
     /** @param array<string, mixed> $row */

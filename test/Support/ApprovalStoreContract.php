@@ -150,8 +150,11 @@ abstract class ApprovalStoreContract extends AsyncTestCase {
         $needs = $this->approvals->needs('job:5');
         self::assertNotNull($needs);
         self::assertSame(['http:POST a.example.com', 'ssh-any:base'], array_column($needs->items, 'key'));
-        $this->approvals->setNeedsCard($needs->id, '42', '7');
-        self::assertSame('7', $this->approvals->findNeeds($needs->id)?->cardMessageId);
+        $this->approvals->setNeedsCard($needs->id, '42', '7', 2);
+        $carded = $this->approvals->findNeeds($needs->id);
+        self::assertNotNull($carded);
+        self::assertSame('7', $carded->cardMessageId);
+        self::assertSame(2, $carded->shown);
         self::assertSame('granted', $this->approvals->closeNeeds($needs->id, 'granted')?->status);
         self::assertNull($this->approvals->closeNeeds($needs->id, 'denied'));
         self::assertNull($this->approvals->needs('job:5'));

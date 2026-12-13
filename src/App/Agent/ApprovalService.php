@@ -376,20 +376,32 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
 
     /**
      * The grants a run with nobody to ask lacked, as one card: allow these to the scope, allow the scope everything, or
-     * refuse. Sent once per list.
+     * refuse. The card is sent once per list; a list that grew after its card gets a new card, and the old one loses its
+     * buttons. The card keeps how many items it showed, so its button gives no more than the owner read.
      *
      * spec: brief/scheduler.md#разрешения-задания
      */
     public function askNeeds(string $scope, string $title): void {
         $needs = $this->approvals->needs($scope);
         $chat = AgentOwnerDirectory::chat($this->agentOwnerChatId);
-        if ($needs === null || $needs->cardMessageId !== null) {
+        if ($needs === null || $needs->items === [] || ($needs->cardMessageId !== null && count($needs->items) <= $needs->shown)) {
             return;
         }
-        $lines = array_map(static fn(array $item): string => sprintf('• %s — %s', GrantKeys::label($item['key']), $item['label']), $needs->items);
+        // only whole lines: a line cut by the limit would be granted unread
+        $lines = [];
+        $length = 0;
+        foreach ($needs->items as $item) {
+            $line = sprintf('• %s — %s', GrantKeys::label($item['key']), $item['label']);
+            if ($lines !== [] && $length + mb_strlen($line) + 1 > self::CARD_LIMIT) {
+                break;
+            }
+            $lines[] = mb_substr($line, 0, self::CARD_LIMIT);
+            $length += mb_strlen($line) + 1;
+        }
+        $more = count($needs->items) - count($lines);
         $sent = $this->messenger->send(new OutgoingMessage(
             $chat,
-            sprintf(t('agent.grants.needs_card'), $title, mb_substr(implode("\n", $lines), 0, self::CARD_LIMIT)),
+            sprintf(t('agent.grants.needs_card'), $title, implode("\n", $lines)) . ($more > 0 ? "\n\n" . sprintf(t('agent.grants.needs_more'), $more) : ''),
             disableLinkPreview: true,
             buttons: [
                 [new Button(t('agent.grants.needs_these'), sprintf('gn:%d:j', $needs->id))],
@@ -397,9 +409,13 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
                 [new Button(t('agent.approval_service.otkazat'), sprintf('gn:%d:d', $needs->id))],
             ],
         ));
-        if ($sent->success && $sent->messageId !== null) {
-            $this->approvals->setNeedsCard($needs->id, $chat, $sent->messageId);
+        if (!$sent->success || $sent->messageId === null) {
+            return;
         }
+        if ($needs->cardChatId !== null && $needs->cardMessageId !== null) {
+            $this->messenger->edit($needs->cardChatId, $needs->cardMessageId, t('agent.grants.needs_replaced'), buttons: []);
+        }
+        $this->approvals->setNeedsCard($needs->id, $chat, $sent->messageId, count($lines));
     }
 
     private function decideNeeds(IncomingCallback $callback, int $id, string $choice): void {
@@ -408,24 +424,31 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $this->messenger->answerCallback($callback->callbackId, t('agent.approval_service.uzhe_resheno'));
             return;
         }
+        // what joined the list after the card went was not read by the owner: it is not given by this press
+        $shown = array_slice($decided->items, 0, $decided->shown);
+        $unread = array_slice($decided->items, $decided->shown);
         // the grants of a scope are given for that scope and apply after outside data too: a job reads outside data by its nature
         if ($choice === 'a') {
             $this->approvals->addGrant($decided->memberId, GrantKeys::SCOPE . $decided->scope, null, true);
         } elseif ($choice === 'j') {
-            foreach ($decided->items as $item) {
+            foreach ($shown as $item) {
                 $this->approvals->addGrant($decided->memberId, $decided->scope . '|' . $item['key'], null, true, sprintf('%s: %s', $decided->scope, $item['label']));
+            }
+            // the rest waits for a card of its own, sent after the next run of the scope
+            foreach ($unread as $item) {
+                $this->approvals->noteNeed($decided->scope, $decided->memberId, $item['key'], $item['label']);
             }
         }
         $outcome = match ($choice) {
             'a' => sprintf(t('agent.grants.needs_all_done'), $decided->scope),
-            'j' => sprintf(t('agent.grants.needs_these_done'), count($decided->items), $decided->scope),
+            'j' => sprintf(t('agent.grants.needs_these_done'), count($shown), $decided->scope) . ($unread === [] ? '' : ' ' . sprintf(t('agent.grants.needs_unread'), count($unread))),
             default => t('agent.approval_service.otkazano_vladeltsem'),
         };
         $this->messenger->answerCallback($callback->callbackId, $choice === 'd' ? t('agent.approval_service.otkazano') : t('agent.approval_service.razresheno_i_zapomneno'));
         if ($decided->cardChatId !== null && $decided->cardMessageId !== null) {
             $this->messenger->edit($decided->cardChatId, $decided->cardMessageId, $outcome, buttons: []);
         }
-        $this->logger->info('Lacking grants decided', ['scope' => $decided->scope, 'choice' => $choice, 'items' => count($decided->items)]);
+        $this->logger->info('Lacking grants decided', ['scope' => $decided->scope, 'choice' => $choice, 'items' => count($shown), 'unread' => count($unread)]);
     }
 
     /**
@@ -468,15 +491,19 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $this->askNeeds($scope, $title);
             return;
         }
-        $needs = $this->approvals->needs($scope);
-        if ($needs !== null) {
-            $this->approvals->closeNeeds($needs->id, 'denied');
-        }
         $this->forgetArea($scope);
     }
 
-    /** The grants of a job end with the job. */
+    /**
+     * The grants of a job end with the job, and so does the list of what it lacked: its card loses the buttons.
+     *
+     * spec: brief/scheduler.md#разрешения-задания
+     */
     public function forgetArea(string $scope): int {
+        $needs = $this->approvals->needs($scope);
+        if ($needs !== null && $this->approvals->closeNeeds($needs->id, 'denied') !== null && $needs->cardChatId !== null && $needs->cardMessageId !== null) {
+            $this->messenger->edit($needs->cardChatId, $needs->cardMessageId, t('agent.grants.needs_gone'), buttons: []);
+        }
         return $this->approvals->revokeGrants($scope . '|') + $this->approvals->revokeGrants(GrantKeys::SCOPE . $scope);
     }
 

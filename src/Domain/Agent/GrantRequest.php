@@ -19,5 +19,7 @@ final class GrantRequest {
         public readonly string $status,
         public readonly ?string $cardChatId = null,
         public readonly ?string $cardMessageId = null,
+        /** how many of the first items the card showed: its button gives those and no more */
+        public readonly int $shown = 0,
     ) {}
 }

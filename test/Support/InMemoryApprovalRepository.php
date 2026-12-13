@@ -205,7 +205,7 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
             return;
         }
         if (!in_array($key, array_column($pending->items, 'key'), true)) {
-            $this->requests[$pending->id] = new \OpenCCK\Domain\Agent\GrantRequest($pending->id, $scope, $pending->memberId, [...$pending->items, ['key' => $key, 'label' => $label]], 'pending', $pending->cardChatId, $pending->cardMessageId);
+            $this->requests[$pending->id] = new \OpenCCK\Domain\Agent\GrantRequest($pending->id, $scope, $pending->memberId, [...$pending->items, ['key' => $key, 'label' => $label]], 'pending', $pending->cardChatId, $pending->cardMessageId, $pending->shown);
         }
     }
 
@@ -222,9 +222,9 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
         return $this->requests[$id] ?? null;
     }
 
-    public function setNeedsCard(int $id, string $chatId, string $messageId): void {
+    public function setNeedsCard(int $id, string $chatId, string $messageId, int $shown): void {
         $r = $this->requests[$id];
-        $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($r->id, $r->scope, $r->memberId, $r->items, $r->status, $chatId, $messageId);
+        $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($r->id, $r->scope, $r->memberId, $r->items, $r->status, $chatId, $messageId, $shown);
     }
 
     public function closeNeeds(int $id, string $status): ?\OpenCCK\Domain\Agent\GrantRequest {
@@ -232,6 +232,6 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
         if ($r === null || $r->status !== 'pending') {
             return null;
         }
-        return $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($r->id, $r->scope, $r->memberId, $r->items, $status, $r->cardChatId, $r->cardMessageId);
+        return $this->requests[$id] = new \OpenCCK\Domain\Agent\GrantRequest($r->id, $r->scope, $r->memberId, $r->items, $status, $r->cardChatId, $r->cardMessageId, $r->shown);
     }
 }
