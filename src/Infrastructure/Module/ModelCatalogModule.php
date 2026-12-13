@@ -33,8 +33,9 @@ final class ModelCatalogModule implements AppModuleInterface {
      * release that keeps more models (the models of media of the compatible providers) is seen at once, not next day.
      *
      * spec: brief/models.md#медиа-у-провайдеров-по-ключу
+     * spec: brief/models.md#провайдер-nvidia — the catalog of NVIDIA carries zero prices instead of those of OpenRouter
      */
-    public const FORMAT_SINCE = '2026-12-03T19:30:00+00:00';
+    public const FORMAT_SINCE = '2026-12-13T03:20:00+00:00';
 
     private ?string $timer = null;
     /** @var list<Closure(string): void> told when the set of models of a provider changed */
