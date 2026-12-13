@@ -253,6 +253,31 @@ final class SkillLibraryTest extends AsyncTestCase {
     }
 
     /**
+     * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — a draft folder goes with a description:
+     *       it becomes the header a bare SKILL.md lacks, and a header the file has wins
+     */
+    public function testADescriptionGoesWithADraftFolderAndHeadsABareFile(): void {
+        $save = new SkillSaveTool($this->library(), $this->projectOf());
+        $this->sandbox->files[1] = [
+            'skills/bare/SKILL.md' => "# Аудит канала\n\nШаги.\n",
+            'skills/vite/SKILL.md' => self::skill('vite', 'Vite: каркас и сборка'),
+        ];
+
+        $bare = $save->execute(['name' => 'bare', 'path' => 'skills/bare', 'description' => 'Аудит канала по шагам'], $this->context($this->agentOwner));
+        $headed = $save->execute(['name' => 'vite', 'path' => 'skills/vite', 'description' => 'Другое описание'], $this->context($this->agentOwner));
+
+        self::assertFalse($bare->isError, $bare->content);
+        $stored = $this->stored('.mercurius/skills/bare/SKILL.md') ?? '';
+        self::assertStringStartsWith("---\nname: bare\ndescription: Аудит канала по шагам\n---\n", $stored);
+        self::assertStringContainsString('# Аудит канала', $stored);
+        self::assertFalse($headed->isError, $headed->content);
+        self::assertStringContainsString('Vite: каркас и сборка', $this->stored('.mercurius/skills/vite/SKILL.md') ?? '', 'the header of the file wins');
+        $long = $save->execute(['name' => 'bare', 'path' => 'skills/bare', 'description' => "две\nстроки"], $this->context($this->agentOwner));
+        self::assertTrue($long->isError);
+        self::assertStringContainsString('description', $long->content);
+    }
+
+    /**
      * Each refusal names what is wrong: a refusal about the name when the description is missing sends a
      * job renaming the skill again and again.
      */

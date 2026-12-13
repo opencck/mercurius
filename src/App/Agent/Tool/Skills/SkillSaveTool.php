@@ -165,7 +165,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
 
     /**
      * The files of a draft folder of the working folder: the skill as the agent wrote it with write_file, not sent again
-     * in the arguments. The text of the call goes with a folder or without one, not both.
+     * in the arguments. A body or files in the call do not go with a folder; a description does.
      *
      * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — saving from a draft folder
      *
@@ -173,7 +173,9 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
      * @return array<string, string>|ToolResult the files, or the refusal
      */
     private function fromFolder(string $path, string $name, array $args, ToolContext $context): array|ToolResult {
-        if (isset($args['body']) || isset($args['description']) || isset($args['files'])) {
+        // the text of the skill has one source: the folder. A description may come along — models send it with every
+        // call — and only heads a SKILL.md that has no header
+        if (isset($args['body']) || isset($args['files'])) {
             return ToolResult::error(t('tool.skill_save.path_or_text'));
         }
         $limits = $context->policy?->sandbox;
@@ -193,8 +195,16 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             }
         }
         if (!str_starts_with(ltrim($files['SKILL.md']), '---')) {
-            // a draft written as a bare text: the header it lacks is shown, not an empty name
-            return ToolResult::error(sprintf(t('tool.skill_save.no_header'), $path, $name));
+            // a draft written as a bare text: the description of the call heads it; without one the header it lacks is
+            // shown, not an empty name
+            $description = trim(Args::string($args, 'description') ?? '');
+            if ($description === '') {
+                return ToolResult::error(sprintf(t('tool.skill_save.no_header'), $path, $name));
+            }
+            if (str_contains($description, "\n") || mb_strlen($description) > Skill::DESCRIPTION_MAX || preg_match(Skill::NAME_PATTERN, $name) !== 1) {
+                return ToolResult::error(preg_match(Skill::NAME_PATTERN, $name) !== 1 ? sprintf(t('skill.bundle.bad_name'), $name) : t('tool.skill_save.no_description'));
+            }
+            $files['SKILL.md'] = "---\nname: " . $name . "\ndescription: " . $description . "\n---\n\n" . ltrim($files['SKILL.md']);
         }
         try {
             $named = ImportedSkill::fromFiles(['SKILL.md' => $files['SKILL.md']], 'agent', '')->name;
