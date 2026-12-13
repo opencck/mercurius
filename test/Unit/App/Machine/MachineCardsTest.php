@@ -85,6 +85,7 @@ final class MachineCardsTest extends TestCase {
 
         self::assertSame(Machine::ACTIVE, $this->machines->byId($m->id)?->status);
         self::assertContains('edit', array_column($this->messenger->log, 0));
+        self::assertStringContainsString('Участник: Roman (#' . $this->roman->id . ')', implode("\n", $this->messenger->texts('edit')), 'the decided card keeps whose machine it was');
         self::assertNotNull($this->messenger->answers[1][1], 'the second press hears it is decided');
     }
 

@@ -97,9 +97,16 @@ final class InMemoryMemberRepository implements MemberRepository {
     /** @var array<string, \DateTimeImmutable> channel:external id => when written from */
     private array $seen = [];
 
-    public function seen(string $messenger, string $externalId, \DateTimeImmutable $at): void {
-        if (isset($this->identities[$messenger . ':' . $externalId])) {
-            $this->seen[$messenger . ':' . $externalId] = $at;
+    public function seen(string $messenger, string $externalId, \DateTimeImmutable $at, ?string $name = null): void {
+        $id = $this->identities[$messenger . ':' . $externalId] ?? null;
+        if ($id === null) {
+            return;
+        }
+        $this->seen[$messenger . ':' . $externalId] = $at;
+        $member = $this->members[$id] ?? null;
+        $name = $name === null ? '' : trim($name);
+        if ($member !== null && $name !== '' && $member->type === \OpenCCK\Domain\Entity\MemberType::Human && count(array_keys($this->identities, $id, true)) === 1) {
+            $this->members[$member->id] = new Member($member->id, $member->type, $member->role, $name, $member->status);
         }
     }
 

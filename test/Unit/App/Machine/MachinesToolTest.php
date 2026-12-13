@@ -66,6 +66,23 @@ final class MachinesToolTest extends TestCase {
         self::assertStringContainsString('D:\\game', $this->listIn('project:5'), 'the machine serves its holder in the project of its folder');
     }
 
+    /** spec: brief/connections.md#наблюдаемость-машин — the owner of the agent sees every machine and device with its holder */
+    public function testTheAgentOwnerSeesTheMachinesOfOthersWithTheirHolders(): void {
+        $own = $this->add('desk', null);
+        $other = $this->machines->add(24, null, 'browser', Machine::TYPE_CHAT, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'web', 'arch' => '', 'host' => '', 'user' => ''], Machine::ACTIVE, 'ws:p24', null);
+        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $this->agentOwner->id);
+        $tool = new MachinesTool($this->machines, new MachineHub());
+        $tool->useHolders(static fn(int $id): string => 'Александр (#' . $id . ')');
+
+        $list = $tool->execute([], new ToolContext(1, 1, $this->agentOwner, new NullCancellation(), $policy))->content;
+
+        self::assertStringContainsString($other->id . '. browser', $list);
+        self::assertStringContainsString('Александр (#24)', $list);
+        self::assertSame(1, substr_count($list, $own->id . '. '), 'the machines of the context are not repeated');
+        $guest = new Member(24, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::user(), 'Александр');
+        self::assertStringNotContainsString('desk', $tool->execute([], new ToolContext(1, 1, $guest, new NullCancellation(), $policy->withMcpContext('member:24')))->content, 'a member sees only their own');
+    }
+
     public function testNoMachinesSaysHowToConnectOne(): void {
         self::assertStringContainsString('machine_connect', $this->listIn('member:' . $this->agentOwner->id));
     }

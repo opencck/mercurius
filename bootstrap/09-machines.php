@@ -125,7 +125,10 @@ if ($connectRelease !== null) {
         $connectRelease,
     ));
 }
-$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepository, $machineHub));
+$machinesTool = new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepository, $machineHub);
+// spec: brief/connections.md#наблюдаемость-машин — the owner of the agent sees every machine and device with its holder
+$machinesTool->useHolders($machineCards->holder(...));
+$tools->register($machinesTool);
 // spec: brief/connections.md#рабочий-каталог-машины — a run hears of the machines it can work on and their folders
 $machineRunContext = new \OpenCCK\App\Machine\MachineRunContext($machineRepository, $machineHub);
 $runQueue->useMachines($machineRunContext->text(...));

@@ -375,10 +375,10 @@ final class ChatService implements MessageHandler {
     }
 
     /** spec: brief/members.md#связь-аккаунтов */
-    /** @var (\Closure(string, string, \DateTimeImmutable): void)|null */
+    /** @var (\Closure(string, string, \DateTimeImmutable, ?string): void)|null */
     private ?\Closure $seen = null;
 
-    /** @param \Closure(string, string, \DateTimeImmutable): void $seen marks the account (channel, id) a person wrote from */
+    /** @param \Closure(string, string, \DateTimeImmutable, ?string): void $seen marks the account (channel, id) a person wrote from, with the name it shows now */
     public function useSeen(\Closure $seen): void {
         $this->seen = $seen;
     }
@@ -446,7 +446,7 @@ final class ChatService implements MessageHandler {
         // spec: brief/channels.md#домашний-мессенджер — a person is written to in the messenger they wrote from last
         if (!$message->fromBot && $this->seen !== null) {
             try {
-                ($this->seen)($message->messenger, $message->userId, $message->receivedAt);
+                ($this->seen)($message->messenger, $message->userId, $message->receivedAt, $message->displayName);
             } catch (\Throwable $e) {
                 $this->logger->warning('The account a person wrote from was not marked', ['error' => $e::class]);
             }

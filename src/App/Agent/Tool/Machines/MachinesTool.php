@@ -34,6 +34,21 @@ final class MachinesTool implements Tool {
         private readonly MachineHub $hub,
     ) {}
 
+    /** @var (\Closure(int): string)|null */
+    private ?\Closure $holder = null;
+
+    /**
+     * The owner of the agent decides on every machine and device, so the list shows them all to the owner, each with its
+     * holder: a question «whose is number N» has an answer.
+     *
+     * spec: brief/connections.md#наблюдаемость-машин
+     *
+     * @param \Closure(int): string $holder the name of a member by number
+     */
+    public function useHolders(\Closure $holder): void {
+        $this->holder = $holder;
+    }
+
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.machines.about'));
     }
@@ -54,9 +69,17 @@ final class MachinesTool implements Tool {
         $place = $context->policy->mcpContext ?? '';
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $list = $this->machines->inContext($context->member->id, $projectId);
-        if ($list === []) {
-            return ToolResult::ok(t('tool.machines.none'));
+        $out = $list === []
+            ? t('tool.machines.none')
+            : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId), $list));
+        $holder = $this->holder;
+        if ($holder !== null && $context->member->isAgentOwner()) {
+            $here = array_map(static fn($m): int => $m->id, $list);
+            $rest = array_filter($this->machines->live(), static fn($m): bool => !in_array($m->id, $here, true));
+            if ($rest !== []) {
+                $out .= "\n\n" . t('tool.machines.rest') . "\n" . implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . ' — ' . $holder($m->memberId), $rest));
+            }
         }
-        return ToolResult::ok(implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId), $list)));
+        return ToolResult::ok($out);
     }
 }

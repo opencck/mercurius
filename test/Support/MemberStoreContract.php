@@ -151,6 +151,22 @@ abstract class MemberStoreContract extends AsyncTestCase {
         self::assertSame(['telegram', 'slack'], $this->members->lastSeen($visitor->id), 'an unknown account changes nothing');
     }
 
+    public function testTheNameFollowsTheOnlyAccountOfAPerson(): void {
+        // spec: brief/members.md#имя-участника
+        $visitor = $this->members->createVisitor('telegram', $this->externalId, 'Кузнецов Александр');
+        $at = new \DateTimeImmutable('2026-12-05 10:00 UTC');
+
+        $this->members->seen('telegram', $this->externalId, $at, 'Александр Изотов');
+        self::assertSame('Александр Изотов', $this->members->find($visitor->id)?->displayName);
+        $this->members->seen('telegram', $this->externalId, $at, '  ');
+        $this->members->seen('telegram', $this->externalId, $at);
+        self::assertSame('Александр Изотов', $this->members->find($visitor->id)?->displayName, 'no name changes nothing');
+
+        $this->members->moveMessengerAccount('slack', 's-' . $this->externalId, $visitor->id);
+        $this->members->seen('slack', 's-' . $this->externalId, $at, 'aizotov');
+        self::assertSame('Александр Изотов', $this->members->find($visitor->id)?->displayName, 'with two accounts no one of them names the person');
+    }
+
     public function testTheLastMessengerAccountIsNotUnbound(): void {
         $visitor = $this->members->createVisitor('telegram', $this->externalId, 'Гость');
         $this->members->moveMessengerAccount('ws', 'w-' . $this->externalId, $visitor->id);

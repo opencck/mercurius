@@ -131,7 +131,9 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         }), $machine->name, $machine->id);
         $this->messenger->answerCallback($callback->callbackId, mb_substr($outcome, 0, 190));
         if ($callback->messageId !== null) {
-            $this->messenger->edit($callback->chatId, $callback->messageId, $outcome);
+            // the card stays in the owner's chat as the record of the decision: it keeps whose machine it was, so a
+            // question in reply to it has the member in front of the agent
+            $this->messenger->edit($callback->chatId, $callback->messageId, $match[2] === 'x' ? $outcome : $outcome . ' ' . sprintf(t('machine.holder'), $this->who($machine->memberId), $machine->memberId));
         }
         if ($match[2] !== 'x') {
             // the chat where the machine was asked for learns the owner's decision
@@ -157,6 +159,11 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         $about = sprintf('%s/%s, %s@%s', $m->info['os'], $m->info['arch'], $m->info['user'], $m->info['host']);
         // a desktop client shares the list and the revoke of machines, but it is not one the tools work on
         return $m->type === Machine::TYPE_CHAT ? t('machine.desktop') . ', ' . $about : $about;
+    }
+
+    /** The name of the holder of a machine, as lists show it. */
+    public function holder(int $memberId): string {
+        return sprintf('%s (#%d)', $this->who($memberId), $memberId);
     }
 
     private function who(int $memberId): string {

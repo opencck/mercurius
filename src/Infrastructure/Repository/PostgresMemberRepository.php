@@ -134,12 +134,23 @@ final class PostgresMemberRepository implements MemberRepository {
         return $found;
     }
 
-    public function seen(string $messenger, string $externalId, \DateTimeImmutable $at): void {
+    public function seen(string $messenger, string $externalId, \DateTimeImmutable $at, ?string $name = null): void {
         // a minute is precise enough: a burst of messages does not write the row on each one
         $this->db->execute(
             "UPDATE messenger_accounts SET last_seen_at = ? WHERE messenger = ? AND external_id = ?
              AND (last_seen_at IS NULL OR last_seen_at < ?::timestamptz - interval '1 minute' OR last_seen_at > ?::timestamptz)",
             [$at->format(DATE_ATOM), $messenger, $externalId, $at->format(DATE_ATOM), $at->format(DATE_ATOM)],
+        );
+        $name = $name === null ? '' : mb_substr(trim($name), 0, 200);
+        if ($name === '') {
+            return;
+        }
+        // spec: brief/members.md#имя-участника — the name follows the only account of a person
+        $this->db->execute(
+            "UPDATE members p SET display_name = ? FROM messenger_accounts i
+             WHERE i.member_id = p.id AND i.messenger = ? AND i.external_id = ? AND p.type = 'human' AND p.display_name IS DISTINCT FROM ?
+               AND (SELECT count(*) FROM messenger_accounts a WHERE a.member_id = p.id) = 1",
+            [$name, $messenger, $externalId, $name],
         );
     }
 

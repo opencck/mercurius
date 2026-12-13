@@ -69,8 +69,14 @@ interface MemberRepository {
      */
     public function messengerAccounts(int $memberId): array;
 
-    /** The person wrote from this account at this moment; an account of nobody changes nothing. */
-    public function seen(string $messenger, string $externalId, \DateTimeImmutable $at): void;
+    /**
+     * The person wrote from this account at this moment; an account of nobody changes nothing. The name the account
+     * shows now becomes the name of a person whose only account this is: with several accounts no one of them names
+     * the person, and the name would flip with every message.
+     *
+     * spec: brief/members.md#имя-участника
+     */
+    public function seen(string $messenger, string $externalId, \DateTimeImmutable $at, ?string $name = null): void;
 
     /**
      * The channels a member wrote from, the last one first; channels never written from are not listed.
