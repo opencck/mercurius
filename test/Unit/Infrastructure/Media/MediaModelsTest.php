@@ -218,6 +218,7 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame('Mercurius/2.0.1', $this->http->headers[0]['user-agent'] ?? null);
         self::assertSame(['prompt' => 'кот', 'width' => 1344, 'height' => 768], json_decode($this->http->bodies[0], true), 'the schema of the model takes nothing else');
         self::assertSame(['media-image', 'nvidia:black-forest-labs/flux-3-image-klein'], [$this->calls->calls[0]->purpose, $this->calls->calls[0]->model]);
+        self::assertSame(0.0, $this->calls->calls[0]->costUsd, 'NVIDIA is free: the call costs nothing, not an unknown price');
 
         $models = $this->withProviders([]);
         $refused = $models->draw('nvidia:../../v1/chat/completions', 'кот', null, self::call());

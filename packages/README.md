@@ -8,7 +8,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Пакет | Каталог | Коммит | Проверено | Назначение |
 |-------|---------|--------|-----------|------------|
-| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `e3f10d9` | 2026-12-13 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
+| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `0a148a0` | 2026-12-13 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `f3faf4b` | 2026-12-09 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `14509bf` | 2026-12-11 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `da512e3` | 2026-12-09 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
@@ -72,8 +72,9 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ### 2026-12-13 — llm и i18n: вызовы NVIDIA бесплатны
 
-- `mercurius-llm` `38cb156` → `e3f10d9`: способ оплаты `free`, у `nvidia` — нулевые цены в каталоге вместо цен
-  OpenRouter ([Провайдер NVIDIA](../brief/models.md#провайдер-nvidia)).
+- `mercurius-llm` `38cb156` → `0a148a0`: способ оплаты `free`, у `nvidia` — нулевые цены в каталоге вместо цен
+  OpenRouter; ответ NVIDIA сохраняет имя вызванной модели, а не внутреннее имя развёртывания
+  ([Провайдер NVIDIA](../brief/models.md#провайдер-nvidia)).
 - `mercurius-i18n` `8a2722f` → `7f88c79`: слова способа оплаты `free`, тексты NVIDIA о нулевой цене.
 
 ### 2026-12-12 — llm и i18n: провайдер NVIDIA

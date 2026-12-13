@@ -700,6 +700,11 @@ final class MediaModels {
         $int = static fn(mixed $v): int => is_int($v) ? max(0, $v) : 0;
         /** @var mixed $cost */
         $cost = $usage['cost'] ?? null;
+        // spec: brief/models.md#провайдер-nvidia — a provider that is free with limits charges nothing for a call,
+        //       even for a model its catalog does not list (the pictures of NVIDIA)
+        if ($cost === null && preg_match('~^([a-z][a-z0-9_-]*):~', $ref, $named) === 1 && \Mercurius\Llm\Provider\Providers::billing($named[1]) === \Mercurius\Llm\Provider\Billing::Free) {
+            $cost = 0.0;
+        }
         /** @var mixed $remote */
         $remote = $usage['remote'] ?? null;
         $remote = is_float($remote) ? $remote : null;
