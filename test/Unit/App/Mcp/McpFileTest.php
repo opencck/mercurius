@@ -71,6 +71,24 @@ final class McpFileTest extends TestCase {
         self::assertFalse(McpEntry::fromArray('x', ['command' => 'node', 'env' => ['T' => '{tok}']])->secretsInArgs());
     }
 
+    /** spec: brief/skills-mcp.md#подстановка-секретов — {{word}} is the word in braces, not a secret */
+    public function testDoubledBracesKeepAWordInBraces(): void {
+        $entry = McpEntry::fromArray('x', [
+            'command' => 'node',
+            'args' => ['-e', 'try{run()}catch(e){{return}}', '--token={tok}', '${{HOME}}', '{"a":{"b":1}}'],
+            'env' => ['T' => '{{literal}}'],
+        ]);
+
+        $rendered = $entry->render(static fn(string $name): ?string => $name === 'tok' ? 'v' : null);
+
+        self::assertSame(['tok'], $entry->placeholders());
+        self::assertSame([], $rendered->missing);
+        self::assertSame("stdio:node '-e' 'try{run()}catch(e){return}' '--token=v' '\${HOME}' '{\"a\":{\"b\":1}}'", $rendered->address);
+        self::assertSame(['T' => '{literal}'], $rendered->env);
+        self::assertFalse(McpEntry::fromArray('x', ['command' => 'node', 'args' => ['{{word}}']])->secretsInArgs());
+        self::assertSame(['tok'], McpEntry::fromArray('x', ['url' => 'https://a.example/{{v}}/{tok}'])->placeholders());
+    }
+
     public function testAMissingNameIsNamedAndTheUrlAndHeadersArePutIn(): void {
         $entry = McpEntry::fromArray('x', ['url' => 'https://a.example/mcp?key={key}', 'headers' => ['Authorization' => 'Bearer {tok}', 'X-Other' => '{gone}']]);
 

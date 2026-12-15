@@ -24,8 +24,14 @@ use function Mercurius\I18n\t;
  *      secrets. hermes keeps an unset name as it is; here it is named as missing and the server is not called
  */
 final class McpEntry {
-    /** a secret named in a value: {NAME} or ${NAME}, the name as /secret keeps it */
-    private const PLACEHOLDER = '~\$?\{([\p{L}\p{N}][\p{L}\p{N}._-]{0,63})\}~u';
+    /**
+     * A secret named in a value: {NAME} or ${NAME}, the name as /secret keeps it (group 2). {{NAME}} is the word in
+     * braces and no secret (group 1): code in an argument keeps its braces so. Other braces are left as they are, so an
+     * entry written before the doubling reads the same.
+     *
+     * spec: brief/skills-mcp.md#подстановка-секретов
+     */
+    private const PLACEHOLDER = '~\{\{([\p{L}\p{N}][\p{L}\p{N}._-]{0,63})\}\}|\$?\{([\p{L}\p{N}][\p{L}\p{N}._-]{0,63})\}~u';
     /** a command is one word: a program or a path, nothing a shell would read otherwise */
     private const COMMAND = '~^[A-Za-z0-9_./@+-]{1,200}$~';
 
@@ -138,8 +144,10 @@ final class McpEntry {
         $names = [];
         foreach ([...($this->url === null ? [] : [$this->url]), ...array_values($this->headers), ...$this->args, ...array_values($this->env)] as $value) {
             preg_match_all(self::PLACEHOLDER, $value, $m);
-            foreach ($m[1] as $name) {
-                $names[mb_strtolower($name)] ??= $name;
+            foreach ($m[2] as $name) {
+                if ($name !== '') {
+                    $names[mb_strtolower($name)] ??= $name;
+                }
             }
         }
         return array_values($names);
@@ -148,7 +156,8 @@ final class McpEntry {
     /** A secret in the arguments is seen by other processes of the sandbox in the list of processes: the card warns. */
     public function secretsInArgs(): bool {
         foreach ($this->args as $arg) {
-            if (preg_match(self::PLACEHOLDER, $arg) === 1) {
+            preg_match_all(self::PLACEHOLDER, $arg, $m);
+            if (array_filter($m[2], static fn(string $name): bool => $name !== '') !== []) {
                 return true;
             }
         }
@@ -199,19 +208,19 @@ final class McpEntry {
      * @param array<string, string> $missing
      */
     private static function put(string $text, Closure $value, array &$values, array &$missing): string {
-        if (preg_match_all(self::PLACEHOLDER, $text, $m, PREG_SET_ORDER) === 0) {
-            return $text;
-        }
-        foreach ($m as [$whole, $name]) {
+        return (string) preg_replace_callback(self::PLACEHOLDER, static function (array $m) use ($value, &$values, &$missing): string {
+            $name = $m[2] ?? '';
+            if ($name === '') {
+                return '{' . $m[1] . '}';
+            }
             $found = $value($name);
             if ($found === null || $found === '') {
                 $missing[mb_strtolower($name)] ??= $name;
-                continue;
+                return $m[0];
             }
             $values[] = $found;
-            $text = str_replace($whole, $found, $text);
-        }
-        return $text;
+            return $found;
+        }, $text);
     }
 
     /**
