@@ -682,6 +682,20 @@ final class AppProtocol {
         }
         if (array_key_exists('replyTo', $p) && $p['replyTo'] !== null) {
             $frame['reply_to'] = self::string($p, 'replyTo', 64);
+            // spec: brief/client-app.md#вид-чат — the piece the member selected; kept only when it is in that message
+            if (array_key_exists('quote', $p) && $p['quote'] !== null) {
+                $quote = self::string($p, 'quote', AppMessage::QUOTE_MAX * 4);
+                if (mb_strlen($quote) > AppMessage::QUOTE_MAX) {
+                    throw new RpcError(sprintf('quote: at most %d characters', AppMessage::QUOTE_MAX), self::INVALID_PARAMS);
+                }
+                if ($this->history->quotes($chat, $frame['reply_to'], $quote)) {
+                    $frame['quote'] = $quote;
+                } else {
+                    $this->logger->notice('App quote dropped', ['member' => $m->id, 'chat' => $chat, 'reason' => 'not in the message']);
+                }
+            }
+        } elseif (array_key_exists('quote', $p) && $p['quote'] !== null) {
+            throw new RpcError('quote: of a reply only', self::INVALID_PARAMS);
         }
         $personal = WebsocketMessenger::PREFIX . 'p' . $m->id;
         try {

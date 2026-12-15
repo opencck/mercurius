@@ -77,6 +77,7 @@ final class AppHistory {
             [],
             $files,
             new DateTimeImmutable(),
+            quote: $message->quote,
         ));
     }
 
@@ -168,7 +169,7 @@ final class AppHistory {
      * A page of the history: the newest messages older than the row `$before`, oldest first; `next` — the cursor of
      * the page before it, null when there is none.
      *
-     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string}>, next: ?int}
+     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string, quote?: string}>, next: ?int}
      */
     public function page(string $chatId, ?int $before, int $limit): array {
         $limit = max(1, min(self::PAGE_MAX, $limit));
@@ -192,6 +193,9 @@ final class AppHistory {
                 'at' => $m->at->format(DateTimeInterface::ATOM),
                 'editedAt' => $m->editedAt?->format(DateTimeInterface::ATOM),
             ];
+            if ($m->quote !== null) {
+                $item['quote'] = $m->quote;
+            }
             $size = strlen((string) json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) + 1;
             if ($items !== [] && $bytes + $size > self::PAGE_BYTES) {
                 $more = true;
@@ -203,6 +207,26 @@ final class AppHistory {
         }
         $oldest = $kept === 0 ? null : $rows[$kept - 1];
         return ['items' => array_reverse($items), 'next' => $more && $oldest !== null ? $oldest->id : null];
+    }
+
+    /**
+     * Whether the quote of a reply is a piece of the message replied to, as the member saw it: the client selects in the
+     * drawn Markdown, the history keeps the source, so both are compared without the marks of Markdown and with the
+     * spaces made one. A quote that is not there is no quote: it would put words into the mouth of another.
+     *
+     * spec: brief/client-app.md#вид-чат — ответ с цитатой
+     */
+    public function quotes(string $chatId, string $messageId, string $quote): bool {
+        $text = $this->messages->message($chatId, $messageId)?->text;
+        $piece = self::plain($quote);
+        return $text !== null && $piece !== '' && str_contains(self::plain($text), $piece);
+    }
+
+    /** The text without the marks of Markdown (emphasis, code, headings, quotes, lists, tables), the spaces one. */
+    private static function plain(string $text): string {
+        $text = (string) preg_replace('/^\s*(?:[-*+]|\d+[.)])\s+/mu', '', $text);
+        $text = str_replace(['*', '_', '~', '`', '#', '>', '|'], ' ', $text);
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
     }
 
     /**

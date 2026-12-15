@@ -21,6 +21,8 @@ final readonly class AppMessage {
     public const FILES_MAX = 10;
     /** what a file of a message is: the values of the kinds of attachments of a messenger */
     public const KINDS = ['voice', 'audio', 'video_note', 'photo', 'video', 'animation', 'document'];
+    /** the longest quote of a reply, in characters: the bound of a quote of Telegram */
+    public const QUOTE_MAX = 1024;
     /** the longest name of an author or a file, in characters */
     public const NAME_MAX = 255;
 
@@ -44,6 +46,8 @@ final readonly class AppMessage {
         public array $files,
         public DateTimeImmutable $at,
         public ?DateTimeImmutable $editedAt = null,
+        /** the piece of the replied message the member selected; null — the reply is to the whole message, or none */
+        public ?string $quote = null,
     ) {}
 
     /**

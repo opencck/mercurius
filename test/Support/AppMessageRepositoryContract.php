@@ -49,6 +49,21 @@ abstract class AppMessageRepositoryContract extends AsyncTestCase {
     }
 
     /** spec: brief/client-app.md#голос-в-клиентском-приложении — what a voice said outlives a restart, on its own file */
+    public function testTheQuoteOfAReplyIsKeptAndAMessageIsFoundById(): void {
+        $this->messages->add(self::message('ws:c1', 'm1', 'Первый шаг, второй шаг'));
+        $this->messages->add(new AppMessage(0, 'ws:c1', 'c2', AppMessage::PERSON, 7, 'Вера', 'почему?', 'm1', [], [], new DateTimeImmutable('2026-12-15 10:00:00+00:00'), null, 'второй шаг'));
+
+        $reply = $this->messages->message('ws:c1', 'c2');
+        $replied = $this->messages->message('ws:c1', 'm1');
+        self::assertNotNull($reply);
+        self::assertNotNull($replied);
+        self::assertSame('второй шаг', $reply->quote);
+        self::assertSame('Первый шаг, второй шаг', $replied->text);
+        self::assertNull($replied->quote);
+        self::assertNull($this->messages->message('ws:c2', 'm1'), 'a message of another chat');
+        self::assertSame('второй шаг', $this->messages->page('ws:c1', null, 5)[0]->quote);
+    }
+
     public function testATranscriptIsKeptOnItsFile(): void {
         $files = [
             ['name' => 'voice.webm', 'mime' => 'audio/webm', 'size' => 4, 'file' => 'ws:u1', 'kind' => 'voice', 'duration' => 7, 'transcript' => null],

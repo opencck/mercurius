@@ -18,7 +18,7 @@ class InMemoryAppMessageRepository implements AppMessageRepository {
             return;
         }
         $id = ++$this->next;
-        $this->rows[$id] = new AppMessage($id, $message->chatId, $message->messageId, $message->author, $message->memberId, $message->name, $message->text, $message->replyTo, $message->buttons, $message->files, $message->at, $message->editedAt);
+        $this->rows[$id] = new AppMessage($id, $message->chatId, $message->messageId, $message->author, $message->memberId, $message->name, $message->text, $message->replyTo, $message->buttons, $message->files, $message->at, $message->editedAt, $message->quote);
     }
 
     public function edit(string $chatId, string $messageId, string $text, array $buttons, DateTimeImmutable $at): void {
@@ -27,7 +27,7 @@ class InMemoryAppMessageRepository implements AppMessageRepository {
             return;
         }
         $m = $this->rows[$id];
-        $this->rows[$id] = new AppMessage($m->id, $m->chatId, $m->messageId, $m->author, $m->memberId, $m->name, $text, $m->replyTo, $buttons, $m->files, $m->at, $at);
+        $this->rows[$id] = new AppMessage($m->id, $m->chatId, $m->messageId, $m->author, $m->memberId, $m->name, $text, $m->replyTo, $buttons, $m->files, $m->at, $at, $m->quote);
     }
 
     public function transcribed(string $chatId, string $messageId, string $fileId, string $text): void {
@@ -37,7 +37,7 @@ class InMemoryAppMessageRepository implements AppMessageRepository {
         }
         $m = $this->rows[$id];
         $files = array_map(static fn(array $f): array => $f['file'] === $fileId ? ['transcript' => $text] + $f : $f, $m->files);
-        $this->rows[$id] = new AppMessage($m->id, $m->chatId, $m->messageId, $m->author, $m->memberId, $m->name, $m->text, $m->replyTo, $m->buttons, $files, $m->at, $m->editedAt);
+        $this->rows[$id] = new AppMessage($m->id, $m->chatId, $m->messageId, $m->author, $m->memberId, $m->name, $m->text, $m->replyTo, $m->buttons, $files, $m->at, $m->editedAt, $m->quote);
     }
 
     public function delete(string $chatId, string $messageId): void {
@@ -62,6 +62,11 @@ class InMemoryAppMessageRepository implements AppMessageRepository {
             }
         }
         return $found;
+    }
+
+    public function message(string $chatId, string $messageId): ?AppMessage {
+        $id = $this->find($chatId, $messageId);
+        return $id === null ? null : $this->rows[$id];
     }
 
     public function unread(int $memberId, array $since, int $max): array {

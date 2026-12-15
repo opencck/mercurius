@@ -16,14 +16,14 @@ use UnexpectedValueException;
  */
 final class PostgresAppMessageRepository implements AppMessageRepository {
     private const COLUMNS = 'id, chat_id, message_id, author, member_id, name, text, reply_to, buttons::text AS buttons,'
-        . ' files::text AS files, extract(epoch FROM at)::bigint AS at, extract(epoch FROM edited_at)::bigint AS edited';
+        . ' files::text AS files, extract(epoch FROM at)::bigint AS at, extract(epoch FROM edited_at)::bigint AS edited, quote';
 
     public function __construct(private readonly PostgresLink $db) {}
 
     public function add(AppMessage $message): void {
         $this->db->execute(
-            'INSERT INTO app_messages (chat_id, message_id, author, member_id, name, text, reply_to, buttons, files, at)'
-            . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::timestamptz) ON CONFLICT (chat_id, message_id) DO NOTHING',
+            'INSERT INTO app_messages (chat_id, message_id, author, member_id, name, text, reply_to, buttons, files, at, quote)'
+            . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::timestamptz, ?) ON CONFLICT (chat_id, message_id) DO NOTHING',
             [
                 $message->chatId,
                 $message->messageId,
@@ -35,6 +35,7 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
                 json_encode($message->buttons, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 json_encode($message->files, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 $message->at->format(DateTimeInterface::ATOM),
+                $message->quote,
             ],
         );
     }
@@ -68,9 +69,16 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
             . ($before === null ? '' : ' AND id < ?') . ' ORDER BY id DESC LIMIT ' . max(1, $limit);
         $found = [];
         foreach ($this->db->execute($sql, $before === null ? [$chatId] : [$chatId, $before]) as $row) {
-            $found[] = self::message($row);
+            $found[] = self::fromRow($row);
         }
         return $found;
+    }
+
+    public function message(string $chatId, string $messageId): ?AppMessage {
+        foreach ($this->db->execute('SELECT ' . self::COLUMNS . ' FROM app_messages WHERE chat_id = ? AND message_id = ?', [$chatId, $messageId]) as $row) {
+            return self::fromRow($row);
+        }
+        return null;
     }
 
     public function unread(int $memberId, array $since, int $max): array {
@@ -102,7 +110,7 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
     }
 
     /** @param array<string, mixed> $row */
-    private static function message(array $row): AppMessage {
+    private static function fromRow(array $row): AppMessage {
         // jsonb keeps the keys of an object in its own order: the rows and files are rebuilt in the order of the type
         $buttons = [];
         /** @var mixed $line */
@@ -141,6 +149,7 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
             $files,
             new DateTimeImmutable('@' . self::int($row, 'at')),
             isset($row['edited']) && is_int($row['edited']) ? new DateTimeImmutable('@' . $row['edited']) : null,
+            isset($row['quote']) && is_string($row['quote']) ? $row['quote'] : null,
         );
     }
 

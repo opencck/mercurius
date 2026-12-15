@@ -356,6 +356,28 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(-32602, $this->refusal($this->vera, 'chats.rename', ['chat' => 5, 'title' => 'x'])[0]);
     }
 
+    /** spec: brief/client-app.md#вид-чат — a reply with the piece of the message the member selected */
+    public function testAReplyCarriesAQuoteOfThePieceSelected(): void {
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $this->call($this->oleg, 'chats.join', ['chat' => $shared]);
+        $this->call($this->oleg, 'chat.submit', ['chat' => $shared, 'text' => "План:\n- **первый** шаг\n- второй шаг", 'clientId' => 'q0']);
+        $replied = $this->heard[0]->messageId;
+
+        $this->call($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'почему?', 'clientId' => 'q1', 'replyTo' => $replied, 'quote' => "первый шаг\nвторой"]);
+        self::assertSame("первый шаг\nвторой", $this->heard[1]->quote, 'the agent hears the piece, as from Telegram');
+
+        $this->call($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'а это?', 'clientId' => 'q2', 'replyTo' => $replied, 'quote' => 'Олег никогда такого не писал']);
+        self::assertNull($this->heard[2]->quote, 'words that are not in the message are not put into the mouth of another');
+
+        $page = self::items($this->result($this->vera, 'chat.history', ['chat' => $shared]));
+        self::assertSame("первый шаг\nвторой", $page[1]['quote'] ?? null);
+        self::assertArrayNotHasKey('quote', $page[2]);
+        self::assertArrayNotHasKey('quote', $page[0], 'a message without a quote keeps its old shape');
+
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'x', 'clientId' => 'q3', 'quote' => 'шаг'])[0], 'a quote of a reply only');
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'x', 'clientId' => 'q4', 'replyTo' => $replied, 'quote' => str_repeat('я', 1025)])[0]);
+    }
+
     /** spec: brief/client-app.md#чаты-клиентского-приложения — several chats in one call, each by its own rights */
     public function testSeveralChatsAreDeletedInOneCall(): void {
         $changed = 0;

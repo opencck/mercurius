@@ -44,6 +44,9 @@ interface AppMessageRepository {
      */
     public function page(string $chatId, ?int $before, int $limit): array;
 
+    /** One message of a chat by its id in the messenger ws; null — none such. */
+    public function message(string $chatId, string $messageId): ?AppMessage;
+
     /**
      * How many messages of each chat came after its read mark (every message when there is none), not counting the
      * member's own, at most `$max` a chat — one query for the whole list.
