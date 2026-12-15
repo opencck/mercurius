@@ -125,6 +125,12 @@ final class AppProtocol {
 
     /** @var (Closure(): bool)|null whether speech of a voice message is recognised now */
     private ?Closure $speech = null;
+    private ?AppSidebarNodes $sidebarNodes = null;
+
+    /** spec: brief/client-app.md#вид-чат — without the store there are no open nodes and no `sidebar` feature */
+    public function useSidebarNodes(AppSidebarNodes $nodes): void {
+        $this->sidebarNodes = $nodes;
+    }
 
     /**
      * spec: brief/client-app.md#голос-в-клиентском-приложении — the whisper service answers or a speech model is set
@@ -312,6 +318,8 @@ final class AppProtocol {
                 'chat.stop' => $this->stopRun($m, $deviceId, $p),
                 'layout.get' => $this->layoutGet($m, $deviceId, $p),
                 'layout.put' => $this->layoutPut($m, $deviceId, $p),
+                'sidebar.get' => $this->sidebarGet($m, $deviceId),
+                'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
                 'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
                 'devices.list' => ['items' => $this->devices()->list($m, $deviceId)],
                 'devices.rename' => $this->deviceAction($deviceId, fn() => $this->devices()->rename($m, self::int($p, 'device', 1), self::string($p, 'name', 40))),
@@ -331,7 +339,7 @@ final class AppProtocol {
             throw new RpcError($e->reason, match ($e->reason) {
                 AppChatError::FORBIDDEN => self::FORBIDDEN,
                 AppChatError::LIMIT => self::LIMIT,
-                AppChatError::TITLE, AppChatError::LAYOUT, AppChatError::PATH => self::INVALID_PARAMS,
+                AppChatError::TITLE, AppChatError::LAYOUT, AppChatError::PATH, AppChatError::NODES => self::INVALID_PARAMS,
                 default => self::NOT_FOUND,
             });
         }
@@ -393,6 +401,8 @@ final class AppProtocol {
                 $this->projectPages !== null ? 'project' : null,
                 $this->info !== null ? 'info' : null,
                 $this->manageReads !== null ? 'manage' : null,
+                // spec: brief/client-app.md#вид-чат — the open projects of the list kept on the server
+                $this->sidebarNodes !== null ? 'sidebar' : null,
                 // spec: brief/client-app.md#голос-в-клиентском-приложении — without recognition there is no record button
                 $this->speech !== null && ($this->speech)() ? 'voice' : null,
                 // spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer» for who may
@@ -968,6 +978,36 @@ final class AppProtocol {
         $version = $layouts->put($m, $project, $p['layout'] ?? null);
         foreach ($this->listeners as $key => [$memberId, $notify]) {
             if ($memberId === $m->id && !$notify('layout.changed', ['project' => $project, 'version' => $version])) {
+                unset($this->listeners[$key]);
+            }
+        }
+        return ['version' => $version];
+    }
+
+    /**
+     * The open nodes of the list of chats of the member.
+     *
+     * spec: brief/client-app.md#вид-чат
+     *
+     * @return array{nodes: array<string, bool>|\stdClass, version: int}
+     */
+    private function sidebarGet(Member $m, int $deviceId): array {
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $got = ($this->sidebarNodes ?? throw new MethodNotFound())->get($m);
+        return ['nodes' => $got['nodes'] === [] ? new \stdClass() : $got['nodes'], 'version' => $got['version']];
+    }
+
+    /**
+     * Keeps the open nodes; the devices of the member are told `sidebar.changed {version}`.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{version: int}
+     */
+    private function sidebarPut(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'sidebar', self::WRITES_PER_MINUTE);
+        $version = ($this->sidebarNodes ?? throw new MethodNotFound())->put($m, $p['nodes'] ?? null);
+        foreach ($this->listeners as $key => [$memberId, $notify]) {
+            if ($memberId === $m->id && !$notify('sidebar.changed', ['version' => $version])) {
                 unset($this->listeners[$key]);
             }
         }

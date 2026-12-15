@@ -476,6 +476,8 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appPlaces,
 );
 $appProtocol->useSettings($settingsService->list(...));
+// spec: brief/client-app.md#вид-чат — the open projects of the list of chats, the same on every device of the member
+$appProtocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\Infrastructure\Repository\PostgresAppSidebarNodeRepository($db), $appChats));
 // spec: brief/client-app.md#голос-в-клиентском-приложении — the record button while speech is recognised: the whisper
 //      service answers or a speech model is set, as for a voice of Telegram
 $appProtocol->useSpeech(static fn(): bool => $mediaSettings->models('speech') !== []);

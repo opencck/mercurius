@@ -458,6 +458,52 @@ final class AppProtocolTest extends TestCase {
         self::assertEquals(new \stdClass(), $this->result($this->vera, 'layout.get', [])['layout'] ?? null, 'chats without a project have none yet');
     }
 
+    /** spec: brief/client-app.md#вид-чат — the open projects of the list, the same on every device of the member */
+    public function testTheOpenNodesOfTheListAreKeptAndToldToOtherDevices(): void {
+        $this->protocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\Test\Support\InMemoryAppSidebarNodeRepository(), $this->chats));
+        $told = [];
+        $this->protocol->attach($this->vera->id, function (string $method, mixed $params) use (&$told): bool {
+            $told[] = [$method, $params];
+            return true;
+        });
+        self::assertContains('sidebar', $this->features());
+        self::assertEquals(['nodes' => new \stdClass(), 'version' => 0], $this->call($this->vera, 'sidebar.get'));
+
+        $nodes = ['none' => false, 'project:' . $this->project->id => true, 'archive:' . $this->project->id => true, 'archive:none' => true];
+        self::assertSame(['version' => 1], $this->call($this->vera, 'sidebar.put', ['nodes' => $nodes]));
+        self::assertContains(['sidebar.changed', ['version' => 1]], $told);
+        self::assertSame(['nodes' => $nodes, 'version' => 1], $this->call($this->vera, 'sidebar.get'));
+        self::assertEquals(['nodes' => new \stdClass(), 'version' => 0], $this->call($this->oleg, 'sidebar.get'), 'each member has their own');
+    }
+
+    public function testANodeOfAProjectNoLongerSeenIsDroppedWhenGiven(): void {
+        $this->protocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\Test\Support\InMemoryAppSidebarNodeRepository(), $this->chats));
+        $p = $this->project->id;
+        $this->call($this->vera, 'sidebar.put', ['nodes' => ['project:' . $p => true, 'archive:' . $p => false, 'project:999999' => true, 'none' => true]]);
+        $this->projects->unshare($p, $this->vera->id);
+
+        self::assertSame(['nodes' => ['none' => true], 'version' => 1], $this->call($this->vera, 'sidebar.get'));
+    }
+
+    public function testTheOpenNodesAreCheckedAsUntrustedData(): void {
+        $this->protocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\Test\Support\InMemoryAppSidebarNodeRepository(), $this->chats));
+        $bad = [
+            null, 'none', [true], ['none' => 1], ['project:0' => true], ['project:01' => true], ['project:x' => true],
+            ['archive:' => true], ['chat:5' => true], ['project:12345678901' => true],
+            array_fill_keys(array_map(static fn(int $i): string => 'project:' . $i, range(1, 501)), true),
+        ];
+        foreach ($bad as $nodes) {
+            self::assertSame(-32602, $this->refusal($this->vera, 'sidebar.put', ['nodes' => $nodes])[0], json_encode($nodes) ?: '');
+        }
+        self::assertSame(['version' => 1], $this->call($this->vera, 'sidebar.put', ['nodes' => []]), 'nothing chosen is a choice too');
+    }
+
+    public function testWithoutTheStoreThereAreNoOpenNodes(): void {
+        self::assertNotContains('sidebar', $this->features());
+        $this->expectException(MethodNotFound::class);
+        $this->call($this->vera, 'sidebar.get');
+    }
+
     public function testAPaneOfAChatNoLongerReadIsDroppedWhenGiven(): void {
         $chat = $this->create($this->vera, 'shared', $this->project->id);
         $layout = ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => $chat]], 'tree' => ['x' => 1]];
