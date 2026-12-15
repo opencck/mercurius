@@ -614,3 +614,15 @@ plan/task-блоки или приходит `feature_disabled`/иное; сро
     речь о вкладке Tasks или о сессиях вообще.
 14. Версии манифеста: образец Socket Mode — `major_version: 1` (`slack-events-api-using-socket-mode.md:L96-L97`),
     справка — `major_version: 2, minor_version: 1` (`slack-reference-app-manifest.md:L25-L27`).
+
+## Скачано с набором, строк не цитирует
+
+Ревизия 2026-12-15: эти статьи набора `slack-*` — обзорные и заметки журнала изменений; построчно конспект опирается
+на руководства по сессиям, событиям и методам. Остаются как вход в документацию и след новых возможностей.
+
+- `docs/slack-ai-overview.md`, `docs/slack-ai-agents.md`, `docs/slack-ai-agent-quickstart.md` — обзор агентов в
+  Slack, как их строить, первый агент.
+- `docs/slack-changelog-2026-02-11-task-cards-plan-blocks.md` — шаги размышления агента карточками задач и блоками
+  плана (у нас шаги идут в стрим ответа `chat.startStream`).
+- `docs/slack-changelog-2026-07-02-app-context.md` — контекст агента (`app context`): то, что Slack сам передаёт агенту
+  о месте разговора.

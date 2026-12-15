@@ -11,7 +11,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `0a148a0` | 2026-12-13 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `f3faf4b` | 2026-12-09 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `b059cf5` | 2026-12-15 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
-| [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `da512e3` | 2026-12-09 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
+| [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `4fa22b1` | 2026-12-15 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `c404ab2` | 2026-12-11 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `a2c9413` | 2026-12-09 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
 | [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `be6a52a` | 2026-12-15 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
@@ -55,7 +55,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 | [mercurius-llama](https://github.com/opencck/mercurius-llama) | [../services/llama/](../services/llama/) | `3548d93` | 2026-12-09 | `llama` | Локальные модели: `llama-server` из llama.cpp за API OpenAI, модель GGUF в `storage/llama`; провайдер `llamacpp:` |
 | [mercurius-mail-mcp](https://github.com/opencck/mercurius-mail-mcp) | [../mcp/mail/](../mcp/mail/) | `d7826b3` | 2026-11-26 | — | MCP-сервер почты по stdio, один ящик на процесс: свой асинхронный IMAP и SMTP, проверка подлинности отправителя; ставится в песочницу, обёртка — в ядре |
 | [mercurius-mcp-ssh](https://github.com/opencck/mercurius-mcp-ssh) | [../mcp/ssh/](../mcp/ssh/) | `8ee4a78` | 2026-12-09 | — | MCP-сервер SSH: команда, файл, проба порта, закреплённый ключ хоста, маршруты, sudo через stdin; ставится в песочницу, обёртка — в ядре |
-| [mercurius-mcp-gemini-api](https://github.com/opencck/mercurius-mcp-gemini-api) | [../mcp/gemini-api/](../mcp/gemini-api/) | `36c52ef` | 2026-12-09 | — | MCP-сервер медиа Google по ключу Gemini API: картинки, речь, музыка, видео, транскрипция, анализ файлов, фоновые исследовательские агенты — на официальном клиенте gemini-api закреплённой версии; ставится в песочницу |
+| [mercurius-mcp-gemini-api](https://github.com/opencck/mercurius-mcp-gemini-api) | [../mcp/gemini-api/](../mcp/gemini-api/) | `116201e` | 2026-12-15 | — | MCP-сервер медиа Google по ключу Gemini API: картинки, речь, музыка, видео, транскрипция, анализ файлов, фоновые исследовательские агенты — на официальном клиенте gemini-api закреплённой версии; ставится в песочницу |
 `b947b4b` | 2026-12-03 | — | Мост MCP к агенту Меркуриуса по A2A: личная беседа, проекты, места, события, справочник сети, модели экземпляра (контракт провайдера моделей от MCP); для Claude Code, Claude Desktop, hermes и Меркуриуса; ключ клиента P-256, закрепление ключа агента; исходники, phar или образ Docker |
 
 ## Как работать с пакетом
@@ -69,6 +69,13 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+### 2026-12-15 — ссылки на референсы без ссылок из кода
+
+- `mercurius-messenger-slack` `da512e3` → `4fa22b1`: ссылки `ref:` на `python-slack-sdk` (адрес Socket Mode и
+  переподключение, подпись запроса, загрузка файла в три шага) и на `bolt-python-support-agent` (статус сессии).
+- `mercurius-mcp-gemini-api` `36c52ef` → `116201e`: ссылка `ref:` на состояния `agent status` клиента `gemini-api-cli`.
+- Поведение не менялось: ревизия референсов, которые были в базе знаний, но без ссылок из кода.
 
 ### 2026-12-15 — i18n: вопрос с вариантами
 
