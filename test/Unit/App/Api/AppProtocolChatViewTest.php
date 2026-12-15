@@ -170,7 +170,7 @@ final class AppProtocolChatViewTest extends TestCase {
     }
 
     public function testHelloNamesTheFeaturesOfTheServer(): void {
-        self::assertSame(['marks', 'members', 'project', 'info'], $this->result($this->vera, 'app.hello')['features'] ?? null);
+        self::assertSame(['marks', 'members', 'bulk', 'project', 'info'], $this->result($this->vera, 'app.hello')['features'] ?? null);
         $bare = new AppProtocol(
             new AppChats(new InMemoryAppChatRepository(), $this->projects, new InMemoryGroupRepository(), $this->members, new NullLogger()),
             new AppHistory(new InMemoryAppMessageRepository(), 'Mercurius'),
@@ -180,7 +180,7 @@ final class AppProtocolChatViewTest extends TestCase {
         );
         $hello = $bare->call($this->vera, 1, 'app.hello', []);
         self::assertIsArray($hello);
-        self::assertSame(['members'], $hello['features'] ?? null);
+        self::assertSame(['members', 'bulk'], $hello['features'] ?? null);
         $missing = [];
         foreach (['chats.read', 'chats.pin', 'projects.list', 'projects.get', 'projects.files', 'chat.info'] as $method) {
             try {

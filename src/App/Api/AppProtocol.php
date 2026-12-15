@@ -46,6 +46,8 @@ final class AppProtocol {
     public const LIMIT = RpcError::BUSY;
     /** calls per device a minute: creating and deleting chats; pages of the history and the replay */
     public const CHATS_PER_MINUTE = 30;
+    /** chats in one `chats.delete {chats}` */
+    public const DELETE_MAX = 50;
     public const READS_PER_MINUTE = 120;
     /** messages and stops a device sends a minute */
     public const WRITES_PER_MINUTE = 60;
@@ -386,6 +388,8 @@ final class AppProtocol {
             'features' => array_values(array_filter([
                 $this->marks !== null ? 'marks' : null,
                 'members',
+                // spec: brief/client-app.md#чаты-клиентского-приложения — a selection deleted in one call
+                'bulk',
                 $this->projectPages !== null ? 'project' : null,
                 $this->info !== null ? 'info' : null,
                 $this->manageReads !== null ? 'manage' : null,
@@ -547,13 +551,62 @@ final class AppProtocol {
 
     /**
      * @param array<array-key, mixed> $p
-     * @return array{ok: true}
+     * @return array{ok: true}|array{deleted: list<string>, refused: list<array{chat: string, reason: string}>}
      */
     private function delete(Member $m, int $deviceId, array $p): array {
+        if (array_key_exists('chats', $p)) {
+            return $this->deleteMany($m, $deviceId, $p['chats']);
+        }
         $result = $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->delete($m, $id));
         $this->history->forget(self::string($p, 'chat', 80));
         $this->marks?->deleted(self::string($p, 'chat', 80));
         return $result;
+    }
+
+    /**
+     * Several chats in one call, as a person deletes a selection in the list: one unit of the bound for the call, each
+     * chat by its own rights, a refusal of one leaving the others. A chat the member does not see is refused as
+     * missing — the same answer as for one chat, so a list probes nothing more.
+     *
+     * spec: brief/client-app.md#чаты-клиентского-приложения
+     *
+     * @return array{deleted: list<string>, refused: list<array{chat: string, reason: string}>}
+     */
+    private function deleteMany(Member $m, int $deviceId, mixed $given): array {
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        if (!is_array($given) || !array_is_list($given) || $given === [] || count($given) > self::DELETE_MAX) {
+            throw new RpcError(sprintf('chats: a list of 1 to %d', self::DELETE_MAX), self::INVALID_PARAMS);
+        }
+        $chats = [];
+        foreach ($given as $chat) {
+            if (!is_string($chat) || $chat === '' || strlen($chat) > 80) {
+                throw new RpcError('chats: strings', self::INVALID_PARAMS);
+            }
+            $chats[] = $chat;
+        }
+        $deleted = [];
+        $refused = [];
+        $audience = [];
+        foreach (array_values(array_unique($chats)) as $chat) {
+            $id = AppChat::idOf($chat);
+            if ($id === null) {
+                $refused[] = ['chat' => $chat, 'reason' => AppChatError::NOT_FOUND];
+                continue;
+            }
+            $before = $this->chats->audience($chat) ?? [];
+            try {
+                $this->chats->delete($m, $id);
+            } catch (AppChatError $e) {
+                $refused[] = ['chat' => $chat, 'reason' => $e->reason];
+                continue;
+            }
+            $audience = [...$audience, ...$before];
+            $this->history->forget($chat);
+            $this->marks?->deleted($chat);
+            $deleted[] = $chat;
+        }
+        $this->changed($audience);
+        return ['deleted' => $deleted, 'refused' => $refused];
     }
 
     /**

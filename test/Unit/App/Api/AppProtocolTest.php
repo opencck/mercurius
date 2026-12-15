@@ -159,7 +159,7 @@ final class AppProtocolTest extends TestCase {
             'limits' => ['text' => 65536, 'files' => 10, 'page' => 100, 'chats' => 500],
             'rights' => ['agentOwner' => false],
             'manage' => [],
-            'features' => ['members'],
+            'features' => ['members', 'bulk'],
         ], $hello);
         self::assertSame(['agentOwner' => true], $this->result($this->agentOwner, 'app.hello')['rights'] ?? null);
     }
@@ -354,6 +354,47 @@ final class AppProtocolTest extends TestCase {
         self::assertSame([-32602, 'title'], $this->refusal($this->vera, 'chats.create', ['kind' => 'private', 'title' => '']));
         self::assertSame(-32004, $this->refusal($this->vera, 'chats.rename', ['chat' => $chat, 'title' => 'x'])[0]);
         self::assertSame(-32602, $this->refusal($this->vera, 'chats.rename', ['chat' => 5, 'title' => 'x'])[0]);
+    }
+
+    /** spec: brief/client-app.md#чаты-клиентского-приложения — several chats in one call, each by its own rights */
+    public function testSeveralChatsAreDeletedInOneCall(): void {
+        $changed = 0;
+        $this->protocol->attach($this->vera->id, function () use (&$changed): bool {
+            $changed++;
+            return true;
+        });
+        $a = $this->create($this->vera, 'private', null, 'A');
+        $b = $this->create($this->vera, 'private', null, 'B');
+        $romans = $this->create($this->roman, 'private', null, 'Roman’s');
+        $this->call($this->vera, 'chat.submit', ['chat' => $a, 'text' => 'kept', 'clientId' => 'h1']);
+        $changed = 0;
+
+        $result = $this->result($this->vera, 'chats.delete', ['chats' => [$a, $b, $a, $romans, 'ws:c999999', 'telegram:-5']]);
+
+        self::assertSame([$a, $b], $result['deleted'] ?? null);
+        self::assertSame([
+            ['chat' => $romans, 'reason' => 'not_found'],
+            ['chat' => 'ws:c999999', 'reason' => 'not_found'],
+            ['chat' => 'telegram:-5', 'reason' => 'not_found'],
+        ], $result['refused'] ?? null, 'a foreign chat looks like a missing one, as in the call for one chat');
+        self::assertSame([], self::items($this->result($this->vera, 'chats.list', [])));
+        self::assertGreaterThan(0, $changed);
+        self::assertSame(-32004, $this->refusal($this->vera, 'chat.history', ['chat' => $a])[0], 'its history went with it');
+        self::assertSame(-32004, $this->refusal($this->roman, 'chat.history', ['chat' => 'ws:c0'])[0]);
+        self::assertSame('Roman’s', self::items($this->result($this->roman, 'chats.list', []))[0]['title'] ?? null);
+    }
+
+    public function testADeletionListIsBoundedAndCostsOneCall(): void {
+        $chats = array_map(fn(int $i): string => 'ws:c' . (900000 + $i), range(1, 51));
+        self::assertSame(-32602, $this->refusal($this->vera, 'chats.delete', ['chats' => $chats])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'chats.delete', ['chats' => []])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'chats.delete', ['chats' => [5]])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'chats.delete', ['chats' => 'ws:c1'])[0]);
+        // the four refusals above spent the bound too: it comes before the check
+        for ($i = 0; $i < 26; $i++) {
+            $this->call($this->vera, 'chats.delete', ['chats' => array_slice($chats, 0, 50)]);
+        }
+        self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'chats.delete', ['chats' => ['ws:c1']]));
     }
 
     public function testUnknownMethodIsMethodNotFound(): void {
