@@ -111,7 +111,7 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
             if ($this->check === null) {
                 return ToolResult::error(sprintf(t('model.lists.no_action'), $action));
             }
-            return ToolResult::ok($this->check->run(($args['live'] ?? false) === true));
+            return ToolResult::ok($this->check->run(($args['live'] ?? false) === true, $context->cancellation, self::names($args)));
         }
         if ($action === 'providers' || $action === 'catalog') {
             if ($this->view === null) {
@@ -128,10 +128,40 @@ final class ModelListTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\W
             }
         }
         $models = isset($args['models']) && is_array($args['models']) ? array_values(array_filter($args['models'], 'is_string')) : [];
+        $category = Args::string($args, 'category') ?? '';
         try {
-            return ToolResult::ok($this->editor->change($context->member, Args::string($args, 'category') ?? '', $action, $models));
+            $answer = $this->editor->change($context->member, $category, $action, $models);
         } catch (DomainException $e) {
             return ToolResult::error($e->getMessage());
         }
+        // spec: brief/models.md#проверка-цепочки-моделей — a model put into a text category is tried by the check; without
+        // the hint the agent tried one by giving it a role, which moved every conversation of the role
+        $text = isset(\OpenCCK\App\Agent\Model\ModelLists::TEXT[$category]) || $category === \OpenCCK\App\Agent\Model\ModelLists::FALLBACK_CATEGORY;
+        $named = self::names($args);
+        if ($text && $named !== [] && in_array($action, ['add', 'set'], true)) {
+            $answer .= "\n" . sprintf(t('model.lists.check_hint'), implode('", "', $named));
+        }
+        return ToolResult::ok($answer);
+    }
+
+    /**
+     * The names of `models` as the lists keep them: provider:model.
+     *
+     * @param array<array-key, mixed> $args
+     * @return list<string>
+     */
+    private static function names(array $args): array {
+        $names = [];
+        foreach (isset($args['models']) && is_array($args['models']) ? $args['models'] : [] as $model) {
+            if (!is_string($model) || trim($model) === '') {
+                continue;
+            }
+            try {
+                $names[] = (string) \OpenCCK\Domain\Agent\ModelRef::parse(trim($model));
+            } catch (\Throwable) {
+                $names[] = trim($model);
+            }
+        }
+        return array_values(array_unique($names));
     }
 }

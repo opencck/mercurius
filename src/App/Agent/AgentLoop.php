@@ -743,7 +743,8 @@ final class AgentLoop {
         } catch (LlmException $e) {
             $this->events->modelCalled($state->run->id, 'agent', $request, null, $e->kind->value, ($this->clock)() - $started);
             $state->lastError = $e->kind;
-            $this->logger->error('Model call failed', ['run' => $state->run->id, 'kind' => $e->kind->value, 'status' => $e->status]);
+            // the words of the provider say what it refused: without them a rejected request cannot be told from another
+            $this->logger->error('Model call failed', ['run' => $state->run->id, 'model' => $request->model, 'kind' => $e->kind->value, 'status' => $e->status, 'why' => mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($e->getMessage()), 0, 500)]);
             $this->settle($state, $reserved, new Usage());
             $this->record($state, $request->model, null, $e->kind->value, $started, new Usage());
             return null;

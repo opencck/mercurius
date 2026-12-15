@@ -47,8 +47,13 @@ final class ModelChainCheck {
         private readonly ?ProviderPauses $pauses = null,
     ) {}
 
-    /** The report: a line per model of each category, then a total. */
-    public function run(bool $live, ?Cancellation $cancellation = null): string {
+    /**
+     * The report: a line per model of each category, then a total. With names, only those models: a new model is tried
+     * alone, and one that is in no list is not asked — the agent calls only the models of the categories.
+     *
+     * @param list<string> $only names provider:model; empty — every model of the lists
+     */
+    public function run(bool $live, ?Cancellation $cancellation = null, array $only = []): string {
         $rows = [];
         foreach (array_keys(ModelLists::TEXT) as $role) {
             foreach ($this->lists->of($role) as $model) {
@@ -60,6 +65,12 @@ final class ModelChainCheck {
         }
         if ($rows === []) {
             return t('model.check.empty');
+        }
+        $outside = [];
+        if ($only !== []) {
+            $rows = array_values(array_filter($rows, static fn(array $row): bool => in_array((string) $row[1], $only, true)));
+            $listed = array_map(static fn(array $row): string => (string) $row[1], $rows);
+            $outside = array_values(array_diff($only, $listed));
         }
         $static = [];
         $ready = [];
@@ -83,6 +94,10 @@ final class ModelChainCheck {
                 $bad++;
             }
             $lines[] = sprintf('- %s: %s — %s', $category, $name, $verdict ?? t('model.check.ready_static'));
+        }
+        foreach ($outside as $name) {
+            $bad++;
+            $lines[] = sprintf('- %s — %s', $name, t('model.check.not_listed'));
         }
         $lines[] = $bad === 0 ? t('model.check.all_ready') : sprintf(t('model.check.some_not'), $bad);
         if (!$live) {

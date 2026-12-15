@@ -370,7 +370,9 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame(sprintf(t('settings.saved_live'), 'MEDIA_VISION_MODELS'), $vision->content, 'a list of media works at once, like a text one');
         self::assertSame('openrouter:author/eyes', $this->settings->current('MEDIA_VISION_MODELS'));
 
-        self::assertFalse($tool->execute(['action' => 'add', 'category' => 'strong', 'models' => ['author/c']], $agentOwner)->isError);
+        $added = $tool->execute(['action' => 'add', 'category' => 'strong', 'models' => ['author/c']], $agentOwner);
+        self::assertFalse($added->isError);
+        self::assertStringContainsString(sprintf(t('model.lists.check_hint'), 'openrouter:author/c'), $added->content, 'a model added to a text category is tried by the check, not by a role');
         self::assertSame(['openrouter:author/a', 'openrouter:author/c'], array_map('strval', $this->lists->of(ModelRole::STRONG)), 'an unfilled list starts from the starting model');
         self::assertTrue($tool->execute(['action' => 'add', 'category' => 'main', 'models' => ['author/b']], new ToolContext(9, 2, $guest, new NullCancellation()))->isError);
     }

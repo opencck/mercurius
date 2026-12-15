@@ -105,6 +105,8 @@ final class SetModelRoleTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Too
         }
         // spec: brief/models.md#модель-вне-плана-подписки — the role keeps the model, but it is unavailable now
         $warning = $this->pauses?->planWarning(Args::string($args, 'model') ?? '');
-        return ToolResult::ok(t('tool.set_model_role.roli_modeley') . implode("\n", $lines) . "\n" . sprintf(t('tool.set_model_role.moved'), $change->moved) . ($warning === null ? '' : "\n" . $warning));
+        return ToolResult::ok(t('tool.set_model_role.roli_modeley') . implode("\n", $lines) . "\n" . sprintf(t('tool.set_model_role.moved'), $change->moved) . ($warning === null ? '' : "\n" . $warning)
+            // spec: brief/models.md#проверка-цепочки-моделей — the run goes on with the model it started with
+            . "\n" . t('tool.set_model_role.this_run'));
     }
 }

@@ -168,6 +168,14 @@ final class ModelRolesTest extends AsyncTestCase {
         self::assertSame(DangerClass::Irreversible, $tool->danger(['role' => 'main', 'model' => 'x/tools', 'reason' => 'закрепить', 'fix' => true]));
     }
 
+    /** spec: brief/models.md#проверка-цепочки-моделей — a role is not a way to ask a model one question */
+    public function testTheAnswerSaysThisRunIsNotTheNewModelAndNamesTheLiveCheck(): void {
+        $answer = $this->call($this->agentOwner, ['role' => 'cheap', 'model' => 'openrouter:x/other', 'reason' => 'проверяем другую модель'])->content;
+
+        self::assertStringContainsString(\Mercurius\I18n\t('tool.set_model_role.this_run'), $answer);
+        self::assertStringContainsString('model_list', \Mercurius\I18n\t('tool.set_model_role.this_run'));
+    }
+
     public function testARoleSetToAModelOutsideThePlanWarnsOfIt(): void {
         // spec: brief/models.md#модель-вне-плана-подписки
         $pauses = new \OpenCCK\App\Agent\Model\ProviderPauses(null, static fn(): int => 1000);

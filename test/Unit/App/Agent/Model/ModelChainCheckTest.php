@@ -56,6 +56,26 @@ final class ModelChainCheckTest extends AsyncTestCase {
         self::assertStringContainsString(sprintf(t('model.check.paused'), ProviderPauses::LIMIT, gmdate('Y-m-d H:i', 5_000) . ' UTC'), $check->run(false));
     }
 
+    /** spec: brief/models.md#проверка-цепочки-моделей — one named model is asked alone: a new model is tried without touching a role */
+    public function testANamedModelIsCheckedAloneAndOneOutsideTheListsIsNotAsked(): void {
+        $stores = new InMemoryModelStores();
+        $stores->replace('openrouter', [
+            new ModelInfo('a/one', 'One', 200_000, 0.000001, 0.000002, ['text'], ['text'], ['tools']),
+            new ModelInfo('a/two', 'Two', 200_000, 0.000001, 0.000002, ['text'], ['text'], ['tools']),
+            new ModelInfo('a/out', 'Out', 200_000, 0.000001, 0.000002, ['text'], ['text'], ['tools']),
+        ]);
+        $lists = new ModelLists([ModelRole::MAIN => [new ModelRef('openrouter', 'a/one')], ModelRole::CHEAP => [new ModelRef('openrouter', 'a/two')]], [], []);
+        $llm = new ScriptedLlm([ScriptedLlm::text('OK')]);
+        $check = new ModelChainCheck($lists, static fn(): array => ['openrouter'], $stores, ['openrouter' => $llm]);
+
+        $report = $check->run(true, null, ['openrouter:a/two', 'openrouter:a/out']);
+
+        self::assertStringContainsString('cheap: openrouter:a/two — ✓', $report);
+        self::assertStringNotContainsString('a/one', $report);
+        self::assertSame(['a/two'], array_map(static fn($r): string => $r->model, $llm->requests), 'only the named model of a list is asked');
+        self::assertStringContainsString('openrouter:a/out — ' . t('model.check.not_listed'), $report, 'the agent calls only the models of the categories');
+    }
+
     public function testNoModelsSaySo(): void {
         $check = new ModelChainCheck(new ModelLists([]), static fn(): array => [], new InMemoryModelStores(), []);
         self::assertSame(t('model.check.empty'), $check->run(false));
