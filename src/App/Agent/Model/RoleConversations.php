@@ -33,6 +33,11 @@ final class RoleConversations {
         private readonly LoggerInterface $logger,
         /** where the moved conversation gets the note of its new model; null — no note */
         private readonly ?\OpenCCK\Domain\Repository\TranscriptRepository $transcript = null,
+        /**
+         * @var (\Closure(int): bool)|null whether the conversation is of a chat with a model the owner chose: such a
+         *      one is not moved (spec: brief/models.md#модель-чата)
+         */
+        private readonly ?\Closure $chosen = null,
     ) {}
 
     /**
@@ -57,6 +62,9 @@ final class RoleConversations {
             }
             $opened = $roles[$conversationId] ?? null;
             if ($opened !== null ? $opened !== $role : !$soleRole) {
+                continue;
+            }
+            if ($this->chosen !== null && ($this->chosen)($conversationId)) {
                 continue;
             }
             $reason = sprintf('роль %s: %s → %s', $role, $old, $new);

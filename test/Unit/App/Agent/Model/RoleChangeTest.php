@@ -117,6 +117,64 @@ final class RoleChangeTest extends AsyncTestCase {
         self::assertStringNotContainsString($note, self::requestText($stack->llm->requests[0]));
     }
 
+    /** spec: brief/models.md#модель-чата — the chosen model leads the conversations of its chat */
+    public function testAChatWithAChosenModelOpensOnItAndAnOpenConversationMovesAtItsNextRun(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('привет'), ScriptedLlm::text('дальше'), ScriptedLlm::text('ещё')]));
+        $chosen = null;
+        $asked = [];
+        $stack->scheduler->useChatModel(static function (string $messenger, string $chat, string $thread) use (&$chosen, &$asked): ?string {
+            $asked[] = [$messenger, $chat, $thread];
+            return $chosen;
+        });
+
+        $stack->say('привет');
+        $stack->scheduler->awaitIdle();
+        $default = $stack->llm->requests[0]->model;
+        self::assertNotSame(self::B, $default);
+        $id = $stack->conversations->openId($asked[0][0], $asked[0][1], $asked[0][2]);
+        self::assertNotNull($id, 'the choice is asked by the place of the conversation');
+
+        $chosen = self::B;
+        $stack->say('как дела');
+        $stack->scheduler->awaitIdle();
+        self::assertSame(self::B, $stack->llm->requests[1]->model);
+        self::assertSame(self::B, $stack->conversations->meta($id)?->model, 'the conversation is of the chosen model now');
+        $note = \OpenCCK\App\Agent\Model\ModelChangeNote::text($default, self::B, \Mercurius\I18n\t('agent.model_change.chat'));
+        self::assertStringContainsString($note, self::requestText($stack->llm->requests[1]));
+
+        $stack->say('ещё');
+        $stack->scheduler->awaitIdle();
+        self::assertSame(self::B, $stack->llm->requests[2]->model);
+        self::assertSame(1, substr_count(self::requestText($stack->llm->requests[2]), $note), 'one change — one note');
+    }
+
+    public function testANewConversationOfAChatWithAChosenModelIsNotRouted(): void {
+        // the classifier would send this request to the strong role: a chosen model is taken as it is
+        $classifier = new RequestClassifier(new ScriptedLlm(), fn(): string => (string) $this->roles->model(ModelRole::CHEAP), new NullLogger());
+        $router = new ModelRouter($classifier, $this->roles, $this->stores, $this->stores, 131072, new NullLogger());
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('план')]), router: $router);
+        $stack->scheduler->useChatModel(static fn(): string => self::B);
+        $decisions = count($this->stores->decisions);
+
+        $stack->say('Спроектируй архитектуру сервиса уведомлений');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame(self::B, $stack->llm->requests[0]->model);
+        self::assertCount($decisions, $this->stores->decisions, 'no routing: the model was chosen by the owner');
+    }
+
+    public function testAChangeOfARoleDoesNotMoveAConversationOfAChatWithAChosenModel(): void {
+        $kept = $this->open('1', self::A, ModelRole::STRONG);
+        $moved = $this->open('2', self::A, ModelRole::STRONG);
+        $roles = new ModelRoles($this->stores, $this->stores, conversations: new RoleConversations($this->conversations, $this->stores, new NullLogger(), chosen: static fn(int $id): bool => $id === $kept));
+
+        $change = $roles->set(ModelRole::STRONG, self::B, 'другая сильная модель', $this->agentOwner, false);
+
+        self::assertSame(1, $change->moved);
+        self::assertSame(self::A, $this->conversations->meta($kept)?->model, 'the owner chose its model: the role is not asked');
+        self::assertSame(self::B, $this->conversations->meta($moved)?->model);
+    }
+
     public function testOnlyTheConversationsOfTheChangedRoleMoveWhenOneModelStandsInTwo(): void {
         $this->stores->set(ModelRole::MAIN, ModelRef::parse(self::A), 'одна модель на двух ролях', ModelRole::SET_BY_AGENT);
         $strong = $this->open('1', self::A, ModelRole::STRONG);

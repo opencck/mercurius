@@ -48,9 +48,11 @@ final class AppChatInfo {
         private readonly ?Closure $lastPrompt = null,
         private readonly ?Closure $limits = null,
         private readonly ?Closure $windowOf = null,
+        /** the model chosen for a chat; null — the choice is not told (spec: brief/models.md#модель-чата) */
+        private readonly ?AppChatModel $chatModel = null,
     ) {}
 
-    /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}} */
+    /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string}} */
     public function of(Member $m, string $chat): array {
         $place = AppPlaces::parse($chat);
         $shared = false;
@@ -68,7 +70,7 @@ final class AppChatInfo {
             $project = $meta === null ? null : $this->contexts->current($meta, $m)[0]->project?->id;
         }
         if (!$m->isAgentOwner()) {
-            return ['project' => $project, 'model' => null, 'effort' => null, 'usage' => null, 'context' => null];
+            return ['project' => $project, 'model' => null, 'effort' => null, 'usage' => null, 'context' => null, 'choice' => null];
         }
         // a place and a shared chat take the scope of their project; a private chat — the context of its conversation,
         // and without one yet the member's own
@@ -78,7 +80,9 @@ final class AppChatInfo {
             $scope = $meta === null ? EffortScope::member($m->id) : $this->contexts->effortScope($meta, $m);
         }
         $spent = ($this->spentToday)();
-        $model = ($this->model)();
+        // the model the owner chose for this chat leads it; without one — the model of the main role
+        $chosen = $this->chatModel?->choice($chat);
+        $model = $chosen ?? ($this->model)();
         return [
             'project' => $project,
             // an unset model is no model
@@ -86,6 +90,7 @@ final class AppChatInfo {
             'effort' => ($this->effort)($scope),
             'usage' => $spent === null ? null : ['day' => round($spent, 4)],
             'context' => $this->context($place === null ? $id : $this->conversations->openId($place->messenger, $place->chatId, $place->threadId)),
+            'choice' => $this->chatModel === null ? null : ['model' => $chosen],
         ];
     }
 

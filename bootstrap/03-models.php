@@ -193,7 +193,19 @@ $routingDecisions = new PostgresRoutingDecisionRepository($db);
 // spec: brief/models.md#модель-роли-внутри-списка — the agent calls only the models the owner listed
 // spec: brief/models.md#когда-список-начинает-действовать — read live: a list changed in the dialog works at once
 $modelLists = \OpenCCK\App\Agent\Model\ModelLists::live(static fn(string $setting): ?string => $settingsService->current($setting), $llmSettings->model);
-$modelRoles = new ModelRoles(new PostgresModelRoleRepository($db), $modelCatalog, $modelProviders, new \OpenCCK\App\Agent\Model\RoleConversations(new PostgresConversationRepository($db), $routingDecisions, $logger, new \OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository($db)), $modelLists);
+// spec: brief/models.md#модель-чата — the model an owner of the agent chose for a chat: one of the text lists whose
+//       provider is there and that calls tools; a change of a role does not move the conversations of such a chat
+$chatModelStore = new \OpenCCK\Infrastructure\Repository\PostgresChatModelRepository($db);
+$modelRoles = new ModelRoles(new PostgresModelRoleRepository($db), $modelCatalog, $modelProviders, new \OpenCCK\App\Agent\Model\RoleConversations(new PostgresConversationRepository($db), $routingDecisions, $logger, new \OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository($db), \OpenCCK\App\Agent\Model\ChatModels::chosenIn($chatModelStore, new PostgresConversationRepository($db))), $modelLists);
+$chatModels = new \OpenCCK\App\Agent\Model\ChatModels(
+    $chatModelStore,
+    $modelLists,
+    new PostgresConversationRepository($db),
+    static fn(): string => (string) $modelRoles->model(\OpenCCK\Domain\Agent\ModelRole::MAIN),
+    static fn(\OpenCCK\Domain\Agent\ModelRef $model): bool => in_array($model->provider, $modelRoles->known(), true) && ($modelCatalog->find($model)?->supportsTools() ?? true),
+    new \OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository($db),
+    $logger,
+);
 $modelRoles->useRegistry($providerRegistry);
 $modelListEditor = new \OpenCCK\App\Agent\Model\ModelListEditor($settingsService, $modelLists, $modelRoles, $providerPauses);
 // a model the owner names for a role joins its list through the editor

@@ -123,6 +123,13 @@ final class AppProtocol {
         $this->info = $info;
     }
 
+    private ?AppChatModel $chatModel = null;
+
+    /** spec: brief/models.md#модель-чата — an owner of the agent picks the model of a chat in the client app */
+    public function useChatModel(AppChatModel $chatModel): void {
+        $this->chatModel = $chatModel;
+    }
+
     /** @var (Closure(): bool)|null whether speech of a voice message is recognised now */
     private ?Closure $speech = null;
     private ?AppSidebarNodes $sidebarNodes = null;
@@ -324,6 +331,8 @@ final class AppProtocol {
                 'projects.get' => $this->projectGet($m, $deviceId, $p),
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
+                'chat.models' => $this->chatModels($m, $deviceId, $p),
+                'chat.model' => $this->chatModelSet($m, $deviceId, $p),
                 'chat.history' => $this->page($m, $deviceId, $p),
                 'chat.submit' => $this->submit($m, $deviceId, $p),
                 'chat.since' => $this->since($m, $deviceId, $p),
@@ -417,6 +426,8 @@ final class AppProtocol {
                 'bulk',
                 $this->projectPages !== null ? 'project' : null,
                 $this->info !== null ? 'info' : null,
+                // spec: brief/models.md#модель-чата — the model of a chat is the agent owner's to choose
+                $this->chatModel !== null && $m->isAgentOwner() ? 'model' : null,
                 $this->manageReads !== null ? 'manage' : null,
                 // spec: brief/client-app.md#вид-чат — the open projects of the list kept on the server
                 $this->sidebarNodes !== null ? 'sidebar' : null,
@@ -525,6 +536,54 @@ final class AppProtocol {
         $project = self::int($p, 'project', 1);
         $path = array_key_exists('path', $p) && $p['path'] !== null ? self::string($p, 'path', AppProjects::PATH_MAX, true) : '';
         return $pages->files($m, $project, $path, new \Amp\TimeoutCancellation(self::FOLDER_SECONDS));
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function chatModels(Member $m, int $deviceId, array $p): array {
+        $models = $this->chatModel ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        return $models->list($this->ownersChat($m, $p, 'models'));
+    }
+
+    /**
+     * The model of a chat is set, or with `model: null` left to the roles.
+     *
+     * spec: brief/models.md#модель-чата
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{model: ?string}
+     */
+    private function chatModelSet(Member $m, int $deviceId, array $p): array {
+        $models = $this->chatModel ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+        $chat = $this->ownersChat($m, $p, 'model');
+        // null — back to the roles; a call without the field is no choice at all
+        $model = ($p['model'] ?? null) === null ? null : self::string($p, 'model', 200);
+        if (!array_key_exists('model', $p)) {
+            throw new RpcError('model: a name or null', self::INVALID_PARAMS);
+        }
+        try {
+            return $models->set($m, $chat, $model);
+        } catch (\DomainException $e) {
+            throw new RpcError($e->getMessage(), self::INVALID_PARAMS);
+        }
+    }
+
+    /**
+     * A chat the member reads, for what only an owner of the agent does there.
+     *
+     * @param array<array-key, mixed> $p
+     */
+    private function ownersChat(Member $m, array $p, string $action): string {
+        $chat = $this->readable($m, $p, $action);
+        if (!$m->isAgentOwner()) {
+            $this->logger->notice('App chat refused', ['member' => $m->id, 'chat' => self::loggable($chat), 'action' => $action, 'reason' => 'forbidden']);
+            throw new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN);
+        }
+        return $chat;
     }
 
     /**

@@ -65,6 +65,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\App\Agent\Model\ModelLists $modelLists
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
+ * @var OpenCCK\App\Agent\Model\ChatModels $chatModels
  * @var OpenCCK\Infrastructure\Config\TraceSettings $traceSettings
  * @var OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository|null $sshKeys
  * @var OpenCCK\App\Vault\Vault $vault
@@ -355,6 +356,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . \Mercurius\I18n\t('self.models.nvidia') . "\n\n" . \Mercurius\I18n\t('self.models.gemini_key')
             // spec: brief/models.md#тариф-ключа-gemini — the billing of the key as it is at the moment of the call
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.gemini_billing'), \OpenCCK\App\Service\GeminiCommands::billingText($geminiBilling))
+            // spec: brief/models.md#модель-чата
+            . "\n\n" . \Mercurius\I18n\t('self.models.chat_choice')
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.now'), "\n- " . implode("\n- ", $parts)) . $effort . \Mercurius\I18n\t('self.models.peers');
     },
@@ -613,7 +616,10 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
     },
     $contextLimits->of(...),
     $modelRouter->window(...),
+    $appChatModel = new \OpenCCK\App\Api\AppChatModel($chatModels),
 ));
+// spec: brief/models.md#модель-чата — chat.models and chat.model: an owner of the agent picks the model of a chat
+$appProtocol->useChatModel($appChatModel);
 // spec: brief/client-app.md#чтения-разделов-управления — the sections of management: the same stores the
 //      commands read, every action a command into the member's personal chat
 $appManage = new \OpenCCK\App\Api\AppManage($projectRepository, $members, $logger);

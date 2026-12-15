@@ -52,6 +52,7 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
  * @var OpenCCK\Infrastructure\Config\MemorySettings $memorySettings
  * @var OpenCCK\Infrastructure\Repository\PostgresModelCatalogRepository $modelCatalog
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
+ * @var OpenCCK\App\Agent\Model\ChatModels $chatModels
  * @var OpenCCK\App\Agent\Model\ModelRouter $modelRouter
  * @var OpenCCK\App\Settings\SettingsService $settingsService
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
@@ -112,6 +113,8 @@ $runQueue->useModelLists(static function (string $model) use ($modelRoles): bool
         return true;
     }
 });
+// spec: brief/models.md#модель-чата — the model chosen for a chat leads its conversations
+$runQueue->useChatModel($chatModels->choice(...));
 $memoryStore = new PostgresMemoryStore($db);
 // spec: brief/memory.md#журнал-выдачи-причины-и-срок — the journal of recall keeps 30 days, a line with an outcome 90
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($memoryStore, $logger): void {

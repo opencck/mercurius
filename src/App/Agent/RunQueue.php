@@ -672,6 +672,20 @@ final class RunQueue {
         $this->listed = $listed;
     }
 
+    /** @var (Closure(string, string, string): ?string)|null the model chosen for a chat, by its place */
+    private ?Closure $chatModel = null;
+
+    /**
+     * The model an owner of the agent chose for a chat: its conversations open on it and an open one moves to it.
+     *
+     * spec: brief/models.md#модель-чата
+     *
+     * @param Closure(string, string, string): ?string $chatModel messenger, chat, thread → the model; null — by the roles
+     */
+    public function useChatModel(Closure $chatModel): void {
+        $this->chatModel = $chatModel;
+    }
+
     public function useInstance(string $about): void {
         $this->instance = $about;
     }
@@ -1018,6 +1032,16 @@ final class RunQueue {
             return null;
         }
         $model = $meta->model ?? $this->model;
+        // spec: brief/models.md#модель-чата — the model the owner chose for the chat leads its conversations: an open one
+        //       moves to it here, a new one opens on it below
+        $chosen = $this->chatModel === null ? null : ($this->chatModel)($meta->messenger, $meta->chatId, $meta->threadId);
+        if ($chosen !== null && $meta->systemPrompt !== null && $chosen !== $model) {
+            $this->conversations->switchModel($conversationId, $chosen);
+            $this->logger->notice('Conversation moves to the model chosen for its chat', ['conversation' => $conversationId, 'from' => $model, 'to' => $chosen]);
+            // spec: brief/agent-loop.md#смена-модели-беседы — the new model learns the answers above were another's
+            $this->transcript->appendUser($conversationId, null, \OpenCCK\App\Agent\Model\ModelChangeNote::text($model, $chosen, t('agent.model_change.chat')));
+            $model = $chosen;
+        }
         // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — the conversation was opened with a provider whose key
         // is gone: its runs go to the default model instead of failing every time
         // the providers are read at every run: a provider of an MCP or a peer comes and goes while the application
@@ -1043,7 +1067,7 @@ final class RunQueue {
         if ($meta->systemPrompt === null) {
             // spec: brief/agent-loop.md#модели — the model is chosen when the conversation opens and kept while the model of its role
             //       stays; a change of the role moves the open conversation (RoleConversations), its next run reads it here
-            $model = $this->router !== null ? (string) $this->router->choose($conversationId, $text) : $this->model;
+            $model = $chosen ?? ($this->router !== null ? (string) $this->router->choose($conversationId, $text) : $this->model);
             $skills = '';
             if ($this->skills !== null && $member->role->may(Permission::Skills)) {
                 try {
