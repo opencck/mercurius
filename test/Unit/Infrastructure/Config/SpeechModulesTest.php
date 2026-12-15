@@ -79,6 +79,17 @@ final class SpeechModulesTest extends TestCase {
         self::assertSame(['nemotron:asr-streaming-0.6b'], $named->speechStreams());
     }
 
+    /** A module is a provider of the registry under its own name: a word a provider of models already has would be refused. */
+    public function testTheNamesOfTheModulesAreFreeInTheRegistryOfProviders(): void {
+        $taken = [...\Mercurius\Llm\Provider\Providers::takenWords(), ...\OpenCCK\App\Agent\Model\ModelCatalogView::known()];
+        foreach (array_keys(MediaSettings::MODULES) as $module) {
+            self::assertNotContains($module, $taken);
+            $registry = new \OpenCCK\App\Agent\Model\ProviderRegistry($taken);
+            \OpenCCK\App\Agent\Model\ModuleProviders::sync($registry, $module, MediaSettings::MODULES[$module], true, 'about');
+            self::assertSame([$module], $registry->available());
+        }
+    }
+
     public function testAModuleNameIsAModelOfSpeechOnly(): void {
         $this->expectException(\OpenCCK\Infrastructure\Config\ConfigException::class);
         MediaSettings::fromEnv(['NEMOTRON_TOKEN' => self::TOKEN, 'MEDIA_VISION_MODELS' => 'nemotron:asr-streaming-0.6b']);
