@@ -127,10 +127,16 @@ final class AppProtocol {
     private ?Closure $speech = null;
     private ?AppSidebarNodes $sidebarNodes = null;
     private ?AppDictation $dictation = null;
+    private ?AppSpeechStreams $speechStreams = null;
 
-    /** spec: brief/client-app.md#голос-в-клиентском-приложении — the dictation of the client app, while speech is recognised */
+    /** spec: brief/client-app.md#диктовка-удержанием-пробела — the dictation of the client app, while speech is recognised */
     public function useDictation(AppDictation $dictation): void {
         $this->dictation = $dictation;
+    }
+
+    /** spec: brief/client-app.md#потоковая-диктовка — a dictation recognised while spoken, while a model takes a stream */
+    public function useSpeechStreams(AppSpeechStreams $streams): void {
+        $this->speechStreams = $streams;
     }
 
     /** spec: brief/client-app.md#вид-чат — without the store there are no open nodes and no `sidebar` feature */
@@ -339,6 +345,10 @@ final class AppProtocol {
                 'manage.agent' => $this->manageAgent($m, $deviceId, $p),
                 'files.upload' => $this->upload($m, $deviceId, $p),
                 'speech.text' => $this->dictate($m, $deviceId, $p),
+                'speech.stream.open' => $this->streamOpen($m, $deviceId),
+                'speech.stream.audio' => $this->streamAudio($m, $deviceId, $p),
+                'speech.stream.close' => $this->streamClose($m, $deviceId, $p),
+                'speech.stream.cancel' => $this->streamCancel($m, $deviceId, $p),
                 'files.get' => $this->download($m, $deviceId, $p),
                 default => throw new MethodNotFound(),
             };
@@ -413,6 +423,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#голос-в-клиентском-приложении — without recognition there is no record button
                 $this->speech !== null && ($this->speech)() ? 'voice' : null,
                 $this->dictation !== null && $this->speech !== null && ($this->speech)() ? 'dictation' : null,
+                // spec: brief/client-app.md#потоковая-диктовка — the stream only beside the dictation by file, its fallback
+                $this->dictation !== null && $this->speech !== null && ($this->speech)() && ($this->speechStreams?->available() ?? false) ? 'dictation.stream' : null,
                 // spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer» for who may
                 $this->appDevices !== null && $m->role->may(Permission::Machines) ? 'machines' : null,
             ])),
@@ -878,7 +890,7 @@ final class AppProtocol {
             }
         }
         [$voice, $duration] = self::sound($p, $mime);
-        // spec: brief/client-app.md#голос-в-клиентском-приложении — a dictation: a sound for the input, small, never a file of a message
+        // spec: brief/client-app.md#диктовка-удержанием-пробела — a dictation: a sound for the input, small, never a file of a message
         $dictation = self::bool($p, 'dictation', false);
         if ($dictation && ($mime === null || !str_starts_with($mime, 'audio/') || $size > AppDictation::BYTES_MAX || $voice)) {
             throw new RpcError(sprintf('dictation: a sound audio/* of at most %d bytes', AppDictation::BYTES_MAX), self::INVALID_PARAMS);
@@ -908,6 +920,63 @@ final class AppProtocol {
             throw new RpcError('speech: not recognised', RpcError::SERVER);
         }
         return ['text' => $text];
+    }
+
+    /**
+     * Opens a stream of the dictation of the device: counted as a dictation, each spends the models of the owner.
+     *
+     * spec: brief/client-app.md#потоковая-диктовка
+     *
+     * @return array{stream: string}
+     */
+    private function streamOpen(Member $m, int $deviceId): array {
+        $streams = $this->speechStreams ?? throw new MethodNotFound();
+        if ($this->speech === null || !($this->speech)() || !$streams->available()) {
+            throw new MethodNotFound();
+        }
+        $this->bound($deviceId, 'dictation', AppDictation::PER_MINUTE);
+        return ['stream' => $streams->open($m, $deviceId)];
+    }
+
+    /**
+     * A piece of the sound of the stream, base64 of 16 kHz mono PCM; the text heard so far.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{text: string}
+     */
+    private function streamAudio(Member $m, int $deviceId, array $p): array {
+        $streams = $this->speechStreams ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'speech', AppSpeechStreams::PIECES_PER_MINUTE);
+        $pcm = base64_decode(self::string($p, 'pcm', intdiv(AppSpeechStreams::PIECE_MAX * 4, 3) + 4, true), true);
+        if ($pcm === false) {
+            throw new RpcError('pcm: base64 of 16 kHz mono PCM', self::INVALID_PARAMS);
+        }
+        return ['text' => $streams->audio($m, $deviceId, self::string($p, 'stream', 64), $pcm)];
+    }
+
+    /**
+     * Ends the sound of the stream: the whole text.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{text: string}
+     */
+    private function streamClose(Member $m, int $deviceId, array $p): array {
+        $streams = $this->speechStreams ?? throw new MethodNotFound();
+        $text = $streams->close($m, $deviceId, self::string($p, 'stream', 64));
+        if ($text === null) {
+            throw new RpcError('speech: not recognised', RpcError::SERVER);
+        }
+        return ['text' => $text];
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array{}
+     */
+    private function streamCancel(Member $m, int $deviceId, array $p): array {
+        $streams = $this->speechStreams ?? throw new MethodNotFound();
+        $streams->cancel($m, $deviceId, self::string($p, 'stream', 64));
+        return [];
     }
 
     /**

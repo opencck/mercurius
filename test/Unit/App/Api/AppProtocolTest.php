@@ -389,7 +389,7 @@ final class AppProtocolTest extends TestCase {
         return $id;
     }
 
-    /** spec: brief/client-app.md#голос-в-клиентском-приложении — the text of a dictation goes to the input, masked */
+    /** spec: brief/client-app.md#диктовка-удержанием-пробела — the text of a dictation goes to the input, masked */
     public function testADictationIsRecognisedIntoTextForTheInput(): void {
         $heard = [];
         $this->dictation($heard);
@@ -426,11 +426,61 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(-32004, $this->refusal($this->oleg, 'speech.text', ['file' => $id])[0], 'a sound of another member');
         $plain = $this->uploaded($this->vera, ['chat' => $own, 'name' => 'f.webm', 'size' => 5, 'mime' => 'audio/webm'], 'sound');
         self::assertSame(-32004, $this->refusal($this->vera, 'speech.text', ['file' => $plain])[0], 'an upload for a message is not a dictation');
-        // two calls above and eight here make the ten a minute of the device: the next one is refused
-        for ($i = 0; $i < 8; $i++) {
+        // two calls above and the rest here make the bound a minute of the device: the next one is refused
+        for ($i = 0; $i < \OpenCCK\App\Api\AppDictation::PER_MINUTE - 2; $i++) {
             $this->refusal($this->vera, 'speech.text', ['file' => 'u0']);
         }
         self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'speech.text', ['file' => $id]));
+    }
+
+    /** spec: brief/client-app.md#потоковая-диктовка */
+    public function testADictationStreamIsOfferedWhileAModelTakesItAndGivesTheText(): void {
+        $heard = [];
+        $this->dictation($heard);
+        $model = null;
+        $fed = '';
+        $this->protocol->useSpeechStreams(new \OpenCCK\App\Api\AppSpeechStreams(
+            static function () use (&$model): ?string {
+                return $model;
+            },
+            static function (Member $m, string $ref) use (&$fed): \OpenCCK\Infrastructure\Media\SpeechStream {
+                return new class ($fed) implements \OpenCCK\Infrastructure\Media\SpeechStream {
+                    public function __construct(private string &$fed) {}
+                    public function push(string $pcm): void {
+                        $this->fed .= $pcm;
+                    }
+                    public function partial(): string {
+                        return 'раз два';
+                    }
+                    public function finish(\Amp\Cancellation $cancellation): string {
+                        return 'раз два три';
+                    }
+                    public function cancel(): void {}
+                };
+            },
+            static fn(Member $m): bool => true,
+            static function (string $ref, int $ms, ?string $error): void {},
+            new NullLogger(),
+        ));
+        $features = fn(): array => (array) ($this->result($this->vera, 'app.hello')['features'] ?? []);
+        self::assertNotContains('dictation.stream', $features());
+        try {
+            $this->call($this->vera, 'speech.stream.open', []);
+            self::fail('a stream without a model that takes it');
+        } catch (\Mercurius\Device\MethodNotFound) {
+            // no method while no model takes a stream
+        }
+        $model = 'openai:gpt-live-transcribe';
+        self::assertContains('dictation.stream', $features());
+
+        $id = $this->result($this->vera, 'speech.stream.open', [])['stream'] ?? null;
+        self::assertIsString($id);
+        self::assertSame(['text' => 'раз два'], $this->result($this->vera, 'speech.stream.audio', ['stream' => $id, 'pcm' => base64_encode("\x01\x00\x02\x00")]));
+        self::assertSame("\x01\x00\x02\x00", $fed);
+        self::assertSame(-32602, $this->refusal($this->vera, 'speech.stream.audio', ['stream' => $id, 'pcm' => '***'])[0]);
+        self::assertSame(-32004, $this->refusal($this->oleg, 'speech.stream.audio', ['stream' => $id, 'pcm' => 'AAA='])[0], 'a stream of another member');
+        self::assertSame(['text' => 'раз два три'], $this->result($this->vera, 'speech.stream.close', ['stream' => $id]));
+        self::assertSame(-32004, $this->refusal($this->vera, 'speech.stream.close', ['stream' => $id])[0]);
     }
 
     public function testADictationFollowsTheWayOfTheMemberAndTheModels(): void {

@@ -17,7 +17,7 @@ use Psr\Log\LoggerInterface;
  * speech; the sound is gone once its text is given. The member's way for voice decides, as for a voice message: off —
  * no dictation.
  *
- * spec: brief/client-app.md#голос-в-клиентском-приложении — диктовка
+ * spec: brief/client-app.md#диктовка-удержанием-пробела
  * ref: references/hermes-agent/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.ts@e96221fa:L115-L120 (useVoiceRecorder onTranscript: insertText) — распознанный текст идёт в черновик, отправляет человек; отступление: звук распознаёт сервер теми же моделями, что голосовые
  */
 final class AppDictation {
@@ -25,8 +25,11 @@ final class AppDictation {
     public const BYTES_MAX = 2_000_000;
     /** the longest text given back, in characters */
     public const TEXT_MAX = 4000;
-    /** dictations a device asks a minute: each spends the models of speech of the owner */
-    public const PER_MINUTE = 10;
+    /**
+     * Dictations a device asks a minute: each spends the models of speech of the owner. The app cuts a dictation into
+     * pieces of at least three seconds at the pauses of speech, so a minute of speech is at most twenty.
+     */
+    public const PER_MINUTE = 20;
 
     /**
      * @param Closure(Member, string, string): ?string $recognize the text of a sound (its bytes and name); null — no model

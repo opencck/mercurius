@@ -58,6 +58,9 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Closure(): list<string> $sleepModels
  * @var Closure(): list<string> $sleepAuto
  * @var OpenCCK\App\Settings\SettingsService $settingsService
+ * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
+ * @var ?string $openAiKey
+ * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\App\Agent\Model\ModelLists $modelLists
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
  * @var OpenCCK\Infrastructure\Config\TraceSettings $traceSettings
@@ -483,7 +486,7 @@ $appProtocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\
 // spec: brief/client-app.md#голос-в-клиентском-приложении — the record button while speech is recognised: the whisper
 //      service answers or a speech model is set, as for a voice of Telegram
 $appProtocol->useSpeech(static fn(): bool => $mediaSettings->models('speech') !== []);
-// spec: brief/client-app.md#голос-в-клиентском-приложении — a dictation is recognised by the models of speech in the order
+// spec: brief/client-app.md#диктовка-удержанием-пробела — a dictation is recognised by the models of speech in the order
 //      a voice message is, the member's preferred one first; the member's way for voice off — no dictation
 $appProtocol->useDictation(new \OpenCCK\App\Api\AppDictation(
     $appFiles,
@@ -494,6 +497,34 @@ $appProtocol->useDictation(new \OpenCCK\App\Api\AppDictation(
         return $mediaModels->first($refs, static fn(string $ref): \OpenCCK\Infrastructure\Media\MediaAnswer => $mediaModels->transcribe($ref, $bytes, $name, $call))->text;
     },
     static fn(\OpenCCK\Domain\Entity\Member $m): bool => $mediaPrefs->of($m->id, 'voice')->mode !== 'off',
+    $logger,
+));
+// spec: brief/client-app.md#потоковая-диктовка — a dictation recognised while spoken by the model of speech that takes a
+//      stream (MEDIA_SPEECH_STREAM_MODEL, openai:<model> by the key of OpenAI), through the models' route; its own pool,
+//      as a socket that became a websocket leaves the pool
+$speechStreamHttp = \OpenCCK\Infrastructure\Http\HttpClients::create($llmSettings->routeUri(), $logger);
+$appProtocol->useSpeechStreams(new \OpenCCK\App\Api\AppSpeechStreams(
+    static function () use ($settingsService, $openAiKey): ?string {
+        $ref = trim((string) $settingsService->current('MEDIA_SPEECH_STREAM_MODEL'));
+        return $openAiKey !== null && preg_match('~^openai:[A-Za-z0-9._-]{1,80}$~', $ref) === 1 ? $ref : null;
+    },
+    static function (\OpenCCK\Domain\Entity\Member $m, string $ref) use ($speechStreamHttp, $openAiKey): \OpenCCK\Infrastructure\Media\SpeechStream {
+        $socket = \OpenCCK\Infrastructure\Media\AmpSpeechSocket::open(
+            $speechStreamHttp,
+            \OpenCCK\Infrastructure\Media\OpenAiSpeechStream::url(\OpenCCK\Infrastructure\Media\MediaModels::OPENAI),
+            ['Authorization' => 'Bearer ' . (string) $openAiKey],
+            new \Amp\TimeoutCancellation(10),
+        );
+        return new \OpenCCK\Infrastructure\Media\OpenAiSpeechStream($socket, substr($ref, strlen('openai:')));
+    },
+    static fn(\OpenCCK\Domain\Entity\Member $m): bool => $mediaPrefs->of($m->id, 'voice')->mode !== 'off',
+    static function (string $ref, int $ms, ?string $error) use ($llmCalls, $logger): void {
+        try {
+            $llmCalls->record(new \OpenCCK\Domain\Entity\LlmCall(null, 'media-speech', $ref, $error === null ? 'stop' : null, $error === null ? null : 'media', 0, 0, 0, 0, 0, null, max(0, $ms), null, null));
+        } catch (\Throwable $e) {
+            $logger->warning('Speech stream was not recorded', ['error' => $e::class]);
+        }
+    },
     $logger,
 ));
 // what the member's own voice in a chat of the messenger ws said comes to the chat as its event and into the history

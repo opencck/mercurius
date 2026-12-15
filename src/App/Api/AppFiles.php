@@ -156,7 +156,7 @@ final class AppFiles {
     /** The id the adapter knows an upload by, for its own member and chat only; null — not this member's, not come or gone. */
     public function claim(string $id, int $memberId, string $chat): ?string {
         $upload = $this->live($id);
-        // a dictation is never a file of a message (spec: brief/client-app.md#голос-в-клиентском-приложении)
+        // a dictation is never a file of a message (spec: brief/client-app.md#диктовка-удержанием-пробела)
         return $upload === null || $upload['dictation'] || $upload['member'] !== $memberId || $upload['chat'] !== $chat ? null : $upload['file'];
     }
 
