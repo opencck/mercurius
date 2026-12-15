@@ -26,6 +26,7 @@ final class SettingsCatalog {
      */
     public const DEFAULTS = [
         'CLAUDE_CODE_EXTRA_USAGE' => 'stop',
+        'GEMINI_BILLING' => 'auto',
         'LLM_REASONING_EFFORT' => 'low',
         'LLM_MAX_TOKENS' => '16384',
         'LLM_HISTORY_LIMIT' => '40',
@@ -63,12 +64,15 @@ final class SettingsCatalog {
         'CONTEXT_COMPACT_PERCENT' => '0',
     ];
 
+    /** Keys of the same store the application writes itself: what it saw, not what the owner set. */
+    public const STATE = [\OpenCCK\App\Agent\Model\GeminiBilling::SEEN];
+
     /**
      * Settings read at each use: a change works at once, no restart.
      *
      * spec: brief/operations.md#настройки-агента
      */
-    public const LIVE = ['MEMORY_RULES_NOTICE', 'MEMORY_SLEEP_MODELS', 'MEMORY_SLEEP_TRANSLATE', 'MEMORY_SLEEP_AUTO', 'MEMORY_SLEEP_USD', 'CONTEXT_MAX_TOKENS', 'CONTEXT_COMPACT_PERCENT', 'LLM_CHEAP_MODELS', 'LLM_MAIN_MODELS', 'LLM_STRONG_MODELS', 'LLM_FALLBACK_MODELS', 'WEB_SEARCH_MODELS', 'MEDIA_VISION_MODELS', 'MEDIA_IMAGE_MODELS', 'MEDIA_SPEECH_MODELS', 'MEDIA_SPEECH_STREAM_MODEL', 'MEDIA_VIDEO_MODELS', 'MEDIA_AUDIO_GEN_MODELS', 'MEDIA_VIDEO_GEN_MODELS', 'CLAUDE_CODE_EXTRA_USAGE', 'CLAUDE_CODE_EXTRA_USAGE_RESERVE_PERCENT', 'LLM_REASONING_EFFORT', 'LLM_CHEAP_REASONING_EFFORT', 'LLM_MAIN_REASONING_EFFORT', 'LLM_STRONG_REASONING_EFFORT'];
+    public const LIVE = ['GEMINI_BILLING', 'MEMORY_RULES_NOTICE', 'MEMORY_SLEEP_MODELS', 'MEMORY_SLEEP_TRANSLATE', 'MEMORY_SLEEP_AUTO', 'MEMORY_SLEEP_USD', 'CONTEXT_MAX_TOKENS', 'CONTEXT_COMPACT_PERCENT', 'LLM_CHEAP_MODELS', 'LLM_MAIN_MODELS', 'LLM_STRONG_MODELS', 'LLM_FALLBACK_MODELS', 'WEB_SEARCH_MODELS', 'MEDIA_VISION_MODELS', 'MEDIA_IMAGE_MODELS', 'MEDIA_SPEECH_MODELS', 'MEDIA_SPEECH_STREAM_MODEL', 'MEDIA_VIDEO_MODELS', 'MEDIA_AUDIO_GEN_MODELS', 'MEDIA_VIDEO_GEN_MODELS', 'CLAUDE_CODE_EXTRA_USAGE', 'CLAUDE_CODE_EXTRA_USAGE_RESERVE_PERCENT', 'LLM_REASONING_EFFORT', 'LLM_CHEAP_REASONING_EFFORT', 'LLM_MAIN_REASONING_EFFORT', 'LLM_STRONG_REASONING_EFFORT'];
 
     /** @var array<string, array{string, string, string}> key => [group id, kind, catalog key of what it is] (texts — settings.group.*, settings.about.*) */
     public const ALL = [
@@ -79,6 +83,8 @@ final class SettingsCatalog {
         'BEDROCK_REGION' => ['models', self::TEXT, 'settings.about.bedrock_region'],
         // spec: brief/models.md#провайдеры-gemini-и-vertex
         'GEMINI_API_KEY' => ['models', self::SECRET, 'settings.about.gemini_api_key'],
+        // spec: brief/models.md#тариф-ключа-gemini — the free tier costs nothing; read at each call
+        'GEMINI_BILLING' => ['models', self::TEXT, 'settings.about.gemini_billing'],
         'VERTEX_CREDENTIALS' => ['models', self::SECRET, 'settings.about.vertex_credentials'],
         'VERTEX_PROJECT_ID' => ['models', self::TEXT, 'settings.about.vertex_project_id'],
         'VERTEX_REGION' => ['models', self::TEXT, 'settings.about.vertex_region'],
@@ -243,6 +249,7 @@ final class SettingsCatalog {
             $kind === self::FLOAT && !is_numeric($value) => $key . t('settings.settings_catalog.chislo'),
             $kind !== self::SECRET && preg_match('~[\x00-\x1F]~', $value) === 1 => t('settings.settings_catalog.znachenie_v_odnu_stroku'),
             $key === 'CLAUDE_CODE_EXTRA_USAGE' && !in_array($value, ['stop', 'notify', 'allow'], true) => t('settings.settings_catalog.claude_extra_usage'),
+            $key === 'GEMINI_BILLING' && $value !== '' && !in_array($value, \OpenCCK\App\Agent\Model\GeminiBilling::VALUES, true) => t('settings.settings_catalog.gemini_billing'),
             $key === 'CLAUDE_CODE_EXTRA_USAGE_RESERVE_PERCENT' && $value !== '' && (!is_numeric($value) || (float) $value <= 0 || (float) $value > 100) => t('settings.settings_catalog.claude_reserve'),
             $key === 'AGENT_LANGUAGE' && !in_array($value, \Mercurius\I18n\Catalogs::LANGUAGES, true)
                 => t('settings.settings_catalog.agent_language_odin_iz') . implode(', ', \Mercurius\I18n\Catalogs::LANGUAGES) . '.',

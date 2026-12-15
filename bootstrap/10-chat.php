@@ -141,6 +141,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var Closure(string): list<string> $mailboxNames
  * @var OpenCCK\Infrastructure\Repository\PostgresSshHostKeyRepository $sshHostKeys
  * @var OpenCCK\App\Settings\SettingsService $settingsService
+ * @var OpenCCK\App\Agent\Model\GeminiBilling $geminiBilling
  * @var OpenCCK\App\Skill\SkillImporter $skillImporter
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $skillProjects
@@ -463,7 +464,7 @@ if ($antigravitySubscription !== null) {
 }
 // spec: brief/models.md#команда-gemini — /gemini: a key of Google AI Studio checked with Google, kept as the setting of
 //       the provider and as the secret of the agent, the MCP of media connected in the shared context
-$chat->useGemini(new \OpenCCK\App\Service\GeminiCommands(
+$geminiCommands = new \OpenCCK\App\Service\GeminiCommands(
     static fn(string $key): int => count((new \Mercurius\Llm\ModelCatalog\GeminiCatalog($modelHttp, $key, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp)))->fetch(new \Amp\TimeoutCancellation(30))),
     static fn(Member $by, string $key): string => $settingsService->set($by, 'GEMINI_API_KEY', $key),
     static function (Member $by, string $key) use ($vault, $mcpManager, $logger): void {
@@ -487,7 +488,10 @@ $chat->useGemini(new \OpenCCK\App\Service\GeminiCommands(
             'mcp' => $mcp === null ? null : $mcp->status . (trim($mcp->note) === '' ? '' : ' — ' . mb_substr(trim($mcp->note), 0, 300)),
         ];
     },
-));
+);
+// spec: brief/models.md#тариф-ключа-gemini — /gemini shows the billing of the key, /gemini billing <word> sets it
+$geminiCommands->useBilling($geminiBilling, static fn(Member $by, string $value): string => $settingsService->set($by, \OpenCCK\App\Agent\Model\GeminiBilling::SETTING, $value));
+$chat->useGemini($geminiCommands);
 // spec: brief/models.md#подписка-kimi-code-условия-и-лимиты — /kimi: the state and the quota of the Kimi Code subscription
 $kimiKey = $llmSettings->key(\OpenCCK\Domain\Agent\ModelRef::KIMI);
 $chat->useKimi(new \OpenCCK\App\Service\KimiCommands(

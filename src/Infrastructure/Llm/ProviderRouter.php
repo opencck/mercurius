@@ -39,6 +39,8 @@ final class ProviderRouter implements LlmClient {
         private readonly ?ProviderPauses $pauses = null,
         /** providers that come and go: the ones MCP servers offer */
         private readonly ?\OpenCCK\App\Agent\Model\ProviderRegistry $registry = null,
+        /** the tier of the key of Google AI Studio: its answers give it away, a free one costs nothing */
+        private readonly ?\OpenCCK\App\Agent\Model\GeminiBilling $billing = null,
     ) {}
 
     public function complete(ChatRequest $request, ?Cancellation $cancellation = null): ChatResponse {
@@ -74,6 +76,10 @@ final class ProviderRouter implements LlmClient {
      * spec: brief/models.md#лимиты-подписки-и-переход-на-модель-категории
      */
     private function noted(LlmException $e, ModelRef $ref): LlmException {
+        // spec: brief/models.md#тариф-ключа-gemini — a quota of the free tier in a refusal says the key is free
+        if ($ref->provider === ModelRef::GEMINI && $e->status === 429) {
+            $this->billing?->refused($ref->model, $e->getMessage());
+        }
         if ($this->pauses === null) {
             return $e;
         }
@@ -102,6 +108,14 @@ final class ProviderRouter implements LlmClient {
     private function settled(ChatResponse $response, ModelRef $ref): ChatResponse {
         $model = $ref->provider === ModelRef::OPENROUTER || $response->model === '' ? $response->model : $ref->provider . ':' . $response->model;
         $usage = $response->usage;
+        if ($ref->provider === ModelRef::GEMINI && $this->billing !== null) {
+            // spec: brief/models.md#тариф-ключа-gemini — Google reports no cost: a key of the free tier costs nothing,
+            //       a paid or a not yet seen one is estimated from the prices below
+            $this->billing->answered($ref->model);
+            if ($this->billing->free()) {
+                $usage = new Usage($usage->inputTokens, $usage->outputTokens, $usage->cacheReadTokens, $usage->cacheWriteTokens, $usage->reasoningTokens, 0.0, $usage->remoteUsd);
+            }
+        }
         if ($usage->costUsd === null && $this->prices !== null) {
             $estimate = $this->prices->find($ref)?->estimateCost($usage);
             if ($estimate !== null) {

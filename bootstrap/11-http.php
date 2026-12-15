@@ -58,6 +58,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Closure(): list<string> $sleepModels
  * @var Closure(): list<string> $sleepAuto
  * @var OpenCCK\App\Settings\SettingsService $settingsService
+ * @var OpenCCK\App\Agent\Model\GeminiBilling $geminiBilling
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
  * @var ?string $openAiKey
  * @var OpenCCK\App\Agent\Model\ModelListEditor $modelListEditor
@@ -327,7 +328,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — how to log in and which profile is used
     'browser' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.browser'),
     // spec: brief/models.md#что-агент-знает-о-списках — the categories of models and what the owner allowed in each, as of now
-    'models' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($modelLists, $modelRoles, $sleepModels, $effortCommands, $conversations): string {
+    'models' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($modelLists, $modelRoles, $sleepModels, $effortCommands, $conversations, $geminiBilling): string {
         $parts = [];
         foreach (\OpenCCK\App\Agent\Model\ModelLists::TEXT as $role => $setting) {
             $parts[] = sprintf('%s (%s): %s; выбрана %s', $role, $setting, implode(', ', array_map(static fn(\OpenCCK\Domain\Agent\ModelRef $m): string => (string) $m, $modelLists->of($role))), (string) $modelRoles->model($role));
@@ -351,7 +352,10 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         $effort = $meta === null ? '' : "\n\n" . $effortCommands->summary($c->member, $meta);
         // spec: brief/models.md#провайдеры-по-списку-hermes — the names, the billing, what is not connectable yet
         // spec: brief/models.md#провайдер-nvidia — its names, its limit and the terms the agent owner has to know
-        return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . \Mercurius\I18n\t('self.models.nvidia') . "\n\n" . \Mercurius\I18n\t('self.models.gemini_key') . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
+        return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . \Mercurius\I18n\t('self.models.nvidia') . "\n\n" . \Mercurius\I18n\t('self.models.gemini_key')
+            // spec: brief/models.md#тариф-ключа-gemini — the billing of the key as it is at the moment of the call
+            . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.gemini_billing'), \OpenCCK\App\Service\GeminiCommands::billingText($geminiBilling))
+            . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.now'), "\n- " . implode("\n- ", $parts)) . $effort . \Mercurius\I18n\t('self.models.peers');
     },
     // spec: brief/skills-mcp.md#ящики-участников-и-проектов — how a mailbox is connected and who confirms sending; whether

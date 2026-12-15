@@ -163,6 +163,22 @@ final class SettingsTest extends AsyncTestCase {
         self::assertArrayHasKey('QUIET_HOURS', $this->store->all(), 'the known ones stay');
     }
 
+    /** spec: brief/models.md#тариф-ключа-gemini */
+    public function testTheBillingOfTheGeminiKeyIsOneOfThreeWordsAndWorksAtOnce(): void {
+        self::assertSame('auto', $this->settings->current('GEMINI_BILLING'));
+        self::assertSame(sprintf(\Mercurius\I18n\t('settings.saved_live'), 'GEMINI_BILLING'), $this->settings->set($this->agentOwner, 'gemini_billing', 'free'));
+        self::assertSame('free', $this->settings->current('GEMINI_BILLING'));
+        try {
+            $this->settings->set($this->agentOwner, 'GEMINI_BILLING', 'cheap');
+            self::fail('only auto, free and paid');
+        } catch (\DomainException $e) {
+            self::assertSame(\Mercurius\I18n\t('settings.settings_catalog.gemini_billing'), $e->getMessage());
+        }
+        // what the application saw itself lies in the same store and is not a setting left by an old release
+        $this->store->set(\OpenCCK\App\Agent\Model\GeminiBilling::SEEN, '{"tier":"free","closed":[]}', false, null);
+        self::assertSame([], $this->settings->unknown());
+    }
+
     public function testEveryListOfModelsWorksAtOnce(): void {
         // spec: brief/models.md#когда-список-начинает-действовать — a list of models is read at each use: no restart is promised
         foreach ([...array_values(\OpenCCK\App\Agent\Model\ModelLists::TEXT), ...array_values(\OpenCCK\App\Agent\Model\ModelLists::OTHER), \OpenCCK\App\Agent\Model\ModelLists::FALLBACK] as $setting) {

@@ -84,7 +84,8 @@ final class SettingsService {
      * @return list<string>
      */
     public function unknown(): array {
-        return array_values(array_filter(array_map('strval', array_keys($this->settings->all())), static fn(string $key): bool => !SettingsCatalog::has($key)));
+        // what the application keeps for itself in the same store is not a setting of an old release
+        return array_values(array_filter(array_map('strval', array_keys($this->settings->all())), static fn(string $key): bool => !SettingsCatalog::has($key) && !in_array($key, SettingsCatalog::STATE, true)));
     }
 
     /** @return list<array{key: string, group: string, about: string, value: string, source: string}> secrets are never shown */

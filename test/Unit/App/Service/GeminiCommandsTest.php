@@ -109,6 +109,35 @@ final class GeminiCommandsTest extends TestCase {
         self::assertSame([], $this->done, 'asking changes nothing');
     }
 
+    /** spec: brief/models.md#тариф-ключа-gemini */
+    public function testTheBillingOfTheKeyIsShownAndSetByTheOwner(): void {
+        $setting = 'auto';
+        $billing = new \OpenCCK\App\Agent\Model\GeminiBilling(static function () use (&$setting): string {
+            return $setting;
+        }, new \OpenCCK\Test\Support\InMemorySettingRepository());
+        $commands = $this->commands();
+        $commands->useBilling($billing, function (Member $by, string $value) use (&$setting): void {
+            $this->done[] = 'billing ' . $by->id . ' ' . $value;
+            $setting = $value;
+        });
+
+        self::assertStringContainsString(t('gemini.billing.unknown'), $commands->handle($this->agentOwner, ''));
+        $billing->refused('gemini-x', 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5');
+        $shown = $commands->handle($this->agentOwner, '');
+        self::assertStringContainsString(t('gemini.billing.free'), $shown);
+        self::assertStringContainsString(t('gemini.billing.seen'), $shown);
+
+        $answer = $commands->handle($this->agentOwner, 'billing  PAID');
+        self::assertSame(['billing 1 paid'], $this->done, 'no key is checked, kept or sent anywhere');
+        self::assertStringContainsString(t('gemini.billing.paid'), $answer);
+        self::assertStringContainsString(t('gemini.billing.by_owner'), $answer);
+
+        self::assertSame(t('gemini.billing.usage'), $commands->handle($this->agentOwner, 'billing cheap'));
+        self::assertStringContainsString(t('gemini.billing.paid'), $commands->handle($this->agentOwner, 'billing'), 'the word alone shows the billing');
+        self::assertFalse(GeminiCommands::carriesSecret('billing free'), 'a word of the command is no key: the message stays');
+        self::assertTrue(GeminiCommands::carriesSecret('billing ' . self::KEY));
+    }
+
     public function testAnythingAfterTheCommandLeavesTheChatAndItsCopy(): void {
         self::assertTrue(GeminiCommands::carriesSecret(self::KEY));
         self::assertTrue(GeminiCommands::carriesSecret('connect please'), 'a mistyped key is a key too');

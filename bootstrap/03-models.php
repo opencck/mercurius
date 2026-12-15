@@ -181,7 +181,13 @@ $modelCatalogModule = new \OpenCCK\Infrastructure\Module\ModelCatalogModule(
 // spec: brief/models.md#имена-провайдеров — every name of the table is taken, even of a provider not made yet, so an MCP or an
 // own address does not take one
 $providerRegistry = new \OpenCCK\App\Agent\Model\ProviderRegistry(array_values(array_unique([...\OpenCCK\App\Agent\Model\ModelCatalogView::known(), ...\Mercurius\Llm\Provider\Providers::takenWords(), ...array_keys($clients)])));
-$llm = new ProviderRouter($clients, $modelCatalog, $providerPauses, $providerRegistry);
+// spec: brief/models.md#тариф-ключа-gemini — Google reports no cost: a key of the free tier costs nothing, the tier is
+//       the word of the owner of the agent or what the answers of Google gave away
+$geminiBilling = new \OpenCCK\App\Agent\Model\GeminiBilling(
+    static fn(): ?string => $settingsService->current(\OpenCCK\App\Agent\Model\GeminiBilling::SETTING),
+    new \OpenCCK\Infrastructure\Repository\PostgresSettingRepository($db),
+);
+$llm = new ProviderRouter($clients, $modelCatalog, $providerPauses, $providerRegistry, $geminiBilling);
 $routingDecisions = new PostgresRoutingDecisionRepository($db);
 // spec: brief/agent-loop.md#модели — a change of the model of a role reaches the open conversations of that role
 // spec: brief/models.md#модель-роли-внутри-списка — the agent calls only the models the owner listed

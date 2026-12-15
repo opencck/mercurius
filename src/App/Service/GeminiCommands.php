@@ -40,15 +40,54 @@ final class GeminiCommands {
         private readonly Closure $state,
     ) {}
 
-    /** Whether the message carried a key, so it must leave the chat: anything after the command, a mistyped key too. */
+    private const BILLING = '~^billing(?:\s+(\S+))?$~i';
+
+    private ?\OpenCCK\App\Agent\Model\GeminiBilling $billing = null;
+    /** @var (Closure(Member, string): mixed)|null */
+    private ?Closure $setBilling = null;
+
+    /**
+     * spec: brief/models.md#тариф-ключа-gemini — /gemini shows the billing of the key, /gemini billing <word> sets it
+     *
+     * @param Closure(Member, string): mixed $set keeps the setting GEMINI_BILLING; throws DomainException
+     */
+    public function useBilling(\OpenCCK\App\Agent\Model\GeminiBilling $billing, Closure $set): void {
+        $this->billing = $billing;
+        $this->setBilling = $set;
+    }
+
+    /**
+     * Whether the message carried a key, so it must leave the chat: anything after the command, a mistyped key too —
+     * but not the words that set the billing.
+     */
     public static function carriesSecret(string $argument): bool {
-        return trim($argument) !== '';
+        $argument = trim($argument);
+        if (preg_match(self::BILLING, $argument, $m) === 1 && in_array(strtolower($m[1] ?? 'auto'), \OpenCCK\App\Agent\Model\GeminiBilling::VALUES, true)) {
+            return false;
+        }
+        return $argument !== '';
     }
 
     public function handle(Member $sender, #[SensitiveParameter] string $argument): string {
         $key = trim($argument);
         if ($key === '') {
             return $this->show();
+        }
+        $billing = $this->billing;
+        if ($billing !== null && $this->setBilling !== null && preg_match(self::BILLING, $key, $m) === 1) {
+            $value = strtolower($m[1] ?? '');
+            if ($value === '') {
+                return $this->billingLine($billing);
+            }
+            if (!in_array($value, \OpenCCK\App\Agent\Model\GeminiBilling::VALUES, true)) {
+                return t('gemini.billing.usage');
+            }
+            try {
+                ($this->setBilling)($sender, $value);
+            } catch (DomainException $e) {
+                return $e->getMessage();
+            }
+            return $this->billingLine($billing);
         }
         if (preg_match(self::KEY, $key) !== 1) {
             return t('gemini.key_shape');
@@ -83,6 +122,26 @@ final class GeminiCommands {
             default => t('gemini.no_key'),
         }];
         $lines[] = $state['mcp'] === null ? t('gemini.mcp_none') : sprintf(t('gemini.mcp'), $state['mcp']);
+        if ($this->billing !== null) {
+            $lines[] = $this->billingLine($this->billing);
+        }
         return implode("\n", $lines);
+    }
+
+    private function billingLine(\OpenCCK\App\Agent\Model\GeminiBilling $billing): string {
+        return sprintf(t('gemini.billing.line'), self::billingText($billing), t(match (true) {
+            $billing->byOwner() => 'gemini.billing.by_owner',
+            $billing->tier() !== null => 'gemini.billing.seen',
+            default => 'gemini.billing.auto',
+        }));
+    }
+
+    /** The billing of the key in words: for /gemini and for what the agent knows of itself. */
+    public static function billingText(\OpenCCK\App\Agent\Model\GeminiBilling $billing): string {
+        return t(match ($billing->tier()) {
+            \OpenCCK\App\Agent\Model\GeminiBilling::FREE => 'gemini.billing.free',
+            \OpenCCK\App\Agent\Model\GeminiBilling::PAID => 'gemini.billing.paid',
+            default => 'gemini.billing.unknown',
+        });
     }
 }

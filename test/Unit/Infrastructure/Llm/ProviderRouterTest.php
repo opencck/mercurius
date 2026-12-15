@@ -47,6 +47,33 @@ final class ProviderRouterTest extends AsyncTestCase {
         self::assertEqualsWithDelta(0.0012, $end->response->usage->costUsd, 1e-9);
     }
 
+    /** spec: brief/models.md#тариф-ключа-gemini */
+    public function testAGeminiKeyOfTheFreeTierCostsNothingAndThePaidOneIsEstimated(): void {
+        $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $stores->replace('gemini', [new \Mercurius\Llm\ModelCatalog\ModelInfo('gemini-x', 'x', 1_000_000, 0.000001, 0.000002)]);
+        $answer = static fn(): \Mercurius\Llm\ChatResponse => new \Mercurius\Llm\ChatResponse('ок', [], \Mercurius\Llm\FinishReason::Stop, new \Mercurius\Llm\Usage(1000, 100), 'gemini-x', 'c');
+        $quota = new LlmException(ErrorKind::RateLimited, 'Gemini (429): Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-pro', 429);
+        $gemini = new ScriptedLlm([$answer(), $quota, $answer(), $answer()]);
+        $setting = 'auto';
+        $billing = new \OpenCCK\App\Agent\Model\GeminiBilling(static function () use (&$setting): string {
+            return $setting;
+        }, new \OpenCCK\Test\Support\InMemorySettingRepository());
+        $router = new ProviderRouter(['gemini' => $gemini], $stores, billing: $billing);
+        $ask = static fn(string $model): \Mercurius\Llm\ChatResponse => $router->complete(new ChatRequest('gemini:' . $model, [Message::user('привет')]));
+
+        self::assertEqualsWithDelta(0.0012, $ask('gemini-x')->usage->costUsd, 1e-9, 'a tier not seen yet is estimated');
+        try {
+            $ask('gemini-pro');
+            self::fail('the refusal goes on to the caller');
+        } catch (LlmException $e) {
+            self::assertSame(429, $e->status);
+        }
+        self::assertSame(0.0, $ask('gemini-x')->usage->costUsd, 'the refusal named the free tier: the calls cost nothing');
+
+        $setting = 'paid';
+        self::assertEqualsWithDelta(0.0012, $ask('gemini-x')->usage->costUsd, 1e-9, 'the owner says the key is paid');
+    }
+
     public function testOpenRouterKeepsItsBareNameAndItsCost(): void {
         $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
         $stores->replace('openrouter', [new \Mercurius\Llm\ModelCatalog\ModelInfo('a/m', 'm', 1000, 0.001, 0.002)]);
