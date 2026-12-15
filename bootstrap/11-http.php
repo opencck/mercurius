@@ -49,6 +49,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\Infrastructure\Services\ServiceModules $serviceModules
  * @var OpenCCK\Infrastructure\Config\MediaSettings $mediaSettings
+ * @var OpenCCK\Infrastructure\Media\MediaModels $mediaModels
+ * @var OpenCCK\App\Agent\Media\MediaPrefs $mediaPrefs
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Mcp\McpManager $mcpManager
@@ -481,6 +483,19 @@ $appProtocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\
 // spec: brief/client-app.md#голос-в-клиентском-приложении — the record button while speech is recognised: the whisper
 //      service answers or a speech model is set, as for a voice of Telegram
 $appProtocol->useSpeech(static fn(): bool => $mediaSettings->models('speech') !== []);
+// spec: brief/client-app.md#голос-в-клиентском-приложении — a dictation is recognised by the models of speech in the order
+//      a voice message is, the member's preferred one first; the member's way for voice off — no dictation
+$appProtocol->useDictation(new \OpenCCK\App\Api\AppDictation(
+    $appFiles,
+    $wsMessenger,
+    static function (\OpenCCK\Domain\Entity\Member $m, string $bytes, string $name) use ($mediaModels, $mediaSettings, $mediaPrefs): ?string {
+        $refs = \OpenCCK\App\Agent\Media\MediaPrefs::candidates($mediaSettings, 'speech', $mediaPrefs->of($m->id, 'voice')->model);
+        $call = new \OpenCCK\Infrastructure\Media\MediaCall(null, null, new \Amp\TimeoutCancellation(120));
+        return $mediaModels->first($refs, static fn(string $ref): \OpenCCK\Infrastructure\Media\MediaAnswer => $mediaModels->transcribe($ref, $bytes, $name, $call))->text;
+    },
+    static fn(\OpenCCK\Domain\Entity\Member $m): bool => $mediaPrefs->of($m->id, 'voice')->mode !== 'off',
+    $logger,
+));
 // what the member's own voice in a chat of the messenger ws said comes to the chat as its event and into the history
 $chat->useTranscripts(static function (\Mercurius\Messenger\IncomingMessage $m, array $said) use ($wsMessenger): void {
     if ($m->messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME) {

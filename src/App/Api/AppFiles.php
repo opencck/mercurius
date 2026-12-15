@@ -38,7 +38,7 @@ final class AppFiles {
     /** @var array<string, array{name: string, mime: ?string, bytes: string}> by chat and id, the least recently used first */
     private array $kept = [];
     private int $bytes = 0;
-    /** @var array<string, array{member: int, chat: string, name: string, mime: ?string, size: int, at: float, file: ?string, used: bool, voice: bool, duration: ?int}> */
+    /** @var array<string, array{member: int, chat: string, name: string, mime: ?string, size: int, at: float, file: ?string, used: bool, voice: bool, duration: ?int, dictation: bool}> */
     private array $uploads = [];
     /** @var Closure(): float */
     private readonly Closure $clock;
@@ -115,7 +115,7 @@ final class AppFiles {
      * A file a member is about to upload into a chat: its id for `chat.submit`; null — past a budget. A recorded voice
      * and the seconds a sound plays go with it to the message (spec: brief/client-app.md#голос-в-клиентском-приложении).
      */
-    public function expect(int $memberId, string $chat, string $name, ?string $mime, int $size, bool $voice = false, ?int $duration = null): ?string {
+    public function expect(int $memberId, string $chat, string $name, ?string $mime, int $size, bool $voice = false, ?int $duration = null, bool $dictation = false): ?string {
         $now = ($this->clock)();
         $count = 0;
         $bytes = $size;
@@ -131,7 +131,7 @@ final class AppFiles {
             return null;
         }
         $id = 'u' . bin2hex(random_bytes(12));
-        $this->uploads[$id] = ['member' => $memberId, 'chat' => $chat, 'name' => $name, 'mime' => $mime, 'size' => $size, 'at' => $now, 'file' => null, 'used' => false, 'voice' => $voice, 'duration' => $duration];
+        $this->uploads[$id] = ['member' => $memberId, 'chat' => $chat, 'name' => $name, 'mime' => $mime, 'size' => $size, 'at' => $now, 'file' => null, 'used' => false, 'voice' => $voice, 'duration' => $duration, 'dictation' => $dictation];
         return $id;
     }
 
@@ -156,7 +156,14 @@ final class AppFiles {
     /** The id the adapter knows an upload by, for its own member and chat only; null — not this member's, not come or gone. */
     public function claim(string $id, int $memberId, string $chat): ?string {
         $upload = $this->live($id);
-        return $upload === null || $upload['member'] !== $memberId || $upload['chat'] !== $chat ? null : $upload['file'];
+        // a dictation is never a file of a message (spec: brief/client-app.md#голос-в-клиентском-приложении)
+        return $upload === null || $upload['dictation'] || $upload['member'] !== $memberId || $upload['chat'] !== $chat ? null : $upload['file'];
+    }
+
+    /** The id the adapter knows a dictation of the member by, once its bytes came; null — not one, not come or gone. */
+    public function dictation(string $id, int $memberId): ?string {
+        $upload = $this->live($id);
+        return $upload === null || !$upload['dictation'] || $upload['member'] !== $memberId ? null : $upload['file'];
     }
 
     /**
@@ -196,7 +203,7 @@ final class AppFiles {
     /**
      * An upload not named yet and not expired.
      *
-     * @return array{member: int, chat: string, name: string, mime: ?string, size: int, at: float, file: ?string, used: bool, voice: bool, duration: ?int}|null
+     * @return array{member: int, chat: string, name: string, mime: ?string, size: int, at: float, file: ?string, used: bool, voice: bool, duration: ?int, dictation: bool}|null
      */
     private function live(string $id): ?array {
         $upload = $this->uploads[$id] ?? null;

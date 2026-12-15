@@ -126,6 +126,12 @@ final class AppProtocol {
     /** @var (Closure(): bool)|null whether speech of a voice message is recognised now */
     private ?Closure $speech = null;
     private ?AppSidebarNodes $sidebarNodes = null;
+    private ?AppDictation $dictation = null;
+
+    /** spec: brief/client-app.md#голос-в-клиентском-приложении — the dictation of the client app, while speech is recognised */
+    public function useDictation(AppDictation $dictation): void {
+        $this->dictation = $dictation;
+    }
 
     /** spec: brief/client-app.md#вид-чат — without the store there are no open nodes and no `sidebar` feature */
     public function useSidebarNodes(AppSidebarNodes $nodes): void {
@@ -332,6 +338,7 @@ final class AppProtocol {
                 'manage.mcp' => $this->manageReads($deviceId)->mcp($m, self::projectOrNull($p)),
                 'manage.agent' => $this->manageAgent($m, $deviceId, $p),
                 'files.upload' => $this->upload($m, $deviceId, $p),
+                'speech.text' => $this->dictate($m, $deviceId, $p),
                 'files.get' => $this->download($m, $deviceId, $p),
                 default => throw new MethodNotFound(),
             };
@@ -405,6 +412,7 @@ final class AppProtocol {
                 $this->sidebarNodes !== null ? 'sidebar' : null,
                 // spec: brief/client-app.md#голос-в-клиентском-приложении — without recognition there is no record button
                 $this->speech !== null && ($this->speech)() ? 'voice' : null,
+                $this->dictation !== null && $this->speech !== null && ($this->speech)() ? 'dictation' : null,
                 // spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer» for who may
                 $this->appDevices !== null && $m->role->may(Permission::Machines) ? 'machines' : null,
             ])),
@@ -870,9 +878,36 @@ final class AppProtocol {
             }
         }
         [$voice, $duration] = self::sound($p, $mime);
+        // spec: brief/client-app.md#голос-в-клиентском-приложении — a dictation: a sound for the input, small, never a file of a message
+        $dictation = self::bool($p, 'dictation', false);
+        if ($dictation && ($mime === null || !str_starts_with($mime, 'audio/') || $size > AppDictation::BYTES_MAX || $voice)) {
+            throw new RpcError(sprintf('dictation: a sound audio/* of at most %d bytes', AppDictation::BYTES_MAX), self::INVALID_PARAMS);
+        }
         // one member cannot spend the memory of all: past their budget of uploads it is a bound, like too many calls
-        $id = $files->expect($m->id, $chat, $name, $mime, $size, $voice, $duration) ?? throw new RpcError('too many uploads', self::LIMIT);
+        $id = $files->expect($m->id, $chat, $name, $mime, $size, $voice, $duration, $dictation) ?? throw new RpcError('too many uploads', self::LIMIT);
         return ['file' => $id, 'url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, AppFileTickets::UPLOAD, $id)];
+    }
+
+    /**
+     * The text of a dictation the member uploaded, for their input.
+     *
+     * spec: brief/client-app.md#голос-в-клиентском-приложении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{text: string}
+     */
+    private function dictate(Member $m, int $deviceId, array $p): array {
+        $dictation = $this->dictation ?? throw new MethodNotFound();
+        if ($this->speech === null || !($this->speech)()) {
+            throw new MethodNotFound();
+        }
+        // the bound first: each call spends the models of speech of the owner of the agent
+        $this->bound($deviceId, 'dictation', AppDictation::PER_MINUTE);
+        $text = $dictation->text($m, self::string($p, 'file', 64));
+        if ($text === null) {
+            throw new RpcError('speech: not recognised', RpcError::SERVER);
+        }
+        return ['text' => $text];
     }
 
     /**

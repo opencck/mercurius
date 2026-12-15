@@ -356,6 +356,98 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(-32602, $this->refusal($this->vera, 'chats.rename', ['chat' => 5, 'title' => 'x'])[0]);
     }
 
+    /**
+     * A dictation of the client app: the sound uploaded apart, recognised by the models of speech and given back as
+     * text for the input; never a file of a message.
+     *
+     * @param list<string> $heard what each recognition gets
+     */
+    private function dictation(array &$heard, ?string $answer = 'Привет, мой ключ sk-or-v1-0123456789abcdef0123456789abcdef', bool $allowed = true): void {
+        $this->protocol->useSpeech(static fn(): bool => true);
+        $this->protocol->useDictation(new \OpenCCK\App\Api\AppDictation(
+            $this->files,
+            $this->messenger,
+            static function (Member $m, string $bytes, string $name) use (&$heard, $answer): ?string {
+                $heard[] = $bytes;
+                return $answer;
+            },
+            static fn(Member $m): bool => $allowed,
+            new NullLogger(),
+        ));
+    }
+
+    /** Announces and puts the bytes of an upload as the handler of the tickets does: the id of the upload. */
+    private function uploaded(Member $m, array $params, string $bytes): string {
+        $got = $this->result($m, 'files.upload', $params);
+        $id = $got['file'] ?? null;
+        self::assertIsString($id);
+        $this->files->arrived($id, $this->messenger->keepUpload('p' . $m->id, 'a.webm', 'audio/webm', $bytes));
+        return $id;
+    }
+
+    /** spec: brief/client-app.md#голос-в-клиентском-приложении — the text of a dictation goes to the input, masked */
+    public function testADictationIsRecognisedIntoTextForTheInput(): void {
+        $heard = [];
+        $this->dictation($heard);
+        self::assertContains('dictation', $this->features());
+        $own = 'ws:p' . $this->vera->id;
+        $id = $this->uploaded($this->vera, ['chat' => $own, 'name' => 'd.webm', 'size' => 5, 'mime' => 'audio/webm', 'dictation' => true, 'duration' => 3], 'sound');
+
+        $text = $this->result($this->vera, 'speech.text', ['file' => $id])['text'] ?? null;
+
+        self::assertSame(['sound'], $heard);
+        self::assertIsString($text);
+        self::assertStringStartsWith('Привет, мой ключ ', $text);
+        self::assertStringNotContainsString('0123456789abcdef0123', $text, 'masked as the agent sees speech');
+        self::assertSame(-32004, $this->refusal($this->vera, 'speech.text', ['file' => $id])[0], 'the sound is gone after its text');
+        self::assertSame([], $this->heard, 'nothing reached the chat');
+    }
+
+    public function testASoundOfADictationIsNoFileOfAMessage(): void {
+        $heard = [];
+        $this->dictation($heard);
+        $own = 'ws:p' . $this->vera->id;
+        $id = $this->uploaded($this->vera, ['chat' => $own, 'name' => 'd.webm', 'size' => 5, 'mime' => 'audio/webm', 'dictation' => true], 'sound');
+
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $own, 'text' => 'x', 'clientId' => 'd1', 'files' => [['file' => $id]]])[0]);
+    }
+
+    public function testADictationIsBoundedAndOnlyOfItsOwnMember(): void {
+        $heard = [];
+        $this->dictation($heard);
+        $own = 'ws:p' . $this->vera->id;
+        self::assertSame(-32602, $this->refusal($this->vera, 'files.upload', ['chat' => $own, 'name' => 'd.webm', 'size' => 2_000_001, 'mime' => 'audio/webm', 'dictation' => true])[0]);
+        self::assertSame(-32602, $this->refusal($this->vera, 'files.upload', ['chat' => $own, 'name' => 'd.txt', 'size' => 5, 'mime' => 'text/plain', 'dictation' => true])[0]);
+        $id = $this->uploaded($this->vera, ['chat' => $own, 'name' => 'd.webm', 'size' => 5, 'mime' => 'audio/webm', 'dictation' => true], 'sound');
+        self::assertSame(-32004, $this->refusal($this->oleg, 'speech.text', ['file' => $id])[0], 'a sound of another member');
+        $plain = $this->uploaded($this->vera, ['chat' => $own, 'name' => 'f.webm', 'size' => 5, 'mime' => 'audio/webm'], 'sound');
+        self::assertSame(-32004, $this->refusal($this->vera, 'speech.text', ['file' => $plain])[0], 'an upload for a message is not a dictation');
+        // two calls above and eight here make the ten a minute of the device: the next one is refused
+        for ($i = 0; $i < 8; $i++) {
+            $this->refusal($this->vera, 'speech.text', ['file' => 'u0']);
+        }
+        self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'speech.text', ['file' => $id]));
+    }
+
+    public function testADictationFollowsTheWayOfTheMemberAndTheModels(): void {
+        $heard = [];
+        $this->dictation($heard, allowed: false);
+        $own = 'ws:p' . $this->vera->id;
+        $id = $this->uploaded($this->vera, ['chat' => $own, 'name' => 'd.webm', 'size' => 5, 'mime' => 'audio/webm', 'dictation' => true], 'sound');
+        self::assertSame(-32003, $this->refusal($this->vera, 'speech.text', ['file' => $id])[0], 'the member turned speech off');
+        self::assertSame([], $heard);
+
+        $this->dictation($heard, answer: null);
+        $id = $this->uploaded($this->vera, ['chat' => $own, 'name' => 'd.webm', 'size' => 5, 'mime' => 'audio/webm', 'dictation' => true], 'sound');
+        self::assertSame(-32000, $this->refusal($this->vera, 'speech.text', ['file' => $id])[0], 'no model answered');
+    }
+
+    public function testWithoutRecognitionThereIsNoDictation(): void {
+        self::assertNotContains('dictation', $this->features());
+        $this->expectException(MethodNotFound::class);
+        $this->call($this->vera, 'speech.text', ['file' => 'u1']);
+    }
+
     /** spec: brief/client-app.md#вид-чат — a reply with the piece of the message the member selected */
     public function testAReplyCarriesAQuoteOfThePieceSelected(): void {
         $shared = $this->create($this->vera, 'shared', $this->project->id);
