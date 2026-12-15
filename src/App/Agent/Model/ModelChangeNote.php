@@ -21,4 +21,13 @@ final class ModelChangeNote {
     public static function text(string $from, string $to, string $why): string {
         return sprintf(t('agent.model_change.note'), $from, $to, $why, $to);
     }
+
+    /**
+     * The note of one run answered by a stand-in: the model of the conversation did not answer, the stand-in gives this
+     * one answer, and the next runs are the model of the conversation again. Written as a change of the conversation it
+     * made the old model, back in the next run, name itself the stand-in (seen live).
+     */
+    public static function forRun(string $conversationModel, string $standIn): string {
+        return sprintf(t('agent.model_change.run_note'), $conversationModel, $standIn, $standIn, $conversationModel);
+    }
 }

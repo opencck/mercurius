@@ -775,9 +775,17 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame('Ответ основной модели.', $this->observer->final);
         self::assertSame($main, $llm->requests[1]->model);
         self::assertSame('failure', $stores->decisions[0]->method);
-        // the next runs of the conversation learn that this answer came from another model
+        // spec: brief/agent-loop.md#смена-модели-беседы — the stand-in answers one run: it is told who it is before it
+        // answers, and the next runs read that the model of the conversation stayed the same
+        $note = \OpenCCK\App\Agent\Model\ModelChangeNote::forRun('test/model', $main);
+        $asked = $llm->requests[1]->messages;
+        $last = end($asked);
+        self::assertInstanceOf(\Mercurius\Llm\Message::class, $last);
+        self::assertSame($note, $last->content, 'the stand-in reads the note in the very request it answers');
         $later = implode("\n", array_map(static fn(\Mercurius\Llm\Message $m): string => $m->content, $this->transcript->history($this->conversationId, $run->id + 1, 50)));
-        self::assertStringContainsString(\OpenCCK\App\Agent\Model\ModelChangeNote::text('test/model', $main, \Mercurius\I18n\t('agent.model_change.failed')), $later);
+        self::assertStringContainsString($note, $later);
+        self::assertStringNotContainsString('test/model → ' . $main, $later, 'the conversation did not change its model: the next run is the old one again');
+        self::assertSame(2, substr_count($note, 'test/model'), 'the note names the model the next runs go on with');
     }
 
     public function testTheSwitchedModelIsKeptInTheRunAndUsedAfterAResume(): void {
