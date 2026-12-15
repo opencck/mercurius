@@ -59,11 +59,23 @@ final class DoorSettings {
         $routes = sprintf(t('self.proxy.routes'), self::routeName(self::modelsRoute($env)), self::routeName(self::browserRoute($env)), self::routeName(self::telegramRoute($env)))
             // spec: brief/agent-loop.md#dns-при-vless — what the DNS of this server sees with VLESS on
             . (self::modelsRoute($env) === 'vless' ? "\n" . t('self.proxy.vless_dns') : '')
+            . "\n" . t(self::webTunnel($env) ? 'self.proxy.web_tunnel' : 'self.proxy.web_direct')
             . "\n" . t('self.proxy.direct_address') . "\n\n";
         if (!self::open($env)) {
             return $routes . t('self.proxy.off');
         }
         return $routes . sprintf(t('self.proxy'), self::HTTP, self::SOCKS, t(Env::raw($env, 'VLESS_URI') !== null ? 'self.proxy.vless' : 'self.proxy.owner'));
+    }
+
+    /**
+     * Whether the web tools go through the tunnel: WEB_TOOLS_ROUTE=vless with VLESS_URI set.
+     *
+     * spec: brief/agent-loop.md#dns-при-vless
+     *
+     * @param array<array-key, mixed> $env
+     */
+    public static function webTunnel(array $env): bool {
+        return strtolower(trim(Env::raw($env, 'WEB_TOOLS_ROUTE') ?? 'direct')) === 'vless' && Env::raw($env, 'VLESS_URI') !== null;
     }
 
     /** @param array<array-key, mixed> $env */

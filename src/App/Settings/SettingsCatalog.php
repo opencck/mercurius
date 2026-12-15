@@ -129,6 +129,8 @@ final class SettingsCatalog {
         'LLM_OWN_PROVIDER_KEYS' => ['models', self::SECRET, 'settings.about.llm_own_provider_keys'],
         'LLM_OWN_PROVIDER_LOCAL_HOSTS' => ['models', self::TEXT, 'settings.about.llm_own_provider_local_hosts'],
         'VLESS_URI' => ['models', self::SECRET, 'settings.about.vless_uri'],
+        // spec: brief/agent-loop.md#dns-при-vless — the web tools through the tunnel: direct by default
+        'WEB_TOOLS_ROUTE' => ['network', self::TEXT, 'settings.about.web_tools_route'],
         // spec: brief/models.md#вход-в-подписку-claude — the token wins over the sign-in; it reaches the module with each request
         'CLAUDE_CODE_OAUTH_TOKEN' => ['models', self::SECRET, 'settings.about.claude_code_oauth_token'],
         // spec: brief/models.md#лимиты-подписки-и-переход-на-модель-категории — the owner's word on paid use, read at each call

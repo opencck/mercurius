@@ -39,9 +39,21 @@ final class AddressGuard {
     /**
      * @param (Closure(string): list<string>)|null $resolver host => IP addresses, for tests
      * @param ?string $permitted the one host the owner allowed whatever its addresses; null — none
+     * @param (Closure(string): list<string>)|null $permittedResolver how the allowed host is resolved; null — as the
+     *     others. An internal host the owner allowed is of this network: with the web tools in the tunnel it is still
+     *     resolved by the local DNS (spec: brief/agent-loop.md#dns-при-vless)
      */
-    public function __construct(?Closure $resolver = null, private readonly ?string $permitted = null) {
-        $this->resolver = $resolver ?? static function (string $host): array {
+    public function __construct(?Closure $resolver = null, private readonly ?string $permitted = null, private readonly ?Closure $permittedResolver = null) {
+        $this->resolver = $resolver ?? self::localResolver();
+    }
+
+    /**
+     * The local DNS.
+     *
+     * @return Closure(string): list<string>
+     */
+    public static function localResolver(): Closure {
+        return static function (string $host): array {
             try {
                 $ips = array_map(static fn(mixed $record): string => $record instanceof DnsRecord ? $record->getValue() : '', resolve($host));
                 return array_values(array_filter($ips, static fn(string $ip): bool => $ip !== ''));
@@ -51,9 +63,17 @@ final class AddressGuard {
         };
     }
 
+    /**
+     * A copy that resolves everything by the local DNS, keeping the host the owner allowed: the client of an allowed
+     * internal host goes directly.
+     */
+    public function local(): self {
+        return new self(null, $this->permitted);
+    }
+
     /** A copy that also lets $host through, whatever addresses it has: the owner allowed it. */
     public function permitting(string $host): self {
-        return new self($this->resolver, self::normal($host));
+        return new self($this->resolver, self::normal($host), $this->permittedResolver);
     }
 
     /** Whether the host is refused for being internal (not for being unknown): the owner may allow such a host. */
@@ -114,7 +134,7 @@ final class AddressGuard {
     public function resolve(string $host): array {
         $host = self::normal($host);
         if ($this->permitted !== null && $host === $this->permitted) {
-            $ips = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : ($this->resolver)($host);
+            $ips = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : ($this->permittedResolver ?? $this->resolver)($host);
             if ($ips === []) {
                 throw new AddressRefused(sprintf(t('tool.address_guard.ne_udalos_nayti_adres'), $host));
             }

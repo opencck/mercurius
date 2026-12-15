@@ -147,8 +147,23 @@ $tools->withServices($serviceModules->up(...));
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(60, static function () use ($serviceModules): void {
     $serviceModules->check();
 }));
-// spec: brief/agent-loop.md#владелец-агента-решает-обо-всём — a host the owner allowed is dialled through a guard that lets it alone in
-$guardedClient = static fn(AddressGuard $guard): \Amp\Http\Client\HttpClient => HttpClients::guarded($guard);
+// spec: brief/agent-loop.md#dns-при-vless — the web tools (http_request, web_read, skill downloads, watched pages) go
+//      directly unless the owner sends them through the tunnel: then they resolve by DNS over HTTPS through it and dial
+//      the checked address; without VLESS_URI the word vless is told in the journal and the tools stay direct
+$webToolsTunnel = strtolower(trim(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WEB_TOOLS_ROUTE') ?? 'direct')) === 'vless';
+if ($webToolsTunnel && $llmSettings->routeUri() === null) {
+    $logger->warning('WEB_TOOLS_ROUTE=vless without VLESS_URI: the web tools stay direct');
+    $webToolsTunnel = false;
+}
+$webGuard = $webToolsTunnel
+    ? new AddressGuard((new \OpenCCK\Infrastructure\Http\DohResolver(HttpClients::dohFetch($modelHttp)))(...), null, AddressGuard::localResolver())
+    : $addressGuard;
+$webHttp = static fn(): \Amp\Http\Client\HttpClient => $webToolsTunnel
+    ? HttpClients::tunnelled((string) $llmSettings->routeUri(), $webGuard, $logger)
+    : HttpClients::guarded($addressGuard);
+// spec: brief/agent-loop.md#владелец-агента-решает-обо-всём — a host the owner allowed is dialled through a guard that lets it alone in;
+//      it is of this network, so it is reached directly, by the local DNS, even with the web tools in the tunnel
+$guardedClient = static fn(AddressGuard $guard): \Amp\Http\Client\HttpClient => HttpClients::guarded($guard->local());
 // spec: brief/servers.md#вход-по-логину-и-паролю — cookies of http_request live with the project of the conversation,
 //       else with the member, like browser profiles
 $httpCookieProjects = new PostgresProjectRepository($db);
@@ -169,12 +184,12 @@ $secretProjectOf = static function (int $conversationId, \OpenCCK\Domain\Entity\
     }
     return $project->levelOf($sender, $httpCookieProjects->memberLevel($project->id, $sender->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true ? $project->id : null;
 };
-$tools->register($httpRequestTool = new HttpRequestTool(HttpClients::guarded($addressGuard), $addressGuard, $vault, $guardedClient, new \OpenCCK\Infrastructure\Repository\PostgresHttpCookieRepository($db), $httpCookieScope,
+$tools->register($httpRequestTool = new HttpRequestTool($webHttp(), $webGuard, $vault, $guardedClient, new \OpenCCK\Infrastructure\Repository\PostgresHttpCookieRepository($db), $httpCookieScope,
     $secretProjectOf,
     $members,
 ));
 // spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — pages as text; search by the model's web search on OpenRouter
-$tools->register(new WebReadTool(HttpClients::guarded($addressGuard), $addressGuard, new TextExtractor(), $guardedClient));
+$tools->register(new WebReadTool($webHttp(), $webGuard, new TextExtractor(), $guardedClient));
 // spec: brief/members.md#решения-владельца-о-правах — search providers in the order of SEARCH_PROVIDERS
 // spec: brief/models.md#модели-поиска — the models of the search are of the providers with a key and a web search
 $searchKeys = [\OpenCCK\Domain\Agent\ModelRef::OPENROUTER => $llmSettings->openRouterKey(), \OpenCCK\Domain\Agent\ModelRef::GEMINI => $llmSettings->geminiKey(), \OpenCCK\Domain\Agent\ModelRef::OPENAI => $llmSettings->openAiKey()];

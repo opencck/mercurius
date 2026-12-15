@@ -162,6 +162,12 @@ final class DoctorTest extends AsyncTestCase {
         self::assertStringNotContainsString('sk-kimi-abc', $swapped);
     }
 
+    public function testTheWebToolsInTheTunnelNeedTheTunnel(): void {
+        // spec: brief/agent-loop.md#dns-при-vless — the word vless without VLESS_URI leaves the web tools direct
+        self::assertStringContainsString('⚠️ WEB_TOOLS_ROUTE: WEB_TOOLS_ROUTE=vless, а VLESS_URI пуст', self::results(['WEB_TOOLS_ROUTE' => 'vless', 'OPENROUTER_API_KEY' => 'k']));
+        self::assertStringNotContainsString('WEB_TOOLS_ROUTE', self::results(['WEB_TOOLS_ROUTE' => 'vless', 'VLESS_URI' => 'vless://id@vpn.example:443', 'OPENROUTER_API_KEY' => 'k']));
+    }
+
     public function testAKeyOfNvidiaOfAnotherShapeIsNamed(): void {
         // spec: brief/models.md#провайдер-nvidia — the list of models answers without a key, so a wrong key shows only at a call
         $right = self::results(['NVIDIA_API_KEY' => 'nvapi-' . str_repeat('a', 60)]);

@@ -32,6 +32,7 @@ use OpenCCK\Infrastructure\Repository\PostgresProjectRepository;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
+ * @var Closure(): Amp\Http\Client\HttpClient $webHttp
  * @var Mercurius\Messenger\RoutingMessenger $messenger
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
@@ -167,7 +168,7 @@ $skillLibrary->useEdits(new \OpenCCK\Infrastructure\Repository\PostgresSkillEdit
 $tools->register(new SkillViewTool($skillLibrary, $skillProjectOf, static fn(\OpenCCK\Domain\Entity\Member $sender): array => $skillProjects->all(20, \OpenCCK\Domain\Project\Project::scopeOf($sender))));
 $tools->register(new \OpenCCK\App\Agent\Tool\Skills\SkillSaveTool($skillLibrary, $skillProjectOf));
 // spec: brief/skills-mcp.md#принятые-скиллы-импорт — ordinary SKILL.md skills of other agents, through the SSRF guard
-$skillHttp = HttpClients::guarded($addressGuard);
+$skillHttp = $webHttp();
 // spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — no limit on a skill by default; the owner may cap its number of files
 $skillMaxFiles = max(0, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SKILL_MAX_FILES') ?? '0'));
 $skillImporter = new \OpenCCK\App\Skill\SkillImporter([new \OpenCCK\App\Skill\GitHubSkillSource($skillHttp, $skillMaxFiles), new \OpenCCK\App\Skill\ArchiveSkillSource($skillHttp, $skillMaxFiles)], $skillMaxFiles);

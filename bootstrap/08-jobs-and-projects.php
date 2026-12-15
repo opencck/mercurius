@@ -27,6 +27,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
+ * @var Closure(): Amp\Http\Client\HttpClient $webHttp
  * @var string $homeMessenger
  * @var list<string> $connectedMessengers
  * @var Mercurius\Messenger\RoutingMessenger $messenger
@@ -72,7 +73,7 @@ $quietHours = preg_match('~^(\d{1,2})-(\d{1,2})$~', $quietRaw, $q) === 1 ? [(int
 $jobRepository = new PostgresJobRepository($db);
 $jobTokens = max(1000, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'JOB_TOKEN_BUDGET') ?? '300000'));
 // spec: brief/scheduler.md#наблюдение-за-страницей — a watched address is read through the guard of internal addresses, as text
-$jobWatchHttp = HttpClients::guarded($addressGuard);
+$jobWatchHttp = $webHttp();
 $jobWatchText = new TextExtractor();
 // spec: brief/scheduler.md#инициатива-агента — initiative messages: a daily cap of reports the owner did not ask for now
 $proactivePerDay = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'INITIATIVE_PER_DAY');

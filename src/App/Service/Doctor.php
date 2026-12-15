@@ -209,6 +209,10 @@ final class Doctor {
         // the platform
         // ref: references/hermes-agent/hermes_cli/auth_zai_kimi.py@e96221f:L22-L33 (_resolve_kimi_base_url) — the prefix
         //      of a key of Kimi Code
+        // spec: brief/agent-loop.md#dns-при-vless — the web tools through the tunnel need the tunnel
+        if (strtolower(trim((string) $raw('WEB_TOOLS_ROUTE'))) === 'vless' && $raw('VLESS_URI') === null) {
+            $out[] = [self::WARN, 'WEB_TOOLS_ROUTE', t('service.doctor.web_tools_route')];
+        }
         if (str_starts_with(ltrim((string) $raw('MOONSHOT_API_KEY')), 'sk-kimi-')) {
             $out[] = [self::FAIL, 'MOONSHOT_API_KEY', t('service.doctor.moonshot_klyuch_podpiski')];
         }

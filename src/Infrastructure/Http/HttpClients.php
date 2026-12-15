@@ -40,6 +40,41 @@ final class HttpClients {
     }
 
     /**
+     * A client for the web tools sent through the tunnel (WEB_TOOLS_ROUTE=vless): the guard resolves by DNS over HTTPS
+     * through the same route (DohResolver) and checks every address, and the route dials the checked address — the
+     * same protection as the direct client, with nothing asked of the local DNS. Redirects are the tool's.
+     *
+     * spec: brief/agent-loop.md#dns-при-vless — веб-инструменты через туннель
+     */
+    public static function tunnelled(#[SensitiveParameter] string $routeUri, AddressGuard $guard, ?LoggerInterface $logger = null): HttpClient {
+        return (new HttpClientBuilder())
+            ->usingPool(new UnlimitedConnectionPool(new DefaultConnectionFactory(new GuardedConnector(RouteFactory::fromUri($routeUri, $logger), $guard))))
+            ->followRedirects(0)
+            ->retry(0)
+            ->build();
+    }
+
+    /**
+     * The fetch of DohResolver over a client: a GET of DNS in JSON, 5 seconds at most; null — no answer.
+     *
+     * @return \Closure(string): ?string
+     */
+    public static function dohFetch(HttpClient $http): \Closure {
+        return static function (string $url) use ($http): ?string {
+            try {
+                $request = new \Amp\Http\Client\Request($url);
+                $request->setHeader('accept', 'application/dns-json');
+                $request->setTransferTimeout(5);
+                $request->setBodySizeLimit(65_536);
+                $response = $http->request($request, new \Amp\TimeoutCancellation(5));
+                return $response->getStatus() === 200 ? $response->getBody()->buffer() : null;
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+    }
+
+    /**
      * A client for addresses that come from outside (a link in the answer of a provider): through the route when one is
      * set — the name is resolved on its far side and only checked by name here (NamedRouteConnector) — and directly
      * with the local check of every address otherwise. Redirects are the caller's.

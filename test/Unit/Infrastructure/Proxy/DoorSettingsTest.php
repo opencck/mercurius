@@ -69,6 +69,12 @@ final class DoorSettingsTest extends TestCase {
         self::assertStringNotContainsString(t('self.proxy.vless_dns'), $none, 'without VLESS nothing to say of its DNS');
         // spec: brief/agent-loop.md#dns-при-vless — with VLESS the help says what the DNS of the server sees
         self::assertStringContainsString(t('self.proxy.vless_dns'), $vless);
+        self::assertStringContainsString(t('self.proxy.web_direct'), $vless, 'the web tools go directly by default');
+        $tunnel = DoorSettings::about(['VLESS_URI' => 'vless://id@vpn.example:443', 'WEB_TOOLS_ROUTE' => 'vless']);
+        self::assertStringContainsString(t('self.proxy.web_tunnel'), $tunnel);
+        self::assertStringContainsString(t('self.proxy.web_direct'), DoorSettings::about(['WEB_TOOLS_ROUTE' => 'vless']), 'no tunnel without VLESS');
+        self::assertFalse(DoorSettings::webTunnel(['WEB_TOOLS_ROUTE' => 'vless']));
+        self::assertTrue(DoorSettings::webTunnel(['WEB_TOOLS_ROUTE' => ' VLESS ', 'VLESS_URI' => 'vless://id@vpn.example:443']));
     }
 
     public function testTheDoorIsOpenWithVlessOrAProxy(): void {
