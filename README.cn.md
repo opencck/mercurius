@@ -44,7 +44,7 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
    git submodule update --init --depth 1 packages/llm packages/connectors packages/messenger packages/messenger-slack packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/device packages/todo skills/skill-creator skills/memory-file skills/context-compact
    ```
 2. 将 `.env.example` 复制为 `.env`（权限 `600`）并填写：至少需要 `TELEGRAM_BOT_TOKEN`、`TELEGRAM_AGENT_OWNER_ID`（你的 Telegram 用户 id）、一个模型提供方的密钥（`OPENROUTER_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`、`MOONSHOT_API_KEY`、用于 Kimi Code 订阅的 `KIMI_CODE_API_KEY`，或 Hermes 列表中提供方的密钥，例如 `DEEPSEEK_API_KEY`、`XAI_API_KEY`、`ZAI_API_KEY`、`DASHSCOPE_API_KEY`、`GROQ_API_KEY`, `NVIDIA_API_KEY`——完整列表见 `.env.example`）、`POSTGRES_PASSWORD`、`SANDBOX_TOKEN`（`openssl rand -hex 24`）。每个变量在文件中都有说明；大多数设置之后可以在对话中修改。没有 `APP_URL` 时，机器人使用长轮询，不需要公网地址；有它时则使用位于你的代理之后的 webhook。
-3. `chmod 1777 storage/app storage/browser storage/whisper`——容器以各自的用户身份向这些目录写入。然后执行 `docker compose up -d --build`。应用在启动时执行数据库迁移；`docker compose ps` 应显示 `app`、`postgres` 和 `sandbox` 为 `healthy`。
+3. `chmod 1777 storage/app storage/browser storage/whisper storage/nemotron`——容器以各自的用户身份向这些目录写入。然后执行 `docker compose up -d --build`。应用在启动时执行数据库迁移；`docker compose ps` 应显示 `app`、`postgres` 和 `sandbox` 为 `healthy`。
 4. 给你的机器人发消息。`/start` 列出各个命令；`/doctor` 检查实例（密钥、迁移、沙箱、服务、webhook、磁盘），并说明需要修复什么。
 5. 可选：网页应用中的「通过 Telegram 登录」按钮（`APP_URL` 须为 https）：在 @BotFather 中打开机器人 → Bot Settings →
    Login Widget，允许回调地址 `APP_URL/web/telegram/callback`，并把那里给出的密钥填入 `TELEGRAM_LOGIN_CLIENT_SECRET`。
@@ -61,6 +61,7 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 | [`mercurius-media-docs`](https://github.com/opencck/mercurius-media-docs) | `services/media-docs` | `media-docs` | `MEDIA_DOCS_TOKEN` | 办公文档和 PDF 的文本；新建 docx、xlsx、pptx |
 | [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`、`CLAUDE_CODE_UID`、`CLAUDE_CODE_GID` | 通过官方 Claude Code 使用智能体所有者订阅的 Claude：模型 `claude:<模型>`。在智能体所有者私聊中用 `/claude login` 登录（或把 `claude setup-token` 的令牌设为 `CLAUDE_CODE_OAUTH_TOKEN`），然后把模型加入类别列表。除非 `CLAUDE_CODE_EXTRA_USAGE` 允许，否则拒绝套餐外付费 |
 | [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | 在本机把语音转成文字（faster-whisper）；只需 profile 和令牌：服务可用且未指定语音模型时，由它识别语音 |
+| [`mercurius-nemotron`](https://github.com/opencck/mercurius-nemotron) | `services/nemotron` | `nemotron` | `NEMOTRON_TOKEN` | 在本机边说边把语音转成文字（CPU 上的 NVIDIA Nemotron 3.5 ASR Streaming）；只需 profile 和令牌：应用中的听写随说话出现，未指定语音模型时语音消息也由它识别 |
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | 内置技能：智能体如何把成员的 `MEMORY.md` 保持在限额之内 |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | 内置技能：压缩对话时所写摘要的模板 |
 | [`mercurius-skill-creator`](https://github.com/opencck/mercurius-skill-creator) | `skills/skill-creator` | — | — | 内置技能：智能体如何创建和改进自己的技能（启动时加载，无服务） |

@@ -54,13 +54,16 @@ final class MediaSettings {
             }
             $endpoints[$name] = rtrim($url, '/');
         }
-        // spec: brief/internet.md#сервис-whisper-без-настройки — the whisper module of this installation is an endpoint
-        //      by itself: its token in .env is all the owner sets
-        $local = null;
-        if (Env::raw($env, 'WHISPER_TOKEN') !== null) {
-            $endpoints[self::WHISPER] ??= rtrim(Env::raw($env, 'WHISPER_URL') ?? 'http://whisper:8000', '/') . '/v1';
-            // the module is a provider of its model: whisper:<model> (spec: brief/internet.md#сервис-whisper-без-настройки)
-            $local = self::WHISPER . ':' . (Env::raw($env, 'WHISPER_MODEL') ?? 'small');
+        // spec: brief/internet.md#сервис-whisper-без-настройки, brief/internet.md#сервис-nemotron-без-настройки — a speech
+        //      module of this installation is an endpoint by itself: its token in .env is all the owner sets
+        $local = [];
+        foreach (self::MODULES as $module => $model) {
+            $prefix = strtoupper($module);
+            if (Env::raw($env, $prefix . '_TOKEN') !== null) {
+                $endpoints[$module] ??= self::moduleUrl($env, $module) . '/v1';
+                // the module is a provider of its model: whisper:<model>, nemotron:<model>
+                $local[$module] = Env::raw($env, $prefix . '_MODEL') ?? $model;
+            }
         }
         $models = [];
         $rules = [];
@@ -100,39 +103,76 @@ final class MediaSettings {
             $text,
             Env::positiveInt($env, 'MEDIA_INBOX_DAYS', 30, 3650),
         );
-        $settings->localSpeech = $local;
+        $settings->localModels = $local;
         return $settings;
     }
 
-    /** The endpoint and module name of speech recognition on this host */
+    /** The endpoint and module name of speech recognition on this host (faster-whisper, a whole sound) */
     public const WHISPER = 'whisper';
+    /** The endpoint and module name of speech recognition on this host while it is spoken (Nemotron) */
+    public const NEMOTRON = 'nemotron';
+    /**
+     * The speech modules of this host and their default models, in the order they are taken by themselves: the one
+     * that takes a stream first.
+     *
+     * spec: brief/internet.md#модели-речи-и-их-признаки
+     */
+    public const MODULES = [self::NEMOTRON => 'asr-streaming-0.6b', self::WHISPER => 'small'];
 
-    /** The model of the whisper module of this installation; null — the module is not set up */
-    private ?string $localSpeech = null;
+    /** @var array<string, string> module => its model, for the modules of this installation that are set up */
+    private array $localModels = [];
 
-    /** @var (\Closure(): bool)|null whether the whisper module answers now */
+    /** @var (\Closure(string): bool)|null whether a speech module answers now */
     private ?\Closure $localUp = null;
 
     /**
-     * A module that runs is used: while the whisper module answers and the owner named no model of speech, speech is
+     * A module that runs is used: while a speech module answers and the owner named no model of speech, speech is
      * recognised by it — on this host, for no tokens. A list the owner fills comes first.
      *
      * spec: brief/internet.md#сервис-whisper-без-настройки
      *
-     * @param \Closure(): bool $up
+     * @param \Closure(string): bool $up whether the module of that name answers
      */
     public function useLocal(\Closure $up): void {
         $this->localUp = $up;
     }
 
-    /** The model of the whisper module when it is set up, whether it answers or not; null — no module. */
-    public function localModel(): ?string {
-        return $this->localSpeech === null ? null : substr($this->localSpeech, strlen(self::WHISPER) + 1);
+    /**
+     * The address of a speech module of this host, without the path of its API.
+     *
+     * @param array<array-key, mixed> $env
+     */
+    public static function moduleUrl(array $env, string $module): string {
+        return rtrim(Env::raw($env, strtoupper($module) . '_URL') ?? 'http://' . $module . ':8000', '/');
     }
 
-    /** The model of the local whisper module while it answers (whisper:<model>); null — there is none now. */
+    /** @return array<string, string> the speech modules that are set up => their models, whether they answer or not */
+    public function localModels(): array {
+        return $this->localModels;
+    }
+
+    /** Whether a speech module of this host is set up and answers now. */
+    public function localUp(string $module): bool {
+        return isset($this->localModels[$module]) && $this->localUp !== null && ($this->localUp)($module);
+    }
+
+    /** The model of the first speech module that answers (nemotron:<model>, whisper:<model>); null — there is none now. */
     public function localSpeech(): ?string {
-        return $this->localSpeech !== null && $this->localUp !== null && ($this->localUp)() ? $this->localSpeech : null;
+        foreach ($this->localModels as $module => $model) {
+            if ($this->localUp($module)) {
+                return $module . ':' . $model;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The model of this host that recognises speech while it is spoken, while its module answers; null — none now.
+     *
+     * spec: brief/internet.md#сервис-nemotron-без-настройки
+     */
+    public function localStream(): ?string {
+        return $this->localUp(self::NEMOTRON) ? self::NEMOTRON . ':' . $this->localModels[self::NEMOTRON] : null;
     }
 
     /**
@@ -151,8 +191,8 @@ final class MediaSettings {
         }
         $custom = str_starts_with($ref, 'custom:') ? substr($ref, 7) : null;
         $provider = preg_match(self::REF, $ref, $parts) === 1 && !str_ends_with($ref, ':') ? (($parts[1] ?? '') === '' ? ModelRef::OPENROUTER : $parts[1]) : null;
-        if ($provider === self::WHISPER && $custom === null) {
-            return $kind === 'speech' && isset($endpoints[self::WHISPER]);
+        if ($provider !== null && isset(self::MODULES[$provider]) && $custom === null) {
+            return $kind === 'speech' && isset($endpoints[$provider]);
         }
         // spec: brief/models.md#медиа-у-провайдеров-по-ключу — pictures and speech of a provider with a key go by the API
         //       of OpenAI of that provider, so only one that gives the kind stands in its list
@@ -198,14 +238,40 @@ final class MediaSettings {
         if ($kind === 'film') {
             return $this->now === null ? [] : array_values(array_filter(($this->now)($kind), static fn(string $ref): bool => self::filmMaker($ref)));
         }
-        $named = $this->now === null || !in_array($kind, self::KINDS, true)
-            ? $this->models[$kind] ?? []
-            : array_values(array_filter(($this->now)($kind), fn(string $ref): bool => self::usable($kind, $ref, $this->endpoints)));
-        if ($named === [] && $kind === 'speech') {
+        $named = $this->named($kind);
+        if ($kind !== 'speech') {
+            return $named;
+        }
+        if ($named === []) {
             $local = $this->localSpeech();
             return $local === null ? [] : [$local];
         }
-        return $named;
+        // spec: brief/internet.md#модели-речи-и-их-признаки — a whole sound goes only to a model that takes one
+        return array_values(array_filter($named, static fn(string $ref): bool => SpeechTraits::has($ref, SpeechTraits::FILE)));
+    }
+
+    /**
+     * The models that can recognise speech while it is spoken, in the order they are tried: those of the owner's
+     * list of speech that take a stream, then the module of this host while it answers.
+     *
+     * spec: brief/internet.md#модели-речи-и-их-признаки
+     *
+     * @return list<string>
+     */
+    public function speechStreams(): array {
+        $refs = array_values(array_filter($this->named('speech'), static fn(string $ref): bool => SpeechTraits::has($ref, SpeechTraits::STREAM)));
+        $local = $this->localStream();
+        if ($local !== null && !in_array($local, $refs, true)) {
+            $refs[] = $local;
+        }
+        return $refs;
+    }
+
+    /** @return list<string> the list of a kind as the owner named it, without what the kind cannot use */
+    private function named(string $kind): array {
+        return $this->now === null || !in_array($kind, self::KINDS, true)
+            ? $this->models[$kind] ?? []
+            : array_values(array_filter(($this->now)($kind), fn(string $ref): bool => self::usable($kind, $ref, $this->endpoints)));
     }
 
     /**

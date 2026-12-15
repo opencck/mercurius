@@ -219,6 +219,44 @@ services:
     networks:
       - internal
 
+  # Optional module nemotron (module mercurius-nemotron in services/nemotron, COMPOSE_PROFILES=nemotron, NEMOTRON_TOKEN):
+  # speech to text while it is spoken, on this host — NVIDIA Nemotron 3.5 ASR Streaming on the CPU behind a WebSocket
+  # of one speech and an OpenAI-compatible /v1/audio/transcriptions. A dictation of the client app appears as the
+  # person speaks; voice messages go to no provider. The model is downloaded once to storage/nemotron. The profile and
+  # the token are all it takes: while it answers, the agent takes it by itself.
+  # spec: brief/internet.md#сервис-nemotron-без-настройки
+  nemotron:
+    profiles: ["nemotron"]
+    build:
+      context: services/nemotron
+    image: mercurius-nemotron:${APP_VERSION:-dev}
+    restart: unless-stopped
+    environment:
+      NEMOTRON_TOKEN: ${NEMOTRON_TOKEN:-}
+      NEMOTRON_MODEL: ${NEMOTRON_MODEL:-asr-streaming-0.6b}
+      NEMOTRON_LANGUAGE: ${NEMOTRON_LANGUAGE:-auto}
+      NEMOTRON_THREADS: ${NEMOTRON_THREADS:-4}
+      NEMOTRON_STREAMS: ${NEMOTRON_STREAMS:-2}
+      NEMOTRON_MAX_MB: ${NEMOTRON_MAX_MB:-25}
+      NEMOTRON_TIMEOUT: ${NEMOTRON_TIMEOUT:-300}
+    volumes:
+      - ./storage/nemotron:/models
+    # the model takes about 1 GB
+    mem_limit: ${NEMOTRON_MEMORY:-2g}
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - internal
+
   # Optional module llama (COMPOSE_PROFILES=llama, LLAMA_TOKEN): local models of the owner, llama.cpp behind the OpenAI
   # API; the model is downloaded once into storage/llama. Its own repository, a submodule. The provider is llamacpp:.
   # spec: brief/models.md#локальные-модели

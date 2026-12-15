@@ -56,24 +56,41 @@ final class ModelListEditor {
         $lines[] = sprintf('%s — %s: %s', ModelLists::FALLBACK_CATEGORY, ModelLists::FALLBACK, $fallback === [] ? '—' : implode(', ', array_map('strval', $fallback)));
         foreach (ModelLists::OTHER as $category => $setting) {
             $models = $this->lists->other($category);
-            $line = sprintf('%s — %s: %s', $category, $setting, $models === [] ? '—' : implode(', ', $models));
+            // spec: brief/internet.md#модели-речи-и-их-признаки — a model of speech is shown with what it can do
+            $shown = $category === 'speech' ? array_map(\OpenCCK\Infrastructure\Config\SpeechTraits::label(...), $models) : $models;
+            $line = sprintf('%s — %s: %s', $category, $setting, $shown === [] ? '—' : implode(', ', $shown));
             // spec: brief/internet.md#сервис-whisper-без-настройки — an empty list of speech while the module answers is
             //       the module recognising speech, not "no speech": the agent asked what it uses is not left to guess
             $local = $models === [] && $category === 'speech' && $this->localSpeech !== null ? ($this->localSpeech)() : null;
             if ($local !== null) {
-                $line .= ' ' . sprintf(t('model.lists.local_speech'), $local);
+                $line .= ' ' . sprintf(t('model.lists.local_speech'), \OpenCCK\Infrastructure\Config\SpeechTraits::label($local));
             }
             $given = $models === [] ? $this->ofPeers(self::KIND_OF[$category] ?? '') : [];
             if ($given !== []) {
                 $line .= ' ' . sprintf(t('model.lists.from_peers'), implode(', ', $given));
             }
             $lines[] = $line;
+            if ($category === 'speech' && $this->speechStream !== null) {
+                $lines[] = sprintf(t('model.lists.speech_traits'), ($this->speechStream)() ?? '—');
+            }
         }
         return implode("\n", $lines);
     }
 
     /** @var (\Closure(): ?string)|null the model of the speech module of this host while it answers */
     private ?\Closure $localSpeech = null;
+
+    /** @var (\Closure(): ?string)|null */
+    private ?\Closure $speechStream = null;
+
+    /**
+     * spec: brief/internet.md#модели-речи-и-их-признаки
+     *
+     * @param \Closure(): ?string $speechStream the model that recognises a dictation while it is spoken now, else null
+     */
+    public function useSpeechStream(\Closure $speechStream): void {
+        $this->speechStream = $speechStream;
+    }
 
     /** @param \Closure(): ?string $localSpeech the model of the speech module of this host while it answers, else null */
     public function useLocalSpeech(\Closure $localSpeech): void {

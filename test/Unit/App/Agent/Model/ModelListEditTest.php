@@ -193,6 +193,18 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertStringContainsString('qwen/qwen3.8-27b', $refused['groq:qwen/qwen3.8-27b'] ?? '', 'a model of the catalog that writes text does not hear');
     }
 
+    /** spec: brief/internet.md#модели-речи-и-их-признаки — a model of speech is shown with what it can do, and who takes the stream */
+    public function testModelsOfSpeechAreShownWithTheirTraits(): void {
+        $this->editor->change($this->agentOwner, 'speech', 'set', ['openai:gpt-4o-transcribe-diarize', 'openai:gpt-live-transcribe']);
+        $this->editor->useSpeechStream(static fn(): string => 'openai:gpt-live-transcribe');
+        $shown = $this->editor->show();
+        self::assertStringContainsString('speech — MEDIA_SPEECH_MODELS: openai:gpt-4o-transcribe-diarize (file, speakers), openai:gpt-live-transcribe (stream)', $shown);
+        self::assertStringContainsString(sprintf(t('model.lists.speech_traits'), 'openai:gpt-live-transcribe'), $shown);
+
+        $this->editor->useSpeechStream(static fn(): ?string => null);
+        self::assertStringContainsString(sprintf(t('model.lists.speech_traits'), '—'), $this->editor->show());
+    }
+
     /** spec: brief/internet.md#сервис-whisper-без-настройки — an empty list of speech is not "no speech" while the module answers */
     public function testAnEmptySpeechListSaysTheWhisperModuleRecognisesSpeech(): void {
         $this->editor->useLocalSpeech(static fn(): string => 'custom:whisper/small');
@@ -200,7 +212,7 @@ final class ModelListEditTest extends AsyncTestCase {
 
         $line = $speech($this->editor->show());
         self::assertCount(1, $line);
-        self::assertStringContainsString(sprintf(t('model.lists.local_speech'), 'custom:whisper/small'), $line[0]);
+        self::assertStringContainsString(sprintf(t('model.lists.local_speech'), 'custom:whisper/small (file)'), $line[0]);
 
         $this->editor->useLocalSpeech(static fn(): ?string => null);
         self::assertSame(['speech — MEDIA_SPEECH_MODELS: —'], $speech($this->editor->show()), 'a module that does not answer is not named');
@@ -208,7 +220,7 @@ final class ModelListEditTest extends AsyncTestCase {
         $this->editor->useLocalSpeech(static fn(): string => 'custom:whisper/small');
         $this->settings->set($this->agentOwner, 'MEDIA_SPEECH_MODELS', 'openrouter:openai/whisper-1');
         $this->later();
-        self::assertSame(['speech — MEDIA_SPEECH_MODELS: openrouter:openai/whisper-1'], $speech($this->editor->show()), 'a list the owner filled comes first');
+        self::assertSame(['speech — MEDIA_SPEECH_MODELS: openrouter:openai/whisper-1 (file)'], $speech($this->editor->show()), 'a list the owner filled comes first');
     }
 
     /** spec: brief/network.md#принимающая-сторона — a model of a peer stands like a model of an MCP: by its kind */

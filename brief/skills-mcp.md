@@ -328,7 +328,7 @@ hermes; `authorized_keys` — отдельное правило уровня hig
 | **Встроенный скилл** | Поставка | Знание, нужное любой установке | `skills/<имя>` |
 | **Скилл** | Участник, агент | Знание под задачу | `.mercurius/skills/` |
 
-- `browser`, `media-video`, `media-docs`, `whisper`, `telegram-bot-api`, `claude-code` — сервисы. Почта и SSH —
+- `browser`, `media-video`, `media-docs`, `whisper`, `nemotron`, `telegram-bot-api`, `claude-code` — сервисы. Почта и SSH —
   [предустановленные MCP](#предустановленные-mcp-ssh-и-mail). `skill-creator`, `memory-file` — встроенные скиллы.
 - MCP работает в песочнице: проекты работают там же и запускают его скрипты или подключаются к нему. Отдельного
   контейнера для MCP нет. MCP, которому нужны системные пакеты или root, — это сервис.
@@ -905,6 +905,7 @@ hermes; `authorized_keys` — отдельное правило уровня hig
 | `mercurius-claude-code` | `services/claude-code` | `claude-code` | Claude по подписке владельца агента: официальный Claude Code как клиент одного вызова модели, провайдер `claude:` ([Claude по подписке](models.md#claude-по-подписке)); в разработке |
 | `mercurius-mcp-a2a` | `mcp/a2a` | — | [MCP для сети агентов](network.md#mcp-для-сети-агентов) |
 | `mercurius-whisper` | `services/whisper` | `whisper` | распознавание речи на своей машине (faster-whisper) с API, совместимым с OpenAI — своя модель речи `custom:whisper/<модель>` |
+| `mercurius-nemotron` | `services/nemotron` | `nemotron` | распознавание речи на своей машине по ходу речи (NVIDIA Nemotron 3.5 ASR Streaming, sherpa-onnx): поток диктовки и запись целиком — модель речи `nemotron:<модель>` |
 
 - **Песочница становится лёгкой:** PHP, Python, Node, Go без библиотек документов и ffmpeg (решение владельца: всё про
   документы — в `media-docs`); нужное агент ставит в песочницу сам.
@@ -915,6 +916,10 @@ hermes; `authorized_keys` — отдельное правило уровня hig
   названа, речь распознаётся им ([сервис whisper без настройки](internet.md#сервис-whisper-без-настройки)). В
   приложении — прямой вызов адреса внутри сети хоста экземпляра ([модели вложений](internet.md#модели-вложений)). Модель скачивается при первом
   запуске в `storage/whisper`. Как устроено, пределы и решения — в [`BRIEF.md` сервиса](../services/whisper/BRIEF.md).
+- Распознавание по ходу речи — сервис `mercurius-nemotron` (решение владельца агента 2026-12-15, профиль `nemotron`):
+  поток диктовки клиентского приложения и запись целиком. Хватает профиля и `NEMOTRON_TOKEN`
+  ([сервис nemotron без настройки](internet.md#сервис-nemotron-без-настройки)); модель скачивается при первом запуске
+  в `storage/nemotron`. Устройство — в [`BRIEF.md` сервиса](../services/nemotron/BRIEF.md).
 
 ### Как приложение видит сервисы
 

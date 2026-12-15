@@ -47,7 +47,7 @@ API.
    Telegram user id), one key of a model provider (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `MOONSHOT_API_KEY`, `KIMI_CODE_API_KEY` for the Kimi Code subscription, or a key of a provider of the Hermes list such as `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `ZAI_API_KEY`, `DASHSCOPE_API_KEY`, `GROQ_API_KEY`, `NVIDIA_API_KEY` — the full list is in `.env.example`), `POSTGRES_PASSWORD`, `SANDBOX_TOKEN`
    (`openssl rand -hex 24`). Every variable is explained in the file; most settings can be changed later in the dialog.
    Without `APP_URL` the bot uses long polling and needs no public address; with it — a webhook behind your proxy.
-3. `chmod 1777 storage/app storage/browser storage/whisper` — the containers write there as their own users. Then
+3. `chmod 1777 storage/app storage/browser storage/whisper storage/nemotron` — the containers write there as their own users. Then
    `docker compose up -d --build`. The app applies database migrations at start; `docker compose ps` shows `app`,
    `postgres` and `sandbox` as `healthy`.
 4. Write to your bot. `/start` lists the commands; `/doctor` checks the instance (keys, migrations, sandbox,
@@ -69,6 +69,7 @@ compose profile, off by default. Turn one on with its submodule, a profile in `C
 | [`mercurius-media-docs`](https://github.com/opencck/mercurius-media-docs) | `services/media-docs` | `media-docs` | `MEDIA_DOCS_TOKEN` | the text of office documents and PDF; new docx, xlsx, pptx |
 | [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`, `CLAUDE_CODE_UID`, `CLAUDE_CODE_GID` | Claude by the agent owner's subscription through the official Claude Code: models `claude:<model>`. Sign in with `/claude login` in the agent owner's private chat (or set `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`), then put the models into the category lists. Paid use beyond the plan is refused unless `CLAUDE_CODE_EXTRA_USAGE` allows it |
 | [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | speech to text on this host (faster-whisper); the profile and the token are enough: while the service answers and no speech model is named, speech is recognised by it |
+| [`mercurius-nemotron`](https://github.com/opencck/mercurius-nemotron) | `services/nemotron` | `nemotron` | `NEMOTRON_TOKEN` | speech to text on this host while it is spoken (NVIDIA Nemotron 3.5 ASR Streaming on the CPU); the profile and the token are enough: a dictation in the app appears as the person speaks, and while no speech model is named voice messages are recognised by it too |
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | a built-in skill: how the agent keeps a member's `MEMORY.md` within its limit |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | a built-in skill: the template of the summary written when a conversation is compacted |
 | [`mercurius-skill-creator`](https://github.com/opencck/mercurius-skill-creator) | `skills/skill-creator` | — | — | a built-in skill: how the agent creates and improves its skills (loaded at the start, no service) |
@@ -160,7 +161,7 @@ Delivery modules — the browser, media, mail and the local Bot API server — a
 | [`CLAUDE.md`](CLAUDE.md) | Working rules for development with Claude Code (in Russian) |
 | `bootstrap/index.php`, `src/`, `migrations/`, `test/` | The agent: entry point, code in opencck layers, database migrations, tests |
 | `bootstrap/sandbox.php`, `src/Sandbox/` | The sandbox executor |
-| `services/`, `mcp/` | Optional delivery modules, each in its own repository and compose profile: browser, media-video, media-docs, whisper, claude-code, telegram-bot-api; MCPs of the delivery: ssh, mail |
+| `services/`, `mcp/` | Optional delivery modules, each in its own repository and compose profile: browser, media-video, media-docs, whisper, nemotron, claude-code, telegram-bot-api; MCPs of the delivery: ssh, mail |
 | `clients/` | Programs for the user's machine: the machine client, the desktop client, the shared base of the client app; pinned releases |
 | `bin/` | Backup, restore, update and the health check |
 | `docs/`, `docs/notes/` | Knowledge base on building autonomous agents: articles and notes |

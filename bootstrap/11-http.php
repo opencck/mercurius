@@ -60,6 +60,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Settings\SettingsService $settingsService
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
  * @var ?string $openAiKey
+ * @var OpenCCK\App\Agent\Model\ModelListEditor $modelListEditor
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\App\Agent\Model\ModelLists $modelLists
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
@@ -247,6 +248,21 @@ if ($a2aServer !== null && $a2aServer->entrances() && \OpenCCK\App\Mcp\Http\McpO
     $logger->info('The entrance /mcp is on', ['url' => $mcpHttpUrl]);
 }
 
+// spec: brief/internet.md#модели-речи-и-их-признаки — the model that recognises a dictation while it is spoken: the one
+//      the owner named for it, else the first of the list of speech that takes a stream, else the module of this host
+$speechStreamModel = static function () use ($settingsService, $openAiKey, $mediaSettings): ?string {
+    $named = trim((string) $settingsService->current('MEDIA_SPEECH_STREAM_MODEL'));
+    foreach ([...($named === '' ? [] : [$named]), ...$mediaSettings->speechStreams()] as $ref) {
+        if ($openAiKey !== null && preg_match('~^openai:[A-Za-z0-9._-]{1,80}$~', $ref) === 1) {
+            return $ref;
+        }
+        if ($ref === $mediaSettings->localStream()) {
+            return $ref;
+        }
+    }
+    return null;
+};
+$modelListEditor->useSpeechStream($speechStreamModel);
 // spec: brief/agent-loop.md#знания-агента-о-себе — the prompt holds one line, the details come from self_info by topic
 if ($a2aServer !== null && $a2aServer->entrances()) {
     $selfBase = rtrim($a2aServer->self, '/');
@@ -287,12 +303,15 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         }
         return \Mercurius\I18n\t('self.tools') . "\n" . implode("\n", $lines);
     },
-    'modules' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($serviceModules, $sleepModels, $settingsService, $sleepAuto, $mediaSettings): string {
+    'modules' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($serviceModules, $sleepModels, $settingsService, $sleepAuto, $mediaSettings, $speechStreamModel): string {
         $states = $serviceModules->states();
-        $speech = $mediaSettings->localSpeech();
+        $speech = $mediaSettings->localUp(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER) ? $mediaSettings->localModels()[\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER] : null;
+        $spoken = $mediaSettings->localStream();
         return \Mercurius\I18n\t('self.modules') . "\n" . implode("\n", \OpenCCK\App\Service\ServiceReport::lines($states))
             // spec: brief/internet.md#сервис-whisper-без-настройки — what the running module gives, said at the call
             . ($speech === null ? '' : "\n" . sprintf(\Mercurius\I18n\t('self.modules.whisper'), $speech, implode(', ', $mediaSettings->models('speech'))))
+            // spec: brief/internet.md#сервис-nemotron-без-настройки — the same of the module that hears while one speaks
+            . ($spoken === null ? '' : "\n" . sprintf(\Mercurius\I18n\t('self.modules.nemotron'), $spoken, implode(', ', $mediaSettings->models('speech')), $speechStreamModel() ?? '—'))
             // spec: brief/memory.md#страж-потерь — sleep runs while a model is listed for it; the guard always
             . "\n" . ($sleepModels() === [] ? \Mercurius\I18n\t('self.modules.sleep_off') : sprintf(\Mercurius\I18n\t('self.modules.sleep_on'), implode(', ', $sleepModels()))
                 . ' ' . \Mercurius\I18n\t($settingsService->current('MEMORY_SLEEP_TRANSLATE') === '1' ? 'self.modules.sleep_translate_on' : 'self.modules.sleep_translate_off')
@@ -503,12 +522,20 @@ $appProtocol->useDictation(new \OpenCCK\App\Api\AppDictation(
 //      stream (MEDIA_SPEECH_STREAM_MODEL, openai:<model> by the key of OpenAI), through the models' route; its own pool,
 //      as a socket that became a websocket leaves the pool
 $speechStreamHttp = \OpenCCK\Infrastructure\Http\HttpClients::create($llmSettings->routeUri(), $logger);
+// spec: brief/internet.md#сервис-nemotron-без-настройки — the module of this host is reached directly, not by the models' route
+$speechStreamLocalHttp = \OpenCCK\Infrastructure\Http\HttpClients::create(null, $logger);
+$nemotronToken = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'NEMOTRON_TOKEN');
 $appProtocol->useSpeechStreams(new \OpenCCK\App\Api\AppSpeechStreams(
-    static function () use ($settingsService, $openAiKey): ?string {
-        $ref = trim((string) $settingsService->current('MEDIA_SPEECH_STREAM_MODEL'));
-        return $openAiKey !== null && preg_match('~^openai:[A-Za-z0-9._-]{1,80}$~', $ref) === 1 ? $ref : null;
-    },
-    static function (\OpenCCK\Domain\Entity\Member $m, string $ref) use ($speechStreamHttp, $openAiKey): \OpenCCK\Infrastructure\Media\SpeechStream {
+    $speechStreamModel,
+    static function (\OpenCCK\Domain\Entity\Member $m, string $ref) use ($speechStreamHttp, $speechStreamLocalHttp, $openAiKey, $nemotronToken): \OpenCCK\Infrastructure\Media\SpeechStream {
+        if (str_starts_with($ref, \OpenCCK\Infrastructure\Config\MediaSettings::NEMOTRON . ':')) {
+            return new \OpenCCK\Infrastructure\Media\NemotronSpeechStream(\OpenCCK\Infrastructure\Media\AmpSpeechSocket::open(
+                $speechStreamLocalHttp,
+                \OpenCCK\Infrastructure\Media\NemotronSpeechStream::url(\OpenCCK\Infrastructure\Config\MediaSettings::moduleUrl($_ENV, \OpenCCK\Infrastructure\Config\MediaSettings::NEMOTRON)),
+                ['Authorization' => 'Bearer ' . (string) $nemotronToken],
+                new \Amp\TimeoutCancellation(10),
+            ));
+        }
         $socket = \OpenCCK\Infrastructure\Media\AmpSpeechSocket::open(
             $speechStreamHttp,
             \OpenCCK\Infrastructure\Media\OpenAiSpeechStream::url(\OpenCCK\Infrastructure\Media\MediaModels::OPENAI),

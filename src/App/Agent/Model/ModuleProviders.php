@@ -19,7 +19,7 @@ final class ModuleProviders {
         if ($model === null) {
             return;
         }
-        $models = [new OfferedModel($model, 'speech', 'Whisper ' . $model, ['audio'], null, [], true, false, paid: 'none')];
+        $models = [new OfferedModel($model, 'speech', ucfirst($name) . ' ' . $model, ['audio'], null, [], true, false, paid: 'none')];
         if ($up) {
             $registry->add($name, ProviderRegistry::MODULE, 'module:' . $name, $about, $models);
             return;

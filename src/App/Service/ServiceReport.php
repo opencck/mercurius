@@ -26,6 +26,8 @@ final class ServiceReport {
         'antigravity' => 'ANTIGRAVITY_TOKEN',
         // spec: brief/internet.md#сервис-whisper-без-настройки — speech recognition on this host
         'whisper' => 'WHISPER_TOKEN',
+        // spec: brief/internet.md#сервис-nemotron-без-настройки — speech recognised while it is spoken, on this host
+        'nemotron' => 'NEMOTRON_TOKEN',
         // spec: brief/models.md#локальные-модели — local models of the owner, the provider llamacpp
         'llama' => 'LLAMA_TOKEN',
         // spec: brief/channels.md#здоровье-локального-сервера-bot-api — up while the bot answers through it

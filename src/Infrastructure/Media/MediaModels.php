@@ -92,7 +92,7 @@ final class MediaModels {
      * @return array{string, string, string, string}|string|null
      */
     private function provided(string $ref, string $kind): array|string|null {
-        if (preg_match('~^([a-z][a-z0-9_-]*):(.+)$~', $ref, $parts) !== 1 || in_array($parts[1], [ModelRef::OPENROUTER, 'custom', MediaSettings::WHISPER], true)
+        if (preg_match('~^([a-z][a-z0-9_-]*):(.+)$~', $ref, $parts) !== 1 || in_array($parts[1], [ModelRef::OPENROUTER, 'custom', ...array_keys(MediaSettings::MODULES)], true)
             || str_starts_with($ref, \OpenCCK\App\Mcp\McpModelProviders::PREFIX) || MediaSettings::peerRef($ref)) {
             return null;
         }
@@ -641,9 +641,12 @@ final class MediaModels {
      * @return array{string, string, ?string}|string
      */
     private function target(string $ref): array|string {
-        // spec: brief/internet.md#сервис-whisper-без-настройки — whisper:<model> is the model of the module at its address
-        if (str_starts_with($ref, MediaSettings::WHISPER . ':')) {
-            $ref = 'custom:' . MediaSettings::WHISPER . '/' . substr($ref, strlen(MediaSettings::WHISPER) + 1);
+        // spec: brief/internet.md#сервис-whisper-без-настройки — whisper:<model>, nemotron:<model> is the model of the
+        //      module at its address
+        foreach (array_keys(MediaSettings::MODULES) as $module) {
+            if (str_starts_with($ref, $module . ':')) {
+                $ref = 'custom:' . $module . '/' . substr($ref, strlen($module) + 1);
+            }
         }
         if (str_starts_with($ref, 'custom:')) {
             [$name, $model] = explode('/', substr($ref, 7), 2) + [1 => ''];

@@ -31,6 +31,10 @@ final class AmpSpeechSocket implements SpeechSocket {
         $this->connection->sendText($text);
     }
 
+    public function sendBinary(string $bytes): void {
+        $this->connection->sendBinary($bytes);
+    }
+
     public function receive(?Cancellation $cancellation = null): ?string {
         try {
             return $this->connection->receive($cancellation)?->buffer($cancellation, self::FRAME_MAX);

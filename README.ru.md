@@ -46,7 +46,7 @@ Telegram от [@BotFather](https://t.me/BotFather) и ключ OpenRouter или
    (ваш id в Telegram), один ключ провайдера моделей (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `MOONSHOT_API_KEY`, `KIMI_CODE_API_KEY` для подписки Kimi Code или ключ провайдера из списка Hermes, например `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `ZAI_API_KEY`, `DASHSCOPE_API_KEY`, `GROQ_API_KEY`, `NVIDIA_API_KEY` — полный список в `.env.example`), `POSTGRES_PASSWORD`, `SANDBOX_TOKEN`
    (`openssl rand -hex 24`). Каждая переменная описана в файле; большинство настроек потом меняются в диалоге. Без
    `APP_URL` бот работает через long polling и публичный адрес не нужен; с ним — через webhook за вашим прокси.
-3. `chmod 1777 storage/app storage/browser storage/whisper` — контейнеры пишут туда от своих пользователей. Затем
+3. `chmod 1777 storage/app storage/browser storage/whisper storage/nemotron` — контейнеры пишут туда от своих пользователей. Затем
    `docker compose up -d --build`. Миграции базы применяются при старте; `docker compose ps` показывает `app`,
    `postgres` и `sandbox` в состоянии `healthy`.
 4. Написать боту. `/start` показывает команды; `/doctor` проверяет установку (ключи, миграции, песочницу, сервисы,
@@ -68,6 +68,7 @@ Telegram от [@BotFather](https://t.me/BotFather) и ключ OpenRouter или
 | [`mercurius-media-docs`](https://github.com/opencck/mercurius-media-docs) | `services/media-docs` | `media-docs` | `MEDIA_DOCS_TOKEN` | текст офисных документов и PDF; новые docx, xlsx, pptx |
 | [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`, `CLAUDE_CODE_UID`, `CLAUDE_CODE_GID` | Claude по подписке владельца агента через официальный Claude Code: модели `claude:<модель>`. Вход — `/claude login` в личном чате владельца агента (или токен `claude setup-token` в `CLAUDE_CODE_OAUTH_TOKEN`), затем модели добавляются в списки категорий. Оплата сверх плана — отказ, пока её не разрешит `CLAUDE_CODE_EXTRA_USAGE` |
 | [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | распознавание речи на своей машине (faster-whisper); хватает профиля и токена: пока сервис отвечает, а модель речи не названа, речь распознаётся им |
+| [`mercurius-nemotron`](https://github.com/opencck/mercurius-nemotron) | `services/nemotron` | `nemotron` | `NEMOTRON_TOKEN` | распознавание речи на своей машине по ходу речи (NVIDIA Nemotron 3.5 ASR Streaming на процессоре); хватает профиля и токена: диктовка в приложении появляется, пока человек говорит, а пока модель речи не названа, им распознаются и голосовые |
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | встроенный скилл: как агент держит `MEMORY.md` участника в пределе |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | встроенный скилл: шаблон резюме при сжатии беседы |
 | [`mercurius-skill-creator`](https://github.com/opencck/mercurius-skill-creator) | `skills/skill-creator` | — | — | встроенный скилл: как агент создаёт и дорабатывает свои скиллы (грузится при старте, без сервиса) |
@@ -159,7 +160,7 @@ PHP 8.2+, AMPHP v3 / Revolt, [`opencck/server`](https://github.com/opencck), Pos
 | [`CLAUDE.md`](CLAUDE.md) | Правила работы над проектом с Claude Code |
 | `bootstrap/index.php`, `src/`, `migrations/`, `test/` | Агент: точка входа, код по слоям opencck, миграции базы, тесты |
 | `bootstrap/sandbox.php`, `src/Sandbox/` | Исполнитель песочницы |
-| `services/`, `mcp/` | Необязательные модули поставки, каждый в своём репозитории и профиле compose: browser, media-video, media-docs, whisper, claude-code, telegram-bot-api; MCP из поставки: ssh, mail |
+| `services/`, `mcp/` | Необязательные модули поставки, каждый в своём репозитории и профиле compose: browser, media-video, media-docs, whisper, nemotron, claude-code, telegram-bot-api; MCP из поставки: ssh, mail |
 | `clients/` | Программы для машины пользователя: клиент машины, клиент для рабочего стола, общая основа клиентского приложения; закреплённые выпуски |
 | `bin/` | Резервная копия, восстановление, обновление и проверка экземпляра |
 | `docs/`, `docs/notes/` | База знаний о построении автономных агентов: статьи и конспекты |

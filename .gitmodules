@@ -183,3 +183,6 @@
 	path = services/web
 	url = https://github.com/opencck/mercurius-web.git
 	branch = master
+[submodule "services/nemotron"]
+	path = services/nemotron
+	url = https://github.com/opencck/mercurius-nemotron.git

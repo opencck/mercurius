@@ -131,8 +131,12 @@ if ($telegram->apiUrl !== null) {
 $serviceModules->add(\OpenCCK\Infrastructure\Media\VideoService::MODULE, \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_URL') ?? 'http://media-video:8091', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_TOKEN'));
 $serviceModules->add(\OpenCCK\Infrastructure\Media\DocsService::MODULE, \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_DOCS_URL') ?? 'http://media-docs:8092', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_DOCS_TOKEN'));
 // spec: brief/internet.md#сервис-whisper-без-настройки — speech recognition on this host: used while it answers
-$whisperToken = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WHISPER_TOKEN');
-$serviceModules->add(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER, \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WHISPER_URL') ?? 'http://whisper:8000', $whisperToken);
+// spec: brief/internet.md#сервис-nemotron-без-настройки — and speech recognised while it is spoken
+$speechModuleTokens = [];
+foreach (array_keys(\OpenCCK\Infrastructure\Config\MediaSettings::MODULES) as $speechModule) {
+    $speechModuleTokens[$speechModule] = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, strtoupper($speechModule) . '_TOKEN');
+    $serviceModules->add($speechModule, \OpenCCK\Infrastructure\Config\MediaSettings::moduleUrl($_ENV, $speechModule), $speechModuleTokens[$speechModule]);
+}
 // spec: brief/models.md#локальные-модели — local models of the owner: /health of llama-server is 200 once the model is loaded
 $serviceModules->add('llama', rtrim((string) preg_replace('~/v1/?$~', '', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'LLAMA_URL') ?? 'http://llama:8080'), '/'), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'LLAMA_TOKEN'));
 // spec: brief/models.md#сервис-claude-code-и-шлюз-допуска — the module of the Claude subscription: its health is the health of the CLI
@@ -228,12 +232,14 @@ $requestTool = new \OpenCCK\App\Agent\Tool\Agents\RequestToolTool($tools, $polic
 $tools->register($requestTool);
 // spec: brief/internet.md#как-влияют-пользователи — the owner's media models and principles, each member's own way with files
 $mediaSettings = \OpenCCK\Infrastructure\Config\MediaSettings::fromEnv($_ENV);
-$mediaSettings->useLocal(static fn(): bool => $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER));
+$mediaSettings->useLocal(static fn(string $module): bool => $serviceModules->up($module));
 $modelListEditor->useLocalSpeech($mediaSettings->localSpeech(...));
 // spec: brief/internet.md#сервис-whisper-без-настройки — the module is a provider of its model while it answers: seen in
 //       the list of providers and given to peers like any model
 $syncModuleProviders = static function () use ($providerRegistry, $mediaSettings, $serviceModules): void {
-    \OpenCCK\App\Agent\Model\ModuleProviders::sync($providerRegistry, \OpenCCK\Infrastructure\Config\MediaSettings::WHISPER, $mediaSettings->localModel(), $serviceModules->up(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER), \Mercurius\I18n\t('model.registry.whisper_about'));
+    foreach ($mediaSettings->localModels() as $module => $model) {
+        \OpenCCK\App\Agent\Model\ModuleProviders::sync($providerRegistry, $module, $model, $serviceModules->up($module), \Mercurius\I18n\t('model.registry.' . $module . '_about'));
+    }
 };
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(5, $syncModuleProviders));
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(15, $syncModuleProviders));
@@ -312,11 +318,11 @@ $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
     $openRouterKey,
     $openAiKey,
     $mediaSettings,
-    static function (string $name) use ($vault, $agentOwnerDirectory, $whisperToken): ?string {
+    static function (string $name) use ($vault, $agentOwnerDirectory, $speechModuleTokens): ?string {
         $agentOwner = $agentOwnerDirectory->member();
         $secret = $agentOwner === null ? null : $vault->reveal('media-endpoint-' . $name, $agentOwner);
         // the module of this installation is asked with its own token from .env; a secret the owner stored comes first
-        return $secret ?? ($name === \OpenCCK\Infrastructure\Config\MediaSettings::WHISPER ? $whisperToken : null);
+        return $secret ?? ($speechModuleTokens[$name] ?? null);
     },
     $llmCalls,
     $logger,
