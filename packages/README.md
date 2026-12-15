@@ -41,7 +41,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 | Модуль | Каталог | Коммит | Проверено | Профиль | Назначение |
 |--------|---------|--------|-----------|---------|------------|
-| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `6a07dd2` | 2026-12-15 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA (работа без сети), Telegram Mini App без скрипта Telegram, вход через Telegram; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
+| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `d5f9540` | 2026-12-16 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA (работа без сети), Telegram Mini App без скрипта Telegram, вход через Telegram; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
 | [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `839b8ad` | 2026-12-09 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `5631856` | 2026-12-09 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
 | [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `acd5b43` | 2026-12-09 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
@@ -79,6 +79,7 @@ compose, по умолчанию выключен ([Модули: сервисы
   README говорят, что запись не пишут руками.
 - `mercurius-ui` `3e7d86a` → `20a7647`: текст команды `/gemini` с ключом не остаётся в черновиках и истории ввода
   на устройстве. В клиент для рабочего стола правка попадёт со следующим выпуском.
+- `mercurius-web` `6a07dd2` → `d5f9540`: веб-приложение берёт `mercurius-ui` `20a7647`.
 - В ядре: [Подключение установленного MCP](../brief/skills-mcp.md#подключение-установленного-mcp),
   [Недостающий секрет и кнопка карточки](../brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки),
   [Команда /gemini](../brief/models.md#команда-gemini).
