@@ -57,6 +57,8 @@ final class DoorSettings {
         // spec: brief/internet.md#сброс-профиля-браузера-и-маршруты-выхода — every path has its own route: a command in the
         //      sandbox without the door shows the direct address of the server, not the one of VLESS
         $routes = sprintf(t('self.proxy.routes'), self::routeName(self::modelsRoute($env)), self::routeName(self::browserRoute($env)), self::routeName(self::telegramRoute($env)))
+            // spec: brief/agent-loop.md#dns-при-vless — what the DNS of this server sees with VLESS on
+            . (self::modelsRoute($env) === 'vless' ? "\n" . t('self.proxy.vless_dns') : '')
             . "\n" . t('self.proxy.direct_address') . "\n\n";
         if (!self::open($env)) {
             return $routes . t('self.proxy.off');

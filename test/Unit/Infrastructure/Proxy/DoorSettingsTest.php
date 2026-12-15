@@ -66,6 +66,9 @@ final class DoorSettingsTest extends TestCase {
         $none = DoorSettings::about([]);
         self::assertStringContainsString(sprintf(t('self.proxy.routes'), t('self.proxy.route.direct'), t('self.proxy.route.direct'), t('self.proxy.route.direct')), $none);
         self::assertStringContainsString(t('self.proxy.off'), $none);
+        self::assertStringNotContainsString(t('self.proxy.vless_dns'), $none, 'without VLESS nothing to say of its DNS');
+        // spec: brief/agent-loop.md#dns-при-vless — with VLESS the help says what the DNS of the server sees
+        self::assertStringContainsString(t('self.proxy.vless_dns'), $vless);
     }
 
     public function testTheDoorIsOpenWithVlessOrAProxy(): void {

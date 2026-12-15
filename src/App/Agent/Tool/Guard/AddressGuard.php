@@ -88,6 +88,24 @@ final class AddressGuard {
     }
 
     /**
+     * What can be checked of a host without resolving it, for a route that resolves on its far side: an internal literal
+     * address and a name without a dot are refused; the host the owner allowed passes.
+     *
+     * spec: brief/agent-loop.md#прокси-по-умолчанию
+     *
+     * @throws AddressRefused
+     */
+    public function checkName(string $host): void {
+        $host = self::normal($host);
+        if ($this->permitted !== null && $host === $this->permitted) {
+            return;
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false ? self::isBlockedIp($host) : !str_contains(rtrim($host, '.'), '.')) {
+            throw new AddressRefused(sprintf(t('tool.address_guard.adres_vnutrenniy_takie_zaprosy_zapresche'), $host));
+        }
+    }
+
+    /**
      * Addresses to connect to; every one of them is checked.
      *
      * @return non-empty-list<string>

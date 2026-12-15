@@ -78,6 +78,8 @@ final class MediaModels {
         private readonly ?Closure $providerAccess = null,
         /** of the agent: a provider is told which client calls it */
         private readonly string $version = 'dev',
+        /** links in the answers of providers (a picture by its address): through the route of the models; null — directly, checked */
+        private readonly ?HttpClient $linkHttp = null,
     ) {}
 
     /**
@@ -363,7 +365,8 @@ final class MediaModels {
         } else {
             [$provider, $model, $base, $key] = $provided;
             // a link of a picture comes from the answer of a provider: fetched with no redirects and to no inner address
-            $links = \OpenCCK\Infrastructure\Http\HttpClients::guarded(new \OpenCCK\App\Agent\Tool\Guard\AddressGuard());
+            // spec: brief/agent-loop.md#прокси-по-умолчанию — through the route of the models when it is VLESS: no local DNS
+            $links = $this->linkHttp ?? \OpenCCK\Infrastructure\Http\HttpClients::guarded(new \OpenCCK\App\Agent\Tool\Guard\AddressGuard());
             $make = MediaApis::imageForm($provider) === MediaApis::FORM_NVIDIA
                 // spec: brief/models.md#провайдер-nvidia — every model has an address of its own and a form of its own
                 ? fn(): \Mercurius\Llm\ImageResult => (new \Mercurius\Llm\Nvidia\ImagesClient($this->clientFor($base), $key, $this->version))

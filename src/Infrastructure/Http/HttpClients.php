@@ -38,4 +38,22 @@ final class HttpClients {
             ->retry(0)
             ->build();
     }
+
+    /**
+     * A client for addresses that come from outside (a link in the answer of a provider): through the route when one is
+     * set — the name is resolved on its far side and only checked by name here (NamedRouteConnector) — and directly
+     * with the local check of every address otherwise. Redirects are the caller's.
+     *
+     * spec: brief/agent-loop.md#прокси-по-умолчанию — при VLESS имя резолвит сервер VLESS
+     */
+    public static function guardedRoute(#[SensitiveParameter] ?string $routeUri, AddressGuard $guard, ?LoggerInterface $logger = null): HttpClient {
+        if ($routeUri === null || trim($routeUri) === '') {
+            return self::guarded($guard);
+        }
+        return (new HttpClientBuilder())
+            ->usingPool(new UnlimitedConnectionPool(new DefaultConnectionFactory(new NamedRouteConnector(RouteFactory::fromUri($routeUri, $logger), $guard))))
+            ->followRedirects(0)
+            ->retry(0)
+            ->build();
+    }
 }

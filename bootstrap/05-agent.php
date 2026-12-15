@@ -324,6 +324,8 @@ $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
         return $key === null || $base === null ? null : ['base' => $base, 'key' => $key];
     },
     version: $version,
+    // spec: brief/agent-loop.md#прокси-по-умолчанию — a link in the answer of a provider goes by the route of the models
+    linkHttp: HttpClients::guardedRoute($llmSettings->routeUri(), new \OpenCCK\App\Agent\Tool\Guard\AddressGuard(), $logger),
 );
 // spec: brief/operations.md#расход-что-знает-агент — a picture a run looked at counts in the tokens of that run
 $mediaModels->useRuns($runs);
