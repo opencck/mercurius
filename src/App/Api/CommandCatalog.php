@@ -72,6 +72,7 @@ final class CommandCatalog {
         'claude' => [true, '[command]'],
         'codex' => [true, '[command]'],
         'copilot' => [true, '[command]'],
+        'gemini' => [true, '[key]'],
         'grok' => [true, '[command]'],
         'kilo' => [true, '[command]'],
         'kimi' => [true, '[command]'],

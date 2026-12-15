@@ -84,6 +84,42 @@ final class ChatServiceTest extends AsyncTestCase {
         self::assertCount(1, $stack->messenger->deleted, 'the message with the code leaves the chat');
     }
 
+    /** spec: brief/models.md#команда-gemini — the key leaves the chat and never reaches the model or the history */
+    public function testAGeminiKeyIsTakenFromTheAgentOwnerInAPrivateChatAndLeavesTheChat(): void {
+        $key = 'AQ.test-key-0123456789abcdefghij';
+        $stack = new AgentStack();
+        $stack->say('/gemini ' . $key);
+        $stack->scheduler->awaitIdle();
+        self::assertSame([], $stack->llm->requests, 'a key never reaches the model, also where the command is not set up');
+        self::assertCount(1, $stack->messenger->deleted);
+
+        /** @var \ArrayObject<int, string> $taken */
+        $taken = new \ArrayObject();
+        $stack->chat->useGemini(new \OpenCCK\App\Service\GeminiCommands(
+            static fn(string $k): int => 3,
+            static function (\OpenCCK\Domain\Entity\Member $by, string $k) use ($taken): void {
+                $taken->append($by->id . ':' . $k);
+            },
+            static fn(\OpenCCK\Domain\Entity\Member $by, string $k): null => null,
+            null,
+            static fn(): array => ['connected' => false, 'stored' => false, 'mcp' => null],
+        ));
+        $agentOwner = $stack->members->findByMessengerAccount('telegram', '42');
+        self::assertNotNull($agentOwner);
+
+        $stack->chat->handle(new \Mercurius\Messenger\IncomingMessage('telegram', '-100500', '42', 'owner', 'Owner', '/gemini ' . $key, '7', null, false, new \DateTimeImmutable(), '7'));
+        self::assertSame([], $taken->getArrayCopy(), 'not in a group');
+        self::assertCount(2, $stack->messenger->deleted, 'and the key leaves the group too');
+
+        $stack->say('/gemini ' . $key);
+        $stack->scheduler->awaitIdle();
+        self::assertSame([$agentOwner->id . ':' . $key], $taken->getArrayCopy());
+        self::assertSame([], $stack->llm->requests);
+        foreach ($stack->messenger->texts('send') as $text) {
+            self::assertStringNotContainsString($key, $text);
+        }
+    }
+
     public function testACodeOnTheNextLineOrAfterATabStaysWithTheCommand(): void {
         foreach (["/claude code\nsecret-sign-in-code", "/claude\tcode secret-sign-in-code", "/claude@SomeBot code secret-sign-in-code", "/new\n/claude code\n  secret-sign-in-code"] as $text) {
             $stack = new AgentStack();

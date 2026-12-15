@@ -128,6 +128,11 @@ final class Vault {
         return $this->secrets->ofAgent();
     }
 
+    /** Whether the agent's layer keeps this name. */
+    public function agentHas(string $name): bool {
+        return $this->secrets->findAgent($name) !== null;
+    }
+
     public function removeAgent(string $name): bool {
         return $this->secrets->deleteAgent($name);
     }

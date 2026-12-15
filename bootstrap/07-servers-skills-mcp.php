@@ -334,6 +334,7 @@ if ($sandbox !== null) {
 //       minute and at once after a write; an entry works only while its hash is the approved one
 $mcpFiles = null;
 $mcpCards = null;
+$mcpConnect = null;
 if ($sandbox !== null) {
     // the card of an entry needs the files to approve by; the files send cards: the holder is filled just below
     /** @var \ArrayObject<string, \OpenCCK\App\Mcp\McpEntryCards> $mcpCardsHolder */
@@ -367,6 +368,17 @@ if ($sandbox !== null) {
         $mcpFiles,
         $mcpSecrets,
         static fn(\Mercurius\Messenger\IncomingCallback $press): ?Member => $members->findByMessengerAccount($messenger->name(), $press->userId),
+        // spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки — a secret taken on a card wakes the connections
+        //       that waited for it, in the background: the press does not wait for a server to start
+        static function (string $name) use ($mcpManager, $logger): void {
+            \Amp\async(static function () use ($mcpManager, $logger, $name): void {
+                try {
+                    $mcpManager->secretSaved($name);
+                } catch (\Throwable $e) {
+                    $logger->warning('MCP connections were not woken after a secret was taken on a card', ['error' => $e::class]);
+                }
+            });
+        },
     );
     $mcpCardsHolder['cards'] = $mcpCards;
     // spec: brief/skills-mcp.md#установка-и-обновление — sources, the agent's plan, steps by the install's own user, a
@@ -389,11 +401,16 @@ if ($sandbox !== null) {
     $mcpInstaller->useAccept(static function (string $context, \OpenCCK\App\Mcp\McpEntry $entry, Member $by) use ($mcpFiles): void {
         $mcpFiles->accept($context, $entry, $by);
     });
+    // spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки — an install refused for a secret says which layer to fill
+    $mcpInstaller->useHints($mcpSecrets->hint(...));
+    // spec: brief/skills-mcp.md#подключение-установленного-mcp — an installed MCP is connected by its own entry
+    $mcpConnect = new \OpenCCK\App\Mcp\McpConnect($mcpInstaller->connect(...), $mcpFiles, $mcpSecrets);
     $tools->register(new \OpenCCK\App\Mcp\McpInstallTool($mcpInstaller, $sandbox));
     // spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — the agent writes an entry, its card approves it
     $mcpManageTool = new \OpenCCK\App\Mcp\McpManageTool($mcpInstaller);
     $mcpManageTool->useConnections($mcpServers);
     $mcpManageTool->useEntries(static fn(string $context, string $name, array $entry, Member $sender): array => $mcpFiles->request($context, $name, $entry, $sender));
+    $mcpManageTool->useConnect(static fn(string $context, string $name, Member $sender): array => $mcpConnect->connect($context, $name, $sender, false));
     $mcpManageTool->useEntryRemoval(static fn(string $context, string $name, Member $sender): array => $mcpFiles->dismiss($context, $name, $sender));
     $tools->register($mcpManageTool);
     // the tools of an entry that runs installed code get the classes its approver set (a tool not in the set is

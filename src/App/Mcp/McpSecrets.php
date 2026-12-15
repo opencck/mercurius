@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace OpenCCK\App\Mcp;
 
 use Closure;
+use DomainException;
 use OpenCCK\App\Vault\Vault;
+use OpenCCK\Domain\Agent\WorkContext;
+use OpenCCK\Domain\Entity\Member;
+
+use function Mercurius\I18n\t;
 
 /**
  * The secrets of an entry, from the layers of its context: in a project — the project, its owner, the agent; in a
@@ -49,6 +54,78 @@ final class McpSecrets {
     public function outside(string $name, string $context): ?string {
         [, $projectOwner, $withProjectOwner, $withAgent] = $this->layersOf($context);
         return $this->vault->layered($name, null, $projectOwner, $withProjectOwner, $withAgent)[0] ?? null;
+    }
+
+    /**
+     * What to do about names a context has no value for: which layer the context reads, the command that fills it,
+     * and where the person already keeps the name — a layer this context does not read. No value leaves.
+     *
+     * spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки
+     *
+     * @param list<string> $missing
+     */
+    public function hint(array $missing, string $context, ?Member $who): string {
+        $first = $missing[0] ?? '';
+        $lines = [sprintf(t('mcp.secrets.missing'), implode(', ', $missing), $context)];
+        $lines[] = match (true) {
+            $context === WorkContext::GLOBAL => sprintf(t('mcp.secrets.set_shared'), $first),
+            preg_match('~^project:(\d+)$~', $context, $m) === 1 => sprintf(t('mcp.secrets.set_project'), $m[1]),
+            default => sprintf(t('mcp.secrets.set_member'), $first),
+        };
+        if ($who === null) {
+            return implode(' ', $lines);
+        }
+        foreach ($missing as $name) {
+            if ($this->adoptable($name, $context, $who)) {
+                $lines[] = sprintf(t('mcp.secrets.elsewhere_personal'), $name);
+            } elseif ($context !== WorkContext::GLOBAL && $who->isAgentOwner() && $this->vault->agentHas($name)) {
+                $lines[] = sprintf(t('mcp.secrets.elsewhere_agent'), $name);
+            }
+        }
+        return implode(' ', $lines);
+    }
+
+    /**
+     * Whether the person may give their own secret of this name to the context: the secret is theirs, and the layer
+     * of the context is theirs to fill — the agent's for an owner of the agent, a project's for its owner.
+     */
+    public function adoptable(string $name, string $context, Member $who): bool {
+        if ($this->vault->authorOf($name) !== $who->id) {
+            return false;
+        }
+        if ($context === WorkContext::GLOBAL) {
+            return $who->isAgentOwner();
+        }
+        return preg_match('~^project:(\d+)$~', $context, $m) === 1
+            && (($this->projectOwner)((int) $m[1]) === $who->id || ($who->isAgentOwner() && ($this->projectOwner)((int) $m[1]) !== null));
+    }
+
+    /**
+     * Gives the person's own secret to the context that misses it: a copy becomes a secret of the agent (the owners'
+     * context) or a secret of the project with no site — the entries of the project get it, no request to a site does.
+     *
+     * spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки
+     *
+     * @return bool false — not theirs to give, or not this context's to take
+     */
+    public function adopt(string $name, string $context, Member $who): bool {
+        if (!$this->adoptable($name, $context, $who)) {
+            return false;
+        }
+        $value = $this->vault->reveal($name, $who);
+        if ($value === null) {
+            return false;
+        }
+        try {
+            if ($context === WorkContext::GLOBAL) {
+                $this->vault->putAgent($name, $value, $who);
+            } else {
+                $this->vault->putProject((int) substr($context, strlen('project:')), $name, '', $value, $who);
+            }
+        } catch (DomainException) {
+            return false;
+        }
+        return true;
     }
 
     /** @return array{?int, int, bool, bool} the project, the owner of the context, and whether the owner's and the agent's layers count */

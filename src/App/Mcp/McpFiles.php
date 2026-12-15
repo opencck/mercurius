@@ -399,7 +399,7 @@ final class McpFiles {
      * @param array<array-key, mixed> $raw the entry: command, args, env with {SECRET} names, or url and headers
      * @return array{bool, string} whether it was written, and what happened, for the model
      */
-    public function request(string $context, string $name, array $raw, Member $sender): array {
+    public function request(string $context, string $name, array $raw, Member $sender, bool $ask = true): array {
         if (!$this->mayWrite($context, $sender)) {
             return [false, t('service.mcp_commands.not_yours')];
         }
@@ -417,11 +417,18 @@ final class McpFiles {
             return [false, $problem];
         }
         try {
-            $this->put($context, $entry);
+            // not asked about: the caller approves it at once, so no card goes out
+            $this->put($context, $entry, $ask);
         } catch (InvalidArgumentException $e) {
             return [false, $e->getMessage()];
         }
         return [true, sprintf(t('mcp.files.entry_written'), $name, $context)];
+    }
+
+    /** Whether this very entry of the context is the approved one. */
+    public function approved(string $context, McpEntry $entry): bool {
+        $hash = $this->servers->find($context, $entry->name)?->approvedHash;
+        return $hash !== null && hash_equals($hash, $entry->hash());
     }
 
     /** A member writes into their own file, a project owner into the project's, an owner of the agent into any. */

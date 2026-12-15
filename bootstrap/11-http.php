@@ -351,7 +351,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         $effort = $meta === null ? '' : "\n\n" . $effortCommands->summary($c->member, $meta);
         // spec: brief/models.md#провайдеры-по-списку-hermes — the names, the billing, what is not connectable yet
         // spec: brief/models.md#провайдер-nvidia — its names, its limit and the terms the agent owner has to know
-        return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . \Mercurius\I18n\t('self.models.nvidia') . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
+        return \Mercurius\I18n\t('self.models') . "\n\n" . \Mercurius\I18n\t('self.models.hermes') . "\n\n" . \Mercurius\I18n\t('self.models.nvidia') . "\n\n" . \Mercurius\I18n\t('self.models.gemini_key') . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.now'), "\n- " . implode("\n- ", $parts)) . $effort . \Mercurius\I18n\t('self.models.peers');
     },
     // spec: brief/skills-mcp.md#ящики-участников-и-проектов — how a mailbox is connected and who confirms sending; whether
@@ -385,12 +385,12 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'secrets' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($vault, $secretInheritance): string {
         $context = $c->policy->mcpContext ?? \OpenCCK\Domain\Agent\WorkContext::member($c->member->id);
         if (preg_match('~^project:(\d+)$~', $context, $m) !== 1) {
-            return \Mercurius\I18n\t('self.secrets');
+            return \Mercurius\I18n\t('self.secrets') . "\n\n" . \Mercurius\I18n\t('self.secrets.mcp');
         }
         $names = array_map(static fn(array $s): string => $s['name'], $vault->projectNames((int) $m[1]));
         $now = $secretInheritance->of($context);
         $word = static fn(bool $on): string => \Mercurius\I18n\t($on ? 'service.server_commands.inherit_on_word' : 'service.server_commands.inherit_off_word');
-        return \Mercurius\I18n\t('self.secrets') . "\n\n" . sprintf(\Mercurius\I18n\t('self.secrets_here'), $names === [] ? '—' : implode(', ', $names), $word($now['projectOwner']), $word($now['agent']));
+        return \Mercurius\I18n\t('self.secrets') . "\n\n" . \Mercurius\I18n\t('self.secrets.mcp') . "\n\n" . sprintf(\Mercurius\I18n\t('self.secrets_here'), $names === [] ? '—' : implode(', ', $names), $word($now['projectOwner']), $word($now['agent']));
     },
     // spec: brief/connections.md#наблюдаемость-машин — whether machines can connect and the machines of the caller's context
     'machines' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => (new \OpenCCK\App\Agent\Tool\Self\MachinesTopic($machineRepository, $machineHub, $machinesOff))->text($c),
@@ -407,7 +407,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
             $tools = count($mcpManager->tools($server->key()));
             $lines[] = '- ' . $server->name . ': ' . \Mercurius\I18n\t('service.mcp_commands.state.' . $server->status) . ($tools > 0 ? ', ' . $tools : '') . ($server->note === '' ? '' : ' (' . mb_substr($server->note, 0, 160) . ')');
         }
-        return sprintf(\Mercurius\I18n\t('self.mcp'), $context) . "\n" . ($lines === [] ? \Mercurius\I18n\t('self.mcp.none') : implode("\n", $lines));
+        return \Mercurius\I18n\t('self.mcp.connect') . "\n\n" . sprintf(\Mercurius\I18n\t('self.mcp'), $context) . "\n" . ($lines === [] ? \Mercurius\I18n\t('self.mcp.none') : implode("\n", $lines));
     },
 ]));
 // spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить — what the one the agent talks to lacks and how it could come

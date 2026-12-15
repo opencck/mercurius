@@ -104,6 +104,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Mcp\McpFiles|null $mcpFiles
+ * @var OpenCCK\App\Mcp\McpConnect|null $mcpConnect
  * @var OpenCCK\App\Mcp\McpManager $mcpManager
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
  * @var OpenCCK\Infrastructure\Media\MediaModels $mediaModels
@@ -282,7 +283,7 @@ $chat = new ChatService(
     new ProjectCommands($projectRepository),
     $serverCommands = new ServerCommands($vault, $sshEntries, $commandAudit, $sshHostKeys),
     new SkillCommands($skillLibrary, static fn(string $messenger, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($messenger, $chatId, $thread), $skillImporter, $checkpoints),
-    new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
+    $mcpCommands = new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
     new JobCommands($jobRepository, $scheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
     new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...), static fn(): array => ['off' => $machinesOff, 'online' => count($machineHub->onlineMachineIds()), 'live' => count(array_filter($machineRepository->live(), static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->type === \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE))]),
@@ -460,6 +461,33 @@ if ($antigravitySubscription !== null) {
         static fn() => $modelCatalogModule->reload(\OpenCCK\Domain\Agent\ModelRef::ANTIGRAVITY),
     ));
 }
+// spec: brief/models.md#команда-gemini — /gemini: a key of Google AI Studio checked with Google, kept as the setting of
+//       the provider and as the secret of the agent, the MCP of media connected in the shared context
+$chat->useGemini(new \OpenCCK\App\Service\GeminiCommands(
+    static fn(string $key): int => count((new \Mercurius\Llm\ModelCatalog\GeminiCatalog($modelHttp, $key, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp)))->fetch(new \Amp\TimeoutCancellation(30))),
+    static fn(Member $by, string $key): string => $settingsService->set($by, 'GEMINI_API_KEY', $key),
+    static function (Member $by, string $key) use ($vault, $mcpManager, $logger): void {
+        $vault->putAgent('GEMINI_API_KEY', $key, $by);
+        \Amp\async(static function () use ($mcpManager, $logger): void {
+            try {
+                $mcpManager->secretSaved('GEMINI_API_KEY');
+            } catch (\Throwable $e) {
+                $logger->warning('MCP connections were not woken after the Gemini key was saved', ['error' => $e::class]);
+            }
+        });
+    },
+    $mcpConnect === null ? null : static fn(Member $by): string => $mcpConnect->connect(\OpenCCK\Domain\Agent\WorkContext::GLOBAL, 'gemini-api', $by, true)[1],
+    static function () use ($llmSettings, $settingsService, $mcpServers): array {
+        $mcp = $mcpServers->find(\OpenCCK\Domain\Agent\WorkContext::GLOBAL, 'gemini-api');
+        /** @var mixed $kept .env with the stored settings over it: a key kept in the chat is there before the restart that reads it */
+        $kept = $settingsService->overlay()['GEMINI_API_KEY'] ?? null;
+        return [
+            'connected' => $llmSettings->geminiKey() !== null,
+            'stored' => is_string($kept) && $kept !== '',
+            'mcp' => $mcp === null ? null : $mcp->status . (trim($mcp->note) === '' ? '' : ' — ' . mb_substr(trim($mcp->note), 0, 300)),
+        ];
+    },
+));
 // spec: brief/models.md#подписка-kimi-code-условия-и-лимиты — /kimi: the state and the quota of the Kimi Code subscription
 $kimiKey = $llmSettings->key(\OpenCCK\Domain\Agent\ModelRef::KIMI);
 $chat->useKimi(new \OpenCCK\App\Service\KimiCommands(
@@ -536,6 +564,10 @@ $chat->useAgentOwnership($agentOwnership);
 $chat->useRoles($roleCatalog);
 // spec: brief/members.md#секреты-проекта — "/secret <project>: …" keeps a secret of a project
 $serverCommands->useProjects($projectRepository);
+// spec: brief/skills-mcp.md#подключение-установленного-mcp — /mcp connect <name>: the entry is the install's own
+if ($mcpConnect !== null) {
+    $mcpCommands->useConnect($mcpConnect->connect(...));
+}
 // spec: brief/skills-mcp.md#подстановка-секретов — a saved secret wakes the MCP connections that waited for it, in the
 //       background: the answer to /secret does not wait for a server to start
 $serverCommands->useSecretSaved(static function (string $name) use ($mcpManager, $logger): void {

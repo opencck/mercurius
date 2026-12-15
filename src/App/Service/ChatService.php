@@ -186,6 +186,13 @@ final class ChatService implements MessageHandler {
         $this->minimax = $minimax;
     }
 
+    private ?GeminiCommands $gemini = null;
+
+    /** spec: brief/models.md#команда-gemini — /gemini: the models of Google by a key of Google AI Studio */
+    public function useGemini(GeminiCommands $gemini): void {
+        $this->gemini = $gemini;
+    }
+
     /** spec: brief/models.md#github-copilot — /copilot: the owner's GitHub Copilot */
     public function useCopilot(CopilotCommands $copilot): void {
         $this->copilot = $copilot;
@@ -724,6 +731,24 @@ final class ChatService implements MessageHandler {
         if ($this->kimi !== null && ($command === '/kimi' || str_starts_with($command, '/kimi@'))) {
             $argument = (preg_split('~\s~u', $text, 2) ?: [])[1] ?? '';
             $this->reply($message, $member->isAgentOwner() ? $this->kimi->handle($argument) : t(self::AGENT_OWNER_ONLY));
+            return;
+        }
+        if ($command === '/gemini' || str_starts_with($command, '/gemini@')) {
+            // spec: brief/models.md#команда-gemini — the key is a secret: its message leaves the chat and never
+            // reaches the history or the model, also where the command is not set up
+            $argument = (preg_split('~\s~u', $text, 2) ?: [])[1] ?? '';
+            if ($this->gemini === null) {
+                $this->reply($message, t('gemini.no_key'));
+            } elseif (!$member->isAgentOwner()) {
+                $this->reply($message, t(self::AGENT_OWNER_ONLY));
+            } elseif (!$message->isPrivateChat) {
+                $this->reply($message, t(self::SECRET_PRIVATE));
+            } else {
+                $this->reply($message, $this->gemini->handle($member, $argument));
+            }
+            if (GeminiCommands::carriesSecret($argument) && !$this->deleteOnce($message)) {
+                $this->reply($message, t('service.chat.ne_udalos_udalit_soobschenie_s'));
+            }
             return;
         }
         if ($command === '/antigravity' || str_starts_with($command, '/antigravity@')) {

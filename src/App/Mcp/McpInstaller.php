@@ -12,6 +12,7 @@ use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\Permission;
 use OpenCCK\Domain\Mcp\McpInstall;
 use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\McpInstallRepository;
@@ -37,6 +38,8 @@ final class McpInstaller {
     private const STEPS_MAX = 12;
     private const STEP_MAX = 1000;
     private const STEPS_SECONDS = 600;
+    /** the file of an MCP's repository with its plan and the secrets its entry takes, in the folder of an install */
+    private const MANIFEST = 'current/mercurius.mcp.json';
 
     /** @var array<string, array{context: string, revision: string, entry: array<string, mixed>, tools: list<array{name: string, description: string, schema: array<array-key, mixed>, annotations: array<array-key, mixed>}>, by: int, steps: list<string>, update: bool}> */
     private array $pending = [];
@@ -75,6 +78,92 @@ final class McpInstaller {
     /** @param list<string> $names the MCPs of the delivery */
     public function useBundled(array $names): void {
         $this->bundled = $names;
+    }
+
+    /** @var (Closure(list<string>, string, ?Member): string)|null what to do about secrets a context has no value for */
+    private ?Closure $hints = null;
+
+    /**
+     * spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки — a refusal for a missing secret names the layer the
+     *       context reads and the command that fills it
+     *
+     * @param Closure(list<string>, string, ?Member): string $hints
+     */
+    public function useHints(Closure $hints): void {
+        $this->hints = $hints;
+    }
+
+    /** @param list<string> $missing */
+    private function missing(array $missing, string $context, ?Member $who): string {
+        return $this->hints !== null ? ($this->hints)($missing, $context, $who) : sprintf(t('mcp.install.secrets_missing'), implode(', ', $missing), $context);
+    }
+
+    /**
+     * The entry to connect an install in a context. A context the install is not allowed to yet is allowed by the one
+     * who may: a member with the permission mcp whose install it is, or an owner of the agent.
+     *
+     * spec: brief/skills-mcp.md#подключение-установленного-mcp
+     *
+     * @return array<string, mixed>|string the entry, or why there is none
+     */
+    public function connect(Member $sender, string $context, string $name): array|string {
+        $entry = $this->entryToConnect($name);
+        if (is_string($entry) || $this->allowedIn($name, $context)) {
+            return $entry;
+        }
+        $install = $this->installs->find($name);
+        if ($install === null || !$sender->role->may(Permission::Mcp) || !$this->mayChange($sender, $install) || preg_match('~^(member|project):\d+$~', $context) !== 1) {
+            return sprintf(t('mcp.install.not_allowed_here'), $name, $context, $name, $context);
+        }
+        $this->installs->allow($name, $context, true);
+        return $entry;
+    }
+
+    /**
+     * The entry that connects an installed MCP: the one the install was tried with, and the secrets its manifest
+     * (`mercurius.mcp.json`, `connect.env`) names — variable and secret name, nothing else of the manifest is taken.
+     *
+     * spec: brief/skills-mcp.md#подключение-установленного-mcp
+     * ref: references/hermes-agent/hermes_cli/mcp_config.py@e96221f:L364-L388 (_apply_mcp_preset) — a known server is
+     *      connected by its name from a table of presets; here the installed MCP carries its own preset, the core
+     *      keeps no table
+     *
+     * @return array<string, mixed>|string the entry, or why there is none
+     */
+    public function entryToConnect(string $name): array|string {
+        $install = $this->installs->find($name);
+        if ($install === null || $install->revision === null || $install->entry === null) {
+            return sprintf(t('mcp.install.not_installed'), $name);
+        }
+        $entry = $install->entry;
+        $env = [];
+        try {
+            $outcome = $this->sandbox->exec($install->holder(), McpSources::limits(), 'mcp-install', 'cat ' . self::MANIFEST, '.', 30, new NullCancellation());
+            /** @var mixed $manifest */
+            $manifest = $outcome->exitCode === 0 ? json_decode($outcome->stdout, true) : null;
+        } catch (SandboxFailure) {
+            $manifest = null;
+        }
+        /** @var mixed $connect */
+        $connect = is_array($manifest) ? $manifest['connect'] ?? null : null;
+        /** @var mixed $named */
+        $named = is_array($connect) ? $connect['env'] ?? null : null;
+        /**
+         * @var array-key $variable
+         * @var mixed $value
+         */
+        foreach (is_array($named) ? $named : [] as $variable => $value) {
+            if (is_string($variable) && is_string($value) && preg_match('~^[A-Za-z_][A-Za-z0-9_]{0,63}$~', $variable) === 1 && preg_match('~^\{[\p{L}\p{N}][\p{L}\p{N}._-]{0,63}\}$~u', $value) === 1) {
+                $env[$variable] = $value;
+            }
+        }
+        if ($env !== []) {
+            /** @var mixed $own what the entry of the install names itself stays */
+            $own = $entry['env'] ?? null;
+            $entry['env'] = is_array($own) ? $own + $env : $env;
+        }
+        /** @var array<string, mixed> $entry */
+        return $entry;
     }
 
     /**
@@ -206,6 +295,10 @@ final class McpInstaller {
         if ($install !== null && !$this->mayChange($sender, $install)) {
             return sprintf(t('mcp.install.not_yours'), $name);
         }
+        // spec: brief/skills-mcp.md#подключение-установленного-mcp — an MCP of the delivery is there already: it is connected
+        if ($install !== null && $install->revision !== null && in_array($name, $this->bundled, true)) {
+            return sprintf(t('mcp.install.bundled_connect'), $name, $name);
+        }
         // spec: brief/skills-mcp.md#установка-и-обновление — a server or a mailbox of an installed MCP is an entry
         $same = $url === null ? null : $this->installedFrom($url, $name);
         if ($same !== null) {
@@ -259,7 +352,7 @@ final class McpInstaller {
         // the secrets first: a missing one stops here, before anything runs
         $rendered = ($this->render)($trial, $context);
         if ($rendered->missing !== []) {
-            return sprintf(t('mcp.install.secrets_missing'), implode(', ', $rendered->missing), $context);
+            return $this->missing($rendered->missing, $context, $sender);
         }
         $verdict = $this->osvVerdict($install, $revision);
         if ($verdict !== null) {
@@ -317,7 +410,7 @@ final class McpInstaller {
         }
         $rendered = ($this->render)($trial, \OpenCCK\Domain\Agent\WorkContext::member($install->installedBy));
         if ($rendered->missing !== []) {
-            return sprintf(t('mcp.install.secrets_missing'), implode(', ', $rendered->missing), \OpenCCK\Domain\Agent\WorkContext::member($install->installedBy));
+            return $this->missing($rendered->missing, \OpenCCK\Domain\Agent\WorkContext::member($install->installedBy), null);
         }
         $tools = $this->tryStart($install, $rendered);
         if (is_string($tools)) {

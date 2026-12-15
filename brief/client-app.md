@@ -629,7 +629,7 @@ Slack такой текст не отправляется — отказ «се�
 | `/delegation`, `/audit`, `/probe`, `/trace` | чат | — | Отчёты текстом или файлом |
 | `/peer`, `/peers` | чат | — | Токен показывается один раз |
 | `/export`, `/import` | чат | — | Архив файлом и пароль |
-| `/claude`, `/codex`, `/copilot`, `/grok`, `/kilo`, `/kimi`, `/minimax`, `/antigravity` | чат | — | Вход в подписку по шагам в чате; код маскируется |
+| `/claude`, `/codex`, `/copilot`, `/grok`, `/kilo`, `/kimi`, `/minimax`, `/antigravity`, `/gemini` | чат | — | Вход в подписку по шагам в чате, у `/gemini` — ключ Google AI Studio; код и ключ маскируются |
 | `/app` | Устройства | `devices.invite` | Строка входа для своего устройства |
 
 ### Вход в клиентское приложение

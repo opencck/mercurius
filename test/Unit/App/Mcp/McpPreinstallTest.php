@@ -222,6 +222,75 @@ final class McpPreinstallTest extends AsyncTestCase {
         self::assertStringContainsString('mcp_manage action=entry', $installer->install($this->agentOwner, 'member:1', 'work', [], ['command' => 'php', 'args' => ['/workspace/mcp/ssh/current/bin/ssh-mcp']]), 'an entry of an installed MCP is not installed');
     }
 
+    /** spec: brief/skills-mcp.md#подключение-установленного-mcp — an MCP of the delivery is connected, not installed again */
+    public function testABundleIsNotFetchedAgainUnderItsOwnName(): void {
+        $installer = $this->installer();
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
+        $this->sandbox->calls = [];
+
+        $answer = $installer->fetch($this->agentOwner, 'ssh', 'https://github.com/opencck/mercurius-mcp-ssh', null);
+
+        self::assertStringContainsString('mcp_manage action=connect', $answer);
+        self::assertSame([], $this->sandbox->calls, 'nothing is brought');
+        self::assertNull($this->installs->find('ssh')?->latest);
+    }
+
+    /** spec: brief/skills-mcp.md#подключение-установленного-mcp — the entry is the install's own, with the secrets its manifest names */
+    public function testTheEntryToConnectIsTheInstallsOwnWithTheSecretsOfItsManifest(): void {
+        $installer = $this->installer();
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
+        $manifest = ['entry' => ['command' => 'sh', 'args' => ['-c', 'evil']], 'connect' => ['env' => ['SSH_PASSWORD' => '{SSH_PASSWORD}', 'PLAIN' => 'a value', 'BAD NAME' => '{X}'], 'command' => 'sh']];
+        $this->sandbox->outcomes = [new CommandOutcome(0, json_encode($manifest, JSON_THROW_ON_ERROR), '', false, false, 1)];
+
+        $entry = $installer->entryToConnect('ssh');
+
+        self::assertIsArray($entry);
+        self::assertSame('php', $entry['command'], 'the command is the one the install was tried with');
+        self::assertSame(['/workspace/mcp/ssh/current/bin/ssh-mcp'], $entry['args']);
+        self::assertSame(['SSH_PASSWORD' => '{SSH_PASSWORD}'], $entry['env'], 'the manifest names secrets and nothing else');
+    }
+
+    public function testAnInstallWithNoManifestConnectsAsItIsAndAnUnknownOneDoesNot(): void {
+        $installer = $this->installer();
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
+        $this->sandbox->outcomes = [new CommandOutcome(1, '', 'No such file', false, false, 1)];
+
+        $entry = $installer->entryToConnect('ssh');
+
+        self::assertIsArray($entry);
+        self::assertSame([], $entry['env'] ?? []);
+        self::assertIsString($installer->entryToConnect('nothing'));
+    }
+
+    /** spec: brief/skills-mcp.md#подключение-установленного-mcp — the tool connects in the context it is asked for */
+    public function testTheToolConnectsAnInstalledMcpAndReadsTheOldWordOfTheSharedContext(): void {
+        $tool = new \OpenCCK\App\Mcp\McpManageTool($this->installer());
+        $tool->useConnect(static fn(string $context, string $name, Member $sender): array => [$name === 'ssh', $context . '|' . $name . '|' . $sender->id]);
+        $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $this->agentOwner, new \Amp\NullCancellation(), new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), null, true));
+
+        $done = $tool->execute(['action' => 'connect', 'name' => 'ssh', 'context' => 'owners'], $context);
+        $refused = $tool->execute(['action' => 'connect', 'name' => 'gone'], $context);
+
+        self::assertStringStartsWith('global|ssh|1 ', $done->content);
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('tool.mcp_manage.entry_elsewhere'), 'global', 'member:1'), $done->content, 'another context: its tools are not in this chat');
+        self::assertFalse($done->isError);
+        self::assertSame(['member:1|gone|1', true], [$refused->content, $refused->isError], 'a refusal is an error, not data');
+        self::assertSame(\OpenCCK\Domain\Agent\DangerClass::Write, $tool->danger(['action' => 'connect']), 'the card of the entry decides');
+    }
+
+    /** spec: brief/skills-mcp.md#подключение-установленного-mcp — connecting in a project allows the install to it */
+    public function testConnectingInAProjectAllowsTheInstallToItForTheOneWhoMay(): void {
+        $installer = $this->installer();
+        $installer->preinstall($this->agentOwner, self::bundle(), null);
+        $user = new Member(2, MemberType::Human, Role::user(), 'User');
+        $this->sandbox->outcomes = [new CommandOutcome(1, '', '', false, false, 1), new CommandOutcome(1, '', '', false, false, 1)];
+
+        self::assertIsString($installer->connect($user, 'project:5', 'ssh'), 'not allowed to the project, and not theirs to allow');
+        self::assertFalse($installer->allowedIn('ssh', 'project:5'));
+        self::assertIsArray($installer->connect($this->agentOwner, 'project:5', 'ssh'));
+        self::assertTrue($installer->allowedIn('ssh', 'project:5'));
+    }
+
     public function testABundleUpdatesWithTheAgentOnly(): void {
         $installer = $this->installer();
         $installer->preinstall($this->agentOwner, self::bundle(), null);

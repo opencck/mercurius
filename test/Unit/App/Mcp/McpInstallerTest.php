@@ -119,6 +119,16 @@ final class McpInstallerTest extends AsyncTestCase {
         self::assertSame([], $this->trials);
     }
 
+    /** spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки — the refusal says which layer to fill and how */
+    public function testAMissingSecretIsAnsweredWithTheHintOfItsContext(): void {
+        $installer = $this->installer();
+        $installer->useHints(static fn(array $missing, string $context, ?Member $who): string => sprintf('hint %s %s %d', implode(',', $missing), $context, $who === null ? 0 : $who->id));
+        $this->fetched($installer);
+        $this->missing = ['SSH_PASSWORD'];
+
+        self::assertSame('hint SSH_PASSWORD global 7', $installer->install($this->agentOwner, 'global', 'ssh_mcp', ['npm ci'], self::entry()));
+    }
+
     public function testAPackageWithMalwareStopsBeforeTheSteps(): void {
         $installer = $this->installer(static fn(array $packages): string => 'MAL-1 in evil');
         $this->fetched($installer);

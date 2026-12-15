@@ -230,7 +230,9 @@ final class ServerCommands {
             return $e->getMessage();
         }
         $this->saved($name);
-        return sprintf(t($existed ? 'service.server_commands.secret_updated' : 'service.server_commands.sekret_sohranen_soobschenie_s_nim'), $name, $kind === 'private_key' ? t('service.server_commands.zakrytyy_klyuch') : t('service.server_commands.parol'));
+        // spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки — the answer says which layer the secret went to
+        return sprintf(t($existed ? 'service.server_commands.secret_updated' : 'service.server_commands.sekret_sohranen_soobschenie_s_nim'), $name, $kind === 'private_key' ? t('service.server_commands.zakrytyy_klyuch') : t('service.server_commands.parol'))
+            . ' ' . sprintf(t('service.server_commands.secret_layer_personal'), $name);
     }
 
     /**

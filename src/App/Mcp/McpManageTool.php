@@ -77,11 +77,23 @@ final class McpManageTool implements Tool, GrantKeyed {
         $this->removal = $removal;
     }
 
+    /** @var (\Closure(string, string, \OpenCCK\Domain\Entity\Member): array{bool, string})|null connects an installed MCP in a context */
+    private ?\Closure $connect = null;
+
+    /**
+     * spec: brief/skills-mcp.md#подключение-установленного-mcp — the entry is the install's own; its card approves it
+     *
+     * @param \Closure(string, string, \OpenCCK\Domain\Entity\Member): array{bool, string} $connect context, name, who — whether the entry is in the file and the answer
+     */
+    public function useConnect(\Closure $connect): void {
+        $this->connect = $connect;
+    }
+
     public function definition(): ToolDefinition {
-        return new ToolDefinition(self::NAME, t('tool.mcp_manage.about'), [
+        return new ToolDefinition(self::NAME, t('tool.mcp_manage.about') . ' ' . t('tool.mcp_manage.connect'), [
             'type' => 'object',
             'properties' => [
-                'action' => ['type' => 'string', 'enum' => ['list', 'entry', 'remove_entry', 'update', 'rollback', 'rebuild', 'remove', 'allow', 'disallow']],
+                'action' => ['type' => 'string', 'enum' => ['list', 'connect', 'entry', 'remove_entry', 'update', 'rollback', 'rebuild', 'remove', 'allow', 'disallow']],
                 'name' => ['type' => 'string', 'maxLength' => 24],
                 'context' => ['type' => 'string', 'maxLength' => 40],
                 'entry' => ['type' => 'object', 'description' => t('tool.mcp_manage.entry')],
@@ -95,7 +107,7 @@ final class McpManageTool implements Tool, GrantKeyed {
         return match (Args::string($args, 'action')) {
             'list' => DangerClass::Read,
             // an entry is approved by its own card when it is written
-            'allow', 'disallow', 'rollback', 'rebuild', 'entry', 'remove_entry' => DangerClass::Write,
+            'allow', 'disallow', 'rollback', 'rebuild', 'entry', 'connect', 'remove_entry' => DangerClass::Write,
             default => DangerClass::Irreversible,
         };
     }
@@ -124,7 +136,22 @@ final class McpManageTool implements Tool, GrantKeyed {
         // mine — the caller's own file, whatever project the chat is in
         $here = $context->policy->mcpContext ?? \OpenCCK\Domain\Agent\WorkContext::member($sender->id);
         $where = Args::string($args, 'context') ?? $here;
-        $where = $where === 'mine' ? \OpenCCK\Domain\Agent\WorkContext::member($sender->id) : $where;
+        // the shared context was named «owners» before: the word is still read
+        $where = match ($where) {
+            'mine' => \OpenCCK\Domain\Agent\WorkContext::member($sender->id),
+            \OpenCCK\Domain\Agent\WorkContext::OLD_GLOBAL => \OpenCCK\Domain\Agent\WorkContext::GLOBAL,
+            default => $where,
+        };
+        if (Args::string($args, 'action') === 'connect') {
+            if ($this->connect === null) {
+                return ToolResult::error(t('tool.mcp_manage.entry_needed'));
+            }
+            [$connected, $answer] = ($this->connect)($where, Args::string($args, 'name') ?? '', $sender);
+            if ($connected && $where !== $here) {
+                $answer .= ' ' . sprintf(t('tool.mcp_manage.entry_elsewhere'), $where, $here);
+            }
+            return new ToolResult($answer, !$connected);
+        }
         if (Args::string($args, 'action') === 'remove_entry') {
             if ($this->removal === null) {
                 return ToolResult::error(t('tool.mcp_manage.entry_needed'));

@@ -14,6 +14,8 @@ use OpenCCK\Test\Support\InMemorySecretInheritanceRepository;
 use OpenCCK\Test\Support\InMemorySecretRepository;
 use PHPUnit\Framework\TestCase;
 
+use function Mercurius\I18n\t;
+
 /**
  * spec: brief/skills-mcp.md#подстановка-секретов — a name from the narrowest layer of the context of the entry
  */
@@ -88,5 +90,43 @@ final class McpSecretsTest extends TestCase {
 
         self::assertSame(['nothing'], $this->secrets->render($entry, 'member:2')->missing);
         self::assertSame(['nothing' => null], $this->secrets->layers($entry, 'member:2'));
+    }
+
+    /** spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки — the hint names the layer the context reads and its command */
+    public function testAMissingNameSaysWhichLayerTheContextReadsAndWhereThePersonKeepsIt(): void {
+        $this->vault->put('GEMINI_API_KEY', 'password', 'value', $this->agentOwner);
+
+        $shared = $this->secrets->hint(['GEMINI_API_KEY'], 'global', $this->agentOwner);
+        self::assertStringContainsString('/secret *: GEMINI_API_KEY', $shared);
+        self::assertStringContainsString(sprintf(t('mcp.secrets.elsewhere_personal'), 'GEMINI_API_KEY'), $shared, 'the person keeps it where this context does not read');
+
+        $project = $this->secrets->hint(['GEMINI_API_KEY'], 'project:5', $this->user);
+        self::assertStringContainsString('/secret 5: inherit owner on', $project);
+        self::assertStringNotContainsString(sprintf(t('mcp.secrets.elsewhere_personal'), 'GEMINI_API_KEY'), $project, 'the secret of another member is not told about');
+
+        self::assertStringContainsString('/secret GEMINI_API_KEY', $this->secrets->hint(['GEMINI_API_KEY'], 'member:2', $this->user));
+    }
+
+    /** spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки — one's own secret is given to the context that misses it */
+    public function testOnesOwnSecretIsGivenToTheContextThatMissesIt(): void {
+        $entry = McpEntry::fromArray('docs', ['command' => 'npx', 'env' => ['TOKEN' => '{key}']]);
+        $this->vault->put('key', 'password', 'owner-key', $this->agentOwner);
+
+        self::assertFalse($this->secrets->adopt('key', 'global', $this->user), 'not their secret, and the agent\'s layer is the owners\'');
+        self::assertTrue($this->secrets->adopt('key', 'global', $this->agentOwner));
+        self::assertSame('owner-key', $this->secrets->render($entry, 'global')->env['TOKEN']);
+        self::assertSame(['key' => Vault::LAYER_AGENT], $this->secrets->layers($entry, 'global'));
+    }
+
+    public function testAProjectTakesTheSecretOfItsOwnerForItsEntriesOnly(): void {
+        $entry = McpEntry::fromArray('docs', ['command' => 'npx', 'env' => ['TOKEN' => '{key}']]);
+        $this->vault->put('key', 'password', 'user-key', $this->user);
+
+        self::assertFalse($this->secrets->adopt('key', 'project:5', $this->agentOwner), 'the secret is another member\'s');
+        self::assertFalse($this->secrets->adopt('key', 'project:7', $this->user), 'not their project');
+        self::assertFalse($this->secrets->adopt('key', 'member:2', $this->user), 'a personal context reads it already');
+        self::assertTrue($this->secrets->adopt('key', 'project:5', $this->user));
+        self::assertSame('user-key', $this->secrets->render($entry, 'project:5')->env['TOKEN']);
+        self::assertNull($this->vault->revealShared('key', 5, 'example.com'), 'it has no site: it goes to no request');
     }
 }

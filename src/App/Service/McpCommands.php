@@ -35,6 +35,18 @@ final class McpCommands {
         private readonly ?\Closure $projectOwner = null,
     ) {}
 
+    /** @var (\Closure(string, string, \OpenCCK\Domain\Entity\Member, bool): array{bool, string})|null connects an installed MCP in a context */
+    private ?\Closure $connect = null;
+
+    /**
+     * spec: brief/skills-mcp.md#подключение-установленного-mcp — /mcp connect <name>: the command is the approval
+     *
+     * @param \Closure(string, string, \OpenCCK\Domain\Entity\Member, bool): array{bool, string} $connect context, name, who, at once
+     */
+    public function useConnect(\Closure $connect): void {
+        $this->connect = $connect;
+    }
+
     /**
      * spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — the commands work in the private
      *       context of the one who writes, member:<id>
@@ -59,6 +71,7 @@ final class McpCommands {
             return match ($action) {
                 '' => $this->list($context),
                 'add' => $this->add($context, $name, $parts[2] ?? '', $parts[3] ?? null),
+                'connect' => $this->connect === null || $name === '' ? t('service.mcp_commands.connect_usage') : ($this->connect)($context, $name, $sender, true)[1],
                 'stdio' => $command === null || trim($command) === '' || $name === '' ? t('service.mcp_commands.stdio_usage') : $this->add($context, $name, 'stdio:' . trim($command), $parts[2] ?? null),
                 'on' => $this->files?->approve($context, $name, $sender) ?? $this->manager->approve($context, $name, new TimeoutCancellation(60)),
                 'off' => ($this->files?->switch($context, $name, false) ?? $this->manager->disable($context, $name)) ? sprintf(t('service.mcp_commands.mcp_server_vyklyuchen'), $name) : sprintf(t('service.mcp_commands.mcp_servera_net'), $name),

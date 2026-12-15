@@ -76,6 +76,7 @@ final class CommandSecrets {
             $base === '/set' && SettingsCommands::carriesSecret($argument) => self::first($argument),
             $base === '/claude' && ClaudeCommands::carriesSecret($argument) => 'code',
             $base === '/antigravity' && AntigravityCommands::carriesSecret($argument) => 'code',
+            $base === '/gemini' && GeminiCommands::carriesSecret($argument) => '',
             $base === '/export' && $argument !== '' => '',
             $base === '/import' && !in_array(strtolower($argument), self::IMPORT_WORDS, true) => '',
             $base === '/project' && preg_match('~^(export|import)\s+\S~i', $argument, $m) === 1 => strtolower($m[1]),

@@ -37,7 +37,7 @@ final class McpInstallTool implements Tool, GrantKeyed {
     ) {}
 
     public function definition(): ToolDefinition {
-        return new ToolDefinition(self::NAME, t('tool.mcp_install.about'), [
+        return new ToolDefinition(self::NAME, t('tool.mcp_install.installed_first') . ' ' . t('tool.mcp_install.about'), [
             'type' => 'object',
             'properties' => [
                 'action' => ['type' => 'string', 'enum' => ['fetch', 'install', 'approve']],

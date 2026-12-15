@@ -43,6 +43,7 @@ final class McpFileSyncTest extends AsyncTestCase {
     private \ArrayObject $seen;
     private Vault $vault;
     private McpClient $client;
+    private McpSecrets $secrets;
     private \OpenCCK\Test\Support\FakeMessenger $messenger;
     private ?\OpenCCK\App\Mcp\McpEntryCards $cards = null;
     /** @var list<string> */
@@ -106,7 +107,7 @@ final class McpFileSyncTest extends AsyncTestCase {
             new NullLogger(),
         );
         $manager->useFiles($this->files->keeps(...));
-        $secrets = new McpSecrets($this->vault, static fn(int $project): ?int => $project === 5 ? 7 : null, new \OpenCCK\Test\Support\InMemorySecretInheritanceRepository());
+        $secrets = $this->secrets = new McpSecrets($this->vault, static fn(int $project): ?int => $project === 5 ? 7 : null, new \OpenCCK\Test\Support\InMemorySecretInheritanceRepository());
         $manager->useSecrets($secrets);
         $this->messenger = new \OpenCCK\Test\Support\FakeMessenger();
         $reader = new Member(9, MemberType::Human, Role::reader(), 'Reader');
@@ -129,6 +130,105 @@ final class McpFileSyncTest extends AsyncTestCase {
         $buttons = end($this->messenger->buttons);
         self::assertNotFalse($buttons, 'a card was sent');
         return array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, $buttons[0]);
+    }
+
+    /** The data of a button of the last card that starts so, in any row; null — the card has none. */
+    private function cardButton(string $prefix): ?string {
+        $rows = end($this->messenger->buttons);
+        foreach ($rows === false ? [] : $rows as $row) {
+            foreach ($row as $button) {
+                if (str_starts_with($button->data, $prefix)) {
+                    return $button->data;
+                }
+            }
+        }
+        return null;
+    }
+
+    private function connect(): \OpenCCK\App\Mcp\McpConnect {
+        return new \OpenCCK\App\Mcp\McpConnect(
+            static fn(Member $sender, string $context, string $name): array|string => $name === 'gemini'
+                ? ['command' => 'php', 'args' => ['/workspace/mcp/gemini/current/bin/gemini-mcp'], 'env' => ['GEMINI_API_KEY' => '{GEMINI_API_KEY}']]
+                : 'no such install',
+            $this->files,
+            $this->secrets,
+        );
+    }
+
+    /** spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки — the card gives the presser's own secret to the context */
+    public function testTheCardOfAnEntryThatMissesASecretGivesThePressersOwnToTheContext(): void {
+        $this->vault->put('GEMINI_API_KEY', 'password', 'key-value', $this->agentOwner);
+        $this->file(0, '.mcp.json', '{"mcpServers": {"gemini": {"url": "https://a.example/mcp", "headers": {"X-Key": "{GEMINI_API_KEY}"}}}}');
+        $this->files->sync('global');
+        $take = $this->cardButton('mc:s:');
+        self::assertNotNull($take, 'a secret is missing: the card offers to take one');
+
+        $this->press($take, '8');
+        self::assertFalse($this->vault->agentHas('GEMINI_API_KEY'), 'the agent\'s layer is filled by an owner of the agent');
+
+        $this->press($take, '1');
+        self::assertTrue($this->vault->agentHas('GEMINI_API_KEY'));
+        $shown = implode("\n", $this->messenger->texts('edit'));
+        self::assertStringContainsString(\Mercurius\I18n\t('mcp.cards.layer.agent'), $shown, 'the card now names the layer');
+        self::assertStringNotContainsString('key-value', $shown);
+        self::assertNull($this->servers->find('global', 'gemini')?->approvedHash, 'taking a secret approves nothing');
+
+        $this->press($this->lastCard()[0], '1');
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('global', 'gemini')?->status);
+        self::assertSame('key-value', $this->seen[count($this->seen) - 1][1]['X-Key'] ?? null);
+    }
+
+    public function testACardWithNothingMissingOrOfAPersonalContextOffersNoSecret(): void {
+        $this->file(0, '.mcp.json', '{"mcpServers": {"plain": {"url": "https://a.example/mcp"}}}');
+        $this->files->sync('global');
+        self::assertNull($this->cardButton('mc:s:'));
+
+        $this->file(1, '.mcp.json', '{"mcpServers": {"own": {"url": "https://a.example/mcp", "headers": {"X-Key": "{gone}"}}}}');
+        $this->files->sync('member:1');
+        self::assertNull($this->cardButton('mc:s:'), 'a personal context reads one\'s own secrets already');
+    }
+
+    /** spec: brief/skills-mcp.md#подключение-установленного-mcp — the owner's command connects at once when nothing is missing */
+    public function testAnInstalledMcpIsConnectedAtOnceWhenItsSecretsAreThere(): void {
+        $this->vault->putAgent('GEMINI_API_KEY', 'key-value', $this->agentOwner);
+
+        [$done, $answer] = $this->connect()->connect('global', 'gemini', $this->agentOwner, true);
+
+        self::assertTrue($done, $answer);
+        $server = $this->servers->find('global', 'gemini');
+        self::assertNotNull($server);
+        self::assertSame(McpConnection::CONNECTED, $server->status);
+        self::assertNotNull($server->approvedHash);
+        self::assertSame([], $this->told, 'the command is the approval: no card');
+        self::assertStringContainsString('gemini-mcp', $this->sandbox->files[0]['.mcp.json'] ?? '');
+
+        [$again, $said] = $this->connect()->connect('global', 'gemini', $this->agentOwner, true);
+        self::assertTrue($again);
+        self::assertSame(sprintf(\Mercurius\I18n\t('mcp.connect.already'), 'gemini', 'global'), $said);
+    }
+
+    public function testConnectingWithoutASecretLeavesACardAndSaysHowToFillIt(): void {
+        $this->vault->put('GEMINI_API_KEY', 'password', 'key-value', $this->agentOwner);
+
+        [$done, $answer] = $this->connect()->connect('global', 'gemini', $this->agentOwner, true);
+
+        self::assertTrue($done);
+        self::assertStringContainsString('/secret *: GEMINI_API_KEY', $answer);
+        self::assertSame(['global|gemini'], $this->told, 'the card carries the button that takes the secret');
+        self::assertNull($this->servers->find('global', 'gemini')?->approvedHash);
+        self::assertSame([], $this->called->getArrayCopy(), 'nothing was started');
+    }
+
+    public function testTheAgentConnectsThroughACard(): void {
+        $this->vault->putAgent('GEMINI_API_KEY', 'key-value', $this->agentOwner);
+
+        [$done] = $this->connect()->connect('global', 'gemini', $this->agentOwner, false);
+
+        self::assertTrue($done);
+        self::assertSame(['global|gemini'], $this->told);
+        self::assertNull($this->servers->find('global', 'gemini')?->approvedHash, 'the card decides');
+        self::assertSame([false, 'no such install'], $this->connect()->connect('global', 'nothing', $this->agentOwner, false));
+        self::assertFalse($this->connect()->connect('global', 'gemini', new Member(9, MemberType::Human, Role::user(), 'User'), false)[0], 'the owners\' file is the owners\'');
     }
 
     private function press(string $data, string $sender): void {
@@ -655,6 +755,19 @@ final class McpFileSyncTest extends AsyncTestCase {
 
         self::assertSame([], $this->told);
         self::assertNotNull($this->servers->find('member:1', 'moved')?->approvedHash);
+    }
+
+    /** spec: brief/skills-mcp.md#подключение-установленного-mcp — /mcp connect: the owner's command is the approval */
+    public function testTheCommandConnectsAnInstalledMcpInTheContextItNames(): void {
+        $this->vault->putAgent('GEMINI_API_KEY', 'key-value', $this->agentOwner);
+        $commands = new \OpenCCK\App\Service\McpCommands($this->manager, $this->servers, $this->files, static fn(int $project): ?int => $project === 5 ? 7 : null);
+        $commands->useConnect($this->connect()->connect(...));
+
+        $answer = $commands->handle(' global: connect gemini', $this->agentOwner);
+
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('global', 'gemini')?->status, $answer);
+        self::assertNull($this->servers->find('member:1', 'gemini'));
+        self::assertSame('no such install', $commands->handle(' connect nothing', $this->agentOwner));
     }
 
     public function testCommandsWriteTheFile(): void {
