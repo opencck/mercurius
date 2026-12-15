@@ -39,6 +39,11 @@ use OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository;
 // Models: one client per provider with a key (its profile says which), chosen by the model's prefix; all go through VLESS when VLESS_URI is set.
 // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai
 $modelHttp = HttpClients::create($llmSettings->routeUri(), $logger);
+// spec: brief/agent-loop.md#dns-при-vless — with VLESS on, a name still asked of the local DNS is told in the journal
+if ($llmSettings->routeUri() !== null && str_starts_with(strtolower($llmSettings->routeUri()), 'vless://')) {
+    $vlessHost = strtolower((string) \Mercurius\Connectors\Route::parse($llmSettings->routeUri())->host());
+    \Amp\Dns\dnsResolver(new \OpenCCK\Infrastructure\Http\WatchedDnsResolver(\Amp\Dns\dnsResolver(), $logger, $vlessHost === '' ? [] : [$vlessHost]));
+}
 $onRetry = static fn(LlmException $e, int $attempt, float $delay): null => $logger->warning(
     'Retrying model call',
     ['kind' => $e->kind->value, 'attempt' => $attempt, 'delay' => $delay],
