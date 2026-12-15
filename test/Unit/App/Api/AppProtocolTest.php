@@ -376,7 +376,11 @@ final class AppProtocolTest extends TestCase {
         ));
     }
 
-    /** Announces and puts the bytes of an upload as the handler of the tickets does: the id of the upload. */
+    /**
+     * Announces and puts the bytes of an upload as the handler of the tickets does: the id of the upload.
+     *
+     * @param array<string, mixed> $params
+     */
     private function uploaded(Member $m, array $params, string $bytes): string {
         $got = $this->result($m, 'files.upload', $params);
         $id = $got['file'] ?? null;
@@ -462,9 +466,11 @@ final class AppProtocolTest extends TestCase {
         self::assertNull($this->heard[2]->quote, 'words that are not in the message are not put into the mouth of another');
 
         $page = self::items($this->result($this->vera, 'chat.history', ['chat' => $shared]));
-        self::assertSame("первый шаг\nвторой", $page[1]['quote'] ?? null);
-        self::assertArrayNotHasKey('quote', $page[2]);
-        self::assertArrayNotHasKey('quote', $page[0], 'a message without a quote keeps its old shape');
+        self::assertCount(3, $page);
+        [$first, $second, $third] = [$page[0] ?? [], $page[1] ?? [], $page[2] ?? []];
+        self::assertSame("первый шаг\nвторой", $second['quote'] ?? null);
+        self::assertArrayNotHasKey('quote', $third);
+        self::assertArrayNotHasKey('quote', $first, 'a message without a quote keeps its old shape');
 
         self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'x', 'clientId' => 'q3', 'quote' => 'шаг'])[0], 'a quote of a reply only');
         self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'x', 'clientId' => 'q4', 'replyTo' => $replied, 'quote' => str_repeat('я', 1025)])[0]);
@@ -607,7 +613,7 @@ final class AppProtocolTest extends TestCase {
             array_fill_keys(array_map(static fn(int $i): string => 'project:' . $i, range(1, 501)), true),
         ];
         foreach ($bad as $nodes) {
-            self::assertSame(-32602, $this->refusal($this->vera, 'sidebar.put', ['nodes' => $nodes])[0], json_encode($nodes) ?: '');
+            self::assertSame(-32602, $this->refusal($this->vera, 'sidebar.put', ['nodes' => $nodes])[0], (string) json_encode($nodes));
         }
         self::assertSame(['version' => 1], $this->call($this->vera, 'sidebar.put', ['nodes' => []]), 'nothing chosen is a choice too');
     }
