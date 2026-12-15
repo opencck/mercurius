@@ -68,8 +68,8 @@ final class ChoiceQuestionsTest extends AsyncTestCase {
 
         self::assertSame(['outcome' => 'answered', 'choice' => 'Таблица', 'number' => 2], self::decoded($answer->await()));
         self::assertSame([], $this->messenger->buttons['100'], 'the buttons go once answered');
-        $last = $this->messenger->log[count($this->messenger->log) - 1] ?? ['', '', ''];
-        self::assertStringContainsString('Таблица', $last[2]);
+        $texts = array_map(static fn(array $entry): string => $entry[2], $this->messenger->log);
+        self::assertStringContainsString('Таблица', (string) end($texts));
     }
 
     public function testATextWhileTheQuestionWaitsIsTheAnswer(): void {
@@ -100,7 +100,7 @@ final class ChoiceQuestionsTest extends AsyncTestCase {
         $q->handleCallback($this->press('cq:1:3'));
         $q->handleCallback($this->press('cq:1:3'));
         self::assertFalse($buttons->isComplete());
-        self::assertStringContainsString('☑ 3', json_encode(array_map(static fn($b) => $b->text, $this->messenger->buttons['100'][0]), JSON_UNESCAPED_UNICODE) ?: '');
+        self::assertContains('☑ 3', array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->text, $this->messenger->buttons['100'][0]));
         $q->handleCallback($this->press('cq:1:done'));
         self::assertSame(['outcome' => 'answered', 'choices' => ['Ссылки']], self::decoded($buttons->await()));
 
