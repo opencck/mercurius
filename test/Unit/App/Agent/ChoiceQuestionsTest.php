@@ -134,6 +134,16 @@ final class ChoiceQuestionsTest extends AsyncTestCase {
         self::assertFalse($q->heard(7, $this->vera, '1'));
     }
 
+    public function testTheClientAppPressesAsTheMemberItsSessionIs(): void {
+        $q = $this->questions();
+        $answer = async(fn() => $q->ask(7, 'ws:p' . $this->vera->id, null, $this->vera, 'Формат?', ['PDF', 'Таблица'], null, false));
+        delay(0.01);
+        $q->handleCallback(new IncomingCallback('ws', 'c1', 'ws:p' . $this->vera->id, 'p' . $this->oleg->id, null, '100', 'cq:1:1', 'u1'));
+        self::assertFalse($answer->isComplete());
+        $q->handleCallback(new IncomingCallback('ws', 'c2', 'ws:p' . $this->vera->id, 'p' . $this->vera->id, null, '100', 'cq:1:1', 'u2'));
+        self::assertSame('PDF', self::decoded($answer->await())['choice'] ?? null);
+    }
+
     public function testAQuestionNobodySeesIsUndelivered(): void {
         $this->messenger->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Forbidden, 'blocked');
         self::assertSame(['outcome' => 'undelivered'], self::decoded($this->questions()->ask(7, '-5', null, $this->vera, 'Формат?', ['PDF'], null, false)));

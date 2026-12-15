@@ -138,8 +138,11 @@ final class ChoiceQuestions implements CallbackHandler {
         }
         $id = (int) $m[1];
         $w = $this->waiting[$id];
-        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
-        if ($presser === null || $presser->id !== $w['member'] || $callback->chatId !== $w['chat'] || $callback->messageId !== $w['message']) {
+        // the client app presses as `p<member>`: the server sets it by the session, the client cannot choose it
+        $asker = $callback->messenger === \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME
+            ? $callback->userId === 'p' . $w['member']
+            : $this->members->findByMessengerAccount($callback->messenger, $callback->userId)?->id === $w['member'];
+        if (!$asker || $callback->chatId !== $w['chat'] || $callback->messageId !== $w['message']) {
             $this->messenger->answerCallback($callback->callbackId, t('agent.question.not_yours'));
             return;
         }
