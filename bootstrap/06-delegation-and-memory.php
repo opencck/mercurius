@@ -97,6 +97,12 @@ $runQueue = new RunQueue(
     answers: $deliveryRepository,
 );
 $runQueue->useApprovals($approvals);
+// spec: brief/agent-loop.md#вопрос-с-вариантами — a question with options the run waits on, briefly; presses go by the prefix cq
+// the wait stays inside the time of a tool call: what is left of it closes the question
+$questionSeconds = max(10, min($agentSettings->questionTimeout, $agentSettings->toolTimeout - 20));
+$choiceQuestions = new \OpenCCK\App\Agent\ChoiceQuestions($messenger, $members, (float) $questionSeconds);
+$runQueue->useQuestions($choiceQuestions);
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\AskChoiceTool($choiceQuestions, $conversations, ['telegram', 'slack', \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME], $questionSeconds));
 $runQueue->useBackground($background);
 // spec: brief/models.md#беседа-после-смены-списков — an open conversation leaves a model the owner took off the lists
 $runQueue->useModelLists(static function (string $model) use ($modelRoles): bool {

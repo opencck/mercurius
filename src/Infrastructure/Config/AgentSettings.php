@@ -23,6 +23,7 @@ final class AgentSettings {
      * @param positive-int $maxSubagentsPerRun subagent runs (retries and reviewers included) one run may start
      * @param float $dailySpendCap USD a UTC day may cost over all runs; 0 — no cap
      * @param float $monthlySpendCap USD a UTC month may cost; 0 — no cap
+     * @param positive-int $questionTimeout seconds a question with options waits for the person (spec: brief/agent-loop.md#вопрос-с-вариантами)
      */
     private function __construct(
         public readonly int $maxTurns,
@@ -35,6 +36,7 @@ final class AgentSettings {
         public readonly int $maxSubagentsPerRun = 10,
         public readonly float $dailySpendCap = 0.0,
         public readonly float $monthlySpendCap = 0.0,
+        public readonly int $questionTimeout = 90,
     ) {}
 
     /**
@@ -54,6 +56,8 @@ final class AgentSettings {
             maxSubagentsPerRun: Env::positiveInt($env, 'AGENT_MAX_SUBAGENTS_PER_RUN', 10, 100),
             dailySpendCap: self::usd($env, 'AGENT_DAILY_SPEND_CAP'),
             monthlySpendCap: self::usd($env, 'AGENT_MONTHLY_SPEND_CAP'),
+            // spec: brief/agent-loop.md#вопрос-с-вариантами — decided by the owner 2026-12-15: briefly, 90 seconds
+            questionTimeout: Env::positiveInt($env, 'AGENT_QUESTION_TIMEOUT', 90, 540),
         );
     }
 

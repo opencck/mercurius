@@ -51,9 +51,10 @@ final class SubagentRunner {
     private const CASCADE_PREFIX = 'каскад: ';
     /**
      * Tools a subagent never gets: no further delegation, no changes to roles and rights; no memory, history or
-     * experience — a subagent has no audience of its own, and what it learns goes back in its report.
+     * experience — a subagent has no audience of its own, and what it learns goes back in its report; no question to a
+     * person — there is nobody in its chat (spec: brief/agent-loop.md#вопрос-с-вариантами).
      */
-    public const FORBIDDEN = ['delegate_task', 'set_model_role', 'set_member_policy'];
+    public const FORBIDDEN = ['delegate_task', 'set_model_role', 'set_member_policy', 'ask_choice'];
 
     /**
      * Memory a subagent gets only when the orchestrator gives it (`memory`): searching the member's memory and

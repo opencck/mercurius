@@ -129,6 +129,13 @@ final class RunQueue {
         private readonly ?\OpenCCK\Domain\Repository\AnswerDeliveryRepository $answers = null,
     ) {}
 
+    private ?ChoiceQuestions $questions = null;
+
+    /** spec: brief/agent-loop.md#вопрос-с-вариантами — a text of the asker while a question of the run waits is its answer */
+    public function useQuestions(ChoiceQuestions $questions): void {
+        $this->questions = $questions;
+    }
+
     public function useApprovals(ApprovalService $approvals): void {
         $this->approvals = $approvals;
     }
@@ -423,6 +430,11 @@ final class RunQueue {
         $this->audience()->remember($conversationId, $message->isPrivateChat);
         // A run being stopped takes no more steering: the message waits and starts the next run.
         $run = isset($this->stopping[$conversationId]) ? null : $this->runs->active($conversationId);
+        // spec: brief/agent-loop.md#вопрос-с-вариантами — the asker answers a question of the run in text: the run takes
+        //      the answer from the waiting call, the text is no steering note
+        if ($run !== null && $this->questions?->heard($conversationId, $member, $text) === true) {
+            return;
+        }
         // spec: brief/agent-loop.md#приостановленный-вызов-и-исход — a text from the owner while the run waits is a denial with that reason
         if ($run !== null && $run->status === RunStatus::WaitingApproval && $member->isAgentOwner() && $this->approvals?->denyPending($run->id, $text, t('agent.run_scheduler.otkazano_vladelets_otvetil_tekstom'), $member->id) === true) {
             $this->resumeRun($run->id);

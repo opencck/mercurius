@@ -114,6 +114,28 @@ final class RunQueueTest extends AsyncTestCase {
         self::assertSame("первое\n\nвторое", $stack->llm->requests[0]->messages[1]->content);
     }
 
+    /** spec: brief/agent-loop.md#вопрос-с-вариантами — the answer in text goes to the waiting call, not into the run as a note */
+    public function testATextWhileAQuestionWaitsIsItsAnswer(): void {
+        $stack = new AgentStack(new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 'ask_choice', '{"question":"Формат?","options":["PDF","Таблица"]}')),
+            ScriptedLlm::text('Делаю таблицу'),
+        ]));
+        $questions = new \OpenCCK\App\Agent\ChoiceQuestions($stack->messenger, $stack->members, 5.0);
+        $stack->scheduler->useQuestions($questions);
+        $stack->registry->register(new \OpenCCK\App\Agent\Tool\Messaging\AskChoiceTool($questions, $stack->conversations, ['telegram']));
+
+        $stack->say('сделай отчёт');
+        delay(0.1);
+        $stack->say('2');
+        $stack->scheduler->awaitIdle();
+
+        self::assertCount(1, $stack->runs->runs);
+        $messages = $stack->llm->requests[1]->messages;
+        self::assertSame(LlmRole::Tool, $messages[3]->role);
+        self::assertStringContainsString('"choice":"Таблица"', $messages[3]->content);
+        self::assertCount(4, $messages, 'the answer is no steering note');
+    }
+
     public function testStopCancelsRunningToolAndMarksInterrupted(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}'))]));
         $stack->registry->register(new FakeTool('slow', delay: 5.0));

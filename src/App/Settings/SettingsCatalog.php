@@ -157,6 +157,8 @@ final class SettingsCatalog {
         'AGENT_RUN_TIMEOUT' => ['limits', self::INT, 'settings.about.agent_run_timeout'],
         'AGENT_TOOL_TIMEOUT' => ['limits', self::INT, 'settings.about.agent_tool_timeout'],
         'AGENT_APPROVAL_TIMEOUT' => ['limits', self::INT, 'settings.about.agent_approval_timeout'],
+        // spec: brief/agent-loop.md#вопрос-с-вариантами — how long a question waits for the person
+        'AGENT_QUESTION_TIMEOUT' => ['limits', self::INT, 'settings.about.agent_question_timeout'],
         'AGENT_SUBAGENT_MAX_TURNS' => ['limits', self::INT, 'settings.about.agent_subagent_max_turns'],
         'AGENT_SUBAGENT_TOKEN_BUDGET' => ['limits', self::INT, 'settings.about.agent_subagent_token_budget'],
         'AGENT_SUBAGENT_TOOLS' => ['limits', self::TEXT, 'settings.about.agent_subagent_tools'],
