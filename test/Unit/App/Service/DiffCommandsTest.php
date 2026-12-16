@@ -92,6 +92,10 @@ final class DiffCommandsTest extends TestCase {
         $this->ask('1');
         $this->ask('2');
         self::assertSame(['a.md.diff', 'b.md.diff'], array_column($this->messenger->files, 1));
+        // 400 characters of ASCII is the limit here: 450 do not fit, however they are counted
+        $this->changed(7, 'telegram:42', 'c.md', 'x', rtrim(str_repeat('word ', 90)));
+        $this->ask('4');
+        self::assertSame('c.md.diff', $this->messenger->files[2][1] ?? null);
         self::assertSame(t('diff.hidden'), $this->ask('3'), 'the content of a place of secrets is kept nowhere');
     }
 }

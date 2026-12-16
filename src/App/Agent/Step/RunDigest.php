@@ -30,7 +30,7 @@ final class RunDigest {
 
     private int $steps = 0;
     private int $failed = 0;
-    /** steps whose details are read again when a digest is recalled */
+    /** steps that changed files whose details are read again when a digest is recalled */
     private const RECALLED = 50;
 
     /** @var array<string, array{path: string, name: string, added: ?int, removed: ?int, step: ?int, steps: list<int>}> by path, in the order of the first change */
@@ -49,11 +49,11 @@ final class RunDigest {
      */
     public static function recalled(RunStepRepository $kept, int $runId): self {
         $digest = new self();
-        $read = 0;
         foreach ($kept->ofRun($runId) as $step) {
             $digest->counted($step->failed);
-            $detail = ($step->info['detail'] ?? null) !== null && $read++ < self::RECALLED ? $kept->findOfRun($runId, $step->id)?->detail : null;
-            foreach (self::filesOf($detail) as $file) {
+        }
+        foreach ($kept->changedOfRun($runId, self::RECALLED) as $step) {
+            foreach (self::filesOf($step->detail) as $file) {
                 $digest->changed($file['path'], $file['added'], $file['removed'], $step->id);
             }
         }

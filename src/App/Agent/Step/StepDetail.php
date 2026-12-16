@@ -50,7 +50,7 @@ final class StepDetail {
 
     /** @param string $output what it printed, already masked of the secrets the call was given */
     public static function command(string $scope, string $command, ?int $exit, string $output, FileChange ...$files): self {
-        $lines = LineDiff::lines(SecretMasker::mask(mb_scrub(rtrim($output))));
+        $lines = LineDiff::lines(SecretMasker::mask(self::text(rtrim($output))));
         $cut = static fn(string $l): string => mb_strlen($l) > self::LINE_MAX ? mb_substr($l, 0, self::LINE_MAX) . '…' : $l;
         $head = array_map($cut, array_slice($lines, 0, self::OUTPUT_LINES));
         $tail = array_map($cut, array_slice($lines, max(self::OUTPUT_LINES, count($lines) - self::TAIL_LINES)));
@@ -62,12 +62,17 @@ final class StepDetail {
         return new self(
             $scope,
             array_slice(array_values($files), 0, self::FILES_MAX),
-            mb_substr(SecretMasker::mask(mb_scrub($command)), 0, self::COMMAND_MAX),
+            mb_substr(SecretMasker::mask(self::text($command)), 0, self::COMMAND_MAX),
             $exit,
             $head,
             count($lines),
             $tail,
         );
+    }
+
+    /** Text a JSON column of PostgreSQL takes: UTF-8 without zero bytes (`find -print0`). */
+    private static function text(string $bytes): string {
+        return str_replace("\0", '', mb_scrub($bytes));
     }
 
     /** Whose folder a run works in, in the words of a scope. */

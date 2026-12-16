@@ -61,6 +61,9 @@ final class PostgresRunStepRepositoryTest extends AsyncTestCase {
         self::assertSame([$first, $second], array_map(static fn($s): int => $s->id, $this->steps->ofRun(7)));
         self::assertSame($files('a.txt'), $this->steps->findOfRun(7, (int) $first)?->detail);
         self::assertNull($this->steps->findOfRun(8, (int) $first), 'a step of another run');
+        self::assertSame([$first], array_map(static fn($s): int => $s->id, $this->steps->changedOfRun(7, 5)));
+        $zero = $this->steps->add(10, 'z', 'telegram:44', '', false, ['tool' => "run\0"], 'member:1', ['files' => [], 'command' => "a\0b"]);
+        self::assertSame('ab', $this->steps->findOfRun(10, (int) $zero)?->detail['command'] ?? null, 'a zero byte does not lose the step');
         self::assertSame([7, 9, null], [$this->steps->lastChanged('telegram:42'), $this->steps->lastChanged('telegram:-100'), $this->steps->lastChanged('telegram:43')]);
         $this->db->query("UPDATE run_steps SET created_at = now() - interval '31 days'");
         $this->steps->prune(30);

@@ -598,9 +598,16 @@ final class RunQueue {
         $this->runs->finish($run->id, StopReason::Stopped->status(), StopReason::Stopped);
         $this->events->runFinished($run->id, 'stopped', StopReason::Stopped->value, ($this->runs->find($run->id) ?? $run)->activeMs);
         $this->transcript->consumeInbox($run->id);
-        $meta = $this->conversations->meta($run->conversationId);
-        if ($meta !== null) {
-            $this->messenger->send(new OutgoingMessage($meta->chatId, t('agent.run_scheduler.ostanovleno')));
+        $paused = $this->waiting[$run->id] ?? null;
+        unset($this->waiting[$run->id]);
+        if ($paused !== null) {
+            // its stream, its status message and the state of the chat end as those of any stopped run
+            $paused->finished($run, t('agent.run_scheduler.ostanovleno'), StopReason::Stopped);
+        } else {
+            $meta = $this->conversations->meta($run->conversationId);
+            if ($meta !== null) {
+                $this->messenger->send(new OutgoingMessage($meta->chatId, t('agent.run_scheduler.ostanovleno'), threadId: $this->thread($meta, $run->conversationId)));
+            }
         }
         $this->logger->info('Waiting run stopped', ['run' => $run->id]);
         return true;

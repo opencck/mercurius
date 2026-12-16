@@ -96,6 +96,18 @@ final class RunDigestTest extends TestCase {
         self::assertLessThan(400, mb_strlen($line));
     }
 
+    /** The digest of a run that goes on: commands before the change do not push it out. */
+    public function testARecalledDigestFindsTheChangesAmongManyCommands(): void {
+        $kept = new \OpenCCK\Test\Support\InMemoryRunStepRepository();
+        $command = \OpenCCK\App\Agent\Step\StepDetail::command('member:1', 'make', 0, 'ok');
+        for ($i = 0; $i < 60; $i++) {
+            $kept->add(7, 'c' . $i, 'telegram:42', '', false, ['tool' => 'run_command'], $command->scope, $command->toArray());
+        }
+        $edit = \OpenCCK\App\Agent\Step\StepDetail::files('member:1', \OpenCCK\App\Agent\Step\FileChange::of('a.ts', 'x', 'y'));
+        $kept->add(7, 'e', 'telegram:42', '', false, ['tool' => 'write_file'], $edit->scope, $edit->toArray());
+        self::assertSame(['steps' => 61, 'failed' => 0, 'changed' => 1], RunDigest::recalled($kept, 7)->counts());
+    }
+
     public function testTheWordsFollowTheNumberInRussian(): void {
         \Mercurius\I18n\Lang::use(new \Mercurius\I18n\CatalogTranslator('ru', \Mercurius\I18n\Catalogs::bundled()));
         $d = self::worked();

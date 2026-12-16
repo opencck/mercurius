@@ -420,6 +420,15 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
         self::assertSame(RunStatus::Stopped, $this->stack->runs->find(1)?->status);
         self::assertSame(ApprovalStatus::Denied, $this->stack->approvals->find(1)?->status);
+        self::assertSame(['working', 'idle'], $this->stack->messenger->statuses, 'the chat does not work for ever');
+    }
+
+    public function testADecisionEndsTheWorkOfThePausedRunBeforeItGoesOn(): void {
+        $this->waitingRun();
+        $this->stack->press('ap:1:a');
+        $this->stack->scheduler->awaitIdle();
+
+        self::assertSame(['working', 'idle', 'working', 'idle'], $this->stack->messenger->statuses, 'every beginning has its end');
     }
 
     public function testRunDecidedJustBeforeARestartContinuesAtStart(): void {

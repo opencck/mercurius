@@ -861,7 +861,9 @@ final class AppProtocol {
         if ($limit > AppHistory::PAGE_MAX) {
             throw new RpcError(sprintf('limit: 1 to %d', AppHistory::PAGE_MAX), self::INVALID_PARAMS);
         }
-        return $place !== null && $this->places !== null ? $this->places->page($place, $before, $limit) : $this->history->page($chat, $before, $limit);
+        $page = $place !== null && $this->places !== null ? $this->places->page($place, $before, $limit) : $this->history->page($chat, $before, $limit);
+        // spec: brief/client-app.md#состояние-хода-в-месте — who missed the event of the state learns it with the newest page
+        return $before !== null || $this->places === null ? $page : $page + ['working' => $this->places->workingSince($chat)];
     }
 
     /**

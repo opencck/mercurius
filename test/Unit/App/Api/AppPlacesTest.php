@@ -387,6 +387,32 @@ final class AppPlacesTest extends TestCase {
 
     private ?\OpenCCK\App\Service\AgentOwnersBroadcast $channel = null;
 
+    /** spec: brief/client-app.md#состояние-хода-в-месте — two runs of one place: it works until the last of them ends */
+    public function testAPlaceWorksUntilItsLastRunEnds(): void {
+        $places = $this->wired();
+        $rita = $this->connect($this->rita);
+        [$working, $idle] = [\Mercurius\Messenger\SessionStatus::Working, \Mercurius\Messenger\SessionStatus::Idle];
+        $told = fn(): array => array_map(static fn(array $f): mixed => $f['status'] ?? null, $rita->frames);
+        $seen = [];
+        $look = static function () use ($places, &$seen): void {
+            $seen[] = $places->workingSince(self::PLACE) !== null;
+        };
+        $look();
+        $this->channel?->setStatus(self::GROUP, '7', $working);
+        $look();
+        $this->channel?->setStatus(self::GROUP, '7', $working);
+        $this->channel?->setStatus(self::GROUP, '7', $idle);
+        self::assertSame(['working'], $told(), 'one of the two still works');
+        $look();
+        $this->channel?->setStatus(self::GROUP, '7', $idle);
+        $this->channel?->setStatus(self::GROUP, '7', $idle);
+        self::assertSame(['working', 'idle', 'idle'], $told());
+        $look();
+        $this->channel?->setStatus('ws:p5', null, $working);
+        self::assertNotNull($places->workingSince('ws:p5'), 'a chat of the app too');
+        self::assertSame([false, true, true, false], $seen);
+    }
+
     /** The line `👤 <name>:` is for the people of the messenger: in the app the message is the member's own. */
     public function testAMessageFromTheAppIsTheMembersOwnInTheApp(): void {
         $places = $this->wired();

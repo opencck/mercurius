@@ -47,6 +47,13 @@ interface RunStepRepository {
     /** A step of a run with its detail. */
     public function findOfRun(int $runId, int $id): ?RunStep;
 
+    /**
+     * The steps of a run that changed files, with their details, in their order.
+     *
+     * @return list<RunStep>
+     */
+    public function changedOfRun(int $runId, int $limit): array;
+
     /** The last run of a chat that changed files and whose details are still kept; null — there is none. */
     public function lastChanged(string $chatId): ?int;
 

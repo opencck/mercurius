@@ -323,12 +323,15 @@ final class MessengerRunObserver implements RunObserver {
      * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
      */
     public function settled(string $text): void {
-        if ($this->stream !== null) {
-            $this->closeStep();
-            return;
-        }
-        if ($this->messageId !== null) {
-            $this->messenger->edit($this->chatId, $this->messageId, $text);
+        try {
+            if ($this->stream !== null) {
+                $this->closeStep();
+            } elseif ($this->messageId !== null) {
+                $this->messenger->edit($this->chatId, $this->messageId, $text);
+            }
+        } finally {
+            // the run goes on with another observer, which tells its own beginning
+            $this->idle();
         }
     }
 
@@ -348,9 +351,7 @@ final class MessengerRunObserver implements RunObserver {
             $this->closeCalls();
             $this->finish($run, $finalText, $reason);
         } finally {
-            if ($this->working) {
-                $this->status(\Mercurius\Messenger\SessionStatus::Idle);
-            }
+            $this->idle();
         }
     }
 
@@ -566,6 +567,14 @@ final class MessengerRunObserver implements RunObserver {
         if (!$this->working) {
             $this->working = true;
             $this->status(\Mercurius\Messenger\SessionStatus::Working);
+        }
+    }
+
+    /** Each beginning of the work has one end. */
+    private function idle(): void {
+        if ($this->working) {
+            $this->working = false;
+            $this->status(\Mercurius\Messenger\SessionStatus::Idle);
         }
     }
 

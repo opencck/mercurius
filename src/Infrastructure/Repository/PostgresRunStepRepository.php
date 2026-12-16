@@ -30,7 +30,7 @@ final class PostgresRunStepRepository implements RunStepRepository {
     public function answered(string $chatId, string $streamId, string $messageId): void {
         // a run that waited for a card went on in another stream: all its steps lead to this answer
         $this->db->execute(
-            'UPDATE run_steps SET message_id = ? WHERE message_id IS NULL AND chat_id = ? AND run_id IN (SELECT run_id FROM run_steps WHERE chat_id = ? AND stream_id = ?)',
+            'UPDATE run_steps SET message_id = ? WHERE message_id IS NULL AND chat_id = ? AND run_id IN (SELECT run_id FROM run_steps WHERE chat_id = ? AND stream_id = ? AND message_id IS NULL)',
             [$messageId, $chatId, $chatId, $streamId],
         );
     }
@@ -83,6 +83,19 @@ final class PostgresRunStepRepository implements RunStepRepository {
         return $row === null ? null : self::step($row);
     }
 
+    public function changedOfRun(int $runId, int $limit): array {
+        $out = [];
+        $rows = $this->db->execute(
+            'SELECT id, run_id, chat_id, message_id, failed, info::text AS info, scope, detail::text AS detail FROM run_steps'
+            . " WHERE run_id = ? AND detail IS NOT NULL AND detail->'files' <> '[]'::jsonb ORDER BY id LIMIT ?",
+            [$runId, $limit],
+        );
+        foreach ($rows as $row) {
+            $out[] = self::step($row);
+        }
+        return $out;
+    }
+
     public function lastChanged(string $chatId): ?int {
         $row = $this->db->execute(
             "SELECT run_id FROM run_steps WHERE chat_id = ? AND detail IS NOT NULL AND detail->'files' <> '[]'::jsonb ORDER BY id DESC LIMIT 1",
@@ -107,6 +120,12 @@ final class PostgresRunStepRepository implements RunStepRepository {
 
     /** @param array<string, mixed> $value */
     private static function json(array $value): string {
+        // a zero byte is legal JSON and no value of jsonb: the step would be lost for it
+        array_walk_recursive($value, static function (mixed &$v): void {
+            if (is_string($v)) {
+                $v = str_replace("\0", '', $v);
+            }
+        });
         return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 

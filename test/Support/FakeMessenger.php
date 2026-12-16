@@ -114,7 +114,11 @@ final class FakeMessenger implements Messenger, \Mercurius\Messenger\ForumMessen
         return $this->streamFits;
     }
 
+    /** @var list<string> every state told, whatever the messenger shows */
+    public array $statuses = [];
+
     public function setStatus(string $chatId, ?string $threadId, \Mercurius\Messenger\SessionStatus $status): bool {
+        $this->statuses[] = $status->value;
         if (!$this->streaming || $threadId === null) {
             return false;
         }

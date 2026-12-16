@@ -93,7 +93,7 @@ final class DiffCommands {
         }
         $block = "```diff\n" . rtrim($text, "\n") . "\n```";
         // a fence inside the file would close the block: such a difference, and a long one, goes as a file
-        if (!str_contains($text, '```') && mb_strlen($block, 'UTF-16LE') + strlen($name) + 8 <= MessengerLimits::of($this->messenger, $message->chatId)->maxMessageLength) {
+        if (!str_contains($text, '```') && intdiv(strlen((string) mb_convert_encoding($block, 'UTF-16LE', 'UTF-8')), 2) + strlen($name) + 8 <= MessengerLimits::of($this->messenger, $message->chatId)->maxMessageLength) {
             $this->say($message, '`' . $name . "`\n" . $block);
             return;
         }

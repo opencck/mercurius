@@ -45,6 +45,13 @@ final class StepOutcomeTest extends TestCase {
         return new ValidatedCall(new ToolCall('c1', $name, '{}'), $tool, $args, null, $danger);
     }
 
+    /** PostgreSQL keeps no zero byte: `find -print0` must not lose the step. */
+    public function testAZeroByteOfAnOutputIsNotKept(): void {
+        $detail = \OpenCCK\App\Agent\Step\StepDetail::command('member:1', "printf 'a\0b'", 0, "a\0b\0");
+        self::assertStringNotContainsString('\u0000', (string) json_encode($detail->toArray()));
+        self::assertSame(1, $detail->total);
+    }
+
     public function testWhatOnlyLooksFoldsAndWhatChangesTheWorldStays(): void {
         $cases = [
             ['read_file', DangerClass::Read, false, false, 'read', true],

@@ -15,8 +15,8 @@ use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\SessionStatus;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use Mercurius\Peer\A2a;
-use OpenCCK\App\Service\HomeMessenger;
 use OpenCCK\App\Service\PlaceKind;
+use OpenCCK\App\Service\RunLinks;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Messenger\AppMessage;
@@ -188,6 +188,14 @@ final class AppPlaces {
         return $this->relaying[$chatId . "\0" . $what] ?? null;
     }
 
+    /** @var array<string, array{runs: int, since: string}> chats and places where the agent works now */
+    private array $working = [];
+
+    /** Since when the agent works in a chat of the app or a place; null — it does not. */
+    public function workingSince(string $chat): ?string {
+        return $this->working[$chat]['since'] ?? null;
+    }
+
     /**
      * The agent began or ended its work in a place: a live event for the members who read it, whoever started the run and
      * from where. Steps and the answer being written are not told: a place shows what its messenger does.
@@ -195,12 +203,21 @@ final class AppPlaces {
      * spec: brief/client-app.md#состояние-хода-в-месте
      */
     public function status(string $chatId, ?string $threadId, SessionStatus $status): void {
-        $chat = (string) new Place(HomeMessenger::messengerOfChat($chatId), $chatId, PlaceKind::placeThread($chatId, $threadId ?? ''));
-        if (self::parse($chat) === null) {
+        $chat = RunLinks::chatOfSteps($chatId, $threadId);
+        $before = $this->working[$chat] ?? null;
+        // several runs may work in one place (the threads of a Slack channel are one): it works until the last of them ends
+        $runs = max(0, ($before['runs'] ?? 0) + ($status === SessionStatus::Working ? 1 : -1));
+        if ($runs === 0) {
+            unset($this->working[$chat]);
+        } else {
+            $this->working[$chat] = ['runs' => $runs, 'since' => $before['since'] ?? gmdate('c')];
+        }
+        if (self::parse($chat) === null || ($runs > 0 && $before !== null)) {
             return;
         }
+        $since = $this->workingSince($chat);
         try {
-            $this->ws->publish($chat, ['type' => 'status', 'status' => $status->value] + ($status === SessionStatus::Working ? ['since' => gmdate('c')] : []));
+            $this->ws->publish($chat, $since === null ? ['type' => 'status', 'status' => SessionStatus::Idle->value] : ['type' => 'status', 'status' => SessionStatus::Working->value, 'since' => $since]);
         } catch (\Throwable $e) {
             $this->logger->warning('The state of a run in a place was not told to the client app', ['error' => $e->getMessage()]);
         }
