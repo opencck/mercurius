@@ -147,6 +147,30 @@ final class AppProtocolTest extends TestCase {
         self::assertContains('steps', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
     }
 
+    /** spec: brief/client-app.md#подробности-шага — the steps of a run, read by its number */
+    public function testTheStepsOfARunAreAskedByItsNumber(): void {
+        try {
+            $this->protocol->call($this->roman, 1, 'run.steps', ['run' => 1]);
+            self::fail('a server that keeps no steps knows no such method');
+        } catch (\Mercurius\Device\MethodNotFound) {
+        }
+        $rows = new \OpenCCK\Test\Support\InMemoryRunStepRepository();
+        $steps = new \OpenCCK\App\Api\AppSteps($rows, $this->chatRows, $this->projects);
+        $steps->useRuns(fn(int $run): ?int => $run === 7 ? $this->roman->id : null, static fn(): bool => false);
+        $this->protocol->useSteps($steps);
+        $rows->add(7, 'c', 'telegram:55', '', false, ['tool' => 'run_command', 'kind' => 'command'], 'member:' . $this->roman->id, ['files' => [], 'command' => 'ls', 'output' => ['a'], 'tail' => ['z'], 'total' => 30]);
+
+        $told = $this->result($this->roman, 'run.steps', ['run' => 7]);
+        self::assertSame([true, null, 's1', 'run_command'], [array_key_exists('chat', $told), $told['chat'], self::items($told, 'steps')[0]['step'] ?? null, self::items($told, 'steps')[0]['tool'] ?? null]);
+        self::assertArrayNotHasKey('tail', $this->result($this->roman, 'run.step', ['run' => 7, 'step' => 1]));
+        self::assertSame(['z'], $this->result($this->roman, 'run.step', ['run' => 7, 'step' => 1, 'full' => true])['tail'] ?? null);
+        $none = $this->refusal($this->roman, 'run.steps', ['run' => 99]);
+        self::assertSame($none, $this->refusal($this->vera, 'run.steps', ['run' => 7], 2), 'no run and no right are answered alike');
+        self::assertSame($none, $this->refusal($this->vera, 'run.step', ['run' => 7, 'step' => 1], 2));
+        self::assertSame(-32602, $this->refusal($this->roman, 'run.steps', ['run' => 'x'])[0]);
+        self::assertContains('runs', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+    }
+
     /** A new chat: its id. */
     private function create(Member $m, string $kind, ?int $project, string $title = 'Chat'): string {
         $id = $this->result($m, 'chats.create', ['kind' => $kind, 'project' => $project, 'title' => $title])['id'] ?? null;

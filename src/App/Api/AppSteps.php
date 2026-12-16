@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Api;
 
+use Closure;
 use OpenCCK\App\Service\PlaceKind;
 use OpenCCK\Domain\Agent\RunStep;
 use OpenCCK\Domain\Entity\Member;
@@ -35,8 +36,79 @@ final class AppSteps {
      * @return array<string, mixed>|null
      */
     public function detail(Member $m, string $chatId, int $id, bool $full = false): ?array {
-        $step = $this->steps->find($chatId, $id);
-        if ($step === null || $step->scope === null || $step->detail === null || !$this->may($m, $chatId, $step->scope)) {
+        return $this->told($m, $this->steps->find($chatId, $id), $full);
+    }
+
+    /** @var (Closure(int): ?int)|null the member a run works for; null — no such run */
+    private ?Closure $memberOfRun = null;
+    /** @var (Closure(Member, string): bool)|null whether a member reads a chat of the app or a place */
+    private ?Closure $reads = null;
+
+    /**
+     * Lets runs be read by their number: a run of another messenger has no chat of the app to be asked through.
+     *
+     * @param Closure(int): ?int $memberOfRun
+     * @param Closure(Member, string): bool $reads
+     */
+    public function useRuns(Closure $memberOfRun, Closure $reads): void {
+        $this->memberOfRun = $memberOfRun;
+        $this->reads = $reads;
+    }
+
+    public function readsRuns(): bool {
+        return $this->memberOfRun !== null;
+    }
+
+    /**
+     * The steps of a run, wherever it went: for an owner of the agent; in a chat only the member reads — for the member
+     * the run worked for; in a chat others read — for who reads it, and then without paths, commands and errors, as in
+     * the history of such a chat. `chat` — the address to open it by in the app, null when the member has no such chat
+     * there. Null — no such run or not theirs to see: the two are not told apart.
+     *
+     * @return array{chat: ?string, steps: list<array<string, mixed>>}|null
+     */
+    public function ofRun(Member $m, int $runId): ?array {
+        $steps = $this->seen($m, $runId);
+        if ($steps === null) {
+            return null;
+        }
+        $chat = $steps[0]->chatId;
+        $hide = self::shared($chat) ? ['target' => '', 'reason' => ''] : [];
+        return [
+            'chat' => $this->reads !== null && ($this->reads)($m, $chat) ? $chat : null,
+            'steps' => array_map(static fn(RunStep $s): array => ['step' => 's' . $s->id, 'state' => $s->failed ? 'failed' : 'done'] + $hide + $s->info, $steps),
+        ];
+    }
+
+    /**
+     * What is behind a step of a run; null — as `detail`.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function detailOfRun(Member $m, int $runId, int $id, bool $full = false): ?array {
+        return $this->seen($m, $runId) === null ? null : $this->told($m, $this->steps->findOfRun($runId, $id), $full);
+    }
+
+    /** @return non-empty-list<RunStep>|null the steps of a run the member may see */
+    private function seen(Member $m, int $runId): ?array {
+        $of = $this->memberOfRun === null || $m->status !== MemberStatus::Active ? null : ($this->memberOfRun)($runId);
+        $steps = $of === null ? [] : $this->steps->ofRun($runId);
+        if ($steps === []) {
+            return null;
+        }
+        $chat = $steps[0]->chatId;
+        $sees = $m->isAgentOwner() || (self::shared($chat) ? $this->reads !== null && ($this->reads)($m, $chat) : $of === $m->id);
+        return $sees ? $steps : null;
+    }
+
+    /** A chat others read: a shared chat of the app, a group, a channel or a topic of another messenger. */
+    private static function shared(string $chat): bool {
+        return AppPlaces::parse($chat) !== null || (AppChat::idOf($chat) !== null && PlaceKind::shared($chat));
+    }
+
+    /** @return array<string, mixed>|null */
+    private function told(Member $m, ?RunStep $step, bool $full): ?array {
+        if ($step === null || $step->scope === null || $step->detail === null || !$this->may($m, $step->chatId, $step->scope)) {
             return null;
         }
         $detail = $step->detail;
@@ -53,7 +125,7 @@ final class AppSteps {
 
     /**
      * Whose folder it is decides: the member of their own folder or machine, in any chat; an owner of the agent
-     * everywhere; the files of a project — who writes in it, and only in a chat of that very project (in one's own
+     * everywhere; the files of a project — who writes in it, and only in a chat or a place of that very project (in one's own
      * private chat — who reads it: the agent worked for them alone).
      */
     private function may(Member $m, string $chatId, string $scope): bool {
@@ -74,11 +146,13 @@ final class AppSteps {
         if ($project === null || $level === null) {
             return false;
         }
-        if (!PlaceKind::shared($chatId)) {
+        if (!self::shared($chatId)) {
             return true;
         }
+        $place = AppPlaces::parse($chatId);
         $number = AppChat::idOf($chatId);
-        return $number !== null && $this->chats->find($number)?->projectId === $project->id && $level->atLeast(ProjectLevel::Write);
+        $of = $place !== null ? $this->projects->boundTo($place->messenger, $place->chatId, $place->threadId)?->id : ($number === null ? null : $this->chats->find($number)?->projectId);
+        return $of === $project->id && $level->atLeast(ProjectLevel::Write);
     }
 
     /**

@@ -42,6 +42,8 @@ final class MessengerRunObserver implements RunObserver {
     private ?array $step = null;
     /** @var array<string, array{string, string, ?\Mercurius\Messenger\StepInfo}> calls that run now: id of the step, title, what it is */
     private array $calls = [];
+    /** what the run did so far, counted as its calls end */
+    private readonly \OpenCCK\App\Agent\Step\RunDigest $digest;
     private bool $started = false;
     /** the messenger was told the session works: it is told the end too */
     private bool $working = false;
@@ -89,6 +91,23 @@ final class MessengerRunObserver implements RunObserver {
         private readonly ?\OpenCCK\Domain\Repository\RunStepRepository $kept = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
+        $this->digest = new \OpenCCK\App\Agent\Step\RunDigest();
+    }
+
+    /** spec: brief/channels.md#сводка-хода */
+    public function digest(): \OpenCCK\App\Agent\Step\RunDigest {
+        return $this->digest;
+    }
+
+    /**
+     * The chat the steps are kept under: a chat of the client app as it is, a chat of another messenger as the app
+     * addresses its place.
+     */
+    private function stepsChat(): string {
+        if ($this->live()) {
+            return $this->chatId;
+        }
+        return (string) new \OpenCCK\Domain\Messenger\Place(\OpenCCK\App\Service\HomeMessenger::messengerOfChat($this->chatId), $this->chatId, \OpenCCK\App\Service\PlaceKind::placeThread($this->chatId, $this->threadId ?? ''));
     }
 
     /** Sends the placeholder; called when the run starts or resumes. */
@@ -204,17 +223,20 @@ final class MessengerRunObserver implements RunObserver {
     public function toolFinished(Run $run, string $callId, \OpenCCK\App\Agent\Step\StepOutcome $outcome): void {
         $call = $this->calls[$callId] ?? null;
         unset($this->calls[$callId]);
-        if ($call === null || $this->stream === null) {
-            return;
-        }
         $info = $outcome->info;
-        if ($this->kept !== null && $this->live()) {
+        $number = null;
+        // kept in any chat: the app reads the steps of a run of another messenger by the number of the run
+        if ($this->kept !== null && $callId !== '') {
             try {
-                $number = $this->kept->add($run->id, $callId, $this->chatId, $this->stream, $outcome->failed, $info->toArray(), $outcome->detail?->scope, $outcome->detail?->toArray());
+                $number = $this->kept->add($run->id, $callId, $this->stepsChat(), $this->stream ?? '', $outcome->failed, $info->toArray(), $outcome->detail?->scope, $outcome->detail?->toArray());
                 $info = $number !== null && $outcome->detail !== null ? $info->withDetail($number) : $info;
             } catch (\Throwable $e) {
                 $this->logger->warning('A step was not kept', ['run' => $run->id, 'error' => $e::class]);
             }
+        }
+        $this->digest->add($outcome->failed, $info, $outcome->detail, $outcome->detail === null ? null : $number);
+        if ($call === null || $this->stream === null) {
+            return;
         }
         $state = $outcome->failed ? \Mercurius\Messenger\StepState::Failed : \Mercurius\Messenger\StepState::Done;
         $this->tellStep($call[0], $call[1], $state, $this->shared() ? $info->forEveryone() : $info);

@@ -377,6 +377,22 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame('member:1', $kept->find('ws:p1', 2)?->scope);
     }
 
+    /** spec: brief/client-app.md#подробности-шага — the steps of a run are kept in any chat, under the address the app knows */
+    public function testTheStepsOfARunInAnotherMessengerAreKeptToo(): void {
+        $kept = new \OpenCCK\Test\Support\InMemoryRunStepRepository();
+        $call = new \OpenCCK\App\Agent\Tool\ValidatedCall(new \Mercurius\Llm\ToolCall('x', 'write_file', '{}'), null, ['path' => 'a'], null, \OpenCCK\Domain\Agent\DangerClass::Write);
+        $detail = \OpenCCK\App\Agent\Step\StepDetail::files('member:1', \OpenCCK\App\Agent\Step\FileChange::of('a', null, "x\n"));
+        foreach ([['42', null, 'telegram:42'], ['-100500', '7', 'telegram:-100500#7']] as [$chat, $thread, $address]) {
+            $observer = new MessengerRunObserver(new FakeMessenger(), $chat, null, 0.0, fn(): float => $this->now, threadId: $thread, kept: $kept);
+            $observer->start();
+            $observer->toolStarted(self::finishedRun(), 'write_file', '{}', 'x', \OpenCCK\App\Agent\Step\StepOutcome::begun($call));
+            $observer->toolFinished(self::finishedRun(), 'x', \OpenCCK\App\Agent\Step\StepOutcome::of($call, \OpenCCK\App\Agent\Tool\ToolResult::ok('ok', $detail), false));
+            self::assertSame([$address], array_values(array_unique(array_map(static fn(\OpenCCK\Domain\Agent\RunStep $s): string => $s->chatId, array_filter($kept->ofRun(1), static fn(\OpenCCK\Domain\Agent\RunStep $s): bool => $s->chatId === $address)))));
+        }
+        self::assertCount(2, $kept->ofRun(1));
+        self::assertSame(['steps' => 1, 'failed' => 0, 'changed' => 1], $observer->digest()->counts());
+    }
+
     /** spec: brief/client-app.md#рендер-ответа-и-быстродействие — the console shows the answer while it is written */
     public function testAWebsocketChatStreamsTheAnswerWhileItIsWritten(): void {
         [$routing, $client] = self::websocket();

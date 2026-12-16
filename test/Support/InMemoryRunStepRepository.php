@@ -54,6 +54,21 @@ final class InMemoryRunStepRepository implements RunStepRepository {
         return $out;
     }
 
+    public function ofRun(int $runId): array {
+        $out = [];
+        foreach ($this->rows as ['step' => $s]) {
+            if ($s->runId === $runId) {
+                $out[] = new RunStep($s->id, $s->runId, $s->chatId, $s->failed, ['detail' => $s->detail === null ? null : $s->id] + $s->info, $s->scope, null, $s->messageId);
+            }
+        }
+        return $out;
+    }
+
+    public function findOfRun(int $runId, int $id): ?RunStep {
+        $step = $this->rows[$id]['step'] ?? null;
+        return $step?->runId === $runId ? $step : null;
+    }
+
     public function forget(string $chatId): void {
         $this->rows = array_filter($this->rows, static fn(array $r): bool => $r['step']->chatId !== $chatId);
     }

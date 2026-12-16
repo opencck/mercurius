@@ -1,0 +1,3 @@
+-- The steps of a run are read by the run: a run of another messenger has no message of the app to find them by.
+-- spec: brief/client-app.md#подробности-шага
+CREATE INDEX IF NOT EXISTS run_steps_run ON run_steps (run_id, id);

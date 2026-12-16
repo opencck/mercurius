@@ -76,6 +76,42 @@ final class AppStepsTest extends TestCase {
         self::assertNull($this->steps->detail(self::member(2), $shared, (int) $id), 'a step of another chat is not found');
     }
 
+    /** spec: brief/client-app.md#подробности-шага — a run is read by its number wherever it went, by who may see it */
+    public function testARunIsReadByItsNumberByWhoMaySeeIt(): void {
+        $project = $this->projects->create('Site', 'goal', 1);
+        $this->projects->share($project->id, 2, 'write', 1);
+        $this->projects->share($project->id, 3, 'read', 1);
+        $this->projects->activate('telegram', '-100500', $project->id, '7');
+        PlaceKind::use(TelegramIds::kinds());
+        $reads = fn(Member $m, string $chat): bool => $chat === 'telegram:-100500#7' && in_array($m->id, [1, 2, 3], true);
+        $this->steps->useRuns(static fn(int $run): ?int => [10 => 5, 11 => 2][$run] ?? null, $reads);
+        $info = ['tool' => 'write_file', 'kind' => 'edit', 'target' => 'a.ts', 'note' => '+1 −0', 'reason' => 'why', 'group' => 'g', 'fold' => false, 'approved' => false];
+        // a run of member 5 in their private chat of Telegram; a run in a group of the project
+        $own = (int) $this->rows->add(10, 'c1', 'telegram:55', '', false, $info, 'member:5', ['files' => []]);
+        $this->rows->add(10, 'c2', 'telegram:55', '', true, $info, null, null);
+        $inGroup = (int) $this->rows->add(11, 'c1', 'telegram:-100500#7', '', false, $info, 'project:' . $project->id, ['files' => []]);
+        $machine = (int) $this->rows->add(11, 'c2', 'telegram:-100500#7', '', false, $info, 'member:2', ['files' => []]);
+
+        $mine = $this->steps->ofRun(self::member(5), 10);
+        self::assertSame([null, ['s' . $own, 'done', 'a.ts', $own], ['s' . ($own + 1), 'failed', 'a.ts', null]], [$mine === null ? 0 : $mine['chat'], ...array_map(static fn(array $s): array => [$s['step'], $s['state'], $s['target'], $s['detail']], $mine['steps'] ?? [])]);
+        self::assertNull($this->steps->ofRun(self::member(2), 10), 'a private chat of another');
+        self::assertNotNull($this->steps->ofRun(self::member(9, true), 10), 'an owner of the agent');
+        self::assertNull($this->steps->ofRun(self::member(5), 99), 'no such run');
+        self::assertNull($this->steps->ofRun(self::member(5, status: MemberStatus::Rejected), 10));
+
+        $group = $this->steps->ofRun(self::member(3), 11);
+        self::assertSame(['telegram:-100500#7', ['', ''], ['', '']], [$group['chat'] ?? null, ...array_map(static fn(array $s): array => [$s['target'], $s['reason']], $group['steps'] ?? [])], 'others read the chat: no paths, no errors');
+        self::assertNull($this->steps->ofRun(self::member(4), 11), 'does not read the place');
+
+        self::assertNotNull($this->steps->detailOfRun(self::member(5), 10, $own));
+        self::assertNotNull($this->steps->detailOfRun(self::member(2), 11, $inGroup), 'writes in the project of the place');
+        self::assertNull($this->steps->detailOfRun(self::member(3), 11, $inGroup), 'only reads it');
+        self::assertNull($this->steps->detailOfRun(self::member(1), 11, $machine), 'the machine of another');
+        self::assertNotNull($this->steps->detailOfRun(self::member(2), 11, $machine));
+        self::assertNull($this->steps->detailOfRun(self::member(5), 10, $inGroup), 'a step of another run');
+        self::assertNull($this->steps->detailOfRun(self::member(2), 10, $own));
+    }
+
     public function testThePageOfTheHistoryCarriesTheStepsThatLedToTheAnswer(): void {
         $history = new AppHistory(new InMemoryAppMessageRepository(), 'Mercurius');
         $history->useSteps($this->steps);

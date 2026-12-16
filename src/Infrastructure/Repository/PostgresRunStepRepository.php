@@ -62,6 +62,27 @@ final class PostgresRunStepRepository implements RunStepRepository {
         return $out;
     }
 
+    public function ofRun(int $runId): array {
+        $out = [];
+        $rows = $this->db->execute(
+            'SELECT id, run_id, chat_id, message_id, failed, info::text AS info, scope, NULL AS detail, detail IS NOT NULL AS kept FROM run_steps WHERE run_id = ? ORDER BY id LIMIT ?',
+            [$runId, self::OF_RUN_MAX],
+        );
+        foreach ($rows as $row) {
+            $step = self::step($row);
+            $out[] = new RunStep($step->id, $step->runId, $step->chatId, $step->failed, ['detail' => ($row['kept'] ?? false) === true ? $step->id : null] + $step->info, $step->scope, null, $step->messageId);
+        }
+        return $out;
+    }
+
+    public function findOfRun(int $runId, int $id): ?RunStep {
+        $row = $this->db->execute(
+            'SELECT id, run_id, chat_id, message_id, failed, info::text AS info, scope, detail::text AS detail FROM run_steps WHERE run_id = ? AND id = ?',
+            [$runId, $id],
+        )->fetchRow();
+        return $row === null ? null : self::step($row);
+    }
+
     public function forget(string $chatId): void {
         $this->db->execute('DELETE FROM run_steps WHERE chat_id = ?', [$chatId]);
     }

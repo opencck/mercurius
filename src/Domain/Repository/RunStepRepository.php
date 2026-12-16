@@ -7,7 +7,8 @@ namespace OpenCCK\Domain\Repository;
 use OpenCCK\Domain\Agent\RunStep;
 
 /**
- * The finished steps of runs in the chats of the client app.
+ * The finished steps of runs: of the chats of the client app under the address of the chat, of another messenger under
+ * the address the app gives its place (`telegram:-100…#7`, `telegram:42`).
  *
  * spec: brief/client-app.md#подробности-шага
  */
@@ -35,6 +36,16 @@ interface RunStepRepository {
      * @return array<string, list<RunStep>> message => its steps
      */
     public function ofMessages(string $chatId, array $messageIds): array;
+
+    /**
+     * The steps of a run in their order, without details; the number of a step is in its info while there is one behind it.
+     *
+     * @return list<RunStep>
+     */
+    public function ofRun(int $runId): array;
+
+    /** A step of a run with its detail. */
+    public function findOfRun(int $runId, int $id): ?RunStep;
 
     public function forget(string $chatId): void;
 

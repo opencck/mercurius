@@ -349,6 +349,8 @@ final class AppProtocol {
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
                 'chat.step' => $this->stepDetail($m, $deviceId, $p),
+                'run.steps' => $this->runSteps($m, $deviceId, $p),
+                'run.step' => $this->runStep($m, $deviceId, $p),
                 'chat.models' => $this->chatModels($m, $deviceId, $p),
                 'chat.model' => $this->chatModelSet($m, $deviceId, $p),
                 'chat.effort' => $this->chatEffortSet($m, $deviceId, $p),
@@ -451,6 +453,8 @@ final class AppProtocol {
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#подробности-шага — steps in the history and what is behind them
                 $this->steps !== null ? 'steps' : null,
+                // a run read by its number, wherever it went: a link of another messenger leads to it
+                $this->steps?->readsRuns() === true ? 'runs' : null,
                 // spec: brief/models.md#команды-model-и-effort — the model and the effort of a chat, for who has the permission
                 $this->chatModel !== null && \OpenCCK\App\Service\ChatChoices::may($m) ? 'model' : null,
                 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat
@@ -682,6 +686,32 @@ final class AppProtocol {
         $this->bound($deviceId, 'steps', self::STEPS_PER_MINUTE);
         $chat = $this->readable($m, $p, 'step');
         return $steps->detail($m, $chat, self::int($p, 'step', 1), self::bool($p, 'full', false)) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+    }
+
+    /**
+     * The steps of a run by its number; counted with the details of steps, refused alike when there is no such run and
+     * when it is not this member's to see.
+     *
+     * spec: brief/client-app.md#подробности-шага
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function runSteps(Member $m, int $deviceId, array $p): array {
+        $steps = $this->steps?->readsRuns() === true ? $this->steps : throw new MethodNotFound();
+        $this->bound($deviceId, 'steps', self::STEPS_PER_MINUTE);
+        return $steps->ofRun($m, self::int($p, 'run', 1)) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function runStep(Member $m, int $deviceId, array $p): array {
+        $steps = $this->steps?->readsRuns() === true ? $this->steps : throw new MethodNotFound();
+        $this->bound($deviceId, 'steps', self::STEPS_PER_MINUTE);
+        return $steps->detailOfRun($m, self::int($p, 'run', 1), self::int($p, 'step', 1), self::bool($p, 'full', false))
+            ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
     }
 
     /**

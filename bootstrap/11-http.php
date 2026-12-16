@@ -471,6 +471,7 @@ $runSteps = new \OpenCCK\Infrastructure\Repository\PostgresRunStepRepository($db
 $runQueue->useSteps($runSteps);
 $appSteps = new \OpenCCK\App\Api\AppSteps($runSteps, $appChatRepository, $projectRepository);
 $appHistory->useSteps($appSteps);
+$appSteps->useRuns(static fn(int $run): ?int => $runs->find($run)?->memberId, $appChats->canRead(...));
 $pruneSteps = static function () use ($runSteps, $logger): void {
     try {
         $runSteps->prune(30);
