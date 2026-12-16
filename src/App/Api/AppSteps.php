@@ -40,7 +40,8 @@ final class AppSteps {
             return null;
         }
         $detail = $step->detail;
-        $tail = is_array($detail['tail'] ?? null) ? array_values(array_filter($detail['tail'], is_string(...))) : [];
+        $kept = $detail['tail'] ?? null;
+        $tail = is_array($kept) ? array_values(array_filter($kept, is_string(...))) : [];
         unset($detail['tail']);
         return $full ? $detail + ['tail' => $tail] : $detail;
     }
