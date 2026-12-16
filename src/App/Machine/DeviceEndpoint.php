@@ -13,6 +13,7 @@ use Mercurius\Device\Handshake;
 use Mercurius\Device\MethodNotFound;
 use Mercurius\Device\LinkParams;
 use Mercurius\Device\ProtocolError;
+use Mercurius\Device\RpcError;
 use Mercurius\Device\Session;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
@@ -53,6 +54,8 @@ final class DeviceEndpoint {
         private readonly ?ConnectRelease $release = null,
         /** serves desktop clients (role "chat"); null — they are refused */
         private readonly ?DeviceChat $chat = null,
+        /** seconds the connection that holds the place of a device has to answer when the device comes again */
+        private readonly float $probeTimeout = 2.0,
     ) {}
 
     /**
@@ -115,7 +118,7 @@ final class DeviceEndpoint {
             $session = new Session($transport, $this->policy, $machine->type === Machine::TYPE_CHAT && $chat !== null ? $chat->handler($machine) : static function (string $method, mixed $params, Session $s): mixed {
                 throw new MethodNotFound();
             });
-            if (!$this->hub->attach($machine->id, $session, $machine->type === Machine::TYPE_CHAT)) {
+            if (!$this->seat($machine, $session)) {
                 return $this->deny($transport, 'linked', 'this machine is already connected', Session::CLOSE_LINKED, $address, $hello->fingerprint);
             }
             // revoked between the lookup and now: the place is not kept
@@ -146,6 +149,36 @@ final class DeviceEndpoint {
         } catch (CancelledException) {
             $transport->close(Session::CLOSE_PROTOCOL, 'timeout');
             return null;
+        }
+    }
+
+    /** Gives the device its one place; false — a connection that is alive holds it. */
+    private function seat(Machine $machine, Session $session): bool {
+        $held = $this->hub->session($machine->id);
+        if ($held !== null && $this->answers($held)) {
+            return false;
+        }
+        // two that came at once: the place goes to the first
+        return $this->hub->attach($machine->id, $session, $machine->type === Machine::TYPE_CHAT);
+    }
+
+    /**
+     * Whether someone is still at the other end of the connection that holds the place. A page opened anew or a machine
+     * back from sleep comes before the ping has noticed that its old connection is dead; such a one is closed here and
+     * gives way. One that answers — a second tab — keeps the place. A client answers any request at once, an unknown
+     * method with an error.
+     *
+     * spec: brief/connections.md#связь-и-разрывы
+     */
+    private function answers(Session $held): bool {
+        try {
+            $held->request('ping', null, $this->probeTimeout);
+            return true;
+        } catch (RpcError) {
+            return true;
+        } catch (\Throwable) {
+            $held->close();
+            return false;
         }
     }
 

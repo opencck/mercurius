@@ -9,6 +9,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Device\DeviceKey;
 use Mercurius\Device\Handshake;
 use Mercurius\Device\LinkParams;
+use Mercurius\Device\Session;
 use OpenCCK\App\Machine\DeviceChat;
 use OpenCCK\App\Machine\DeviceEndpoint;
 use OpenCCK\App\Machine\EnrollCode;
@@ -80,6 +81,7 @@ final class DeviceEntranceTest extends AsyncTestCase {
             },
             new NullLogger(),
             stepTimeout: 0.5,
+            probeTimeout: 0.1,
             chat: $this->servesChat ? new DeviceChat(new InMemoryMemberRepository(), $this->repo, new NullLogger()) : null,
         );
     }
@@ -245,6 +247,38 @@ final class DeviceEntranceTest extends AsyncTestCase {
         self::assertSame([], $kept->projectFolders, 'a folder the client no longer names is gone');
     }
 
+    /** spec: brief/connections.md#связь-и-разрывы — a page opened anew: what is left of its old connection gives way */
+    public function testADeviceThatComesBackTakesThePlaceOfItsDeadConnectionAndNotOfALiveOne(): void {
+        $key = DeviceKey::generate();
+        [, $admitted, $device] = $this->connect($key, ['enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'chat-1', null)]);
+        $old = $this->hub->session(self::machine($admitted)->id);
+        self::assertNotNull($old);
+        async(static fn() => $old->run())->ignore();
+        $alive = new Session($device, new LinkParams(), static function (): never {
+            throw new \Mercurius\Device\MethodNotFound();
+        });
+        async(static fn() => $alive->run())->ignore();
+        [$out] = $this->connect($key);
+        self::assertSame('linked', $out['code'], 'a second tab does not push the first one out');
+        self::assertFalse($old->isClosed());
+
+        $key = DeviceKey::generate();
+        [, $admitted] = $this->connect($key, ['enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'chat-1', null)]);
+        $id = self::machine($admitted)->id;
+        $old = $this->hub->session($id);
+        self::assertNotNull($old);
+        async(static fn() => $old->run())->ignore();
+        // the timer of a cancellation alone does not keep the loop of a test alive
+        $alive = \Revolt\EventLoop::delay(5, static fn() => null);
+        [$out, $again] = $this->connect($key);
+        \Revolt\EventLoop::cancel($alive);
+        self::assertSame('ready', $out['type'], 'nobody answers on the old one');
+        self::assertTrue($old->isClosed());
+        self::assertSame($id, self::machine($again)->id);
+        self::assertNotSame($old, $this->hub->session($id));
+        self::assertTrue($this->hub->online($id));
+    }
+
     public function testRefusals(): void {
         [$out] = $this->connect(DeviceKey::generate());
         self::assertSame('enroll', $out['code'], 'an unknown key without a code');
@@ -253,8 +287,6 @@ final class DeviceEntranceTest extends AsyncTestCase {
         $code = $this->codes->issue(self::AGENT_OWNER, null, 'chat-1', null);
         [, $admitted] = $this->connect($key, ['enroll' => $code]);
         $m = self::machine($admitted);
-        [$out] = $this->connect($key);
-        self::assertSame('linked', $out['code'], 'the same key twice');
         $this->repo->setStatus($m->id, Machine::REVOKED);
         $this->hub->close($m->id);
         [$out] = $this->connect($key);
