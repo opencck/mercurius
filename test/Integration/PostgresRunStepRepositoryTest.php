@@ -51,6 +51,22 @@ final class PostgresRunStepRepositoryTest extends AsyncTestCase {
         self::assertSame([], $this->steps->ofMessages('ws:p1', ['m1']));
     }
 
+    public function testARunIsReadByItsNumberAndTheLastThatChangedFilesIsFound(): void {
+        $files = static fn(string $path): array => ['files' => [['path' => $path]], 'command' => null];
+        $first = $this->steps->add(7, 'a', 'telegram:42', '', false, ['tool' => 'write_file'], 'member:1', $files('a.txt'));
+        $second = $this->steps->add(7, 'b', 'telegram:42', '', true, ['tool' => 'run_command'], 'member:1', ['files' => [], 'command' => 'ls']);
+        $this->steps->add(8, 'a', 'telegram:42', '', false, ['tool' => 'run_command'], 'member:1', ['files' => [], 'command' => 'ls']);
+        $this->steps->add(9, 'a', 'telegram:-100', '', false, ['tool' => 'write_file'], 'member:1', $files('b.txt'));
+
+        self::assertSame([$first, $second], array_map(static fn($s): int => $s->id, $this->steps->ofRun(7)));
+        self::assertSame($files('a.txt'), $this->steps->findOfRun(7, (int) $first)?->detail);
+        self::assertNull($this->steps->findOfRun(8, (int) $first), 'a step of another run');
+        self::assertSame([7, 9, null], [$this->steps->lastChanged('telegram:42'), $this->steps->lastChanged('telegram:-100'), $this->steps->lastChanged('telegram:43')]);
+        $this->db->query("UPDATE run_steps SET created_at = now() - interval '31 days'");
+        $this->steps->prune(30);
+        self::assertNull($this->steps->lastChanged('telegram:42'), 'what is no longer kept is not offered');
+    }
+
     public function testARunHasItsFill(): void {
         $this->db->execute("INSERT INTO run_steps (run_id, call_id, chat_id, stream_id, failed, info) SELECT 9, 'c', 'ws:p1', 's', false, '{}' FROM generate_series(1, ?::int)", [RunStepRepository::OF_RUN_MAX]);
         self::assertNull($this->steps->add(9, 'x', 'ws:p1', 's', false, [], null, null));

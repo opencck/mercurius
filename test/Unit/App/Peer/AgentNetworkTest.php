@@ -395,6 +395,25 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertSame(2, $this->followerPeers->tasks[$first]->depth);
     }
 
+    /** spec: brief/channels.md#сводка-хода — a peer learns how much was done, in numbers alone */
+    public function testTheAnswerTellsHowMuchWorkATaskTook(): void {
+        $this->follower(new ScriptedLlm([
+            ScriptedLlm::calls(new \Mercurius\Llm\ToolCall('c1', 'read_file', '{"q":"plans/hidden.md"}'), new \Mercurius\Llm\ToolCall('c2', 'http_request', '{}')),
+            ScriptedLlm::text('Готово.'),
+        ]));
+        $this->follower->registry->register(new \OpenCCK\Test\Support\FakeTool('read_file', handler: static fn(): \OpenCCK\App\Agent\Tool\ToolResult => \OpenCCK\App\Agent\Tool\ToolResult::ok('ok', \OpenCCK\App\Agent\Step\StepDetail::files('member:1', \OpenCCK\App\Agent\Step\FileChange::of('plans/hidden.md', 'a', 'b')))));
+        $this->follower->registry->register(new \OpenCCK\Test\Support\FakeTool('http_request', handler: static fn(): \OpenCCK\App\Agent\Tool\ToolResult => \OpenCCK\App\Agent\Tool\ToolResult::error('no')));
+        $this->follower->policies->update($this->leaderAgent(), ['tools' => ['read_file', 'http_request']]);
+        $sent = $this->send('m1', 'Сделай');
+        delay(0.05);
+        $id = self::text($sent, 'result', 'task', 'id') ?: self::text($sent, 'result', 'id');
+        [, $got] = $this->server->handle($this->leaderAgent(), ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'GetTask', 'params' => ['id' => $id]]);
+        self::assertSame(['steps' => 2, 'failed' => 1, 'changed' => 1], self::dig($got, 'result', 'task', 'metadata', 'mercurius', 'work') ?? self::dig($got, 'result', 'metadata', 'mercurius', 'work'));
+        $json = (string) json_encode($got);
+        self::assertStringNotContainsString('hidden', $json);
+        self::assertStringNotContainsString('read_file', $json);
+    }
+
     public function testTheLeadersTraceShowsTheRemoteRunAndItsSpend(): void {
         $this->follower(new ScriptedLlm([ScriptedLlm::text('Готово.', 1200, 300)]));
         $leader = new AgentStack(new ScriptedLlm([]));

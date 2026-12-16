@@ -16,7 +16,7 @@ use Mercurius\Llm\MessageRole as LlmRole;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\ChatlessRuns;
 use OpenCCK\App\Agent\PromptBuilder;
-use OpenCCK\App\Agent\SilentObserver;
+use OpenCCK\App\Agent\WorkObserver;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Service\PolicyService;
 use OpenCCK\Domain\Agent\Run;
@@ -405,6 +405,10 @@ final class A2aServer implements ChatlessRuns {
     private array $hits = [];
     /** @var array<string, DeferredCancellation> */
     private array $cancels = [];
+    /** the counts of the last runs: they go with the answer, and a restart may lose them */
+    private const WORK_KEPT = 200;
+    /** @var array<int, WorkObserver> by the number of the run */
+    private array $work = [];
     /** @var array<int, true> runs whose peers answered while the run still worked: they sum up when it ends */
     private array $answered = [];
     /** @var Closure(): DateTimeImmutable */
@@ -935,11 +939,20 @@ final class A2aServer implements ChatlessRuns {
         }
     }
 
+    /** What counts a run; one that goes on after a card of the agent owner keeps its count. */
+    private function workOf(int $run): WorkObserver {
+        if (!isset($this->work[$run])) {
+            $this->work = array_slice($this->work, -self::WORK_KEPT + 1, null, true);
+            $this->work[$run] = new WorkObserver();
+        }
+        return $this->work[$run];
+    }
+
     private function launch(A2aTask $task, Member $agent, Run $run): void {
         $cancel = $this->cancels[$task->id] = new DeferredCancellation();
         async(function () use ($task, $agent, $run, $cancel): void {
             try {
-                $final = $this->loop->run($run, $this->policyIn($agent, $run->conversationId), $agent, new SilentObserver(), $cancel->getCancellation());
+                $final = $this->loop->run($run, $this->policyIn($agent, $run->conversationId), $agent, $this->workOf($run->id), $cancel->getCancellation());
             } catch (Throwable $e) {
                 $this->logger->error('A2A task failed', ['task' => $task->id, 'error' => $e::class]);
                 $this->finishTask($task->id, A2aTask::FAILED, t('peer.a2a_server.vnutrennyaya_oshibka_agenta'));
@@ -1135,7 +1148,8 @@ final class A2aServer implements ChatlessRuns {
             // spec: brief/network.md#как-сделано-связь-двух-агентов — the leader learns the run and what it cost, in tokens and USD
             if ($task->runId !== null) {
                 $run = $this->runs->find($task->runId);
-                $view['metadata'] = ['mercurius' => ['run' => $task->runId, 'tokens' => $run === null ? 0 : $run->tokensUsed, 'usd' => $this->costOf === null ? null : ($this->costOf)($task->runId)]];
+                $view['metadata'] = ['mercurius' => ['run' => $task->runId, 'tokens' => $run === null ? 0 : $run->tokensUsed, 'usd' => $this->costOf === null ? null : ($this->costOf)($task->runId)]
+                    + (isset($this->work[$task->runId]) ? ['work' => $this->work[$task->runId]->counts()] : [])];
             }
         }
         return $view;
