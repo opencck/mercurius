@@ -188,4 +188,12 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
         self::assertCount(1, $logger->records);
         self::assertSame(\Psr\Log\LogLevel::WARNING, $logger->records[0][0]);
     }
+
+    /** An optional ability the routing channel has and this wrapper forgot is lost for every chat, silently. */
+    public function testItCarriesEveryAbilityOfTheRoutingChannel(): void {
+        self::assertSame([], array_values(array_diff(
+            class_implements(\Mercurius\Messenger\RoutingMessenger::class) ?: [],
+            class_implements(AgentOwnersBroadcast::class) ?: [],
+        )));
+    }
 }

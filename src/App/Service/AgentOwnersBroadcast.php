@@ -55,6 +55,7 @@ final class AgentOwnersBroadcast implements
     ChatCapabilities,
     ChatTypes,
     AnswerStreamMessenger,
+    \Mercurius\Messenger\StepDetailMessenger,
     ReactionMessenger,
     EphemeralMessenger,
     SessionStatusMessenger {
@@ -289,6 +290,12 @@ final class AgentOwnersBroadcast implements
 
     public function streamStep(string $chatId, string $streamId, string $stepId, string $title, \Mercurius\Messenger\StepState $state): bool {
         return $this->inner instanceof AnswerStreamMessenger && $this->inner->streamStep($chatId, $streamId, $stepId, $title, $state);
+    }
+
+    public function streamStepInfo(string $chatId, string $streamId, string $stepId, string $title, \Mercurius\Messenger\StepState $state, \Mercurius\Messenger\StepInfo $info): bool {
+        return $this->inner instanceof \Mercurius\Messenger\StepDetailMessenger
+            ? $this->inner->streamStepInfo($chatId, $streamId, $stepId, $title, $state, $info)
+            : $this->streamStep($chatId, $streamId, $stepId, $title, $state);
     }
 
     public function stopStream(string $chatId, string $streamId, ?string $finalText = null, ?string $feedback = null): bool {
