@@ -19,7 +19,7 @@ final class LineDiffTest extends TestCase {
         return array_map(static fn(array $l): string => rtrim(sprintf('%s%s:%s %s', $signs[$l['k']] ?? '?', $l['o'] ?? '', $l['n'] ?? '', $l['t'])), LineDiff::between($before, $after)['lines']);
     }
 
-    public function testALineChangedStandsAmongItsNeighboursWithBothNumbers(): void {
+    public function testALineChangedStandsAmongTheLinesAroundItWithBothNumbers(): void {
         $before = implode("\n", range(1, 9));
         self::assertSame([' 2:2 2', ' 3:3 3', ' 4:4 4', '-5: 5', '+:5 five', '+:6 5.5', ' 6:7 6', ' 7:8 7', ' 8:9 8'], self::drawn($before, str_replace('5', "five\n5.5", $before)));
     }
