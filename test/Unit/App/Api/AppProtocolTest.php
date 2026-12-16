@@ -159,7 +159,7 @@ final class AppProtocolTest extends TestCase {
             'limits' => ['text' => 65536, 'files' => 10, 'page' => 100, 'chats' => 500],
             'rights' => ['agentOwner' => false],
             'manage' => [],
-            'features' => ['members', 'bulk'],
+            'features' => ['members', 'bulk', 'share'],
         ], $hello);
         self::assertSame(['agentOwner' => true], $this->result($this->agentOwner, 'app.hello')['rights'] ?? null);
     }
@@ -342,7 +342,7 @@ final class AppProtocolTest extends TestCase {
         $created = $this->result($this->vera, 'chats.create', ['kind' => 'shared', 'project' => $this->project->id, 'title' => 'Site']);
         $chat = $created['id'] ?? null;
         self::assertIsString($chat);
-        self::assertSame(['id' => $chat, 'kind' => 'shared', 'project' => $this->project->id, 'title' => 'Site', 'mentionOnly' => false, 'archived' => false, 'lastMessageAt' => null, 'canWrite' => true], $created);
+        self::assertSame(['id' => $chat, 'kind' => 'shared', 'project' => $this->project->id, 'title' => 'Site', 'mentionOnly' => false, 'archived' => false, 'lastMessageAt' => null, 'canWrite' => true, 'canManage' => true, 'canShare' => false], $created);
 
         self::assertSame(['ok' => true], $this->call($this->vera, 'chats.rename', ['chat' => $chat, 'title' => 'Shop']));
         self::assertSame(['ok' => true], $this->call($this->vera, 'chats.archive', ['chat' => $chat, 'archived' => true]));
@@ -552,6 +552,30 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(-32004, $this->refusal($this->vera, 'chat.history', ['chat' => $a])[0], 'its history went with it');
         self::assertSame(-32004, $this->refusal($this->roman, 'chat.history', ['chat' => 'ws:c0'])[0]);
         self::assertSame('Roman’s', self::items($this->result($this->roman, 'chats.list', []))[0]['title'] ?? null);
+    }
+
+    /** spec: brief/client-app.md#личный-чат-становится-общим */
+    public function testAPrivateChatOfTheProjectIsMadeShared(): void {
+        self::assertContains('share', (array) ($this->result($this->vera, 'app.hello')['features'] ?? []));
+        $chat = $this->create($this->vera, 'private', $this->project->id, 'Draft');
+        $this->call($this->vera, 'chat.submit', ['chat' => $chat, 'text' => 'before', 'clientId' => 's1']);
+        $told = [];
+        $this->protocol->attach($this->oleg->id, static function (string $method) use (&$told): bool {
+            $told[] = $method;
+            return true;
+        });
+
+        self::assertSame(-32004, $this->refusal($this->oleg, 'chats.share', ['chat' => $chat])[0]);
+        self::assertSame(['ok' => true], $this->call($this->vera, 'chats.share', ['chat' => $chat]));
+
+        self::assertSame(['chats.changed'], $told, 'whoever reads the project is told of the new chat');
+        $row = self::items($this->result($this->oleg, 'chats.list', []))[0] ?? [];
+        self::assertSame([$chat, 'shared', 'Draft', false, false], [$row['id'] ?? null, $row['kind'] ?? null, $row['title'] ?? null, $row['canWrite'] ?? null, $row['canManage'] ?? null]);
+        self::assertSame('before', self::items($this->result($this->oleg, 'chat.history', ['chat' => $chat]))[0]['text'] ?? null, 'what was written before is seen');
+        self::assertSame([-32003, 'forbidden'], $this->refusal($this->vera, 'chats.share', ['chat' => $chat]));
+        self::assertSame(-32004, $this->refusal($this->vera, 'chats.share', ['chat' => 'telegram:-5'])[0]);
+        $this->chats->useConversations(static fn(string $chat): bool => true, static fn(string $chat): null => null);
+        self::assertSame([-32005, 'busy'], $this->refusal($this->vera, 'chats.share', ['chat' => $this->create($this->vera, 'private', $this->project->id, 'Busy')]));
     }
 
     public function testADeletionListIsBoundedAndCostsOneCall(): void {

@@ -251,6 +251,21 @@ final class RunQueueTest extends AsyncTestCase {
         self::assertContains('Остановлено.', $stack->messenger->texts('edit'));
     }
 
+    /** spec: brief/client-app.md#личный-чат-становится-общим */
+    public function testAConversationIsBusyFromTheMessageToTheAnswer(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}')), ScriptedLlm::text('ок')]));
+        $stack->registry->register(new FakeTool('slow', delay: 0.2));
+        self::assertFalse($stack->scheduler->busy(1));
+
+        $stack->say('задача');
+        self::assertTrue($stack->scheduler->busy(1), 'before the run starts');
+        delay(0.1);
+        self::assertTrue($stack->scheduler->busy(1));
+        self::assertFalse($stack->scheduler->busy(2), 'another conversation');
+        $stack->scheduler->awaitIdle();
+        self::assertFalse($stack->scheduler->busy(1));
+    }
+
     public function testToolStepIsShownInStatus(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'search', '{"q":"x"}')), ScriptedLlm::text('ок')]));
         $stack->registry->register(new FakeTool('search', handler: static fn(): ToolResult => ToolResult::ok('r')));

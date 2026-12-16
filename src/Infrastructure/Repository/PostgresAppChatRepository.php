@@ -108,6 +108,20 @@ final class PostgresAppChatRepository implements AppChatRepository {
         $this->db->execute('DELETE FROM app_chats WHERE id = ?', [$id]);
     }
 
+    public function share(int $id): bool {
+        // the creator is a member from the creation; the second statement keeps it so for whatever happened since
+        $row = $this->db->execute(
+            "WITH shared AS (
+                UPDATE app_chats SET kind = 'shared' WHERE id = ? AND kind = 'private' AND project_id IS NOT NULL RETURNING id, creator_id
+             ), joined AS (
+                INSERT INTO app_chat_members (chat_id, member_id) SELECT id, creator_id FROM shared ON CONFLICT DO NOTHING
+             )
+             SELECT id FROM shared",
+            [$id],
+        )->fetchRow();
+        return $row !== null;
+    }
+
     public function touch(int $id, DateTimeImmutable $at): void {
         $this->db->execute(
             'UPDATE app_chats SET last_message_at = greatest(last_message_at, ?::timestamptz) WHERE id = ?',

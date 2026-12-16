@@ -325,6 +325,7 @@ final class AppProtocol {
                 'chats.archive' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->archive($m, $id, self::bool($p, 'archived', true))),
                 'chats.delete' => $this->delete($m, $deviceId, $p),
                 'chats.invite' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->invite($m, $id, self::int($p, 'member', 1))),
+                'chats.share' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->share($m, $id)),
                 'chats.join' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->join($m, $id)),
                 'chats.leave' => $this->manage($m, $deviceId, $p, function (int $id) use ($m): void {
                     $this->chats->leave($m, $id);
@@ -374,7 +375,7 @@ final class AppProtocol {
         } catch (AppChatError $e) {
             throw new RpcError($e->reason, match ($e->reason) {
                 AppChatError::FORBIDDEN => self::FORBIDDEN,
-                AppChatError::LIMIT => self::LIMIT,
+                AppChatError::LIMIT, AppChatError::BUSY => self::LIMIT,
                 AppChatError::TITLE, AppChatError::LAYOUT, AppChatError::PATH, AppChatError::NODES => self::INVALID_PARAMS,
                 default => self::NOT_FOUND,
             });
@@ -434,6 +435,8 @@ final class AppProtocol {
                 'members',
                 // spec: brief/client-app.md#чаты-клиентского-приложения — a selection deleted in one call
                 'bulk',
+                // spec: brief/client-app.md#личный-чат-становится-общим — a private chat of a project made shared
+                'share',
                 $this->projectPages !== null ? 'project' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/models.md#команды-model-и-effort — the model and the effort of a chat, for who has the permission
@@ -697,7 +700,7 @@ final class AppProtocol {
         $title = self::string($p, 'title', AppChat::MAX_TITLE * 4, true);
         $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
         $chat = $this->chats->create($m, $kind, $project, $title);
-        $this->changed($this->chats->audience($chat->place()) ?? []);
+        $this->changed($this->chats->listedTo($chat->place()));
         return [
             'id' => $chat->place(),
             'kind' => $chat->kind,
@@ -707,6 +710,7 @@ final class AppProtocol {
             'archived' => $chat->archivedAt !== null,
             'lastMessageAt' => $chat->lastMessageAt?->format(DateTimeInterface::ATOM),
             'canWrite' => $this->chats->canWrite($m, $chat->place()),
+            ...$this->chats->abilitiesOf($m, $chat),
         ];
     }
 
@@ -754,7 +758,7 @@ final class AppProtocol {
                 $refused[] = ['chat' => $chat, 'reason' => AppChatError::NOT_FOUND];
                 continue;
             }
-            $before = $this->chats->audience($chat) ?? [];
+            $before = $this->chats->listedTo($chat);
             try {
                 $this->chats->delete($m, $id);
             } catch (AppChatError $e) {
@@ -771,7 +775,7 @@ final class AppProtocol {
     }
 
     /**
-     * An action on an app chat; those who were and those who are its members are told it changed. The audience is read
+     * An action on an app chat; those who saw and those who see it in their list are told it changed. The audience is read
      * anew on every event, so whoever left gets nothing more.
      *
      * @param array<array-key, mixed> $p
@@ -783,9 +787,9 @@ final class AppProtocol {
         $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
         $chat = self::string($p, 'chat', 80);
         $id = AppChat::idOf($chat) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
-        $before = $this->chats->audience($chat) ?? [];
+        $before = $this->chats->listedTo($chat);
         $action($id);
-        $this->changed([...$before, ...($this->chats->audience($chat) ?? [])]);
+        $this->changed([...$before, ...$this->chats->listedTo($chat)]);
         return ['ok' => true];
     }
 

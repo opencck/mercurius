@@ -68,6 +68,79 @@ final class AppChatsTest extends TestCase {
         self::fail('No refusal');
     }
 
+    /** spec: brief/client-app.md#личный-чат-становится-общим */
+    public function testThePrivateChatOfAProjectBecomesShared(): void {
+        $busy = false;
+        $shared = [];
+        $this->service->useConversations(static function (string $chat) use (&$busy): bool {
+            return $busy;
+        }, static function (string $chat) use (&$shared): void {
+            $shared[] = $chat;
+        });
+        $this->projects->share($this->project->id, $this->vera->id, 'write', $this->roman->id);
+        $this->projects->share($this->project->id, $this->oleg->id, 'read', $this->roman->id);
+        $chat = $this->service->create($this->vera, AppChat::PRIVATE, $this->project->id, 'Draft');
+        $id = $chat->place();
+        self::assertFalse($this->service->canRead($this->oleg, $id));
+        self::assertTrue($this->row($this->vera, $id)['canShare'] ?? null);
+
+        $busy = true;
+        self::assertSame(AppChatError::BUSY, $this->refusal(fn() => $this->service->share($this->vera, $chat->id)));
+        self::assertSame(AppChat::PRIVATE, $this->chats->find($chat->id)?->kind, 'a run started with the rights of a private chat does not end in a shared one');
+        $busy = false;
+        $this->service->share($this->vera, $chat->id);
+
+        $after = $this->chats->chats[$chat->id];
+        self::assertSame([AppChat::SHARED, 'Draft', $this->vera->id], [$after->kind, $after->title, $after->creatorId]);
+        self::assertSame([$this->vera->id], $this->chats->members($chat->id));
+        self::assertSame($this->project->id, $this->projects->active('ws', $id)?->id);
+        self::assertSame(Group::APPROVED, $this->groups->find('ws', $id)?->status);
+        self::assertSame(ChatType::Group, $this->service->kind($id));
+        self::assertSame([$id], $shared, 'its conversation is told once');
+        self::assertTrue($this->service->canRead($this->oleg, $id), 'whoever reads the project reads the chat');
+        self::assertFalse($this->service->canWrite($this->oleg, $id));
+        self::assertFalse($this->row($this->vera, $id)['canShare'] ?? null);
+        self::assertSame(AppChatError::FORBIDDEN, $this->refusal(fn() => $this->service->share($this->vera, $chat->id)), 'it is shared already');
+    }
+
+    /** spec: brief/client-app.md#личный-чат-становится-общим */
+    public function testWhatCannotBecomeShared(): void {
+        $this->projects->share($this->project->id, $this->vera->id, 'read', $this->roman->id);
+        $alone = $this->service->create($this->vera, AppChat::PRIVATE, null, 'Notes');
+        $reader = $this->service->create($this->vera, AppChat::PRIVATE, $this->project->id, 'Read only');
+
+        self::assertSame(AppChatError::PROJECT, $this->refusal(fn() => $this->service->share($this->vera, $alone->id)), 'a shared chat lies in a project');
+        self::assertSame(AppChatError::FORBIDDEN, $this->refusal(fn() => $this->service->share($this->vera, $reader->id)), 'the creator does not write in the project');
+        self::assertSame(AppChatError::NOT_FOUND, $this->refusal(fn() => $this->service->share($this->roman, $reader->id)), 'not even the project owner sees a private chat of another');
+        self::assertSame(AppChatError::NOT_FOUND, $this->refusal(fn() => $this->service->share($this->agentOwner, $reader->id)));
+        self::assertFalse($this->row($this->vera, $alone->place())['canShare'] ?? null);
+        self::assertFalse($this->row($this->vera, $reader->place())['canShare'] ?? null);
+    }
+
+    /** spec: brief/client-app.md#личный-чат-становится-общим — the client offers only what the server lets */
+    public function testTheListTellsWhoManagesAChat(): void {
+        $this->projects->share($this->project->id, $this->vera->id, 'write', $this->roman->id);
+        $this->projects->share($this->project->id, $this->oleg->id, 'write', $this->roman->id);
+        $this->projects->activate('telegram', '-100500', $this->project->id, '7');
+        $id = $this->service->create($this->vera, AppChat::SHARED, $this->project->id, 'Team')->place();
+
+        self::assertTrue($this->row($this->vera, $id)['canManage'] ?? null, 'the creator');
+        self::assertTrue($this->row($this->roman, $id)['canManage'] ?? null, 'the project owner');
+        self::assertTrue($this->row($this->agentOwner, $id)['canManage'] ?? null);
+        self::assertFalse($this->row($this->oleg, $id)['canManage'] ?? null);
+        self::assertFalse($this->row($this->roman, 'telegram:-100500#7')['canManage'] ?? null, 'a place is managed in its messenger');
+    }
+
+    /** @return array<string, mixed> the row of a chat in the list of a member */
+    private function row(Member $m, string $chat): array {
+        foreach ($this->service->visible($m) as $row) {
+            if ($row['id'] === $chat) {
+                return $row;
+            }
+        }
+        self::fail('Not in the list: ' . $chat);
+    }
+
     public function testPrivateChatIsSeenOnlyByItsCreator(): void {
         $chat = $this->service->create($this->vera, AppChat::PRIVATE, null, 'Notes');
         $id = $chat->place();
@@ -110,7 +183,7 @@ final class AppChatsTest extends TestCase {
         self::assertSame(['ws:p' . $this->roman->id], $this->service->audience($chat->place()));
 
         $item = $this->service->visible($this->roman)[0];
-        self::assertSame(['id' => $chat->place(), 'kind' => 'shared', 'project' => $this->project->id, 'title' => 'Team', 'mentionOnly' => false, 'archived' => false, 'lastMessageAt' => null, 'canWrite' => true], $item);
+        self::assertSame(['id' => $chat->place(), 'kind' => 'shared', 'project' => $this->project->id, 'title' => 'Team', 'mentionOnly' => false, 'archived' => false, 'lastMessageAt' => null, 'canWrite' => true, 'canManage' => true, 'canShare' => false], $item);
     }
 
     public function testProjectWriterJoinsByHimselfReaderCannot(): void {

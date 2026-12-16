@@ -242,7 +242,7 @@ final class AppPlacesTest extends TestCase {
         $places = fn(Member $m): array => array_values(array_filter(self::items($this->result($m, 'chats.list')), static fn(array $i): bool => ($i['kind'] ?? null) === 'place'));
         $writes = static fn(array $items): mixed => is_array($items[0] ?? null) ? ($items[0]['canWrite'] ?? null) : null;
 
-        self::assertSame([['id' => self::PLACE, 'kind' => 'place', 'messenger' => 'telegram', 'project' => $this->project->id, 'title' => 'Дом #7', 'archived' => false, 'canWrite' => true]], $places($this->vera));
+        self::assertSame([['id' => self::PLACE, 'kind' => 'place', 'messenger' => 'telegram', 'project' => $this->project->id, 'title' => 'Дом #7', 'archived' => false, 'canWrite' => true, 'canManage' => false, 'canShare' => false]], $places($this->vera));
         self::assertFalse($writes($places($this->rita)), 'the level read reads only');
         self::assertTrue($writes($places($this->agentOwner)));
         self::assertSame([], $places($this->oleg));

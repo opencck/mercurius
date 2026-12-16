@@ -123,6 +123,11 @@ final class BackgroundDelegations {
         }
     }
 
+    /** Whether a background delegation of the conversation works now. */
+    public function runs(int $conversationId): bool {
+        return $this->delegations->running($conversationId) !== [];
+    }
+
     /** /stop: the conversation's background delegations stop, now and after a restart; false when none run. */
     public function stop(int $conversationId): bool {
         $stopped = false;

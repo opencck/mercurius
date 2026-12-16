@@ -488,6 +488,17 @@ final class RunQueue {
         return $this->stopRun($conversationId) || $background;
     }
 
+    /**
+     * Whether anything of the conversation is under way: a message waits for its run, a run works or waits for an
+     * approval, a background delegation works. The conversation may change whose it is only when nothing is.
+     *
+     * spec: brief/client-app.md#личный-чат-становится-общим
+     */
+    public function busy(int $conversationId): bool {
+        return isset($this->pending[$conversationId]) || isset($this->active[$conversationId])
+            || $this->runs->active($conversationId) !== null || ($this->background?->runs($conversationId) ?? false);
+    }
+
     private function stopRun(int $conversationId): bool {
         if (isset($this->pending[$conversationId])) {
             $this->pending[$conversationId]['future']->ignore();

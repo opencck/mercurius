@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Api;
 
+use Closure;
 use DateTimeInterface;
 use DomainException;
 use InvalidArgumentException;
@@ -94,6 +95,8 @@ final class AppChats {
             $seen[$chat->id] = $chat;
         }
         $places = [];
+        /** @var array<int, ?ProjectLevel> $levels the level of the member by project, read once for the list */
+        $levels = [];
         foreach ($this->projects->all(self::PROJECTS, $m->isAgentOwner() ? null : $m->id) as $project) {
             foreach ($this->chats->ofProject($project->id) as $chat) {
                 if ($chat->kind === AppChat::SHARED && !isset($seen[$chat->id])) {
@@ -101,7 +104,7 @@ final class AppChats {
                 }
             }
             // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the places of the project in Telegram and Slack
-            $level = $this->level($m, $project);
+            $level = $levels[$project->id] = $this->level($m, $project);
             if ($level === null) {
                 continue;
             }
@@ -118,11 +121,17 @@ final class AppChats {
                     'title' => $this->placeTitle($place),
                     'archived' => false,
                     'canWrite' => $level->atLeast(ProjectLevel::Write),
+                    'canManage' => false,
+                    'canShare' => false,
                 ];
             }
         }
         $out = [];
         foreach ($seen as $chat) {
+            if ($chat->projectId !== null && !array_key_exists($chat->projectId, $levels)) {
+                $project = $this->project($chat);
+                $levels[$chat->projectId] = $project === null ? null : $this->level($m, $project);
+            }
             $out[] = [
                 'id' => $chat->place(),
                 'kind' => $chat->kind,
@@ -132,9 +141,46 @@ final class AppChats {
                 'archived' => $chat->archivedAt !== null,
                 'lastMessageAt' => $chat->lastMessageAt?->format(DateTimeInterface::ATOM),
                 'canWrite' => $this->writes($m, $chat),
+                ...$this->abilities($m, $chat, $chat->projectId === null ? null : $levels[$chat->projectId] ?? null),
             ];
         }
         return [...$out, ...$places];
+    }
+
+    /**
+     * What the client offers on a chat the member sees: to rename, archive and delete it, to make it shared.
+     *
+     * spec: brief/client-app.md#личный-чат-становится-общим
+     *
+     * @return array{canManage: bool, canShare: bool}
+     */
+    public function abilitiesOf(Member $m, AppChat $chat): array {
+        $project = $this->project($chat);
+        return $this->abilities($m, $chat, $project === null ? null : $this->level($m, $project));
+    }
+
+    /**
+     * @param ?ProjectLevel $level the level of the member in the project of the chat
+     * @return array{canManage: bool, canShare: bool}
+     */
+    private function abilities(Member $m, AppChat $chat, ?ProjectLevel $level): array {
+        return [
+            'canManage' => $this->manages($m, $chat, $level),
+            'canShare' => $chat->kind === AppChat::PRIVATE && $chat->creatorId === $m->id && $chat->archivedAt === null
+                && $level !== null && $level->atLeast(ProjectLevel::Write),
+        ];
+    }
+
+    /**
+     * Whether the member manages a chat they see: the creator while they are still in it — a member of a shared chat,
+     * with a current level in the project of the chat —, and for a shared chat the project owner and the agent owner.
+     */
+    private function manages(Member $m, AppChat $chat, ?ProjectLevel $level): bool {
+        if ($m->isAgentOwner() || $level === ProjectLevel::Owner) {
+            return true;
+        }
+        return $chat->creatorId === $m->id && ($chat->projectId === null || $level !== null)
+            && ($chat->kind === AppChat::PRIVATE || $this->isMember($m, $chat));
     }
 
     /**
@@ -173,11 +219,62 @@ final class AppChats {
         }
         $chat = $this->chats->create($kind, $projectId, $m->id, $title);
         if ($chat->kind === AppChat::SHARED) {
-            $this->projects->activate('ws', $chat->place(), $chat->projectId);
-            $this->groups->create('ws', $chat->place(), $title);
-            $this->groups->decide('ws', $chat->place(), Group::APPROVED, Group::MENTION);
+            $this->bind($chat);
         }
         return $chat;
+    }
+
+    /** A shared chat is a place of its project and a group the agent works in. */
+    private function bind(AppChat $chat): void {
+        $this->projects->activate('ws', $chat->place(), $chat->projectId);
+        $this->groups->create('ws', $chat->place(), $chat->title);
+        $this->groups->decide('ws', $chat->place(), Group::APPROVED, Group::MENTION);
+    }
+
+    /** @var (Closure(string): bool)|null whether the agent works in a chat now */
+    private ?Closure $busy = null;
+    /** @var (Closure(string): void)|null a chat became shared: its open conversation is no longer a private one */
+    private ?Closure $shared = null;
+
+    /**
+     * @param Closure(string): bool $busy
+     * @param Closure(string): void $shared
+     */
+    public function useConversations(Closure $busy, Closure $shared): void {
+        $this->busy = $busy;
+        $this->shared = $shared;
+    }
+
+    /**
+     * A private chat of a project becomes shared, with its number, title, history and conversation; its creator is its
+     * first member. Only the creator sees a private chat, so only they share it, with the level write in the project.
+     * Not while the agent works there: a run started with the rights and the memory of a private chat would answer in
+     * a shared one.
+     *
+     * spec: brief/client-app.md#личный-чат-становится-общим
+     *
+     * @throws AppChatError
+     */
+    public function share(Member $m, int $chatId): void {
+        $chat = $this->seen($m, $chatId, 'share');
+        if ($chat->projectId === null) {
+            $this->refuse(AppChatError::PROJECT, $m, $chat->place(), 'share');
+        }
+        if (!$this->abilitiesOf($m, $chat)['canShare']) {
+            $this->refuse(AppChatError::FORBIDDEN, $m, $chat->place(), 'share');
+        }
+        if ($this->busy !== null && ($this->busy)($chat->place())) {
+            $this->refuse(AppChatError::BUSY, $m, $chat->place(), 'share');
+        }
+        // the place and the conversation first: a chat others read is never without its project or still private inside
+        $this->bind($chat);
+        if ($this->shared !== null) {
+            ($this->shared)($chat->place());
+        }
+        if (!$this->chats->share($chat->id)) {
+            $this->refuse(AppChatError::FORBIDDEN, $m, $chat->place(), 'share');
+        }
+        $this->logger->info('App chat became shared', ['member' => $m->id, 'chat' => $chat->place(), 'project' => $chat->projectId]);
     }
 
     /** @throws AppChatError */
@@ -384,6 +481,22 @@ final class AppChats {
     }
 
     /**
+     * The personal chats of those whose list shows a chat: its audience and, for a shared one, everyone who reads its
+     * project — they see the chat without being its members, so a change of it changes their lists too.
+     *
+     * spec: brief/client-app.md#личный-чат-становится-общим
+     *
+     * @return list<string>
+     */
+    public function listedTo(string $chatId): array {
+        $audience = $this->audience($chatId) ?? [];
+        if ($this->chat($chatId)?->kind !== AppChat::SHARED) {
+            return $audience;
+        }
+        return array_values(array_unique([...$audience, ...($this->placeReaders(new Place(WebsocketMessenger::NAME, $chatId)) ?? [])]));
+    }
+
+    /**
      * Whether the agent answers every message of a chat: a shared chat is made for work with the agent, unless it
      * answers on mention only; a private chat does not pass the gate of groups at all.
      */
@@ -553,18 +666,13 @@ final class AppChats {
     }
 
     /**
-     * A chat the member manages: the creator while they are still in it — a member of a shared chat, with a current
-     * level in the project of the chat —, and for a shared chat the project owner and the agent owner always.
+     * A chat the member manages, see manages().
      *
      * @throws AppChatError
      */
     private function managed(Member $m, int $chatId, string $action): AppChat {
         $chat = $this->seen($m, $chatId, $action);
-        if ($chat->creatorId === $m->id && $this->inProject($m, $chat) && ($chat->kind === AppChat::PRIVATE || $this->isMember($m, $chat))) {
-            return $chat;
-        }
-        $project = $this->project($chat);
-        if ($m->isAgentOwner() || ($project !== null && $this->level($m, $project) === ProjectLevel::Owner)) {
+        if ($this->abilitiesOf($m, $chat)['canManage']) {
             return $chat;
         }
         $this->refuse(AppChatError::FORBIDDEN, $m, $chat->place(), $action);
@@ -600,7 +708,7 @@ final class AppChats {
     }
 
     /**
-     * @param AppChatError::NOT_FOUND|AppChatError::FORBIDDEN|AppChatError::PROJECT|AppChatError::LIMIT|AppChatError::TITLE $reason
+     * @param AppChatError::NOT_FOUND|AppChatError::FORBIDDEN|AppChatError::PROJECT|AppChatError::LIMIT|AppChatError::TITLE|AppChatError::BUSY $reason
      * @throws AppChatError
      */
     private function refuse(string $reason, Member $m, string $chat, string $action): never {

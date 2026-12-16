@@ -52,6 +52,26 @@ abstract class AppChatRepositoryContract extends AsyncTestCase {
         $this->chats->create(AppChat::SHARED, null, $this->member(), 'Без проекта');
     }
 
+    public function testAPrivateChatOfAProjectBecomesSharedOnce(): void {
+        $anna = $this->member();
+        $project = $this->project();
+        $chat = $this->chats->create(AppChat::PRIVATE, $project, $anna, 'Черновик');
+        $alone = $this->chats->create(AppChat::PRIVATE, null, $anna, 'Заметки');
+
+        self::assertTrue($this->chats->share($chat->id));
+        $shared = $this->chats->find($chat->id);
+        self::assertSame([AppChat::SHARED, $project, $anna, 'Черновик'], [$shared?->kind, $shared?->projectId, $shared?->creatorId, $shared?->title]);
+        self::assertSame([$anna], $this->chats->members($chat->id), 'the creator stays its member');
+        $boris = $this->member();
+        $this->chats->join($chat->id, $boris);
+        self::assertSame([$anna, $boris], $this->chats->members($chat->id));
+
+        self::assertFalse($this->chats->share($chat->id), 'shared already');
+        self::assertFalse($this->chats->share($alone->id), 'without a project');
+        self::assertSame(AppChat::PRIVATE, $this->chats->find($alone->id)?->kind);
+        self::assertFalse($this->chats->share($chat->id + 1000));
+    }
+
     public function testAnUnknownKindIsRefused(): void {
         $this->expectException(InvalidArgumentException::class);
         $this->chats->create('group', null, $this->member(), 'x');

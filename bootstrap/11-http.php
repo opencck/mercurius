@@ -47,6 +47,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\App\Agent\Tool\Messaging\Recipients $recipients
  * @var OpenCCK\App\Agent\RunQueue $runQueue
+ * @var OpenCCK\App\Agent\ConversationAudience $audience
  * @var OpenCCK\Infrastructure\Services\ServiceModules $serviceModules
  * @var OpenCCK\Infrastructure\Config\MediaSettings $mediaSettings
  * @var OpenCCK\Infrastructure\Media\MediaModels $mediaModels
@@ -445,6 +446,21 @@ $memberLeft = static function (int $member) use ($wsApiGateway, $machineReposito
 // spec: brief/client-app.md#устройство-протокола — chats, history and events of the client app over /connect/ws
 $appChatRepository = new \OpenCCK\Infrastructure\Repository\PostgresAppChatRepository($db);
 $appChats = new \OpenCCK\App\Api\AppChats($appChatRepository, $projectRepository, $groupRepository, $members, $logger);
+// spec: brief/client-app.md#личный-чат-становится-общим — not while the agent works there; the open conversation goes on
+//      as one of a group: in the project of the chat, without the memory of a private one
+$appChats->useConversations(
+    static function (string $chat) use ($conversations, $runQueue): bool {
+        $id = $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat);
+        return $id !== null && $runQueue->busy($id);
+    },
+    static function (string $chat) use ($conversations, $audience): void {
+        $id = $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat);
+        if ($id !== null) {
+            $conversations->setContext($id, null);
+            $audience->remember($id, false);
+        }
+    },
+);
 $appHistory = new \OpenCCK\App\Api\AppHistory(
     new \OpenCCK\Infrastructure\Repository\PostgresAppMessageRepository($db),
     \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_NAME') ?? 'Mercurius',

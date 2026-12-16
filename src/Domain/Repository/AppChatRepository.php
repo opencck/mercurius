@@ -66,6 +66,13 @@ interface AppChatRepository {
 
     public function delete(int $id): void;
 
+    /**
+     * A private chat of a project becomes a shared one: the same number, title and creator, who stays its member.
+     *
+     * @return bool false — nothing changed: no such chat, shared already, or it lies in no project
+     */
+    public function share(int $id): bool;
+
     /** The time of the last message of a chat; an earlier time than the kept one changes nothing. */
     public function touch(int $id, DateTimeImmutable $at): void;
 

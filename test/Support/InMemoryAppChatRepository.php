@@ -73,6 +73,15 @@ final class InMemoryAppChatRepository implements AppChatRepository {
         unset($this->chats[$id], $this->members[$id]);
     }
 
+    public function share(int $id): bool {
+        $chat = $this->chats[$id] ?? null;
+        if ($chat === null || $chat->kind !== AppChat::PRIVATE || $chat->projectId === null) {
+            return false;
+        }
+        $this->change($id, ['kind' => AppChat::SHARED]);
+        return true;
+    }
+
     public function touch(int $id, DateTimeImmutable $at): void {
         $last = $this->chats[$id]->lastMessageAt ?? null;
         if ($last === null || $at > $last) {
@@ -100,7 +109,7 @@ final class InMemoryAppChatRepository implements AppChatRepository {
         return $out;
     }
 
-    /** @param array{title?: string, archivedAt?: ?DateTimeImmutable, lastMessageAt?: DateTimeImmutable, mentionOnly?: bool} $with */
+    /** @param array{kind?: string, title?: string, archivedAt?: ?DateTimeImmutable, lastMessageAt?: DateTimeImmutable, mentionOnly?: bool} $with */
     private function change(int $id, array $with): void {
         $c = $this->chats[$id] ?? null;
         if ($c === null) {
@@ -108,7 +117,7 @@ final class InMemoryAppChatRepository implements AppChatRepository {
         }
         $this->chats[$id] = new AppChat(
             $c->id,
-            $c->kind,
+            $with['kind'] ?? $c->kind,
             $c->projectId,
             $c->creatorId,
             $with['title'] ?? $c->title,
