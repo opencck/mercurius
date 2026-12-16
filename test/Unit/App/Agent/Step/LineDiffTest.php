@@ -70,4 +70,24 @@ final class LineDiffTest extends TestCase {
         self::assertSame([10, 40, 'exit 2'], [count($detail->output), $detail->total, $detail->note()]);
         self::assertSame('×2 +1 −1', StepDetail::files('member:1', FileChange::of('a', 'x', 'y'), FileChange::of('b', null, '', false))->note());
     }
+
+    /** An error is at the end of what a command printed more often than at the beginning. */
+    public function testACommandKeepsTheEndOfItsOutputAsWell(): void {
+        $long = StepDetail::command('member:1', 'make', 1, implode("\n", range(1, 500)));
+        self::assertSame(['1', '10', '311', '500', 190, 500], [$long->output[0], $long->output[9], $long->tail[0], $long->tail[189], count($long->tail), $long->total]);
+        $middle = StepDetail::command('member:1', 'make', 1, implode("\n", range(1, 150)));
+        self::assertSame(['11', '150', 140], [$middle->tail[0], $middle->tail[139], count($middle->tail)]);
+        self::assertSame([], StepDetail::command('member:1', 'make', 0, implode("\n", range(1, 8)))->tail);
+        self::assertArrayNotHasKey('tail', StepDetail::command('member:1', 'make', 0, 'ok')->toArray());
+        self::assertSame($middle->tail, $middle->toArray()['tail'] ?? null);
+    }
+
+    public function testTheEndOfAnOutputIsBoundedAndMasked(): void {
+        $wide = StepDetail::command('member:1', 'make', 1, implode("\n", array_fill(0, 300, str_repeat('я', 900))));
+        self::assertSame(501, mb_strlen($wide->tail[0]));
+        self::assertLessThanOrEqual(32_768, array_sum(array_map(strlen(...), [...$wide->output, ...$wide->tail])));
+        self::assertSame(str_repeat('я', 500) . '…', array_slice($wide->tail, -1)[0] ?? null, 'what is cut away is the far end of the tail, not the last line');
+        $secret = StepDetail::command('member:1', 'env', 0, implode("\n", [...range(1, 20), 'OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz0123456789']));
+        self::assertStringNotContainsString('abcdefghijklmnopqrstuvwxyz0123456789', implode("\n", $secret->tail));
+    }
 }

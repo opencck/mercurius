@@ -134,6 +134,13 @@ final class AppProtocolTest extends TestCase {
         $rows->add(1, 'c', $chat, 's', false, [], 'owners', ['files' => []]);
 
         self::assertSame('ls', $this->result($this->roman, 'chat.step', ['chat' => $chat, 'step' => 1])['command'] ?? null);
+        // the end of an output is told only to a client that asks for the whole
+        $rows->add(1, 'c', $chat, 's', false, [], 'member:' . $this->roman->id, ['files' => [], 'command' => 'make', 'exit' => 1, 'output' => ['a'], 'tail' => ['z'], 'total' => 30]);
+        self::assertArrayNotHasKey('tail', $this->result($this->roman, 'chat.step', ['chat' => $chat, 'step' => 3]));
+        self::assertSame(['z'], $this->result($this->roman, 'chat.step', ['chat' => $chat, 'step' => 3, 'full' => true])['tail'] ?? null);
+        self::assertSame([], $this->result($this->roman, 'chat.step', ['chat' => $chat, 'step' => 1, 'full' => true])['tail'] ?? null, 'a step kept before the end was');
+        self::assertSame(-32602, $this->refusal($this->roman, 'chat.step', ['chat' => $chat, 'step' => 3, 'full' => 'yes'])[0]);
+        self::assertSame($this->refusal($this->roman, 'chat.step', ['chat' => $chat, 'step' => 99]), $this->refusal($this->vera, 'chat.step', ['chat' => $chat, 'step' => 3, 'full' => true], 2));
         $none = $this->refusal($this->roman, 'chat.step', ['chat' => $chat, 'step' => 99]);
         self::assertSame($none, $this->refusal($this->roman, 'chat.step', ['chat' => $chat, 'step' => 2]));
         self::assertSame($none, $this->refusal($this->vera, 'chat.step', ['chat' => $chat, 'step' => 1], 2));

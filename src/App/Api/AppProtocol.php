@@ -681,7 +681,7 @@ final class AppProtocol {
         $steps = $this->steps ?? throw new MethodNotFound();
         $this->bound($deviceId, 'steps', self::STEPS_PER_MINUTE);
         $chat = $this->readable($m, $p, 'step');
-        return $steps->detail($m, $chat, self::int($p, 'step', 1)) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        return $steps->detail($m, $chat, self::int($p, 'step', 1), self::bool($p, 'full', false)) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
     }
 
     /**

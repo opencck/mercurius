@@ -10,7 +10,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\Sandbox\Workspace;
 
 /**
- * What a call did, beyond its line: the files it changed, the beginning of what a command printed. A tool gives it with
+ * What a call did, beyond its line: the files it changed, the beginning and the end of what a command printed. A tool gives it with
  * its result; it is kept apart from the conversation, never reaches the model, and is shown only to who may see the
  * place it is about (`scope`).
  *
@@ -18,6 +18,10 @@ use OpenCCK\Sandbox\Workspace;
  */
 final class StepDetail {
     private const OUTPUT_LINES = 10;
+    /** the last lines kept besides the first: an error is at the end more often */
+    private const TAIL_LINES = 190;
+    /** all the lines of an output kept */
+    private const OUTPUT_BYTES = 32_768;
     private const LINE_MAX = 500;
     private const COMMAND_MAX = 2000;
     private const FILES_MAX = 20;
@@ -26,7 +30,8 @@ final class StepDetail {
 
     /**
      * @param list<FileChange> $files
-     * @param list<string> $output
+     * @param list<string> $output the first lines
+     * @param list<string> $tail the last lines, none of them among the first
      */
     private function __construct(
         /** `member:<n>`, `project:<n>` or `owners`: whose folder or machine it is about */
@@ -36,6 +41,7 @@ final class StepDetail {
         public readonly ?int $exit = null,
         public readonly array $output = [],
         public readonly int $total = 0,
+        public readonly array $tail = [],
     ) {}
 
     public static function files(string $scope, FileChange ...$files): self {
@@ -45,13 +51,22 @@ final class StepDetail {
     /** @param string $output what it printed, already masked of the secrets the call was given */
     public static function command(string $scope, string $command, ?int $exit, string $output, FileChange ...$files): self {
         $lines = LineDiff::lines(SecretMasker::mask(mb_scrub(rtrim($output))));
+        $cut = static fn(string $l): string => mb_strlen($l) > self::LINE_MAX ? mb_substr($l, 0, self::LINE_MAX) . '…' : $l;
+        $head = array_map($cut, array_slice($lines, 0, self::OUTPUT_LINES));
+        $tail = array_map($cut, array_slice($lines, max(self::OUTPUT_LINES, count($lines) - self::TAIL_LINES)));
+        // over the bound the lines nearest to the middle go first: the very end is what tells why a command failed
+        $bytes = array_sum(array_map(strlen(...), $head)) + array_sum(array_map(strlen(...), $tail));
+        while ($tail !== [] && $bytes > self::OUTPUT_BYTES) {
+            $bytes -= strlen(array_shift($tail));
+        }
         return new self(
             $scope,
             array_slice(array_values($files), 0, self::FILES_MAX),
             mb_substr(SecretMasker::mask(mb_scrub($command)), 0, self::COMMAND_MAX),
             $exit,
-            array_map(static fn(string $l): string => mb_strlen($l) > self::LINE_MAX ? mb_substr($l, 0, self::LINE_MAX) . '…' : $l, array_slice($lines, 0, self::OUTPUT_LINES)),
+            $head,
             count($lines),
+            $tail,
         );
     }
 
@@ -84,7 +99,7 @@ final class StepDetail {
         return implode(' ', $parts);
     }
 
-    /** @return array{files: list<array<string, mixed>>, command: ?string, exit: ?int, output: list<string>, total: int} */
+    /** @return array{files: list<array<string, mixed>>, command: ?string, exit: ?int, output: list<string>, total: int, tail?: list<string>} */
     public function toArray(): array {
         $files = [];
         $bytes = 0;
@@ -97,6 +112,7 @@ final class StepDetail {
             }
             $files[] = $f;
         }
-        return ['files' => $files, 'command' => $this->command, 'exit' => $this->exit, 'output' => $this->output, 'total' => $this->total];
+        return ['files' => $files, 'command' => $this->command, 'exit' => $this->exit, 'output' => $this->output, 'total' => $this->total]
+            + ($this->tail === [] ? [] : ['tail' => $this->tail]);
     }
 }

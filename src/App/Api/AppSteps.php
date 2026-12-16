@@ -29,13 +29,20 @@ final class AppSteps {
     ) {}
 
     /**
-     * Null — no such step here or no right to see it: the two are not told apart.
+     * Null — no such step here or no right to see it: the two are not told apart. The end of what a command printed
+     * (`tail`) is told only when the whole is asked for: a client that does not know of it draws every line it gets.
      *
      * @return array<string, mixed>|null
      */
-    public function detail(Member $m, string $chatId, int $id): ?array {
+    public function detail(Member $m, string $chatId, int $id, bool $full = false): ?array {
         $step = $this->steps->find($chatId, $id);
-        return $step !== null && $step->scope !== null && $this->may($m, $chatId, $step->scope) ? $step->detail : null;
+        if ($step === null || $step->scope === null || $step->detail === null || !$this->may($m, $chatId, $step->scope)) {
+            return null;
+        }
+        $detail = $step->detail;
+        $tail = is_array($detail['tail'] ?? null) ? array_values(array_filter($detail['tail'], is_string(...))) : [];
+        unset($detail['tail']);
+        return $full ? $detail + ['tail' => $tail] : $detail;
     }
 
     /**
