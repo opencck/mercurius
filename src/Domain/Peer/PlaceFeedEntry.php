@@ -34,7 +34,8 @@ final readonly class PlaceFeedEntry {
         public ?string $replyTo,
         public array $files,
         public DateTimeImmutable $at,
-        /** who wrote it: the id of the messenger, agent-<number> for an agent of the network, '' for the bot */
+        /** who wrote it: the id of the messenger, agent-<number> for an agent of the network, '' for the bot;
+         *  ws:p<number> of an entry of the bot — it sent the words of this member of the client app */
         public string $userId = '',
     ) {}
 

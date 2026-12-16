@@ -12,8 +12,10 @@ use Mercurius\Messenger\ChatType;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
+use Mercurius\Messenger\SessionStatus;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use Mercurius\Peer\A2a;
+use OpenCCK\App\Service\HomeMessenger;
 use OpenCCK\App\Service\PlaceKind;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
@@ -36,7 +38,8 @@ use function Mercurius\I18n\t;
  * A message from the app goes into the place from the bot under the author line `👤 <name>:` — the path the bot takes
  * for the messages of peers — and then reaches the agent as the member's own message of that place, from
  * `ws:p<number>` (RelayedSender), so the gate of groups, the rights of a run, the mention rule and the mirror of the
- * project apply as to any message there. The feed keeps it once, as the bot sent it.
+ * project apply as to any message there. The feed keeps it once, as the bot sent it, with the member it is of: the app
+ * shows it as the member's own, without the author line.
  *
  * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении
  * ref: references/hermes-agent/gateway/mirror.py@e96221f:L36-L72 (mirror_to_session) — text delivered to another
@@ -56,6 +59,8 @@ final class AppPlaces {
     private const PLACES_COUNTED = 10_000;
     /** the mark of the author line: a line of the text starting with it gets a dot before it */
     private const MARK = '👤';
+    /** the author line before the words of a member, as `app.place.header` writes it */
+    private const HEADER = '/^👤 [^\n]*:\n\n/u';
     /** a chat id and a thread of a place as the protocol takes them: plain tokens of Telegram and Slack */
     private const CHAT = '/^(?:[a-z]{1,16}:)?[A-Za-z0-9_.-]{1,64}$/D';
     private const THREAD = '/^[A-Za-z0-9_.-]{1,64}$/D';
@@ -65,6 +70,8 @@ final class AppPlaces {
 
     /** @var array<string, array{ack: ?string, at: int}> receipts by place, member and client id, the oldest first */
     private array $repeats = [];
+    /** @var array<string, array{userId: string, name: string}> whose message goes now, by chat and text (or the name of a file) */
+    private array $relaying = [];
     /** @var array<string, list<int>> times of the messages sent into a place, the oldest first */
     private array $sends = [];
     /** @var Closure(): int */
@@ -173,6 +180,33 @@ final class AppPlaces {
     }
 
     /**
+     * The member whose message the bot is sending into a chat right now; null — the bot's own words.
+     *
+     * @return array{userId: string, name: string}|null
+     */
+    public function relayed(string $chatId, string $what): ?array {
+        return $this->relaying[$chatId . "\0" . $what] ?? null;
+    }
+
+    /**
+     * The agent began or ended its work in a place: a live event for the members who read it, whoever started the run and
+     * from where. Steps and the answer being written are not told: a place shows what its messenger does.
+     *
+     * spec: brief/client-app.md#состояние-хода-в-месте
+     */
+    public function status(string $chatId, ?string $threadId, SessionStatus $status): void {
+        $chat = (string) new Place(HomeMessenger::messengerOfChat($chatId), $chatId, PlaceKind::placeThread($chatId, $threadId ?? ''));
+        if (self::parse($chat) === null) {
+            return;
+        }
+        try {
+            $this->ws->publish($chat, ['type' => 'status', 'status' => $status->value] + ($status === SessionStatus::Working ? ['since' => gmdate('c')] : []));
+        } catch (\Throwable $e) {
+            $this->logger->warning('The state of a run in a place was not told to the client app', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
      * A file of an entry of a place, by the id the history gives it (`<entry>:<number>`): the copy the feed keeps, or the
      * file of a person from the messenger; null — not of this place, or the messenger cannot give it.
      *
@@ -222,10 +256,14 @@ final class AppPlaces {
         $this->remember($key, null);
         $thread = $place->threadId === '' ? null : $place->threadId;
         $name = self::authorName($m);
+        $words = sprintf(t('app.place.header'), $name) . self::unmarked($text);
+        $this->relaying[$place->chatId . "\0" . $words] = ['userId' => RelayedSender::of($m->id), 'name' => $name];
         try {
-            $sent = $this->messenger->send(new OutgoingMessage($place->chatId, sprintf(t('app.place.header'), $name) . self::unmarked($text), threadId: $thread));
+            $sent = $this->messenger->send(new OutgoingMessage($place->chatId, $words, threadId: $thread));
         } catch (\Throwable $e) {
             $sent = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Unknown, $e->getMessage());
+        } finally {
+            unset($this->relaying[$place->chatId . "\0" . $words]);
         }
         if (!$sent->success || $sent->messageId === null) {
             unset($this->repeats[$key]);
@@ -233,7 +271,12 @@ final class AppPlaces {
             throw new RpcError(mb_substr($sent->error ?? 'the messenger refused it', 0, 500), self::REFUSED);
         }
         foreach ($files() as $file) {
-            $attached = $this->messenger->sendFile($place->chatId, $file['name'], $file['bytes'], null, $thread);
+            $this->relaying[$place->chatId . "\0" . $file['name']] = ['userId' => RelayedSender::of($m->id), 'name' => $name];
+            try {
+                $attached = $this->messenger->sendFile($place->chatId, $file['name'], $file['bytes'], null, $thread);
+            } finally {
+                unset($this->relaying[$place->chatId . "\0" . $file['name']]);
+            }
             if (!$attached->success) {
                 $this->logger->notice('A file of the client app was not delivered to a place', ['member' => $m->id, 'messenger' => $place->messenger, 'error' => $attached->error]);
             }
@@ -309,7 +352,10 @@ final class AppPlaces {
      */
     private function item(PlaceFeedEntry $entry, array &$members): array {
         $member = null;
-        if ($entry->author === PlaceFeedEntry::PERSON && $entry->userId !== '') {
+        // the bot sent the words of a member: only this server writes such a sender, never the text of the message
+        $relayed = $entry->author === PlaceFeedEntry::BOT && RelayedSender::wsAccount($entry->messenger, $entry->userId) !== null;
+        $person = $relayed || $entry->author === PlaceFeedEntry::PERSON;
+        if ($person && $entry->userId !== '') {
             if (!array_key_exists($entry->userId, $members)) {
                 $found = $this->members->findByMessengerAccount($entry->messenger, $entry->userId);
                 $members[$entry->userId] = $found !== null && $found->status === MemberStatus::Active ? $found->id : null;
@@ -323,10 +369,10 @@ final class AppPlaces {
         return [
             'id' => $entry->messageId,
             'entry' => $entry->id,
-            'author' => $entry->author === PlaceFeedEntry::BOT ? AppMessage::BOT : AppMessage::PERSON,
+            'author' => $person ? AppMessage::PERSON : AppMessage::BOT,
             'member' => $member,
-            'name' => $entry->author === PlaceFeedEntry::BOT ? $this->agentName : $entry->name,
-            'text' => $entry->text,
+            'name' => $person ? $entry->name : $this->agentName,
+            'text' => $relayed ? (preg_replace(self::HEADER, '', $entry->text) ?? $entry->text) : $entry->text,
             'replyTo' => $entry->replyTo,
             'buttons' => [],
             'files' => $files,

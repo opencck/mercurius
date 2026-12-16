@@ -511,6 +511,9 @@ $appPlaces = new \OpenCCK\App\Api\AppPlaces(
     \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_NAME') ?? 'Mercurius',
 );
 $placeFeed->useListener($appPlaces->fed(...));
+$placeFeed->useRelay($appPlaces->relayed(...));
+// spec: brief/client-app.md#состояние-хода-в-месте — the readers of a place see that the agent works there
+$messenger->useStatusListener($appPlaces->status(...));
 $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appChats,
     $appHistory,

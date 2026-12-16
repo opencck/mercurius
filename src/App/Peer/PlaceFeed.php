@@ -59,6 +59,26 @@ final class PlaceFeed {
         $this->listener = $listener;
     }
 
+    /** @var (Closure(string, string): ?array{userId: string, name: string})|null */
+    private ?Closure $relay = null;
+
+    /**
+     * Tells whose message the bot is sending now for a member of the client app — by the chat and the text (or the name
+     * of the file); null — the bot's own. The entry stays the bot's and carries the member, so the app shows it as theirs.
+     *
+     * spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении
+     *
+     * @param Closure(string, string): ?array{userId: string, name: string} $relay
+     */
+    public function useRelay(Closure $relay): void {
+        $this->relay = $relay;
+    }
+
+    /** @return array{userId: string, name: string} */
+    private function sender(string $chatId, string $what): array {
+        return ($this->relay === null ? null : ($this->relay)($chatId, $what)) ?? ['userId' => '', 'name' => ''];
+    }
+
     /** A person wrote (or edited) a message in a chat. */
     public function heard(IncomingMessage $message): void {
         if (str_starts_with(ltrim($message->text), '/') || !$this->place($message->messenger, $message->chatId)) {
@@ -103,7 +123,8 @@ final class PlaceFeed {
     public function sent(string $chatId, ?string $threadId, string $messageId, string $text, ?string $replyTo): void {
         $messenger = ($this->messengerOf)($chatId);
         if ($this->place($messenger, $chatId)) {
-            $this->added(new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($text), $replyTo, [], ($this->now)()));
+            $from = $this->sender($chatId, $text);
+            $this->added(new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, $from['name'], self::words($text), $replyTo, [], ($this->now)(), $from['userId']));
         }
     }
 
@@ -134,7 +155,8 @@ final class PlaceFeed {
         }
         $kept = $bytes !== null && $size <= self::FILE_MAX;
         $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => $size, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
-        $entry = new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, '', self::words($caption ?? ''), null, [$file], ($this->now)());
+        $from = $this->sender($chatId, $name);
+        $entry = new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, $from['name'], self::words($caption ?? ''), null, [$file], ($this->now)(), $from['userId']);
         $id = $this->feed->put($entry);
         if ($kept && $id > 0) {
             $this->feed->keep($id, 0, $bytes);

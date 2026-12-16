@@ -92,6 +92,20 @@ final class AgentOwnersBroadcast implements
         $this->feed = $feed;
     }
 
+    /** @var (\Closure(string, ?string, SessionStatus): void)|null */
+    private ?\Closure $statusListener = null;
+
+    /**
+     * Told that the agent works in a chat, whatever its messenger shows of it.
+     *
+     * spec: brief/client-app.md#состояние-хода-в-месте
+     *
+     * @param \Closure(string, ?string, SessionStatus): void $listener
+     */
+    public function useStatusListener(\Closure $listener): void {
+        $this->statusListener = $listener;
+    }
+
     /**
      * Runs the handling of an owner's press: an edit of a card in it says who decided.
      *
@@ -317,6 +331,9 @@ final class AgentOwnersBroadcast implements
     }
 
     public function setStatus(string $chatId, ?string $threadId, SessionStatus $status): bool {
+        if ($this->statusListener !== null) {
+            ($this->statusListener)($chatId, $threadId, $status);
+        }
         return $this->inner instanceof SessionStatusMessenger && $this->inner->setStatus($chatId, $threadId, $status);
     }
 

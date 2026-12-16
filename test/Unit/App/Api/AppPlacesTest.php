@@ -373,6 +373,56 @@ final class AppPlacesTest extends TestCase {
         self::assertCount(1, $this->heard);
     }
 
+    /** The channel as the server has it: the owners' broadcast over the messenger, writing what the bot sends to the feed. */
+    private function wired(): AppPlaces {
+        $channel = new \OpenCCK\App\Service\AgentOwnersBroadcast($this->bot, new \OpenCCK\App\Service\AgentOwnerDirectory($this->members, 'telegram', '42'), new \OpenCCK\Test\Support\InMemoryAgentOwnerCardRepository());
+        $channel->useFeed($this->feed);
+        $places = new AppPlaces($this->feedRows, $channel, $this->ws, $this->members, $this->groups, $this->bot->download(...), new NullLogger(), 'Mercurius');
+        $this->feed->useListener($places->fed(...));
+        $this->feed->useRelay($places->relayed(...));
+        $channel->useStatusListener($places->status(...));
+        $this->channel = $channel;
+        return $places;
+    }
+
+    private ?\OpenCCK\App\Service\AgentOwnersBroadcast $channel = null;
+
+    /** The line `👤 <name>:` is for the people of the messenger: in the app the message is the member's own. */
+    public function testAMessageFromTheAppIsTheMembersOwnInTheApp(): void {
+        $places = $this->wired();
+        $rita = $this->connect($this->rita);
+        $place = AppPlaces::parse(self::PLACE);
+        self::assertNotNull($place);
+
+        $places->submit($this->roman, $place, 'c1', "посчитай\n\nсчёт", static fn(): array => [['name' => 'plan.pdf', 'mime' => null, 'bytes' => '%PDF']]);
+        $this->channel?->send(new \Mercurius\Messenger\OutgoingMessage(self::GROUP, "👤 Roman:\n\nэто написал агент", threadId: '7'));
+
+        self::assertSame("👤 Roman:\n\nпосчитай\n\nсчёт", $this->bot->log[0][2], 'the messenger shows who wrote it');
+        $seen = static fn(array $i): array => [$i['author'] ?? null, $i['member'] ?? null, $i['name'] ?? null, $i['text'] ?? null];
+        $expected = [
+            ['person', $this->roman->id, 'Roman', "посчитай\n\nсчёт"],
+            ['person', $this->roman->id, 'Roman', ''],
+            ['bot', null, 'Mercurius', "👤 Roman:\n\nэто написал агент"],
+        ];
+        self::assertSame($expected, array_map($seen, $rita->frames), 'as it comes');
+        self::assertSame($expected, array_map($seen, self::items($this->result($this->rita, 'chat.history', ['chat' => self::PLACE]))), 'and in the history; the agent cannot pose as a member');
+    }
+
+    /** spec: brief/client-app.md#состояние-хода-в-месте — whoever started the run, the readers of the place see that the agent works */
+    public function testThePlaceTellsItsReadersThatTheAgentWorks(): void {
+        $this->wired();
+        $rita = $this->connect($this->rita);
+        $oleg = $this->connect($this->oleg);
+
+        $this->channel?->setStatus(self::GROUP, '7', \Mercurius\Messenger\SessionStatus::Working);
+        $this->channel?->setStatus(self::GROUP, '7', \Mercurius\Messenger\SessionStatus::Idle);
+        $this->channel?->setStatus('42', null, \Mercurius\Messenger\SessionStatus::Working);
+
+        self::assertSame([[self::PLACE, 'status', 'working'], [self::PLACE, 'status', 'idle']], array_map(static fn(array $f): array => [$f['chat'] ?? null, $f['type'] ?? null, $f['status'] ?? null], $rita->frames));
+        self::assertIsString($rita->frames[0]['since'] ?? null);
+        self::assertSame([], $oleg->frames);
+    }
+
     public function testARefusalOfTheMessengerIsAnErrorAndNothingReachesTheAgent(): void {
         $this->bot->sendResults[] = SendResult::failed(SendErrorKind::Forbidden, 'bot was kicked from the group');
 
