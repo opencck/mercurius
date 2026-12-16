@@ -66,6 +66,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Agent\Model\ModelLists $modelLists
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
  * @var OpenCCK\App\Agent\Model\ChatModels $chatModels
+ * @var OpenCCK\App\Service\ChatChoices $chatChoices
  * @var OpenCCK\Infrastructure\Config\TraceSettings $traceSettings
  * @var OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository|null $sshKeys
  * @var OpenCCK\App\Vault\Vault $vault
@@ -329,7 +330,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — how to log in and which profile is used
     'browser' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.browser'),
     // spec: brief/models.md#что-агент-знает-о-списках — the categories of models and what the owner allowed in each, as of now
-    'models' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($modelLists, $modelRoles, $sleepModels, $effortCommands, $conversations, $geminiBilling): string {
+    'models' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($modelLists, $modelRoles, $sleepModels, $effortCommands, $conversations, $geminiBilling, $chatChoices): string {
         $parts = [];
         foreach (\OpenCCK\App\Agent\Model\ModelLists::TEXT as $role => $setting) {
             $parts[] = sprintf('%s (%s): %s; выбрана %s', $role, $setting, implode(', ', array_map(static fn(\OpenCCK\Domain\Agent\ModelRef $m): string => (string) $m, $modelLists->of($role))), (string) $modelRoles->model($role));
@@ -357,7 +358,9 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
             // spec: brief/models.md#тариф-ключа-gemini — the billing of the key as it is at the moment of the call
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.gemini_billing'), \OpenCCK\App\Service\GeminiCommands::billingText($geminiBilling))
             // spec: brief/models.md#модель-чата
+            // spec: brief/models.md#команды-model-и-effort — and what is chosen for this chat at the moment of the call
             . "\n\n" . \Mercurius\I18n\t('self.models.chat_choice')
+            . ($meta === null ? '' : ' ' . sprintf(\Mercurius\I18n\t('self.models.chat_now'), $chatChoices->show($meta->messenger, $meta->chatId, $meta->threadId)))
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.providers'), implode('; ', $providers))
             . "\n\n" . sprintf(\Mercurius\I18n\t('self.models.now'), "\n- " . implode("\n- ", $parts)) . $effort . \Mercurius\I18n\t('self.models.peers');
     },
@@ -616,7 +619,7 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
     },
     $contextLimits->of(...),
     $modelRouter->window(...),
-    $appChatModel = new \OpenCCK\App\Api\AppChatModel($chatModels),
+    $appChatModel = new \OpenCCK\App\Api\AppChatModel($chatModels, $chatChoices),
 ));
 // spec: brief/models.md#модель-чата — chat.models and chat.model: an owner of the agent picks the model of a chat
 $appProtocol->useChatModel($appChatModel);

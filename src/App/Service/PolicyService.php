@@ -66,6 +66,8 @@ final class PolicyService {
         // spec: brief/connections.md#права-и-принадлежность — machines are connected and listed with their permission
         'machine_connect' => Permission::Machines,
         'machines' => Permission::Machines,
+        // spec: brief/models.md#команды-model-и-effort — the model and the effort of a chat are chosen with their permission
+        'chat_model' => Permission::Models,
     ];
 
     /**
@@ -78,7 +80,7 @@ final class PolicyService {
     }
 
     /** permissions whose tools a role gets with the permission itself, whatever its list of tools says */
-    private const BRINGS_TOOLS = [Permission::Mail, Permission::Peers, Permission::Machines];
+    private const BRINGS_TOOLS = [Permission::Mail, Permission::Peers, Permission::Machines, Permission::Models];
 
     /**
      * Mail and the directory of the network come with their permissions, whatever the list of tools of the role says.

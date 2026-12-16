@@ -7,10 +7,12 @@ namespace OpenCCK\App\Api;
 use DomainException;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Agent\Model\ChatModels;
+use OpenCCK\App\Agent\Model\ReasoningEfforts;
+use OpenCCK\App\Service\ChatChoices;
 use OpenCCK\Domain\Entity\Member;
 
 /**
- * The model of a chat for the client app: what can be chosen, what is chosen, and the choice itself. A chat of the app
+ * The model and the thinking effort of a chat for the client app: what can be chosen, what is chosen, and the choice itself. A chat of the app
  * is kept under its own id, a place of a messenger — under the place, so the conversations of either find the choice
  * by where they run. Whether the member reads the chat and may choose is AppProtocol's check.
  *
@@ -18,7 +20,23 @@ use OpenCCK\Domain\Entity\Member;
  * spec: brief/client-app.md#сведения-для-шапки-чата
  */
 final class AppChatModel {
-    public function __construct(private readonly ChatModels $models) {}
+    /** @param ?ChatChoices $choices the effort of a chat; null — only the model is chosen */
+    public function __construct(private readonly ChatModels $models, private readonly ?ChatChoices $choices = null) {}
+
+    /** The effort chosen for the chat; null — by the roles. */
+    public function effort(string $chat): ?string {
+        return $this->choices?->effort(...self::place($chat));
+    }
+
+    /**
+     * @return array{effort: ?string}
+     * @throws DomainException not a level
+     */
+    public function setEffort(Member $by, string $chat, ?string $effort): array {
+        $choices = $this->choices ?? throw new DomainException('effort');
+        [$messenger, $chatId, $threadId] = self::place($chat);
+        return ['effort' => $choices->chooseEffort($by, $messenger, $chatId, $threadId, $effort)];
+    }
 
     /** @return array{string, string, string} the messenger, the chat and the thread the conversations of the chat run in */
     public static function place(string $chat): array {
@@ -31,9 +49,9 @@ final class AppChatModel {
         return $this->models->choice(...self::place($chat));
     }
 
-    /** @return array{items: list<array{model: string, roles: list<string>}>, choice: ?string} */
+    /** @return array{items: list<array{model: string, roles: list<string>}>, choice: ?string, efforts: list<string>, effort: ?string} */
     public function list(string $chat): array {
-        return ['items' => $this->models->available(), 'choice' => $this->choice($chat)];
+        return ['items' => $this->models->available(), 'choice' => $this->choice($chat), 'efforts' => $this->choices === null ? [] : ReasoningEfforts::LEVELS, 'effort' => $this->effort($chat)];
     }
 
     /**

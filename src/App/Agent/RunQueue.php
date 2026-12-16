@@ -686,6 +686,20 @@ final class RunQueue {
         $this->chatModel = $chatModel;
     }
 
+    /** @var (Closure(string, string, string): ?string)|null */
+    private ?Closure $chatEffort = null;
+
+    /**
+     * The thinking effort chosen for a chat: the runs of its conversations go with it, whatever their role says.
+     *
+     * spec: brief/models.md#усилие-чата
+     *
+     * @param Closure(string, string, string): ?string $chatEffort messenger, chat, thread → the level; null — by the roles
+     */
+    public function useChatEffort(Closure $chatEffort): void {
+        $this->chatEffort = $chatEffort;
+    }
+
     public function useInstance(string $about): void {
         $this->instance = $about;
     }
@@ -1032,7 +1046,7 @@ final class RunQueue {
             return null;
         }
         $model = $meta->model ?? $this->model;
-        // spec: brief/models.md#модель-чата — the model the owner chose for the chat leads its conversations: an open one
+        // spec: brief/models.md#модель-чата — the model chosen for the chat leads its conversations: an open one
         //       moves to it here, a new one opens on it below
         $chosen = $this->chatModel === null ? null : ($this->chatModel)($meta->messenger, $meta->chatId, $meta->threadId);
         if ($chosen !== null && $meta->systemPrompt !== null && $chosen !== $model) {
@@ -1089,7 +1103,9 @@ final class RunQueue {
         // spec: brief/models.md#усилие-мышления — the run keeps its role and the context of its effort, read at every request
         $role = $this->roleOf === null ? null : ($this->roleOf)($conversationId);
         $scope = $this->places?->effortScope($meta, $member)?->toString();
-        $run = $this->runs->start($conversationId, $member->id, $model, $policy->run, null, $sources === [] ? null : implode(', ', $sources), $role, null, $scope);
+        // spec: brief/models.md#усилие-чата — the effort chosen for the chat is the effort of the run itself
+        $effort = $this->chatEffort === null ? null : ($this->chatEffort)($meta->messenger, $meta->chatId, $meta->threadId);
+        $run = $this->runs->start($conversationId, $member->id, $model, $policy->run, null, $sources === [] ? null : implode(', ', $sources), $role, $effort, $scope);
         if ($run === null) {
             // Lost a race with another start: the text joins the run that won.
             $active = $this->runs->active($conversationId);

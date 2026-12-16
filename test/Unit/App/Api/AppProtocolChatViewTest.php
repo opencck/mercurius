@@ -63,6 +63,7 @@ final class AppProtocolChatViewTest extends TestCase {
     private InMemoryConversationRepository $conversations;
     private \OpenCCK\App\Api\AppChatModel $chatModel;
     private \OpenCCK\Test\Support\InMemoryChatModelRepository $chatModels;
+    private \OpenCCK\Test\Support\InMemoryChatEffortRepository $chatEfforts;
     private \OpenCCK\Test\Support\InMemoryLlmCallRepository $calls;
     /** @var array{?int, ?int} the tokens and the percent conversations go by */
     private array $limits = [null, null];
@@ -108,12 +109,12 @@ final class AppProtocolChatViewTest extends TestCase {
             fn(int $conversation): ?array => $this->calls->lastPrompt($conversation),
             fn(int $conversation): array => $this->limits,
             static fn(string $model): int => $model === 'small/model' ? 32_000 : 200_000,
-            $this->chatModel = new \OpenCCK\App\Api\AppChatModel(new \OpenCCK\App\Agent\Model\ChatModels(
+            $this->chatModel = new \OpenCCK\App\Api\AppChatModel($listed = new \OpenCCK\App\Agent\Model\ChatModels(
                 $this->chatModels = new \OpenCCK\Test\Support\InMemoryChatModelRepository(),
                 new \OpenCCK\App\Agent\Model\ModelLists(['main' => [\OpenCCK\Domain\Agent\ModelRef::parse('openrouter:acme/main')], 'strong' => [\OpenCCK\Domain\Agent\ModelRef::parse('openrouter:acme/strong')]]),
                 $conversations,
                 fn(): string => $this->model,
-            )),
+            ), new \OpenCCK\App\Service\ChatChoices($listed, $this->chatEfforts = new \OpenCCK\Test\Support\InMemoryChatEffortRepository(), fn(): string => $this->model)),
         ));
         $this->protocol->useChatModel($this->chatModel);
         foreach ([$this->agentOwner, $this->roman, $this->vera, $this->oleg] as $m) {
@@ -376,7 +377,7 @@ final class AppProtocolChatViewTest extends TestCase {
 
         self::assertSame(['project' => $this->project->id, 'model' => null, 'effort' => null, 'usage' => null, 'context' => null, 'choice' => null], $this->result($this->oleg, 'chat.info', ['chat' => $shared]));
         self::assertSame(
-            ['project' => $this->project->id, 'model' => 'openrouter/some-model', 'effort' => 'high', 'usage' => ['day' => 1.2346], 'context' => null, 'choice' => ['model' => null]],
+            ['project' => $this->project->id, 'model' => 'openrouter/some-model', 'effort' => 'high', 'usage' => ['day' => 1.2346], 'context' => null, 'choice' => ['model' => null, 'effort' => null]],
             $this->result($this->agentOwner, 'chat.info', ['chat' => $shared]),
         );
         self::assertEquals([EffortScope::project($this->project->id)], $this->scopes, 'a shared chat takes the scope of its project');
@@ -415,15 +416,15 @@ final class AppProtocolChatViewTest extends TestCase {
         $items = [['model' => 'openrouter:acme/main', 'roles' => ['main']], ['model' => 'openrouter:acme/strong', 'roles' => ['strong']]];
 
         self::assertTrue(in_array('model', (array) ($this->result($this->agentOwner, 'app.hello')['features'] ?? []), true));
-        self::assertSame(['items' => $items, 'choice' => null], $this->result($this->agentOwner, 'chat.models', ['chat' => $shared]));
+        self::assertSame(['items' => $items, 'choice' => null, 'efforts' => ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], 'effort' => null], $this->result($this->agentOwner, 'chat.models', ['chat' => $shared]));
 
         self::assertSame(['model' => 'openrouter:acme/strong'], $this->result($this->agentOwner, 'chat.model', ['chat' => $shared, 'model' => 'openrouter:acme/strong']));
         self::assertSame(['ws' . "\0" . $shared . "\0" => 'openrouter:acme/strong'], $this->chatModels->models, 'kept by the place of the chat');
         $info = $this->result($this->agentOwner, 'chat.info', ['chat' => $shared]);
-        self::assertSame(['openrouter:acme/strong', ['model' => 'openrouter:acme/strong']], [$info['model'] ?? null, $info['choice'] ?? null], 'the header shows the chosen model');
+        self::assertSame(['openrouter:acme/strong', ['model' => 'openrouter:acme/strong', 'effort' => null]], [$info['model'] ?? null, $info['choice'] ?? null], 'the header shows the chosen model');
         self::assertSame('openrouter:acme/strong', $this->result($this->agentOwner, 'chat.models', ['chat' => $shared])['choice'] ?? null);
         $own = $this->result($this->agentOwner, 'chat.info', ['chat' => 'ws:p' . $this->agentOwner->id]);
-        self::assertSame(['openrouter/some-model', ['model' => null]], [$own['model'] ?? null, $own['choice'] ?? null], 'another chat goes by the roles');
+        self::assertSame(['openrouter/some-model', ['model' => null, 'effort' => null]], [$own['model'] ?? null, $own['choice'] ?? null], 'another chat goes by the roles');
 
         self::assertSame(['model' => null], $this->result($this->agentOwner, 'chat.model', ['chat' => $shared, 'model' => null]));
         self::assertSame([], $this->chatModels->models);
@@ -432,13 +433,50 @@ final class AppProtocolChatViewTest extends TestCase {
         self::assertSame(-32602, $this->refusal($this->agentOwner, 'chat.model', ['chat' => $shared, 'model' => 'openrouter:acme/other']));
         self::assertSame(-32602, $this->refusal($this->agentOwner, 'chat.model', ['chat' => $shared]));
         self::assertSame(-32602, $this->refusal($this->agentOwner, 'chat.model', ['chat' => $shared, 'model' => 7]));
-        // the model is the agent owner's to see and to choose
+        // without the permission models the model is neither seen nor chosen
         self::assertFalse(in_array('model', (array) ($this->result($this->vera, 'app.hello')['features'] ?? []), true));
         self::assertSame(-32003, $this->refusal($this->vera, 'chat.models', ['chat' => $shared]));
         self::assertSame(-32003, $this->refusal($this->vera, 'chat.model', ['chat' => $shared, 'model' => 'openrouter:acme/strong']));
         // a chat one does not read is not there
         self::assertSame(-32004, $this->refusal($this->oleg, 'chat.model', ['chat' => 'ws:p' . $this->agentOwner->id, 'model' => 'openrouter:acme/strong']));
         self::assertSame([], $this->chatModels->models);
+    }
+
+    /** spec: brief/models.md#усилие-чата — the effort of a chat is a level, or left to the roles */
+    public function testTheEffortOfAChatIsChosenAndGivenBack(): void {
+        $own = 'ws:p' . $this->agentOwner->id;
+
+        self::assertSame(['effort' => 'xhigh'], $this->result($this->agentOwner, 'chat.effort', ['chat' => $own, 'effort' => 'xhigh']));
+        self::assertSame(['ws' . "\0" . $own . "\0" => 'xhigh'], $this->chatEfforts->efforts);
+        $info = $this->result($this->agentOwner, 'chat.info', ['chat' => $own]);
+        self::assertSame(['xhigh', ['model' => null, 'effort' => 'xhigh']], [$info['effort'] ?? null, $info['choice'] ?? null], 'the header shows the chosen effort');
+        self::assertSame('xhigh', $this->result($this->agentOwner, 'chat.models', ['chat' => $own])['effort'] ?? null);
+
+        self::assertSame(['effort' => null], $this->result($this->agentOwner, 'chat.effort', ['chat' => $own, 'effort' => null]));
+        self::assertSame([], $this->chatEfforts->efforts);
+        self::assertSame('high', $this->result($this->agentOwner, 'chat.info', ['chat' => $own])['effort'] ?? null, 'the effort of the main role again');
+
+        self::assertSame(-32602, $this->refusal($this->agentOwner, 'chat.effort', ['chat' => $own, 'effort' => 'enormous']));
+        self::assertSame(-32602, $this->refusal($this->agentOwner, 'chat.effort', ['chat' => $own]));
+        self::assertSame(-32003, $this->refusal($this->vera, 'chat.effort', ['chat' => 'ws:p' . $this->vera->id, 'effort' => 'high']));
+        self::assertSame([], $this->chatEfforts->efforts);
+    }
+
+    /** spec: brief/models.md#команды-model-и-effort — the permission models lets a member choose, and see what is chosen */
+    public function testAMemberWithThePermissionModelsChoosesToo(): void {
+        $before = $this->vera->role->granted();
+        \OpenCCK\Domain\Entity\Role::define($this->vera->role->value, $this->vera->role->title(), $this->vera->role->position(), [...$before, \OpenCCK\Domain\Entity\Permission::Models]);
+        try {
+            $own = 'ws:p' . $this->vera->id;
+            self::assertTrue(in_array('model', (array) ($this->result($this->vera, 'app.hello')['features'] ?? []), true));
+            self::assertSame(['model' => 'openrouter:acme/strong'], $this->result($this->vera, 'chat.model', ['chat' => $own, 'model' => 'openrouter:acme/strong']));
+            self::assertSame(['effort' => 'low'], $this->result($this->vera, 'chat.effort', ['chat' => $own, 'effort' => 'low']));
+            $info = $this->result($this->vera, 'chat.info', ['chat' => $own]);
+            self::assertSame(['openrouter:acme/strong', 'low', ['model' => 'openrouter:acme/strong', 'effort' => 'low']], [$info['model'] ?? null, $info['effort'] ?? null, $info['choice'] ?? null]);
+            self::assertSame([null, null], [$info['usage'] ?? null, $info['context'] ?? null], 'the spend and the context stay the agent owner\'s');
+        } finally {
+            \OpenCCK\Domain\Entity\Role::define($this->vera->role->value, $this->vera->role->title(), $this->vera->role->position(), $before);
+        }
     }
 
     public function testTheModelOfAPlaceIsKeptByThePlaceItself(): void {

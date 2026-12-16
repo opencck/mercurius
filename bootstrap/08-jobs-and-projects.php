@@ -33,6 +33,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var Mercurius\Messenger\RoutingMessenger $messenger
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var OpenCCK\App\Agent\Model\ReasoningEfforts $reasoningEfforts
+ * @var OpenCCK\App\Service\ChatChoices $chatChoices
  * @var OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository $reasoningEffortStore
  * @var OpenCCK\App\Agent\ContextMemory|null $contextMemory
  * @var Amp\Postgres\PostgresConnectionPool $db
@@ -229,6 +230,8 @@ $runQueue->useRunRoles(static fn(int $conversation): ?string => $routingDecision
 // spec: brief/models.md#усилие-мышления — /effort, the effort action of conversation_context and self_info
 $effortCommands = new \OpenCCK\App\Service\EffortCommands($reasoningEfforts, $reasoningEffortStore, $conversationPlaces);
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\ConversationContextTool($conversationPlaces, $conversations, $effortCommands));
+// spec: brief/models.md#команды-model-и-effort — the model and the effort of the chat in words
+$tools->register(new \OpenCCK\App\Agent\Tool\Self\ChatModelTool($chatChoices, $conversations));
 $scheduler->useProjectPolicy($projectPolicy);
 $projectTransfers->usePolicies($projectPolicy);
 $policies->onChange($projectPolicy->reconcileAll(...));

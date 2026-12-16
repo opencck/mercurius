@@ -333,6 +333,7 @@ final class AppProtocol {
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
                 'chat.models' => $this->chatModels($m, $deviceId, $p),
                 'chat.model' => $this->chatModelSet($m, $deviceId, $p),
+                'chat.effort' => $this->chatEffortSet($m, $deviceId, $p),
                 'chat.history' => $this->page($m, $deviceId, $p),
                 'chat.submit' => $this->submit($m, $deviceId, $p),
                 'chat.since' => $this->since($m, $deviceId, $p),
@@ -426,8 +427,8 @@ final class AppProtocol {
                 'bulk',
                 $this->projectPages !== null ? 'project' : null,
                 $this->info !== null ? 'info' : null,
-                // spec: brief/models.md#модель-чата — the model of a chat is the agent owner's to choose
-                $this->chatModel !== null && $m->isAgentOwner() ? 'model' : null,
+                // spec: brief/models.md#команды-model-и-effort — the model and the effort of a chat, for who has the permission
+                $this->chatModel !== null && \OpenCCK\App\Service\ChatChoices::may($m) ? 'model' : null,
                 $this->manageReads !== null ? 'manage' : null,
                 // spec: brief/client-app.md#вид-чат — the open projects of the list kept on the server
                 $this->sidebarNodes !== null ? 'sidebar' : null,
@@ -573,13 +574,36 @@ final class AppProtocol {
     }
 
     /**
-     * A chat the member reads, for what only an owner of the agent does there.
+     * The thinking effort of a chat is set, or with `effort: null` left to the roles.
+     *
+     * spec: brief/models.md#усилие-чата
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{effort: ?string}
+     */
+    private function chatEffortSet(Member $m, int $deviceId, array $p): array {
+        $models = $this->chatModel ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+        $chat = $this->ownersChat($m, $p, 'effort');
+        $effort = ($p['effort'] ?? null) === null ? null : self::string($p, 'effort', 20);
+        if (!array_key_exists('effort', $p)) {
+            throw new RpcError('effort: a level or null', self::INVALID_PARAMS);
+        }
+        try {
+            return $models->setEffort($m, $chat, $effort);
+        } catch (\DomainException $e) {
+            throw new RpcError($e->getMessage(), self::INVALID_PARAMS);
+        }
+    }
+
+    /**
+     * A chat the member reads, for what only who chooses the model of a chat does there.
      *
      * @param array<array-key, mixed> $p
      */
     private function ownersChat(Member $m, array $p, string $action): string {
         $chat = $this->readable($m, $p, $action);
-        if (!$m->isAgentOwner()) {
+        if (!\OpenCCK\App\Service\ChatChoices::may($m)) {
             $this->logger->notice('App chat refused', ['member' => $m->id, 'chat' => self::loggable($chat), 'action' => $action, 'reason' => 'forbidden']);
             throw new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN);
         }

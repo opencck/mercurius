@@ -39,4 +39,6 @@ enum Permission: string {
     case Share = 'share';
     /** connects machines of their own — computers and servers running the client — and works on them */
     case Machines = 'machines';
+    /** chooses the model and the thinking effort of a chat instead of the automatic choice */
+    case Models = 'models';
 }

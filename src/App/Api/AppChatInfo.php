@@ -7,6 +7,7 @@ namespace OpenCCK\App\Api;
 use Closure;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Agent\Context\ContextBudget;
+use OpenCCK\App\Service\ChatChoices;
 use OpenCCK\App\Service\ConversationContexts;
 use OpenCCK\Domain\Agent\EffortScope;
 use OpenCCK\Domain\Entity\Member;
@@ -52,7 +53,7 @@ final class AppChatInfo {
         private readonly ?AppChatModel $chatModel = null,
     ) {}
 
-    /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string}} */
+    /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}} */
     public function of(Member $m, string $chat): array {
         $place = AppPlaces::parse($chat);
         $shared = false;
@@ -69,7 +70,9 @@ final class AppChatInfo {
         } else {
             $project = $meta === null ? null : $this->contexts->current($meta, $m)[0]->project?->id;
         }
-        if (!$m->isAgentOwner()) {
+        // spec: brief/models.md#команды-model-и-effort — who chooses the model of a chat sees it and the effort, not the spend
+        $chooser = $this->chatModel !== null && ChatChoices::may($m);
+        if (!$m->isAgentOwner() && !$chooser) {
             return ['project' => $project, 'model' => null, 'effort' => null, 'usage' => null, 'context' => null, 'choice' => null];
         }
         // a place and a shared chat take the scope of their project; a private chat — the context of its conversation,
@@ -79,18 +82,21 @@ final class AppChatInfo {
         } else {
             $scope = $meta === null ? EffortScope::member($m->id) : $this->contexts->effortScope($meta, $m);
         }
-        $spent = ($this->spentToday)();
+        $agentOwner = $m->isAgentOwner();
+        $spent = $agentOwner ? ($this->spentToday)() : null;
         // the model the owner chose for this chat leads it; without one — the model of the main role
         $chosen = $this->chatModel?->choice($chat);
         $model = $chosen ?? ($this->model)();
+        // the effort chosen for the chat is the effort of its runs; without one — the effort of the main role
+        $chosenEffort = $this->chatModel?->effort($chat);
         return [
             'project' => $project,
             // an unset model is no model
             'model' => $model === null || $model === '' ? null : $model,
-            'effort' => ($this->effort)($scope),
+            'effort' => $chosenEffort ?? ($this->effort)($scope),
             'usage' => $spent === null ? null : ['day' => round($spent, 4)],
-            'context' => $this->context($place === null ? $id : $this->conversations->openId($place->messenger, $place->chatId, $place->threadId)),
-            'choice' => $this->chatModel === null ? null : ['model' => $chosen],
+            'context' => !$agentOwner ? null : $this->context($place === null ? $id : $this->conversations->openId($place->messenger, $place->chatId, $place->threadId)),
+            'choice' => $this->chatModel === null ? null : ['model' => $chosen, 'effort' => $chosenEffort],
         ];
     }
 

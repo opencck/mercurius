@@ -206,6 +206,13 @@ $chatModels = new \OpenCCK\App\Agent\Model\ChatModels(
     new \OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository($db),
     $logger,
 );
+// spec: brief/models.md#команды-model-и-effort — the model and the effort of a chat: /model, /effort, chat_model, the app
+$chatChoices = new \OpenCCK\App\Service\ChatChoices(
+    $chatModels,
+    new \OpenCCK\Infrastructure\Repository\PostgresChatEffortRepository($db),
+    static fn(): string => (string) $modelRoles->model(\OpenCCK\Domain\Agent\ModelRole::MAIN),
+    $logger,
+);
 $modelRoles->useRegistry($providerRegistry);
 $modelListEditor = new \OpenCCK\App\Agent\Model\ModelListEditor($settingsService, $modelLists, $modelRoles, $providerPauses);
 // a model the owner names for a role joins its list through the editor

@@ -328,6 +328,13 @@ final class ChatService implements MessageHandler {
         return \OpenCCK\App\Agent\Model\ProviderQuotas::render($this->quotas->all()) . "\n\n" . $spend;
     }
 
+    private ?ChatChoices $chatChoices = null;
+
+    /** spec: brief/models.md#команды-model-и-effort — /model and the effort of the chat in /effort */
+    public function useChatChoices(ChatChoices $choices): void {
+        $this->chatChoices = $choices;
+    }
+
     private ?EffortCommands $effort = null;
     private ?\OpenCCK\Domain\Repository\ConversationRepository $effortConversations = null;
 
@@ -957,10 +964,26 @@ final class ChatService implements MessageHandler {
             }
             return;
         }
+        if ($command === '/model' && $this->chatChoices !== null && $this->effortConversations !== null) {
+            // spec: brief/models.md#команды-model-и-effort — the model of this chat: shown, chosen, or left to the roles
+            $meta = $this->effortConversations->meta($this->effortConversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message)));
+            $this->reply($message, $meta === null ? t('effort.no_context') : $this->chatChoices->modelCommand($member, $meta->messenger, $meta->chatId, $meta->threadId, substr($text, strlen($command))));
+            return;
+        }
         if ($command === '/effort' && $this->effort !== null && $this->effortConversations !== null) {
             // spec: brief/models.md#усилие-мышления — the effort of the roles in the context of this conversation
             $meta = $this->effortConversations->meta($this->effortConversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message)));
-            $this->reply($message, $meta === null ? t('effort.no_context') : $this->effort->handle($member, $meta, substr($text, strlen($command))));
+            $argument = substr($text, strlen($command));
+            // spec: brief/models.md#команды-model-и-effort — a level alone or "auto" is the effort of the chat; without an
+            //       argument the chat comes first, then the roles for who manages them
+            $ofChat = $meta === null ? null : $this->chatChoices?->effortCommand($member, $meta->messenger, $meta->chatId, $meta->threadId, $argument);
+            if ($meta === null) {
+                $this->reply($message, t('effort.no_context'));
+            } elseif ($ofChat === null) {
+                $this->reply($message, $this->effort->handle($member, $meta, $argument));
+            } else {
+                $this->reply($message, trim($argument) === '' && $member->isAgentOwner() ? $ofChat . "\n\n" . $this->effort->handle($member, $meta, '') : $ofChat);
+            }
             return;
         }
         if ($command === '/context' && $this->contexts !== null) {

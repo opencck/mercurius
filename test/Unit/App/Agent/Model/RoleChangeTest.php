@@ -148,6 +148,25 @@ final class RoleChangeTest extends AsyncTestCase {
         self::assertSame(1, substr_count(self::requestText($stack->llm->requests[2]), $note), 'one change — one note');
     }
 
+    /** spec: brief/models.md#усилие-чата — the effort chosen for a chat is the effort its runs ask the model with */
+    public function testTheRunsOfAChatWithAChosenEffortGoWithIt(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('привет'), ScriptedLlm::text('дальше')]));
+        $overrides = new \OpenCCK\Test\Support\InMemoryReasoningEffortRepository();
+        $stack->loop->useEfforts(new \OpenCCK\App\Agent\Model\ReasoningEfforts(static fn(string $key): ?string => $key === 'LLM_REASONING_EFFORT' ? 'low' : null, $overrides));
+        $chosen = null;
+        $stack->scheduler->useChatEffort(static function () use (&$chosen): ?string {
+            return $chosen;
+        });
+
+        $stack->say('привет');
+        $stack->scheduler->awaitIdle();
+        $chosen = 'xhigh';
+        $stack->say('подумай получше');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame(['low', 'xhigh'], [$stack->llm->requests[0]->reasoningEffort, $stack->llm->requests[1]->reasoningEffort]);
+    }
+
     public function testANewConversationOfAChatWithAChosenModelIsNotRouted(): void {
         // the classifier would send this request to the strong role: a chosen model is taken as it is
         $classifier = new RequestClassifier(new ScriptedLlm(), fn(): string => (string) $this->roles->model(ModelRole::CHEAP), new NullLogger());
