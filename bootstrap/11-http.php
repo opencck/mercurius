@@ -620,7 +620,10 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
     $contextLimits->of(...),
     $modelRouter->window(...),
     $appChatModel = new \OpenCCK\App\Api\AppChatModel($chatModels, $chatChoices),
+    $appChatContext = new \OpenCCK\App\Api\AppChatContext($conversationPlaces, $conversations, $appChatRepository, $projectRepository),
 ));
+// spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — chat.contexts and chat.context: what /context does
+$appProtocol->useChatContext($appChatContext);
 // spec: brief/models.md#модель-чата — chat.models and chat.model: an owner of the agent picks the model of a chat
 $appProtocol->useChatModel($appChatModel);
 // spec: brief/client-app.md#чтения-разделов-управления — the sections of management: the same stores the

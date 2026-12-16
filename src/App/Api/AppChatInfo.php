@@ -51,10 +51,21 @@ final class AppChatInfo {
         private readonly ?Closure $windowOf = null,
         /** the model chosen for a chat; null — the choice is not told (spec: brief/models.md#модель-чата) */
         private readonly ?AppChatModel $chatModel = null,
+        /** the context of the conversation of a private chat; null — it is not told (spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении) */
+        private readonly ?AppChatContext $chatContext = null,
     ) {}
 
-    /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}} */
+    /**
+     * `conversationContext` — where the conversation of a private chat works (null — the chat has no context of its own).
+     *
+     * @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}, conversationContext?: ?array{id: string, kind: string, project: ?int, title: string}}
+     */
     public function of(Member $m, string $chat): array {
+        return $this->told($m, $chat) + ($this->chatContext === null ? [] : ['conversationContext' => $this->chatContext->current($m, $chat)]);
+    }
+
+    /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}} */
+    private function told(Member $m, string $chat): array {
         $place = AppPlaces::parse($chat);
         $shared = false;
         // a private chat: its open conversation, only looked up — reading the header opens no conversation

@@ -135,6 +135,34 @@ final class AppProtocolChatViewTest extends TestCase {
         return $this->members->decideVisitor($m->id, Role::user(), MemberStatus::Active) ?? $m;
     }
 
+    /** spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении */
+    public function testAMemberSwitchesTheContextOfAPrivateChat(): void {
+        $contexts = new \OpenCCK\App\Api\AppChatContext(new ConversationContexts($this->conversations, $this->projects), $this->conversations, $this->chatRows, $this->projects);
+        self::assertNotContains('context', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+        try {
+            $this->protocol->call($this->roman, 1, 'chat.contexts', ['chat' => 'ws:p' . $this->roman->id]);
+            self::fail('a server without the contexts knows no such method');
+        } catch (\Mercurius\Device\MethodNotFound) {
+        }
+        $this->protocol->useChatContext($contexts);
+        self::assertContains('context', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+
+        $own = 'ws:p' . $this->roman->id;
+        $site = $this->projects->create('Site', 'goal', $this->roman->id);
+        $list = $this->result($this->roman, 'chat.contexts', ['chat' => $own]);
+        self::assertSame('personal', $list['current'] ?? null);
+        self::assertContains('project:' . $site->id, array_column((array) ($list['items'] ?? []), 'id'));
+        self::assertSame(['context' => 'project:' . $site->id], $this->result($this->roman, 'chat.context', ['chat' => $own, 'context' => 'project:' . $site->id]));
+        self::assertSame('project:' . $site->id, $this->result($this->roman, 'chat.contexts', ['chat' => $own])['current'] ?? null);
+
+        self::assertSame(-32602, $this->refusal($this->roman, 'chat.context', ['chat' => $own, 'context' => 'global']), 'not an owner of the agent');
+        self::assertSame(-32602, $this->refusal($this->roman, 'chat.context', ['chat' => $own, 'context' => 7]));
+        self::assertSame(-32602, $this->refusal($this->roman, 'chat.context', ['chat' => $own]));
+        // the private chat of another member is not theirs to read, so not to switch either
+        self::assertNotSame(null, $this->refusal($this->vera, 'chat.context', ['chat' => $own, 'context' => 'personal']));
+        self::assertSame('project:' . $site->id, $this->result($this->roman, 'chat.contexts', ['chat' => $own])['current'] ?? null);
+    }
+
     /** @return array<array-key, mixed> */
     private function result(Member $m, string $method, mixed $params = [], int $device = 1): array {
         $result = $this->protocol->call($m, $device, $method, $params);

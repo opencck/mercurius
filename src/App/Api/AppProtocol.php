@@ -123,6 +123,13 @@ final class AppProtocol {
         $this->info = $info;
     }
 
+    private ?AppChatContext $chatContext = null;
+
+    /** spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat as a choice */
+    public function useChatContext(AppChatContext $chatContext): void {
+        $this->chatContext = $chatContext;
+    }
+
     private ?AppChatModel $chatModel = null;
 
     /** spec: brief/models.md#модель-чата — an owner of the agent picks the model of a chat in the client app */
@@ -334,6 +341,8 @@ final class AppProtocol {
                 'chat.models' => $this->chatModels($m, $deviceId, $p),
                 'chat.model' => $this->chatModelSet($m, $deviceId, $p),
                 'chat.effort' => $this->chatEffortSet($m, $deviceId, $p),
+                'chat.contexts' => $this->chatContexts($m, $deviceId, $p),
+                'chat.context' => $this->chatContextSet($m, $deviceId, $p),
                 'chat.history' => $this->page($m, $deviceId, $p),
                 'chat.submit' => $this->submit($m, $deviceId, $p),
                 'chat.since' => $this->since($m, $deviceId, $p),
@@ -429,6 +438,8 @@ final class AppProtocol {
                 $this->info !== null ? 'info' : null,
                 // spec: brief/models.md#команды-model-и-effort — the model and the effort of a chat, for who has the permission
                 $this->chatModel !== null && \OpenCCK\App\Service\ChatChoices::may($m) ? 'model' : null,
+                // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat
+                $this->chatContext !== null ? 'context' : null,
                 $this->manageReads !== null ? 'manage' : null,
                 // spec: brief/client-app.md#вид-чат — the open projects of the list kept on the server
                 $this->sidebarNodes !== null ? 'sidebar' : null,
@@ -591,6 +602,43 @@ final class AppProtocol {
         }
         try {
             return $models->setEffort($m, $chat, $effort);
+        } catch (\DomainException $e) {
+            throw new RpcError($e->getMessage(), self::INVALID_PARAMS);
+        }
+    }
+
+    /**
+     * The contexts the member may take in a private chat, and the one it works in now.
+     *
+     * spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function chatContexts(Member $m, int $deviceId, array $p): array {
+        $contexts = $this->chatContext ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        try {
+            return $contexts->list($m, $this->readable($m, $p, 'contexts'));
+        } catch (\DomainException $e) {
+            throw new RpcError($e->getMessage(), self::INVALID_PARAMS);
+        }
+    }
+
+    /**
+     * The conversation of a private chat goes to another context, as /context does.
+     *
+     * spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{context: string}
+     */
+    private function chatContextSet(Member $m, int $deviceId, array $p): array {
+        $contexts = $this->chatContext ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+        $chat = $this->readable($m, $p, 'context');
+        try {
+            return $contexts->set($m, $chat, self::string($p, 'context', 40));
         } catch (\DomainException $e) {
             throw new RpcError($e->getMessage(), self::INVALID_PARAMS);
         }
