@@ -40,8 +40,13 @@ final class AppSteps {
             return null;
         }
         $detail = $step->detail;
-        $kept = $detail['tail'] ?? null;
-        $tail = is_array($kept) ? array_values(array_filter($kept, is_string(...))) : [];
+        $tail = [];
+        /** @psalm-suppress MixedAssignment what was kept is checked line by line */
+        foreach (is_array($detail['tail'] ?? null) ? $detail['tail'] : [] as $line) {
+            if (is_string($line)) {
+                $tail[] = $line;
+            }
+        }
         unset($detail['tail']);
         return $full ? $detail + ['tail' => $tail] : $detail;
     }
