@@ -15,17 +15,23 @@ final class PostgresConversationRepository implements ConversationRepository {
     public function __construct(private readonly PostgresLink $db) {}
 
     public function openConversation(int $memberId, string $messenger, string $chatId, string $threadId = ''): int {
+        // spec: brief/client-app.md#чаты-клиентского-приложения — a private app chat of a project talks in the context
+        //       of the project: its conversation opens there, after /new too; every other chat opens personal
         $row = $this->db->execute(
-            'WITH inserted AS (
-                INSERT INTO conversations (member_id, messenger, chat_id, thread_id) VALUES (?, ?, ?, ?)
+            "WITH inserted AS (
+                INSERT INTO conversations (member_id, messenger, chat_id, thread_id, context)
+                VALUES (?, ?, ?, ?, (
+                    SELECT 'project:' || a.project_id FROM app_chats a
+                    WHERE ? = 'ws' AND ? = '' AND ? = 'ws:c' || a.id AND a.kind = 'private' AND a.project_id IS NOT NULL
+                ))
                 ON CONFLICT (messenger, chat_id, thread_id) WHERE closed_at IS NULL DO NOTHING
                 RETURNING id
              )
              SELECT id FROM inserted
              UNION ALL
              SELECT id FROM conversations WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL
-             LIMIT 1',
-            [$memberId, $messenger, $chatId, $threadId, $messenger, $chatId, $threadId],
+             LIMIT 1",
+            [$memberId, $messenger, $chatId, $threadId, $messenger, $threadId, $chatId, $messenger, $chatId, $threadId],
         )->fetchRow();
 
         $id = $row['id'] ?? null;

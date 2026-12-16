@@ -59,6 +59,40 @@ final class PostgresConversationContextTest extends AsyncTestCase {
         self::assertSame($bound->id, $active(), '/new leaves the binding of the chat');
     }
 
+    /** spec: brief/client-app.md#чаты-клиентского-приложения — a private chat of a project talks in the context of the project */
+    public function testAPrivateAppChatOfAProjectOpensItsConversationInTheProject(): void {
+        [$memberId] = TestDatabase::conversation($this->db);
+        $conversations = new PostgresConversationRepository($this->db);
+        $projects = new PostgresProjectRepository($this->db);
+        $project = $projects->create('app-chat-' . random_int(100000, 999999999), 'goal');
+        $appChat = function (?int $projectId) use ($memberId): string {
+            $id = $this->db->execute(
+                "INSERT INTO app_chats (kind, project_id, creator_id, title) VALUES ('private', ?, ?, 'Console') RETURNING id",
+                [$projectId, $memberId],
+            )->fetchRow()['id'] ?? null;
+            self::assertIsInt($id);
+            return 'ws:c' . $id;
+        };
+
+        $inProject = $appChat($project->id);
+        $id = $conversations->openConversation($memberId, 'ws', $inProject);
+        self::assertSame('project:' . $project->id, $conversations->meta($id)?->context);
+        self::assertSame($project->id, $projects->active('ws', $inProject)?->id);
+        self::assertSame($id, $conversations->openConversation($memberId, 'ws', $inProject), 'the open conversation is found, not opened again');
+
+        $conversations->close('ws', $inProject);
+        $next = $conversations->openConversation($memberId, 'ws', $inProject);
+        self::assertNotSame($id, $next);
+        self::assertSame('project:' . $project->id, $conversations->meta($next)?->context, '/new stays in the project of the chat');
+
+        $own = $appChat(null);
+        self::assertNull($conversations->meta($conversations->openConversation($memberId, 'ws', $own))?->context, 'a chat without a project is personal');
+        $personal = 'ws:p' . $memberId;
+        self::assertNull($conversations->meta($conversations->openConversation($memberId, 'ws', $personal))?->context);
+        // the same look of an id in another messenger is not an app chat
+        self::assertNull($conversations->meta($conversations->openConversation($memberId, 'telegram', $inProject))?->context);
+    }
+
     public function testAGroupKeepsTheBindingOfItsChat(): void {
         [$memberId] = TestDatabase::conversation($this->db);
         $conversations = new PostgresConversationRepository($this->db);
