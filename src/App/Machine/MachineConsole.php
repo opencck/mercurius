@@ -20,6 +20,8 @@ use OpenCCK\Domain\Repository\MachineRepository;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
+use OpenCCK\App\Agent\Step\FileChange;
+
 use function Mercurius\I18n\t;
 
 /**
@@ -37,6 +39,8 @@ final class MachineConsole {
     /** bytes kept of each stream: the machine keeps its beginning and end, the console caps what it trusts (Б24) */
     public const OUTPUT_MAX = 32_768;
     public const TIMEOUT_MAX = 600;
+    /** files a command changed, taken from one answer */
+    private const CHANGES_MAX = 20;
     /** errors of exec, as the client names them */
     private const REFUSED = -32010;
     private const BUSY = -32011;
@@ -107,7 +111,7 @@ final class MachineConsole {
     /**
      * @param array{shell: string, command: string, cwd: ?string, env: array<string, string>, stdin: ?string, timeout: int} $request
      * @param bool $approved the holder allowed this very call: only then a "never" command runs
-     * @return array{bool, string} success and the text for the model (already masked)
+     * @return array{0: bool, 1: string, 2?: list<FileChange>} success, the text for the model (already masked), the files changed
      */
     public function run(Member $member, ?int $runId, Machine $machine, array $request, Cancellation $cancellation, bool $approved = false): array {
         $class = $this->classify($request['shell'], $request['command'], $request['env'], $request['stdin'], $request['cwd']);
@@ -138,6 +142,11 @@ final class MachineConsole {
         if ($request['stdin'] !== null) {
             $params['stdin'] = $request['stdin'];
         }
+        // spec: brief/client-app.md#подробности-шага — the files a command changes in its folder; an older client refuses a
+        //       field it does not know, so only one that says it can is asked
+        if (!$class->isRead() && $request['cwd'] !== null && in_array('changes', $fresh->capabilities, true)) {
+            $params['changes'] = true;
+        }
         try {
             /** @var mixed $answer */
             $answer = $session->request('exec', $params, (float) ($timeout + 15), $cancellation);
@@ -163,7 +172,36 @@ final class MachineConsole {
             return [false, t('machine.console.bad_answer')];
         }
         $journalled = $this->journal(['event' => 'done', 'exit' => $result['exit'], 'ms' => $result['ms']] + $record);
-        return [true, $this->report($result, $timeout, $journalled)];
+        $changed = self::changed($answer);
+        $report = $this->report($result, $timeout, $journalled);
+        return $changed === [] ? [true, $report] : [true, $report, $changed];
+    }
+
+    /**
+     * The files the machine says the command changed, as far as they are well-formed: the machine is not trusted.
+     *
+     * @return list<FileChange>
+     */
+    private static function changed(mixed $answer): array {
+        /** @var mixed $list */
+        $list = is_array($answer) ? ($answer['changes'] ?? null) : null;
+        $out = [];
+        if (is_array($list)) {
+            /** @var mixed $c */
+            foreach (array_slice($list, 0, self::CHANGES_MAX) as $c) {
+                /** @var mixed $path */
+                $path = is_array($c) ? ($c['path'] ?? null) : null;
+                if (!is_array($c) || !is_string($path)) {
+                    continue;
+                }
+                /** @var mixed $before */
+                $before = $c['before'] ?? null;
+                /** @var mixed $after */
+                $after = $c['after'] ?? null;
+                $out[] = FileChange::of($path, is_string($before) ? $before : null, is_string($after) ? $after : '', is_string($before) || is_string($after));
+            }
+        }
+        return $out;
     }
 
     /**

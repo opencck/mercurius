@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent;
 
 use Closure;
+use OpenCCK\App\Agent\Step\StepOutcome;
 use OpenCCK\App\Agent\Tool\BatchPlanner;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -379,7 +380,7 @@ final class ToolRound {
         }
         // The status message is in the chat: secrets in the arguments are masked there too.
         $preview = $call->args === null ? $call->call->argumentsJson : (json_encode(SecretMasker::maskArgs($call->args), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
-        $state->observer->toolStarted($state->run, $call->call->name, mb_substr(SecretMasker::mask($preview), 0, 200));
+        $state->observer->toolStarted($state->run, $call->call->name, mb_substr(SecretMasker::mask($preview), 0, 200), $call->call->id, StepOutcome::begun($call));
         $remaining = max(1, (int) floor(($state->run->limits->runTimeout * 1000 - $this->elapsedMs($state)) / 1000));
         $timeout = $call->tool instanceof LongRunning
             ? max(1, min($call->tool->timeout(), $remaining))
@@ -388,6 +389,8 @@ final class ToolRound {
         $started = ($this->clock)();
         $result = $this->executor->run($call, $context, $timeout, $this->budget->perResult);
         $this->events->toolFinished($state->run->id, $call->call->name, $call->args, $result, ($this->clock)() - $started);
+        // spec: brief/client-app.md#подробности-шага — the step ends with its own outcome, not with the next one
+        $state->observer->toolFinished($state->run, $call->call->id, StepOutcome::of($call, $result, $approved));
         if ($call->tool instanceof RequestsAccess && !$result->isError) {
             // the owner gave the tool: it is offered from the next turn of this very run
             $state->policy = $state->policy->withTool($call->tool->grantedTool($call->args ?? []));

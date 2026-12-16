@@ -15,6 +15,10 @@ use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Agent\DangerClass;
 
+use OpenCCK\App\Agent\Step\FileChange;
+use OpenCCK\App\Agent\Step\StepDetail;
+use OpenCCK\App\Machine\MachinePaths;
+
 use function Mercurius\I18n\t;
 
 /**
@@ -111,10 +115,15 @@ final class FileWriteTool implements Tool, GrantKeyed {
         if ($class->class === CommandClass::HARDLINE && !$context->approved) {
             return ToolResult::error(sprintf(t('tool.file_write.syuda_pisat_nelzya_nikogda'), $class->reason));
         }
+        $server = Args::string($args, 'server') ?? '';
+        // spec: brief/client-app.md#подробности-шага — what the file was, for the difference; a place of secrets is not read
+        $before = $class->class === CommandClass::HARDLINE || MachinePaths::secret($path)
+            ? null
+            : $this->console->fileBefore($context->member, $context->runId, $server, $path, $context->cancellation, $context->policy?->mcpContext);
         [$ok, $text] = $this->console->runPrepared(
             $context->member,
             $context->runId,
-            Args::string($args, 'server') ?? '',
+            $server,
             sprintf(t('tool.file_write.file_bayt'), $append ? 'append' : 'write', $path, strlen($content)),
             CommandClass::CHANGE,
             $command,
@@ -123,7 +132,11 @@ final class FileWriteTool implements Tool, GrantKeyed {
             $context->cancellation,
             $context->policy?->mcpContext,
         );
-        return $ok ? ToolResult::ok(sprintf(t('tool.file_write.zapisano_bayt_v'), strlen($content), $path)) : ToolResult::error($text);
+        if (!$ok) {
+            return ToolResult::error($text);
+        }
+        $change = FileChange::of($path, $before['content'] ?? null, $append ? ($before['content'] ?? '') . $content : $content, $before !== null);
+        return ToolResult::ok(sprintf(t('tool.file_write.zapisano_bayt_v'), strlen($content), $path), StepDetail::files(StepDetail::scopeOfRun($context), $change));
     }
 
     private static function quote(string $text): string {

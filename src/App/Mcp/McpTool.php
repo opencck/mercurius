@@ -64,6 +64,11 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
         $this->now = $now ?? static fn(): \DateTimeImmutable => new \DateTimeImmutable();
     }
 
+    /** The name of its server. */
+    public function server(): string {
+        return $this->server->name;
+    }
+
     public function definition(): ToolDefinition {
         return new ToolDefinition($this->name, sprintf('[MCP %s] %s', $this->server->name, $this->description), $this->takesFiles() ? self::withPaths($this->schema) : $this->schema);
     }

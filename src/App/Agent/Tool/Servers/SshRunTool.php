@@ -113,6 +113,6 @@ final class SshRunTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wide
             $context->approved,
             $context->policy?->mcpContext,
         );
-        return $ok ? ToolResult::ok($text) : ToolResult::error($text);
+        return new ToolResult($text, !$ok, \OpenCCK\App\Agent\Step\StepDetail::command(\OpenCCK\App\Agent\Step\StepDetail::scopeOfRun($context), Args::string($args, 'command') ?? '', null, $text));
     }
 }

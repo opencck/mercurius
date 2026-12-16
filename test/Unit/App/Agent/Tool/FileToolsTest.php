@@ -193,9 +193,25 @@ description: Дайджест
         $result = $tool->execute(['path' => 'x', 'old' => 'b', 'new' => 'c'], self::context());
 
         self::assertSame('a c', $this->sandbox->files[7]['x']);
-        self::assertSame(['write 7 x', 'replace 7 x'], $this->sandbox->calls);
+        self::assertSame(['write 7 x', 'replace 7 x'], array_values(array_filter($this->sandbox->calls, static fn(string $c): bool => str_contains($c, 'write') || str_contains($c, 'replace'))));
         self::assertSame(DangerClass::Write, $tool->danger([]));
         self::assertSame('Файл x изменён.', $result->content);
+    }
+
+    /** spec: brief/client-app.md#подробности-шага — what a write changed is kept for who watches the run */
+    public function testAWriteTellsWhatItChanged(): void {
+        $tool = new WriteFileTool($this->sandbox);
+        $new = $tool->execute(['path' => 'a.txt', 'content' => "one\ntwo\n"], self::context())->step;
+        self::assertSame(['member:7', true, 2, 0], [$new?->scope, $new?->files[0]->new, $new?->files[0]->added, $new?->files[0]->removed]);
+        $over = $tool->execute(['path' => 'a.txt', 'content' => "one\n2\n"], self::context())->step;
+        self::assertSame([false, '+1 −1'], [$over?->files[0]->new, $over?->note()]);
+        $piece = $tool->execute(['path' => 'a.txt', 'old' => '2', 'new' => 'two'], self::context())->step;
+        self::assertSame([['k' => 'remove', 't' => '2', 'o' => 2], ['k' => 'add', 't' => 'two', 'n' => 2]], array_slice($piece?->files[0]->lines ?? [], 1));
+
+        $this->sandbox->files[7]['big.txt'] = str_repeat('x', 300_000);
+        $big = $tool->execute(['path' => 'big.txt', 'content' => 'x'], self::context())->step;
+        self::assertSame([false, [], ''], [$big?->files[0]->new, $big?->files[0]->lines, $big?->note()], 'what was there is not known');
+        self::assertNull($tool->execute(['path' => 'x'], self::context())->step, 'a refusal changed nothing');
     }
 
     public function testRunCommandFormatsOutcome(): void {

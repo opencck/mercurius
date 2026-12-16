@@ -89,7 +89,7 @@ final class ToolExecutor {
         if ($tool->untrusted()) {
             $content = UntrustedWrapper::wrap($name, $content);
         }
-        return new ToolResult($content, $result->isError);
+        return new ToolResult($content, $result->isError, $result->step);
     }
 
     /**

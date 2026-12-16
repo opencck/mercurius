@@ -53,15 +53,31 @@ final class AppChatInfo {
         private readonly ?AppChatModel $chatModel = null,
         /** the context of the conversation of a private chat; null — it is not told (spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении) */
         private readonly ?AppChatContext $chatContext = null,
+        /** @var (Closure(int): ?int)|null the tokens the turn that goes on in a conversation took so far; null — no turn */
+        private readonly ?Closure $runTokens = null,
     ) {}
 
     /**
      * `conversationContext` — where the conversation of a private chat works (null — the chat has no context of its own).
      *
-     * @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}, conversationContext?: ?array{id: string, kind: string, project: ?int, title: string}}
+     * @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}, conversationContext?: ?array{id: string, kind: string, project: ?int, title: string}, turn?: ?array{tokens: int}}
      */
     public function of(Member $m, string $chat): array {
-        return $this->told($m, $chat) + ($this->chatContext === null ? [] : ['conversationContext' => $this->chatContext->current($m, $chat)]);
+        return $this->told($m, $chat) + ($this->chatContext === null ? [] : ['conversationContext' => $this->chatContext->current($m, $chat)]) + $this->turn($m, $chat);
+    }
+
+    /**
+     * The tokens of the turn that goes on: the spend, so told to who sees the spend.
+     *
+     * @return array{turn?: ?array{tokens: int}}
+     */
+    private function turn(Member $m, string $chat): array {
+        if ($this->runTokens === null || !$m->isAgentOwner() || AppPlaces::parse($chat) !== null) {
+            return [];
+        }
+        $conversation = $this->conversations->openId(WebsocketMessenger::NAME, $chat);
+        $tokens = $conversation === null ? null : ($this->runTokens)($conversation);
+        return ['turn' => $tokens === null ? null : ['tokens' => $tokens]];
     }
 
     /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}} */

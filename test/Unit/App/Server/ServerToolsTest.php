@@ -177,11 +177,27 @@ final class ServerToolsTest extends AsyncTestCase {
         $result = $tool->execute(['server' => 'db', 'path' => "/etc/app/it's.conf", 'content' => "a=1\n"], $this->context());
 
         self::assertFalse($result->isError);
-        self::assertSame(["cat > '/etc/app/it'\\''s.conf'", "a=1\n"], $this->ran->at(0));
-        self::assertSame("file write /etc/app/it's.conf (4 байт)", $this->audit->records[0]['command']);
+        // spec: brief/client-app.md#подробности-шага — what the file was is read first, in the journal as well
+        self::assertStringContainsString("cat -- '/etc/app/it'\\''s.conf'", $this->ran->at(0)[0]);
+        self::assertSame(["cat > '/etc/app/it'\\''s.conf'", "a=1\n"], $this->ran->at(1));
+        self::assertSame(["file read before the write: /etc/app/it's.conf", "file write /etc/app/it's.conf (4 байт)"], array_values(array_unique(array_column($this->audit->records, 'command'))));
+        self::assertSame(['member:1', '+1 −2'], [$result->step?->scope, $result->step?->note()]);
         self::assertTrue($tool->execute(['server' => 'db', 'path' => '/root/.ssh/authorized_keys', 'content' => 'k', 'append' => true], $this->context())->isError);
         self::assertTrue($tool->execute(['server' => 'db', 'path' => "/tmp/a\nb", 'content' => 'k'], $this->context())->isError);
-        self::assertCount(1, $this->ran);
+        self::assertCount(2, $this->ran);
+    }
+
+    /** spec: brief/client-app.md#подробности-шага */
+    public function testAPlaceOfSecretsIsNotReadAndAFailedReadingDoesNotStopTheWrite(): void {
+        $tool = new FileWriteTool($this->console, new SshCommandClassifier());
+        $secret = $tool->execute(['server' => 'db', 'path' => '/srv/app/.env', 'content' => 'A=1'], $this->context());
+        self::assertFalse($secret->isError);
+        self::assertCount(1, $this->ran, 'only the write');
+        self::assertSame([], $secret->step?->files[0]->lines);
+
+        $this->ssh->answer = ['exit 0', false, ['exit' => 0, 'stdout' => 'half', 'stderr' => '', 'cut' => true]];
+        $cut = $tool->execute(['server' => 'db', 'path' => '/srv/a.txt', 'content' => 'x'], $this->context());
+        self::assertSame(['', false], [$cut->step?->note(), $cut->step?->files[0]->new], 'a cut reading is not what was there');
     }
 
     public function testAForbiddenPlaceIsWrittenOnlyWithTheAgentOwnersApproval(): void {

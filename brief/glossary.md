@@ -320,6 +320,7 @@
 | Н-17 разбор трасс | trace review | 轨迹复查 |
 | Н-18 предложение улучшения | improvement | 改进提案 |
 | Н-19 экспорт агента; архив проекта | agent export; project archive | 智能体导出；项目归档 |
+| Н-20 шаг хода; подробности шага | run step; step detail | 运行步骤；步骤详情 |
 | Т-1 проект | project | 项目 |
 | Т-2 активный проект | active project | 活动项目 |
 | Т-3 контекст работы | work context | 工作上下文 |
@@ -686,6 +687,7 @@
 | Н-17 | разбор трасс | trace review | Агент читает свои трассы и ищет ошибки | [Самоулучшение](self-improvement.md#самоулучшение) | `trace_review`, `TraceReviewRepository` |
 | Н-18 | предложение улучшения | improvement | Предложенное агентом изменение себя | [Самоулучшение](self-improvement.md#самоулучшение) | `Improvements`, `improvements`, `/proposals` |
 | Н-19 | экспорт агента; архив проекта | `AgentExport`; `ProjectArchive` | Перенос данных экземпляра или проекта | [Экспорт и импорт агента](operations.md#экспорт-и-импорт-агента) | `AgentExport`, `AgentImport` |
+| Н-20 | шаг хода; подробности шага | run step (`RunStep`, таблица `run_steps`); step detail (`StepDetail`) | Вызов инструмента, как его видит чат приложения: строка с исходом; что за строкой — изменённые файлы, вывод команды | [Подробности шага](client-app.md#подробности-шага) | `StepInfo`, `StepOutcome`, `AppSteps` |
 
 ### Проекты, контексты и прочее (В3)
 

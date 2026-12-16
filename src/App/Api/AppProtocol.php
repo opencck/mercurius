@@ -101,6 +101,8 @@ final class AppProtocol {
 
     /** chats.read and chats.pin a device sends a minute: a client marks a chat read as it is opened and scrolled */
     public const MARKS_PER_MINUTE = 60;
+    /** details of steps a device asks for: a feed scrolled over asks for each it shows */
+    public const STEPS_PER_MINUTE = 120;
     /** the longest a folder of a project is read in the sandbox */
     private const FOLDER_SECONDS = 45;
 
@@ -121,6 +123,13 @@ final class AppProtocol {
     /** spec: brief/client-app.md#сведения-для-шапки-чата — the project, model, effort and spend of a chat */
     public function useInfo(AppChatInfo $info): void {
         $this->info = $info;
+    }
+
+    private ?AppSteps $steps = null;
+
+    /** spec: brief/client-app.md#подробности-шага */
+    public function useSteps(AppSteps $steps): void {
+        $this->steps = $steps;
     }
 
     private ?AppChatContext $chatContext = null;
@@ -339,6 +348,7 @@ final class AppProtocol {
                 'projects.get' => $this->projectGet($m, $deviceId, $p),
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
+                'chat.step' => $this->stepDetail($m, $deviceId, $p),
                 'chat.models' => $this->chatModels($m, $deviceId, $p),
                 'chat.model' => $this->chatModelSet($m, $deviceId, $p),
                 'chat.effort' => $this->chatEffortSet($m, $deviceId, $p),
@@ -439,6 +449,8 @@ final class AppProtocol {
                 'share',
                 $this->projectPages !== null ? 'project' : null,
                 $this->info !== null ? 'info' : null,
+                // spec: brief/client-app.md#подробности-шага — steps in the history and what is behind them
+                $this->steps !== null ? 'steps' : null,
                 // spec: brief/models.md#команды-model-и-effort — the model and the effort of a chat, for who has the permission
                 $this->chatModel !== null && \OpenCCK\App\Service\ChatChoices::may($m) ? 'model' : null,
                 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat
@@ -662,6 +674,19 @@ final class AppProtocol {
     }
 
     /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function stepDetail(Member $m, int $deviceId, array $p): array {
+        $steps = $this->steps ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'steps', self::STEPS_PER_MINUTE);
+        $chat = $this->readable($m, $p, 'step');
+        return $steps->detail($m, $chat, self::int($p, 'step', 1)) ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+    }
+
+    /**
+     * spec: brief/client-app.md#сведения-для-шапки-чата
+     *
      * @param array<array-key, mixed> $p
      * @return array<string, mixed>
      */

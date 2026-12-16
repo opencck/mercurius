@@ -50,6 +50,26 @@ final class AppHistory {
         private readonly ?\Psr\Log\LoggerInterface $logger = null,
     ) {}
 
+    private ?AppSteps $steps = null;
+    /** @var array<string, string> chat => a stream that ended without a message: its answer comes as messages */
+    private array $unanswered = [];
+
+    /** spec: brief/client-app.md#подробности-шага — the steps that led to an answer come with it */
+    public function useSteps(AppSteps $steps): void {
+        $this->steps = $steps;
+    }
+
+    /** @param \Closure(AppSteps): void $do the history goes on when the steps cannot be reached */
+    private function withSteps(string $chatId, \Closure $do): void {
+        if ($this->steps !== null) {
+            try {
+                $do($this->steps);
+            } catch (\Throwable $e) {
+                $this->logger?->error('Steps of the app history not kept', ['chat' => $chatId, 'error' => $e::class]);
+            }
+        }
+    }
+
     /** A message of a member the protocol accepted. */
     public function heard(IncomingMessage $message): void {
         $files = [];
@@ -93,6 +113,11 @@ final class AppHistory {
                 // a member's message the adapter published is kept by heard(), with its member
                 if ($id !== null && !array_key_exists('from', $frame)) {
                     $this->bot($chatId, $id, self::str($frame, 'text') ?? '', self::str($frame, 'reply_to'), self::buttons($frame['buttons'] ?? null), []);
+                    $stream = $this->unanswered[$chatId] ?? null;
+                    if ($stream !== null) {
+                        unset($this->unanswered[$chatId]);
+                        $this->withSteps($chatId, static fn(AppSteps $s) => $s->answered($chatId, $stream, $id));
+                    }
                 }
                 return;
             case 'file':
@@ -126,6 +151,13 @@ final class AppHistory {
                 // a stream that did not become a message (its answer comes as messages) leaves nothing
                 $message = self::str($frame, 'message');
                 $text = self::str($frame, 'text') ?? '';
+                $stream = self::str($frame, 'stream');
+                if ($stream !== null && $message !== null) {
+                    $this->withSteps($chatId, static fn(AppSteps $s) => $s->answered($chatId, $stream, $message));
+                } elseif ($stream !== null) {
+                    $this->unanswered = array_slice($this->unanswered, -200, null, true);
+                    $this->unanswered[$chatId] = $stream;
+                }
                 if ($message !== null && $text !== '') {
                     $this->bot($chatId, $message, $text, null, [], []);
                 }
@@ -155,6 +187,7 @@ final class AppHistory {
     public function deleted(string $chatId, string $messageId): void {
         try {
             $this->messages->delete($chatId, $messageId);
+            $this->withSteps($chatId, static fn(AppSteps $s) => $s->forgetMessage($chatId, $messageId));
         } catch (\Throwable $e) {
             $this->logger?->error('App history not kept', ['chat' => $chatId, 'message' => $messageId, 'error' => $e->getMessage()]);
         }
@@ -163,19 +196,21 @@ final class AppHistory {
     /** The chat is deleted: its history goes with it. */
     public function forget(string $chatId): void {
         $this->messages->forget($chatId);
+        $this->withSteps($chatId, static fn(AppSteps $s) => $s->forget($chatId));
     }
 
     /**
      * A page of the history: the newest messages older than the row `$before`, oldest first; `next` — the cursor of
      * the page before it, null when there is none.
      *
-     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string, quote?: string}>, next: ?int}
+     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string, quote?: string, steps?: list<array<string, mixed>>}>, next: ?int}
      */
     public function page(string $chatId, ?int $before, int $limit): array {
         $limit = max(1, min(self::PAGE_MAX, $limit));
         $rows = $this->messages->page($chatId, $before, $limit + 1);
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
+        $steps = $this->steps?->ofMessages($chatId, array_values(array_map(static fn(AppMessage $m): string => $m->messageId, array_filter($rows, static fn(AppMessage $m): bool => $m->author === AppMessage::BOT)))) ?? [];
         // newest first while the page fits one text of the protocol; then oldest first for the client
         $items = [];
         $bytes = 64;
@@ -195,6 +230,9 @@ final class AppHistory {
             ];
             if ($m->quote !== null) {
                 $item['quote'] = $m->quote;
+            }
+            if (isset($steps[$m->messageId])) {
+                $item['steps'] = $steps[$m->messageId];
             }
             $size = strlen((string) json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) + 1;
             if ($items !== [] && $bytes + $size > self::PAGE_BYTES) {

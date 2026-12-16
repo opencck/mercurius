@@ -168,6 +168,29 @@ final class MachineFileToolTest extends AsyncTestCase {
         self::assertIsString($this->tool->prepare(['action' => 'list', 'machine' => 'desk', 'path' => '../other'], $this->agentOwner, $this->policy($this->agentOwner), new NullCancellation()), 'no way up');
     }
 
+    /** spec: brief/client-app.md#подробности-шага — the holder of the machine sees what a put changed */
+    public function testAPutTellsWhatItChangedOnTheMachine(): void {
+        $this->machine($this->agentOwner);
+        $this->sandbox->files[$this->agentOwner->id]['a.html'] = "<b>new</b>\n";
+        $put = function (string $path, bool $overwrite): ?\OpenCCK\App\Agent\Step\StepDetail {
+            $result = $this->call($this->prepare(['action' => 'put', 'machine' => 'desk', 'path' => $path, 'sandbox_path' => 'a.html', 'overwrite' => $overwrite]), approved: true);
+            self::assertFalse($result->isError, $result->content);
+            return $result->step;
+        };
+        $this->disk['/home/u/a.html'] = "<b>old</b>\n";
+
+        $over = $put('/home/u/a.html', true);
+        self::assertSame(['member:' . $this->agentOwner->id, '+1 −1'], [$over?->scope, $over?->note()]);
+        self::assertTrue($put('/home/u/b.html', true)?->files[0]->new, 'a file that was not there');
+        self::assertTrue($put('/home/u/c.html', false)?->files[0]->new);
+
+        $this->disk['/home/u/.env'] = 'TOKEN=1';
+        $secret = $put('/home/u/.env', true);
+        self::assertSame([[], null], [$secret?->files[0]->lines, $secret?->files[0]->removed], 'a place of secrets is not read');
+        $this->disk['/home/u/big.txt'] = str_repeat('x', 300_000);
+        self::assertSame('', $put('/home/u/big.txt', true)?->note());
+    }
+
     public function testARelativePathWithoutAFolderIsRefused(): void {
         $this->machine($this->agentOwner);
         $why = $this->tool->prepare(['action' => 'list', 'machine' => 'desk', 'path' => 'game'], $this->agentOwner, $this->policy($this->agentOwner), new NullCancellation());

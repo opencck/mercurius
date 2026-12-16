@@ -12,6 +12,10 @@ use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\SandboxLimits;
 
+use OpenCCK\App\Agent\Step\FileBefore;
+use OpenCCK\App\Agent\Step\FileChange;
+use OpenCCK\App\Agent\Step\StepDetail;
+
 use function Mercurius\I18n\t;
 
 final class WriteFileTool extends SandboxTool implements \OpenCCK\App\Agent\Tool\GrantKeyed {
@@ -95,21 +99,31 @@ final class WriteFileTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
                     return ToolResult::error(sprintf(t('tool.write_file.not_an_mcp_file'), $problem));
                 }
             }
+            $before = FileBefore::inSandbox($this->sandbox, $this->holder($args, $context), $limits, $path, $context->cancellation);
             $this->sandbox->write($this->holder($args, $context), $limits, $path, $content, $context->cancellation);
             if (self::isMcpFile($path) && $this->mcpChanged !== null) {
                 ($this->mcpChanged)($this->holder($args, $context), $path);
             }
-            return ToolResult::ok(sprintf(t('tool.write_file.fayl_zapisan_bayt'), $path, strlen($content)));
+            return ToolResult::ok(sprintf(t('tool.write_file.fayl_zapisan_bayt'), $path, strlen($content)), $this->step($args, $context, $before->changed($path, $content)));
         }
         if ($content === null && $old !== null && $new !== null) {
+            $before = FileBefore::inSandbox($this->sandbox, $this->holder($args, $context), $limits, $path, $context->cancellation);
             $this->sandbox->replace($this->holder($args, $context), $limits, $path, $old, $new, $context->cancellation);
             // a piece replaced is checked when the file is read: an entry that cannot run becomes an error there
             if (self::isMcpFile($path) && $this->mcpChanged !== null) {
                 ($this->mcpChanged)($this->holder($args, $context), $path);
             }
-            return ToolResult::ok(sprintf(t('tool.write_file.fayl_izmenen'), $path));
+            return ToolResult::ok(sprintf(t('tool.write_file.fayl_izmenen'), $path), $this->step($args, $context, $before->content === null
+                // a file too large to read whole: the piece alone is known, not where it stands
+                ? FileChange::of($path, null, $new, false)
+                : $before->changed($path, str_replace($old, $new, $before->content))));
         }
         return ToolResult::error(t('tool.write_file.ukazhi_content_ili_paru_old'));
+    }
+
+    /** @param array<string, mixed> $args */
+    private function step(array $args, ToolContext $context, FileChange $change): StepDetail {
+        return StepDetail::files(StepDetail::scopeOf($this->holder($args, $context)), $change);
     }
 
     public function danger(array $args): DangerClass {

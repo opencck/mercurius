@@ -22,8 +22,15 @@ final class RecordingObserver implements RunObserver {
         $this->commentary[] = $text;
     }
 
-    public function toolStarted(Run $run, string $name, string $argsPreview): void {
+    public function toolStarted(Run $run, string $name, string $argsPreview, string $callId = '', ?\Mercurius\Messenger\StepInfo $info = null): void {
         $this->tools[] = $name;
+    }
+
+    /** @var array<string, \OpenCCK\App\Agent\Step\StepOutcome> call => how it ended */
+    public array $outcomes = [];
+
+    public function toolFinished(Run $run, string $callId, \OpenCCK\App\Agent\Step\StepOutcome $outcome): void {
+        $this->outcomes[$callId] = $outcome;
     }
 
     public function textDelta(Run $run, string $text): void {

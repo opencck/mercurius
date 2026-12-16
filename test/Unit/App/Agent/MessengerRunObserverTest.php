@@ -348,6 +348,35 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertNotContains('message', $types, 'no status message');
     }
 
+    /** spec: brief/client-app.md#подробности-шага — a step ends with the outcome of its own call, two at once too */
+    public function testAStepEndsWithItsCallAndIsKept(): void {
+        [$routing, $client] = self::websocket();
+        $kept = new \OpenCCK\Test\Support\InMemoryRunStepRepository();
+        $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now, kept: $kept);
+        $call = static fn(string $id): \OpenCCK\App\Agent\Tool\ValidatedCall => new \OpenCCK\App\Agent\Tool\ValidatedCall(
+            new \Mercurius\Llm\ToolCall($id, 'write_file', '{}'), null, ['path' => $id], null, \OpenCCK\Domain\Agent\DangerClass::Write,
+        );
+        $detail = \OpenCCK\App\Agent\Step\StepDetail::files('member:1', \OpenCCK\App\Agent\Step\FileChange::of('a', null, "secret words\n"));
+
+        $observer->start();
+        foreach (['x', 'y', 'z'] as $id) {
+            $observer->toolStarted(self::finishedRun(), 'write_file', '{}', $id, \OpenCCK\App\Agent\Step\StepOutcome::begun($call($id)));
+        }
+        $observer->toolFinished(self::finishedRun(), 'y', \OpenCCK\App\Agent\Step\StepOutcome::of($call('y'), new \OpenCCK\App\Agent\Tool\ToolResult('No room', true), false));
+        $observer->toolFinished(self::finishedRun(), 'x', \OpenCCK\App\Agent\Step\StepOutcome::of($call('x'), \OpenCCK\App\Agent\Tool\ToolResult::ok('ok', $detail), true));
+        $observer->finished(self::finishedRun(), 'Ответ', StopReason::Answered);
+
+        $steps = array_values(array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.step'));
+        self::assertSame(
+            [['c1', 'running'], ['c2', 'running'], ['c3', 'running'], ['c2', 'failed'], ['c1', 'done'], ['c3', 'failed']],
+            array_map(static fn(array $f): array => [$f['step'] ?? null, $f['state'] ?? null], $steps),
+            'the one the run left without an end is not shown as running for ever',
+        );
+        self::assertSame(['No room', null, '+1 −0', 2, true], [$steps[3]['reason'] ?? null, $steps[3]['detail'] ?? null, $steps[4]['note'] ?? null, $steps[4]['detail'] ?? null, $steps[4]['approved'] ?? null]);
+        self::assertStringNotContainsString('secret words', (string) json_encode($client->frames), 'the content is asked for, never sent with the event');
+        self::assertSame('member:1', $kept->find('ws:p1', 2)?->scope);
+    }
+
     /** spec: brief/client-app.md#рендер-ответа-и-быстродействие — the console shows the answer while it is written */
     public function testAWebsocketChatStreamsTheAnswerWhileItIsWritten(): void {
         [$routing, $client] = self::websocket();

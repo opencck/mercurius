@@ -136,6 +136,13 @@ final class RunQueue {
         $this->questions = $questions;
     }
 
+    private ?\OpenCCK\Domain\Repository\RunStepRepository $steps = null;
+
+    /** spec: brief/client-app.md#подробности-шага — the steps of the chats of the client app are kept with what is behind them */
+    public function useSteps(\OpenCCK\Domain\Repository\RunStepRepository $steps): void {
+        $this->steps = $steps;
+    }
+
     public function useApprovals(ApprovalService $approvals): void {
         $this->approvals = $approvals;
     }
@@ -543,7 +550,7 @@ final class RunQueue {
         $paused = $this->waiting[$run->id] ?? null;
         unset($this->waiting[$run->id]);
         $paused?->settled(\Mercurius\I18n\t('agent.run_scheduler.decided'));
-        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
+        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps);
         $observer->start();
         $this->launch($claimed, $member, $observer);
     }
@@ -1127,7 +1134,7 @@ final class RunQueue {
         }
         try {
             $this->transcript->appendUser($conversationId, $run->id, $this->withMachines($member, $conversationId, $policy, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text))), $messageId);
-            $observer = new MessengerRunObserver($this->messenger, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
+            $observer = new MessengerRunObserver($this->messenger, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps);
             $observer->start();
         } catch (Throwable $e) {
             // The run exists but will never run: free the conversation.
@@ -1151,7 +1158,7 @@ final class RunQueue {
             }
         }
         $this->logger->info('Resuming run after restart', ['run' => $run->id]);
-        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX);
+        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps);
         $observer->start(\Mercurius\I18n\t(self::RESUMED));
         $this->launch($run, $member, $observer);
     }

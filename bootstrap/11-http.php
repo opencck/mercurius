@@ -466,6 +466,21 @@ $appHistory = new \OpenCCK\App\Api\AppHistory(
     \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_NAME') ?? 'Mercurius',
     $appChatRepository,
 );
+// spec: brief/client-app.md#подробности-шага — the steps of runs in the chats of the client app and what is behind them
+$runSteps = new \OpenCCK\Infrastructure\Repository\PostgresRunStepRepository($db);
+$runQueue->useSteps($runSteps);
+$appSteps = new \OpenCCK\App\Api\AppSteps($runSteps, $appChatRepository, $projectRepository);
+$appHistory->useSteps($appSteps);
+$pruneSteps = static function () use ($runSteps, $logger): void {
+    try {
+        $runSteps->prune(30);
+    } catch (\Throwable $e) {
+        $logger->warning('The details of steps were not pruned', ['error' => $e::class]);
+    }
+};
+// soon after the start as well: an instance updated every day would never come to the daily one
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(300, $pruneSteps));
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, $pruneSteps));
 $wsMessenger->useAudience($appChats->audience(...));
 $wsMessenger->useKinds($appChats->kind(...));
 // spec: brief/client-app.md#файлы-клиентского-приложения — the files of the chats, for download with a one-time ticket
@@ -637,7 +652,9 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
     $modelRouter->window(...),
     $appChatModel = new \OpenCCK\App\Api\AppChatModel($chatModels, $chatChoices),
     $appChatContext = new \OpenCCK\App\Api\AppChatContext($conversationPlaces, $conversations, $appChatRepository, $projectRepository),
+    static fn(int $conversation): ?int => $runs->active($conversation)?->tokensUsed,
 ));
+$appProtocol->useSteps($appSteps);
 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — chat.contexts and chat.context: what /context does
 $appProtocol->useChatContext($appChatContext);
 // spec: brief/models.md#модель-чата — chat.models and chat.model: an owner of the agent picks the model of a chat

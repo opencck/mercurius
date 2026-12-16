@@ -9,7 +9,9 @@ use OpenCCK\Domain\Agent\StopReason;
 
 /** A run nobody watches in the chat: a subagent reports to its orchestrator, not to the owner. */
 final class SilentObserver implements RunObserver {
-    public function toolStarted(Run $run, string $name, string $argsPreview): void {}
+    public function toolStarted(Run $run, string $name, string $argsPreview, string $callId = '', ?\Mercurius\Messenger\StepInfo $info = null): void {}
+
+    public function toolFinished(Run $run, string $callId, \OpenCCK\App\Agent\Step\StepOutcome $outcome): void {}
 
     public function textDelta(Run $run, string $text): void {}
 

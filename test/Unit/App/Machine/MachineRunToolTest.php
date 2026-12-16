@@ -115,6 +115,38 @@ final class MachineRunToolTest extends AsyncTestCase {
         self::assertSame(['cmd', 'dir C:\Work'], [$this->asked[0][1]['shell'], $this->asked[0][1]['command']]);
     }
 
+    /** spec: brief/client-app.md#подробности-шага — only a client that can is asked, and only for a command that may change something */
+    public function testACommandTellsTheFilesItChanged(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->answer = static fn(mixed $p): mixed => ['exit' => 0, 'stdout' => '', 'stderr' => '', 'cut' => false, 'timedOut' => false, 'ms' => 7, 'changes' => [
+            ['path' => 'D:\\game\\a.js', 'before' => "let a\n", 'after' => "let b\n"], ['path' => 'D:\\game\\new.css', 'before' => null, 'after' => "b {}\n"],
+            ['path' => 'D:\\game\\big.bin', 'before' => null, 'after' => null], ['path' => 5], 'junk',
+        ]];
+        $run = function (string $command): \OpenCCK\App\Agent\Tool\ToolResult {
+            $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => $command, 'cwd' => 'D:\\game']);
+            self::assertIsArray($args);
+            return $this->call($args, approved: true);
+        };
+        $run('npm run build');
+        self::assertIsArray($this->asked[0][1]);
+        self::assertArrayNotHasKey('changes', $this->asked[0][1], 'an older client refuses a field it does not know');
+
+        $this->machines->seen($m->id, 'c', $m->info, ['exec:cmd', 'changes']);
+        $step = $run('npm run build')->step;
+        self::assertNotNull($step);
+        self::assertIsArray($this->asked[1][1]);
+        self::assertTrue($this->asked[1][1]['changes'] ?? false);
+        self::assertSame('member:' . $this->agentOwner->id, $step->scope);
+        self::assertSame(
+            [['D:\\game\\a.js', false], ['D:\\game\\new.css', true], ['D:\\game\\big.bin', false]],
+            array_map(static fn(\OpenCCK\App\Agent\Step\FileChange $f): array => [$f->path, $f->new], $step->files),
+        );
+
+        $run('dir');
+        self::assertIsArray($this->asked[2][1]);
+        self::assertArrayNotHasKey('changes', $this->asked[2][1], 'a read changes nothing');
+    }
+
     /** spec: brief/connections.md#рабочий-каталог-машины — a command without a folder runs in the default folder */
     public function testACommandRunsInTheDefaultFolderOfTheRun(): void {
         $m = $this->machine($this->agentOwner);

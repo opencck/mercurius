@@ -182,7 +182,12 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed {
         if ($outcome->overQuota) {
             $parts[] = t('tool.run_command.rabochiy_katalog_prevysil_limit_osvobodi');
         }
-        return new ToolResult(implode("\n\n", $parts), $outcome->exitCode !== 0 || $outcome->timedOut);
+        return new ToolResult(implode("\n\n", $parts), $outcome->exitCode !== 0 || $outcome->timedOut, \OpenCCK\App\Agent\Step\StepDetail::command(
+            \OpenCCK\App\Agent\Step\StepDetail::scopeOf($this->holder($args, $context)),
+            $command,
+            $outcome->exitCode,
+            rtrim($hide($outcome->stdout), "\n") . ($outcome->stdout !== '' && $outcome->stderr !== '' ? "\n" : '') . $hide($outcome->stderr),
+        ));
     }
 
     public function grantKey(array $args): ?string {

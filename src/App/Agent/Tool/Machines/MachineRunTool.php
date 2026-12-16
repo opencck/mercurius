@@ -27,6 +27,8 @@ use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
 
+use OpenCCK\App\Agent\Step\StepDetail;
+
 use function Mercurius\I18n\t;
 
 /**
@@ -161,7 +163,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         if ($machine === null || $machine->type !== Machine::TYPE_MACHINE || $machine->memberId !== Args::int($args, 'holder')) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
-        [$ok, $text] = $this->console->run($context->member, $context->runId, $machine, [
+        $told = $this->console->run($context->member, $context->runId, $machine, [
             'shell' => Args::string($args, 'shell') ?? 'bash',
             'command' => Args::string($args, 'command') ?? '',
             'cwd' => Args::string($args, 'cwd'),
@@ -169,7 +171,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
             'stdin' => Args::string($args, 'stdin'),
             'timeout' => Args::int($args, 'timeout') ?? 60,
         ], $context->cancellation, $context->approved);
-        return $ok ? ToolResult::ok($text) : ToolResult::error($text);
+        return new ToolResult($told[1], !$told[0], StepDetail::command('member:' . $machine->memberId, Args::string($args, 'command') ?? '', null, $told[1], ...($told[2] ?? [])));
     }
 
     /** @param array<string, mixed> $args */

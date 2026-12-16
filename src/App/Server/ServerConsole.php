@@ -32,6 +32,8 @@ use function Mercurius\I18n\t;
  */
 final class ServerConsole {
     public const OUTPUT_MAX = 32_768;
+    /** a file larger than this is not read before it is written over: the output of a command is cut past it */
+    private const BEFORE_MAX = 60_000;
     public const TIMEOUT_MAX = 600;
     /** what our MCP answers for a key it was not given: the fingerprint, new or changed, and whose — the jump's */
     private const UNKNOWN_KEY = '~^UNKNOWN_HOST_KEY (SHA256:[A-Za-z0-9+/=]+) (new|changed)( jump)?~';
@@ -120,6 +122,41 @@ final class ServerConsole {
             $args['stdin'] = $stdin;
         }
         return $this->go($target, self::record($member, $runId, $target, SecretMasker::mask($journalled), $class), $args, $timeout, $cancellation, true);
+    }
+
+    /**
+     * A file of a server as it is before a tool writes over it, for the difference its step shows: one reading, kept in
+     * the journal like any command. Null — not known: larger than the output of a command may be, or not readable.
+     *
+     * spec: brief/client-app.md#подробности-шага
+     *
+     * @return array{content: ?string}|null content null — there is no such file
+     */
+    public function fileBefore(Member $member, ?int $runId, string $serverName, string $path, Cancellation $cancellation, ?string $context): ?array {
+        $target = $this->target($serverName, $member, $context);
+        if ($target === null) {
+            return null;
+        }
+        $file = "'" . str_replace("'", "'\\''", $path) . "'";
+        $record = self::record($member, $runId, $target, SecretMasker::mask('file read before the write: ' . $path), CommandClass::READ);
+        try {
+            $this->audit->append(['event' => 'start'] + $record);
+            $result = $this->remote($target, [
+                'command' => sprintf('[ -e %1$s ] || exit 44; [ -f %1$s ] && [ "$(wc -c < %1$s)" -le %2$d ] && cat -- %1$s', $file, self::BEFORE_MAX),
+                'timeout' => 20,
+            ], $cancellation, hrtime(true));
+        } catch (\Amp\CancelledException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            $this->journal(['event' => 'failed', 'error' => $e::class] + $record);
+            return null;
+        }
+        $this->journal(['event' => 'done', 'exit' => $result->exitCode, 'ms' => $result->durationMs] + $record);
+        return match (true) {
+            $result->exitCode === 44 => ['content' => null],
+            $result->exitCode === 0 && !$result->truncated => ['content' => $result->stdout],
+            default => null,
+        };
     }
 
     /**

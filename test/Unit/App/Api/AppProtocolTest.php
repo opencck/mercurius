@@ -125,6 +125,21 @@ final class AppProtocolTest extends TestCase {
         return $result;
     }
 
+    /** spec: brief/client-app.md#подробности-шага — no such step and no right to see it are answered alike */
+    public function testWhatIsBehindAStepIsAskedByItsNumber(): void {
+        $rows = new \OpenCCK\Test\Support\InMemoryRunStepRepository();
+        $this->protocol->useSteps(new \OpenCCK\App\Api\AppSteps($rows, $this->chatRows, $this->projects));
+        $chat = 'ws:p' . $this->roman->id;
+        $rows->add(1, 'c', $chat, 's', false, [], 'member:' . $this->roman->id, ['files' => [], 'command' => 'ls']);
+        $rows->add(1, 'c', $chat, 's', false, [], 'owners', ['files' => []]);
+
+        self::assertSame('ls', $this->result($this->roman, 'chat.step', ['chat' => $chat, 'step' => 1])['command'] ?? null);
+        $none = $this->refusal($this->roman, 'chat.step', ['chat' => $chat, 'step' => 99]);
+        self::assertSame($none, $this->refusal($this->roman, 'chat.step', ['chat' => $chat, 'step' => 2]));
+        self::assertSame($none, $this->refusal($this->vera, 'chat.step', ['chat' => $chat, 'step' => 1], 2));
+        self::assertContains('steps', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+    }
+
     /** A new chat: its id. */
     private function create(Member $m, string $kind, ?int $project, string $title = 'Chat'): string {
         $id = $this->result($m, 'chats.create', ['kind' => $kind, 'project' => $project, 'title' => $title])['id'] ?? null;

@@ -40,6 +40,8 @@ final class MessengerRunObserver implements RunObserver {
     private int $steps = 0;
     /** @var array{string, string}|null the step shown as running: id and title */
     private ?array $step = null;
+    /** @var array<string, array{string, string, ?\Mercurius\Messenger\StepInfo}> calls that run now: id of the step, title, what it is */
+    private array $calls = [];
     private bool $started = false;
     /** the messenger was told the session works: it is told the end too */
     private bool $working = false;
@@ -83,6 +85,8 @@ final class MessengerRunObserver implements RunObserver {
         private readonly string $mark = '',
         /** the prefix of the data of the feedback buttons under an answer in a stream (`<prefix>:<run>:up`); null — none */
         private readonly ?string $feedback = null,
+        /** the finished steps of a chat of the client app; null — not kept, so nothing can be asked about them */
+        private readonly ?\OpenCCK\Domain\Repository\RunStepRepository $kept = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
@@ -164,7 +168,7 @@ final class MessengerRunObserver implements RunObserver {
         $this->lastEdit = 0.0;
     }
 
-    public function toolStarted(Run $run, string $name, string $argsPreview): void {
+    public function toolStarted(Run $run, string $name, string $argsPreview, string $callId = '', ?\Mercurius\Messenger\StepInfo $info = null): void {
         // Text the model wrote before calling a tool is a thought, not the answer: the next call streams anew. In a chat
         // of the client app the thought is already on the screen: what it has not shown yet goes with a break after it.
         $head = ltrim($this->text);
@@ -178,10 +182,59 @@ final class MessengerRunObserver implements RunObserver {
         $this->working();
         $what = $this->shared() ? sprintf(t('agent.channel_run_observer.running_tool'), $name) : sprintf(t('agent.channel_run_observer.vypolnyayu'), $name, $argsPreview);
         if ($this->stream !== null) {
-            $this->openStep('c', $what);
+            if ($callId === '') {
+                $this->openStep('c', $what);
+                return;
+            }
+            $this->closeStep();
+            $info = $info === null || !$this->shared() ? $info : $info->forEveryone();
+            $id = 'c' . ++$this->steps;
+            if ($this->tellStep($id, $what, \Mercurius\Messenger\StepState::Running, $info)) {
+                $this->calls[$callId] = [$id, $what, $info];
+            }
             return;
         }
         $this->show($what, ParseMode::Plain, force: true);
+    }
+
+    /**
+     * The step of a call ends with the outcome of the call; in a chat of the client app it is kept for the history, and
+     * what is behind its line is asked by its number (spec: brief/client-app.md#подробности-шага).
+     */
+    public function toolFinished(Run $run, string $callId, \OpenCCK\App\Agent\Step\StepOutcome $outcome): void {
+        $call = $this->calls[$callId] ?? null;
+        unset($this->calls[$callId]);
+        if ($call === null || $this->stream === null) {
+            return;
+        }
+        $info = $outcome->info;
+        if ($this->kept !== null && $this->live()) {
+            try {
+                $number = $this->kept->add($run->id, $callId, $this->chatId, $this->stream, $outcome->failed, $info->toArray(), $outcome->detail?->scope, $outcome->detail?->toArray());
+                $info = $number !== null && $outcome->detail !== null ? $info->withDetail($number) : $info;
+            } catch (\Throwable $e) {
+                $this->logger->warning('A step was not kept', ['run' => $run->id, 'error' => $e::class]);
+            }
+        }
+        $state = $outcome->failed ? \Mercurius\Messenger\StepState::Failed : \Mercurius\Messenger\StepState::Done;
+        $this->tellStep($call[0], $call[1], $state, $this->shared() ? $info->forEveryone() : $info);
+    }
+
+    private function tellStep(string $id, string $title, \Mercurius\Messenger\StepState $state, ?\Mercurius\Messenger\StepInfo $info): bool {
+        if ($this->stream === null || !$this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
+            return false;
+        }
+        return $info !== null && $this->messenger instanceof \Mercurius\Messenger\StepDetailMessenger
+            ? $this->messenger->streamStepInfo($this->chatId, $this->stream, $id, $title, $state, $info)
+            : $this->messenger->streamStep($this->chatId, $this->stream, $id, $title, $state);
+    }
+
+    /** Calls the run left without an end (it was stopped, it broke) are not shown as running for ever. */
+    private function closeCalls(): void {
+        foreach ($this->calls as [$id, $title, $info]) {
+            $this->tellStep($id, $title, \Mercurius\Messenger\StepState::Failed, $info);
+        }
+        $this->calls = [];
     }
 
     /**
@@ -256,6 +309,7 @@ final class MessengerRunObserver implements RunObserver {
 
     public function finished(Run $run, string $finalText, ?StopReason $reason): void {
         try {
+            $this->closeCalls();
             $this->finish($run, $finalText, $reason);
         } finally {
             if ($this->working) {

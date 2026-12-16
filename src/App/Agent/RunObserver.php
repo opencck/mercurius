@@ -14,7 +14,14 @@ use OpenCCK\Domain\Agent\StopReason;
  * spec: brief/agent-loop.md#сообщения-в-мессенджере
  */
 interface RunObserver {
-    public function toolStarted(Run $run, string $name, string $argsPreview): void;
+    /**
+     * @param string $callId the call, when its end will be told by toolFinished(); '' — it will not
+     * @param \Mercurius\Messenger\StepInfo|null $info what the call is, for a messenger that shows more than a title
+     */
+    public function toolStarted(Run $run, string $name, string $argsPreview, string $callId = '', ?\Mercurius\Messenger\StepInfo $info = null): void;
+
+    /** The call ended: how, and what is kept behind its line. spec: brief/client-app.md#подробности-шага */
+    public function toolFinished(Run $run, string $callId, \OpenCCK\App\Agent\Step\StepOutcome $outcome): void;
 
     public function textDelta(Run $run, string $text): void;
 

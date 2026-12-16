@@ -17,6 +17,9 @@ use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\LongRunning;
 use OpenCCK\App\Agent\Tool\PreparesCall;
+use OpenCCK\App\Agent\Step\FileBefore;
+use OpenCCK\App\Agent\Step\FileChange;
+use OpenCCK\App\Agent\Step\StepDetail;
 use OpenCCK\App\Agent\Tool\ReadsOutside;
 use OpenCCK\App\Agent\Tool\Sandbox\SandboxTool;
 use OpenCCK\App\Agent\Tool\Tool;
@@ -205,12 +208,13 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             return ToolResult::error(t('server.server_console.zhurnal_komand_nedostupen_komanda_ne'));
         }
         $started = hrtime(true);
+        $step = null;
         $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'machine-' . bin2hex(random_bytes(8));
         try {
             $text = match ($action) {
                 'list' => $this->listed($machine, $path, $context->cancellation),
                 'get' => $this->got($machine, $path, $place, $local, $context),
-                default => $this->put($machine, $path, $place, ($args['overwrite'] ?? false) === true, $local, $context),
+                default => $this->put($machine, $path, $place, $args, $local, $context, $step),
             };
         } catch (MachineFailure $e) {
             $this->journal(['event' => $e->refused ? 'refused' : 'failed', 'error' => mb_substr($e->getMessage(), 0, 300)] + $record);
@@ -230,7 +234,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             @unlink($local);
         }
         $this->journal(['event' => 'done', 'exit' => 0, 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)] + $record);
-        return ToolResult::ok($text);
+        return ToolResult::ok($text, $step);
     }
 
     private function listed(Machine $machine, string $path, Cancellation $cancellation): string {
@@ -270,10 +274,34 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         return sprintf(t('tool.machine_file.got'), $path, $place, number_format($file['size'], 0, '.', ' '), $file['sha256']);
     }
 
-    private function put(Machine $machine, string $path, string $place, bool $overwrite, string $local, ToolContext $context): string {
+    /**
+     * @param array<string, mixed> $args
+     * @param-out StepDetail $step
+     */
+    private function put(Machine $machine, string $path, string $place, array $args, string $local, ToolContext $context, ?StepDetail &$step): string {
+        $overwrite = ($args['overwrite'] ?? false) === true;
         $this->streams()->fetchTo(SandboxTool::holderOf($context), $this->limits($context), $place, PHP_INT_MAX, $local, $context->cancellation);
+        // spec: brief/client-app.md#подробности-шага — what the file was, for the difference. A place of secrets and the
+        //       machine of another member are not read: reading them waits for a card of its own
+        $readable = $this->never($args) === null && !MachinePaths::secret($path) && !$this->readsOutside($args);
+        $before = $overwrite ? ($readable ? $this->before($machine, $path, $local . '.before', $context->cancellation) : new FileBefore(false)) : new FileBefore(true);
         $size = $this->files->send($machine, $local, $path, $overwrite, $context->cancellation);
+        $after = $size <= FileChange::READ_MAX ? file_get_contents($local) : false;
+        $step = StepDetail::files('member:' . $machine->memberId, $after === false ? FileChange::of($path, null, '', false) : $before->changed($path, $after));
         return sprintf(t('tool.machine_file.put_done'), $place, $path, number_format($size, 0, '.', ' '));
+    }
+
+    private function before(Machine $machine, string $path, string $local, Cancellation $cancellation): FileBefore {
+        try {
+            $this->files->receive($machine, $path, $local, $cancellation, static fn(int $size): ?string => $size > FileChange::READ_MAX ? 'too large' : null);
+            $content = file_get_contents($local);
+            return $content === false ? new FileBefore(false) : new FileBefore(true, $content);
+        } catch (MachineFailure $e) {
+            // the client names a file that is not there in these words (clients/connect, files.existing)
+            return new FileBefore(str_contains($e->getMessage(), 'no such file'));
+        } finally {
+            @unlink($local);
+        }
     }
 
     private function streams(): StreamsFiles {
