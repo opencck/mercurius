@@ -52,6 +52,7 @@ final class SettingsCatalog {
         'MEDIA_TEXT_LIMIT' => '20000',
         'MEDIA_INBOX_DAYS' => '30',
         'PLACE_FEED_DAYS' => '0',
+        'STEPS_SUMMARY' => 'auto',
         'HOME_MESSENGER' => '',
         'SLACK_REPLY_IN_THREAD' => '1',
         'MEMORY_NUDGE_TURNS' => '10',
@@ -72,7 +73,7 @@ final class SettingsCatalog {
      *
      * spec: brief/operations.md#настройки-агента
      */
-    public const LIVE = ['GEMINI_BILLING', 'MEMORY_RULES_NOTICE', 'MEMORY_SLEEP_MODELS', 'MEMORY_SLEEP_TRANSLATE', 'MEMORY_SLEEP_AUTO', 'MEMORY_SLEEP_USD', 'CONTEXT_MAX_TOKENS', 'CONTEXT_COMPACT_PERCENT', 'LLM_CHEAP_MODELS', 'LLM_MAIN_MODELS', 'LLM_STRONG_MODELS', 'LLM_FALLBACK_MODELS', 'WEB_SEARCH_MODELS', 'MEDIA_VISION_MODELS', 'MEDIA_IMAGE_MODELS', 'MEDIA_SPEECH_MODELS', 'MEDIA_SPEECH_STREAM_MODEL', 'MEDIA_VIDEO_MODELS', 'MEDIA_AUDIO_GEN_MODELS', 'MEDIA_VIDEO_GEN_MODELS', 'CLAUDE_CODE_EXTRA_USAGE', 'CLAUDE_CODE_EXTRA_USAGE_RESERVE_PERCENT', 'LLM_REASONING_EFFORT', 'LLM_CHEAP_REASONING_EFFORT', 'LLM_MAIN_REASONING_EFFORT', 'LLM_STRONG_REASONING_EFFORT'];
+    public const LIVE = ['GEMINI_BILLING', 'STEPS_SUMMARY', 'MEMORY_RULES_NOTICE', 'MEMORY_SLEEP_MODELS', 'MEMORY_SLEEP_TRANSLATE', 'MEMORY_SLEEP_AUTO', 'MEMORY_SLEEP_USD', 'CONTEXT_MAX_TOKENS', 'CONTEXT_COMPACT_PERCENT', 'LLM_CHEAP_MODELS', 'LLM_MAIN_MODELS', 'LLM_STRONG_MODELS', 'LLM_FALLBACK_MODELS', 'WEB_SEARCH_MODELS', 'MEDIA_VISION_MODELS', 'MEDIA_IMAGE_MODELS', 'MEDIA_SPEECH_MODELS', 'MEDIA_SPEECH_STREAM_MODEL', 'MEDIA_VIDEO_MODELS', 'MEDIA_AUDIO_GEN_MODELS', 'MEDIA_VIDEO_GEN_MODELS', 'CLAUDE_CODE_EXTRA_USAGE', 'CLAUDE_CODE_EXTRA_USAGE_RESERVE_PERCENT', 'LLM_REASONING_EFFORT', 'LLM_CHEAP_REASONING_EFFORT', 'LLM_MAIN_REASONING_EFFORT', 'LLM_STRONG_REASONING_EFFORT'];
 
     /** @var array<string, array{string, string, string}> key => [group id, kind, catalog key of what it is] (texts — settings.group.*, settings.about.*) */
     public const ALL = [
@@ -220,6 +221,7 @@ final class SettingsCatalog {
         'IMPROVE_GATE' => ['agent', self::INT, 'settings.about.improve_gate'],
         'SKILL_MAX_FILES' => ['agent', self::INT, 'settings.about.skill_max_files'],
         'AGENT_TOOL_USE_GUIDANCE' => ['agent', self::TEXT, 'settings.about.agent_tool_use_guidance'],
+        'STEPS_SUMMARY' => ['agent', self::TEXT, 'settings.about.steps_summary'],
         'SSH_NEVER_OFF' => ['servers', self::TEXT, 'settings.about.ssh_never_off'],
         'METRICS_TOKEN' => ['traces', self::SECRET, 'settings.about.metrics_token'],
         'A2A_NAME' => ['network', self::TEXT, 'settings.about.a2a_name'],

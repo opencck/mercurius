@@ -47,6 +47,9 @@ interface RunStepRepository {
     /** A step of a run with its detail. */
     public function findOfRun(int $runId, int $id): ?RunStep;
 
+    /** The last run of a chat that changed files and whose details are still kept; null — there is none. */
+    public function lastChanged(string $chatId): ?int;
+
     public function forget(string $chatId): void;
 
     public function forgetMessage(string $chatId, string $messageId): void;

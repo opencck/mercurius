@@ -80,7 +80,8 @@ $slackSigningSecret = $slackGateway !== null && strtolower(\OpenCCK\Infrastructu
     : null;
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — Telegram off: its place in the routing is a channel that
 //       refuses, so a message for a Telegram chat fails instead of going out
-$messenger = new \Mercurius\Messenger\RoutingMessenger($telegramApi !== null ? new TelegramMessenger($telegramApi, logger: $logger) : new \OpenCCK\Infrastructure\Messenger\OffMessenger(TelegramMessenger::NAME), [\Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX => $wsMessenger, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::PREFIX => $slackGateway->messenger])]);
+$telegramMessenger = $telegramApi !== null ? new TelegramMessenger($telegramApi, logger: $logger) : null;
+$messenger = new \Mercurius\Messenger\RoutingMessenger($telegramMessenger ?? new \OpenCCK\Infrastructure\Messenger\OffMessenger(TelegramMessenger::NAME), [\Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX => $wsMessenger, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::PREFIX => $slackGateway->messenger])]);
 // the names of the messenger channels of the instance (not the agent network, not jobs)
 $connectedMessengers = [...($telegram->enabled ? [TelegramMessenger::NAME] : []), \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, ...($slackGateway === null ? [] : [\Mercurius\Messenger\Slack\SlackMessenger::NAME])];
 // spec: brief/channels.md#домашний-мессенджер — where a member is reached when no chat is given

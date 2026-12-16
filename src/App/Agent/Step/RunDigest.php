@@ -7,6 +7,7 @@ namespace OpenCCK\App\Agent\Step;
 use Closure;
 use Mercurius\Messenger\StepInfo;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\Domain\Repository\RunStepRepository;
 
 use function Mercurius\I18n\t;
 use function Mercurius\I18n\tp;
@@ -29,24 +30,91 @@ final class RunDigest {
 
     private int $steps = 0;
     private int $failed = 0;
-    /** @var array<string, array{name: string, added: ?int, removed: ?int, step: ?int}> by path, in the order of the first change */
+    /** steps whose details are read again when a digest is recalled */
+    private const RECALLED = 50;
+
+    /** @var array<string, array{path: string, name: string, added: ?int, removed: ?int, step: ?int, steps: list<int>}> by path, in the order of the first change */
     private array $files = [];
 
     /** @param int|null $number the number the details of the step are asked by, when it was kept */
     public function add(bool $failed, StepInfo $info, ?StepDetail $detail, ?int $number): void {
+        $this->counted($failed);
+        foreach ($detail === null ? [] : $detail->files as $file) {
+            $this->changed($file->path, $file->added, $file->removed, $number);
+        }
+    }
+
+    /**
+     * The digest of a run from its kept steps: of one that goes on after a card or a restart, of one asked about later.
+     */
+    public static function recalled(RunStepRepository $kept, int $runId): self {
+        $digest = new self();
+        $read = 0;
+        foreach ($kept->ofRun($runId) as $step) {
+            $digest->counted($step->failed);
+            $detail = ($step->info['detail'] ?? null) !== null && $read++ < self::RECALLED ? $kept->findOfRun($runId, $step->id)?->detail : null;
+            foreach (self::filesOf($detail) as $file) {
+                $digest->changed($file['path'], $file['added'], $file['removed'], $step->id);
+            }
+        }
+        return $digest;
+    }
+
+    /**
+     * The files of a kept detail, what is not of their form left out.
+     *
+     * @param array<string, mixed>|null $detail
+     * @return list<array{path: string, added: ?int, removed: ?int, lines: list<array{k: string, t: string, o: ?int, n: ?int}>}>
+     */
+    public static function filesOf(?array $detail): array {
+        $int = static fn(mixed $v): ?int => is_int($v) ? $v : null;
+        /** @var \Closure(mixed): list<array<array-key, mixed>> $list */
+        $list = static fn(mixed $v): array => is_array($v) ? array_values(array_filter($v, is_array(...))) : [];
+        $out = [];
+        foreach ($list(($detail ?? [])['files'] ?? null) as $file) {
+            $path = $file['path'] ?? null;
+            if (!is_string($path)) {
+                continue;
+            }
+            $lines = [];
+            foreach ($list($file['lines'] ?? null) as $line) {
+                /** @psalm-suppress MixedAssignment checked right below */
+                [$kind, $text] = [$line['k'] ?? null, $line['t'] ?? null];
+                if (is_string($kind) && is_string($text)) {
+                    $lines[] = ['k' => $kind, 't' => $text, 'o' => $int($line['o'] ?? null), 'n' => $int($line['n'] ?? null)];
+                }
+            }
+            $out[] = ['path' => $path, 'added' => $int($file['added'] ?? null), 'removed' => $int($file['removed'] ?? null), 'lines' => $lines];
+        }
+        return $out;
+    }
+
+    private function counted(bool $failed): void {
         $this->steps++;
         if ($failed) {
             $this->failed++;
         }
-        foreach ($detail === null ? [] : $detail->files as $file) {
-            $known = $this->files[$file->path] ?? null;
-            $this->files[$file->path] = [
-                'name' => self::name($file->path),
-                'added' => $file->added === null ? $known['added'] ?? null : ($known['added'] ?? 0) + $file->added,
-                'removed' => $file->removed === null ? $known['removed'] ?? null : ($known['removed'] ?? 0) + $file->removed,
-                'step' => $number ?? $known['step'] ?? null,
-            ];
+    }
+
+    private function changed(string $path, ?int $added, ?int $removed, ?int $number): void {
+        $known = $this->files[$path] ?? null;
+        $this->files[$path] = [
+            'path' => $path,
+            'name' => self::name($path),
+            'added' => $added === null ? $known['added'] ?? null : ($known['added'] ?? 0) + $added,
+            'removed' => $removed === null ? $known['removed'] ?? null : ($known['removed'] ?? 0) + $removed,
+            'step' => $number ?? $known['step'] ?? null,
+            'steps' => [...($known['steps'] ?? []), ...($number === null ? [] : [$number])],
+        ];
+    }
+
+    /** @return list<array{path: string, name: string, added: ?int, removed: ?int, steps: list<int>}> the changed files, in order */
+    public function files(): array {
+        $out = [];
+        foreach ($this->files as $f) {
+            $out[] = ['path' => $f['path'], 'name' => $f['name'], 'added' => $f['added'], 'removed' => $f['removed'], 'steps' => $f['steps']];
         }
+        return $out;
     }
 
     public function steps(): int {
@@ -58,9 +126,9 @@ final class RunDigest {
         return ['steps' => $this->steps, 'failed' => $this->failed, 'changed' => count($this->files)];
     }
 
-    /** For the line of the status while the run goes on: no names. */
-    public function progress(): string {
-        return implode(' · ', [t('run.digest.step', ['count' => $this->steps]), ...($this->files === [] ? [] : [tp('run.digest.files', count($this->files))])]);
+    /** For the line of the status while the run goes on: no names; `$running` — the step that has begun and not ended. */
+    public function progress(int $running = 0): string {
+        return implode(' · ', [t('run.digest.step', ['count' => $this->steps + $running]), ...($this->files === [] ? [] : [tp('run.digest.files', count($this->files))])]);
     }
 
     /** Whether the run is worth a line under its answer: `always` — any step, `off` — never, else what changed, failed or was long. */

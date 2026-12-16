@@ -97,6 +97,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\App\Machine\MachineHub $machineHub
  * @var string|null $machinesOff
+ * @var string|null $botMiniApp
+ * @var Mercurius\Messenger\Telegram\TelegramMessenger|null $telegramMessenger
  * @var OpenCCK\App\Service\ConversationContexts $conversationPlaces
  * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
@@ -471,6 +473,14 @@ $runSteps = new \OpenCCK\Infrastructure\Repository\PostgresRunStepRepository($db
 $runQueue->useSteps($runSteps);
 $appSteps = new \OpenCCK\App\Api\AppSteps($runSteps, $appChatRepository, $projectRepository);
 $appHistory->useSteps($appSteps);
+// spec: brief/channels.md#сводка-хода — what a run did, under its answer in other messengers, with the way to the app
+$runLinks = new \OpenCCK\App\Service\RunLinks(
+    $botMiniApp,
+    $config->appUrl !== null && $config->appUrl !== '' && strtolower(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WEB_URL') ?? '') !== 'off' ? $config->appUrl : null,
+);
+$telegramMessenger?->quietLinks($runLinks->beginnings());
+$runQueue->useSummary($runLinks, static fn(): string => $settingsService->current('STEPS_SUMMARY') ?? 'auto');
+$chat->useDiff(new \OpenCCK\App\Service\DiffCommands($runSteps, $appSteps, $messenger, $runLinks));
 $appSteps->useRuns(static fn(int $run): ?int => $runs->find($run)?->memberId, $appChats->canRead(...));
 $pruneSteps = static function () use ($runSteps, $logger): void {
     try {

@@ -180,9 +180,12 @@ try {
     // Telegram off: no bot, no name to look up
     $me = $telegramApi?->getMe() ?? [];
     $botUsername = isset($me['username']) && is_string($me['username']) ? $me['username'] : null;
+    // a link with a start parameter opens the Mini App only when the bot has a main one
+    $botMiniApp = ($me['has_main_web_app'] ?? false) === true ? $botUsername : null;
 } catch (Throwable $e) {
     $logger->warning('Bot name is not known: mentions in groups are not seen', ['error' => $e::class]);
     $botUsername = null;
+    $botMiniApp = null;
 }
 $groupGate = new \OpenCCK\App\Service\GroupGate(
     $groupRepository,

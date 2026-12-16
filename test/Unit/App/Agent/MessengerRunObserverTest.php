@@ -377,6 +377,72 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame('member:1', $kept->find('ws:p1', 2)?->scope);
     }
 
+    /** The text of the message `$back` from the end of what the chat got. */
+    private static function lastText(FakeMessenger $messenger, int $back = 1): string {
+        return array_slice($messenger->log, -$back)[0][2] ?? '';
+    }
+
+    /** A run of one written file and `$reads` reads in a chat, told with a summary. */
+    private function worked(FakeMessenger $messenger, string $chat, string $summary = 'auto', string $answer = 'Готово.', bool $link = true, bool $write = true, int $reads = 1, StopReason $reason = StopReason::Answered): void {
+        $observer = new MessengerRunObserver($messenger, $chat, null, 0.0, fn(): float => $this->now, kept: new \OpenCCK\Test\Support\InMemoryRunStepRepository(), summary: $summary,
+            link: $link ? static fn(int $run, ?int $step): string => 'https://t.me/bot?startapp=run_' . $run . ($step === null ? '' : '_' . $step) : null);
+        $observer->start();
+        $call = static fn(string $id, string $tool): \OpenCCK\App\Agent\Tool\ValidatedCall => new \OpenCCK\App\Agent\Tool\ValidatedCall(new \Mercurius\Llm\ToolCall($id, $tool, '{}'), null, ['path' => 'src/plan.md'], null, \OpenCCK\Domain\Agent\DangerClass::Write);
+        for ($i = 0; $i < $reads; $i++) {
+            $observer->toolStarted(self::finishedRun(), 'read_file', '{}', 'r' . $i, \OpenCCK\App\Agent\Step\StepOutcome::begun($call('r' . $i, 'read_file')));
+            $observer->toolFinished(self::finishedRun(), 'r' . $i, \OpenCCK\App\Agent\Step\StepOutcome::of($call('r' . $i, 'read_file'), \OpenCCK\App\Agent\Tool\ToolResult::ok('x'), false));
+        }
+        if ($write) {
+            $observer->toolStarted(self::finishedRun(), 'write_file', '{}', 'w', \OpenCCK\App\Agent\Step\StepOutcome::begun($call('w', 'write_file')));
+            $observer->toolFinished(self::finishedRun(), 'w', \OpenCCK\App\Agent\Step\StepOutcome::of($call('w', 'write_file'),
+                \OpenCCK\App\Agent\Tool\ToolResult::ok('ok', \OpenCCK\App\Agent\Step\StepDetail::files('member:1', \OpenCCK\App\Agent\Step\FileChange::of('src/plan.md', 'a', "b\nc"))), false));
+        }
+        $observer->finished(self::finishedRun(), $answer, $reason);
+    }
+
+    /** spec: brief/channels.md#сводка-хода */
+    public function testTheAnswerEndsWithWhatTheRunDid(): void {
+        $private = new FakeMessenger();
+        $this->worked($private, '42');
+        $last = self::lastText($private);
+        self::assertStringStartsWith("Готово.\n\n[", $last);
+        self::assertStringContainsString('(https://t.me/bot?startapp=run_1)', $last);
+        self::assertStringContainsString('[plan.md](https://t.me/bot?startapp=run_1_2) +2 −1', $last);
+        self::assertStringContainsString("\n" . \Mercurius\I18n\t('run.digest.step', ['count' => 2]), implode('|', $private->texts('edit')), 'the status tells how far the run is');
+
+        $group = new FakeMessenger();
+        $this->worked($group, '-100500');
+        $all = implode('|', [...$group->texts('edit'), ...$group->texts('send')]);
+        self::assertStringNotContainsString('plan.md', $all, 'others read the chat');
+        self::assertStringContainsString('[' . \Mercurius\I18n\t('run.digest.details') . '](https://t.me/bot?startapp=run_1)', $all);
+    }
+
+    public function testASummaryIsToldOnlyWhenThereIsSomethingToTell(): void {
+        foreach ([['auto', false, 2, false], ['always', false, 2, true], ['auto', false, 5, true], ['off', true, 1, false]] as [$mode, $write, $reads, $told]) {
+            $messenger = new FakeMessenger();
+            $this->worked($messenger, '42', $mode, write: $write, reads: $reads);
+            self::assertSame($told, self::lastText($messenger) !== 'Готово.', $mode . ' ' . $reads);
+        }
+    }
+
+    public function testALongAnswerIsNotCutForTheSummary(): void {
+        $messenger = new FakeMessenger(maxLength: 200);
+        $answer = rtrim(str_repeat('слово ', 33));
+        $this->worked($messenger, '42', answer: $answer);
+        self::assertSame($answer, self::lastText($messenger, 2));
+        self::assertStringContainsString('plan.md', self::lastText($messenger), 'a message of its own');
+
+        $noEdits = new FakeMessenger(canEdit: false);
+        $this->worked($noEdits, '42', link: false);
+        self::assertStringEndsWith('`plan.md` +2 −1', self::lastText($noEdits), 'no address — the line without links');
+    }
+
+    public function testAStoppedRunTellsWhatItManagedWithoutMarkup(): void {
+        $messenger = new FakeMessenger();
+        $this->worked($messenger, '42', answer: 'Остановлено.', reason: StopReason::Stopped);
+        self::assertStringEndsWith('plan.md +2 −1', self::lastText($messenger));
+    }
+
     /** spec: brief/client-app.md#подробности-шага — the steps of a run are kept in any chat, under the address the app knows */
     public function testTheStepsOfARunInAnotherMessengerAreKeptToo(): void {
         $kept = new \OpenCCK\Test\Support\InMemoryRunStepRepository();

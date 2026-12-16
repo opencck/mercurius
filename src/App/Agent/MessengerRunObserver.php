@@ -89,9 +89,15 @@ final class MessengerRunObserver implements RunObserver {
         private readonly ?string $feedback = null,
         /** the finished steps of a chat of the client app; null — not kept, so nothing can be asked about them */
         private readonly ?\OpenCCK\Domain\Repository\RunStepRepository $kept = null,
+        /** spec: brief/channels.md#сводка-хода — when a line of what the run did goes under the answer: auto, always, off */
+        private readonly string $summary = 'off',
+        /** @var (Closure(int, ?int): string)|null the address of a run and of its step in the client app; null — no links */
+        private readonly ?Closure $link = null,
+        /** what the run did before this observer: it waited for a card, the process was started anew */
+        ?\OpenCCK\App\Agent\Step\RunDigest $digest = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
-        $this->digest = new \OpenCCK\App\Agent\Step\RunDigest();
+        $this->digest = $digest ?? new \OpenCCK\App\Agent\Step\RunDigest();
     }
 
     /** spec: brief/channels.md#сводка-хода */
@@ -104,10 +110,17 @@ final class MessengerRunObserver implements RunObserver {
      * addresses its place.
      */
     private function stepsChat(): string {
-        if ($this->live()) {
-            return $this->chatId;
+        return \OpenCCK\App\Service\RunLinks::chatOfSteps($this->chatId, $this->threadId);
+    }
+
+    /** What the run did, for the line under its answer; '' — nothing to say, or the chat shows the steps itself. */
+    private function summary(Run $run, ParseMode $mode): string {
+        if ($this->live() || !$this->digest->worthTelling($this->summary)) {
+            return '';
         }
-        return (string) new \OpenCCK\Domain\Messenger\Place(\OpenCCK\App\Service\HomeMessenger::messengerOfChat($this->chatId), $this->chatId, \OpenCCK\App\Service\PlaceKind::placeThread($this->chatId, $this->threadId ?? ''));
+        $link = $this->link;
+        $line = $this->digest->line($this->shared(), $link === null || $mode !== ParseMode::Markdown ? null : static fn(?int $step): string => $link($run->id, $step));
+        return $mode === ParseMode::Markdown ? $line : str_replace('`', '', $line);
     }
 
     /** Sends the placeholder; called when the run starts or resumes. */
@@ -213,7 +226,8 @@ final class MessengerRunObserver implements RunObserver {
             }
             return;
         }
-        $this->show($what, ParseMode::Plain, force: true);
+        // how far the run is, from its second step on
+        $this->show($this->digest->steps() === 0 ? $what : $what . "\n" . $this->digest->progress(1), ParseMode::Plain, force: true);
     }
 
     /**
@@ -368,7 +382,8 @@ final class MessengerRunObserver implements RunObserver {
             $finalText = $this->mark . "\n\n" . $finalText;
         }
         $mode = $reason === StopReason::Answered ? ParseMode::Markdown : ParseMode::Plain;
-        if ($this->stream !== null && $this->streamed($run, $finalText, $mode, $reason)) {
+        $summary = $this->summary($run, $mode);
+        if ($this->stream !== null && $this->streamed($run, $summary === '' ? $finalText : $finalText . "\n\n" . $summary, $mode, $reason)) {
             return;
         }
         $splitter = new TextSplitter($this->capabilities()->maxMessageLength);
@@ -383,6 +398,13 @@ final class MessengerRunObserver implements RunObserver {
             } else {
                 $this->logger->notice('The long answer did not go as a file; it goes in parts', ['run' => $run->id, 'kind' => $file->errorKind?->value]);
             }
+        }
+        if ($summary !== '') {
+            // under the last part when it fits there, else a message of its own: the answer is never cut for it
+            $last = array_pop($parts) ?? '';
+            $together = $last . "\n\n" . $summary;
+            $parts = [...$parts, ...($last === '' ? [$summary] : (count($splitter->split($together)) === 1 ? [$together] : [$last, $summary]))];
+            $finalText .= "\n\n" . $summary;
         }
         $first = array_shift($parts) ?? $finalText;
         // spec: brief/agent-loop.md#доставка-итогового-ответа — the answer is an obligation before it is sent

@@ -27,6 +27,7 @@ final class CommandCatalog {
         'projects' => [false, ''],
         'jobs' => [false, '[command]'],
         'runs' => [false, ''],
+        'diff' => [false, '[number|file]'],
         'usage' => [false, '[period]'],
         'model' => [false, '[model|auto]'],
         'effort' => [false, '[level|auto]'],

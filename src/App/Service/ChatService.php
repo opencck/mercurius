@@ -292,6 +292,13 @@ final class ChatService implements MessageHandler {
     /** @var (\Closure(\OpenCCK\Domain\Entity\Member): ?\OpenCCK\Domain\Agent\SandboxLimits)|null */
     private ?\Closure $sandboxLimits = null;
 
+    /** spec: brief/channels.md#команда-diff */
+    public function useDiff(DiffCommands $diff): void {
+        $this->diff = $diff;
+    }
+
+    private ?DiffCommands $diff = null;
+
     /**
      * spec: brief/members.md#контекст-беседы-в-личном-чате — /context switches the context of the conversation,
      * /ls shows its folder
@@ -993,6 +1000,10 @@ final class ChatService implements MessageHandler {
             if ($answer !== null) {
                 $this->reply($message, $answer);
             }
+            return;
+        }
+        if ($command === '/diff' && $this->diff !== null) {
+            $this->diff->handle($member, $message, substr($text, strlen($command)));
             return;
         }
         [$tree, $places, $sandboxLimits] = [$this->tree, $this->places, $this->sandboxLimits];

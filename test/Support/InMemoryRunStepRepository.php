@@ -69,6 +69,14 @@ final class InMemoryRunStepRepository implements RunStepRepository {
         return $step?->runId === $runId ? $step : null;
     }
 
+    public function lastChanged(string $chatId): ?int {
+        $run = null;
+        foreach ($this->rows as ['step' => $s]) {
+            $run = $s->chatId === $chatId && ($s->detail['files'] ?? []) !== [] ? $s->runId : $run;
+        }
+        return $run;
+    }
+
     public function forget(string $chatId): void {
         $this->rows = array_filter($this->rows, static fn(array $r): bool => $r['step']->chatId !== $chatId);
     }

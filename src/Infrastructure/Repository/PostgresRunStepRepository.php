@@ -83,6 +83,16 @@ final class PostgresRunStepRepository implements RunStepRepository {
         return $row === null ? null : self::step($row);
     }
 
+    public function lastChanged(string $chatId): ?int {
+        $row = $this->db->execute(
+            "SELECT run_id FROM run_steps WHERE chat_id = ? AND detail IS NOT NULL AND detail->'files' <> '[]'::jsonb ORDER BY id DESC LIMIT 1",
+            [$chatId],
+        )->fetchRow();
+        /** @var mixed $run */
+        $run = $row['run_id'] ?? null;
+        return is_int($run) ? $run : null;
+    }
+
     public function forget(string $chatId): void {
         $this->db->execute('DELETE FROM run_steps WHERE chat_id = ?', [$chatId]);
     }
