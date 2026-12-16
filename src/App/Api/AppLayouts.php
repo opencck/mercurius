@@ -22,6 +22,9 @@ final class AppLayouts {
     public const MAX_PANES = 64;
     public const MAX_SCHEMA = 1000;
     private const PANE_ID = '/^[A-Za-z0-9_-]{1,64}$/D';
+    /** the zoom of a pane, percent */
+    public const MIN_ZOOM = 50;
+    public const MAX_ZOOM = 200;
 
     public function __construct(
         private readonly AppLayoutRepository $layouts,
@@ -33,7 +36,7 @@ final class AppLayouts {
      * The layout of a project (null — chats without a project) and its version; panes of chats the member does not
      * read are left out and named in `dropped`.
      *
-     * @return array{layout: array{schema: int, panes: list<array{id: string, chat: string}>, tree: array<array-key, mixed>}|null, version: int, dropped: list<string>}
+     * @return array{layout: array{schema: int, panes: list<array{id: string, chat: string, zoom?: int}>, tree: array<array-key, mixed>}|null, version: int, dropped: list<string>}
      * @throws AppChatError not_found when the member has no access to the project
      */
     public function get(Member $m, ?int $project): array {
@@ -63,7 +66,13 @@ final class AppLayouts {
                 continue;
             }
             if ($this->chats->canRead($m, $chat)) {
-                $panes[] = ['id' => $id, 'chat' => $chat];
+                /** @var mixed $zoom */
+                $zoom = is_array($pane) ? ($pane['zoom'] ?? null) : null;
+                $kept = ['id' => $id, 'chat' => $chat];
+                if (self::zoom($zoom)) {
+                    $kept['zoom'] = $zoom;
+                }
+                $panes[] = $kept;
             } else {
                 $dropped[] = $id;
             }
@@ -77,8 +86,8 @@ final class AppLayouts {
     }
 
     /**
-     * Keeps the layout of a project; the last one wins. The envelope is checked: a schema from 1, panes with an id and
-     * a chat the member reads, a tree as an object, all of it within the bound.
+     * Keeps the layout of a project; the last one wins. The envelope is checked: a schema from 1, panes with an id, a chat
+     * the member reads and, when set, a zoom within the bounds, a tree as an object, all of it within the bound.
      *
      * @param mixed $layout
      * @throws AppChatError not_found (project), forbidden (a pane of a chat the member does not read), title (the layout
@@ -118,7 +127,17 @@ final class AppLayouts {
                 throw new AppChatError(AppChatError::FORBIDDEN);
             }
             $ids[$id] = true;
-            $clean[] = ['id' => $id, 'chat' => $chat];
+            $zoomed = is_array($pane) && array_key_exists('zoom', $pane);
+            /** @var mixed $zoom */
+            $zoom = $zoomed ? $pane['zoom'] : null;
+            if ($zoomed && !self::zoom($zoom)) {
+                throw new AppChatError(AppChatError::LAYOUT);
+            }
+            $kept = ['id' => $id, 'chat' => $chat];
+            if ($zoomed) {
+                $kept['zoom'] = $zoom;
+            }
+            $clean[] = $kept;
         }
         try {
             $text = json_encode(['schema' => $schema, 'panes' => $clean, 'tree' => $tree], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 64);
@@ -129,6 +148,16 @@ final class AppLayouts {
             throw new AppChatError(AppChatError::LAYOUT);
         }
         return $this->layouts->put($m->id, $project ?? 0, $text, $schema);
+    }
+
+    /**
+     * The zoom of a pane as the member set it: one for all their devices, kept with the pane.
+     *
+     * @psalm-assert-if-true int $zoom
+     * @phpstan-assert-if-true int $zoom
+     */
+    private static function zoom(mixed $zoom): bool {
+        return is_int($zoom) && $zoom >= self::MIN_ZOOM && $zoom <= self::MAX_ZOOM;
     }
 
     /** @throws AppChatError */

@@ -719,6 +719,14 @@ final class AppProtocolTest extends TestCase {
         $p = $this->project->id;
         $own = 'ws:p' . $this->vera->id;
         self::assertSame(-32602, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 0, 'panes' => [], 'tree' => []]])[0]);
+        // spec: brief/client-app.md#раскладка-панелей — the zoom of a pane: a whole percent within the bounds, or none
+        foreach ([49, 201, '125', 1.5, null] as $zoom) {
+            self::assertSame(-32602, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => $own, 'zoom' => $zoom]], 'tree' => []]])[0]);
+        }
+        $this->call($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => $own, 'zoom' => 125], ['id' => 'b', 'chat' => $own]], 'tree' => []]]);
+        $kept = $this->result($this->vera, 'layout.get', ['project' => $p])['layout'] ?? null;
+        self::assertIsArray($kept);
+        self::assertSame([['id' => 'a', 'chat' => $own, 'zoom' => 125], ['id' => 'b', 'chat' => $own]], $kept['panes'] ?? null);
         self::assertSame(-32602, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [['id' => '../x', 'chat' => $own]], 'tree' => []]])[0]);
         self::assertSame(-32602, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [], 'tree' => ['big' => str_repeat('x', 70000)]]])[0]);
         self::assertSame(-32003, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => 'ws:p' . $this->roman->id]], 'tree' => []]])[0], 'a pane of a chat one does not read');
