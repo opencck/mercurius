@@ -139,7 +139,10 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         // spec: brief/agent-loop.md#разрешения-навсегда — three terms: this once, this conversation, for good; the button
         //       "for good" names what it allows, and a wider grant of the tool stands next to it
         $rows = [];
-        if (!$unreadable) {
+        // spec: brief/internet.md#известные-голоса — a call asked for every time: this once or refuse
+        if (!$unreadable && $call->tool instanceof \OpenCCK\App\Agent\Tool\AskedEveryTime) {
+            $rows[] = [new Button(t('agent.grants.once'), sprintf('ap:%d:a', $approval->id))];
+        } elseif (!$unreadable) {
             $text .= sprintf(t('agent.grants.card_key'), GrantKeys::label($key));
             if ($run->outside !== null) {
                 $text .= t('agent.grants.card_outside_risk');

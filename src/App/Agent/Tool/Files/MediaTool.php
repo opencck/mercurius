@@ -141,13 +141,14 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
         if ($heard->text === null) {
             return self::answer($heard);
         }
-        [$known, $names] = $this->known === null ? [[], []] : ($this->known)($context->member->id);
+        // known voices only in the member's private chat: the names of the people they know stay out of groups
+        [$known, $names] = $this->known === null || !VoicesTool::privateChat($context->policy) ? [[], []] : ($this->known)($context->member->id);
         try {
             $segments = $this->voices->diarize($bytes, $name, $known, $context->cancellation);
         } catch (\RuntimeException $e) {
             return ToolResult::ok(sprintf(t('media.intake.by_model'), $heard->model) . "\n" . SecretMasker::mask($heard->text) . "\n\n" . sprintf(t('tool.media.voices_failed'), $e->getMessage()));
         }
-        $count = count(array_unique(array_column($segments, 'speaker')));
+        $count = count(array_unique(array_column($segments, 'voice')));
         if ($heard->words === []) {
             return ToolResult::ok(sprintf(t('media.intake.by_model'), $heard->model) . "\n" . SecretMasker::mask($heard->text) . "\n\n" . sprintf(t('tool.media.no_word_times'), $count));
         }

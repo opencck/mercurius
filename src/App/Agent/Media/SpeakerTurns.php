@@ -21,22 +21,22 @@ final class SpeakerTurns {
     /**
      * Stretches of one voice in time order, merged across short pauses.
      *
-     * @param list<array{start: float, end: float, speaker: int, id?: ?string}> $segments
-     * @return list<array{start: float, end: float, speaker: int, id: ?string}>
+     * @param list<array{start: float, end: float, voice: int, id?: ?string}> $segments
+     * @return list<array{start: float, end: float, voice: int, id: ?string}>
      */
     public static function timeline(array $segments): array {
-        usort($segments, static fn(array $a, array $b): int => [$a['speaker'], $a['start']] <=> [$b['speaker'], $b['start']]);
+        usort($segments, static fn(array $a, array $b): int => [$a['voice'], $a['start']] <=> [$b['voice'], $b['start']]);
         $merged = [];
         $current = null;
         foreach ($segments as $s) {
-            if ($current !== null && $current['speaker'] === $s['speaker'] && $s['start'] - $current['end'] <= self::MERGE_GAP) {
-                $current = ['start' => $current['start'], 'end' => max($current['end'], $s['end']), 'speaker' => $current['speaker'], 'id' => $current['id'] ?? $s['id'] ?? null];
+            if ($current !== null && $current['voice'] === $s['voice'] && $s['start'] - $current['end'] <= self::MERGE_GAP) {
+                $current = ['start' => $current['start'], 'end' => max($current['end'], $s['end']), 'voice' => $current['voice'], 'id' => $current['id'] ?? $s['id'] ?? null];
                 continue;
             }
             if ($current !== null) {
                 $merged[] = $current;
             }
-            $current = ['start' => $s['start'], 'end' => $s['end'], 'speaker' => $s['speaker'], 'id' => $s['id'] ?? null];
+            $current = ['start' => $s['start'], 'end' => $s['end'], 'voice' => $s['voice'], 'id' => $s['id'] ?? null];
         }
         if ($current !== null) {
             $merged[] = $current;
@@ -49,7 +49,7 @@ final class SpeakerTurns {
      * The voice of a span: the most overlapping one (the lowest number on a tie), null when none overlaps; and whether
      * two voices speak at once inside it.
      *
-     * @param list<array{start: float, end: float, speaker: int, id: ?string}> $timeline
+     * @param list<array{start: float, end: float, voice: int, id: ?string}> $timeline
      * @return array{?int, bool}
      */
     public static function voiceOf(float $start, float $end, array $timeline): array {
@@ -58,7 +58,7 @@ final class SpeakerTurns {
         foreach ($timeline as $t) {
             $overlap = min($end, $t['end']) - max($start, $t['start']);
             if ($overlap > 0.0) {
-                $totals[$t['speaker']] = ($totals[$t['speaker']] ?? 0.0) + $overlap;
+                $totals[$t['voice']] = ($totals[$t['voice']] ?? 0.0) + $overlap;
                 $hits[] = $t;
             }
         }
@@ -70,7 +70,7 @@ final class SpeakerTurns {
         $together = false;
         foreach ($hits as $i => $a) {
             foreach (array_slice($hits, $i + 1) as $b) {
-                if ($a['speaker'] !== $b['speaker'] && min($a['end'], $b['end']) > max($a['start'], $b['start'])) {
+                if ($a['voice'] !== $b['voice'] && min($a['end'], $b['end']) > max($a['start'], $b['start'])) {
                     $together = true;
                 }
             }
@@ -83,29 +83,29 @@ final class SpeakerTurns {
      * overlapped in it.
      *
      * @param list<array{word: string, start: float, end: float}> $words
-     * @param list<array{start: float, end: float, speaker: int, id?: ?string}> $segments
-     * @return list<array{speaker: ?int, id: ?string, start: float, end: float, text: string, overlap: bool}>
+     * @param list<array{start: float, end: float, voice: int, id?: ?string}> $segments
+     * @return list<array{voice: ?int, id: ?string, start: float, end: float, text: string, overlap: bool}>
      */
     public static function turns(array $words, array $segments): array {
         $timeline = self::timeline($segments);
         $names = [];
         foreach ($timeline as $t) {
             if ($t['id'] !== null) {
-                $names[$t['speaker']] ??= $t['id'];
+                $names[$t['voice']] ??= $t['id'];
             }
         }
         $turns = [];
         $current = null;
         foreach ($words as $w) {
             [$voice, $together] = self::voiceOf($w['start'], $w['end'], $timeline);
-            if ($current !== null && $current['speaker'] === $voice) {
-                $current = ['speaker' => $voice, 'id' => $current['id'], 'start' => $current['start'], 'end' => $w['end'], 'text' => $current['text'] . ' ' . $w['word'], 'overlap' => $current['overlap'] || $together];
+            if ($current !== null && $current['voice'] === $voice) {
+                $current = ['voice' => $voice, 'id' => $current['id'], 'start' => $current['start'], 'end' => $w['end'], 'text' => $current['text'] . ' ' . $w['word'], 'overlap' => $current['overlap'] || $together];
                 continue;
             }
             if ($current !== null) {
                 $turns[] = $current;
             }
-            $current = ['speaker' => $voice, 'id' => $voice === null ? null : ($names[$voice] ?? null), 'start' => $w['start'], 'end' => $w['end'], 'text' => $w['word'], 'overlap' => $together];
+            $current = ['voice' => $voice, 'id' => $voice === null ? null : ($names[$voice] ?? null), 'start' => $w['start'], 'end' => $w['end'], 'text' => $w['word'], 'overlap' => $together];
         }
         if ($current !== null) {
             $turns[] = $current;
@@ -116,14 +116,14 @@ final class SpeakerTurns {
     /**
      * Turns as text, one per line: `[00:12] Voice 1: text`; a known voice by its name, an unknown one by its label.
      *
-     * @param list<array{speaker: ?int, id: ?string, start: float, end: float, text: string, overlap: bool}> $turns
+     * @param list<array{voice: ?int, id: ?string, start: float, end: float, text: string, overlap: bool}> $turns
      * @param \Closure(?int, ?string): string $label the name of a voice: by its number and its known id
      */
     public static function render(array $turns, \Closure $label): string {
         $lines = [];
         foreach ($turns as $t) {
             $seconds = (int) floor($t['start']);
-            $lines[] = sprintf('[%02d:%02d] %s%s: %s', intdiv($seconds, 60), $seconds % 60, $label($t['speaker'], $t['id']), $t['overlap'] ? ' (+)' : '', $t['text']);
+            $lines[] = sprintf('[%02d:%02d] %s%s: %s', intdiv($seconds, 60), $seconds % 60, $label($t['voice'], $t['id']), $t['overlap'] ? ' (+)' : '', $t['text']);
         }
         return implode("\n", $lines);
     }

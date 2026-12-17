@@ -491,6 +491,9 @@ final class MediaModels {
         return new MediaAnswer($answer->text, $answer->error, $answer->model, $answer->text === null ? [] : $words);
     }
 
+    /** The most words with their time taken from an answer: hours of speech, not more. */
+    public const WORDS_MAX = 100_000;
+
     /**
      * Words with their time from an answer of the OpenAI form; what does not fit is left out.
      *
@@ -500,7 +503,11 @@ final class MediaModels {
         $words = [];
         /** @var mixed $w */
         foreach (is_array($raw) ? $raw : [] as $w) {
-            if (is_array($w) && isset($w['word']) && is_string($w['word']) && is_numeric($w['start'] ?? null) && is_numeric($w['end'] ?? null) && trim($w['word']) !== '') {
+            if (count($words) >= self::WORDS_MAX) {
+                break;
+            }
+            if (is_array($w) && isset($w['word']) && is_string($w['word']) && is_numeric($w['start'] ?? null) && is_numeric($w['end'] ?? null) && trim($w['word']) !== ''
+                && is_finite((float) $w['start']) && is_finite((float) $w['end'])) {
                 $words[] = ['word' => trim($w['word']), 'start' => (float) $w['start'], 'end' => (float) $w['end']];
             }
         }

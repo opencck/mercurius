@@ -22,6 +22,10 @@ use Throwable;
  */
 final class VoiceprintService {
     public const MODULE = 'voiceprint';
+    /** The voiceprint model of the service: a print of another one does not compare. */
+    public const EMBEDDING = 'campplus-zh-en-advanced';
+    /** The most stretches of voices taken from an answer: more is not a recording of people talking. */
+    public const SEGMENTS_MAX = 20_000;
     /** The size of a print of the service's model. */
     public const DIMENSION = 192;
 
@@ -39,7 +43,7 @@ final class VoiceprintService {
      * its id.
      *
      * @param list<array{id: string, vector: list<float>}> $known
-     * @return list<array{start: float, end: float, speaker: int, id: ?string}>
+     * @return list<array{start: float, end: float, voice: int, id: ?string}>
      * @throws RuntimeException the module is not set up, did not answer, or refused (the reason, without the input)
      */
     public function diarize(string $bytes, string $name, array $known, Cancellation $cancellation): array {
@@ -52,14 +56,18 @@ final class VoiceprintService {
         $segments = [];
         /** @var mixed $s */
         foreach (is_array($data['segments'] ?? null) ? $data['segments'] : [] as $s) {
-            $speaker = is_array($s) ? ($s['speaker'] ?? null) : null;
-            if (!is_array($s) || !is_numeric($s['start'] ?? null) || !is_numeric($s['end'] ?? null) || !is_int($speaker)) {
+            $voiceNumber = is_array($s) ? ($s['speaker'] ?? null) : null;
+            if (!is_array($s) || !is_numeric($s['start'] ?? null) || !is_numeric($s['end'] ?? null) || !is_int($voiceNumber)
+                || !is_finite((float) $s['start']) || !is_finite((float) $s['end']) || $voiceNumber < 0 || $voiceNumber > 64) {
                 continue;
+            }
+            if (count($segments) >= self::SEGMENTS_MAX) {
+                break;
             }
             $segments[] = [
                 'start' => (float) $s['start'],
                 'end' => (float) $s['end'],
-                'speaker' => $speaker,
+                'voice' => $voiceNumber,
                 'id' => isset($s['id']) && is_string($s['id']) ? $s['id'] : null,
             ];
         }
@@ -83,7 +91,7 @@ final class VoiceprintService {
         }
         /** @var mixed $raw */
         $raw = $data['vector'] ?? null;
-        $vector = is_array($raw) ? array_values(array_filter($raw, is_numeric(...))) : [];
+        $vector = is_array($raw) ? array_values(array_filter($raw, static fn(mixed $x): bool => is_numeric($x) && is_finite((float) $x))) : [];
         if (count($vector) !== self::DIMENSION) {
             throw new RuntimeException('voiceprint gave no print');
         }

@@ -270,6 +270,54 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertContains('Решение владельца агента получено — продолжаю.', $after);
     }
 
+    /** spec: brief/internet.md#известные-голоса — no saved grant covers a call asked for every time */
+    public function testACallAskedForEveryTimeHasOnlyOnceAndAGrantNeverCoversIt(): void {
+        $stack = new AgentStack(new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 'remember', '{}')),
+            ScriptedLlm::text('Готово.'),
+            ScriptedLlm::calls(new ToolCall('c2', 'remember', '{}')),
+            ScriptedLlm::text('И ещё раз.'),
+        ]));
+        $tool = new class ('remember', 'voice-remember:anna') implements \OpenCCK\App\Agent\Tool\Tool, \OpenCCK\App\Agent\Tool\GrantKeyed, \OpenCCK\App\Agent\Tool\AskedEveryTime {
+            public int $runs = 0;
+            public function __construct(private readonly string $name, private readonly string $key) {}
+            public function definition(): \Mercurius\Llm\ToolDefinition {
+                return new \Mercurius\Llm\ToolDefinition($this->name, 'Remember', ['type' => 'object']);
+            }
+            public function danger(array $args): \OpenCCK\Domain\Agent\DangerClass {
+                return \OpenCCK\Domain\Agent\DangerClass::Irreversible;
+            }
+            public function untrusted(): bool {
+                return false;
+            }
+            public function timeout(): int {
+                return 30;
+            }
+            public function execute(array $args, \OpenCCK\App\Agent\Tool\ToolContext $context): \OpenCCK\App\Agent\Tool\ToolResult {
+                $this->runs++;
+                return \OpenCCK\App\Agent\Tool\ToolResult::ok('done');
+            }
+            public function grantKey(array $args): string {
+                return $this->key;
+            }
+            public function describe(array $args): string {
+                return 'запомнить голос';
+            }
+        };
+        $stack->registry->register($tool);
+        $stack->say('запомни голос');
+        $stack->scheduler->awaitIdle();
+        $buttons = array_values(array_filter($stack->messenger->buttons, static fn(array $rows) => $rows !== []));
+        self::assertSame(['ap:1:a', 'ap:1:d', 'ap:1:n'], array_map(static fn($b) => $b->data, array_merge(...$buttons[0])));
+
+        // a press of "for good" made by hand saves nothing that is used
+        $stack->press('ap:1:g');
+        $stack->scheduler->awaitIdle();
+        $stack->say('ещё');
+        $stack->scheduler->awaitIdle();
+        self::assertSame(RunStatus::WaitingApproval, $stack->runs->find(2)?->status, 'the second call asks again');
+    }
+
     public function testAlwaysSavesTheGrantSoTheNextPushDoesNotAsk(): void {
         $this->waitingRun();
         $this->stack->press('ap:1:g');

@@ -359,7 +359,7 @@
 | G-03 | `principal` | code | `[Pp]rincipal` | |
 | G-04 | `participant` | code, en | `[Pp]articipant(?!s\.md)` | |
 | G-05 | `owner` без уточнения в идентификаторах | code | `\$owners?\b\|\bisOwner\b\|\bensureOwner\b\|\bOwner(?:Directory\|Accounts\|Overview\|RoleUpgrade\|CardRepository\|sChannel\|shipTransfer)\b` | |
-| G-06 | собеседник под чужими именами | code | `\$who\b\|\b[Aa]sker\b\|\b[Ss]peaker\b` | |
+| G-06 | собеседник под чужими именами | code | `\$who\b\|\b[Aa]sker\b\|\b[Ss]peaker\b` | `'speaker'` (поле `speaker` в API сервиса `voiceprint` — номер голоса) |
 | G-07 | `stranger` | code, en | `[Ss]tranger` | |
 | G-08 | «незнакомец» | spec, journal, ru | `[Нн]езнаком(?:ец\|ц[а-яё]+)` | `«[Нн]езнаком[а-яё]*»` |
 | G-09 | «Меркурий» | spec, journal, ru | `Меркури(?:й\|я\|ю\|ем\|и)(?![а-яё])` | `Меркуриус[а-яё]* \(Меркури[а-яё]+[,)]\|«Меркурий»` |

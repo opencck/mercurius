@@ -62,8 +62,8 @@ final class MediaToolTest extends AsyncTestCase {
         return new MediaTool($this->sandbox, $models, new MediaPrefs(new InMemoryMediaPrefRepository(), $settings), new VideoService($client, $modules), new DocsService($client, $modules), new VoiceprintService($client, $modules), $known);
     }
 
-    private static function context(): ToolContext {
-        return new ToolContext(3, 9, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true));
+    private static function context(string $chat = 'member:1'): ToolContext {
+        return new ToolContext(3, 9, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true, mcpContext: $chat));
     }
 
     /** @return array{int, array<non-empty-string, string>, string} */
@@ -127,6 +127,10 @@ final class MediaToolTest extends AsyncTestCase {
         $toVoices = array_search('POST http://voiceprint:8000/v1/diarize', $this->http->requested, true);
         self::assertIsInt($toVoices);
         self::assertStringContainsString('"id":"voice:5"', $this->http->bodies[$toVoices], 'the known voices go with the request');
+
+        $inGroup = $tool->execute(['action' => 'transcribe', 'path' => 'inbox/talk.ogg', 'speakers' => true], self::context('group:4'));
+        self::assertStringNotContainsString('Анна', $inGroup->content, 'the names a member knows stay out of a group');
+        self::assertStringNotContainsString('voice:5', (string) end($this->http->bodies));
     }
 
     public function testSpeechBySpeakersWithoutTheVoiceprintModuleSaysWhy(): void {

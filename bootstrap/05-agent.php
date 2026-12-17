@@ -55,6 +55,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var Mercurius\Messenger\RoutingMessenger $messenger
  * @var array<string, Mercurius\Llm\LlmClient> $clients
  * @var Amp\Postgres\PostgresConnectionPool $db
+ * @var OpenCCK\Infrastructure\Config\VaultSettings $vaultSettings
  * @var OpenCCK\Infrastructure\Llm\ProviderRouter $llm
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
@@ -412,7 +413,10 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
 if ($sandbox !== null) {
     $videoTimeout = max(10, min(1800, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_TIMEOUT') ?? 120)));
     $videoService = new \OpenCCK\Infrastructure\Media\VideoService(HttpClients::create(), $serviceModules, $videoTimeout);
-    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaTool($sandbox, $mediaModels, $mediaPrefs, $videoService, $docsService, $voiceprintService));
+    // spec: brief/internet.md#известные-голоса — the member's known voices, sealed with the vault's master key
+    $knownVoices = new \OpenCCK\App\Voice\KnownVoices(new \OpenCCK\Infrastructure\Repository\PostgresKnownVoiceRepository($db), $vaultSettings->key(), \OpenCCK\Infrastructure\Media\VoiceprintService::EMBEDDING);
+    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaTool($sandbox, $mediaModels, $mediaPrefs, $videoService, $docsService, $voiceprintService, $knownVoices->forMatching(...)));
+    $tools->register(new \OpenCCK\App\Agent\Tool\Files\VoicesTool($sandbox, $knownVoices, $voiceprintService, $members));
     // spec: brief/models.md#генерация-речи — a speech in WAV becomes a voice message (Ogg/Opus) while media-video works
     $mediaModels->useOpus(static fn(string $wav, \Amp\Cancellation $c): ?string => $videoService->up() ? $videoService->audio($wav, 'ogg', $c) : null);
     // spec: brief/models.md#генерация-картинок — the image category: offered only while it has a model (asked at each request)
