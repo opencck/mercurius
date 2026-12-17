@@ -112,4 +112,20 @@ final class ConnectCommandTest extends TestCase {
             'clients/desktop/connect.json differs from clients/connect.json',
         );
     }
+
+    /**
+     * The companion of local dictation the desktop client carries: its pin there is the one here.
+     * spec: brief/client-app.md#локальная-диктовка
+     */
+    public function testTheDesktopClientCarriesThePinnedCompanion(): void {
+        $root = dirname(__DIR__, 4);
+        $copy = $root . '/clients/desktop/tinyasr.json';
+        if (!is_file($copy)) {
+            self::markTestSkipped('clients/desktop is not checked out');
+        }
+        $pin = json_decode((string) file_get_contents($root . '/clients/tinyasr.json'), true);
+        self::assertSame($pin, json_decode((string) file_get_contents($copy), true), 'clients/desktop/tinyasr.json differs from clients/tinyasr.json');
+        self::assertIsArray($pin);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{40}$/', (string) ($pin['model']['commit'] ?? ''));
+    }
 }
