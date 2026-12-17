@@ -10,7 +10,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 |-------|---------|--------|-----------|------------|
 | [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `0a9c872` | 2026-12-16 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `f3faf4b` | 2026-12-09 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
-| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `f64c8aa` | 2026-12-16 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
+| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `71b065f` | 2026-12-17 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `e451ebd` | 2026-12-16 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `76598b0` | 2026-12-16 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `a2c9413` | 2026-12-09 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
@@ -29,8 +29,8 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Клиент | Каталог | Коммит | Проверено | Назначение |
 |--------|---------|--------|-----------|------------|
-| [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `cc8746b` | 2026-12-17 | Общая основа клиентского приложения: вход через Telegram (бот с QR, OpenID Connect), работа без сети, управление проектом и агентом, вид «консоль» (плитка `dockview-vue`, сеанс, раскладка на сервере), вид «чат» (боковая панель проектов и чатов, лента, ввод, страница проекта), возможности носителя и подтверждение перехода по ссылке, протокол устройства и приложения (рукопожатие, JSON-RPC, досылка, квитанции, проверка связи), состояние, каркас с языком, темой и видом, безопасный рендер Markdown, компоненты Vue 3 + Nuxt UI, тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
-| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `badf8b3` | 2026-12-17 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI) на общей основе `mercurius-ui`: вход строкой `mdc1.` как устройство типа `chat`, чаты и беседа по протоколу клиентского приложения; ключ и соединение — в главном процессе (ключ через `safeStorage`), страница работает с протоколом через узкий мост |
+| [mercurius-ui](https://github.com/opencck/mercurius-ui) | [../clients/ui/](../clients/ui/) | `94db839` | 2026-12-17 | Общая основа клиентского приложения: вход через Telegram (бот с QR, OpenID Connect), работа без сети, управление проектом и агентом, вид «консоль» (плитка `dockview-vue`, сеанс, раскладка на сервере), вид «чат» (боковая панель проектов и чатов, лента, ввод, страница проекта), возможности носителя и подтверждение перехода по ссылке, протокол устройства и приложения (рукопожатие, JSON-RPC, досылка, квитанции, проверка связи), состояние, каркас с языком, темой и видом, безопасный рендер Markdown, компоненты Vue 3 + Nuxt UI, тема по `DESIGN.md` (лежит в корне репозитория), Storybook |
+| [mercurius-desktop](https://github.com/opencck/mercurius-desktop) | [../clients/desktop/](../clients/desktop/) | `b3c925e` | 2026-12-17 | Клиент для рабочего стола (Electron, Vite, Vue 3, Nuxt UI) на общей основе `mercurius-ui`: вход строкой `mdc1.` как устройство типа `chat`, чаты и беседа по протоколу клиентского приложения; ключ и соединение — в главном процессе (ключ через `safeStorage`), страница работает с протоколом через узкий мост |
 | [mercurius-connect](https://github.com/opencck/mercurius-connect) | [../clients/connect/](../clients/connect/) | `3234865` | 2026-12-17 | Клиент машины на Go: ключ устройства, рукопожатие, сессия с потоками, повтор соединения, команды оболочек, файлы, соединения TCP по списку направлений, экран и ввод по `--screen`, запись микрофона по `--audio`, рабочий каталог и каталоги проектов, события для программы и команды во ввод, обновление и автозапуск; команда `mercurius-connect` |
 | [mercurius-tinyasr](https://github.com/opencck/mercurius-tinyasr) | [../clients/tinyasr/](../clients/tinyasr/) | `761fb41` | 2026-12-17 | Спутник локальной диктовки клиента для рабочего стола на tinyasr (GPL-3.0-or-later): строки JSON через stdin и stdout, модель `en-ru-uk` с проверкой сумм |
 
@@ -42,7 +42,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 | Модуль | Каталог | Коммит | Проверено | Профиль | Назначение |
 |--------|---------|--------|-----------|---------|------------|
-| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `342cf1c` | 2026-12-17 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA (работа без сети), Telegram Mini App без скрипта Telegram, вход через Telegram; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
+| [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `28dc69b` | 2026-12-17 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA (работа без сети), Telegram Mini App без скрипта Telegram, вход через Telegram; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
 | [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `839b8ad` | 2026-12-09 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `5631856` | 2026-12-09 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
 | [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `acd5b43` | 2026-12-09 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
@@ -73,6 +73,10 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+- 2026-12-17 — фото и видео с камеры: `mercurius-ui` `94db839` (съёмка в поле ввода), `mercurius-desktop` `b3c925e`
+  (камера своей странице, право macOS), `mercurius-web` `28dc69b`, `mercurius-messenger` `71b065f` (длительность у
+  видео).
 
 - 2026-12-17 — выбор модели диктовки и локальная диктовка: `mercurius-ui` `d2769ab`, `cc8746b` (список
   `speech.models`, выбор на устройстве, `LocalDictation`); `mercurius-tinyasr` `761fb41` (спутник на tinyasr: строки
